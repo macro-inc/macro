@@ -1,17 +1,20 @@
 import { firstOrAborted, untilAborted } from '@core/util/abort-signal';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   EmailSendAttemptDocument,
   type EmailSendAttemptInput,
+  EmailThreadPageDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlSoupClient,
   graphqlCacheEnabled,
 } from '@service-storage/graphql-soup';
+import type { AnyVariables, TypedDocumentNode } from '@urql/core';
 import { ok, type Result, ResultAsync } from 'neverthrow';
 import { filter, pipe } from 'wonka';
 import { emailSendFailureKind } from '../send-telemetry';
+import { emailThreadPageVariables } from './thread-page-variables';
 
 export type DeliveredSendCaching =
   | 'cached'
@@ -22,30 +25,33 @@ export type DeliveredSendCaching =
   | 'stopped';
 
 const CACHE_WAIT_MS = 5_000;
+/**
+ * The cache drops an answer the server sent before a write the page then
+ * made, such as marking the open thread seen, and the read is made again.
+ */
+const THREAD_PAGE_READS = 3;
 
-async function readDeliveredSendIntoCache(
-  input: EmailSendAttemptInput,
+/** Reads `query` from the network through the cache client and reports whether its answer was kept. */
+async function readIntoCache<Data, Variables extends AnyVariables>(
+  query: TypedDocumentNode<Data, Variables>,
+  variables: Variables,
   signal: AbortSignal
-): Promise<DeliveredSendCaching> {
+): Promise<{ data: Data | undefined; kept: boolean }> {
   const settled = await firstOrAborted(
     pipe(
-      getGraphqlSoupClient().query(
-        EmailSendAttemptDocument,
-        { input },
-        { requestPolicy: 'network-only' }
-      ),
+      getGraphqlSoupClient().query(query, variables, {
+        requestPolicy: 'network-only',
+      }),
       filter((result) => !result.stale && !result.hasNext)
     ),
     signal
   );
   if (settled.kind !== 'value') {
     signal.throwIfAborted();
-    throw new Error('Email status read ended without an answer');
+    throw new Error('Email cache read ended without an answer');
   }
   const result = settled.value;
   if (result.error) throw result.error;
-  if (result.data?.user.emailSendAttempt?.message?.isDraft !== false)
-    return 'not-delivered';
   const metadata = normalizedCacheResultMetadata(result);
   const revision =
     metadata?.source !== 'live-network'
@@ -53,33 +59,53 @@ async function readDeliveredSendIntoCache(
       : metadata.persistence
         ? await untilAborted(metadata.persistence, signal)
         : metadata.revision;
-  return revision === undefined ? 'uncached' : 'cached';
+  return { data: result.data, kept: revision !== undefined };
 }
 
-/**
- * Reads a delivered send's status through the cache client, so the delivered
- * message is written over the draft that cached thread pages still list under
- * the same id. Delivery reads status outside the cache (`email-send.ts`); this
- * read only changes what a page renders before its own thread read answers.
- * Resolves once the answer is in the cache, after `waitMs` at most, or when
- * `stop` aborts; the last two end the request.
- */
-export async function cacheDeliveredEmailSend(
+async function readDeliveredSendIntoCache(
   input: EmailSendAttemptInput,
+  signal: AbortSignal
+): Promise<DeliveredSendCaching> {
+  const read = await readIntoCache(
+    EmailSendAttemptDocument,
+    { input },
+    signal
+  );
+  if (read.data?.user.emailSendAttempt?.message?.isDraft !== false)
+    return 'not-delivered';
+  return read.kept ? 'cached' : 'uncached';
+}
+
+async function readThreadPageIntoCache(
+  threadId: string,
+  signal: AbortSignal
+): Promise<DeliveredSendCaching> {
+  for (let read = 1; ; read++) {
+    const { kept } = await readIntoCache(
+      EmailThreadPageDocument,
+      emailThreadPageVariables(threadId),
+      signal
+    );
+    if (kept) return 'cached';
+    if (read === THREAD_PAGE_READS) return 'uncached';
+  }
+}
+
+/** One read in its own child span, ended after `waitMs` at most or when `stop` aborts. */
+async function cachePhase(
+  parent: Span,
+  name: string,
   stop: AbortSignal,
-  waitMs = CACHE_WAIT_MS
+  waitMs: number,
+  read: (signal: AbortSignal) => Promise<DeliveredSendCaching>
 ): Promise<Result<DeliveredSendCaching, unknown>> {
-  if (!graphqlCacheEnabled()) return ok('no-cache');
-  if (stop.aborted) return ok('stopped');
-  return await Telemetry.span('email.send.cache', async (span) => {
-    span.setAttr('email_send.attempt_id', input.attemptId);
-    span.setAttr('email_send.link_id', input.linkId);
-    const read = new AbortController();
-    const end = () => read.abort();
+  return await parent.span(name, async (span) => {
+    const reading = new AbortController();
+    const end = () => reading.abort();
     stop.addEventListener('abort', end, { once: true });
     const timer = setTimeout(end, waitMs);
     const answer = await ResultAsync.fromPromise(
-      readDeliveredSendIntoCache(input, read.signal),
+      read(reading.signal),
       (error) => error
     );
     clearTimeout(timer);
@@ -88,7 +114,7 @@ export async function cacheDeliveredEmailSend(
       ? answer.value
       : stop.aborted
         ? 'stopped'
-        : read.signal.aborted
+        : reading.signal.aborted
           ? 'timeout'
           : undefined;
     if (outcome === undefined) {
@@ -100,5 +126,51 @@ export async function cacheDeliveredEmailSend(
     }
     span.setAttr('email_send.cache_outcome', outcome);
     return ok(outcome);
+  });
+}
+
+/**
+ * Reads a delivered send's status through the cache client, so the delivered
+ * message is written over the draft that cached thread pages still list under
+ * the same id, then reads the thread's first page the same way, under the
+ * thread view's own variables: a message the page never listed, because it
+ * had no server draft before Send, is only added by reading the page.
+ * Delivery reads status outside the cache (`email-send.ts`); these reads only
+ * change what a page renders before its own thread read answers. Each read
+ * resolves once its answer is in the cache, after `waitMs` at most, or when
+ * `stop` aborts; the last two end the request. Resolves with the thread
+ * page's outcome; each read's is on its own span.
+ */
+export async function cacheDeliveredEmailSend(
+  input: EmailSendAttemptInput,
+  threadId: string | undefined,
+  stop: AbortSignal,
+  waitMs = CACHE_WAIT_MS
+): Promise<Result<DeliveredSendCaching, unknown>> {
+  if (!graphqlCacheEnabled()) return ok('no-cache');
+  if (stop.aborted) return ok('stopped');
+  return await Telemetry.span('email.send.cache', async (span) => {
+    span.setAttr('email_send.attempt_id', input.attemptId);
+    span.setAttr('email_send.link_id', input.linkId);
+    const message = await cachePhase(
+      span,
+      'email.send.cache.message',
+      stop,
+      waitMs,
+      (signal) => readDeliveredSendIntoCache(input, signal)
+    );
+    if (message.isOk()) span.setAttr('email_send.cache_outcome', message.value);
+    if (stop.aborted) return ok('stopped');
+    if (!threadId) return message;
+    const page = await cachePhase(
+      span,
+      'email.send.cache.thread_page',
+      stop,
+      waitMs,
+      (signal) => readThreadPageIntoCache(threadId, signal)
+    );
+    if (page.isOk())
+      span.setAttr('email_send.thread_page_cache_outcome', page.value);
+    return page;
   });
 }

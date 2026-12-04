@@ -677,12 +677,17 @@ draft handle mapping, as it does the draft's own handle, and a sent message
 keeps its binding.
 A delivered send stays in the journal until its message is in the normalized
 cache: the fetch-only status reads write nothing there, and a cached thread
-page still lists the message as a draft under the same id. So before retiring
-a delivered send, `email-send-recovery.ts` reads its status once more through
-the cache client (`graphql/delivered-send.ts`) and waits up to 5 s for the
-answer to be persisted, then ends the request. One tab does this per send (a
-Web Lock on its id), each send on its own, so a slow read holds up neither
-other sends nor Undo restores. A page opened meanwhile shows the send from the
+page still lists the message as a draft under the same id, or not at all when
+the reply had no server draft before Send. So before retiring a delivered
+send, `email-send-recovery.ts` reads its status once more through the cache
+client (`graphql/delivered-send.ts`), then the thread's first page under the
+thread view's own variables (`graphql/thread-page-variables.ts`), and waits up
+to 5 s for each answer to be persisted, then ends the request. The status
+answer turns a listed draft into the sent message; only the page read adds a
+message the page never listed. A page answer the cache drops because a write
+committed after the server read it is read again, three times at most. One tab
+does this per send (a Web Lock on its id), each send on its own, so a slow read
+holds up neither other sends nor Undo restores. A page opened meanwhile shows the send from the
 journal, and the next page's recovery repeats the read if the page that saw the
 delivery closed first.
 When a status check finds a send delivered, `outbox-session.ts` publishes a
