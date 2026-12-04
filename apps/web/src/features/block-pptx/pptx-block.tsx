@@ -195,8 +195,27 @@ function CollaborativePresentationHost(props: {
       <Match when={session.state().t === 'unshared'}>
         <PresentationHost {...props} canEdit={() => false} />
       </Match>
-      <Match when={session.state().t === 'error'}>
-        <PresentationHost {...props} canEdit={() => false} />
+      <Match
+        when={(() => {
+          const state = session.state();
+          return state.t === 'error' ? state.message : undefined;
+        })()}
+      >
+        {(message) => (
+          // Live editing is unavailable: the stored file, read-only, says why.
+          <div class="flex size-full flex-col">
+            <div
+              role="status"
+              data-testid="pptx-collab-error"
+              class="shrink-0 border-edge-muted border-b bg-panel px-4 py-2 text-ink-muted text-sm"
+            >
+              {message()}
+            </div>
+            <div class="min-h-0 flex-1">
+              <PresentationHost {...props} canEdit={() => false} />
+            </div>
+          </div>
+        )}
       </Match>
       <Match
         when={(() => {

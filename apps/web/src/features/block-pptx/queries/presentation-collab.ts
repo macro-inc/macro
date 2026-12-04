@@ -108,6 +108,9 @@ function isSelection(value: unknown): value is PresentationSelection {
   );
 }
 
+const NEWER_FORMAT =
+  'This presentation was saved by a newer version of Macro. Reload the page to edit it.';
+
 const NOWHERE: PresentationSelection = {
   slide: -1,
   shapes: [],
@@ -197,11 +200,28 @@ export function createPresentationCollabSession(
     makeChatter: options.persistence?.makeChatter,
   });
 
+  // A peer on a newer version can move the shared maps to a layout this
+  // version can't read; editing on would corrupt them, so the editor closes.
+  let unwatchFormat = () => {};
+  function watchFormat() {
+    unwatchFormat();
+    const doc = manager.doc;
+    unwatchFormat = doc.subscribe(() => {
+      const version = presentationFormat(doc);
+      if (version === undefined || version <= PPTX_FORMAT_VERSION) return;
+      if (state().t !== 'ready') return;
+      engine.stop();
+      setState({ t: 'error', message: NEWER_FORMAT });
+    });
+  }
+
   // The engine swaps its LoroDoc when it recovers from an invalid update.
   const unsubscribeManager = manager.onStateChange(() => {
     const current = state();
-    if (current.t === 'ready' && current.doc !== manager.doc)
+    if (current.t === 'ready' && current.doc !== manager.doc) {
+      watchFormat();
       setState({ t: 'ready', doc: manager.doc });
+    }
   });
 
   async function start() {
@@ -212,11 +232,7 @@ export function createPresentationCollabSession(
       return;
     }
     if (version > PPTX_FORMAT_VERSION) {
-      setState({
-        t: 'error',
-        message:
-          'This presentation was saved by a newer version of Macro. Reload to open it.',
-      });
+      setState({ t: 'error', message: NEWER_FORMAT });
       return;
     }
     if (!started) {
@@ -226,6 +242,7 @@ export function createPresentationCollabSession(
       if (disposed) return;
       engine.start();
       started = true;
+      watchFormat();
     }
     setState({ t: 'ready', doc: manager.doc });
     if (options.canEdit()) fireAndForget(wal.flush(), 'pptx-collab');
@@ -314,6 +331,7 @@ export function createPresentationCollabSession(
   onCleanup(() => {
     disposed = true;
     clearInterval(heartbeat);
+    unwatchFormat();
     unsubscribeManager();
     engine.stop();
     wal.destroy();
