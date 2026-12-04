@@ -976,6 +976,7 @@ export default {
     backToMacro: 'Voltar ao Macro',
     brandLabel: 'Macro Agendamento',
     brandProduct: 'Agendamento',
+    language: 'Idioma',
     schedulingByMacro: 'Agendamento com o Macro',
     pageLoading: 'A carregar a página de marcações…',
     pageUnavailable: 'Esta página de marcações não está disponível.',

@@ -64,7 +64,9 @@ over REST by `document_storage_service` at `/time` and over GraphQL through
   (`a_release_waits_for_a_stop_replacing_one_of_its_sessions`), and re-reads
   Status so a late close spares sessions planned after a reopen.
 - Planned sessions are never summed as logged time and belong to their planner
-  alone; others get not found.
+  alone; others get not found. Undo on a timer switch passes
+  `stopped_replaced_session` as `restore_session` (never `planned_session_id`)
+  so the session is re-planned in the start transaction before linking.
 
 ## Related
 

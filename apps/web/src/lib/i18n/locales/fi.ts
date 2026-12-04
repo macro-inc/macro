@@ -942,6 +942,7 @@ export default {
     backToMacro: 'Takaisin Macroon',
     brandLabel: 'Macro Ajanvaraus',
     brandProduct: 'Ajanvaraus',
+    language: 'Kieli',
     schedulingByMacro: 'Ajanvarauksen tarjoaa Macro',
     pageLoading: 'Ladataan varaussivua…',
     pageUnavailable: 'Tämä varaussivu ei ole käytettävissä.',

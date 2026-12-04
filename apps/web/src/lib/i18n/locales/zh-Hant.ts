@@ -896,6 +896,7 @@ export default {
     backToMacro: '返回 Macro',
     brandLabel: 'Macro 預約',
     brandProduct: '預約',
+    language: '語言',
     schedulingByMacro: '由 Macro 提供預約服務',
     pageLoading: '正在載入預約頁面…',
     pageUnavailable: '這個預約頁面無法使用。',

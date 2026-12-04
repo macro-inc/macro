@@ -1,7 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { createBefore } from '@core/util/before';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { createEffect, type JSX, on, Show } from 'solid-js';
+import { ListeningBadge } from '../../components/listening-badge';
 import { ScreenOverlay } from '../../components/screen-overlay';
 import { ScreenStage } from '../../components/screen-stage';
 import { TakeOverPrompt } from '../../components/take-over-prompt';
@@ -29,6 +31,12 @@ export function ScreenPicture(props: {
       () => [size.width ?? 0, size.height ?? 0] as const,
       ([width, height]) => props.model.setContainerSize({ width, height })
     )
+  );
+
+  // Shown while a listening session runs, whoever drives: anyone looking at
+  // the screen should know the agent hears it.
+  const listening = createBefore(
+    () => session.activity()?.listeningUntil ?? undefined
   );
 
   const loupe = () => {
@@ -93,6 +101,9 @@ export function ScreenPicture(props: {
           onTakeOver={() => props.model.takeOverPrompt.accept()}
           onCancel={() => props.model.takeOverPrompt.cancel()}
         />
+      </Show>
+      <Show when={listening()}>
+        <ListeningBadge class="pointer-events-none absolute top-2 left-2 z-10" />
       </Show>
       {props.children}
     </ScreenStage>

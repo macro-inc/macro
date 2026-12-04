@@ -154,9 +154,12 @@ const record = (base: Base, session: string): Recording => {
 };
 
 const makeCalls = (
-  base: Base
+  base: Base,
+  changed: () => void
 ): ListeningCalls & {
   readonly wakes: () => AsyncIterable<string>;
+  /** The end of the session listening now, if one is: in a script's process, never. */
+  readonly listeningUntil: () => string | undefined;
 } => {
   const side = base.side;
   if (side.kind === 'script')
@@ -171,6 +174,7 @@ const makeCalls = (
           next: async () => ({ done: true, value: undefined }),
         }),
       }),
+      listeningUntil: () => undefined,
     };
 
   const model = base.config.roles.listen.model;
@@ -216,6 +220,7 @@ const makeCalls = (
       const path = base.join(base.state.run(owner), nowFile);
       if (now === undefined) await base.disk.remove(path);
       else await base.disk.write(path, `${JSON.stringify(now)}\n`);
+      changed();
     },
     keep: (result) =>
       base.disk.write(
@@ -237,24 +242,35 @@ const makeCalls = (
     now: async () => session.now(),
   };
   side.serve(routeName, listeningHandler(calls));
-  return { ...calls, wakes: () => session.wakes };
+  return {
+    ...calls,
+    wakes: () => session.wakes,
+    listeningUntil: () => session.now()?.endsAt,
+  };
 };
 
 /** One session per context: the agent's process listens once at a time. */
 const made = new WeakMap<Base, ReturnType<typeof makeCalls>>();
 
-export const listeningPorts = (base: Base) => {
+export const listeningPorts = (base: Base, changed: () => void) => {
   const known = made.get(base);
   if (known !== undefined) return known;
-  const ports = makeCalls(base);
+  const ports = makeCalls(base, changed);
   made.set(base, ports);
   return ports;
 };
 
-/** What the listening area adds to the agent's context. */
-export const listeningContext = (base: Base) => {
-  const { wakes, ...listening } = listeningPorts(base);
-  return behavior<Base>().decorate({ listening, listeningWakes: wakes });
+/**
+ * What the listening area adds to the agent's context. `changed` is told
+ * when a session starts or ends, for the status line that shows it.
+ */
+export const listeningContext = (base: Base, changed: () => void) => {
+  const { wakes, listeningUntil, ...listening } = listeningPorts(base, changed);
+  return behavior<Base>().decorate({
+    listening,
+    listeningWakes: wakes,
+    listeningUntil,
+  });
 };
 
 export type ListeningContext = ContextOf<ReturnType<typeof listeningContext>>;
