@@ -1,6 +1,7 @@
 import { useUserId } from '@core/context/user';
 import { throwOnErr } from '@core/util/result';
 import type { CacheHost } from '@graphql-cache/index';
+import { Telemetry } from '@macro-inc/observability';
 import { subscribeToVisibleCacheChanges } from '@queries/subscribe-to-visible-cache-changes';
 import type { VisibleCalendar } from '@service-calendar/generated/schemas/visibleCalendar';
 import { emailClient } from '@service-email/client';
@@ -8,6 +9,7 @@ import { CalendarsDocument } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import {
   keepPreviousData,
+  type QueryClient,
   useQuery,
   useQueryClient,
 } from '@tanstack/solid-query';
@@ -28,6 +30,11 @@ type VisibleCalendarsQueryKey =
   | ReturnType<
       typeof calendarKeys.visibleCalendars
     >['_ctx']['graphql']['queryKey'];
+
+type CalendarListReadContext = {
+  client: QueryClient;
+  queryKey: VisibleCalendarsQueryKey;
+};
 
 /**
  * Calendars visible to the viewer across connected and delegated inboxes,
@@ -82,7 +89,8 @@ function cachedVisibleCalendarsQueryOptions(
 ) {
   return {
     queryKey: calendarKeys.visibleCalendars(userId)._ctx.graphql.queryKey,
-    queryFn: () => readCalendarList(host),
+    queryFn: ({ client, queryKey }: CalendarListReadContext) =>
+      readCalendarList(host, client.getQueryData(queryKey) !== undefined),
     // A list restored from the device is stamped 0 and must be read once.
     staleTime: (query: { state: { dataUpdatedAt: number } }) =>
       query.state.dataUpdatedAt === 0 ? 0 : Infinity,
@@ -123,24 +131,35 @@ async function listCalendars() {
 }
 
 /**
- * Reads the list from the cache. A cache that has not answered a calendar read
- * gets the read deadline; past it, or if its read fails, the list comes from
- * REST.
+ * Reads the list from the cache. A read the page has no list for yet, or one
+ * from a cache that has not answered a calendar read, gets the read deadline;
+ * past it, or if its read fails, the list comes from REST. Until a list
+ * arrives the week draws no events, so a stalled cache must not hold it.
  */
-async function readCalendarList(host: CacheHost) {
-  if (calendarCacheAnswered(host)) return readCachedCalendars();
-  const cached = await withinReadDeadline(
-    (async () => {
-      try {
-        return await readCachedCalendars();
-      } catch {
-        return 'not-ready' as const;
-      }
-    })()
-  );
-  return cached === 'not-ready' || cached === 'deadline'
-    ? listCalendars()
-    : cached;
+async function readCalendarList(host: CacheHost, shown: boolean) {
+  if (shown && calendarCacheAnswered(host)) return readCachedCalendars();
+  return Telemetry.span('calendar.read_list', async (span) => {
+    span.setAttr('calendar.list.shown', shown);
+    const cached = await withinReadDeadline(
+      (async () => {
+        try {
+          return await readCachedCalendars();
+        } catch {
+          return 'not-ready' as const;
+        }
+      })()
+    );
+    if (cached !== 'not-ready' && cached !== 'deadline') {
+      span.setAttr('calendar.list.source', 'cache');
+      return cached;
+    }
+    span.setAttr('calendar.list.source', 'rest');
+    span.setAttr(
+      'calendar.list.reason',
+      cached === 'deadline' ? 'deadline' : 'cache-error'
+    );
+    return listCalendars();
+  });
 }
 
 /** Reads the calendar list from the cache, fetching it once when absent. */
