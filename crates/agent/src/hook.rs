@@ -378,7 +378,16 @@ impl StreamBridge {
             }
             tracing::warn!("model kept writing tool calls as text; keeping its reply");
         }
-        let held = guard.flush();
+        // A reply that also made a real call keeps its plain text but not a
+        // call line it wrote beside it, which would show after the call.
+        let calls_a_tool = content
+            .iter()
+            .any(|part| matches!(part, rig_core::message::AssistantContent::ToolCall(_)));
+        let held = if calls_a_tool {
+            guard.abandon()
+        } else {
+            guard.flush()
+        };
         drop(guard);
         self.send_text(held);
         ModelTurnAction::Continue
@@ -406,6 +415,14 @@ impl StreamBridge {
             .await;
         if matches!(action, Some(InvalidToolCallAction::Retry { .. })) {
             self.drop_started_calls();
+            // Rig abandons the reply without asking whether it stands, so
+            // the text guard must start the next reply afresh here.
+            let held = self
+                .text_calls
+                .lock()
+                .expect("text_calls poisoned")
+                .abandon();
+            self.send_text(held);
         }
         action
     }

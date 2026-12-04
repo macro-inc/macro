@@ -5,6 +5,9 @@
 //! tool runs and the reader gets the call as the answer. The stream holds
 //! back any line that could be such a call until it can tell, so a call the
 //! loop retries never reaches the reader.
+//!
+//! Only the `call:default_api:` line shape is caught; Gemini's other text
+//! shape, a `tool_code` block printing `default_api.Tool(...)`, is not.
 
 use rig_core::OneOrMany;
 use rig_core::message::AssistantContent;
@@ -102,5 +105,16 @@ impl TextCallGuard {
     /// The reply was thrown away: drop what was held, and start the next one.
     pub(crate) fn discard(&mut self) {
         *self = Self::default();
+    }
+
+    /// The loop threw the reply away for another reason (it called a tool
+    /// that was not loaded) without asking whether it stands: return what
+    /// was held unless it is a call written as text, which never reaches the
+    /// reader, and start the next reply.
+    pub(crate) fn abandon(&mut self) -> String {
+        let held = std::mem::take(&mut self.held);
+        let holding_call = self.holding_call;
+        *self = Self::default();
+        if holding_call { String::new() } else { held }
     }
 }

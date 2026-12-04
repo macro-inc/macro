@@ -94,3 +94,15 @@ fn a_reply_with_a_real_tool_call_is_not() {
     ]);
     assert!(!is_text_tool_call(&content));
 }
+
+#[test]
+fn an_abandoned_reply_returns_plain_text_and_drops_a_call() {
+    let mut guard = TextCallGuard::default();
+    assert_eq!(guard.push("Checking"), "Checking");
+    assert_eq!(guard.abandon(), "");
+    // The next reply starts a fresh line: a call on it is held.
+    assert_eq!(guard.push("call:default_api:X{}"), "");
+    assert_eq!(guard.abandon(), "");
+    assert_eq!(guard.push("ca"), "");
+    assert_eq!(guard.abandon(), "ca");
+}

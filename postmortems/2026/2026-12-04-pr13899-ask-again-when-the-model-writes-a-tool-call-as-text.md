@@ -9,6 +9,8 @@ paths:
   - "crates/agent/AGENTS.md"
   - "crates/agent/src/hook.rs"
   - "crates/agent/src/lib.rs"
+  - "crates/agent/src/model/gemini_replay.rs"
+  - "crates/agent/src/model/gemini_replay/test.rs"
   - "crates/agent/src/model/router.rs"
   - "crates/agent/src/test/agent_loop/mod.rs"
   - "crates/agent/src/test/agent_loop/test_text_tool_calls.rs"
@@ -33,7 +35,7 @@ Gemini (Auto's model for simple prompts) sometimes writes a function call as pla
 
 ## Fix
 
-`StreamBridge::handle_model_turn_finished` retries a tool-free reply that has a `call:default_api:` line, with feedback telling the model to call the tool, at most twice per run (`src/text_tool_call.rs`). The stream holds back any line that could start such a call, so the retried text never reaches the reader. After two retries the reply stands as before.
+`StreamBridge::handle_model_turn_finished` retries a tool-free reply that has a `call:default_api:` line, with feedback telling the model to call the tool, at most twice per run (`src/text_tool_call.rs`). The stream holds back any line that could start such a call, so the retried text never reaches the reader. After two retries the reply stands as before. A reply rig throws away for an unloaded tool resets the hold too, and Gemini replay treats the feedback message as part of the current turn, so the retry keeps its signatures.
 
 ## How it was found
 
@@ -41,7 +43,7 @@ The session's folded transcript: the turns that failed hold only text with an `e
 
 ## Prevention
 
-`test/agent_loop/test_text_tool_calls.rs` replays the session's reply shape, streamed in pieces: the text call is retried, the real call runs, and the call text never reaches the stream. It also covers the retry budget and ordinary replies. `text_tool_call/test.rs` covers the line holding.
+`test/agent_loop/test_text_tool_calls.rs` replays the session's reply shape, streamed in pieces: the text call is retried, the real call runs, and the call text never reaches the stream. It also covers the retry budget and ordinary replies. `text_tool_call/test.rs` covers the line holding. Another loop test covers a call written as text right after an abandoned reply. `gemini_replay/test.rs` checks that a turn with mid-turn feedback still restores every signature.
 
 ## Prior art
 
