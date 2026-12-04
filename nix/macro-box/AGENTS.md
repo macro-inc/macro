@@ -233,8 +233,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/tmp` (`JoinsNamespaceOf` the display), which holds only `:1`'s socket.
   They keep user namespaces (Chromium's sandbox) and W+X memory (JITs). The
   firewall rejects group `macro-agent` on 127.0.0.1:5900 and :9222 (macro's
-  own VNC and DevTools) and on its own display's VNC (5901) and X port
-  (6011), and neither Xvnc listens on an abstract socket.
+  own VNC and DevTools) and on its own display's VNC (5901), X port
+  (6011) and browser's DevTools port (9224), and neither Xvnc listens on an
+  abstract socket.
 - A person's take-over of the agent's screen pauses only its computer use;
   nothing freezes the agent. Its runtime refuses its own desktop and browser
   steps while `~macro/agent/state/screen-driver` says a person drives, and
@@ -249,13 +250,26 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   so not even a Bash `xdotool` reaches the screen. It fails closed: a
   missing or unreadable `/run/macro-agent-screen` holds the input too. It
   logs each change of state and each such error to the journal.
-  Screenshots, accessibility and the clipboard still pass. The agent's Xvnc
-  runs with `-SendPrimary=0`. `checks.macro-box-agent-xgate` tests its
-  framing and the driver state.
+  Screenshots, accessibility and the clipboard still pass (the driver's own
+  copy in the agent's Chromium is that client's selection, so the clipboard
+  can't be gated). The agent's Xvnc runs with `-SendPrimary=0`.
+  `checks.macro-box-agent-xgate` tests its framing and the driver state.
+  The browser's DevTools have a gate too: Chromium listens on 9224 and
+  `macro-agent-cdpgate` (`files/macro-agent-cdpgate.py`, the same user)
+  serves the agent's 9223, relaying HTTP and WebSockets (it drops
+  `Sec-WebSocket-Extensions`, so frames are never compressed) and, while
+  the driver file exists, answering every `Input.*` call itself with a
+  DevTools error instead of passing it, so a Bash Playwright `page.click`
+  doesn't reach the page either. Every other method passes (page script
+  such as `Runtime.evaluate` of `el.click()` still runs). It fails closed
+  the same way and closes a connection it can't follow.
+  `checks.macro-box-agent-cdpgate` tests it. Both gates read the driver
+  state through `files/macro_agent_gate.py`, beside them in one store
+  directory.
 - `macro-agent-restart` (from `macro-agent.path`) and the runtime updater's
   switch take one lock, `/run/macro-agent-restart/lock` (root only), so a
   restart never lands mid-switch. No CI job builds the macro-box checks
-  (`macro-box-agent-xgate`, `macro-box-boot`): run
+  (`macro-box-agent-xgate`, `macro-box-agent-cdpgate`, `macro-box-boot`): run
   `nix build .#checks.x86_64-linux.<check>` by hand when you change
   `nix/macro-box`.
 - agent.env is a systemd credential (`LoadCredential`), never process
@@ -308,7 +322,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   inspection. Chromium retains its user namespaces. Boot-time pruning
   requires an empty agent cgroup because children can survive a restart.
 - The agent's desktop is five system units in that sandbox, and the display
-  gate beside it, none in macro's session, wanted by
+  and DevTools gates beside them, none in macro's session, wanted by
   `macro-agent-desktop.target`: `macro-agent-display` (Xvnc `:11` on
   loopback TCP 6011, reached as `:1` through `macro-agent-xgate`; VNC
   127.0.0.1:5901),
@@ -317,8 +331,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
   monitor a call or a listening session records) and `macro-agent-browser` (Chromium with forced
-  accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
-  as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
+  accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9224
+  behind the DevTools gate on 127.0.0.1:9223, `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
   after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
   makes the shared `/tmp`. They and computer-use-linux get
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
@@ -693,7 +707,11 @@ existing credentials: no new pairing and no Claude login.
   DevTools on loopback only with a profile under its home; the `agent` sink
   and its monitor exist; the listening capture (parec on the monitor, 16 kHz
   mono PCM16) reads an idle desktop as silence under the capability's gate
-  and a tone played into the sink well above it; the clipboard round-trips on `:1`; AT-SPI reports
+  and a tone played into the sink well above it; while a person drives, its
+  input stops at the display gate and its DevTools refuse `Input.*` calls
+  but still evaluate and take screenshots, its slice is not frozen and
+  its display answers, and both pass again after the hand-back; the
+  clipboard round-trips on `:1`; AT-SPI reports
   `IsEnabled`; computer-use-linux lists Chromium's
   window, reads its AT-SPI tree and returns a screenshot PNG; the agent rejects a credentialed repo URL without
   contacting the repo; an environment macro stages in the inbox is installed
