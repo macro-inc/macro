@@ -877,6 +877,8 @@ fn range(name: Option<&str>, values: &str) -> ChartSeriesRange {
     ChartSeriesRange {
         name: name.map(str::to_owned),
         values: values.into(),
+        x: None,
+        sizes: None,
     }
 }
 
@@ -1087,6 +1089,163 @@ fn chart_cell_ops_read_their_json() {
         op,
         EditOp::SetChartCells { ref cells, ranges: Some(_), .. } if cells.len() == 3
     ));
+}
+
+// ---- every chart type through its cells -------------------------------------
+
+/// The first chart of a deck whose outline passes `pick`: (slide index,
+/// slide id, shape id, outline).
+fn find_chart(
+    pres: &mut Presentation,
+    pick: impl Fn(&ChartOutline) -> bool,
+) -> (usize, u32, u32, ChartOutline) {
+    for i in 0..pres.slides().len() {
+        for (shape, c) in charts(pres, i) {
+            if pick(&c) {
+                return (i, slide_id(pres, i), shape, c);
+            }
+        }
+    }
+    panic!("no such chart");
+}
+
+/// The first cell of an A1 range (`B2:B6` → `B2`).
+fn first_cell(range: &str) -> String {
+    range.split(':').next().unwrap_or(range).to_owned()
+}
+
+#[test]
+fn outlines_bind_every_chart_type_with_workbook_cells() {
+    let mut pres = corpus("charts-advanced.pptx");
+    // A combination: columns and a line, each its own plot.
+    let (_, _, _, combo) = find_chart(&mut pres, |c| c.plots.len() == 2);
+    assert_eq!(
+        combo.plots.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(),
+        ["column", "line"]
+    );
+    assert_eq!(
+        combo.series.iter().map(|s| s.plot).collect::<Vec<_>>(),
+        [0, 1]
+    );
+    let ranges = combo.data.as_ref().unwrap().ranges.clone();
+    assert_eq!(ranges.series.len(), 2);
+    assert!(ranges.categories.is_some());
+
+    // Scatter: x values per series, and no categories.
+    let (_, _, _, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let data = scatter.data.as_ref().unwrap();
+    assert!(data.ranges.categories.is_none(), "{data:?}");
+    assert!(data.ranges.series.iter().all(|s| s.x.is_some()), "{data:?}");
+    assert!(scatter.series.iter().all(|s| s.x.is_some()));
+
+    // Bubble: x values and sizes.
+    let (_, _, _, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let data = bubble.data.as_ref().unwrap();
+    assert!(data.ranges.series[0].sizes.is_some(), "{data:?}");
+    assert_eq!(
+        bubble.series[0].sizes.as_ref().map(Vec::len),
+        Some(bubble.series[0].values.len())
+    );
+
+    // Radar reads categories like a line chart.
+    let (_, _, _, radar) = find_chart(&mut pres, |c| c.kind == "radar");
+    assert!(radar.data.as_ref().unwrap().ranges.categories.is_some());
+}
+
+#[test]
+fn set_chart_cells_edits_scatter_bubble_and_combination_charts() {
+    let mut pres = corpus("charts-advanced.pptx");
+
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let r = scatter.data.unwrap().ranges.series[0].clone();
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide,
+            shape,
+            cells: vec![
+                cell(&first_cell(r.x.as_deref().unwrap()), ChartCellValue::Number { value: 0.5 }),
+                cell(&first_cell(&r.values), ChartCellValue::Number { value: 42.0 }),
+            ],
+            ranges: None,
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    assert_eq!(c.series[0].x.as_ref().unwrap()[0], Some(0.5));
+    assert_eq!(c.series[0].values[0], Some(42.0));
+
+    let (i, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let r = bubble.data.unwrap().ranges.series[0].clone();
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide,
+            shape,
+            cells: vec![cell(
+                &first_cell(r.sizes.as_deref().unwrap()),
+                ChartCellValue::Number { value: 77.0 },
+            )],
+            ranges: None,
+        }],
+    );
+    assert_eq!(
+        chart(&mut pres, i, shape).series[0].sizes.as_ref().unwrap()[0],
+        Some(77.0)
+    );
+
+    let (i, slide, shape, combo) = find_chart(&mut pres, |c| c.plots.len() == 2);
+    let r = combo.data.unwrap().ranges.series[1].clone();
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide,
+            shape,
+            cells: vec![cell(&first_cell(&r.values), ChartCellValue::Number { value: 0.25 })],
+            ranges: None,
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    assert_eq!(c.series[1].values[0], Some(0.25));
+    assert_eq!(c.series[1].plot, 1, "the line stays the line");
+    assert_eq!(c.plots.len(), 2);
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_cells_adds_a_scatter_series_with_its_x_values() {
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let mut ranges = scatter.data.unwrap().ranges;
+    let first = ranges.series[0].clone();
+    // A third series reusing the first one's x column, values in column H.
+    let rows = first.values.split(':').map(|c| c.trim_start_matches(char::is_alphabetic).to_owned()).collect::<Vec<_>>();
+    let values = format!("H{}:H{}", rows[0], rows[rows.len() - 1]);
+    let mut cells = vec![cell("H1", ChartCellValue::Text { text: "Third".into() })];
+    let (top, bottom): (u32, u32) = (rows[0].parse().unwrap(), rows[rows.len() - 1].parse().unwrap());
+    for row in top..=bottom {
+        cells.push(cell(&format!("H{row}"), ChartCellValue::Number { value: f64::from(row) }));
+    }
+    ranges.series.push(ChartSeriesRange {
+        name: Some("H1".into()),
+        values,
+        x: first.x.clone(),
+        sizes: None,
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide,
+            shape,
+            cells,
+            ranges: Some(ranges),
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    let third = c.series.last().unwrap();
+    assert_eq!(third.name, "Third");
+    assert_eq!(third.x, c.series[0].x, "it shares the first series' x values");
+    assert_eq!(third.values[0], Some(f64::from(top)));
+    assert_integrity(&mut pres);
 }
 
 // ---- setChartType ------------------------------------------------------------
