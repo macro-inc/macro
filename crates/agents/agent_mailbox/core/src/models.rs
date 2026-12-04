@@ -193,6 +193,7 @@ pub struct MailMessage {
     pub id: ProviderMessageId,
     /// The mailbox the provider says holds it; checked against the agent's own.
     #[cfg_attr(feature = "wire", serde(skip))]
+    #[schema(ignore)]
     pub mailbox: ProviderMailboxId,
     /// The conversation it belongs to.
     pub thread_id: Option<String>,
@@ -212,6 +213,7 @@ pub struct MailMessage {
     /// agent's routes, so its context stays text; only the team admins'
     /// read carries it, sanitized ([`OverseenMailMessage`]).
     #[cfg_attr(feature = "wire", serde(skip))]
+    #[schema(ignore)]
     pub html_body: Option<String>,
     /// When the provider recorded it.
     pub created_at: Option<DateTime<Utc>>,
@@ -221,6 +223,7 @@ pub struct MailMessage {
     /// Its headers by lowercase name, for screening automated mail; never
     /// shown to the agent.
     #[cfg_attr(feature = "wire", serde(skip))]
+    #[schema(ignore)]
     pub headers: BTreeMap<String, String>,
 }
 
