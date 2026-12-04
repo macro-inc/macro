@@ -306,9 +306,10 @@ the gateway `/email` prefix.
 - `gmail_ops` workers decode both label write forms: single-message
   `ModifyMessageLabels` and `ModifyMessageLabelsBatch` (up to 1,000 messages).
   A write Gmail or the request gate refuses, or Gmail can't serve, moves to
-  the retry queue delayed by at least the refusal's `retry_after` and a
-  backoff that doubles from a second, with half of it jittered on top,
-  capped at a minute (`gmail_ops::error_policy::retry_delay`). Refused again
+  the retry queue delayed by at least the refusal's `retry_after` (up to the
+  cap) and a backoff that doubles from a second, with half of it jittered
+  on top, the whole wait capped at a minute
+  (`gmail_ops::error_policy::retry_delay`). Refused again
   there, it stays, visible again after its next backoff (the attempt counts
   the retry queue's `ApproximateReceiveCount`). The queue's 100 receives
   then span about 70 minutes on average and at least 48 before the write is

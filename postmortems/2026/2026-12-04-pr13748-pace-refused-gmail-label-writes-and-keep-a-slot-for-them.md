@@ -52,7 +52,7 @@ A label write the per-mailbox gate or Gmail refused went to the retry queue at o
 
 ## Fix
 
-Refused writes wait at least the refusal's `retry_after` and a backoff that doubles from a second, half of it jittered, capped at a minute: a delayed send from the primary queue, a visibility change on the retry queue. A new `Sync` gate budget, one slot short of live, runs inbox sync and link maintenance, so the owner's writes find a slot. The gate names the limit that refused a request, and refusals are logged at INFO with `link_id` and origin only.
+Refused writes wait at least the refusal's `retry_after` (up to the cap) and a backoff that doubles from a second, half of it jittered, the whole wait capped at a minute: a delayed send from the primary queue, a visibility change on the retry queue. A new `Sync` gate budget, one slot short of live, runs inbox sync and link maintenance, so the owner's writes find a slot. The gate names the limit that refused a request, and refusals are logged at INFO with `link_id` and origin only.
 
 ## How it was found
 
