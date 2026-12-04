@@ -1075,6 +1075,158 @@ async fn gmail_message_with_a_label_not_synced_yet_is_stored() -> Result<(), Rep
     stack.finish().await
 }
 
+// -- labels-gmail-no-longer-lists --
+
+/// How often Gmail's label list was read for the inbox.
+fn label_reads(gmail: &gmail_emulator::GmailEmulator, inbox: &Inbox) -> usize {
+    gmail
+        .requests()
+        .iter()
+        .filter(|request| {
+            request.route == Some(Route::LabelsList)
+                && request.mailbox.as_deref() == Some(inbox.email())
+        })
+        .count()
+}
+
+/// An import of a mailbox whose old mail carries a label id Gmail no longer
+/// lists stores that mail without it, and says so once in the workers' log
+/// instead of once per message. Gmail shows no label for such an id either.
+///
+/// When this fails: importing a long-used mailbox floods the logs with a
+/// warning for every message carrying an old label id.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_an_import_reports_label_ids_gmail_no_longer_lists_once() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let gmail = stack.gmail();
+    gmail.add_mailbox(&SeedMailbox {
+        email: ada.email().to_owned(),
+        labels: vec![gmail_emulator::SeedLabel {
+            id: Some("Label_7".to_owned()),
+            name: "Old project".to_owned(),
+        }],
+        ..Default::default()
+    })?;
+    let subjects = ["Old plan", "Old notes", "Old minutes"];
+    let mail: Vec<Mail> = subjects
+        .iter()
+        .map(|subject| {
+            let mut mail = Mail::new("Grace <grace@example.com>", subject, "Long ago.");
+            mail.labels = vec!["Label_7".to_owned()];
+            mail
+        })
+        .collect();
+    stack.seed_mailbox(Provider::Gmail, ada.email(), &mail)?;
+    gmail.unlist_label(ada.email(), "Label_7")?;
+
+    let inbox = ada.link_gmail().await?;
+    for subject in subjects {
+        let thread = wait_for_thread_named(&inbox, "inbox", subject).await?;
+        assert!(
+            !thread["messages"][0]["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|label| label["provider_label_id"] == "Label_7"),
+            "{subject} carries a label Gmail doesn't list"
+        );
+    }
+
+    let log = stack.workers_log();
+    assert_eq!(
+        log.matches("Some message labels not found in database")
+            .count(),
+        0,
+        "a warning per message"
+    );
+    assert_eq!(
+        log.matches("label ids Gmail's label list doesn't name")
+            .count(),
+        1,
+        "one report for the import"
+    );
+    stack.finish().await
+}
+
+/// A message carrying a label id Gmail no longer lists reads Gmail's labels
+/// once; a later change to it reads none within the window, and a label made
+/// in Gmail meanwhile is still read and shows.
+///
+/// When this fails: every change to old mail carrying such an id reads the
+/// mailbox's whole label list again, or a label made in Gmail within the
+/// window never shows.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_label_id_gmail_no_longer_lists_is_read_once_a_window() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    let gmail = stack.gmail();
+    let email = inbox.email();
+
+    // The first push claims the catalog window; only lookups read after it.
+    inbox.deliver(&Mail::new(
+        "Barrier <barrier@example.com>",
+        "First push",
+        ".",
+    ))?;
+    inbox.wait_for_preview("inbox", "First push").await?;
+    let old = stack.make_provider_label(&inbox, "Old project").await?;
+
+    // The mail arrives with the label, which then leaves Gmail's list.
+    let push = gmail.push_config();
+    gmail.set_push(None);
+    let mut mail = Mail::new("Grace <grace@example.com>", "Filed long ago", "Old.");
+    mail.labels = vec![old.clone()];
+    let delivered = inbox.deliver(&mail)?;
+    gmail.unlist_label(email, &old)?;
+    let reads = label_reads(gmail, &inbox);
+    gmail.set_push(push);
+    gmail.push_now(email)?;
+    let thread = wait_for_thread_named(&inbox, "inbox", "Filed long ago").await?;
+    let thread_id = thread["db_id"].as_str().unwrap_or_default().to_owned();
+    assert_eq!(
+        label_reads(gmail, &inbox),
+        reads + 1,
+        "the unknown id is read once"
+    );
+
+    // Reading it in Gmail: the message still carries the id the stored copy
+    // lacks, and the window remembers that Gmail doesn't list it.
+    gmail.modify_labels(email, &delivered.id, &[], &["UNREAD".to_owned()])?;
+    inbox
+        .wait_for_thread(&thread_id, "the read made in Gmail", |thread| {
+            thread["messages"][0]["is_read"] == true
+        })
+        .await?;
+    assert_eq!(
+        label_reads(gmail, &inbox),
+        reads + 1,
+        "a remembered id is read again"
+    );
+
+    // A label made in Gmail within the same window is still read.
+    let new = stack.make_provider_label(&inbox, "New project").await?;
+    gmail.modify_labels(email, &delivered.id, std::slice::from_ref(&new), &[])?;
+    inbox
+        .wait_for_thread(&thread_id, "the label made in Gmail", |thread| {
+            thread["messages"][0]["labels"]
+                .as_array()
+                .is_some_and(|labels| {
+                    labels.iter().any(|label| {
+                        label["provider_label_id"] == new.as_str() && label["name"] == "New project"
+                    })
+                })
+        })
+        .await?;
+    assert_eq!(
+        label_reads(gmail, &inbox),
+        reads + 2,
+        "the new label is read once"
+    );
+    stack.finish().await
+}
+
 // -- scenario-held locks --
 
 /// How many of the services' database sessions wait for a row lock.

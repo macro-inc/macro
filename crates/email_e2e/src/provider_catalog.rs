@@ -94,11 +94,15 @@ impl Stack {
 
     /// Ends a Gmail inbox's label catalog window, as if it had run out: the
     /// next push reads Gmail's labels again, which pushes otherwise do at
-    /// most once a window, to find renames and deletions.
+    /// most once a window, to find renames and deletions, and label ids a
+    /// read found Gmail no longer lists are forgotten.
     pub async fn end_label_catalog_window(&self, inbox: &Inbox) -> Result<(), Report> {
         let mut redis = self.redis().await?;
         let _: usize = redis
-            .del(format!("label_catalog_refresh:{}", inbox.link_id()))
+            .del(&[
+                format!("label_catalog_refresh:{}", inbox.link_id()),
+                format!("label_catalog_unlisted:{}", inbox.link_id()),
+            ])
             .await?;
         Ok(())
     }
