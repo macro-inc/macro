@@ -24,11 +24,19 @@ export function useContactMail(contact: Accessor<CrmContact | undefined>) {
   const block = (): RecordMailBlock | undefined => {
     const current = contact();
     if (!current || contactEmails(current).length === 0) return;
+    if (contactArchived(current)) return 'archived';
     const company = parent.company();
-    if (contactArchived(current) || company?.hidden) return 'archived';
+    if (company?.hidden) return 'archived';
     if (company?.emailSync === false) return 'syncOff';
   };
-  const checking = () => !!contact()?.companyId && parent.query.isLoading;
+  const checking = () => {
+    const current = contact();
+    return (
+      !!current?.companyId &&
+      !contactArchived(current) &&
+      parent.query.isLoading
+    );
+  };
   const addresses = createMemo(
     () => {
       const current = contact();
