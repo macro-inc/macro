@@ -32,6 +32,7 @@ required-features = ["cli"]
 [dependencies]
 base64 = { workspace = true }
 clap = { workspace = true, optional = true }
+font_db = { path = "../font_db" }
 gif = { workspace = true }
 miniz_oxide = { workspace = true }
 png = { workspace = true }
