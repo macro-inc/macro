@@ -31,7 +31,7 @@ The details panel rendered its Archive control only while the record was visible
 
 ## Fix
 
-The details control now renders in both states and reads Archive or Restore person or company. It remounts when the record flips, as the control beside the name already does, so its confirmation leaves with the old state. Kept mounted, the phone confirmation sheet could stall halfway through closing when its owner re-rendered. After a save, focus returns to the details control in the same sheet or split before the existing fallbacks. A change counts as pending only until the record shows it: the refresh of the lists afterwards could take many seconds on dev, and the flipped control would have sat disabled and unable to take focus. The picker gives the checked section the only Tab stop and moves focus with the arrow keys, Home and End; Enter or Space chooses, since choosing switches the section and closes the drawer.
+The details control now renders in both states and reads Archive or Restore person or company. It remounts when the record flips, as the control beside the name already does, so its confirmation leaves with the old state. Kept mounted, the phone confirmation sheet could stall halfway through closing when its owner re-rendered. After a save, focus returns to the details control in the same sheet or split before the existing fallbacks. A change counts as pending only until the record shows it: the refresh of the lists afterwards could take many seconds on dev, and the flipped control would have sat disabled and unable to take focus. The picker gives the checked section the only Tab stop and moves focus with the arrow keys, Home and End; Enter or Space chooses, since choosing switches the section and closes the drawer. Tab stays on the focused section: the drawer's focus trap catches Tab only on the checked one, and on the preview Tab from a section the arrows reached went to the page behind the drawer.
 
 ## How it was found
 
@@ -39,7 +39,7 @@ Seen while walking #13703's keyboard focus fixes on a dev preview: after archivi
 
 ## Prevention
 
-The CRM archive browser harness restores a person and a company from Record details on Emails by keyboard, checks that a person archived with their company is sent to the company from there, checks where focus lands after archiving from the details, holds the refresh after a save to check the flipped control is usable and focused before the lists catch up, and that pressing it then saves both changes and reports both, and walks the phone picker with arrows, Home, End and Tab. They fail without the fix.
+The CRM archive browser harness restores a person and a company from Record details on Emails by keyboard, checks that a person archived with their company is sent to the company from there, checks where focus lands after archiving from the details, holds the refresh after a save to check the flipped control is usable and focused before the lists catch up, and that pressing it then saves both changes and reports both, and walks the phone picker with arrows, Home, End, and Tab from both the checked section and one the arrows reached. They fail without the fix.
 
 ## Prior art
 

@@ -860,8 +860,8 @@ test('the phone section picker moves with the arrow keys and has one Tab stop', 
   await expect(radio('Emails')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(radio('Files')).toBeFocused();
-  // The stop moves with focus, so Tab doesn't leave the drawer from a
-  // section the arrows reached.
+  // Tab stays on a section the arrows reached, without choosing it, rather
+  // than leaving the drawer.
   await page.keyboard.press('Tab');
   await expect(radio('Files')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
