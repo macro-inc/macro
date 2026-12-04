@@ -1,3 +1,5 @@
+import { isMacroAgentId } from '@core/constant/macroAgent';
+import { isMacroNewId } from '@core/constant/macroNew';
 import type {
   AgentSessionEntity,
   ChatEntity,
@@ -12,6 +14,7 @@ import {
   sortConversationTimestamp,
 } from './conversation-list';
 import type { AgentsMode } from './mode';
+import { MACRO_PERSONA_ID } from './roster';
 
 export type AgentConversationEntity = WithNotification<
   AgentSessionEntity | ChatEntity
@@ -23,6 +26,19 @@ export function conversationBotId(
 ): string | undefined {
   if (conversation.type !== 'agent_session') return undefined;
   return conversation.bot?.id ?? conversation.botId;
+}
+
+/**
+ * The roster persona a conversation ran as: its bot's bare id, or Macro's
+ * default persona for plain chats and sessions Macro's own bots ran.
+ */
+export function conversationAgentId(
+  conversation: AgentConversationEntity
+): string {
+  const botId = conversationBotId(conversation);
+  if (!botId || isMacroAgentId(botId) || isMacroNewId(botId))
+    return MACRO_PERSONA_ID;
+  return botId.startsWith('bot|') ? botId.slice('bot|'.length) : botId;
 }
 export type AgentConversationTarget = Pick<
   AgentConversationEntity,

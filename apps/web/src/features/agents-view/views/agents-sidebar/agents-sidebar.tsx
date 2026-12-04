@@ -316,6 +316,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                 />
                 <ConversationFiltersControl
                   filters={props.filters}
+                  agents={props.agents}
                   onFilterChange={props.onFilterChange}
                   onClearFilters={props.onClearFilters}
                   showUnlistedRuns={props.showUnlistedRuns}

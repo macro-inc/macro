@@ -39,6 +39,7 @@ function desktopList(
   const onLoadMore = vi.fn();
   const factsOf = (row: AgentSessionEntity): ConversationFacts => ({
     mode: 'code',
+    agentId: row.botId,
     state: waiting.has(row.id) ? 'waiting' : 'dormant',
     unread: false,
     pullRequest: row.pullRequestState ?? null,

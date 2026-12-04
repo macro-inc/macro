@@ -80,6 +80,7 @@ import { Topbar } from '../components/Topbar';
 import type { ConversationActions } from '../context/conversation-actions';
 import { DataModeProvider, dataModeFor } from '../context/data-mode';
 import { type AgentKind, modeForKind } from '../core/agent-kind';
+import { conversationAgentOptions } from '../core/conversation-filters';
 import type { AgentsMode } from '../core/mode';
 import { type AgentsPage, parseAgentsPage } from '../core/pages';
 import {
@@ -273,6 +274,13 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const updateSessions = () =>
     (query.isPending ? [] : (query.data?.entities ?? [])).filter(
       (entity): entity is AgentSessionEntity => entity.type === 'agent_session'
+    );
+  // Every agent the user has a conversation with, for the Agent filter.
+  const agentFilterOptions = (selected: readonly string[]) =>
+    conversationAgentOptions(
+      allConversations(),
+      rosterSource.roster(),
+      selected
     );
   const modeForConversation = (conversation: AgentConversationEntity) =>
     conversationMode(conversation, (botId) =>
@@ -605,6 +613,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
         }
       }}
       filters={listView.filters()}
+      agents={agentFilterOptions(listView.filters().agent)}
       onFilterChange={listView.setSelected}
       onClearFilters={listView.clear}
       activePage={selected() || props.dmChannelId ? undefined : page()}
@@ -651,6 +660,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const sidebar = () => (
     <AgentsSidebar
       filters={listView.filters()}
+      agents={agentFilterOptions(listView.filters().agent)}
       grouping={listView.grouping()}
       onFilterChange={listView.setSelected}
       onClearFilters={listView.clear}
@@ -989,6 +999,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
                     page() === 'archived' ? setArchivedSearch : setSearch
                   }
                   filters={phoneListView().filters()}
+                  agents={agentFilterOptions(phoneListView().filters().agent)}
                   onFilterChange={(category, value, selected) =>
                     phoneListView().setSelected(category, value, selected)
                   }

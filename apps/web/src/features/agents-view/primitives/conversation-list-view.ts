@@ -34,6 +34,15 @@ function stringsOf<Value extends string>(
   return allowed.filter((option) => value.includes(option));
 }
 
+function idsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [
+    ...new Set(
+      value.filter((id): id is string => typeof id === 'string' && !!id)
+    ),
+  ];
+}
+
 function parseView(raw: string | null): ConversationListViewState | undefined {
   if (!raw) return;
   let parsed: unknown;
@@ -56,6 +65,7 @@ function parseView(raw: string | null): ConversationListViewState | undefined {
     sort: sort ?? DEFAULT_VIEW.sort,
     filters: {
       type: stringsOf(view.filters?.type, ['chat', 'code'] as const),
+      agent: idsOf(view.filters?.agent),
       status: stringsOf(view.filters?.status, [
         'waiting',
         'working',

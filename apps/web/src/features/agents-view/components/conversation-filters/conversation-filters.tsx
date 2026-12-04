@@ -9,18 +9,22 @@ import CodeIcon from '@icon/system/regular/code.svg';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import { Dropdown } from '@ui';
-import { batch } from 'solid-js';
+import { batch, createMemo, Show } from 'solid-js';
 import {
   activeFilterCount,
+  type ConversationAgentOption,
   type ConversationFilterCategory,
   type ConversationFilters,
   type PullRequestFilter,
   type StatusFilter,
 } from '../../core/conversation-filters';
 import type { AgentsMode } from '../../core/mode';
+import { AgentIcon } from '../AgentGlyph';
 import { SessionStatusGlyph } from '../session-status-glyph/session-status-glyph';
 
-type FilterValue = AgentsMode | StatusFilter | PullRequestFilter;
+/** A selectable value in any category; agent ids are open strings. */
+export type ConversationFilterValue = string;
+type FilterValue = ConversationFilterValue;
 
 const TYPE_OPTIONS: ListControlOption<AgentsMode>[] = [
   {
@@ -105,17 +109,72 @@ const PR_OPTIONS: ListControlOption<PullRequestFilter>[] = [
     icon: () => <GitPullRequestIcon class="size-3.5 text-ink-extra-muted" />,
   },
 ];
-export const FILTER_GROUPS: ListFilterGroup<
+
+type ConversationFilterGroup = ListFilterGroup<
   ConversationFilterCategory,
   FilterValue
->[] = [
-  {
-    id: 'type',
-    get label() {
-      return t('agentWork.typeFilter');
-    },
-    options: TYPE_OPTIONS,
+>;
+
+const TYPE_GROUP: ConversationFilterGroup = {
+  id: 'type',
+  get label() {
+    return t('agentWork.typeFilter');
   },
+  options: TYPE_OPTIONS,
+};
+
+/** An agent's picture, or its mark when it has none. */
+export function AgentFilterIcon(props: { agent: ConversationAgentOption }) {
+  return (
+    <Show
+      when={props.agent.avatarUrl}
+      fallback={
+        <AgentIcon
+          agent={props.agent}
+          class="size-3.5 shrink-0 text-ink-muted"
+        />
+      }
+    >
+      {(url) => (
+        <img
+          src={url()}
+          alt=""
+          class="size-3.5 shrink-0 rounded-full object-cover"
+        />
+      )}
+    </Show>
+  );
+}
+
+/** The Agent filter's options, named as the roster or the sessions name them. */
+export function agentFilterOptions(
+  agents: readonly ConversationAgentOption[]
+): ListControlOption<FilterValue>[] {
+  return agents.map((agent) => ({
+    id: agent.id,
+    get label() {
+      return agent.name ?? t('agentWork.unknownAgent');
+    },
+    icon: () => <AgentFilterIcon agent={agent} />,
+  }));
+}
+
+function agentGroup(
+  agents: readonly ConversationAgentOption[]
+): ConversationFilterGroup {
+  return {
+    id: 'agent',
+    get label() {
+      return t('agentWork.agentFilter');
+    },
+    get searchPlaceholder() {
+      return t('agentWork.searchAgents');
+    },
+    options: agentFilterOptions(agents),
+  };
+}
+
+const STATUS_AND_PR_GROUPS: ConversationFilterGroup[] = [
   {
     id: 'status',
     get label() {
@@ -132,8 +191,21 @@ export const FILTER_GROUPS: ListFilterGroup<
   },
 ];
 
+/** Every filter category, with the Agent one only when there are agents. */
+export function conversationFilterGroups(
+  agents: readonly ConversationAgentOption[]
+): ConversationFilterGroup[] {
+  return [
+    TYPE_GROUP,
+    ...(agents.length > 0 ? [agentGroup(agents)] : []),
+    ...STATUS_AND_PR_GROUPS,
+  ];
+}
+
 export type ConversationFiltersProps = {
   filters: ConversationFilters;
+  /** The agents the list can be filtered by (`conversationAgentOptions`). */
+  agents: readonly ConversationAgentOption[];
   onFilterChange: (
     category: ConversationFilterCategory,
     value: FilterValue,
@@ -147,6 +219,7 @@ export type ConversationFiltersProps = {
 export function ConversationFiltersControl(props: ConversationFiltersProps) {
   const count = () =>
     activeFilterCount(props.filters) + (props.showUnlistedRuns ? 1 : 0);
+  const groups = createMemo(() => conversationFilterGroups(props.agents));
   const clear = () =>
     batch(() => {
       props.onClearFilters();
@@ -158,7 +231,7 @@ export function ConversationFiltersControl(props: ConversationFiltersProps) {
       size={count() ? 'xs' : 'icon-xs'}
       class={count() ? undefined : 'size-(--sidebar-control-size)'}
       activeCount={count()}
-      groups={FILTER_GROUPS}
+      groups={groups()}
       isSelected={(category, value) =>
         (props.filters[category] as readonly FilterValue[]).includes(value)
       }

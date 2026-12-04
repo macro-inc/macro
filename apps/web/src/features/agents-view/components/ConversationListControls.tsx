@@ -10,9 +10,10 @@ import CodeIcon from '@icon/system/regular/code.svg';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import { cn, Dropdown } from '@ui';
-import { batch } from 'solid-js';
+import { batch, createMemo } from 'solid-js';
 import {
   activeFilterCount,
+  type ConversationAgentOption,
   type ConversationFilterCategory,
   type ConversationFilters,
   type ConversationGrouping,
@@ -20,8 +21,12 @@ import {
   type StatusFilter,
 } from '../core/conversation-filters';
 import type { AgentsMode } from '../core/mode';
+import {
+  agentFilterOptions,
+  type ConversationFilterValue,
+} from './conversation-filters/conversation-filters';
 
-type FilterValue = AgentsMode | StatusFilter | PullRequestFilter;
+type FilterValue = ConversationFilterValue;
 
 const statusDot = (class_: string) => () => (
   <span class={cn('size-1.5 rounded-full', class_)} />
@@ -78,14 +83,33 @@ const PULL_REQUEST_OPTIONS: ListControlOption<PullRequestFilter>[] = [
   },
 ];
 
-const FILTER_GROUPS: ListFilterGroup<
-  ConversationFilterCategory,
-  FilterValue
->[] = [
-  { id: 'type', label: 'Type', options: TYPE_OPTIONS },
+type FilterGroup = ListFilterGroup<ConversationFilterCategory, FilterValue>;
+
+const TYPE_GROUP: FilterGroup = {
+  id: 'type',
+  label: 'Type',
+  options: TYPE_OPTIONS,
+};
+const STATUS_AND_PR_GROUPS: FilterGroup[] = [
   { id: 'status', label: 'Status', options: STATUS_OPTIONS },
   { id: 'pullRequest', label: 'Pull request', options: PULL_REQUEST_OPTIONS },
 ];
+
+function filterGroups(
+  agents: readonly ConversationAgentOption[]
+): FilterGroup[] {
+  const agentGroup: FilterGroup = {
+    id: 'agent',
+    label: 'Agent',
+    searchPlaceholder: 'Search agents',
+    options: agentFilterOptions(agents),
+  };
+  return [
+    TYPE_GROUP,
+    ...(agents.length > 0 ? [agentGroup] : []),
+    ...STATUS_AND_PR_GROUPS,
+  ];
+}
 
 const GROUPING_OPTIONS: ListControlOption<ConversationGrouping>[] = [
   { id: 'none', label: 'None' },
@@ -94,6 +118,8 @@ const GROUPING_OPTIONS: ListControlOption<ConversationGrouping>[] = [
 
 export type ConversationListControlsProps = {
   filters: ConversationFilters;
+  /** The agents the list can be filtered by (`conversationAgentOptions`); none hides the Agent filter. */
+  agents?: readonly ConversationAgentOption[];
   grouping: ConversationGrouping;
   onFilterChange: (
     category: ConversationFilterCategory,
@@ -115,6 +141,7 @@ export function ConversationListControls(props: ConversationListControlsProps) {
   ) => (props.filters[category] as readonly FilterValue[]).includes(value);
   const activeCount = () =>
     activeFilterCount(props.filters) + (props.showUnlistedRuns ? 1 : 0);
+  const groups = createMemo(() => filterGroups(props.agents ?? []));
   const clearAll = () => {
     batch(() => {
       props.onClearFilters();
@@ -136,7 +163,7 @@ export function ConversationListControls(props: ConversationListControlsProps) {
         size={activeCount() ? 'xs' : undefined}
         class={activeCount() ? undefined : 'size-(--sidebar-control-size)'}
         activeCount={activeCount()}
-        groups={FILTER_GROUPS}
+        groups={groups()}
         isSelected={isSelected}
         selectedIds={(group) => props.filters[group]}
         onSelectionChange={props.onFilterChange}

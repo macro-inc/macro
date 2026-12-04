@@ -478,6 +478,7 @@ export function AgentsSidebar(props: AgentsSidebarProps) {
               </CollapsibleSection.Trigger>
               <ConversationListControls
                 filters={props.filters}
+                agents={props.agents}
                 grouping={props.grouping}
                 onFilterChange={props.onFilterChange}
                 onClearFilters={props.onClearFilters}

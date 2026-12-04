@@ -111,6 +111,7 @@ function Harness(props: {
       search={search()}
       onSearchChange={setSearch}
       filters={props.filters ?? EMPTY_CONVERSATION_FILTERS}
+      agents={[]}
       onFilterChange={() => {}}
       onClearFilters={() => {}}
       showUnlistedRuns={false}

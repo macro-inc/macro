@@ -20,4 +20,18 @@ describe('createConversationListView', () => {
       dispose();
     });
   });
+
+  it('restores the selected agents and drops malformed ids', () => {
+    storage.write(
+      'user-1',
+      JSON.stringify({ filters: { agent: ['gab-codex', 3, '', 'gab-codex'] } })
+    );
+    createRoot((dispose) => {
+      const view = createConversationListView('user-1');
+      expect(view.filters().agent).toEqual(['gab-codex']);
+      view.setSelected('agent', 'macro', true);
+      expect(view.filters().agent).toEqual(['gab-codex', 'macro']);
+      dispose();
+    });
+  });
 });
