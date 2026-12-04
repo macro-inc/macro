@@ -2743,6 +2743,7 @@ export * from './presentationDescription';
 export * from './presentationEditOutcome';
 export * from './presentationEditRequest';
 export * from './presentationRendered';
+export * from './presentationRenderPng';
 export * from './presentationRenderRequest';
 export * from './presentationRenderRequestSlides';
 export * from './presentationSlideImage';

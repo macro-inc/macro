@@ -19530,6 +19530,11 @@ export type PresentationEditRequest = {
 };
 
 /**
+ * The bytes of a stored PNG render.
+ */
+export type PresentationRenderPng = Blob | File;
+
+/**
  * Which slides to render.
  */
 export type PresentationRenderRequest = {
@@ -35851,7 +35856,7 @@ export type GetPresentationRenderResponses = {
     /**
      * The PNG
      */
-    200: Array<number>;
+    200: PresentationRenderPng;
 };
 
 export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
