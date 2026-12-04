@@ -1331,6 +1331,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "The Markdown body could not be rendered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3063,6 +3073,16 @@
           },
           "500": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Markdown body could not be rendered",
             "content": {
               "application/json": {
                 "schema": {

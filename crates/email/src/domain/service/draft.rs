@@ -375,19 +375,18 @@ where
 
     /// Shared pipeline for creating a draft or a sent message.
     ///
-    /// Renders a Markdown body, validates existing message / reply-to, decodes
-    /// and sanitizes the HTML body, upserts contacts, builds thread if needed,
-    /// and inserts the message row via the repo layer.
+    /// Validates existing message / reply-to, decodes and sanitizes the HTML
+    /// body, upserts contacts, builds thread if needed, and inserts the message
+    /// row via the repo layer.
     /// `is_draft` controls the `is_draft` flag persisted on the message row.
     #[tracing::instrument(err, skip(self, link, accessible_inboxes, input))]
     pub(crate) async fn prepare_and_insert_db_message(
         &self,
         link: &Link,
         accessible_inboxes: &[Link],
-        mut input: CreateDraftInput,
+        input: CreateDraftInput,
         is_draft: bool,
     ) -> Result<CreatedDraft, EmailErr> {
-        render_markdown_body(self.markdown_renderer.as_ref(), &mut input).await?;
         let (resolved, contacts, new_thread, _) = self
             .prepare_message(link, accessible_inboxes, input, is_draft, false)
             .await?;
@@ -520,6 +519,7 @@ where
 
         self.validate_thread_hint(link_id, &mut input).await?;
 
+        render_markdown_body(self.markdown_renderer.as_ref(), &mut input).await?;
         decode_and_sanitize_html_body(&mut input)?;
 
         // On send (not drafts), inject the inbox's signature into the body per

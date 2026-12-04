@@ -1525,6 +1525,11 @@ export type createDraftResponse500 = {
   status: 500;
 };
 
+export type createDraftResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
 export type createDraftResponseSuccess = createDraftResponse201 & {
   headers: Headers;
 };
@@ -1532,6 +1537,7 @@ export type createDraftResponseError = (
   | createDraftResponse400
   | createDraftResponse404
   | createDraftResponse500
+  | createDraftResponse502
 ) & {
   headers: Headers;
 };
@@ -3400,6 +3406,11 @@ export type sendMessageResponse500 = {
   status: 500;
 };
 
+export type sendMessageResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
 export type sendMessageResponseSuccess = sendMessageResponse201 & {
   headers: Headers;
 };
@@ -3408,6 +3419,7 @@ export type sendMessageResponseError = (
   | sendMessageResponse403
   | sendMessageResponse404
   | sendMessageResponse500
+  | sendMessageResponse502
 ) & {
   headers: Headers;
 };

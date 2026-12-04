@@ -2987,6 +2987,10 @@ export type CreateDraftErrors = {
     400: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * The Markdown body could not be rendered
+     */
+    502: ErrorResponse;
 };
 
 export type CreateDraftError = CreateDraftErrors[keyof CreateDraftErrors];
@@ -3681,6 +3685,10 @@ export type SendMessageErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * The Markdown body could not be rendered
+     */
+    502: ErrorResponse;
 };
 
 export type SendMessageError = SendMessageErrors[keyof SendMessageErrors];
