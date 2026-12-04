@@ -6521,9 +6521,10 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
         github_pull_requests::domain::models::GithubPullRequestError,
     > {
         let stored = self.stored.lock().unwrap();
-        Ok(keys
+        Ok(stored
             .iter()
-            .filter_map(|key| stored.get(key).cloned().map(|stack| (key.clone(), stack)))
+            .filter(|(key, _)| keys.iter().any(|asked| asked.eq_ignore_ascii_case(key)))
+            .map(|(key, stack)| (key.clone(), stack.clone()))
             .collect())
     }
     async fn update_stacks(
@@ -6650,6 +6651,56 @@ async fn stack_sync_updates_members_and_rechecks_departures_from_both_previous_s
             "fixture/repo/pull/4"
         ]
     );
+}
+
+#[tokio::test]
+async fn stack_sync_retains_stored_key_spelling_for_members_and_departures() {
+    use super::super::pull_request_stack::sync_pull_request_stack;
+    use github_pull_requests::domain::models::CodeReviewReference;
+    let records = StackRecords::default();
+    records.stored.lock().unwrap().extend([
+        (
+            "Fixture/Repo/pull/1".into(),
+            Some(native_stack("old-a", &[1, 2], 1)),
+        ),
+        (
+            "FIXTURE/Repo/pull/2".into(),
+            Some(native_stack("old-a", &[1, 2], 2)),
+        ),
+        (
+            "fixture/REPO/pull/3".into(),
+            Some(native_stack("old-b", &[3, 4], 1)),
+        ),
+        (
+            "Fixture/REPO/pull/4".into(),
+            Some(native_stack("old-b", &[3, 4], 2)),
+        ),
+        ("FIXTURE/REPO/pull/5".into(), None),
+    ]);
+    let client = StubSyncClient::new();
+    client.stacks.lock().unwrap().insert(
+        "fixture/repo/pull/1".into(),
+        Some(native_stack("new", &[1, 3, 5], 1)),
+    );
+    let touched = sync_pull_request_stack(
+        &records,
+        &client,
+        "installation",
+        &CodeReviewReference {
+            repository: "fixture/repo".into(),
+            number: 1,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(touched, std::collections::BTreeSet::from([1, 2, 3, 4, 5]));
+    let stored = records.stored.lock().unwrap();
+    assert_eq!(stored.len(), 5);
+    assert_eq!(stored["Fixture/Repo/pull/1"].as_ref().unwrap().id, "new");
+    assert_eq!(stored["FIXTURE/Repo/pull/2"], None);
+    assert_eq!(stored["fixture/REPO/pull/3"].as_ref().unwrap().position, 2);
+    assert_eq!(stored["Fixture/REPO/pull/4"], None);
+    assert_eq!(stored["FIXTURE/REPO/pull/5"].as_ref().unwrap().position, 3);
 }
 
 #[tokio::test]

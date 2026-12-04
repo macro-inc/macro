@@ -55,7 +55,8 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<super::models::CodeReviewStack>, GithubPullRequestError>>
     + Send;
 
-    /// Read at most 1,000 canonical snapshots in one batch; absent rows are omitted.
+    /// Read at most 1,000 snapshots by case-insensitive key; return stored key spellings.
+    /// Absent rows are omitted, and ambiguous case variants are rejected.
     fn stored_stacks(
         &self,
         github_keys: &[String],
@@ -144,7 +145,8 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         github_key: &str,
     ) -> impl Future<Output = Result<Option<super::models::CodeReviewStack>, Self::Err>> + Send;
 
-    /// Read at most 1,000 canonical snapshots in one indexed batch.
+    /// Read at most 1,000 snapshots by case-insensitive key in one indexed batch.
+    /// Return stored key spellings and reject ambiguous case variants.
     fn stored_stacks(
         &self,
         github_keys: &[String],

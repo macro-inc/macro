@@ -413,10 +413,26 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 "stack snapshot batch exceeds 1000".into(),
             ));
         }
+        let normalized_keys = github_keys
+            .iter()
+            .map(|key| key.to_ascii_lowercase())
+            .collect::<Vec<_>>();
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
         let rows = sqlx::query!(
-            "SELECT github_key, code_review_stack FROM github_pull_request WHERE github_key = ANY($1::text[])",
-            github_keys
-        ).fetch_all(&self.pool).await?;
+            "SELECT github_key, code_review_stack FROM github_pull_request WHERE lower(github_key) = ANY($1::text[]) LIMIT 1001",
+            &normalized_keys
+        ).fetch_all(&mut *tx).await?;
+        tx.commit().await?;
+        let mut canonical_keys = std::collections::BTreeSet::new();
+        if rows
+            .iter()
+            .any(|row| !canonical_keys.insert(row.github_key.to_ascii_lowercase()))
+        {
+            return Err(sqlx::Error::Protocol("ambiguous stored stack keys".into()));
+        }
         rows.into_iter()
             .map(|row| {
                 Ok((

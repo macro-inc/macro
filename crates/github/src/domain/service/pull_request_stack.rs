@@ -56,6 +56,7 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
     let mut pending = BTreeSet::from([review.number]);
     let mut discovered = pending.clone();
     let mut updates = BTreeMap::<u64, Option<CodeReviewStack>>::new();
+    let mut stored_keys = BTreeMap::new();
     while let Some(number) = pending.pop_first() {
         if updates.contains_key(&number) {
             continue;
@@ -65,10 +66,13 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
             number,
         };
         let previous = service
-            .stored_stack(&key(&reference, number))
+            .stored_stacks(&[key(&reference, number)])
             .await
             .map_err(storage_error)?;
-        enqueue_previous(previous.as_ref(), &mut pending, &mut discovered)?;
+        for (stored_key, stack) in previous {
+            stored_keys.insert(stored_key.to_ascii_lowercase(), stored_key);
+            enqueue_previous(stack.as_ref(), &mut pending, &mut discovered)?;
+        }
         let current = client.get_pull_request_stack(token, &reference).await?;
         match current {
             None => {
@@ -86,7 +90,8 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
                     .map(|item| key(review, item.number))
                     .collect::<Vec<_>>();
                 let previous = service.stored_stacks(&keys).await.map_err(storage_error)?;
-                for old in previous.values() {
+                for (stored_key, old) in previous {
+                    stored_keys.insert(stored_key.to_ascii_lowercase(), stored_key);
                     enqueue_previous(old.as_ref(), &mut pending, &mut discovered)?;
                 }
                 for (position, item) in stack.items.iter().enumerate() {
@@ -111,9 +116,14 @@ async fn reconcile<G: GithubPullRequestService, C: GithubSyncClient>(
     let touched = updates.keys().copied().collect::<BTreeSet<_>>();
     let updates = updates
         .into_iter()
-        .map(|(number, stack)| GithubPullRequestStackUpdate {
-            github_key: key(review, number),
-            stack,
+        .map(|(number, stack)| {
+            let incoming_key = key(review, number);
+            GithubPullRequestStackUpdate {
+                github_key: stored_keys
+                    .remove(&incoming_key.to_ascii_lowercase())
+                    .unwrap_or(incoming_key),
+                stack,
+            }
         })
         .collect::<Vec<_>>();
     service

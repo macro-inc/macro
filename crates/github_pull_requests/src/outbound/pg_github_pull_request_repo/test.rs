@@ -819,3 +819,65 @@ async fn stack_guards_leave_single_connection_data_pool_available(pool: PgPool) 
         .unwrap();
     data.close().await;
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_batch_resolves_case_variants_to_stored_keys(pool: PgPool) {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackSource, GithubPullRequestStackUpdate,
+    };
+    let repo = PgGithubPullRequestRepo::new(pool);
+    repo.upsert_row(&row("Macro/App/pull/7", Some(99)).into())
+        .await
+        .unwrap();
+    let resolved = repo
+        .stored_stacks(&["macro/app/pull/7".into()])
+        .await
+        .unwrap();
+    assert_eq!(
+        resolved.keys().cloned().collect::<Vec<_>>(),
+        vec!["Macro/App/pull/7"]
+    );
+    let stack = CodeReviewStack {
+        id: "native-stack".into(),
+        source: CodeReviewStackSource::ProviderNative,
+        position: 1,
+        items: Vec::new(),
+    };
+    let updates = resolved
+        .into_keys()
+        .map(|github_key| GithubPullRequestStackUpdate {
+            github_key,
+            stack: Some(stack.clone()),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(repo.update_stacks(&updates).await.unwrap().len(), 1);
+    assert_eq!(
+        repo.stored_stack("Macro/App/pull/7").await.unwrap(),
+        Some(stack.clone())
+    );
+    assert_eq!(
+        repo.stored_stacks(&["MACRO/APP/pull/7".into()])
+            .await
+            .unwrap()["Macro/App/pull/7"],
+        Some(stack)
+    );
+    repo.update_stacks(&[GithubPullRequestStackUpdate {
+        github_key: "Macro/App/pull/7".into(),
+        stack: None,
+    }])
+    .await
+    .unwrap();
+    assert_eq!(repo.stored_stack("Macro/App/pull/7").await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_batch_rejects_ambiguous_case_variants(pool: PgPool) {
+    sqlx::query!("INSERT INTO github_pull_request (github_key, number, owner, repo) VALUES ('Macro/App/pull/7', 7, 'Macro', 'App'), ('macro/app/pull/7', 7, 'macro', 'app')")
+        .execute(&pool).await.unwrap();
+    let repo = PgGithubPullRequestRepo::new(pool);
+    assert!(
+        repo.stored_stacks(&["macro/app/pull/7".into()])
+            .await
+            .is_err()
+    );
+}
