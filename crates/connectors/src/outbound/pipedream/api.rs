@@ -607,11 +607,13 @@ async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest
     if status.is_success() {
         return Ok(response);
     }
-    let error = anyhow::anyhow!("Pipedream API returned {status}");
+    let failed = format!("Pipedream API returned {status}");
+    // The status stays on top, as spans record it; the outage sits under it,
+    // where `downcast_ref` still finds it.
     Err(
         match UpstreamFailure::from_status(status, response.headers()) {
-            Some(failure) => error.context(upstream(failure)),
-            None => error,
+            Some(failure) => anyhow::Error::new(upstream(failure)).context(failed),
+            None => anyhow::Error::msg(failed),
         },
     )
 }

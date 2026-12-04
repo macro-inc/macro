@@ -1,5 +1,9 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { appConnectorKey, connectConnector } from '@queries/connectors';
+import {
+  appConnectorKey,
+  connectConnector,
+  connectFailureMessage,
+} from '@queries/connectors';
 import { Button } from '@ui';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { SettingsPage } from '../../primitives';
@@ -28,8 +32,8 @@ export function SlackChannelImportFlow(props: {
       });
       if (disposed) return;
       if (outcome === 'connected') setAuthorized(true);
-    } catch {
-      if (!disposed) setError('Could not connect Slack. Please try again.');
+    } catch (error) {
+      if (!disposed) setError(connectFailureMessage(error, 'Slack'));
     } finally {
       if (!disposed) setBusy(false);
     }

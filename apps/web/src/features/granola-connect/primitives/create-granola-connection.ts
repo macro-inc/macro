@@ -2,6 +2,7 @@ import { toast } from '@core/component/Toast/Toast';
 import {
   appConnectorKey,
   connectConnector,
+  connectFailureMessage,
   useConnectors,
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
@@ -43,8 +44,8 @@ export function createGranolaConnection() {
         return;
       }
       await connectConnector({ key: GRANOLA_KEY });
-    } catch {
-      toast.failure('Failed to connect Granola');
+    } catch (error) {
+      toast.failure(connectFailureMessage(error, 'Granola'));
     } finally {
       setConnecting(false);
     }
