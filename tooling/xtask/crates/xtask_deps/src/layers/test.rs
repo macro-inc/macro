@@ -648,17 +648,17 @@ fn platform_family_roles_preserve_unrelated_platform_and_core_boundaries() {
     )))
     .unwrap();
     let families = [
-        "rate_limit",
-        "stream",
-        "macro_authorization",
-        "macro_event_broker",
+        ("rate_limit", ["core", "inbound", "outbound"]),
+        ("stream", ["core", "outbound", "cli"]),
+        ("macro_authorization", ["core", "inbound", "outbound"]),
+        ("macro_event_broker", ["core", "inbound", "outbound"]),
     ];
     let mut crates = vec![
         krate("user_events", "crates/platform/user_events"),
         krate("platform_sentinel", "crates/platform/platform_sentinel"),
         krate("type_sentinel", "crates/types/type_sentinel"),
     ];
-    let mut edges = vec![
+    let edges = vec![
         Edge {
             from: "user_events".into(),
             to: "macro_event_broker_core".into(),
@@ -669,26 +669,24 @@ fn platform_family_roles_preserve_unrelated_platform_and_core_boundaries() {
             to: "type_sentinel".into(),
             kind: EdgeKind::Normal,
         },
+        Edge {
+            from: "stream_cli".into(),
+            to: "stream_outbound".into(),
+            kind: EdgeKind::Normal,
+        },
     ];
-    for family in families {
-        crates.push(krate(family, &format!("crates/platform/{family}")));
-        for part in ["core", "inbound", "outbound"] {
+    for (family, parts) in families {
+        for part in parts {
             let name = format!("{family}_{part}");
             crates.push(krate(&name, &format!("crates/platform/{family}/{part}")));
-            edges.push(Edge {
-                from: family.into(),
-                to: name,
-                kind: EdgeKind::Normal,
-            });
         }
     }
     let (layers, _, unassigned) = assign(&config, &crates).unwrap();
     assert!(unassigned.is_empty());
     assert_eq!(layers["user_events"].name, "domain");
     assert_eq!(layers["platform_sentinel"].name, "platform");
-    for family in families {
-        assert_eq!(layers[family].name, "domain");
-        for part in ["core", "inbound", "outbound"] {
+    for (family, parts) in families {
+        for part in parts {
             assert_eq!(layers[&format!("{family}_{part}")].name, part);
         }
     }
@@ -721,23 +719,14 @@ fn platform_family_roles_preserve_unrelated_platform_and_core_boundaries() {
     let reaches = BTreeMap::from([(
         "rate_limit_core".into(),
         Reach {
-            links: vec![
-                link("rate_limit_core", "reqwest", false),
-                link("rate_limit_core", "macro_event_broker", true),
-            ],
+            links: vec![link("rate_limit_core", "reqwest", false)],
             ..Reach::default()
         },
     )]);
     let forbidden = check_forbidden(&config, &crates, &reaches).unwrap();
-    assert_eq!(forbidden.len(), 2);
-    assert!(
-        forbidden
-            .iter()
-            .any(|f| f.to == "reqwest" && matches!(&f.what, ForbiddenKind::Package))
-    );
-    assert!(forbidden.iter().any(
-        |f| matches!(&f.what, ForbiddenKind::Facade { core } if core == "macro_event_broker_core")
-    ));
+    assert_eq!(forbidden.len(), 1);
+    assert_eq!(forbidden[0].to, "reqwest");
+    assert!(matches!(forbidden[0].what, ForbiddenKind::Package));
 }
 
 #[test]

@@ -13,7 +13,6 @@ ai_tools = [
   "calendar_scheduling_core/ai_tools",
 ]
 postgres = []
-schema = ["dep:utoipa", "calendar_scheduling_core/schema"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -29,7 +28,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = {workspace = true, features = ["rt"]}
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = { workspace = true }
 uuid = { workspace = true }
 agent_attribution = {workspace = true}
 macro_authorization_core = {workspace = true, default-features = false}

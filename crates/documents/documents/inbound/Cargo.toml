@@ -63,7 +63,7 @@ entity_registry_inbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 messages_core = {workspace = true, features = ["schema"], default-features = false, optional = true}
-messages_inbound = {workspace = true, default-features = false, optional = true, features = ["schema"]}
+messages_inbound = {workspace = true, default-features = false, optional = true}
 task_dedup_core = {workspace = true, default-features = false}
 
 [dev-dependencies]

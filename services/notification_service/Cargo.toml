@@ -124,6 +124,7 @@ rate_limit_core = {workspace = true, default-features = false}
 service_urls = {workspace = true}
 
 [dev-dependencies]
+attention_feed_core = { workspace = true, features = ["test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
 work_feed_core = {workspace = true, default-features = false}

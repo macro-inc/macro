@@ -8,7 +8,6 @@ version = "0.1.0"
 ai_tools = ["dep:ai_toolset", "dep:schemars", "messages_core/ai_tools"]
 annotations = ["messages_core/annotations"]
 broker = ["messages_core/broker"]
-schema = ["dep:utoipa", "messages_core/schema"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -24,7 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
+utoipa = { workspace = true }
 uuid = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}

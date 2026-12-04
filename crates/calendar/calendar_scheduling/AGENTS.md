@@ -37,8 +37,8 @@ MacroDB migrations.
 
 - Host routes in `inbound/src/router.rs` carry `utoipa::path` annotations and are
   listed in `services/calendar_service/src/api/swagger.rs`; the SDK's
-  `macro.calendar.booking` wraps them. Domain models derive `ToSchema` under the
-  `schema` feature (part of `inbound`); keep `ToSchema` beside every `JsonSchema`.
+  `macro.calendar.booking` wraps them. The HTTP adapter enables the core's
+  `schema` feature for these routes. Keep `ToSchema` beside every `JsonSchema`.
 
 ## Recipes
 

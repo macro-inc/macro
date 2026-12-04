@@ -173,7 +173,7 @@ universal_input_core = {workspace = true, default-features = false}
 universal_input_inbound = {workspace = true, default-features = false}
 universal_input_outbound = {workspace = true, default-features = false}
 activity_core = {workspace = true, features = ["reads", "schema"], default-features = false}
-activity_inbound = {workspace = true, features = ["schema"], default-features = false}
+activity_inbound = {workspace = true, default-features = false}
 activity_outbound = {workspace = true,  default-features = false}
 agent_changes_core = {workspace = true, features = ["schema"], default-features = false}
 agent_changes_inbound = {workspace = true, default-features = false}
@@ -351,13 +351,17 @@ service_urls = {workspace = true}
 [dev-dependencies]
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 capsolver_emulator = { workspace = true }
+agent_fold_core = { workspace = true, features = ["test-utils"] }
 agent_loop = { workspace = true }
+agent_session_core = { workspace = true, features = ["test-utils"] }
 agent_tools = { workspace = true, features = ["test-support"] }
 async-trait = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 # The hosts the SDK can reach, which the code-mode scope test checks.
 code_mode_assets = { workspace = true }
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
 harness_id = { workspace = true, features = ["test-utils"] }
+harnesses_core = { workspace = true, features = ["test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }

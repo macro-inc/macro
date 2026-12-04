@@ -51,7 +51,7 @@ entity_access_management_outbound = {workspace = true,  default-features = true}
 frecency_core = {workspace = true }
 frecency_outbound = {workspace = true, features = ["postgres"]}
 calendar_events_core = {workspace = true, features = ["schema", "postgres"], default-features = false}
-calendar_events_inbound = {workspace = true, features = ["schema", "postgres"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["postgres"], default-features = false}
 calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
