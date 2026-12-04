@@ -103,5 +103,6 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Give each menu or popover in the calendar page's header, sidebar and search `onPointerDownOutside={closeMenuWithoutCreatingEvent}` (`utils/open-event-outside-press.ts`): the press that dismisses it otherwise reaches FullCalendar and opens a new event. A Kobalte popover handles an outside press only while it is the top layer, so one nested in event details or the composer needs its own.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
+- Word a series' repeat rule in the reader's zone wherever it sits beside dates in that zone (`eventRecurrenceDescription`), naming the event's zone only for a rule no wording says there. Read another zone's calendar day through `Intl.DateTimeFormat` parts: under Playwright's fixed clock (`page.clock`) `TZDateMini.tz` reads the local day.
 - Mount scoped popover content only while open so focus attaches and restores correctly.
 - Keep the agent tool's single proposed time and unsupported visibility read-only; do not invent alternatives.
