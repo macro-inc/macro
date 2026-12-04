@@ -15,9 +15,10 @@ entity is `soup_filter_projection`. See [README.md](README.md).
 ## Gotchas
 
 - Patches publish in batches of up to 500 (`NOTIFY_BATCH_SIZE`), retried as a
-  unit. An event's offset commits when every batch is published or one fails
-  five times (the rest is logged and dropped); shutdown mid-event redelivers,
-  so consumers must tolerate duplicate patches.
+  unit. An event is marked handled when every batch is published or one fails
+  five times (the rest is logged and dropped); shutdown mid-event redelivers
+  (not before a partition's first commit: the group starts at `Latest`), so
+  consumers must tolerate duplicate patches.
 - Recipients come from current access, so a hard-deleted entity reaches no one
   by lookup. Events that remove access name the users who lost it
   (`participant_user_ids`, `lost_access`), patched through
