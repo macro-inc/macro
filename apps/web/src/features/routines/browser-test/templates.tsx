@@ -51,7 +51,7 @@ function openedDraft(): ScheduleDraft {
   // `?steps=agent`: a template of its Ask AI step alone, which a draft keeps
   // as a single agent's instructions.
   const template =
-    params.get('steps') === 'agent'
+    params.get('steps') === 'agent' && 'steps' in TEMPLATE.task
       ? {
           ...TEMPLATE,
           task: {
