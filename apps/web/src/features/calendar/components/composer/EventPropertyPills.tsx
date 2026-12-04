@@ -20,7 +20,7 @@ import { PropertyCaret } from '@property/extractors/PropertyCaret';
 import { PropertyPill } from '@property/extractors/PropertyPill';
 import type { EntityProperty } from '@property/types';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
-import { cn, Layer, Select, Tabs, Tooltip } from '@ui';
+import { cn, MenuLayer, Select, Tabs, Tooltip } from '@ui';
 import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
 import {
   formatReminderOffsetInEnglish,
@@ -157,7 +157,7 @@ function ReadOnlyEventComposerGuestsPill(props: EventComposerGuestsPillProps) {
         </Popover.Trigger>
       </Tooltip>
       <EventComposerPopoverPortal>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-1.5 text-sm menu-open-animation">
             <Popover.Title class="sr-only">
               {t('calendar.guests')}
@@ -184,7 +184,7 @@ function ReadOnlyEventComposerGuestsPill(props: EventComposerGuestsPillProps) {
               </div>
             </Show>
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </EventComposerPopoverPortal>
     </Popover>
   );
@@ -418,7 +418,7 @@ export function EventComposerLocationPill(
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
       </Popover.Trigger>
       <EventComposerPopoverPortal>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content
             class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-2 menu-open-animation"
             onOpenAutoFocus={(event) => {
@@ -440,7 +440,7 @@ export function EventComposerLocationPill(
               class="h-8 w-full rounded-md border border-edge-muted bg-control px-2 text-sm text-ink outline-none placeholder:text-ink-placeholder focus:border-accent"
             />
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </EventComposerPopoverPortal>
     </Popover>
   );
@@ -996,7 +996,7 @@ export function EventComposerDeclineMessagePill(
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
       </Popover.Trigger>
       <EventComposerPopoverPortal>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content
             class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-2 menu-open-animation"
             onOpenAutoFocus={(event) => {
@@ -1016,7 +1016,7 @@ export function EventComposerDeclineMessagePill(
               class="h-8 w-full rounded-md border border-edge-muted bg-control px-2 text-sm text-ink outline-none placeholder:text-ink-placeholder focus:border-accent"
             />
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </EventComposerPopoverPortal>
     </Popover>
   );

@@ -7,4 +7,7 @@ export const sharePermissionKeys = createQueryKeys('sharePermissions', {
   channelNames: (channelIds: readonly string[]) => ({
     queryKey: [channelIds],
   }),
+  outsideTeamPeople: (entityType: string, id: string) => ({
+    queryKey: [entityType, id],
+  }),
 });
