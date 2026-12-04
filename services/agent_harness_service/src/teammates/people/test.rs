@@ -152,8 +152,13 @@ impl ScreenWaker for Power {
     fn wake(
         &self,
         _harness: harness_id::HarnessId,
-    ) -> Pin<Box<dyn Future<Output = Result<crate::computers::screen::tunnel::Woken, TunnelError>> + Send + '_>>
-    {
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<crate::computers::screen::tunnel::Woken, TunnelError>>
+                + Send
+                + '_,
+        >,
+    > {
         unreachable!("a People read never wakes a computer")
     }
 
@@ -460,14 +465,7 @@ fn owners_routes(guest: GuestPeople) -> axum::Router {
         MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
         MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned(),
     );
-    let people = People::new(
-        ManagedByOwner,
-        NoTeam,
-        Awake,
-        guest,
-        Some(flags),
-        creators,
-    );
+    let people = People::new(ManagedByOwner, NoTeam, Awake, guest, Some(flags), creators);
     let authorization = MacroAuthorizationServiceImpl::new(
         Sessions,
         InternalAuthConfig {
@@ -481,7 +479,6 @@ fn owners_routes(guest: GuestPeople) -> axum::Router {
         service: Arc::new(people),
         authorization_state: MacroAuthorizationState::new(Arc::new(authorization)),
     })
-
 }
 
 /// The owner opening the list.
@@ -523,10 +520,11 @@ async fn a_hibernated_computer_answers_asleep_without_an_exec() {
 /// when it hibernated after the awake set was read) is asleep too.
 #[tokio::test]
 async fn a_guest_the_fleet_finds_not_running_answers_asleep() {
-    let (status, body) = owner_opens_the_list(owners_routes(awake(FakeExec::new(
-        Guest::Refuses(|| TunnelError::ComputerOff),
-    ))))
-    .await;
+    let (status, body) =
+        owner_opens_the_list(owners_routes(awake(FakeExec::new(Guest::Refuses(|| {
+            TunnelError::ComputerOff
+        })))))
+        .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
@@ -569,9 +567,9 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
         .iter()
         .find(|span| {
             let has = |key: &str, value: &str| {
-                span.attributes
-                    .iter()
-                    .any(|attribute| attribute.key.as_str() == key && attribute.value.as_str() == value)
+                span.attributes.iter().any(|attribute| {
+                    attribute.key.as_str() == key && attribute.value.as_str() == value
+                })
             };
             span.name == "teammate.people.read_request"
                 && has("agent.user.id", telemetry_id.as_str())

@@ -187,7 +187,10 @@ async fn an_internal_service_acting_for_the_owner_is_no_person() {
         true,
         &list_uri(),
         &[
-            (macro_authorization::INTERNAL_API_KEY_HEADER, "test-internal-key"),
+            (
+                macro_authorization::INTERNAL_API_KEY_HEADER,
+                "test-internal-key",
+            ),
             (macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, OWNER),
         ],
     )
