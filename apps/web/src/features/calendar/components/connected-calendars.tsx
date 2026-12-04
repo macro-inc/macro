@@ -4,6 +4,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from '@app/features/settings/primitives';
+import { t } from '@app/lib/i18n';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Checkbox, ToggleSwitch } from '@ui';
 import { Index, Show } from 'solid-js';
@@ -194,7 +195,12 @@ export function ConnectedCalendars(props: {
                           <Checkbox.Label class="min-w-0 text-sm text-ink-muted">
                             <span class="break-words">{calendar().name}</span>
                             <Show when={calendar().isSubscription}>
-                              <SubscriptionMark class="ml-1.5 inline-flex align-middle" />
+                              <SubscriptionMark
+                                label={t(
+                                  'calendar.settingsSubscriptionCalendar'
+                                )}
+                                class="ml-1.5 inline-flex align-middle"
+                              />
                             </Show>
                             <Show when={calendar().isPrimary}>
                               {' '}

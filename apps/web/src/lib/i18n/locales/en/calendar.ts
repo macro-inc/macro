@@ -39,6 +39,8 @@ export default {
   views: 'Calendar views',
   calendars: 'Calendars',
   subscriptionCalendar: 'Subscription calendar',
+  // Settings → Calendar isn't translated yet; the phone calendar menu is.
+  settingsSubscriptionCalendar: 'Subscription calendar',
   syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
   connectCalendar: 'Connect calendar',
@@ -51,6 +53,22 @@ export default {
   namedColor: '{{name}} color',
   colorFor: 'Color for {{name}} ({{address}})',
   showOnly: 'Show only this calendar',
+  // The phone calendar menu is translated; the calendar header (view names),
+  // the desktop Booking links section, the composer (Out of office) and the
+  // other screens that say Back aren't yet.
+  menuViewAgenda: 'Agenda',
+  menuViewDay: 'Day',
+  menuViewThreeDays: '3 days',
+  menuViewWeek: 'Week',
+  menuViewMonth: 'Month',
+  menuOutOfOffice: 'Out of office',
+  menuBookingLinks: 'Booking links',
+  menuNewBookingLink: 'New booking link',
+  menuLoadingBookingLinks: 'Loading booking links…',
+  menuRetryBookingLinks: 'Retry booking links',
+  menuConnectCalendar: 'Connect calendar',
+  menuNoBookingLinks: 'No booking links',
+  menuBack: 'Back',
   settingsTitle: 'Calendar settings',
   busyCalendars: 'Busy calendars',
   busyCalendarsTitle: 'Which calendars make you busy',
@@ -148,7 +166,7 @@ export default {
   agendaNoEvents: 'No events',
   agendaUntitled: '(Untitled)',
   // Agenda and phone Month are translated; untitledTask's other surfaces (the
-  // Tasks sidebar, the composer, session details) aren't yet.
+  // composer, grid chips, session details) aren't yet.
   agendaUntitledTask: 'Untitled task',
   agendaOutOfRange: 'This date is outside the available calendar range.',
   viewLabel: 'Calendar view',
@@ -291,6 +309,11 @@ export default {
   noOpenTasks: 'No open tasks',
   retryTasks: 'Couldn’t load tasks. Try again',
   moreTasks: 'More tasks',
+  // The Tasks list is translated; the composer's Task tab, grid chips and
+  // session details, which say these too, aren't yet.
+  taskListNoOpenTasks: 'No open tasks',
+  taskListRetry: 'Couldn’t load tasks. Try again',
+  taskListUntitledTask: 'Untitled task',
   untitledTask: 'Untitled task',
   completeTask: 'Complete {{title}}',
   taskCompleted: '{{title}}, completed',
