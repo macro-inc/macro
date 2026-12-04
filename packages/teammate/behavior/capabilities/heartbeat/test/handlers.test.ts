@@ -32,7 +32,7 @@ import { logs, paths } from '../config.ts';
 import { gitOf, type HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
 import { lateRequest } from '../prompt.ts';
-import { tick } from '../schedules.ts';
+import { restartCheck, tick } from '../schedules.ts';
 import type { StuckCheck } from '../stuck.ts';
 
 const root = '/agent';
@@ -42,7 +42,10 @@ const ok = (stdout = ''): Ran => ({ code: 0, stdout, stderr: '' });
 const no: Ran = { code: 1, stdout: '', stderr: '' };
 
 /** The agent with a stand-in for itself, for Macro, for git, and firings pushed by hand. */
-const setup = (trace: Trace = passthrough) => {
+const setup = (
+  trace: Trace = passthrough,
+  over: Partial<HeartbeatContext['heartbeat']> = {}
+) => {
   const disk = memoryDisk();
   const clock = fixedClock('2026-11-09T15:00:00Z');
   const config = makeConfig({
@@ -139,7 +142,11 @@ const setup = (trace: Trace = passthrough) => {
     sections: [async () => watched.section],
     prune: [],
     restart: undefined,
+    busy: [],
+    startedAt: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+    restartSaid: new Map(),
     awake: new Map(),
+    ...over,
   };
 
   const wakes: {
@@ -494,6 +501,68 @@ test('the job scan, or a check on a job, is left to the later area', async () =>
   await box.fire('quiet-job-1', undefined);
   await box.settle();
   expect(box.wakes).toEqual([]);
+  await box.stop();
+});
+
+test('the restart check restarts onto a landing once nothing runs, logging its decisions in the heartbeat log and not a line a minute', async () => {
+  const restarts: string[] = [];
+  const running = { wakes: '1 wake running' as string | undefined };
+  const box = setup(passthrough, {
+    restart: async () => {
+      restarts.push('restart');
+    },
+    busy: [async () => running.wakes],
+    // Started well before the landing, so the guard doesn't hold it.
+    startedAt: Temporal.Instant.from('2026-11-09T14:00:00Z'),
+  });
+  await box.disk.write(
+    box.heartbeat.paths.restart,
+    JSON.stringify({
+      pending: {
+        sha: 'b'.repeat(40),
+        branch: 'feat',
+        since: '2026-11-09T14:59:00Z',
+        at: '2026-11-09T14:59:00Z',
+      },
+    })
+  );
+
+  await box.fire(restartCheck);
+  await box.settle();
+  expect(restarts).toEqual([]);
+  running.wakes = undefined;
+  await box.fire(restartCheck);
+  await box.settle();
+  expect(restarts).toEqual(['restart']);
+  expect(await box.logged(logs.heartbeat)).toEqual([
+    expect.objectContaining({
+      line: 'restart: onto bbbbbbbbbbbb waits: 1 wake running',
+    }),
+    expect.objectContaining({
+      line: 'restart: onto bbbbbbbbbbbb, nothing running',
+    }),
+  ]);
+  expect(await box.logged(logs.schedules)).toEqual([]);
+  expect(box.wakes).toEqual([]);
+  await box.stop();
+});
+
+test('unsupervised, the restart check does nothing', async () => {
+  const box = setup();
+  await box.disk.write(
+    box.heartbeat.paths.restart,
+    JSON.stringify({
+      pending: {
+        sha: 'b'.repeat(40),
+        branch: 'feat',
+        since: '2026-11-09T14:59:00Z',
+        at: '2026-11-09T14:59:00Z',
+      },
+    })
+  );
+  await box.fire(restartCheck);
+  await box.settle();
+  expect(await box.logged(logs.heartbeat)).toEqual([]);
   await box.stop();
 });
 

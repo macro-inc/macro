@@ -5,7 +5,7 @@ import {
   type Recorded,
   replay,
 } from '../../../behavior/capabilities/skills/replay.ts';
-import { signUp } from '../skill.ts';
+import { facts, signUp } from '../skill.ts';
 
 const skills: readonly Listed[] = [{ source: 'macro', skill: signUp }];
 const site = 'https://www.example.com/';
@@ -216,4 +216,11 @@ test("is blocked when the fast loop's code never came", async () => {
     kind: 'blocked',
     reason: 'no_code: no code in 2 minutes',
   });
+});
+
+test('profile facts go into the form goal by the names the form uses', () => {
+  expect(facts(undefined)).toBe('');
+  expect(facts({ 'First name': 'Sable', Birthday: '1994-05-17' })).toBe(
+    ', and, where the form asks, First name: Sable; Birthday: 1994-05-17'
+  );
 });
