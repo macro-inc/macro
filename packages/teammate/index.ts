@@ -53,6 +53,7 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { isHelloScript } from './behavior/capabilities/identity/prompt.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { wakeStatus } from './behavior/capabilities/status/context.ts';
 import { steerPorts } from './behavior/capabilities/steer/context.ts';
@@ -133,17 +134,7 @@ const started = await orExit(startup(process.env));
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = await orExit(
-  makeBase(
-    started,
-    runsTheAgent
-      ? (keys) =>
-          console.warn(
-            JSON.stringify({ event: 'teammate.settings.legacy_keys', keys })
-          )
-      : undefined
-  )
-);
+const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
@@ -393,10 +384,19 @@ export const scripts: Scripts = {
           // One deadline for the check and the run: the run gets what the
           // check left.
           const startedAt = performance.now();
-          const checked = await precheck(
-            source,
-            Math.min(checkDeadlineMs, timeoutMs)
-          );
+          // A new agent's hello is checked already (`isHelloScript`): its
+          // first wake never waits on a cold checker.
+          const hello = isHelloScript(source);
+          if (hello) {
+            span.set('agent.script_check.prechecked', 'hello');
+            span.set(
+              'agent.intro.since_start_ms',
+              Math.round(process.uptime() * 1000)
+            );
+          }
+          const checked: Precheck = hello
+            ? { kind: 'checked', errors: undefined }
+            : await precheck(source, Math.min(checkDeadlineMs, timeoutMs));
           // Why this process didn't check it, so its own process checks it cold.
           if (checked.kind === 'unchecked')
             span.set('agent.script_check.skipped', checked.why);
@@ -492,13 +492,15 @@ const replyRuns = receipts({
 });
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
-// way back into this agent with no key, and its git identity: nothing else
-// of this process.
+// way back into this agent with no key, its git identity and where spans go:
+// nothing else of this process.
 const toolEnvironment = async () =>
   childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
     ...(await base.environment()),
+    // Where spans go, so a `bin/agent` the shell runs exports its own.
+    ...telemetryEnvironment(process.env),
   });
 
 const sessionStore = sessionFiles({

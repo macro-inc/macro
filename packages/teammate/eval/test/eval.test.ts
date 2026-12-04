@@ -51,7 +51,7 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 12,
+    'chat reply': 13,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
@@ -59,9 +59,9 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
     'access decided': 1,
     browser: 4,
     'capability script': 3,
-    'self-change': 3,
+    'self-change': 4,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(36);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(fixtures.length);
 });
 
 test('every request builds, from the package’s own builders', () => {

@@ -71,13 +71,6 @@ export function createThreadReadAdapter(
     })
   );
 
-  const showUnreadSuccess = () => {
-    toast.success('Marked as unread', {
-      duration: 3_000,
-      stack: true,
-      hideOnMobile: true,
-    });
-  };
   const showUnreadFailure = (unreadThreadId: string, version: number) => {
     if (threadId() === unreadThreadId && readToggleVersion === version) {
       toggleUnread(false);
@@ -89,16 +82,11 @@ export function createThreadReadAdapter(
   const markUnreadMutation = useMarkThreadAsUnreadMutation(
     {
       onSuccess: (result, { threadId: unreadThreadId }) => {
-        if (result.kind === 'committed') {
-          showUnreadSuccess();
-          return;
-        }
-        if (!result.settlement) return;
+        if (result.kind === 'committed' || !result.settlement) return;
         const version = unreadWriteVersion;
         fireAndForget(
           (async () => {
             const settlement = await result.settlement;
-            if (settlement === 'committed') showUnreadSuccess();
             if (settlement === 'permanently-failed') {
               showUnreadFailure(unreadThreadId, version);
             }
@@ -147,13 +135,6 @@ export function createThreadReadAdapter(
     markSeenMutation.mutate(
       { threadId: readThreadId, unread: true },
       {
-        onSuccess: () => {
-          toast.success('Marked as read', {
-            duration: 3_000,
-            stack: true,
-            hideOnMobile: true,
-          });
-        },
         onError: () => {
           if (threadId() === readThreadId && readToggleVersion === version) {
             toggleUnread(true);

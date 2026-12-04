@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { ownerTimeZone, ownerTimeZoneFreshMs } from '../owner-time-zone.ts';
 import { parseSettings, Settings, settingsSection } from '../settings.ts';
+import { MacroUserId } from '../user-id.ts';
 
 const file = '/agent/agent.json';
 const settings = {
-  owner: 'macro|owner@example.com',
-  me: 'macro|agent@example.com',
+  owner: MacroUserId.parse('macro|owner@example.com'),
+  me: MacroUserId.parse('macro|agent@example.com'),
   name: 'Agent',
   email: 'agent@example.com',
 };
@@ -51,22 +52,6 @@ test('a file that is not JSON is named, and none of its text is quoted', () => {
   const parse = () => parseSettings('{"owner": macro|owner@example.com}', file);
   expect(parse).toThrow('/agent/agent.json is not valid JSON');
   expect(parse).not.toThrow('macro');
-});
-
-test('deployed model and time zone settings are ignored with one warning listing the keys', () => {
-  const warnings: (readonly string[])[] = [];
-  const parsed = parseSettings(
-    JSON.stringify({
-      ...settings,
-      model: 'claude-test',
-      thinking: 'low',
-      timeZone: 'UTC',
-    }),
-    file,
-    (keys) => warnings.push(keys)
-  );
-  expect(parsed).toEqual({ settings, unknownKeys: [] });
-  expect(warnings).toEqual([['model', 'thinking', 'timeZone']]);
 });
 
 // The harness seeds a new agent's agent.json from the starter's example, and

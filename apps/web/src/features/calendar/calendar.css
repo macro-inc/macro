@@ -1172,6 +1172,41 @@ html[data-touch-device="true"] .calendar-view-content {
 	color: var(--fc-event-text-color);
 }
 
+/* A task dragged over a day, or dropped on a time with Due date chosen,
+   would set its due date there: its flag, faded until it is set. The drag's
+   own preview is FullCalendar's mirror in the planned block's colors, so the
+   flag sets each color itself. */
+.calendar-view .fc .fc-event.calendar-task-drop-due {
+	--fc-event-bg-color: var(--color-surface);
+	--fc-event-border-color: var(--color-edge-button);
+	--fc-event-text-color: var(--color-ink);
+	border: 1px solid var(--fc-event-border-color);
+	background: var(--fc-event-bg-color);
+	color: var(--fc-event-text-color);
+	font-size: var(--text-xs);
+	line-height: var(--text-xs--line-height);
+	opacity: 0.55;
+	pointer-events: none;
+}
+
+.calendar-view .fc .fc-event.calendar-task-drop-due > .fc-event-main {
+	width: 100%;
+	min-width: 0;
+	color: var(--fc-event-text-color);
+}
+
+/* The flag a waiting due date would replace. */
+.calendar-view .fc .fc-event.calendar-task-due-replaced {
+	opacity: 0.45;
+}
+
+/* The slot a waiting drop holds while nothing is drawn on it. */
+.calendar-view .fc .fc-bg-event.calendar-task-drop-slot-held {
+	background: transparent;
+	opacity: 0;
+	pointer-events: none;
+}
+
 .calendar-view .fc .calendar-more-link-content {
 	display: inline-flex;
 	align-items: center;
