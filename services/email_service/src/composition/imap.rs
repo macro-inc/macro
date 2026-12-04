@@ -67,27 +67,30 @@ async fn build(
     let pool = engine_pool(config.macro_db_url.as_ref())?;
     let repository = Arc::new(PgRepository::new(pool.clone()));
     let aws = macro_aws_config::get_macro_aws_config().await;
-    Ok(Arc::new(Engine::new(
-        VerificationScopeKey::derive(config.internal_api_key.as_ref())?,
-        repository.clone(),
-        Arc::new(KmsCipher::new(
-            aws_sdk_kms::Client::new(&aws),
-            config.imap_credential_kms_key_id.to_string(),
-        )),
-        Arc::new(ProtocolTransport::new(connector).with_settings(repository.clone())),
-        tasks,
-        shutdown,
-        RuntimePorts {
-            settings: repository,
-            notifier,
-            discovery: Arc::new(MailDiscovery::new(
-                macro_service_urls::ThunderbirdAutoconfigUrl::new_for_environment(
-                    config.environment,
-                )?,
+    Ok(Arc::new(
+        Engine::new(
+            VerificationScopeKey::derive(config.internal_api_key.as_ref())?,
+            repository.clone(),
+            Arc::new(KmsCipher::new(
+                aws_sdk_kms::Client::new(&aws),
+                config.imap_credential_kms_key_id.to_string(),
             )),
-            configuration: Arc::new(PgConfigurationFeed::new(pool)),
-        },
-    )))
+            Arc::new(ProtocolTransport::new(connector).with_settings(repository.clone())),
+            tasks,
+            shutdown,
+            RuntimePorts {
+                settings: repository,
+                notifier,
+                discovery: Arc::new(MailDiscovery::new(
+                    macro_service_urls::ThunderbirdAutoconfigUrl::new_for_environment(
+                        config.environment,
+                    )?,
+                )),
+                configuration: Arc::new(PgConfigurationFeed::new(pool)),
+            },
+        )
+        .with_shutdown_drain(crate::shutdown::SUBMISSION_DRAIN),
+    ))
 }
 
 /// The engine opens no connection before it is used, and bounds every

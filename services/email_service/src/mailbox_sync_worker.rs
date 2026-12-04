@@ -178,7 +178,7 @@ pub async fn run_contacts<R, G, S>(
 
 /// How long shutdown waits for a claimed draft unit, inside the pubsub
 /// worker's ECS stop timeout.
-const DRAFT_DRAIN: Duration = Duration::from_secs(90);
+const DRAFT_DRAIN: Duration = crate::shutdown::UNIT_DRAIN;
 
 /// Draft synchronization and sends run independently of bulk mailbox imports.
 pub async fn run_drafts<R, G, M>(

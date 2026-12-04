@@ -25,7 +25,7 @@ use std::time::Duration;
 use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
-const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+const EVENT_BROKER_DRAIN_TIMEOUT: Duration = email_service::shutdown::EVENT_BROKER_DRAIN;
 
 fn compose_email_api(
     db: PgPool,
@@ -1001,8 +1001,15 @@ async fn main() -> anyhow::Result<()> {
     worker_cancellation_token.cancel();
     worker_tracker.close();
     tracing::info!("Waiting for email workers to stop");
-    worker_tracker.wait().await;
-    tracing::info!("Email workers stopped");
+    // One deadline for the whole drain, inside the ECS stop timeout: a unit
+    // still running past it is left to its lease, as after a hard kill.
+    match tokio::time::timeout(email_service::shutdown::WORKER_DRAIN, worker_tracker.wait()).await {
+        Ok(()) => tracing::info!("Email workers stopped"),
+        Err(_) => tracing::warn!(
+            timeout_seconds = email_service::shutdown::WORKER_DRAIN.as_secs(),
+            "Email workers exceeded the shutdown drain"
+        ),
+    }
 
     event_broker_tracker.close();
     tracing::info!("Waiting for event broker publishes to drain");

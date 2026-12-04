@@ -23,6 +23,7 @@ pub mod outbound;
 pub mod outlook_flags;
 pub mod pubsub;
 mod server;
+pub mod shutdown;
 pub mod util;
 mod utils;
 
