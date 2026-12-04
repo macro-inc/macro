@@ -430,24 +430,21 @@ impl PasswordService {
         folder_id: Option<Uuid>,
         expected_version: i32,
     ) -> Result<ItemView, Error> {
-        let result: Result<ItemView, Error> = async {
-            let _lock = self.admit(actor, team, item).await?;
-            let mut record = self.access(actor, team, item, true).await?;
-            if expected_version != record.metadata.version {
-                return Err(Error::Conflict);
-            }
-            self.validate_folder(team, folder_id).await?;
-            record.metadata.folder_id = folder_id;
-            record.metadata.updated_at = Utc::now();
-            let version = record.metadata.version;
-            self.repository.save(&record, Some(version)).await?;
-            self.repository
-                .audit(team, item, actor, Action::Update, Uuid::now_v7())
-                .await?;
-            self.metadata(actor, record).await
+        let _lock = self.admit(actor, team, item).await?;
+        let mut record = self.access(actor, team, item, true).await?;
+        if expected_version != record.metadata.version {
+            return Err(Error::Conflict);
         }
-        .await;
-        self.published(result, |_| VaultChange::item(team, item))
+        self.validate_folder(team, folder_id).await?;
+        record.metadata.folder_id = folder_id;
+        record.metadata.updated_at = Utc::now();
+        let version = record.metadata.version;
+        self.repository.save(&record, Some(version)).await?;
+        self.changes.publish(VaultChange::item(team, item));
+        self.repository
+            .audit(team, item, actor, Action::Update, Uuid::now_v7())
+            .await?;
+        self.metadata(actor, record).await
     }
     /// The folder and every folder under it; cycles from stale data stop the walk.
     fn folder_subtree(folders: &[Folder], root: Uuid) -> Vec<Uuid> {
