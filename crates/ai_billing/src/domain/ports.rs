@@ -10,6 +10,7 @@ use super::models::{
     SeatAllowance, SeatGeneration, SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
 };
 use super::policy::UsageAllocation;
+use super::usage_breakdown::{BreakdownPeriod, CategoryCost, UsageBreakdown};
 use ai_usage::domain::financial::{
     BeginInvocation, FundingAuthorization, InvocationId, InvocationRecord, PendingInvocations,
     RateSnapshot,
@@ -103,6 +104,16 @@ pub trait UsageReader: Send + Sync + 'static {
         users: &[MacroUserIdStr<'static>],
         period: BillingPeriod,
     ) -> impl Future<Output = Result<Vec<SeatUsage>>> + Send;
+
+    /// What `user`'s counted usage in `period` went to: each category with
+    /// usage, priced like [`Self::usage_cost_cents_by_user`] but without its
+    /// plan-change resets, with up to `top` of its largest sources.
+    fn usage_cost_by_category(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+        top: u8,
+    ) -> impl Future<Output = Result<Vec<CategoryCost>>> + Send;
 }
 
 /// An agent teammate's AI usage cost per day, for showing what it spends
@@ -708,6 +719,14 @@ pub trait BillingService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<UsageSnapshot>> + Send;
+
+    /// What the user's counted AI usage in the current or previous period
+    /// went to, by category, as shares of the usage and of the limit.
+    fn usage_breakdown(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BreakdownPeriod,
+    ) -> impl Future<Output = Result<UsageBreakdown>> + Send;
 
     /// Book each seat's usage beyond its own allowance for the payer of `user`
     /// from shared prepaid credits. Settles the current period and, before

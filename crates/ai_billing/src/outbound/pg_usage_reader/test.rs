@@ -987,3 +987,162 @@ async fn an_agents_daily_cost_counts_its_billed_calls_and_its_own_older_ones(poo
     assert_eq!(cost, 5225);
     assert_eq!(counted, 225);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn usage_by_category_follows_sessions_to_routines_and_ranks_sources(pool: PgPool) {
+    let user = MacroUserIdStr::try_from("macro|owner@example.com".to_string()).unwrap();
+    let other = MacroUserIdStr::try_from("macro|other@example.com".to_string()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let routine_session = Uuid::from_u128(1);
+    let chat_session = Uuid::from_u128(2);
+    let deleted_session = Uuid::from_u128(3);
+    let routine = Uuid::from_u128(10);
+    let condition_routine = Uuid::from_u128(11);
+    for (session, source, kind, routine_id) in [
+        (
+            routine_session,
+            Uuid::from_u128(20),
+            "routine",
+            Some(routine),
+        ),
+        (chat_session, Uuid::from_u128(21), "requested", None),
+    ] {
+        sqlx::query!(
+            "INSERT INTO agent_session_source (id, kind, routine_id, routine_firing, actor_user_id)
+             VALUES ($1, $2, $3, CASE WHEN $3::uuid IS NULL THEN NULL ELSE 'scheduled' END,
+                     CASE WHEN $3::uuid IS NULL THEN $4 END)",
+            source,
+            kind,
+            routine_id,
+            user.as_ref(),
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO agent_session (id, owner_id, bot_id, model, harness, workspace, source_id)
+             VALUES ($1, $2, $3, 'test', 'test', '/workspace', $4)",
+            session,
+            user.as_ref(),
+            Uuid::from_u128(99),
+            source,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let repo = PgUsageRepo::new(pool.clone());
+    let mut teammate = completion(user.clone(), AiFeature::AgentSession, 1.0);
+    teammate.agent_user_id = Some(agent.clone());
+    teammate.agent_session_id = Some(routine_session);
+    let mut routine_turn = completion(user.clone(), AiFeature::AgentSession, 2.0);
+    routine_turn.agent_session_id = Some(routine_session);
+    let mut routine_search = completion(user.clone(), AiFeature::WebSearch, 0.5);
+    routine_search.agent_session_id = Some(routine_session);
+    let mut condition = completion(user.clone(), AiFeature::Automation, 1.0);
+    condition.entity = Some(condition_routine);
+    let draft = completion(user.clone(), AiFeature::Automation, 0.25);
+    // A Claude or Codex harness call names its session as the entity.
+    let mut harness = completion(user.clone(), AiFeature::AgentSession, 3.0);
+    harness.entity = Some(chat_session);
+    let mut deleted = completion(user.clone(), AiFeature::AgentSession, 0.25);
+    deleted.agent_session_id = Some(deleted_session);
+    for usage in [
+        teammate,
+        routine_turn,
+        routine_search,
+        condition,
+        draft,
+        harness,
+        deleted,
+        completion(user.clone(), AiFeature::AiEditing, 0.5),
+        completion(user.clone(), AiFeature::DynamicCompletionsApi, 0.75),
+        completion(user.clone(), AiFeature::Import, 0.125),
+        completion(other.clone(), AiFeature::AiEditing, 4.0),
+    ] {
+        repo.insert_usage(&usage, true).await.unwrap();
+    }
+    repo.insert_usage(&completion(user.clone(), AiFeature::AiEditing, 9.0), false)
+        .await
+        .unwrap();
+
+    let reader = PgUsageReader::new(pool);
+    let mut categories = reader
+        .usage_cost_by_category(&user, current_period(), 10)
+        .await
+        .unwrap();
+    categories.sort_by_key(|cost| cost.category.to_string());
+    for cost in &mut categories {
+        cost.top.sort_by(|a, b| b.usd.total_cmp(&a.usd));
+    }
+    assert_eq!(
+        categories,
+        vec![
+            CategoryCost {
+                category: UsageCategory::AgentTeammates,
+                usd: 1.0,
+                top: vec![SourceCost {
+                    source: UsageSource::AgentTeammate { id: agent },
+                    usd: 1.0,
+                }],
+            },
+            CategoryCost {
+                category: UsageCategory::ChatsAndAgents,
+                usd: 3.25,
+                top: vec![SourceCost {
+                    source: UsageSource::AgentSession { id: chat_session },
+                    usd: 3.0,
+                }],
+            },
+            CategoryCost {
+                category: UsageCategory::Documents,
+                usd: 0.5,
+                top: vec![],
+            },
+            CategoryCost {
+                category: UsageCategory::Other,
+                usd: 0.125,
+                top: vec![],
+            },
+            CategoryCost {
+                category: UsageCategory::Routines,
+                usd: 3.75,
+                top: vec![
+                    SourceCost {
+                        source: UsageSource::Routine { id: routine },
+                        usd: 2.5,
+                    },
+                    SourceCost {
+                        source: UsageSource::Routine {
+                            id: condition_routine,
+                        },
+                        usd: 1.0,
+                    },
+                ],
+            },
+            CategoryCost {
+                category: UsageCategory::SdkAndApi,
+                usd: 0.75,
+                top: vec![],
+            },
+        ]
+    );
+
+    // Only the largest source per category is listed when one is asked for.
+    let routines = reader
+        .usage_cost_by_category(&user, current_period(), 1)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|cost| cost.category == UsageCategory::Routines)
+        .unwrap();
+    assert_eq!(routines.usd, 3.75);
+    assert_eq!(
+        routines.top,
+        vec![SourceCost {
+            source: UsageSource::Routine { id: routine },
+            usd: 2.5,
+        }]
+    );
+}

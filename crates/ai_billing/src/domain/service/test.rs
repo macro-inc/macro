@@ -9,6 +9,7 @@ use crate::domain::ports::{
     CreditReloadRequest, OverageChargeRequest, PendingCharge, PendingReload, PurchaseReservation,
     ResolvedReload, SettlementOutcome,
 };
+use crate::domain::usage_breakdown::{CategoryCost, CategoryShare, UsageCategory};
 use chrono::TimeZone;
 use macro_user_id::cowlike::CowLike;
 use macro_uuid::Uuid;
@@ -144,6 +145,25 @@ impl UsageReader for FakeUsage {
                 })
             })
             .collect()
+    }
+
+    /// All of `user`'s usage in the period, as one uncategorized cost.
+    async fn usage_cost_by_category(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+        _top: u8,
+    ) -> Result<Vec<CategoryCost>> {
+        let users = [user.clone().into_owned()];
+        let usage = self.usage_cost_cents_by_user(&users, period).await?;
+        Ok(usage
+            .into_iter()
+            .map(|seat| CategoryCost {
+                category: UsageCategory::Other,
+                usd: seat.used_cents as f64 / 100.0,
+                top: Vec::new(),
+            })
+            .collect())
     }
 }
 
@@ -1142,6 +1162,15 @@ async fn policy_activation_during_analytics_read_cannot_double_bill() {
                     chargeable_cost_cents: None,
                 })
                 .collect())
+        }
+
+        async fn usage_cost_by_category(
+            &self,
+            _user: &MacroUserIdStr<'_>,
+            _period: BillingPeriod,
+            _top: u8,
+        ) -> Result<Vec<CategoryCost>> {
+            unreachable!()
         }
     }
     let (svc, repo, payments, _) = premium_service(0);
@@ -2378,6 +2407,47 @@ async fn previous_period_credits_use_the_frozen_allowance_not_the_live_one() {
         repo.allowance(current.start).unwrap().seats[0].included_cents,
         2_000
     );
+}
+
+#[tokio::test]
+async fn usage_breakdown_reads_the_asked_period_against_its_usage_bar() {
+    let (svc, _, _, usage, _, payer, previous, current) = anchored_premium(0);
+    svc.sync_period(&payer, current.start, current.end, None)
+        .await
+        .unwrap();
+    usage.add(&payer, current.start + chrono::Duration::days(1), 500);
+    usage.add(&payer, previous.start + chrono::Duration::days(2), 1_000);
+
+    // Premium includes 2_000: 500 is 25% of the limit, 1_000 is 50%.
+    let now = svc
+        .usage_breakdown(&payer, BreakdownPeriod::Current)
+        .await
+        .unwrap();
+    assert_eq!(
+        (now.period_start, now.period_end),
+        (current.start, current.end)
+    );
+    assert_eq!(now.percent_of_limit_used, Some(25.0));
+    assert_eq!(
+        now.categories,
+        vec![CategoryShare {
+            category: UsageCategory::Other,
+            percent_of_usage: 100.0,
+            percent_of_limit: Some(25.0),
+            top: Vec::new(),
+        }]
+    );
+
+    let before = svc
+        .usage_breakdown(&payer, BreakdownPeriod::Previous)
+        .await
+        .unwrap();
+    assert_eq!(
+        (before.period_start, before.period_end),
+        (previous.start, previous.end)
+    );
+    assert_eq!(before.percent_of_limit_used, Some(50.0));
+    assert_eq!(before.categories[0].percent_of_limit, Some(50.0));
 }
 
 #[tokio::test]

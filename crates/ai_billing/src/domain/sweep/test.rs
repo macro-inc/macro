@@ -3,6 +3,7 @@ use crate::domain::models::{
     AllowanceDecision, AutoReloadThresholds, BillingError, Entitlement, PayerScope, PlanTier,
     UsageSnapshot,
 };
+use crate::domain::usage_breakdown::{BreakdownPeriod, UsageBreakdown};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use macro_uuid::Uuid;
 use std::collections::HashMap;
@@ -90,6 +91,13 @@ impl BillingService for FakeBilling {
         Ok(())
     }
     async fn snapshot(&self, _user: &MacroUserIdStr<'_>) -> Result<UsageSnapshot> {
+        unreachable!()
+    }
+    async fn usage_breakdown(
+        &self,
+        _user: &MacroUserIdStr<'_>,
+        _period: BreakdownPeriod,
+    ) -> Result<UsageBreakdown> {
         unreachable!()
     }
     async fn check_allowance(&self, _user: &MacroUserIdStr<'_>) -> Result<AllowanceDecision> {

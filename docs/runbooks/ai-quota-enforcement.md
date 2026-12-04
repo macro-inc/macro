@@ -237,6 +237,9 @@ mutation subscription or direct session/edit action handlers. Generic HTTP error
 and background queries do not open dialogs. Free refusals offer a paid plan;
 paid refusals link to Usage settings. The monthly percentage uses
 `GET /ai-billing/summary`; plan allowances use `GET /ai-billing/plans`.
+Usage by category uses `GET /ai-billing/usage-breakdown?period=current|previous`
+(also `macro.ai.usageBreakdown()` in the SDK): counted usage only, as shares of
+the usage and of the limit, never money.
 Model usage multipliers have
 been removed. The Auto-Reload dialog saves through `PATCH /ai-billing/auto-reload`
 and is the only surface that turns usage billing on.

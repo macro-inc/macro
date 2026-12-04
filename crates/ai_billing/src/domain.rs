@@ -1,5 +1,5 @@
 //! Domain layer: plans and the configured pricing, the settlement ledger, ports,
-//! the billing service, and the reconciliation sweep.
+//! the billing service, the reconciliation sweep, and the usage breakdown.
 
 pub mod admission;
 pub mod credit_grant;
@@ -14,6 +14,7 @@ pub mod ports;
 pub mod pricing;
 pub mod service;
 pub mod sweep;
+pub mod usage_breakdown;
 
 pub use admission::{
     AdmissionFuture, AiAdmissionError, AiAdmissionService, AiStanding, AiStandingReader,
@@ -50,3 +51,7 @@ pub use pricing::{
 };
 pub use service::{BillingServiceImpl, RECONCILED_CLOSED_PERIODS};
 pub use sweep::{RECONCILIATION_LOOKBACK, SettlementSweep, SweepReport};
+pub use usage_breakdown::{
+    BreakdownPeriod, CategoryCost, CategoryShare, SourceCost, SourceShare, UsageBreakdown,
+    UsageCategory, UsageSource,
+};

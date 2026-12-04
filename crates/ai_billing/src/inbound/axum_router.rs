@@ -1,12 +1,13 @@
-//! HTTP API for AI billing: the payer's position, overage settings, credit
-//! purchases, the plan catalog, and the internal settle and subscription-period
-//! hooks.
+//! HTTP API for AI billing: the payer's position, what the usage went to,
+//! overage settings, credit purchases, the plan catalog, and the internal
+//! settle and subscription-period hooks.
 
 use crate::domain::{
     AUTO_RELOAD_DEFAULT_MINIMUM_CENTS, AUTO_RELOAD_DEFAULT_TARGET_CENTS,
     AUTO_RELOAD_TARGET_MAX_CENTS, AiPricing, AutoReloadThresholds, BillingError, BillingService,
-    CREDIT_PACKS_CENTS, CreditPurchaseStatus, OVERAGE_LIMIT_MAX_CENTS, OVERAGE_LIMIT_MIN_CENTS,
-    PaymentGateway, PlanTier, SubscriptionScope, UsageSnapshot,
+    BreakdownPeriod, CREDIT_PACKS_CENTS, CreditPurchaseStatus, OVERAGE_LIMIT_MAX_CENTS,
+    OVERAGE_LIMIT_MIN_CENTS, PaymentGateway, PlanTier, SubscriptionScope, UsageBreakdown,
+    UsageSnapshot,
 };
 use axum::{
     Json, Router,
@@ -300,6 +301,10 @@ where
 {
     Router::new()
         .route("/ai-billing/summary", get(get_summary_handler::<B, Auth>))
+        .route(
+            "/ai-billing/usage-breakdown",
+            get(get_usage_breakdown_handler::<B, Auth>),
+        )
         .route("/ai-billing/plans", get(get_plans_handler))
         .route(
             "/ai-billing/overage",
@@ -380,6 +385,45 @@ pub async fn get_summary_handler<B: BillingService, Auth: MacroAuthorizationServ
     }
     match service.snapshot(user_id).await {
         Ok(snapshot) => Json(snapshot).into_response(),
+        Err(e) => error_response(e),
+    }
+}
+
+/// Which period [`get_usage_breakdown_handler`] breaks down.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct UsageBreakdownQuery {
+    /// `current` (the default) or `previous`.
+    #[serde(default)]
+    pub period: BreakdownPeriod,
+}
+
+/// What the caller's counted AI usage in the current or previous billing
+/// period went to, by category with each category's largest routines, agent
+/// teammates or agent sessions, as shares of the usage and of the limit.
+#[utoipa::path(
+    get,
+    path = "/ai-billing/usage-breakdown",
+    operation_id = "get_ai_usage_breakdown",
+    params(UsageBreakdownQuery),
+    responses(
+        (status = 200, description = "Usage by category", body = UsageBreakdown),
+        (status = 401, description = "Unauthorized"),
+        (status = 500, description = "Internal server error", body = AiBillingErrorBody),
+    ),
+    tag = "ai_billing"
+)]
+#[tracing::instrument(skip_all, fields(period = ?query.period))]
+pub async fn get_usage_breakdown_handler<B: BillingService, Auth: MacroAuthorizationService>(
+    State(service): State<Arc<B>>,
+    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    Query(query): Query<UsageBreakdownQuery>,
+) -> Response {
+    match service
+        .usage_breakdown(&user.authorization.user.macro_user_id, query.period)
+        .await
+    {
+        Ok(breakdown) => Json(breakdown).into_response(),
         Err(e) => error_response(e),
     }
 }

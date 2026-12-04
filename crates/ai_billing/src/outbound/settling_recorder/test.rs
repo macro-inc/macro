@@ -3,6 +3,7 @@ use crate::domain::{
     AiPricing, AllowanceDecision, AutoReloadThresholds, BillingPeriod, BillingSettings,
     Entitlement, PlanTier, Result, UsageSnapshot, ledger::build_snapshot,
 };
+use crate::domain::{BreakdownPeriod, UsageBreakdown};
 use ai_usage::domain::{Result as UsageResult, UsageError};
 use ai_usage::{
     AiFeature, AiUsageEnforcement, CompletionUsage, ModelPricing, SYSTEM_USER_ID, UsageApiParams,
@@ -64,6 +65,14 @@ impl BillingService for FakeBilling {
     async fn snapshot(&self, _user: &MacroUserIdStr<'_>) -> Result<UsageSnapshot> {
         self.snapshots.fetch_add(1, Ordering::SeqCst);
         Ok(self.snapshot.clone())
+    }
+
+    async fn usage_breakdown(
+        &self,
+        _user: &MacroUserIdStr<'_>,
+        _period: BreakdownPeriod,
+    ) -> Result<UsageBreakdown> {
+        unreachable!()
     }
 
     async fn check_allowance(&self, _user: &MacroUserIdStr<'_>) -> Result<AllowanceDecision> {

@@ -1,6 +1,7 @@
 //! The billing service: the gate, the summary, settings, credit purchases, and
 //! settlement.
 
+mod breakdown;
 #[cfg(test)]
 mod test;
 
@@ -20,6 +21,7 @@ use super::ports::{
     InvoicePayment, InvoiceVoid, PaymentGateway, PendingReload, PurchaseReservation, UsageReader,
 };
 use super::pricing::AiPricing;
+use super::usage_breakdown::{BreakdownPeriod, UsageBreakdown};
 use ai_usage::AiUsageEnforcement;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -1016,6 +1018,15 @@ where
             snapshot.blocked_reason = None;
         }
         Ok(snapshot)
+    }
+
+    #[tracing::instrument(skip(self, user), err)]
+    async fn usage_breakdown(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BreakdownPeriod,
+    ) -> Result<UsageBreakdown> {
+        self.breakdown(user, period, Utc::now()).await
     }
 
     #[tracing::instrument(skip(self), err)]
