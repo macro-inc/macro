@@ -5410,6 +5410,8 @@ export const getPublicArtifactSharedReadResponse = zod
 
 /**
  * @summary The artifact's refreshes: which routine each runs and where it stands.
+Not for someone here only by the public link: it names the owner's
+routines.
  */
 export const listArtifactRefreshesParams = zod.object({
   document_id: zod.string().describe('The artifact document'),

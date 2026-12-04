@@ -400,6 +400,8 @@ export class Sdk extends HeyApiClient {
 
     /**
      * The artifact's refreshes: which routine each runs and where it stands.
+     * Not for someone here only by the public link: it names the owner's
+     * routines.
      */
     public listArtifactRefreshes<ThrowOnError extends boolean = false>(options: Options<ListArtifactRefreshesData, ThrowOnError>): RequestResult<ListArtifactRefreshesResponses, ListArtifactRefreshesErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListArtifactRefreshesResponses, ListArtifactRefreshesErrors, ThrowOnError>({ url: '/artifacts/{document_id}/refresh', ...options });
