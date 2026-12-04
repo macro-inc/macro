@@ -10,19 +10,21 @@ export interface PresentationRenderRef {
   fileId: string;
 }
 
-/**
- * The PNG bytes of a slide render, read with the viewer's access to the deck.
- * A stored render never changes, so it is never refetched.
- */
+function presentationRenderOptions(render: PresentationRenderRef) {
+  return {
+    queryKey: presentationRenderKeys.image(render.documentId, render.fileId)
+      .queryKey,
+    queryFn: () =>
+      throwOnErr(() => storageServiceClient.getPresentationRender(render)),
+    // A stored render never changes.
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  };
+}
+
+/** The PNG bytes of a slide render, read with the viewer's access to the deck. */
 export function usePresentationRenderQuery(
   render: Accessor<PresentationRenderRef>
 ) {
-  return useQuery(() => ({
-    queryKey: presentationRenderKeys.image(render().documentId, render().fileId)
-      .queryKey,
-    queryFn: () =>
-      throwOnErr(() => storageServiceClient.getPresentationRender(render())),
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  }));
+  return useQuery(() => presentationRenderOptions(render()));
 }
