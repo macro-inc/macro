@@ -1,5 +1,5 @@
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
-import { isListViewID } from '@app/constants/list-views';
+import { isListViewID, LIST_VIEW_ID } from '@app/constants/list-views';
 import type {
   EmailThreadHost,
   EmailThreadSource,
@@ -154,7 +154,11 @@ export function EmailBlockAdapter(props: {
       content: () => previous,
     });
     if (backId === originId) {
-      return { onDeleted: handle.goBack };
+      // Mark unread leaves only for Search, as it does on a computer; from
+      // other lists the thread stays open.
+      const onMarkedUnread =
+        previous.id === LIST_VIEW_ID.search ? handle.goBack : undefined;
+      return { onDeleted: handle.goBack, onMarkedUnread };
     }
   };
 
