@@ -24,6 +24,7 @@ members = [
   "crates/agent_wake",
   "crates/teammate_billing",
   "crates/teammate_work_log",
+  "crates/teammate_issue_reports",
   "crates/agent_mailbox",
   "crates/agent_mailbox_fake_vendor",
   "crates/routines",

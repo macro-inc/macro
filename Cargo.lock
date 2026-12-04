@@ -843,6 +843,7 @@ dependencies = [
  "task_date_firings",
  "team_agents",
  "teammate_billing",
+ "teammate_issue_reports",
  "teammate_work_log",
  "teams",
  "tempfile",
@@ -21979,6 +21980,27 @@ dependencies = [
  "macro_user_id",
  "opentelemetry",
  "rootcause",
+ "serde",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_issue_reports"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_env",
+ "macro_service_urls",
+ "macro_user_id",
+ "rootcause",
+ "secret_masking",
  "serde",
  "sqlx",
  "strum 0.27.2",

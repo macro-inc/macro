@@ -1,0 +1,28 @@
+[package]
+name = "teammate_issue_reports"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = []
+outbound = ["dep:sqlx"]
+
+[dependencies]
+chrono = { workspace = true, features = ["serde"] }
+macro_env = { path = "../macro_env" }
+macro_service_urls = { path = "../macro_service_urls" }
+macro_user_id = { path = "../macro_user_id" }
+rootcause = { workspace = true }
+secret_masking = { path = "../secret_masking" }
+serde = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7", "serde"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+macro_db_migrator = { path = "../macro_db_migrator" }
+tokio = { workspace = true }
