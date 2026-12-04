@@ -248,6 +248,7 @@ vi.mock(
       unmatched: () => mocks.emptyUnmatched(),
       fix: () => mocks.emptyFix(),
       unsearchedFolder: () => mocks.emptyFolder(),
+      apart: () => undefined,
     }),
     useOpenMailFolder: () => mocks.openFolder,
   })
