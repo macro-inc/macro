@@ -381,7 +381,7 @@ export function eventDurationIssues(event: EventType): EventValidationIssue[] {
     ? [
         {
           field: 'durationMinutes',
-          message: 'Duration must be between 5 mins and 8 hours.',
+          message: 'Duration must be between 5m and 8h.',
         },
       ]
     : [];

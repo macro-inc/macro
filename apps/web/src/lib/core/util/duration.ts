@@ -11,22 +11,28 @@ export function formatVideoTimestamp(totalSeconds: number): string {
 
 /**
  * A length of time in whole minutes, in the locale's shortest units: `30m`,
- * `1h 15m`, `8h` in English, `1 Std., 15 Min.` in German.
+ * `1h 15m`, `8h` in English, `30 Min.` in German. `long` spells the units
+ * out (`1 hour, 15 minutes`) for text a screen reader reads aloud.
  */
-export function formatDuration(totalMinutes: number, locale: string): string {
+export function formatDuration(
+  totalMinutes: number,
+  locale: string,
+  unitDisplay: 'narrow' | 'long' = 'narrow'
+): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   const amount = (value: number, unit: 'hour' | 'minute') =>
     new Intl.NumberFormat(locale, {
       style: 'unit',
       unit,
-      unitDisplay: 'narrow',
+      unitDisplay,
     }).format(value);
   const parts = [
     ...(hours > 0 ? [amount(hours, 'hour')] : []),
     ...(minutes > 0 || hours === 0 ? [amount(minutes, 'minute')] : []),
   ];
-  return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format(
-    parts
-  );
+  return new Intl.ListFormat(locale, {
+    type: 'unit',
+    style: unitDisplay,
+  }).format(parts);
 }

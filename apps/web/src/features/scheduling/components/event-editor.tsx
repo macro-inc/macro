@@ -418,7 +418,9 @@ export function EventEditor(props: EventEditorProps) {
                 max={EVENT_DURATION_MINUTES.max}
                 unit="min"
                 units={MINUTE_UNITS}
-                format={(minutes) => formatDuration(minutes, DEFAULT_LANGUAGE)}
+                format={(minutes, unitDisplay) =>
+                  formatDuration(minutes, DEFAULT_LANGUAGE, unitDisplay)
+                }
                 sliderStep={15}
                 disabled={props.saving}
                 error={error('durationMinutes')}
