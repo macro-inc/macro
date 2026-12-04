@@ -57,6 +57,11 @@ SKIP_DIRS: set[str] = {
     "vendor",
 }
 
+# Seeded fixture trees that simulate external agent repos rather than repo guidance.
+SKIP_PATH_PREFIXES: tuple[str, ...] = (
+    "packages/teammate/.migrations",
+)
+
 FENCED_BLOCK_RE = re.compile(r"```.*?```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
@@ -67,8 +72,13 @@ def walk_instruction_files(root: Path) -> tuple[list[Path], list[Path]]:
     agents_files: list[Path] = []
     claude_files: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         rel_dir = Path(dirpath).relative_to(root)
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in SKIP_DIRS
+            and (rel_dir / d).as_posix() not in SKIP_PATH_PREFIXES
+        )
         for name in filenames:
             if name == "AGENTS.md":
                 agents_files.append(rel_dir / name)

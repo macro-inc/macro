@@ -93,6 +93,13 @@ class AgentsMdGuardrails(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("now fits within budget; remove it from ALLOWED", out)
 
+    def test_teammate_migration_fixtures_are_ignored(self) -> None:
+        fixture = self.root / "packages/teammate/.migrations/03/test/seeded/after"
+        fixture.mkdir(parents=True)
+        (fixture / "AGENTS.md").write_text("# seeded fixture\n")
+        (fixture / "CLAUDE.md").write_text("# seeded fixture copy\n")
+        self.assertEqual(self.run_check(), (0, ""))
+
 
 if __name__ == "__main__":
     unittest.main()
