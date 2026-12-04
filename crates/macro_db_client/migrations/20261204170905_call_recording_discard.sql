@@ -27,12 +27,11 @@ ALTER TABLE call_recording_parts
 ALTER TABLE call_recording_parts
     ADD COLUMN files_deleted_at timestamptz;
 
--- The call sweeper deletes the files of discarded stretches whose delete has
--- not succeeded yet, oldest discard first. Few rows match at any time; the
--- table is new and small, so a plain build is fine.
-CREATE INDEX call_recording_parts_discarded_files_pending_idx
-    ON call_recording_parts (discarded_at)
-    WHERE discarded_at IS NOT NULL AND files_deleted_at IS NULL;
+-- When the call sweeper last took this pending stretch's files to delete. It
+-- takes the ones it tried longest ago first, so files whose delete keeps
+-- failing never hold back newer discards.
+ALTER TABLE call_recording_parts
+    ADD COLUMN files_attempted_at timestamptz;
 
 -- The call and the moment of speech a voice's embedding was made from, when
 -- transcript ingest made it: discarding a call's recording deletes the voices

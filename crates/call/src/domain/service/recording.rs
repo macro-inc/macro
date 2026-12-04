@@ -1081,6 +1081,23 @@ pub(super) async fn delete_discarded_files<R: CallRepository, S: RecordingStorag
     )
 }
 
+/// Delete the file a recorder stored after its stretch was discarded. One
+/// that fails stays pending on its part, and the call sweeper deletes it.
+pub(super) async fn delete_late_discarded_file<R: CallRepository, S: RecordingStorage>(
+    repo: &R,
+    storage: &S,
+    egress_id: &str,
+    discarded: &DiscardedPartFiles,
+) {
+    let files = delete_discarded_files(repo, storage, std::slice::from_ref(discarded)).await;
+    tracing::info!(
+        egress_id,
+        files_deleted = files.deleted,
+        files_failed = files.failed,
+        "deleted the file of a discarded recording"
+    );
+}
+
 /// The participant event that tells a live call's Macro participants its
 /// recording stopped. Guests learn it from the RTC room.
 pub(super) const RECORDING_STOPPED_EVENT: &str = "call_recording_stopped";

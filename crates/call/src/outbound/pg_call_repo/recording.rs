@@ -236,19 +236,34 @@ impl PgCallRepo {
         &self,
         limit: i64,
     ) -> Result<Vec<DiscardedPartFiles>, sqlx::Error> {
+        // Each sweep takes the stretches it tried longest ago (or never),
+        // and marks them tried, so files whose delete keeps failing go to the
+        // back. Another instance sweeping meanwhile skips the ones taken here.
         sqlx::query_as!(
             DiscardedPartFiles,
             r#"
-            SELECT call_id, part_index, recording_key, preview_key
-              FROM call_recording_parts
-             WHERE discarded_at IS NOT NULL AND files_deleted_at IS NULL
-             ORDER BY discarded_at, call_id, part_index
-             LIMIT $1
+            WITH taken AS (
+                SELECT call_id, part_index
+                  FROM call_recording_parts
+                 WHERE discarded_at IS NOT NULL AND files_deleted_at IS NULL
+                 ORDER BY files_attempted_at NULLS FIRST, discarded_at
+                 LIMIT $1
+                   FOR UPDATE SKIP LOCKED
+            )
+            UPDATE call_recording_parts p
+               SET files_attempted_at = clock_timestamp()
+              FROM taken
+             WHERE p.call_id = taken.call_id AND p.part_index = taken.part_index
+            RETURNING p.call_id, p.part_index, p.recording_key, p.preview_key
             "#,
             limit,
         )
         .fetch_all(&self.pool)
         .await
+        .map(|mut taken| {
+            taken.sort_by_key(|part| (part.call_id, part.part_index));
+            taken
+        })
     }
 
     /// Only while the part still names the files that were deleted: one

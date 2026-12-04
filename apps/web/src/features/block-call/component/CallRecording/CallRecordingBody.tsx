@@ -9,8 +9,6 @@ import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { isMobile } from '@core/mobile/isMobile';
-import { getDisplayNameParts } from '@core/user';
-import { tryMacroId } from '@core/user/macroId';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import type { CallRecord } from '@service-call/client';
@@ -43,6 +41,7 @@ import { useRecordingPartPosition } from './CallRecordingRoot';
 import { CallRecordingSummarySection } from './CallRecordingSummary';
 import { CallRecordingTitle } from './CallRecordingTitle';
 import { CallRecordingVideo } from './CallRecordingVideo';
+import { transcriptEmptyText } from '../../utils';
 
 export function CallRecordingBody(props: {
   record: CallRecord;
@@ -450,20 +449,6 @@ export function CallRecordingBody(props: {
       }}
     />
   );
-}
-
-/**
- * Why a saved call's transcript is empty: it was never recorded, or its
- * owner deleted the recording and its transcript mid-call.
- */
-function transcriptEmptyText(record: CallRecord) {
-  if (!record.recordingEnabled) return t('calls.detailNotRecorded');
-  const deletedBy = record.recordingDiscardedBy;
-  if (!deletedBy) return undefined;
-  const name = getDisplayNameParts(tryMacroId(deletedBy));
-  if (!name.firstName && !name.lastName)
-    return t('calls.detailRecordingDeletedNote');
-  return t('calls.detailRecordingDeletedBy', { name: name.fullName });
 }
 
 /** Where a recording its owner stopped partway ends, in the reader's time. */

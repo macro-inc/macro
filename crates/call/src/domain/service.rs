@@ -2067,18 +2067,13 @@ impl<
                 // deleted, never attached or announced. One that fails stays
                 // pending on its part, and the call sweeper deletes it.
                 if let Some(discarded) = part.as_ref().and_then(|part| part.discarded.as_ref()) {
-                    let files = recording::delete_discarded_files(
+                    recording::delete_late_discarded_file(
                         &self.repo,
                         self.recording_storage.as_ref(),
-                        std::slice::from_ref(discarded),
+                        egress_id,
+                        discarded,
                     )
                     .await;
-                    tracing::info!(
-                        egress_id,
-                        files_deleted = files.deleted,
-                        files_failed = files.failed,
-                        "deleted the file of a discarded recording"
-                    );
                     return Ok(());
                 }
 
@@ -2118,10 +2113,30 @@ impl<
                         }
                         Some(_) => {}
                         None if !updated => {
-                            tracing::warn!(
-                                egress_id,
-                                "no active call or call record found for egress_id"
-                            );
+                            // A discard that committed between the part
+                            // lookup above and the call's update moved the
+                            // call's recorder onto its discarded part 0: the
+                            // file is that part's, to delete.
+                            let late = self
+                                .repo
+                                .set_recording_part_key(egress_id, recording_key)
+                                .await
+                                .map_err(|e| CallError::Internal(e.into()))?;
+                            match late.and_then(|part| part.discarded) {
+                                Some(discarded) => {
+                                    recording::delete_late_discarded_file(
+                                        &self.repo,
+                                        self.recording_storage.as_ref(),
+                                        egress_id,
+                                        &discarded,
+                                    )
+                                    .await;
+                                }
+                                None => tracing::warn!(
+                                    egress_id,
+                                    "no active call or call record found for egress_id"
+                                ),
+                            }
                         }
                         None => {}
                     }

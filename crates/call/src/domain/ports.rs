@@ -257,8 +257,10 @@ pub trait CallRepository: Send + Sync + 'static {
         actor: &str,
     ) -> impl Future<Output = Result<Option<DiscardedCallRecording>, Self::Err>> + Send;
 
-    /// Discarded stretches, of any call, whose stored files are not yet
-    /// deleted from storage, oldest discard first, at most `limit`.
+    /// Take discarded stretches, of any call, whose stored files are not yet
+    /// deleted from storage, at most `limit`: those tried longest ago (or
+    /// never) first, each marked tried now, so files whose delete keeps
+    /// failing never hold back newer ones.
     fn list_discarded_files(
         &self,
         limit: i64,

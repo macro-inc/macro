@@ -1512,10 +1512,13 @@ impl CallRepository for PgCallRepo {
             tracing::info!(call_id = %call_id, "dropped a transcript segment that arrived after its session was archived");
         }
 
+        // The voice is stored only while it exists: a discard (of this call,
+        // or of the call whose speech it was made from) may have deleted it
+        // since ingest looked it up, and the line is kept without it.
         sqlx::query!(
             r#"
             INSERT INTO call_transcripts (call_id, segment_id, speaker_id, diarized_speaker_id, content, started_at, ended_at, voice_id, sequence_num)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $8, (
+            SELECT $1, $2, $3, $4, $5, $6, $7, (SELECT id FROM voice WHERE id = $8), (
                 SELECT COALESCE(MAX(sequence_num), 0) + 1
                 FROM call_transcripts
                 WHERE call_id = $1
@@ -1571,7 +1574,7 @@ impl CallRepository for PgCallRepo {
             )
             .execute(tx.as_mut())
             .await?;
-            sqlx::query!(
+            let active = sqlx::query!(
                 r#"
                 UPDATE calls
                 SET recording_started_at = $1
@@ -1592,6 +1595,38 @@ impl CallRepository for PgCallRepo {
             )
             .execute(tx.as_mut())
             .await?;
+
+            // Race fallback: if `archive_call` moved the session to the
+            // archive between transcript-ingest's lookup and now, the active
+            // UPDATE affects 0 rows. Apply the same conditional update to the
+            // record's own row when it was the call's first session; a later
+            // session of a resumed meeting is a part, anchored above. A
+            // record whose recording was discarded has no recording of its
+            // own to anchor. Mirrors `set_recording_started_at_by_egress_id`.
+            if active.rows_affected() == 0 {
+                sqlx::query!(
+                    r#"
+                    UPDATE call_records
+                    SET recording_started_at = $1
+                    WHERE id = $2 AND room_name = $3
+                      AND recording_discarded_at IS NULL
+                      AND NOT EXISTS (
+                        SELECT 1 FROM call_recording_parts
+                         WHERE call_id = $2 AND part_index = 0 AND stopped_at <= $1
+                      )
+                      AND (
+                        recording_started_at IS NULL
+                        OR recording_started_at = date_trunc('second', recording_started_at)
+                        OR $1 < recording_started_at
+                      )
+                    "#,
+                    stream_started_at,
+                    call_id,
+                    room_name,
+                )
+                .execute(tx.as_mut())
+                .await?;
+            }
         }
 
         tx.commit().await?;

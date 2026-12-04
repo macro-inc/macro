@@ -2696,6 +2696,64 @@ async fn a_recorder_that_finishes_after_the_discard_has_its_file_deleted_not_att
     );
 }
 
+/// The recorder of a call never stopped ends just as its owner discards the
+/// recording: the discard moves the recorder onto part 0 after the part
+/// lookup missed it and before the call's own update, which then finds
+/// nothing. The file is still the discarded part's, and is deleted.
+#[tokio::test]
+async fn a_recorder_that_finishes_while_the_discard_commits_still_has_its_file_deleted() {
+    let broker = RecordingEventBroker::default();
+    let mut repo = MockCallRepository::new();
+    let lookups = Arc::new(AtomicUsize::new(0));
+    repo.expect_set_recording_part_key()
+        .times(2)
+        .returning(move |egress_id, key| {
+            assert_eq!(egress_id, STOP_EGRESS);
+            assert_eq!(key, DISCARDED_FILE);
+            let first = lookups.fetch_add(1, Ordering::SeqCst) == 0;
+            Box::pin(async move {
+                if first {
+                    return Ok(None);
+                }
+                Ok(Some(RecordingPartFile {
+                    call_id: STARTED_EVENT_CALL_ID,
+                    discarded: Some(discarded_part()),
+                    archived: false,
+                    channel_id: Some(STARTED_EVENT_CHANNEL_ID),
+                }))
+            })
+        });
+    repo.expect_set_recording_key_by_egress_id()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(None) }));
+    repo.expect_set_active_call_recording_key()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(false) }));
+    expect_files_marked_deleted(&mut repo, 1);
+    let storage = DeletingRecordingStorage::default();
+    let service: CallServiceImpl<_, _, _, _, _, _, NoopCallSummarizer> = CallServiceImpl::new(
+        repo,
+        egress_ended_rtc_client(
+            Some(STOP_EGRESS),
+            Some("s3://recordings/calls/room/part-0.mp4"),
+        ),
+        StubConnectionService,
+        NoOpEntityAccessService,
+        StubNotificationIngress,
+        storage.clone(),
+        "wss://livekit.example.com",
+    );
+    let service = service.with_event_broker(broker.clone());
+
+    service
+        .process_webhook_event("webhook-body", "webhook-token")
+        .await
+        .expect("webhook handled");
+
+    assert!(storage.deleted().contains(&DISCARDED_FILE.to_string()));
+    assert!(broker.events().is_empty());
+}
+
 #[tokio::test]
 async fn joining_a_discarded_recording_says_it_is_not_recorded_rather_than_paused() {
     let mut state = stopped_once(RECORDING_ASKING_CONSENT);

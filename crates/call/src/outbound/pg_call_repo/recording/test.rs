@@ -1225,3 +1225,63 @@ async fn the_record_says_who_deleted_its_recording_and_when(
     );
     Ok(())
 }
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn the_sweeper_takes_the_files_it_tried_longest_ago_first(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let id = recorded_call(&repo).await?;
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
+    repo.mark_recording_stopped(&id).await?.expect("live call");
+    started(repo.resume_recording(&id).await?);
+    repo.discard_recording(&id, USER_B.as_ref())
+        .await?
+        .expect("live call");
+
+    // Two pending parts, one taken per sweep: a part whose delete failed goes
+    // behind the one not tried yet, then they take turns.
+    let first = repo.list_discarded_files(1).await?;
+    let second = repo.list_discarded_files(1).await?;
+    let third = repo.list_discarded_files(1).await?;
+    assert_eq!(first.len(), 1);
+    assert_eq!(second.len(), 1);
+    assert_ne!(first, second, "the untried part comes before a retry");
+    assert_eq!(third, first, "then the one tried longest ago");
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_line_whose_voice_a_discard_deleted_meanwhile_is_kept_without_it(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let id = recorded_call(&repo).await?;
+    // Ingest looked the voice up; a discard elsewhere deleted it since.
+    let gone = Uuid::now_v7();
+    repo.create_transcript_segment(
+        &id,
+        &id.to_string(),
+        &segment_said_at("line", "still said", chrono::Utc::now()),
+        Some(gone),
+    )
+    .await?;
+
+    let voice_id = sqlx::query_scalar!(
+        "SELECT voice_id FROM call_transcripts WHERE call_id = $1",
+        id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(voice_id, None);
+    Ok(())
+}
