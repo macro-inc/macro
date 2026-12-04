@@ -46,11 +46,25 @@ a schedule today; agent provisioning has no hand path (it is #13197's).
 
 ### One endpoint, one algebraic command
 
-agent_harness_service serves `POST /internal/admin`, internal API key only
-(`InternalOnly`). The body is an `AdminCommand`; the answer is an
-`AdminOutcome`. Both are serde internally tagged (`area`, then `command`),
-`camelCase`, `utoipa::ToSchema`, and matched exhaustively on both sides; there
-are no string verbs and no per-command routes.
+agent_harness_service serves `POST /internal/admin`. The body is an
+`AdminCommand`; the answer is an `AdminOutcome`, or an `AdminError` with its
+status. Each enum level has its own internal tag (`area` on the root,
+`command` or `outcome` on the area's enum), so the JSON is flat:
+`{"area": "runtime", "command": "setDesired", ...}`. They are `camelCase`,
+`utoipa::ToSchema`, and matched exhaustively on both sides: no string verbs
+and no per-command routes.
+
+**Who may call it.** The first version takes the internal API key
+(`InternalOnly`), like the routes it replaces. That key is shared by every
+internal service, and with the hosts and images areas it would let any of
+them register or admit a host in prod, which today takes an approved
+database write. So before `Hosts` or `Images` writes run in prod, the route
+moves to its own credential and policy (`OperatorOnly`: a separate
+`TEAMMATES_OPERATOR_KEY` held by the harness, the GitHub `prod` environment
+and operators, and nothing else). Each request then also names its actor (the
+GitHub run, or the operator), which goes on the span and in an append-only
+`teammates_admin_audit` row (actor, command, target, outcome, time). Prod
+writes also need the GitHub `prod` environment's required reviewers.
 
 ```rust
 #[serde(tag = "area", rename_all = "camelCase")]
@@ -58,16 +72,16 @@ enum AdminCommand {
     Runtime(RuntimeCommand),    // the desired runtime; one computer's update
     Images(ImageCommand),       // published images, the desired image
     Hosts(HostCommand),         // list, register, admitting, overcommit
-    Computers(ComputerCommand), // show, move, retry, redeliver, wake
+    Computers(ComputerCommand), // show, move, retry, redeliver, clear a hold
     Proxies(ProxyCommand),      // import, status, drain
     Mail(MailCommand),          // list, release, delete-orphan
-    Agents(AgentCommand),       // reserved for #13197's reconciler
+    Agents(AgentCommand),       // a stub until #13197 lands
 }
 
 #[serde(tag = "command", rename_all = "camelCase")]
 enum RuntimeCommand {
     Desired,
-    SetDesired { version: Version, expected: Option<Version> },
+    SetDesired { choice: RuntimeChoice /* Newest | Version */, expected: Option<Version> },
     Update { computer: ComputerId, bundle: RuntimeBundle, confirm: ComputerId },
     Status { id: Uuid },
 }
@@ -75,24 +89,28 @@ enum RuntimeCommand {
 
 Each area's enum, its outcome and its handler live in the crate that owns the
 area (`hosted_runtimes` for runtime, images, hosts and computers; `team_agents` for proxies; `agent_mailbox` for mail).
-A small new crate, `teammates_control`, holds only the root `AdminCommand` /
-`AdminOutcome`, the `AdminArea` trait each area's admin service implements
+A small new crate, `teammates_control`, holds the root `AdminCommand` /
+`AdminOutcome`, the command types of areas whose owning crate is too heavy
+for the CLI to depend on (mail, whose crate pulls in Kafka), one port per area
 (`fn run(&self, command) -> impl Future<Output = Result<Outcome, AdminError>>`),
 and the inbound router; agent_harness_service composes it. The CLI depends on
-the command types (serde + clap derives behind a `cli` feature), never on an
-adapter.
+the command types, never on an adapter, and maps its own clap commands onto
+them.
 
 Rules every command keeps:
 
-- **Compare-and-set.** Every write names the state it was decided from:
-  the desired version it replaces, a host's settings as read. A write whose guard no longer
-  holds is answered `AdminOutcome::Conflict { current }` and changes nothing;
-  the CLI shows `current` and stops. Reads never need one.
+- **Compare-and-set.** A write that replaces state names what it was decided
+  from: the desired version it replaces, a host's settings as read (never an
+  `updated_at` that passes bump themselves). A write whose guard no longer
+  holds is answered `AdminError::Conflict` naming the current state and
+  changes nothing. Exempt, by nature: reads; creates (guarded by the name's
+  uniqueness); and commands that are the same whatever the state, such as a
+  pause.
 - **Typed confirmation.** A destructive command (one computer's update, a
-  drain, a mail release) carries
-  `Confirm<Id>`: the exact id the operator typed. The handler compares it with
-  the command's own id, so a script cannot skip it by accident; `--yes` in the
-  CLI fills it from the argument.
+  drain, a mail release) carries `confirm`: what the operator typed, which the
+  handler compares with the command's own id. It catches a typo, not a
+  script: `--yes` fills it from the argument. It applies in every
+  environment.
 - **One environment.** The handler acts on its own environment. Nothing in a
   command names one, and nothing branches on `Environment`: what differs
   between dev and prod is data (the desired runtime and image, host rows).
@@ -100,9 +118,19 @@ Rules every command keeps:
   never a presigned URL, a credential, mail or a prompt.
 - **Mail stays in email_service.** It holds the mail provider key and
   `agent_mailbox`. The harness forwards `AdminCommand::Mail` to email_service's
-  internal `POST /internal/admin/mail` (the same `MailCommand` type), so the
-  operator still sees one endpoint and the harness never holds the provider
-  key. `teammates_admin`'s `mail` feature and its `DATABASE_URL` go away.
+  internal `POST /internal/admin/mail` (the same `MailCommand` type) at
+  `EmailServiceUrl`, injecting trace headers, so the operator still sees one
+  endpoint and the harness never holds the provider key. `teammates_admin`'s
+  `mail` feature and its `DATABASE_URL` go away. `mail list` keeps reporting
+  other environments' mailboxes on the shared provider account as
+  `other-env`, read-only: it changes only its own.
+- **Service-to-service routes stay.** `/internal/computers/agents/{user_id}/wake`
+  (`computer_wake_client`, called by email_service and agent_mailbox) is not an
+  operator route and keeps its path and the internal key. Only the operator
+  routes `teammates_admin` calls today move onto `/internal/admin`:
+  `/internal/release-channels*`, `/internal/runtime-updates*`,
+  `/internal/browser-proxies/*`, `/internal/computers/{id}/{move,moves,retry}`,
+  `/internal/computers/{id}/agent/redeliver`, `/internal/agents/{id}/redeliver`.
 
 ### The CLI is a thin client
 
@@ -110,7 +138,7 @@ Rules every command keeps:
 straight into an `AdminCommand` (`impl From<cli::Runtime> for RuntimeCommand`,
 tested), the CLI reads the guard it needs with a `Show` first, asks for the
 typed confirmation, sends one request and prints the outcome. It reads only
-`ENVIRONMENT` (to pick `AgentHarnessServiceUrl`) and `INTERNAL_API_KEY`. No
+`ENVIRONMENT` (to pick `AgentHarnessServiceUrl`) and the key. No
 `DATABASE_URL`, provider key or AWS credential; it builds musl-static with no
 features.
 
@@ -142,6 +170,30 @@ batches, pause and per-computer pins are unused, and a follow-up deletes them
 Doppler: the image a new computer boots is `desired_image`, so moving dev and
 later prod is the same command against two harnesses.
 
+The image needs more care than the runtime, because today it is read once:
+
+- **Read per use.** The harness builds its guest images and goldens from
+  `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` at startup. They move behind a
+  port that reads `desired_image` on each purchase and each pass (no cache), so
+  every replica agrees as soon as the row changes. `xtask_local` seeds the
+  local row, so the env vars do not survive as a local special case.
+- **Ready before it is desired.** `Images::SetDesired` stages the image on every
+  admitting host and builds its goldens (the existing staging), and switches
+  `desired_image` only once every admitting host has it; until then it answers
+  the staging state, and it fails with the host that could not stage.
+- **One writer of upgrades.** The convergence pass is the only thing that
+  starts image upgrades (#13418's manual start goes), under one advisory
+  lock like `lock_rollout`, so replicas never both start one. An upgrade
+  references its `image_release` row instead of copying digests and URLs.
+- **No surprise fleet upgrade.** The first deploy carries no row, and with no
+  row the pass upgrades nothing and purchases keep reading the env vars. An
+  operator runs `images set-desired` with today's image once per environment
+  (a no-op for the computers already on it); the env vars go only after the
+  rollback baseline no longer reads them
+  (`.agents/rules/config-and-service-urls.md`).
+- **One computer's runtime update** stays allowed in every environment, but
+  only for a version in the release catalog, so a bundle cannot bypass it.
+
 ### CI
 
 Workflows build and publish artifacts (bundles to S3, image files to S3),
@@ -165,8 +217,9 @@ protection rules on `prod`.
 
 The router opens `teammates.admin` per command with `area`, `command`, the
 target ids (computer, host, version), `outcome`
-(`ok`, `conflict`, `refused`, `error`) and the caller's trace parent, so a CI
-run's trace continues into the harness. Each reconciler round is its own span
+(`ok` or the `AdminError` kind) and the actor (the GitHub run id or the
+operator). The CLI sets up no tracer, so the request starts the trace; the
+actor field is what ties a CI run to it. Each reconciler round is its own span
 with converge and drift counts (CS-22 for errors).
 
 ### Tests
@@ -186,17 +239,25 @@ with converge and drift counts (CS-22 for errors).
    default channel, `Update`, `Status`). The CLI's `runtime` calls it.
 3. `Hosts` (list, register, edit with a settings guard); the runbooks' hand
    `INSERT`s and `UPDATE`s go.
-4. `Computers` (move, retry, redeliver, wake, clear a hold) and `Proxies`
-   onto the endpoint; the old `/internal/*` operator routes go.
+4. `Computers` (move, retry, redeliver, clear a hold) and `Proxies` onto
+   the endpoint; the operator routes listed above go, the wake route stays.
 5. `Mail` behind email_service's internal route; the CLI's `mail` feature and
    `DATABASE_URL` go.
-6. `image_release`, `desired_image`, `Images` commands and the image
-   convergence pass (on #13418's upgrade machinery, without its computer
-   lists); `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` leave Doppler.
-7. Workflows: environment secrets for the internal key, no Doppler download,
+6. `image_release`, `desired_image`, `Images` commands, the per-use image
+   port and the image convergence pass (on #13418's upgrade machinery once it
+   lands, without its computer lists or manual start);
+   `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` leave Doppler after the
+   rollback baseline.
+7. `OperatorOnly`: the operator key, the actor and the audit row, before any
+   prod `Hosts` or `Images` write.
+8. Workflows: environment secrets for the operator key, no Doppler download,
    no `== dev` guards.
-8. Delete the unused channel machinery (candidate, promotion, batches, pause,
+9. Delete the unused channel machinery (candidate, promotion, batches, pause,
    pins) and `teammates_admin channels`.
+
+Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
+(its Doppler and mail `DATABASE_URL` recipes), `services/agent_harness_service/AGENTS.md`,
+`crates/hosted_runtimes/AGENTS.md` and the runbooks whose hand SQL it removes.
 
 ## Related
 
