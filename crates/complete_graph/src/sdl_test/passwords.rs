@@ -16,20 +16,33 @@ fn expected() -> BTreeMap<&'static str, Vec<&'static str>> {
             "PasswordVault",
             vec![
                 "agentAccess",
+                "agentAccess(agentAccountId: ID!)",
+                "agentAccess(cursor: String)",
+                "agentAccess(limit: Int!)",
                 "agentAccessRequests",
+                "agentAccessRequests(cursor: String)",
+                "agentAccessRequests(limit: Int!)",
                 "folders",
                 "id",
                 "item",
+                "item(id: ID!)",
+                "itemAgentAccess",
+                "itemAgentAccess(cursor: String)",
+                "itemAgentAccess(itemId: ID!)",
+                "itemAgentAccess(limit: Int!)",
                 "items",
+                "items(cursor: String)",
+                "items(filter: PasswordItemFilter)",
+                "items(limit: Int!)",
             ],
         ),
         ("PasswordItemPage", vec!["items", "nextCursor"]),
         (
             "PasswordItem",
             vec![
-                "agentAccess",
                 "canEdit",
                 "canGrantToAgent",
+                "canGrantToAgent(agentId: ID!)",
                 "canManage",
                 "createdAt",
                 "creatorId",
@@ -148,6 +161,7 @@ fn members(ty: &ExtendedType) -> (Vec<String>, Vec<String>) {
                 names.push(name.to_string());
                 references.push(field.ty.inner_named_type().to_string());
                 for argument in &field.arguments {
+                    names.push(format!("{name}({}: {})", argument.name, argument.ty));
                     references.push(argument.ty.inner_named_type().to_string());
                 }
             }
@@ -198,31 +212,50 @@ fn the_vault_surface_is_exactly_the_reviewed_metadata_fields() {
     else {
         panic!("the mutation root must be an object");
     };
-    let mut mutation_names = Vec::new();
+    // Every mutation that takes or returns a Password type, with its
+    // arguments: a new argument is reviewed here like a new field.
+    let mut mutation_signatures = Vec::new();
     for (name, field) in &mutations.fields {
-        if name.as_str().contains("Password") {
-            mutation_names.push(name.to_string());
+        let touches_vault = field.ty.inner_named_type().as_str().starts_with("Password")
+            || field.arguments.iter().any(|argument| {
+                argument
+                    .ty
+                    .inner_named_type()
+                    .as_str()
+                    .starts_with("Password")
+            });
+        if name.as_str().contains("Password") || touches_vault {
+            mutation_signatures.push(format!(
+                "{name}({}): {}",
+                field
+                    .arguments
+                    .iter()
+                    .map(|argument| format!("{}: {}", argument.name, argument.ty))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                field.ty
+            ));
             pending.push(field.ty.inner_named_type().to_string());
             for argument in &field.arguments {
                 pending.push(argument.ty.inner_named_type().to_string());
             }
         }
     }
-    mutation_names.sort();
+    mutation_signatures.sort();
     assert_eq!(
-        mutation_names,
+        mutation_signatures,
         [
-            "clearPasswordItemCredentialUse",
-            "createPasswordFolder",
-            "deletePasswordFolder",
-            "deletePasswordItem",
-            "movePasswordFolder",
-            "movePasswordItem",
-            "renamePasswordFolder",
-            "resolvePasswordAgentAccessRequest",
-            "revokePasswordAgentAccess",
-            "setPasswordItemFavorite",
-            "sharePasswordItem",
+            "clearPasswordItemCredentialUse(vaultId: ID!, itemId: ID!): PasswordItemChange!",
+            "createPasswordFolder(vaultId: ID!, id: ID!, name: String!, parentId: ID): PasswordFolder!",
+            "deletePasswordFolder(vaultId: ID!, folderId: ID!): PasswordFolderDeletion!",
+            "deletePasswordItem(vaultId: ID!, itemId: ID!): GraphqlCacheDeletion!",
+            "movePasswordFolder(vaultId: ID!, folderId: ID!, parentId: ID): PasswordFolder!",
+            "movePasswordItem(vaultId: ID!, itemId: ID!, folderId: ID, expectedVersion: Int!): PasswordItemChange!",
+            "renamePasswordFolder(vaultId: ID!, folderId: ID!, name: String!): PasswordFolder!",
+            "resolvePasswordAgentAccessRequest(vaultId: ID!, itemId: ID!, requestId: ID!, decision: PasswordAgentRequestDecision!, expectedRevision: Int!): PasswordItemChange!",
+            "revokePasswordAgentAccess(vaultId: ID!, itemId: ID!, agentAccountId: ID!, scope: PasswordAgentRevokeScope!, expectedPermissionRevision: Int!): PasswordItemChange!",
+            "setPasswordItemFavorite(vaultId: ID!, itemId: ID!, favorite: Boolean!): PasswordItemChange!",
+            "sharePasswordItem(vaultId: ID!, itemId: ID!, grants: [PasswordGrantInput!]!): PasswordItemChange!",
         ]
     );
 
@@ -286,7 +319,13 @@ fn no_password_type_has_a_field_named_like_a_secret() {
         if !type_name.as_str().contains("Password") {
             continue;
         }
-        for name in members(ty).0 {
+        for name in members(ty).0.iter().map(|name| {
+            // An argument reads `field(argument: Type)`: check the argument's name.
+            name.split_once('(')
+                .and_then(|(_, rest)| rest.split_once(':'))
+                .map_or(name.as_str(), |(argument, _)| argument)
+                .to_owned()
+        }) {
             // Enum values name templates and states, and union members name
             // types, not data.
             if matches!(ty, ExtendedType::Enum(_) | ExtendedType::Union(_)) {
@@ -294,6 +333,34 @@ fn no_password_type_has_a_field_named_like_a_secret() {
             }
             if secret(&name) {
                 offenders.insert(format!("{type_name}.{name}"));
+            }
+        }
+    }
+    // And every argument of a mutation that touches the vault.
+    let mutation_root = schema
+        .schema_definition
+        .mutation
+        .as_ref()
+        .expect("mutation root")
+        .to_string();
+    if let Some(ExtendedType::Object(mutations)) = schema.types.get(mutation_root.as_str()) {
+        for (name, field) in &mutations.fields {
+            let touches_vault = name.as_str().contains("Password")
+                || field.ty.inner_named_type().as_str().starts_with("Password")
+                || field.arguments.iter().any(|argument| {
+                    argument
+                        .ty
+                        .inner_named_type()
+                        .as_str()
+                        .starts_with("Password")
+                });
+            if !touches_vault {
+                continue;
+            }
+            for argument in &field.arguments {
+                if secret(argument.name.as_str()) {
+                    offenders.insert(format!("{name}({})", argument.name));
+                }
             }
         }
     }

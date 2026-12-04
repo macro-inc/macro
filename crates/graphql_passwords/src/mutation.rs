@@ -33,7 +33,15 @@ const FOLDER_TYPE: &str = "PasswordFolder";
 pub struct PasswordsMutationRoot;
 
 fn scope(ctx: &Context<'_>, vault_id: &ID) -> async_graphql::Result<(Actor, TeamId)> {
-    vault_scope(ctx, vault_id)?.ok_or_else(|| crate::coded("vault not found", "NOT_FOUND", false))
+    let (actor, team) = vault_scope(ctx, vault_id)?
+        .ok_or_else(|| crate::coded("vault not found", "NOT_FOUND", false))?;
+    tracing::Span::current().record("vault_id", tracing::field::display(team.0));
+    Ok((actor, team))
+}
+
+/// Record an opaque id the span is searched by.
+fn record_id(field: &'static str, id: Uuid) {
+    tracing::Span::current().record(field, tracing::field::display(id));
 }
 
 fn uuid(id: &ID, what: &str) -> async_graphql::Result<Uuid> {
@@ -72,11 +80,14 @@ async fn item_after(
         Ok(None) => Ok(GraphqlPasswordItemChange::Deletion(
             GraphqlCacheDeletion::new(ITEM_TYPE, ID(item.0.to_string())),
         )),
-        Err(_) => Err(crate::coded(
-            "the change was saved but could not be read back; read the vault again",
-            "READ_AFTER_WRITE_FAILED",
-            false,
-        )),
+        Err(error) => {
+            tracing::error!(error = ?error.message, item_id = %item.0, "passwords read after write failed");
+            Err(crate::coded(
+                "the change was saved but could not be read back; read the vault again",
+                "READ_AFTER_WRITE_FAILED",
+                false,
+            ))
+        }
     }
 }
 
@@ -84,7 +95,7 @@ async fn item_after(
 #[Object]
 impl PasswordsMutationRoot {
     /// Star or unstar an item for the viewer only.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.set_favorite", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.set_favorite", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn set_password_item_favorite(
         &self,
         ctx: &Context<'_>,
@@ -94,6 +105,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordItemChange> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         let services = ctx.data::<PasswordsGraphqlContext>()?;
         services
             .vault
@@ -104,7 +116,7 @@ impl PasswordsMutationRoot {
     }
 
     /// File an item in a folder, or at the top level with a null folder.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.move_item", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.move_item", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn move_password_item(
         &self,
         ctx: &Context<'_>,
@@ -115,6 +127,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordItemChange> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         let folder = folder_id
             .map(|folder| uuid(&folder, "folderId"))
             .transpose()?;
@@ -128,7 +141,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Replace an item's human grants: the people and team it is shared with.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.share_item", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.share_item", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn share_password_item(
         &self,
         ctx: &Context<'_>,
@@ -138,6 +151,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordItemChange> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         let services = ctx.data::<PasswordsGraphqlContext>()?;
         let grants = grants
             .into_iter()
@@ -159,7 +173,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Delete an item and its values.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.delete_item", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.delete_item", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn delete_password_item(
         &self,
         ctx: &Context<'_>,
@@ -168,6 +182,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlCacheDeletion> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         ctx.data::<PasswordsGraphqlContext>()?
             .vault
             .delete(&actor, team, item)
@@ -177,7 +192,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Unpin where agents may send an item's value.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.clear_credential_use", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.clear_credential_use", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn clear_password_item_credential_use(
         &self,
         ctx: &Context<'_>,
@@ -186,6 +201,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordItemChange> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         let services = ctx.data::<PasswordsGraphqlContext>()?;
         services
             .vault
@@ -197,7 +213,7 @@ impl PasswordsMutationRoot {
 
     /// Create a folder with a client-minted UUIDv7 id; resending the same id
     /// returns the folder already there.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.create_folder", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.create_folder", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn create_password_folder(
         &self,
         ctx: &Context<'_>,
@@ -208,6 +224,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordFolder> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let id = uuid(&id, "id")?;
+        record_id("folder_id", id);
         let parent = parent_id
             .map(|parent| uuid(&parent, "parentId"))
             .transpose()?;
@@ -220,7 +237,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Rename a folder.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.rename_folder", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.rename_folder", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn rename_password_folder(
         &self,
         ctx: &Context<'_>,
@@ -230,6 +247,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordFolder> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let folder = uuid(&folder_id, "folderId")?;
+        record_id("folder_id", folder);
         ctx.data::<PasswordsGraphqlContext>()?
             .vault
             .rename_folder(&actor, team, folder, name)
@@ -239,7 +257,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Move a folder under another, or to the top level with a null parent.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.move_folder", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.move_folder", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn move_password_folder(
         &self,
         ctx: &Context<'_>,
@@ -249,6 +267,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordFolder> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let folder = uuid(&folder_id, "folderId")?;
+        record_id("folder_id", folder);
         let parent = parent_id
             .map(|parent| uuid(&parent, "parentId"))
             .transpose()?;
@@ -262,7 +281,7 @@ impl PasswordsMutationRoot {
 
     /// Delete a folder and every folder under it; their items move to the
     /// top level. Returns a deletion for each folder and the unfiled item ids.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.delete_folder", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.delete_folder", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn delete_password_folder(
         &self,
         ctx: &Context<'_>,
@@ -271,6 +290,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<PasswordFolderDeletion> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let folder = uuid(&folder_id, "folderId")?;
+        record_id("folder_id", folder);
         let services = ctx.data::<PasswordsGraphqlContext>()?;
         let deletion = services
             .vault
@@ -292,7 +312,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Approve or deny an agent's request for an item.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.resolve_agent_request", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.resolve_agent_request", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn resolve_password_agent_access_request(
         &self,
         ctx: &Context<'_>,
@@ -304,6 +324,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordItemChange> {
         let (actor, team) = scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         let request = uuid(&request_id, "requestId")?;
         let body = match decision {
             GraphqlPasswordAgentRequestDecision::View => ResolveRequest::Approve {
@@ -328,7 +349,7 @@ impl PasswordsMutationRoot {
     }
 
     /// Take back an agent's standing approval, or its grant too.
-    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.revoke_agent_access", fields(vault_id = %vault_id.as_str()))]
+    #[tracing::instrument(skip_all, err(Debug), name = "passwords.graphql.revoke_agent_access", fields(vault_id = tracing::field::Empty, item_id = tracing::field::Empty, folder_id = tracing::field::Empty))]
     async fn revoke_password_agent_access(
         &self,
         ctx: &Context<'_>,
@@ -340,6 +361,7 @@ impl PasswordsMutationRoot {
     ) -> async_graphql::Result<GraphqlPasswordItemChange> {
         let (actor, team) = self::scope(ctx, &vault_id)?;
         let item = ItemId(uuid(&item_id, "itemId")?);
+        record_id("item_id", item.0);
         let agent = MacroUserIdStr::parse_from_str(agent_account_id.as_str())
             .map(macro_user_id::cowlike::CowLike::into_owned)
             .map_err(|_| bad_input("agentAccountId is not an account id"))?;

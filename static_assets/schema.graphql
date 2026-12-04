@@ -15053,11 +15053,12 @@ type PasswordItem {
 	"""
 	sharedWithTeam: Boolean!
 	"""
-	Whether the viewer may share, move or delete it: its creator or a team admin.
+	Whether the viewer may share or delete it: its creator or a team admin.
 	"""
 	canManage: Boolean!
 	"""
-	Whether the viewer may change its fields and verification code.
+	Whether the viewer may change its fields, its folder (a move) and its
+	verification code: an edit grant, or a team admin.
 	"""
 	canEdit: Boolean!
 	"""
@@ -15090,13 +15091,6 @@ type PasswordItem {
 	Its human grants, read with the item; null unless the viewer manages it.
 	"""
 	grants: [PasswordGrant!]
-	"""
-	One page of each agent's request for, or access to, it, by agent; null
-	unless the viewer manages it and agent review is on for them, and null
-	on an item read as a row of `items` (one review read per item): read
-	it on `item(id)`.
-	"""
-	agentAccess(limit: Int! = 100, cursor: String): PasswordAgentAccessStatePage
 }
 
 """
@@ -15218,6 +15212,12 @@ type PasswordVault {
 	agent review is off for them.
 	"""
 	agentAccessRequests(limit: Int! = 100, cursor: String): PasswordAgentAccessRequestPage!
+	"""
+	One page of each agent's request for, or access to, the item `itemId`,
+	by agent; null unless the viewer manages it and agent review is on for
+	them. Kept off `PasswordItem`, so a list read never touches it.
+	"""
+	itemAgentAccess(itemId: ID!, limit: Int! = 100, cursor: String): PasswordAgentAccessStatePage
 	"""
 	One page of one agent's requests and access across the items the viewer
 	manages, by item; empty when agent review is off for them.
