@@ -10,6 +10,7 @@ import {
   forgetAgentDraft,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
+import { notRunningLabel } from '@app/features/settings/core/team-agent-setup';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import {
   RemoveTeamAgentDialog,
@@ -59,9 +60,9 @@ function presenceLabel(presence: TeammatePresence): string {
     .with('working', () => t('teamAgents.railWorking'))
     .with('waiting', () => t('teamAgents.railWaiting'))
     .with('online', () => t('teamAgents.railOnline'))
-    .with('settingUp', () => t('teamAgents.statusProvisioning'))
-    .with('setupFailed', () => t('teamAgents.statusSetupFailed'))
-    .with('offline', () => t('teamAgents.statusOffline'))
+    .with('settingUp', () => notRunningLabel('setting_up'))
+    .with('setupFailed', () => notRunningLabel('setup_failed'))
+    .with('offline', () => notRunningLabel('offline'))
     .with('noComputer', () => t('teamAgents.railNoComputer'))
     .exhaustive();
 }
