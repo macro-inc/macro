@@ -47,7 +47,7 @@ stays live instead of being copied at mount.
 
 ## How it was found
 
-Found while verifying #13500 on dev, after trashing a mail opened from Search.
+Found while verifying #13500 on its preview, after trashing a mail opened from Search.
 
 ## Prevention
 
