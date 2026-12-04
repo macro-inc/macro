@@ -360,7 +360,6 @@ export function Agents(props: {
   const createAgent = async (agent: CreateAgentParams) => {
     try {
       const created = await createAgentMutation.mutateAsync(agent);
-      toast.success('Agent created');
       return created.bot.id;
     } catch {
       toast.failure('Failed to create agent');
@@ -380,7 +379,6 @@ export function Agents(props: {
           ? { description: current.bot.description }
           : {}),
       });
-      toast.success('Agent updated');
       return current.bot.id;
     } catch {
       toast.failure('Failed to update agent');

@@ -498,17 +498,9 @@ export default {
     toastMovedCountToTrash: {
       other: '已将 {{count}} 项移到回收站',
     },
-    toastRestoredFromTrash: '已从回收站恢复',
     toastRestoreFromTrashFailed: '从回收站恢复失败',
     toastMoveToTrashFailed: '移到回收站失败',
-    toastDeleted: '已删除',
-    toastDeletedCount: {
-      other: '已删除 {{count}} 项',
-    },
     toastDeleteFailed: '删除失败',
-    toastPropertySet: {
-      other: '已为 {{count}} 项设置 {{property}}',
-    },
     toastAddedToFavorites: '已添加到收藏',
     toastAddedCountToFavorites: {
       other: '已将 {{count}} 项添加到收藏',
@@ -526,18 +518,10 @@ export default {
         '已从收藏中移除 {{count}} 项中的 {{succeeded}} 项；{{failed}} 项失败',
     },
     toastFavoritesUpdateFailed: '更新收藏失败',
-    toastMuted: '已静音通知',
-    toastMutedCount: {
-      other: '已静音 {{count}} 项的通知',
-    },
     toastMutedSome: {
       other: '已静音 {{count}} 项中的 {{succeeded}} 项；{{failed}} 项失败',
     },
     toastMuteFailed: '静音通知失败',
-    toastUnmuted: '已取消静音通知',
-    toastUnmutedCount: {
-      other: '已取消静音 {{count}} 项的通知',
-    },
     toastUnmutedSome: {
       other: '已取消静音 {{count}} 项中的 {{succeeded}} 项；{{failed}} 项失败',
     },
@@ -569,29 +553,14 @@ export default {
     },
     toastNotificationsNotRestored: '部分通知未能恢复。',
     toastWithWarnings: '{{message}}。{{warnings}}',
-    toastMarkedRead: '已标记为已读',
-    toastMarkedReadCount: {
-      other: '已将 {{count}} 项标记为已读',
-    },
     toastMarkReadFailed: '标记为已读失败',
-    toastMarkedUnread: '已标记为未读',
-    toastMarkedUnreadCount: {
-      other: '已将 {{count}} 项标记为未读',
-    },
     toastMarkUnreadFailed: '标记为未读失败',
     toastMovedToFolder: '已移到文件夹',
     toastMovedCount: {
       other: '已移动 {{count}} 项',
     },
     toastMoveToFolderFailed: '移到文件夹失败',
-    toastRemovedFromFolder: '已从文件夹中移除',
-    toastRemovedCountFromFolder: {
-      other: '已从文件夹中移除 {{count}} 项',
-    },
     toastRenamed: '已重命名',
-    toastRenamedCount: {
-      other: '已重命名 {{count}} 项',
-    },
     toastRenameFailed: '重命名失败',
     toastFolderUpdateFailed: '更新文件夹失败',
   },

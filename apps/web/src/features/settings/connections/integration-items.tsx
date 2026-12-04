@@ -189,10 +189,7 @@ export function useGithubItem(
   const disconnect = () =>
     remove.mutate(
       { key: GITHUB_CONNECTOR_KEY },
-      {
-        onSuccess: () => toast.success('Disconnected GitHub from Macro'),
-        onError: () => toast.failure('Failed to disconnect GitHub'),
-      }
+      { onError: () => toast.failure('Failed to disconnect GitHub') }
     );
 
   function Actions() {

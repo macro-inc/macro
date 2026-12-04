@@ -119,7 +119,7 @@ describe('makeDiscardDraftAction', () => {
       threadId: 'thread-1',
     });
     expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary');
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.success).not.toHaveBeenCalled();
     dispose();
   });
 
@@ -184,7 +184,7 @@ describe('makeDiscardDraftAction', () => {
       threadId: 'thread-1',
     });
     expect(mocks.failure).not.toHaveBeenCalled();
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.success).not.toHaveBeenCalled();
     dispose();
   });
 

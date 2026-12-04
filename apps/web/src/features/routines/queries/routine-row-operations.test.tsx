@@ -50,7 +50,6 @@ const callbacks = {
   onError: vi.fn(),
   onRunStarted: vi.fn(),
   onDuplicated: vi.fn(),
-  onKept: vi.fn(),
 };
 
 function mount(): RoutineRowOperations {

@@ -41,7 +41,6 @@ export function ManageMeetingsDialog(props: { onClose: () => void }) {
     try {
       await cancel.mutateAsync(id);
       setConfirmId(undefined);
-      toast.success('Call link revoked');
     } catch {
       toast.failure('Could not revoke call link. Please try again.');
     }

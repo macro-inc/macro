@@ -872,7 +872,6 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
                     view: 'delete',
                     entities: [entity],
                     onFinish: () => {
-                      toast.success(t('entityActions.toastDeleted'));
                       if (props.onDelete) {
                         props.onDelete();
                       } else {
@@ -898,8 +897,6 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
                   openBulkEditModal({
                     view: 'rename',
                     entities: [entity],
-                    onFinish: () =>
-                      toast.success(t('entityActions.toastRenamed')),
                     onError: () =>
                       toast.failure(t('entityActions.toastRenameFailed')),
                   });

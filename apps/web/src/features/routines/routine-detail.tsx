@@ -93,7 +93,6 @@ export function RoutineDetail(props: {
       toast.success('Duplicated');
       open(id);
     },
-    onKept: () => toast.success(t('subRoutines.kept')),
   });
   const remove = () => {
     const entity = source.entity();
@@ -107,10 +106,7 @@ export function RoutineDetail(props: {
         created > 0
           ? t('subRoutines.deleteNote', { count: created })
           : undefined,
-      onFinish: () => {
-        toast.success('Deleted');
-        back();
-      },
+      onFinish: back,
       onError: () => toast.failure('Failed to delete'),
     });
   };

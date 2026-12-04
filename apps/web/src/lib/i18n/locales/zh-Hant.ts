@@ -503,17 +503,9 @@ export default {
     toastMovedCountToTrash: {
       other: '已將 {{count}} 個項目移至垃圾桶',
     },
-    toastRestoredFromTrash: '已從垃圾桶還原',
     toastRestoreFromTrashFailed: '無法從垃圾桶還原',
     toastMoveToTrashFailed: '無法移至垃圾桶',
-    toastDeleted: '已刪除',
-    toastDeletedCount: {
-      other: '已刪除 {{count}} 個項目',
-    },
     toastDeleteFailed: '無法刪除',
-    toastPropertySet: {
-      other: '已為 {{count}} 個項目設定 {{property}}',
-    },
     toastAddedToFavorites: '已加入我的最愛',
     toastAddedCountToFavorites: {
       other: '已將 {{count}} 個項目加入我的最愛',
@@ -531,19 +523,11 @@ export default {
         '已從我的最愛移除 {{count}} 個項目中的 {{succeeded}} 個；{{failed}} 個失敗',
     },
     toastFavoritesUpdateFailed: '無法更新我的最愛',
-    toastMuted: '已將通知設為靜音',
-    toastMutedCount: {
-      other: '已將 {{count}} 個項目的通知設為靜音',
-    },
     toastMutedSome: {
       other:
         '已將 {{count}} 個項目中的 {{succeeded}} 個設為靜音；{{failed}} 個失敗',
     },
     toastMuteFailed: '無法將通知設為靜音',
-    toastUnmuted: '已取消通知靜音',
-    toastUnmutedCount: {
-      other: '已取消 {{count}} 個項目的通知靜音',
-    },
     toastUnmutedSome: {
       other:
         '已取消 {{count}} 個項目中 {{succeeded}} 個的靜音；{{failed}} 個失敗',
@@ -576,29 +560,14 @@ export default {
     },
     toastNotificationsNotRestored: '部分通知無法還原。',
     toastWithWarnings: '{{message}}。{{warnings}}',
-    toastMarkedRead: '已標示為已讀',
-    toastMarkedReadCount: {
-      other: '已將 {{count}} 個項目標示為已讀',
-    },
     toastMarkReadFailed: '無法標示為已讀',
-    toastMarkedUnread: '已標示為未讀',
-    toastMarkedUnreadCount: {
-      other: '已將 {{count}} 個項目標示為未讀',
-    },
     toastMarkUnreadFailed: '無法標示為未讀',
     toastMovedToFolder: '已移至資料夾',
     toastMovedCount: {
       other: '已移動 {{count}} 個項目',
     },
     toastMoveToFolderFailed: '無法移至資料夾',
-    toastRemovedFromFolder: '已從資料夾移除',
-    toastRemovedCountFromFolder: {
-      other: '已從資料夾移除 {{count}} 個項目',
-    },
     toastRenamed: '已重新命名',
-    toastRenamedCount: {
-      other: '已重新命名 {{count}} 個項目',
-    },
     toastRenameFailed: '無法重新命名',
     toastFolderUpdateFailed: '無法更新資料夾',
   },

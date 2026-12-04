@@ -78,12 +78,11 @@ export function useThreadExclusionAction(
           excluded: exclude,
         },
         {
-          onSuccess: () =>
-            toast.success(
-              exclude
-                ? t('crm.privacyThreadExcluded')
-                : t('crm.privacyThreadIncluded')
-            ),
+          // Including a thread again shows in the menu; excluding it says
+          // what that means.
+          onSuccess: () => {
+            if (exclude) toast.success(t('crm.privacyThreadExcluded'));
+          },
         }
       );
     },

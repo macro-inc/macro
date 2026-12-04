@@ -390,7 +390,6 @@ function ShareRoutine(
   async function stopSharing() {
     try {
       await unshare.mutateAsync({ scheduleId: props.routineId });
-      toast.success('Stopped sharing');
     } catch {
       toast.failure('Could not stop sharing', { subtext: 'Please try again' });
     }

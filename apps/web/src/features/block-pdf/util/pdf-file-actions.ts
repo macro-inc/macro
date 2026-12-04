@@ -77,8 +77,7 @@ export async function downloadDocxDocument(
 
   try {
     const blob = await fetchExportedDocx(auth.documentId);
-    const { saved } = await downloadFile(blob, fileNameWithExtension);
-    if (saved) toast.success('File downloaded successfully');
+    await downloadFile(blob, fileNameWithExtension);
   } catch (error) {
     console.error('Download failed:', error);
     toast.failure('Failed to download file');

@@ -136,21 +136,11 @@ export const makeDiscardDraftAction = () => {
     const failures = results.flatMap((result) =>
       result.isErr() ? [result.error] : []
     );
-    if (failures.length > 0) {
-      failures.forEach(reportFailure);
-      if (failures.some((failure) => failure.kind !== 'rejected'))
-        toast.failure(t('entityActions.toastDiscardDraftFailed'));
-      return;
-    }
-    const discarded = results.reduce(
-      (sum, result) => sum + (result.isOk() ? result.value : 0),
-      0
-    );
-    if (discarded === 0) return;
-    toast.success(
-      t('entityActions.toastDiscardedDrafts', { count: discarded }),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
+    // The thread's draft disappears from the list.
+    if (failures.length === 0) return;
+    failures.forEach(reportFailure);
+    if (failures.some((failure) => failure.kind !== 'rejected'))
+      toast.failure(t('entityActions.toastDiscardDraftFailed'));
   };
 
   /** Rows stay where they are, even though the thread's sort time moves back

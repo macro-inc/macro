@@ -521,17 +521,9 @@ export default {
     toastMovedCountToTrash: {
       other: '{{count}} item dipindahkan ke Sampah',
     },
-    toastRestoredFromTrash: 'Dipulihkan dari Sampah',
     toastRestoreFromTrashFailed: 'Gagal memulihkan dari Sampah',
     toastMoveToTrashFailed: 'Gagal memindahkan ke Sampah',
-    toastDeleted: 'Dihapus',
-    toastDeletedCount: {
-      other: '{{count}} item dihapus',
-    },
     toastDeleteFailed: 'Gagal menghapus',
-    toastPropertySet: {
-      other: '{{property}} disetel untuk {{count}} item',
-    },
     toastAddedToFavorites: 'Ditambahkan ke favorit',
     toastAddedCountToFavorites: {
       other: '{{count}} item ditambahkan ke favorit',
@@ -549,18 +541,10 @@ export default {
         '{{succeeded}} dari {{count}} item dihapus dari favorit; {{failed}} gagal',
     },
     toastFavoritesUpdateFailed: 'Gagal memperbarui favorit',
-    toastMuted: 'Notifikasi dibisukan',
-    toastMutedCount: {
-      other: 'Notifikasi untuk {{count}} item dibisukan',
-    },
     toastMutedSome: {
       other: '{{succeeded}} dari {{count}} item dibisukan; {{failed}} gagal',
     },
     toastMuteFailed: 'Gagal membisukan notifikasi',
-    toastUnmuted: 'Notifikasi dibunyikan',
-    toastUnmutedCount: {
-      other: 'Notifikasi untuk {{count}} item dibunyikan',
-    },
     toastUnmutedSome: {
       other: '{{succeeded}} dari {{count}} item dibunyikan; {{failed}} gagal',
     },
@@ -594,29 +578,14 @@ export default {
     toastNotificationsNotRestored:
       'Beberapa notifikasi tidak dapat dipulihkan.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Ditandai sudah dibaca',
-    toastMarkedReadCount: {
-      other: '{{count}} item ditandai sudah dibaca',
-    },
     toastMarkReadFailed: 'Gagal menandai sudah dibaca',
-    toastMarkedUnread: 'Ditandai belum dibaca',
-    toastMarkedUnreadCount: {
-      other: '{{count}} item ditandai belum dibaca',
-    },
     toastMarkUnreadFailed: 'Gagal menandai belum dibaca',
     toastMovedToFolder: 'Dipindahkan ke folder',
     toastMovedCount: {
       other: '{{count}} item dipindahkan',
     },
     toastMoveToFolderFailed: 'Gagal memindahkan ke folder',
-    toastRemovedFromFolder: 'Dikeluarkan dari folder',
-    toastRemovedCountFromFolder: {
-      other: '{{count}} item dikeluarkan dari folder',
-    },
     toastRenamed: 'Nama diganti',
-    toastRenamedCount: {
-      other: 'Nama {{count}} item diganti',
-    },
     toastRenameFailed: 'Gagal mengganti nama',
     toastFolderUpdateFailed: 'Gagal memperbarui folder',
   },

@@ -22,7 +22,6 @@ export function TurnOffCalendarDialog(props: {
 }) {
   const disableCalendar = useDisableCalendarMutation({
     onSuccess: () => {
-      toast.success('Calendar turned off');
       props.onClose();
     },
     onError: () =>

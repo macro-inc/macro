@@ -60,9 +60,6 @@ export function useChannelPictureEditor() {
   ) => {
     try {
       await mutation.mutateAsync({ channelId, file });
-      toast.success(
-        file ? 'Channel picture updated' : 'Channel picture removed'
-      );
     } catch (cause) {
       console.error('Failed to save channel picture', cause);
       toast.failure(failure);

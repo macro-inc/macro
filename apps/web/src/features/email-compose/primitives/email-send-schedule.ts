@@ -331,8 +331,8 @@ export function createEmailSendSchedule(options: {
       }
     }
     try {
+      // The reopened draft confirms the Undo.
       await options.onScheduleUndone?.(input);
-      notices.feedback.success('Schedule cancelled.');
     } catch (error) {
       notices.reportError(error);
       notices.feedback.alert(
@@ -608,10 +608,9 @@ export function createEmailSendSchedule(options: {
       }
       ignoredLifecycleObservation =
         deferredLifecycleObservation ?? options.lifecycleState?.();
+      // The editor unlocking under the user's own click says it all; a
+      // cancel from elsewhere is announced by the composer that sees it.
       applyEditing();
-      notices.feedback.success(
-        'Schedule cancelled. This email is editable again.'
-      );
       return true;
     } finally {
       setOperation('idle');

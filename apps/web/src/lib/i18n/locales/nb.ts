@@ -520,19 +520,9 @@ export default {
       one: 'Flyttet {{count}} element til papirkurven',
       other: 'Flyttet {{count}} elementer til papirkurven',
     },
-    toastRestoredFromTrash: 'Gjenopprettet fra papirkurven',
     toastRestoreFromTrashFailed: 'Kunne ikke gjenopprette fra papirkurven',
     toastMoveToTrashFailed: 'Kunne ikke flytte til papirkurven',
-    toastDeleted: 'Slettet',
-    toastDeletedCount: {
-      one: 'Slettet {{count}} element',
-      other: 'Slettet {{count}} elementer',
-    },
     toastDeleteFailed: 'Kunne ikke slette',
-    toastPropertySet: {
-      one: '{{property}} angitt',
-      other: '{{property}} angitt for {{count}} elementer',
-    },
     toastAddedToFavorites: 'Lagt til i favoritter',
     toastAddedCountToFavorites: {
       one: 'La til {{count}} element i favoritter',
@@ -554,22 +544,12 @@ export default {
         'Fjernet {{succeeded}} av {{count}} elementer fra favoritter; {{failed}} mislyktes',
     },
     toastFavoritesUpdateFailed: 'Kunne ikke oppdatere favoritter',
-    toastMuted: 'Varsler dempet',
-    toastMutedCount: {
-      one: 'Dempet varsler for {{count}} element',
-      other: 'Dempet varsler for {{count}} elementer',
-    },
     toastMutedSome: {
       one: 'Dempet {{succeeded}} av {{count}} element; {{failed}} mislyktes',
       other:
         'Dempet {{succeeded}} av {{count}} elementer; {{failed}} mislyktes',
     },
     toastMuteFailed: 'Kunne ikke dempe varsler',
-    toastUnmuted: 'Varsler slått på',
-    toastUnmutedCount: {
-      one: 'Slo på varsler for {{count}} element',
-      other: 'Slo på varsler for {{count}} elementer',
-    },
     toastUnmutedSome: {
       one: 'Slo på varsler for {{succeeded}} av {{count}} element; {{failed}} mislyktes',
       other:
@@ -610,17 +590,7 @@ export default {
     },
     toastNotificationsNotRestored: 'Noen varsler kunne ikke gjenopprettes.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Merket som lest',
-    toastMarkedReadCount: {
-      one: 'Merket {{count}} element som lest',
-      other: 'Merket {{count}} elementer som lest',
-    },
     toastMarkReadFailed: 'Kunne ikke merke som lest',
-    toastMarkedUnread: 'Merket som ulest',
-    toastMarkedUnreadCount: {
-      one: 'Merket {{count}} element som ulest',
-      other: 'Merket {{count}} elementer som uleste',
-    },
     toastMarkUnreadFailed: 'Kunne ikke merke som ulest',
     toastMovedToFolder: 'Flyttet til mappe',
     toastMovedCount: {
@@ -628,16 +598,7 @@ export default {
       other: 'Flyttet {{count}} elementer',
     },
     toastMoveToFolderFailed: 'Kunne ikke flytte til mappe',
-    toastRemovedFromFolder: 'Fjernet fra mappe',
-    toastRemovedCountFromFolder: {
-      one: 'Fjernet {{count}} element fra mappe',
-      other: 'Fjernet {{count}} elementer fra mappe',
-    },
     toastRenamed: 'Navn endret',
-    toastRenamedCount: {
-      one: 'Endret navn på {{count}} element',
-      other: 'Endret navn på {{count}} elementer',
-    },
     toastRenameFailed: 'Kunne ikke endre navn',
     toastFolderUpdateFailed: 'Kunne ikke oppdatere mappe',
   },

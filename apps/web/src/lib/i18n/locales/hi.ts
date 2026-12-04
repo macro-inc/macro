@@ -512,19 +512,9 @@ export default {
       one: '{{count}} आइटम ट्रैश में ले जाया गया',
       other: '{{count}} आइटम ट्रैश में ले जाए गए',
     },
-    toastRestoredFromTrash: 'ट्रैश से वापस लाया गया',
     toastRestoreFromTrashFailed: 'ट्रैश से वापस नहीं लाया जा सका',
     toastMoveToTrashFailed: 'ट्रैश में नहीं ले जाया जा सका',
-    toastDeleted: 'मिटाया गया',
-    toastDeletedCount: {
-      one: '{{count}} आइटम मिटाया गया',
-      other: '{{count}} आइटम मिटाए गए',
-    },
     toastDeleteFailed: 'मिटाया नहीं जा सका',
-    toastPropertySet: {
-      one: '{{property}} सेट किया गया',
-      other: '{{count}} आइटम के लिए {{property}} सेट किया गया',
-    },
     toastAddedToFavorites: 'पसंदीदा में जोड़ा गया',
     toastAddedCountToFavorites: {
       one: '{{count}} आइटम पसंदीदा में जोड़ा गया',
@@ -546,22 +536,12 @@ export default {
         '{{count}} में से {{succeeded}} आइटम पसंदीदा से हटाए गए; {{failed}} नहीं हटाए जा सके',
     },
     toastFavoritesUpdateFailed: 'पसंदीदा अपडेट नहीं किए जा सके',
-    toastMuted: 'सूचनाएं म्यूट की गईं',
-    toastMutedCount: {
-      one: '{{count}} आइटम की सूचनाएं म्यूट की गईं',
-      other: '{{count}} आइटम की सूचनाएं म्यूट की गईं',
-    },
     toastMutedSome: {
       one: '{{count}} में से {{succeeded}} आइटम म्यूट किए गए; {{failed}} म्यूट नहीं हो सके',
       other:
         '{{count}} में से {{succeeded}} आइटम म्यूट किए गए; {{failed}} म्यूट नहीं हो सके',
     },
     toastMuteFailed: 'सूचनाएं म्यूट नहीं की जा सकीं',
-    toastUnmuted: 'सूचनाएं अनम्यूट की गईं',
-    toastUnmutedCount: {
-      one: '{{count}} आइटम की सूचनाएं अनम्यूट की गईं',
-      other: '{{count}} आइटम की सूचनाएं अनम्यूट की गईं',
-    },
     toastUnmutedSome: {
       one: '{{count}} में से {{succeeded}} आइटम अनम्यूट किए गए; {{failed}} अनम्यूट नहीं हो सके',
       other:
@@ -602,17 +582,7 @@ export default {
     },
     toastNotificationsNotRestored: 'कुछ सूचनाएं वापस नहीं लाई जा सकीं।',
     toastWithWarnings: '{{message}}। {{warnings}}',
-    toastMarkedRead: 'पढ़ा गया मार्क किया गया',
-    toastMarkedReadCount: {
-      one: '{{count}} आइटम पढ़ा गया मार्क किया गया',
-      other: '{{count}} आइटम पढ़े गए मार्क किए गए',
-    },
     toastMarkReadFailed: 'पढ़ा गया मार्क नहीं किया जा सका',
-    toastMarkedUnread: 'नहीं पढ़ा गया मार्क किया गया',
-    toastMarkedUnreadCount: {
-      one: '{{count}} आइटम नहीं पढ़ा गया मार्क किया गया',
-      other: '{{count}} आइटम नहीं पढ़े गए मार्क किए गए',
-    },
     toastMarkUnreadFailed: 'नहीं पढ़ा गया मार्क नहीं किया जा सका',
     toastMovedToFolder: 'फ़ोल्डर में ले जाया गया',
     toastMovedCount: {
@@ -620,16 +590,7 @@ export default {
       other: '{{count}} आइटम ले जाए गए',
     },
     toastMoveToFolderFailed: 'फ़ोल्डर में नहीं ले जाया जा सका',
-    toastRemovedFromFolder: 'फ़ोल्डर से हटाया गया',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} आइटम फ़ोल्डर से हटाया गया',
-      other: '{{count}} आइटम फ़ोल्डर से हटाए गए',
-    },
     toastRenamed: 'नाम बदला गया',
-    toastRenamedCount: {
-      one: '{{count}} आइटम का नाम बदला गया',
-      other: '{{count}} आइटम के नाम बदले गए',
-    },
     toastRenameFailed: 'नाम नहीं बदला जा सका',
     toastFolderUpdateFailed: 'फ़ोल्डर अपडेट नहीं किया जा सका',
   },

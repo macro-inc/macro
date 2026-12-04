@@ -513,17 +513,9 @@ export default {
     toastMovedCountToTrash: {
       other: '{{count}}件の項目をゴミ箱に移動しました',
     },
-    toastRestoredFromTrash: 'ゴミ箱から復元しました',
     toastRestoreFromTrashFailed: 'ゴミ箱から復元できませんでした',
     toastMoveToTrashFailed: 'ゴミ箱に移動できませんでした',
-    toastDeleted: '削除しました',
-    toastDeletedCount: {
-      other: '{{count}}件の項目を削除しました',
-    },
     toastDeleteFailed: '削除できませんでした',
-    toastPropertySet: {
-      other: '{{count}}件の項目に{{property}}を設定しました',
-    },
     toastAddedToFavorites: 'お気に入りに追加しました',
     toastAddedCountToFavorites: {
       other: '{{count}}件の項目をお気に入りに追加しました',
@@ -541,19 +533,11 @@ export default {
         '{{count}}件中{{succeeded}}件をお気に入りから削除しました。{{failed}}件は失敗しました',
     },
     toastFavoritesUpdateFailed: 'お気に入りを更新できませんでした',
-    toastMuted: '通知をミュートしました',
-    toastMutedCount: {
-      other: '{{count}}件の項目の通知をミュートしました',
-    },
     toastMutedSome: {
       other:
         '{{count}}件中{{succeeded}}件をミュートしました。{{failed}}件は失敗しました',
     },
     toastMuteFailed: '通知をミュートできませんでした',
-    toastUnmuted: '通知のミュートを解除しました',
-    toastUnmutedCount: {
-      other: '{{count}}件の項目の通知のミュートを解除しました',
-    },
     toastUnmutedSome: {
       other:
         '{{count}}件中{{succeeded}}件のミュートを解除しました。{{failed}}件は失敗しました',
@@ -587,29 +571,14 @@ export default {
     },
     toastNotificationsNotRestored: '一部の通知を復元できませんでした。',
     toastWithWarnings: '{{message}}。{{warnings}}',
-    toastMarkedRead: '既読にしました',
-    toastMarkedReadCount: {
-      other: '{{count}}件の項目を既読にしました',
-    },
     toastMarkReadFailed: '既読にできませんでした',
-    toastMarkedUnread: '未読にしました',
-    toastMarkedUnreadCount: {
-      other: '{{count}}件の項目を未読にしました',
-    },
     toastMarkUnreadFailed: '未読にできませんでした',
     toastMovedToFolder: 'フォルダに移動しました',
     toastMovedCount: {
       other: '{{count}}件の項目を移動しました',
     },
     toastMoveToFolderFailed: 'フォルダに移動できませんでした',
-    toastRemovedFromFolder: 'フォルダから削除しました',
-    toastRemovedCountFromFolder: {
-      other: '{{count}}件の項目をフォルダから削除しました',
-    },
     toastRenamed: '名前を変更しました',
-    toastRenamedCount: {
-      other: '{{count}}件の項目の名前を変更しました',
-    },
     toastRenameFailed: '名前を変更できませんでした',
     toastFolderUpdateFailed: 'フォルダを更新できませんでした',
   },

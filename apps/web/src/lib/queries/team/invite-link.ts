@@ -80,7 +80,6 @@ export function useDeleteTeamInviteLinkMutation(
       {
         onSuccess: (_data, { teamId }) => {
           setTeamInviteLink(teamId, null);
-          toast.success('Invite link turned off');
         },
         onError: (error) => {
           console.error('Failed to turn off team invite link', error);

@@ -78,7 +78,6 @@ export function CursorConnectPage(props: { onClose: () => void }) {
     if (!confirmed || disconnect.isPending) return;
     try {
       await disconnect.mutateAsync();
-      toast.success('Cursor disconnected');
     } catch (error) {
       toast.failure(failureMessage(error, 'Failed to disconnect Cursor'));
     }

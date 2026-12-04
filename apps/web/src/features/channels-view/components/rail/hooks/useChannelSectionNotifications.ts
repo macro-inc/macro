@@ -198,17 +198,7 @@ export function useChannelSectionNotifications(
               { succeeded, count: channelIds.length, failed }
             )
           );
-          return;
         }
-
-        toast.success(
-          t(
-            muted
-              ? 'entityActions.toastMutedCount'
-              : 'entityActions.toastUnmutedCount',
-            { count: succeeded }
-          )
-        );
       });
     } catch (error) {
       // The rail went, or the viewer signed in again, while the members were

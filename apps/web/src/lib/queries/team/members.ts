@@ -87,7 +87,6 @@ export function useRemoveUserFromTeamMutation(
 
         onSuccess: (_data, { teamId }) => {
           fireAndForget(invalidateTeam(teamId), 'team-settings');
-          toast.success('Member removed');
         },
 
         onError: (error, { teamId }, context) => {

@@ -84,7 +84,6 @@ export function useRevokeGtmInviteLinkMutation(
       {
         onSuccess: () => {
           fireAndForget(invalidateGtmInviteLinks(), 'gtm-invite');
-          toast.success('Invite link revoked');
         },
         onError: (error) => {
           toast.failure(error.message || "Couldn't revoke the invite link");

@@ -34,12 +34,7 @@ export function CompanyVisibilityButton(props: {
             mutation.mutate(
               { companyId: current().id, hidden },
               {
-                onSuccess: () => {
-                  success();
-                  context.feedback.success(
-                    hidden ? 'Company archived' : 'Company restored'
-                  );
-                },
+                onSuccess: () => success(),
                 onError: () => {
                   failure();
                   context.feedback.failure('Could not update company');

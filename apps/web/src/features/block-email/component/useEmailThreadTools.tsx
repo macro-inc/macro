@@ -220,7 +220,6 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
             const undone = undoTrashWithNotice(handle, {
-              restored: () => toast.success('Restored from Trash'),
               failed: () => toast.failure('Failed to restore from Trash'),
             });
             props.onTrashUndone?.(thread.db_id, undone);

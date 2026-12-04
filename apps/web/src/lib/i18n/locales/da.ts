@@ -522,19 +522,9 @@ export default {
       one: '{{count}} element flyttet til papirkurven',
       other: '{{count}} elementer flyttet til papirkurven',
     },
-    toastRestoredFromTrash: 'Gendannet fra papirkurven',
     toastRestoreFromTrashFailed: 'Kunne ikke gendanne fra papirkurven',
     toastMoveToTrashFailed: 'Kunne ikke flytte til papirkurven',
-    toastDeleted: 'Slettet',
-    toastDeletedCount: {
-      one: '{{count}} element slettet',
-      other: '{{count}} elementer slettet',
-    },
     toastDeleteFailed: 'Kunne ikke slette',
-    toastPropertySet: {
-      one: '{{property}} angivet',
-      other: '{{property}} angivet for {{count}} elementer',
-    },
     toastAddedToFavorites: 'Føjet til favoritter',
     toastAddedCountToFavorites: {
       one: '{{count}} element føjet til favoritter',
@@ -556,22 +546,12 @@ export default {
         '{{succeeded}} af {{count}} elementer fjernet fra favoritter; {{failed}} mislykkedes',
     },
     toastFavoritesUpdateFailed: 'Kunne ikke opdatere favoritter',
-    toastMuted: 'Notifikationer slået fra',
-    toastMutedCount: {
-      one: 'Notifikationer slået fra for {{count}} element',
-      other: 'Notifikationer slået fra for {{count}} elementer',
-    },
     toastMutedSome: {
       one: 'Notifikationer slået fra for {{succeeded}} af {{count}} element; {{failed}} mislykkedes',
       other:
         'Notifikationer slået fra for {{succeeded}} af {{count}} elementer; {{failed}} mislykkedes',
     },
     toastMuteFailed: 'Kunne ikke slå notifikationer fra',
-    toastUnmuted: 'Notifikationer slået til',
-    toastUnmutedCount: {
-      one: 'Notifikationer slået til for {{count}} element',
-      other: 'Notifikationer slået til for {{count}} elementer',
-    },
     toastUnmutedSome: {
       one: 'Notifikationer slået til for {{succeeded}} af {{count}} element; {{failed}} mislykkedes',
       other:
@@ -612,17 +592,7 @@ export default {
     },
     toastNotificationsNotRestored: 'Nogle notifikationer kunne ikke gendannes.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Markeret som læst',
-    toastMarkedReadCount: {
-      one: '{{count}} element markeret som læst',
-      other: '{{count}} elementer markeret som læst',
-    },
     toastMarkReadFailed: 'Kunne ikke markere som læst',
-    toastMarkedUnread: 'Markeret som ulæst',
-    toastMarkedUnreadCount: {
-      one: '{{count}} element markeret som ulæst',
-      other: '{{count}} elementer markeret som ulæste',
-    },
     toastMarkUnreadFailed: 'Kunne ikke markere som ulæst',
     toastMovedToFolder: 'Flyttet til mappe',
     toastMovedCount: {
@@ -630,16 +600,7 @@ export default {
       other: '{{count}} elementer flyttet',
     },
     toastMoveToFolderFailed: 'Kunne ikke flytte til mappe',
-    toastRemovedFromFolder: 'Fjernet fra mappe',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} element fjernet fra mappe',
-      other: '{{count}} elementer fjernet fra mappe',
-    },
     toastRenamed: 'Omdøbt',
-    toastRenamedCount: {
-      one: '{{count}} element omdøbt',
-      other: '{{count}} elementer omdøbt',
-    },
     toastRenameFailed: 'Kunne ikke omdøbe',
     toastFolderUpdateFailed: 'Kunne ikke opdatere mappen',
   },

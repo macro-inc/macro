@@ -520,20 +520,10 @@ export default {
       one: '{{count}} objekt flyttat till papperskorgen',
       other: '{{count}} objekt flyttade till papperskorgen',
     },
-    toastRestoredFromTrash: 'Återställt från papperskorgen',
     toastRestoreFromTrashFailed:
       'Det gick inte att återställa från papperskorgen',
     toastMoveToTrashFailed: 'Det gick inte att flytta till papperskorgen',
-    toastDeleted: 'Borttaget',
-    toastDeletedCount: {
-      one: '{{count}} objekt borttaget',
-      other: '{{count}} objekt borttagna',
-    },
     toastDeleteFailed: 'Det gick inte att ta bort',
-    toastPropertySet: {
-      one: '{{property}} har angetts',
-      other: '{{property}} har angetts för {{count}} objekt',
-    },
     toastAddedToFavorites: 'Tillagt i favoriter',
     toastAddedCountToFavorites: {
       one: '{{count}} objekt tillagt i favoriter',
@@ -555,22 +545,12 @@ export default {
         '{{succeeded}} av {{count}} objekt borttagna från favoriter; {{failed}} misslyckades',
     },
     toastFavoritesUpdateFailed: 'Det gick inte att uppdatera favoriter',
-    toastMuted: 'Aviseringar avstängda',
-    toastMutedCount: {
-      one: 'Aviseringar avstängda för {{count}} objekt',
-      other: 'Aviseringar avstängda för {{count}} objekt',
-    },
     toastMutedSome: {
       one: 'Aviseringar avstängda för {{succeeded}} av {{count}} objekt; {{failed}} misslyckades',
       other:
         'Aviseringar avstängda för {{succeeded}} av {{count}} objekt; {{failed}} misslyckades',
     },
     toastMuteFailed: 'Det gick inte att stänga av aviseringar',
-    toastUnmuted: 'Aviseringar påslagna',
-    toastUnmutedCount: {
-      one: 'Aviseringar påslagna för {{count}} objekt',
-      other: 'Aviseringar påslagna för {{count}} objekt',
-    },
     toastUnmutedSome: {
       one: 'Aviseringar påslagna för {{succeeded}} av {{count}} objekt; {{failed}} misslyckades',
       other:
@@ -611,17 +591,7 @@ export default {
     },
     toastNotificationsNotRestored: 'Vissa aviseringar kunde inte återställas.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Markerat som läst',
-    toastMarkedReadCount: {
-      one: '{{count}} objekt markerat som läst',
-      other: '{{count}} objekt markerade som lästa',
-    },
     toastMarkReadFailed: 'Det gick inte att markera som läst',
-    toastMarkedUnread: 'Markerat som oläst',
-    toastMarkedUnreadCount: {
-      one: '{{count}} objekt markerat som oläst',
-      other: '{{count}} objekt markerade som olästa',
-    },
     toastMarkUnreadFailed: 'Det gick inte att markera som oläst',
     toastMovedToFolder: 'Flyttat till mapp',
     toastMovedCount: {
@@ -629,16 +599,7 @@ export default {
       other: '{{count}} objekt flyttade',
     },
     toastMoveToFolderFailed: 'Det gick inte att flytta till mapp',
-    toastRemovedFromFolder: 'Borttaget från mapp',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} objekt borttaget från mapp',
-      other: '{{count}} objekt borttagna från mapp',
-    },
     toastRenamed: 'Namn ändrat',
-    toastRenamedCount: {
-      one: 'Namn ändrat för {{count}} objekt',
-      other: 'Namn ändrat för {{count}} objekt',
-    },
     toastRenameFailed: 'Det gick inte att byta namn',
     toastFolderUpdateFailed: 'Det gick inte att uppdatera mappen',
   },

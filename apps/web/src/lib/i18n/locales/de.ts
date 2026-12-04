@@ -530,20 +530,10 @@ export default {
       one: '{{count}} Element in den Papierkorb verschoben',
       other: '{{count}} Elemente in den Papierkorb verschoben',
     },
-    toastRestoredFromTrash: 'Aus dem Papierkorb wiederhergestellt',
     toastRestoreFromTrashFailed:
       'Wiederherstellen aus dem Papierkorb fehlgeschlagen',
     toastMoveToTrashFailed: 'Verschieben in den Papierkorb fehlgeschlagen',
-    toastDeleted: 'Gelöscht',
-    toastDeletedCount: {
-      one: '{{count}} Element gelöscht',
-      other: '{{count}} Elemente gelöscht',
-    },
     toastDeleteFailed: 'Löschen fehlgeschlagen',
-    toastPropertySet: {
-      one: '{{property}} festgelegt',
-      other: '{{property}} für {{count}} Elemente festgelegt',
-    },
     toastAddedToFavorites: 'Zu Favoriten hinzugefügt',
     toastAddedCountToFavorites: {
       one: '{{count}} Element zu Favoriten hinzugefügt',
@@ -565,22 +555,12 @@ export default {
         '{{succeeded}} von {{count}} Elementen aus Favoriten entfernt; {{failed}} fehlgeschlagen',
     },
     toastFavoritesUpdateFailed: 'Favoriten konnten nicht aktualisiert werden',
-    toastMuted: 'Benachrichtigungen stummgeschaltet',
-    toastMutedCount: {
-      one: 'Benachrichtigungen für {{count}} Element stummgeschaltet',
-      other: 'Benachrichtigungen für {{count}} Elemente stummgeschaltet',
-    },
     toastMutedSome: {
       one: '{{succeeded}} von {{count}} Element stummgeschaltet; {{failed}} fehlgeschlagen',
       other:
         '{{succeeded}} von {{count}} Elementen stummgeschaltet; {{failed}} fehlgeschlagen',
     },
     toastMuteFailed: 'Benachrichtigungen konnten nicht stummgeschaltet werden',
-    toastUnmuted: 'Stummschaltung aufgehoben',
-    toastUnmutedCount: {
-      one: 'Stummschaltung für {{count}} Element aufgehoben',
-      other: 'Stummschaltung für {{count}} Elemente aufgehoben',
-    },
     toastUnmutedSome: {
       one: 'Stummschaltung für {{succeeded}} von {{count}} Element aufgehoben; {{failed}} fehlgeschlagen',
       other:
@@ -622,17 +602,7 @@ export default {
     toastNotificationsNotRestored:
       'Einige Benachrichtigungen konnten nicht wiederhergestellt werden.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Als gelesen markiert',
-    toastMarkedReadCount: {
-      one: '{{count}} Element als gelesen markiert',
-      other: '{{count}} Elemente als gelesen markiert',
-    },
     toastMarkReadFailed: 'Konnte nicht als gelesen markiert werden',
-    toastMarkedUnread: 'Als ungelesen markiert',
-    toastMarkedUnreadCount: {
-      one: '{{count}} Element als ungelesen markiert',
-      other: '{{count}} Elemente als ungelesen markiert',
-    },
     toastMarkUnreadFailed: 'Konnte nicht als ungelesen markiert werden',
     toastMovedToFolder: 'In Ordner verschoben',
     toastMovedCount: {
@@ -640,16 +610,7 @@ export default {
       other: '{{count}} Elemente verschoben',
     },
     toastMoveToFolderFailed: 'Verschieben in Ordner fehlgeschlagen',
-    toastRemovedFromFolder: 'Aus Ordner entfernt',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} Element aus Ordner entfernt',
-      other: '{{count}} Elemente aus Ordner entfernt',
-    },
     toastRenamed: 'Umbenannt',
-    toastRenamedCount: {
-      one: '{{count}} Element umbenannt',
-      other: '{{count}} Elemente umbenannt',
-    },
     toastRenameFailed: 'Umbenennen fehlgeschlagen',
     toastFolderUpdateFailed: 'Ordner konnte nicht aktualisiert werden',
   },

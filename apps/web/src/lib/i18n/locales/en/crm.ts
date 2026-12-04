@@ -176,7 +176,6 @@ export default {
   privacyThreadNoSubject: '(No subject)',
   privacyRestoreThread: 'Remove',
   privacyRestoreThreadLabel: 'Remove {{subject}} from excluded threads',
-  privacyThreadIncluded: 'Thread removed from excluded threads.',
   privacyIncludeThread: 'Remove from excluded threads',
   privacyThreadNotOwned: 'This thread is not in your mailbox.',
   privacyThreadNotShared: 'Your email isn’t shared with CRM.',

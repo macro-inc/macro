@@ -97,11 +97,7 @@ export function AiProviderPage(props: {
       onConfirm: () =>
         remove.mutate(
           { key },
-          {
-            onSuccess: () =>
-              toast.success(`Disconnected ${copy.title} from Macro`),
-            onError: () => toast.failure('Failed to disconnect'),
-          }
+          { onError: () => toast.failure('Failed to disconnect') }
         ),
     });
 

@@ -528,21 +528,9 @@ export default {
       many: '{{count}} di elementi spostati nel cestino',
       other: '{{count}} elementi spostati nel cestino',
     },
-    toastRestoredFromTrash: 'Ripristinato dal cestino',
     toastRestoreFromTrashFailed: 'Impossibile ripristinare dal cestino',
     toastMoveToTrashFailed: 'Impossibile spostare nel cestino',
-    toastDeleted: 'Eliminato',
-    toastDeletedCount: {
-      one: '{{count}} elemento eliminato',
-      many: '{{count}} di elementi eliminati',
-      other: '{{count}} elementi eliminati',
-    },
     toastDeleteFailed: 'Impossibile eliminare',
-    toastPropertySet: {
-      one: '{{property}}: valore impostato',
-      many: '{{property}}: valore impostato per {{count}} di elementi',
-      other: '{{property}}: valore impostato per {{count}} elementi',
-    },
     toastAddedToFavorites: 'Aggiunto ai preferiti',
     toastAddedCountToFavorites: {
       one: '{{count}} elemento aggiunto ai preferiti',
@@ -568,12 +556,6 @@ export default {
         '{{succeeded}} su {{count}} elementi rimossi dai preferiti; errori: {{failed}}',
     },
     toastFavoritesUpdateFailed: 'Impossibile aggiornare i preferiti',
-    toastMuted: 'Notifiche disattivate',
-    toastMutedCount: {
-      one: 'Notifiche disattivate per {{count}} elemento',
-      many: 'Notifiche disattivate per {{count}} di elementi',
-      other: 'Notifiche disattivate per {{count}} elementi',
-    },
     toastMutedSome: {
       one: 'Notifiche disattivate per {{succeeded}} su {{count}} elemento; errori: {{failed}}',
       many: 'Notifiche disattivate per {{succeeded}} su {{count}} di elementi; errori: {{failed}}',
@@ -581,12 +563,6 @@ export default {
         'Notifiche disattivate per {{succeeded}} su {{count}} elementi; errori: {{failed}}',
     },
     toastMuteFailed: 'Impossibile disattivare le notifiche',
-    toastUnmuted: 'Notifiche riattivate',
-    toastUnmutedCount: {
-      one: 'Notifiche riattivate per {{count}} elemento',
-      many: 'Notifiche riattivate per {{count}} di elementi',
-      other: 'Notifiche riattivate per {{count}} elementi',
-    },
     toastUnmutedSome: {
       one: 'Notifiche riattivate per {{succeeded}} su {{count}} elemento; errori: {{failed}}',
       many: 'Notifiche riattivate per {{succeeded}} su {{count}} di elementi; errori: {{failed}}',
@@ -634,19 +610,7 @@ export default {
     },
     toastNotificationsNotRestored: 'Impossibile ripristinare alcune notifiche.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Segnato come letto',
-    toastMarkedReadCount: {
-      one: '{{count}} elemento segnato come letto',
-      many: '{{count}} di elementi segnati come letti',
-      other: '{{count}} elementi segnati come letti',
-    },
     toastMarkReadFailed: 'Impossibile segnare come letto',
-    toastMarkedUnread: 'Segnato come da leggere',
-    toastMarkedUnreadCount: {
-      one: '{{count}} elemento segnato come da leggere',
-      many: '{{count}} di elementi segnati come da leggere',
-      other: '{{count}} elementi segnati come da leggere',
-    },
     toastMarkUnreadFailed: 'Impossibile segnare come da leggere',
     toastMovedToFolder: 'Spostato nella cartella',
     toastMovedCount: {
@@ -655,18 +619,7 @@ export default {
       other: '{{count}} elementi spostati',
     },
     toastMoveToFolderFailed: 'Impossibile spostare nella cartella',
-    toastRemovedFromFolder: 'Rimosso dalla cartella',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} elemento rimosso dalla cartella',
-      many: '{{count}} di elementi rimossi dalla cartella',
-      other: '{{count}} elementi rimossi dalla cartella',
-    },
     toastRenamed: 'Rinominato',
-    toastRenamedCount: {
-      one: '{{count}} elemento rinominato',
-      many: '{{count}} di elementi rinominati',
-      other: '{{count}} elementi rinominati',
-    },
     toastRenameFailed: 'Impossibile rinominare',
     toastFolderUpdateFailed: 'Impossibile aggiornare la cartella',
   },

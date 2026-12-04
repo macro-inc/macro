@@ -531,21 +531,9 @@ export default {
       many: '{{count}} d’éléments placés dans la corbeille',
       other: '{{count}} éléments placés dans la corbeille',
     },
-    toastRestoredFromTrash: 'Restauré depuis la corbeille',
     toastRestoreFromTrashFailed: 'Impossible de restaurer depuis la corbeille',
     toastMoveToTrashFailed: 'Impossible de placer dans la corbeille',
-    toastDeleted: 'Supprimé',
-    toastDeletedCount: {
-      one: '{{count}} élément supprimé',
-      many: '{{count}} d’éléments supprimés',
-      other: '{{count}} éléments supprimés',
-    },
     toastDeleteFailed: 'Impossible de supprimer',
-    toastPropertySet: {
-      one: '{{property}} : valeur définie',
-      many: '{{property}} : valeur définie pour {{count}} d’éléments',
-      other: '{{property}} : valeur définie pour {{count}} éléments',
-    },
     toastAddedToFavorites: 'Ajouté aux favoris',
     toastAddedCountToFavorites: {
       one: '{{count}} élément ajouté aux favoris',
@@ -571,12 +559,6 @@ export default {
         '{{succeeded}} sur {{count}} éléments retirés des favoris ; {{failed}} en échec',
     },
     toastFavoritesUpdateFailed: 'Impossible de mettre à jour les favoris',
-    toastMuted: 'Notifications désactivées',
-    toastMutedCount: {
-      one: 'Notifications désactivées pour {{count}} élément',
-      many: 'Notifications désactivées pour {{count}} d’éléments',
-      other: 'Notifications désactivées pour {{count}} éléments',
-    },
     toastMutedSome: {
       one: '{{succeeded}} sur {{count}} élément mis en sourdine ; {{failed}} en échec',
       many: '{{succeeded}} sur {{count}} d’éléments mis en sourdine ; {{failed}} en échec',
@@ -584,12 +566,6 @@ export default {
         '{{succeeded}} sur {{count}} éléments mis en sourdine ; {{failed}} en échec',
     },
     toastMuteFailed: 'Impossible de désactiver les notifications',
-    toastUnmuted: 'Notifications réactivées',
-    toastUnmutedCount: {
-      one: 'Notifications réactivées pour {{count}} élément',
-      many: 'Notifications réactivées pour {{count}} d’éléments',
-      other: 'Notifications réactivées pour {{count}} éléments',
-    },
     toastUnmutedSome: {
       one: 'Notifications réactivées pour {{succeeded}} sur {{count}} élément ; {{failed}} en échec',
       many: 'Notifications réactivées pour {{succeeded}} sur {{count}} d’éléments ; {{failed}} en échec',
@@ -638,19 +614,7 @@ export default {
     toastNotificationsNotRestored:
       'Certaines notifications n’ont pas pu être restaurées.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Marqué comme lu',
-    toastMarkedReadCount: {
-      one: '{{count}} élément marqué comme lu',
-      many: '{{count}} d’éléments marqués comme lus',
-      other: '{{count}} éléments marqués comme lus',
-    },
     toastMarkReadFailed: 'Impossible de marquer comme lu',
-    toastMarkedUnread: 'Marqué comme non lu',
-    toastMarkedUnreadCount: {
-      one: '{{count}} élément marqué comme non lu',
-      many: '{{count}} d’éléments marqués comme non lus',
-      other: '{{count}} éléments marqués comme non lus',
-    },
     toastMarkUnreadFailed: 'Impossible de marquer comme non lu',
     toastMovedToFolder: 'Déplacé vers le dossier',
     toastMovedCount: {
@@ -659,18 +623,7 @@ export default {
       other: '{{count}} éléments déplacés',
     },
     toastMoveToFolderFailed: 'Impossible de déplacer vers le dossier',
-    toastRemovedFromFolder: 'Retiré du dossier',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} élément retiré du dossier',
-      many: '{{count}} d’éléments retirés du dossier',
-      other: '{{count}} éléments retirés du dossier',
-    },
     toastRenamed: 'Renommé',
-    toastRenamedCount: {
-      one: '{{count}} élément renommé',
-      many: '{{count}} d’éléments renommés',
-      other: '{{count}} éléments renommés',
-    },
     toastRenameFailed: 'Impossible de renommer',
     toastFolderUpdateFailed: 'Impossible de mettre à jour le dossier',
   },

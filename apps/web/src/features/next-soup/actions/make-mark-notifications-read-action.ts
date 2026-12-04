@@ -62,7 +62,6 @@ export const makeMarkNotificationsReadAction = (
     const notificationsById = new Map<string, UnifiedNotification>();
     const entityRefs: NotificationEntityRef[] = [];
     const expectedNotificationIds: string[] = [];
-    let targetCount = 0;
 
     for (const entity of entities) {
       const entityRef = toNotificationEntityRef(entity);
@@ -75,14 +74,12 @@ export const makeMarkNotificationsReadAction = (
             isWithNotification(entity) ? entity.notifications?.() : undefined
           )
         );
-        targetCount += 1;
         continue;
       }
 
       const notifications = unreadNotificationsForEntity(entity);
       if (notifications.length === 0) continue;
 
-      targetCount += 1;
       for (const notification of notifications) {
         notificationsById.set(notification.id, notification);
       }
@@ -106,15 +103,7 @@ export const makeMarkNotificationsReadAction = (
       ]);
     } catch {
       toast.failure(t('entityActions.toastMarkReadFailed'));
-      return;
     }
-
-    toast.success(
-      targetCount > 1
-        ? t('entityActions.toastMarkedReadCount', { count: targetCount })
-        : t('entityActions.toastMarkedRead'),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
   };
 
   /** Rows remain in place; this only updates their notification read state. */

@@ -77,7 +77,6 @@ export async function importThemeFromClipboard(): Promise<void> {
     };
     setUserThemes([...userThemes(), newTheme]);
     applyTheme(id);
-    toast.success(`Imported theme "${imported.name}"`);
   } catch (e) {
     console.error('Failed to import theme:', e);
     toast.alert('Failed to import theme from clipboard.');

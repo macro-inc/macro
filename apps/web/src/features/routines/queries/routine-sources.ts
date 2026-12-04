@@ -89,8 +89,6 @@ const REFUSED_READ_CODES = ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'];
 type DetailCallbacks = {
   onError(title: string, error: unknown): void;
   onDuplicated(id: string): void;
-  /** The sub-routine became the owner's own routine. */
-  onKept(): void;
 };
 
 export function createRoutineDetailSource(
@@ -181,7 +179,6 @@ export function createRoutineDetailSource(
     return found?.id ? { id: found.id, name: found.name } : undefined;
   });
   const keep = useDetachScheduleMutation({
-    onSuccess: () => callbacks.onKept(),
     onError: (error) => callbacks.onError('Failed to keep the routine', error),
   });
   const [approving, setApproving] = createSignal(false);
@@ -303,8 +300,6 @@ type RowOperationCallbacks = {
   ): void;
   onRunStarted(): void;
   onDuplicated(id: string): void;
-  /** The sub-routine became the owner's own routine. */
-  onKept(): void;
 };
 
 /** How long a stopped run shows Stopping… at most, should its end not arrive. */
@@ -371,7 +366,6 @@ export function createRoutineRowOperations(
     'duplicate'
   );
   const keep = useDetachScheduleMutation({
-    onSuccess: () => callbacks.onKept(),
     onError: (error) => callbacks.onError('keep', error),
   });
   const stop = useStopRoutineRunMutation({

@@ -523,19 +523,9 @@ export default {
       one: '{{count}} item verplaatst naar prullenbak',
       other: '{{count}} items verplaatst naar prullenbak',
     },
-    toastRestoredFromTrash: 'Teruggezet uit prullenbak',
     toastRestoreFromTrashFailed: 'Terugzetten uit prullenbak mislukt',
     toastMoveToTrashFailed: 'Verplaatsen naar prullenbak mislukt',
-    toastDeleted: 'Verwijderd',
-    toastDeletedCount: {
-      one: '{{count}} item verwijderd',
-      other: '{{count}} items verwijderd',
-    },
     toastDeleteFailed: 'Verwijderen mislukt',
-    toastPropertySet: {
-      one: '{{property}} ingesteld',
-      other: '{{property}} ingesteld voor {{count}} items',
-    },
     toastAddedToFavorites: 'Toegevoegd aan favorieten',
     toastAddedCountToFavorites: {
       one: '{{count}} item toegevoegd aan favorieten',
@@ -557,21 +547,11 @@ export default {
         '{{succeeded}} van {{count}} items verwijderd uit favorieten; {{failed}} mislukt',
     },
     toastFavoritesUpdateFailed: 'Favorieten bijwerken mislukt',
-    toastMuted: 'Meldingen gedempt',
-    toastMutedCount: {
-      one: 'Meldingen gedempt voor {{count}} item',
-      other: 'Meldingen gedempt voor {{count}} items',
-    },
     toastMutedSome: {
       one: '{{succeeded}} van {{count}} item gedempt; {{failed}} mislukt',
       other: '{{succeeded}} van {{count}} items gedempt; {{failed}} mislukt',
     },
     toastMuteFailed: 'Meldingen dempen mislukt',
-    toastUnmuted: 'Meldingen ingeschakeld',
-    toastUnmutedCount: {
-      one: 'Meldingen ingeschakeld voor {{count}} item',
-      other: 'Meldingen ingeschakeld voor {{count}} items',
-    },
     toastUnmutedSome: {
       one: 'Dempen opgeheven voor {{succeeded}} van {{count}} item; {{failed}} mislukt',
       other:
@@ -613,17 +593,7 @@ export default {
     toastNotificationsNotRestored:
       'Sommige meldingen konden niet worden teruggezet.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Gemarkeerd als gelezen',
-    toastMarkedReadCount: {
-      one: '{{count}} item gemarkeerd als gelezen',
-      other: '{{count}} items gemarkeerd als gelezen',
-    },
     toastMarkReadFailed: 'Markeren als gelezen mislukt',
-    toastMarkedUnread: 'Gemarkeerd als ongelezen',
-    toastMarkedUnreadCount: {
-      one: '{{count}} item gemarkeerd als ongelezen',
-      other: '{{count}} items gemarkeerd als ongelezen',
-    },
     toastMarkUnreadFailed: 'Markeren als ongelezen mislukt',
     toastMovedToFolder: 'Verplaatst naar map',
     toastMovedCount: {
@@ -631,16 +601,7 @@ export default {
       other: '{{count}} items verplaatst',
     },
     toastMoveToFolderFailed: 'Verplaatsen naar map mislukt',
-    toastRemovedFromFolder: 'Verwijderd uit map',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} item verwijderd uit map',
-      other: '{{count}} items verwijderd uit map',
-    },
     toastRenamed: 'Naam gewijzigd',
-    toastRenamedCount: {
-      one: 'Naam van {{count}} item gewijzigd',
-      other: 'Naam van {{count}} items gewijzigd',
-    },
     toastRenameFailed: 'Naam wijzigen mislukt',
     toastFolderUpdateFailed: 'Map bijwerken mislukt',
   },

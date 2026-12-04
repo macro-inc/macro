@@ -2404,7 +2404,7 @@ describe('section notification actions', () => {
     await second;
 
     expect(actions.sectionNotificationsDisabled('label:section')).toBe(false);
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.failure).not.toHaveBeenCalled();
   });
 
   it('targets channel favorites without loading rows or touching other favorite types', async () => {

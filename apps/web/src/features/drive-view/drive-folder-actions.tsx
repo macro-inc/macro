@@ -72,7 +72,6 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
 
       onFinish: () => {
         fireAndForget(refreshActiveGraphqlFoldersQueries(), 'drive-view');
-        if (view === 'rename') toast.success(t('entityActions.toastRenamed'));
       },
 
       onMoved: (folder) => toastMovedToFolder(1, folder.id),

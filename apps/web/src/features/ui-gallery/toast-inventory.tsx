@@ -309,7 +309,7 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     trigger: 'An email send is queued and can still be undone.',
     behavior: '4.5 seconds initially · then the server undo deadline',
     create: (dismiss) => ({
-      toastType: ToastType.SUCCESS,
+      toastType: ToastType.LOADING,
       message: 'Sending…',
       dismissStyle: 'icon',
       actionLayout: 'inline',
@@ -325,7 +325,7 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     trigger: 'An email is queued while the device is offline.',
     behavior: '4.5 seconds initially · then the server undo deadline',
     create: (dismiss) => ({
-      toastType: ToastType.SUCCESS,
+      toastType: ToastType.LOADING,
       message: 'Email queued to send',
       dismissStyle: 'icon',
       actionLayout: 'inline',
@@ -729,17 +729,6 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
-    name: 'Email marked unread',
-    category: 'Entity feedback',
-    source: 'features/next-soup/actions/make-mark-unread-action.ts',
-    trigger: 'Several email conversations are marked unread.',
-    behavior: '3 seconds · hidden on mobile',
-    create: () => ({
-      toastType: ToastType.SUCCESS,
-      message: t('entityActions.toastMarkedUnreadCount', { count: 3 }),
-    }),
-  },
-  {
     name: 'Favorite waiting to sync',
     category: 'Entity feedback',
     source: 'features/next-soup/actions/make-favorite-action.ts',
@@ -853,17 +842,6 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     create: () => ({
       toastType: ToastType.FAILURE,
       message: '2 tasks failed to import',
-    }),
-  },
-  {
-    name: 'File downloaded',
-    category: 'File transfer',
-    source: 'features/block-pdf/util/pdf-file-actions.ts',
-    trigger: 'An exported DOCX document is saved successfully.',
-    behavior: '4.5 seconds',
-    create: () => ({
-      toastType: ToastType.SUCCESS,
-      message: 'File downloaded successfully',
     }),
   },
   {

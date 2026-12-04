@@ -129,22 +129,20 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
 
   /**
    * Unmuting a channel its sections mute keeps that channel notifying inside
-   * them; its own mute, if any, is removed separately. Returns how many
-   * were saved.
+   * them; its own mute, if any, is removed separately.
    */
   const keepNotifyingInMutedSections = async (targets: EntityData[]) => {
     const settings = options.channelSettings;
     const sectionMuted = targets.filter(isSectionMuted);
-    if (!settings || sectionMuted.length === 0) return 0;
+    if (!settings || sectionMuted.length === 0) return;
     const channelIds = new Set(
       sectionMuted.flatMap((entity) => channelOf(entity)?.id ?? [])
     );
-    const saved = await Promise.all(
+    await Promise.all(
       [...channelIds].map((channelId) =>
         settings.setOverridesSectionMute(channelId, true)
       )
     );
-    return saved.filter(Boolean).length;
   };
 
   const setMuted = async (
@@ -163,17 +161,12 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
       shouldUnmute || !skipMuted
         ? muteable
         : muteable.filter((entity) => !isMuted(entity));
-    const sectionMuted = shouldUnmute
-      ? await keepNotifyingInMutedSections(targets)
-      : 0;
+    if (shouldUnmute) await keepNotifyingInMutedSections(targets);
 
     const items = itemsFor(
       shouldUnmute && settingsEnabled() ? targets.filter(isOwnMuted) : targets
     );
-    if (items.length === 0) {
-      if (sectionMuted > 0) toast.success(t('entityActions.toastUnmuted'));
-      return;
-    }
+    if (items.length === 0) return;
 
     const mutation = shouldUnmute ? unmuteMutation : muteMutation;
     const results = await Promise.allSettled(
@@ -184,22 +177,9 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
     // what actually happened rather than an all-or-nothing result.
     const failed = results.filter((r) => r.status === 'rejected').length;
     const succeeded = results.length - failed;
-    if (failed === 0) {
-      toast.success(
-        succeeded > 1
-          ? t(
-              shouldUnmute
-                ? 'entityActions.toastUnmutedCount'
-                : 'entityActions.toastMutedCount',
-              { count: succeeded }
-            )
-          : t(
-              shouldUnmute
-                ? 'entityActions.toastUnmuted'
-                : 'entityActions.toastMuted'
-            )
-      );
-    } else if (succeeded === 0) {
+    // The row's mute icon shows a mute that went through.
+    if (failed === 0) return;
+    if (succeeded === 0) {
       toast.failure(
         shouldUnmute
           ? t('entityActions.toastUnmuteFailed')
@@ -244,15 +224,7 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
     );
     if (results.some((result) => result.status === 'rejected')) {
       toast.failure(t('entityActions.toastNotificationLevelFailed'));
-      return;
     }
-    toast.success(
-      t(
-        active
-          ? 'entityActions.toastMentionsOnly'
-          : 'entityActions.toastAllMessages'
-      )
-    );
   };
 
   const execute = async (entities: EntityData[]) => {

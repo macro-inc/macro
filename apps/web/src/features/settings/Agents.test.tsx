@@ -987,7 +987,7 @@ describe('Agents', () => {
         mcp: { scope: 'owner_connections' },
         teamId: undefined,
       });
-      expect(agentMocks.toastSuccess).toHaveBeenCalledWith('Agent updated');
+      expect(agentMocks.toastSuccess).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });
@@ -1362,7 +1362,7 @@ describe('Agents', () => {
         mcp: { scope: 'owner_connections' },
         teamId: 'team-1',
       });
-      expect(agentMocks.toastSuccess).toHaveBeenCalledWith('Agent created');
+      expect(agentMocks.toastSuccess).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });

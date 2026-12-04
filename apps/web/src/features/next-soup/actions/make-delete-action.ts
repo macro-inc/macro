@@ -56,9 +56,8 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
+            // The restored rows coming back confirm the Undo.
             const undone = undoTrashWithNotice(handle, {
-              restored: () =>
-                toast.success(t('entityActions.toastRestoredFromTrash')),
               failed: () =>
                 toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
             });
@@ -219,11 +218,6 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       },
       onFinish: () => {
         const confirmed = cleanup.confirm(rest);
-        toast.success(
-          rest.length > 1
-            ? t('entityActions.toastDeletedCount', { count: rest.length })
-            : t('entityActions.toastDeleted')
-        );
         if (confirmed.length > 0) options.onDeleted?.(confirmed);
       },
     });
@@ -352,13 +346,6 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
         },
         onFinish: () => {
           cleanup.confirm(nonEmailEntities);
-          toast.success(
-            nonEmailEntities.length > 1
-              ? t('entityActions.toastDeletedCount', {
-                  count: nonEmailEntities.length,
-                })
-              : t('entityActions.toastDeleted')
-          );
 
           if (emailEntities.length > 0) {
             trashEmailEntities();

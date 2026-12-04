@@ -530,21 +530,9 @@ export default {
       many: '{{count}} de itens movidos para o lixo',
       other: '{{count}} itens movidos para o lixo',
     },
-    toastRestoredFromTrash: 'Restaurado do lixo',
     toastRestoreFromTrashFailed: 'Não foi possível restaurar do lixo',
     toastMoveToTrashFailed: 'Não foi possível mover para o lixo',
-    toastDeleted: 'Eliminado',
-    toastDeletedCount: {
-      one: '{{count}} item eliminado',
-      many: '{{count}} de itens eliminados',
-      other: '{{count}} itens eliminados',
-    },
     toastDeleteFailed: 'Não foi possível eliminar',
-    toastPropertySet: {
-      one: '{{property}}: valor definido',
-      many: '{{property}}: valor definido em {{count}} de itens',
-      other: '{{property}}: valor definido em {{count}} itens',
-    },
     toastAddedToFavorites: 'Adicionado aos favoritos',
     toastAddedCountToFavorites: {
       one: '{{count}} item adicionado aos favoritos',
@@ -570,12 +558,6 @@ export default {
         '{{succeeded}} de {{count}} itens removidos dos favoritos; {{failed}} com falha',
     },
     toastFavoritesUpdateFailed: 'Não foi possível atualizar os favoritos',
-    toastMuted: 'Notificações silenciadas',
-    toastMutedCount: {
-      one: 'Notificações silenciadas para {{count}} item',
-      many: 'Notificações silenciadas para {{count}} de itens',
-      other: 'Notificações silenciadas para {{count}} itens',
-    },
     toastMutedSome: {
       one: '{{succeeded}} de {{count}} item silenciado; {{failed}} com falha',
       many: '{{succeeded}} de {{count}} de itens silenciados; {{failed}} com falha',
@@ -583,12 +565,6 @@ export default {
         '{{succeeded}} de {{count}} itens silenciados; {{failed}} com falha',
     },
     toastMuteFailed: 'Não foi possível silenciar as notificações',
-    toastUnmuted: 'Notificações reativadas',
-    toastUnmutedCount: {
-      one: 'Notificações reativadas para {{count}} item',
-      many: 'Notificações reativadas para {{count}} de itens',
-      other: 'Notificações reativadas para {{count}} itens',
-    },
     toastUnmutedSome: {
       one: 'Notificações reativadas para {{succeeded}} de {{count}} item; {{failed}} com falha',
       many: 'Notificações reativadas para {{succeeded}} de {{count}} de itens; {{failed}} com falha',
@@ -637,19 +613,7 @@ export default {
     toastNotificationsNotRestored:
       'Não foi possível restaurar algumas notificações.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Marcado como lido',
-    toastMarkedReadCount: {
-      one: '{{count}} item marcado como lido',
-      many: '{{count}} de itens marcados como lidos',
-      other: '{{count}} itens marcados como lidos',
-    },
     toastMarkReadFailed: 'Não foi possível marcar como lido',
-    toastMarkedUnread: 'Marcado como não lido',
-    toastMarkedUnreadCount: {
-      one: '{{count}} item marcado como não lido',
-      many: '{{count}} de itens marcados como não lidos',
-      other: '{{count}} itens marcados como não lidos',
-    },
     toastMarkUnreadFailed: 'Não foi possível marcar como não lido',
     toastMovedToFolder: 'Movido para a pasta',
     toastMovedCount: {
@@ -658,18 +622,7 @@ export default {
       other: '{{count}} itens movidos',
     },
     toastMoveToFolderFailed: 'Não foi possível mover para a pasta',
-    toastRemovedFromFolder: 'Removido da pasta',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} item removido da pasta',
-      many: '{{count}} de itens removidos da pasta',
-      other: '{{count}} itens removidos da pasta',
-    },
     toastRenamed: 'Nome alterado',
-    toastRenamedCount: {
-      one: 'Nome de {{count}} item alterado',
-      many: 'Nome de {{count}} de itens alterado',
-      other: 'Nome de {{count}} itens alterado',
-    },
     toastRenameFailed: 'Não foi possível mudar o nome',
     toastFolderUpdateFailed: 'Não foi possível atualizar a pasta',
   },

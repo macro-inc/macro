@@ -28,13 +28,15 @@ function hoursFromNow(hours: number): Date {
   return new Date(Date.now() + hours * 60 * 60 * 1000);
 }
 
-/** The send notice that offers Undo. */
+/** The send notice that offers Undo: a schedule's, or a send's while it is under way. */
 function undoOffer(context: EmailComposeContext) {
-  return vi
-    .mocked(context.notices.feedback.success)
-    .mock.calls.find(([, options]) =>
-      options?.actions?.some((action) => action.label === 'Undo')
-    );
+  const { success, loading } = context.notices.feedback;
+  return [
+    ...vi.mocked(success).mock.calls,
+    ...vi.mocked(loading).mock.calls,
+  ].find(([, options]) =>
+    options?.actions?.some((action) => action.label === 'Undo')
+  );
 }
 
 it.each(['standalone', 'reply'] as const)(
@@ -561,7 +563,7 @@ describe('send and schedule ordering', () => {
     const state = mountReplyComposer(context, undefined, { onMarkDone });
     try {
       await state.sendEmail(true);
-      const firstNotice = vi.mocked(context.notices.feedback.success).mock
+      const firstNotice = vi.mocked(context.notices.feedback.loading).mock
         .lastCall;
       state.edit('Another reply');
       await state.sendEmail(true);
@@ -937,7 +939,8 @@ describe('send and schedule ordering', () => {
       expect(composeContext.notices.feedback.alert).toHaveBeenCalledWith(
         'Your newer reply was kept. The earlier message was not reopened.'
       );
-      expect(composeContext.notices.feedback.success).toHaveBeenCalledWith(
+      // The reopened draft confirms the Undo.
+      expect(composeContext.notices.feedback.success).not.toHaveBeenCalledWith(
         'Schedule cancelled.'
       );
     } finally {

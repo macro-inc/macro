@@ -60,8 +60,6 @@ export function LeftoverRow(props: { leftover: Leftover }) {
     removal.mutate(
       { key: props.leftover.key },
       {
-        onSuccess: () =>
-          toast.success(connected ? 'Disconnected from Macro' : 'Removed'),
         onError: () =>
           toast.failure(
             connected ? 'Failed to disconnect' : 'Failed to remove'

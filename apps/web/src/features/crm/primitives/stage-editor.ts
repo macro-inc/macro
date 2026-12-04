@@ -19,7 +19,6 @@ export function createStageEditor(input: {
   teamCrmConfig: Pick<TeamConfigSource, 'isLoading' | 'isError'>;
   replaceMutation: CrmMutation<CrmStageInput[], CrmStagesResponse>;
   resetMutation: CrmMutation<void>;
-  onSuccess(message: string): void;
 }) {
   const {
     dealStages,
@@ -75,24 +74,17 @@ export function createStageEditor(input: {
     options?: {
       onSuccess?: (result: CrmStagesResponse) => void;
       onSettled?: () => void;
-      successMessage?: string;
     }
   ) => {
     if (blocked()) return;
     replaceMutation.mutate(stages, {
-      onSuccess: (result) => {
-        if (options?.successMessage) input.onSuccess(options.successMessage);
-        options?.onSuccess?.(result);
-      },
+      onSuccess: (result) => options?.onSuccess?.(result),
       onSettled: () => options?.onSettled?.(),
     });
   };
 
   const handleCustomize = () =>
-    replace(
-      dealStages.stages().map((stage) => ({ label: stage.label })),
-      { successMessage: 'Stages are now customizable' }
-    );
+    replace(dealStages.stages().map((stage) => ({ label: stage.label })));
 
   const handleRename = (index: number, label: string) => {
     const stages = toStageInputs(orderedStages());
@@ -139,10 +131,7 @@ export function createStageEditor(input: {
   const handleReset = () => {
     if (blocked()) return;
     resetMutation.mutate(undefined, {
-      onSuccess: () => {
-        setShowResetModal(false);
-        input.onSuccess('Stages reset to Macro defaults');
-      },
+      onSuccess: () => setShowResetModal(false),
     });
   };
 

@@ -66,12 +66,7 @@ export function ContactVisibilityButton(props: {
             hiddenMutation.mutate(
               { contactId: current().id, hidden },
               {
-                onSuccess: () => {
-                  onSuccess();
-                  context.feedback.success(
-                    hidden ? 'Person archived' : 'Person restored'
-                  );
-                },
+                onSuccess: () => onSuccess(),
                 onError: () => {
                   onError();
                   context.feedback.failure('Could not update person');

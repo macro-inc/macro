@@ -1155,7 +1155,7 @@ export type TrashEmailTarget = { id: string; linkId?: string };
  * can be refused before Undo resolves (one batch of several) or after. */
 export async function undoTrashWithNotice(
   handle: TrashEmailsHandle,
-  notice: { restored: () => void; failed: () => void }
+  notice: { restored?: () => void; failed: () => void }
 ): Promise<void> {
   let failed = false;
   const fail = () => {
@@ -1169,7 +1169,7 @@ export async function undoTrashWithNotice(
     fail();
     return;
   }
-  if (!failed) notice.restored();
+  if (!failed) notice.restored?.();
 }
 
 /**

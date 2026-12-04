@@ -63,10 +63,7 @@ export function ProjectEntityActionContent(props: {
           <RenameProjectDialog
             name={action().name}
             onOpenChange={(open) => !open && props.onClose()}
-            onRename={async (name) => {
-              await commands.rename(action().id, name);
-              toast.success(t('entityActions.toastProjectRenamed'));
-            }}
+            onRename={(name) => commands.rename(action().id, name)}
           />
         )}
       </Match>
