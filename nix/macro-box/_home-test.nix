@@ -1,0 +1,165 @@
+# A teammate's own tools with Home Manager (`_home.nix`), as the teammate
+# uses them: the starter's `home/` in its brain checkout, `home-manager
+# switch --flake` run in its sandbox's view of the machine, generations,
+# rollback by activating an older one, a reboot, and an image update.
+#
+# The VM has no network, so the two generations the test switches to are
+# built on the host from the same inputs (this repository's nixpkgs and Home
+# Manager, the image's `macro-base`) and put in the VM's store: the switch
+# inside evaluates the brain's flake through the image's registry and finds
+# them already built. A derivation that differed would need a build, which
+# fails offline, so the test also proves the brain's flake evaluates to
+# exactly the image's nixpkgs.
+{
+  pkgs,
+  guest,
+  macrod,
+  harnessd,
+  homeManager,
+}:
+let
+  inherit (pkgs) lib;
+  starterHome = ../../packages/starter-agent/home;
+  # The starter's home.nix with these packages.
+  homeWith =
+    packages:
+    pkgs.writeText "home.nix" ''
+      { pkgs, ... }:
+      {
+        home.stateVersion = "26.11";
+        home.packages = [ ${lib.concatMapStringsSep " " (name: "pkgs.${name}") packages} ];
+      }
+    '';
+  # What the brain's flake builds for that home.nix (`home/flake.nix`).
+  generationWith =
+    base: packages:
+    (homeManager.lib.homeManagerConfiguration {
+      pkgs = homeManager.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+      modules = [
+        "${base}"
+        "${homeWith packages}"
+      ];
+    }).activationPackage;
+  first = [ "hello" ];
+  second = [
+    "hello"
+    "cowsay"
+  ];
+in
+pkgs.testers.runNixOSTest {
+  name = "macro-box-home";
+  # The guest sets nixpkgs.config (its unfree allowances).
+  node.pkgsReadOnly = false;
+  nodes.agent =
+    { config, ... }:
+    {
+      imports = [ guest ];
+      macro.box = {
+        inherit macrod;
+        harnessd.package = harnessd;
+        agentMode = true;
+        dataDisk = null;
+        claudeCode = pkgs.writeShellScriptBin "claude" "env";
+        claudeCodeFirstRunSeed = false;
+      };
+      virtualisation.memorySize = 4096;
+      virtualisation.cores = 4;
+      virtualisation.diskSize = 8192;
+      # What the switches build lands on the VM's disk, so it survives the
+      # reboot as it does on a computer's root disk.
+      virtualisation.writableStoreUseTmpfs = false;
+      virtualisation.additionalPaths = [
+        (generationWith config.macro.box.home.base first)
+        (generationWith config.macro.box.home.base second)
+      ];
+    };
+
+  testScript = ''
+    import shlex
+
+    home = "/home/macro/agent"
+    workspace = f"{home}/workspace"
+    status = f"{home}/.local/state/macro-home/status"
+
+    def boot():
+        agent.wait_for_unit("multi-user.target")
+        agent.wait_for_unit("macro-home-activate.service")
+        agent.wait_for_unit("macro-agent-display.service")
+
+    # A command in the agent's sandbox: its desktop units' mount namespace
+    # (ProtectSystem=strict, only its own home of /home), macro with the
+    # agent's group, and the PATH its unit gives it.
+    def as_agent(command, check=True):
+        pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()
+        path = agent.succeed("systemctl show macro-agent.service --property=Environment --value | tr ' ' '\\n' | sed -n 's/^PATH=//p'").strip()
+        line = (
+            f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups "
+            f"env -i HOME={home} USER=macro PATH={path} bash -c {shlex.quote(command)}"
+        )
+        return agent.succeed(line) if check else agent.execute(line)
+
+    def brain(packages_file):
+        as_agent(f"cp {packages_file} {workspace}/home/home.nix && git -C {workspace} commit -qam 'feat(home): change packages'")
+
+    boot()
+    with subtest("the agent's PATH has its Home Manager profile after the image's tools"):
+        path = as_agent("echo $PATH").strip().split(":")
+        assert path.index(f"{home}/.nix-profile/bin") > path.index("/run/current-system/sw/bin"), path
+
+    with subtest("no generation yet"):
+        assert agent.succeed(f"cat {status}").strip() == "none"
+
+    with subtest("the brain's home/ as the starter seeds it"):
+        as_agent(
+            f"mkdir -p {workspace} && cp -r ${starterHome} {workspace}/home && chmod -R u+w {workspace}/home"
+            f" && git -C {workspace} init -q -b main"
+            f" && git -C {workspace} -c user.name=Ada -c user.email=ada@example.com commit -q --allow-empty -m init"
+            f" && git -C {workspace} config user.name Ada && git -C {workspace} config user.email ada@example.com"
+            f" && git -C {workspace} add -A && git -C {workspace} commit -qm 'feat(home): seed'"
+        )
+
+    with subtest("a package added to home.nix is on PATH after a switch"):
+        brain("${homeWith first}")
+        as_agent(f"home-manager switch --flake {workspace}/home")
+        assert "Hello, world!" in as_agent("hello")
+        as_agent("! command -v cowsay")
+
+    with subtest("a second switch adds another"):
+        brain("${homeWith second}")
+        # As an older runtime's tools run it: without USER.
+        as_agent(f"unset USER; home-manager switch --flake {workspace}/home")
+        assert "moo" in as_agent("cowsay moo")
+        generations = as_agent("home-manager generations").strip().splitlines()
+        assert len(generations) == 2, generations
+        assert "cowsay" in as_agent("home-manager packages")
+
+    with subtest("activating the previous generation rolls back"):
+        previous = as_agent("home-manager generations").strip().splitlines()[1].split(" -> ")[1]
+        as_agent(f"{previous}/activate")
+        as_agent("hello && ! command -v cowsay")
+
+    with subtest("a reboot keeps the generation and activates it again"):
+        agent.shutdown()
+        agent.start()
+        boot()
+        assert agent.succeed(f"cat {status}").strip() == "active"
+        agent.succeed("journalctl -b -u macro-home-activate.service | grep -q 'macro-home: activated home-manager-'")
+        as_agent("hello && ! command -v cowsay")
+
+    with subtest("after an image update the next switch builds it again"):
+        # An update replaces the root disk, and the store with it: the
+        # generation, its packages and the profile they are installed in.
+        profiles = f"{home}/.local/state/nix/profiles"
+        generation = agent.succeed(f"readlink -f {profiles}/home-manager").strip()
+        profile = agent.succeed(f"readlink -f {profiles}/profile").strip()
+        agent.succeed(f"nix-store --delete --ignore-liveness {generation} {profile} $(readlink -f {generation}/home-path)")
+        agent.shutdown()
+        agent.start()
+        boot()
+        assert agent.succeed(f"cat {status}").strip() == "needs-switch"
+        as_agent("! hello")
+        as_agent(f"home-manager switch --flake {workspace}/home")
+        assert "moo" in as_agent("cowsay moo")
+        assert "Hello, world!" in as_agent("hello")
+  '';
+}

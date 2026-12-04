@@ -32,10 +32,13 @@ git checkout Pulumi.dev.yaml   # stack select writes an encryption salt into it
 - The durable disk is `protect`ed and the instance has deletion protection;
   removing either fails until protection is lifted on purpose. The disk
   outlives the instance; a replacement host imports its pool.
-- `controlPlaneSources` serves the agent API on the NIC (dev only, finding
-  S-17). Production leaves it empty, sets `tunnelGatewaySources`, and runs the
-  module's `tunnel`. The WireGuard gateway is not in this stack; production
-  hosts wait on a gateway stack in the control plane's VPC.
+- `controlPlaneSources` serves the agent API on the NIC to the harness NAT
+  (S-17 dev exception; prod temporarily uses it too with mTLS pinning the prod
+  cert until the WireGuard gateway exists, then empties it for
+  `tunnelGatewaySources` + `tunnel`).
+- `internalAddress` reserves the NIC's internal IP (`listenAddress`); set only
+  at creation (adding to an existing instance replaces it, blocked by deletion
+  protection).
 - The installer image is ignored after creation: nixos-anywhere replaces it.
 - `agentPort` and `tunnelPort` default to the module's `port` and
   `tunnel.listenPort`; change both together.
