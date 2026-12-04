@@ -96,7 +96,6 @@ export function useRejectInvitationMutation(
       {
         onSuccess: () => {
           fireAndForget(invalidateUserInvites(), 'team-invitations');
-          toast.success('Invitation declined');
         },
 
         onError: (error, _vars, context) => {

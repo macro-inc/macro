@@ -1,0 +1,45 @@
+use super::*;
+
+#[test]
+fn retries_wait_five_minutes_doubling_to_an_hour() {
+    assert_eq!(retry_delay(1), Duration::minutes(5));
+    assert_eq!(retry_delay(2), Duration::minutes(10));
+    assert_eq!(retry_delay(3), Duration::minutes(20));
+    assert_eq!(retry_delay(4), Duration::minutes(40));
+    assert_eq!(retry_delay(5), Duration::hours(1));
+    assert_eq!(retry_delay(u32::MAX), Duration::hours(1));
+}
+
+fn attempt(n: u128, outcome: RuntimeUpdateOutcome, deferred: bool) -> RolloutAttempt {
+    RolloutAttempt {
+        id: Uuid::from_u128(n),
+        computer: ComputerId::new_from_uuid(Uuid::from_u128(1)),
+        batch: 1,
+        outcome: Some(outcome),
+        finished_at: None,
+        fenced_at: None,
+        back_online_at: None,
+        deferred,
+        superseded: false,
+    }
+}
+
+#[test]
+fn three_guest_refusals_in_a_row_exclude_a_computer() {
+    let refused = attempt(1, RuntimeUpdateOutcome::Refused, false);
+    let deferred = attempt(2, RuntimeUpdateOutcome::Refused, true);
+    let busy = attempt(3, RuntimeUpdateOutcome::Busy, false);
+    let incompatible = attempt(4, RuntimeUpdateOutcome::Incompatible, false);
+
+    assert_eq!(exclusion(&[&refused, &refused]), None);
+    // A refusal the control plane made while the computer slept is no try.
+    assert_eq!(
+        exclusion(&[&refused, &deferred, &refused, &refused]),
+        Some(Exclusion::Refused)
+    );
+    assert_eq!(exclusion(&[&refused, &busy, &refused, &refused]), None);
+    assert_eq!(
+        exclusion(&[&busy, &incompatible]),
+        Some(Exclusion::Incompatible)
+    );
+}
