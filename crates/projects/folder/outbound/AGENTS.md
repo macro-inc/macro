@@ -1,13 +1,16 @@
 # folder_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`folder`](../AGENTS.md).
 
-Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
+
+- `dynamo_bulk_upload`: DynamoDB bulk-upload request adapter.
+- `pg_project_repo`: PostgreSQL project repository.
+- `s3_upload_urls`: S3 project-upload URL adapter.
+- `sha_counter`: Redis content-hash counter adapter.
+- `sqs_search_indexer`: Kafka search-cleanup and SQS document-deletion adapter.
 
 ## Boundaries
-
-- Depends on: `folder_core`.
-- Used by: composition roots.
 
 - `src/pg_project_repo/sql_types.rs` owns private database codecs; public
   access levels and link sharing remain the domain declarations.
@@ -16,7 +19,6 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
 
 ## Checks
 
-- `cargo check -p folder_outbound --all-features --tests`
 - `cargo test -p folder_outbound`: PostgreSQL integration
   coverage, including duplication through the public core service and ports.
   Fixtures live in `fixtures/`; SQLX_OFFLINE must be unset and MacroDB available.

@@ -1,14 +1,7 @@
 # ai_chat_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`ai_chat`](../AGENTS.md).
 
-Part of `ai_chat` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `ai_chat_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p ai_chat_outbound --all-features --tests`
+- `postgres`: Postgres-backed implementation of `ai_chat_core::ports::ChatRepo`.

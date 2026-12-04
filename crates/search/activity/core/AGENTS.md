@@ -1,13 +1,22 @@
 # activity_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`activity`](../AGENTS.md).
 
-Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
+
+- `activity_range`: The subject's own activity in a time range, newest first and capped, with property changes resolved for the su…
+- `events`: Broker event models for realtime activity delivery.
+- `models`: The activity model — the protocol domains implement and the storage shape the consumer persists.
+- `overview`: A subject's activity summarized over a bounded window of local dates.
+- `ports`: Storage ports for activities.
+- `realtime`: Realtime distribution of recorded activities to user-scoped subscribers.
+- `service`: Activity read use cases.
+- `timeline`: Bounded activity reads for chronological timelines owned by other domains.
+- `visible_reads`: Current project and CRM visibility for personal activity surfaces.
+- `announcements`: Recipient policy and bounded best-effort activity delivery.
+- `materializer`: Durable activity ingestion followed by best-effort realtime announcement.
 
 ## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
 
 Current project/CRM visibility, raw cursor handling, activity policy and realtime
 orchestration stay here behind ports. Broker event contracts come from
@@ -15,7 +24,5 @@ orchestration stay here behind ports. Broker event contracts come from
 in core.
 
 ## Checks
-
-- `cargo check -p activity_core --all-features --tests`
 
 - `cargo test -p activity_core --all-features`.

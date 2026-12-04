@@ -1,17 +1,17 @@
 # webhook_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`webhook`](../AGENTS.md).
 
-Part of `webhook` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p webhook_core --all-features --tests`
+- `blocked_address`: Addresses and hosts webhook endpoints must never reach.
+- `delivery`: Webhook event delivery state machine and retry policy.
+- `events`: Webhook lifecycle event contracts and deliverable event payloads.
+- `ingestion`: Webhook event ingestion service.
+- `models`: Webhook domain models.
+- `ports`: Webhook ports.
+- `service`: Webhook service implementation.
+- `stream`: Live webhook event streaming service.
 
 ## Current source boundary
 

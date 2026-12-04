@@ -1,14 +1,9 @@
 # soup_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`soup`](../AGENTS.md).
 
-Part of `soup` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p soup_core --all-features --tests`
+- `models`: Domain model types for soup requests, responses, grouping, and errors.
+- `ports`: Domain traits implemented by soup repositories and services.
+- `service`: Default soup service implementation.

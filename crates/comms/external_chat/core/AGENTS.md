@@ -1,14 +1,14 @@
 # external_chat_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`external_chat`](../AGENTS.md).
 
-Part of `external_chat` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p external_chat_core --all-features --tests`
+- `models`: Added chats, messages, sends and attachments shared with the web app.
+- `rich`: Polls, locations, contact cards, events and system lines.
+- `effects`: Native notification outbox.
+- `media`: Attachment import into static files.
+- `ports`: Port traits, including the provider port.
+- `service`: DSS use cases.
+- `shape`: Pixel size and length of files sent from Macro.
+- `timeline`: Timeline, read state and sharing contracts.

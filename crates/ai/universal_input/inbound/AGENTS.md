@@ -1,14 +1,7 @@
 # universal_input_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`universal_input`](../AGENTS.md).
 
-Part of `universal_input` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `universal_input_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p universal_input_inbound --all-features --tests`
+- `axum_router`: Transport adapter for the read-only Command K inference use case.

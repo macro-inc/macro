@@ -1,14 +1,9 @@
 # universal_input_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`universal_input`](../AGENTS.md).
 
-Part of `universal_input` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `universal_input_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p universal_input_outbound --all-features --tests`
+- `clairic`: Cloudflare Workers AI typed extraction.
+- `temporal`: Nemotron extracts source facts; calendar arithmetic remains in the domain.
+- `thread_due_date`: Nemotron reads a thread's deadline and event facts; the domain resolves their dates.

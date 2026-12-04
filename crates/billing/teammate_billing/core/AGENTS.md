@@ -1,14 +1,10 @@
 # teammate_billing_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`teammate_billing`](../AGENTS.md).
 
-Part of `teammate_billing` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p teammate_billing_core --all-features --tests`
+- `credits`: Teammates paused because their payer is out of AI credits, and woken when the payer can spend again.
+- `models`: Wakes, and the rules they follow.
+- `ports`: Ports of the teammate wake domain.
+- `service`: The teammate wake service: stamping wakes and finishing them.

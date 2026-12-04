@@ -1,14 +1,9 @@
 # rate_limit_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`rate_limit`](../AGENTS.md).
 
-Part of `rate_limit` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p rate_limit_core --all-features --tests`
+- `models`: Rate limiting models.
+- `ports`: Port definitions (interfaces) for rate limiting.
+- `service`: Default `ports::RateLimitService` implementation.

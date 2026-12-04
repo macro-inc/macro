@@ -1,14 +1,9 @@
 # user_language_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`user_language`](../AGENTS.md).
 
-Part of `user_language` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p user_language_core --all-features --tests`
+- `models`: Domain models for user languages.
+- `ports`: Ports (trait contracts) for the user language domain.
+- `service`: User language service implementation.

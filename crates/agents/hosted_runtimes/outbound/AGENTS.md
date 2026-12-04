@@ -1,14 +1,14 @@
 # hosted_runtimes_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`hosted_runtimes`](../AGENTS.md).
 
-Part of `hosted_runtimes` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `hosted_runtimes_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p hosted_runtimes_outbound --all-features --tests`
+- `configured_fleet`: The fleet one host runs: a Firecracker host from its row, or the local Docker host its control plane's environ…
+- `docker_fleet`: `Fleet` on the local Docker daemon, for dev stacks without KVM.
+- `firecracker_fleet`: `Fleet` on one Firecracker host, through its host agent's `HostClient` (mTLS REST and the exec WebSocket):…
+- `host_fleets`: `Fleets` for a control plane: a `FirecrackerFleet` per host row with a connection, built with this control…
+- `pg`: Postgres adapter for `ComputerRepo`.
+- `pg_sign_ins`: `ClaudeSignIns` in Postgres: the active Claude logins on computer harnesses, read and noted through `crates/…
+- `rollout_allowlist`: The dev-only rollout allowlist as a service's configuration supplies it.
+- `runtime_release_catalog`: `RuntimeReleaseCatalog` over the release records in the Nix cache bucket, read with the AWS SDK, and [`Bundl…

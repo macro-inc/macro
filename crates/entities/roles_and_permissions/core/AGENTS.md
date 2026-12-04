@@ -1,13 +1,12 @@
 # roles_and_permissions_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [the group index](../../AGENTS.md).
 
-Part of `roles_and_permissions` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `model`: Contains the models for roles and permissions
+- `port`: Contains the port logic for roles and permissions
+- `service`: Contains the service logic for roles and permissions
 
 ## Scope
 
@@ -16,5 +15,4 @@ Part of `roles_and_permissions` (see [the family's AGENTS.md](../AGENTS.md)): th
 
 ## Checks
 
-- `cargo check -p roles_and_permissions_core --all-features --tests`
 - `cargo test -p roles_and_permissions_core`

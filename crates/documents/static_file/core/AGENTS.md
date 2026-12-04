@@ -1,14 +1,7 @@
 # static_file_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`static_file`](../AGENTS.md).
 
-Part of `static_file` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p static_file_core --all-features --tests`
+- `ports`: Domain ports for the static file service.

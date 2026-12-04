@@ -1,14 +1,7 @@
 # project_templates_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`project_templates`](../AGENTS.md).
 
-Part of `project_templates` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `project_templates_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p project_templates_outbound --all-features --tests`
+- `application`: PostgreSQL ledger for immutable project application plans and monotonic progress.

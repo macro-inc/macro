@@ -1,14 +1,10 @@
 # ai_chat_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`ai_chat`](../AGENTS.md).
 
-Part of `ai_chat` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `ai_chat_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p ai_chat_inbound --all-features --tests`
+- `error_response`: HTTP response mapping for chat domain errors.
+- `attachment`: Attachment inbound adapter for the chat domain.
+- `http`: HTTP-specific inbound adapters: routers, handlers, and extractors.
+- `toolset`: AI toolset exposing chat history to agents.

@@ -14,7 +14,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `dynamodb_client` |  |
 | `lambda_client` |  |
 | `macro_aws_config` |  |
-| [`s3_client`](s3_client/AGENTS.md) | Part of shared infrastructure (cloud storage). |
+| [`s3_client`](s3_client/) | Part of shared infrastructure (cloud storage). |
 | `secretsmanager_client` |  |
 | [`ses_client`](ses_client/AGENTS.md) | Part of shared infrastructure (transactional email). |
 | `sns_client` |  |

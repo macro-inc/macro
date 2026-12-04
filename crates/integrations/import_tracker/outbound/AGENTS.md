@@ -1,17 +1,10 @@
 # import_tracker_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`import_tracker`](../AGENTS.md).
 
-Part of `import_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `import_tracker_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p import_tracker_outbound --all-features --tests`
+- `connection`: Paced, retried reads through a user's connected app.
 
 ## Transport and tests
 

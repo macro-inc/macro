@@ -1,14 +1,10 @@
 # passwords_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`passwords`](../AGENTS.md).
 
-Part of `passwords` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `passwords_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p passwords_outbound --all-features --tests`
+- `availability`: Per-user rollout for human admission, independent of vault maintenance.
+- `openbao`: Namespace-scoped OpenBao adapter.
+- `postgres`: Metadata-only PostgreSQL adapter.
+- `vault_setup`: Vault setup adapters.

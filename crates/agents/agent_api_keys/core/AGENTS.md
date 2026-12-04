@@ -1,9 +1,6 @@
 # agent_api_keys_core
 
-## What it is
-
-Agent-owned model keys: provider/key models, repository/cipher/plan ports,
-and the policy for storing a key and selecting it for each turn.
+Agent-owned model keys: provider/key models, repository/cipher/plan ports, and the policy for storing a key and selecting it for each turn. Family guide: [`agent_api_keys`](../AGENTS.md).
 
 ## Start here
 

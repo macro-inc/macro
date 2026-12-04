@@ -1,14 +1,7 @@
 # cursor_cloud_agents_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`cursor_cloud_agents`](../AGENTS.md).
 
-Part of `cursor_cloud_agents` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `cursor_cloud_agents_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p cursor_cloud_agents_inbound --all-features --tests`
+- `acp`: The ACP adapter: newline-delimited JSON-RPC frames over any reader/writer.

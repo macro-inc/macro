@@ -1,18 +1,18 @@
 # github_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`github`](../AGENTS.md).
 
-Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
+
+- `github_sync_router`: Github sync router for redirecting users to the github sync app installation page.
+- `pull_request_index_router`: Internal route that writes typed rows for stored GitHub pull requests, one page of installations per call.
 
 ## Boundaries
 
-- Depends on: `github_core`.
 - `GithubApiError` owns the domain-error HTTP mapping. Keep handlers returning
   core errors and adapt them at route registration; core must not depend on Axum.
-- Used by: composition roots.
 
 ## Checks
 
-- `cargo check -p github_inbound --all-features --tests`
 - `cargo test -p github_inbound --all-features` covers callback/webhook routes
   and the indistinguishable installation-refusal response bytes.

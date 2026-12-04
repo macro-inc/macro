@@ -1,15 +1,15 @@
 # harnesses_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`harnesses`](../AGENTS.md).
 
-Part of `harnesses` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `account_logins`: Provider accounts signed in on machines.
+- `models`: Domain models.
+- `ports`: Ports connecting the domain to its adapters.
+- `service`: Domain service implementation.
+- `tokens`: Pairing code, device secret, and harness token generation.
 
 ## Checks
 
 - `cargo check -p harnesses_core --no-default-features` verifies the daemon's schema-free build.
-- `cargo check -p harnesses_core --all-features --tests`

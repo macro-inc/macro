@@ -1,11 +1,6 @@
 # entity_access_outbound
 
-## What it is
-
-Shared infrastructure: the Postgres adapter behind `entity_access`'s
-`AccessRepository` port, plus the `explain_access` CLI. Split out of
-`entity_access` because most of that crate's commits touch these queries
-while ~120 crates depend on its domain.
+Shared infrastructure: the Postgres adapter behind `entity_access`'s `AccessRepository` port, plus the `explain_access` CLI. Split out of `entity_access` because most of that crate's commits touch these queries while ~120 crates depend on its domain. Family guide: [`entity_access`](../AGENTS.md).
 
 ## Start here
 
@@ -18,11 +13,9 @@ while ~120 crates depend on its domain.
 
 ## Boundaries
 
-- Depends on: `entity_access_core` (models and ports). `src/sql_types.rs` owns
   SQLx `TeamRole` and `AccessLevel` representations and their exhaustive domain
   conversions. Decode access levels to the public enum before ordering grants
   or returning repository results; only storage representations use SQLx.
-- Used by: composition roots, `agent_tools`, `search_service`, `email` and
   `agent_harness` (which query source ids directly), `properties_service`,
   and many crates' tests as a dev-dependency.
 

@@ -1,17 +1,21 @@
 # github_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`github`](../AGENTS.md).
 
-Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `github_core`.
-- Used by: composition roots.
+- `code_review_stack`: Complete native stack reads for installation-authorized background sync.
+- `github_auth_client`: Github FusionAuth implementation of the `Auth` port.
+- `github_oauth_client`: Github Oauth Client implementation of the `GithubOauth` port.
+- `github_sync_client`: Github Sync Client implementation of the `GithubSyncClient` port.
+- `pg_github_repo`: PostgreSQL implementation of the `GithubRepo` port.
+- `pg_github_sync_repo`: PostgreSQL implementation of the `GithubSyncRepo` port.
+- `pg_installation_claims`: Installation claims read from MacroDB.
+- `pull_request_diff`: Read a GitHub pull request's metadata and its diff with a repository-scoped App token.
+- `pull_request_metadata`: Shared GitHub pull request metadata fetcher.
+- `connection_gateway_realtime`: Forward saved PR entities through the connection gateway.
 
 ## Checks
-
-- `cargo check -p github_outbound --all-features --tests`
 
 The sync client resolves task-comment URLs from the deployment environment and
 frontend port on each request; keep the production, development, and local URL

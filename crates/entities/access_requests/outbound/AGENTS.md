@@ -1,13 +1,10 @@
 # access_requests_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`access_requests`](../AGENTS.md).
 
-Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `access_requests_core`.
-- Used by: composition roots.
+- `postgres`: Postgres transactions and durable delivery leases.
 
 ## Scope
 
@@ -17,7 +14,6 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 
 ## Checks
 
-- `cargo check -p access_requests_outbound --all-features --tests`
 - `cargo test -p access_requests_outbound`
 - `cargo test -p access_requests_core -p access_requests_inbound -p access_requests_outbound` with `SQLX_OFFLINE` unset against a verified,
   dedicated MacroDB instance for the workflow integration suite.

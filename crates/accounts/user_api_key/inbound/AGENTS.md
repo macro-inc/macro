@@ -1,14 +1,7 @@
 # user_api_key_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`user_api_key`](../AGENTS.md).
 
-Part of `user_api_key` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `user_api_key_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p user_api_key_inbound --all-features --tests`
+- `axum_router`: Axum router for user API key endpoints.

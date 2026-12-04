@@ -1,13 +1,6 @@
 # entity_registry_inbound
 
-## What it is
-
-Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
-
-## Boundaries
-
-- Depends on: `entity_registry_core`.
-- Used by: composition roots.
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`entity_registry`](../AGENTS.md).
 
 ## Scope
 
@@ -16,5 +9,4 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
 
 ## Checks
 
-- `cargo check -p entity_registry_inbound --all-features --tests`
 - `cargo test -p entity_registry_inbound --all-features`

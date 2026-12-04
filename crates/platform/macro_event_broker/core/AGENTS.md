@@ -1,14 +1,9 @@
 # macro_event_broker_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`macro_event_broker`](../AGENTS.md).
 
-Part of `macro_event_broker` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
-
-## Checks
-
-- `cargo check -p macro_event_broker_core --all-features --tests`
+- `models`: Domain models: per-topic event traits, `Event`, `MacroEvent`, and error…
+- `ports`: Port traits: the inbound and outbound boundaries of the broker.
+- `service`: Service orchestration for producing and consuming typed events.

@@ -1,8 +1,12 @@
 # documents_inbound
 
-## What it is
+Document HTTP handlers, AI tools and attachment entry points over the core. Family guide: [`documents`](../AGENTS.md).
 
-Document HTTP handlers, AI tools and attachment entry points over the core.
+## Map
+
+- `axum_router`: Axum router for document endpoints.
+- `toolset`: Toolset inbound adapter for Documents.
+- `attachment`: Attachment inbound adapter for the documents domain.
 
 ## Boundaries
 

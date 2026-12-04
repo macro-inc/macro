@@ -1,14 +1,11 @@
 # ai_chat_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`ai_chat`](../AGENTS.md).
 
-Part of `ai_chat` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p ai_chat_core --all-features --tests`
+- `activity`: Event-to-activity mappings for this domain.
+- `events`: Kafka event models for the `macro.chats` topic.
+- `models`: Types used by the chat domain ports.
+- `ports`: Port traits defining the chat domain boundaries.
+- `service`: Default service implementation.

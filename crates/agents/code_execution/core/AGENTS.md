@@ -1,11 +1,6 @@
-# JavaScript execution: domain
+# code_execution_core
 
-## What it is
-
-Part of agent code mode: the domain half of bounded JavaScript execution.
-It decides whether a run is admitted, cancels it, and defines the request,
-outcome and failure types plus the ports a runner implements. The Deno runner
-is `crates/agents/code_execution/outbound`.
+Part of agent code mode: the domain half of bounded JavaScript execution. It decides whether a run is admitted, cancels it, and defines the request, outcome and failure types plus the ports a runner implements. The Deno runner is `crates/agents/code_execution/outbound`. Family guide: [`code_execution`](../AGENTS.md).
 
 ## Start here
 
@@ -18,9 +13,7 @@ is `crates/agents/code_execution/outbound`.
 
 ## Boundaries
 
-- Depends on: `code_mode_assets` for the generated operation catalog and SDK
   declarations. No process, filesystem or network code.
-- Used by: `crates/agents/agent_code_mode` and `services/agent_harness_service`.
 
 ## Checks
 

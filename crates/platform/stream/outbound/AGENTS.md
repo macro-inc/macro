@@ -1,14 +1,7 @@
 # stream_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`stream`](../AGENTS.md).
 
-Part of `stream` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `stream_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p stream_outbound --all-features --tests`
+- `redis_pg`: Redis and PostgreSQL implementations of the stream ports.

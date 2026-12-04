@@ -1,14 +1,10 @@
 # bots_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`bots`](../AGENTS.md).
 
-Part of `bots` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `bots_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p bots_inbound --all-features --tests`
+- `axum_router`: Axum router for bot management.
+- `channel_webhook_router`: Axum router for channel-scoped bot webhooks.
+- `profile_consumer`: Kafka consumer pushing changed bot profiles to web clients.
+- `toolset`: AI tools for managing bots.

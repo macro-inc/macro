@@ -1,8 +1,6 @@
 # stream_cli
 
-## What it is
-
-Command-line entry points that compose the stream family layers.
+Command-line entry points that compose the stream family layers. Family guide: [`stream`](../AGENTS.md).
 
 ## Start here
 

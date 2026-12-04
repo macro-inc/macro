@@ -1,14 +1,10 @@
 # agent_code_mode_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_code_mode`](../AGENTS.md).
 
-Part of `agent_code_mode` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_code_mode_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_code_mode_inbound --all-features --tests`
+- `axum_router`: Session-authorized reads for code execution's existing tool components.
+- `reviews`: A saved review presentation is a completed tool call, never a suspended approval.
+- `teammate_router`: `/teammates/me/connected-apps`: an agent teammate's own connected apps, for its scripts, which call with the t…
+- `toolset`: SDK discovery and one awaited code execution exposed as ordinary tools.

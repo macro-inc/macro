@@ -1,14 +1,12 @@
 # email_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`email`](../AGENTS.md).
 
-Part of `email` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `email_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p email_outbound --all-features --tests`
+- `invitation_pg`: Email-owned display snapshots.
+- `read_receipts_pg`: Postgres persistence for message open tracking.
+- `sqs_enqueuer`: The SQS adapter for the email domain's message enqueuer port.
+- `mailbox_pg`: Postgres implementation of durable mailbox stream and reconciliation leases.
+- `label_state_pg`: PostgreSQL statement adapters for label-state rules.
+- `scheduled_delivery_pg`: Statement adapters for durable delivery and retained deletion.

@@ -1,13 +1,10 @@
 # foreign_entity_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`foreign_entity`](../AGENTS.md).
 
-Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `foreign_entity_core`.
-- Used by: composition roots.
+- `pg_foreign_entity_repo`: PostgreSQL repository implementation for foreign entity persistence.
 
 ## Scope
 
@@ -15,6 +12,5 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 
 ## Checks
 
-- `cargo check -p foreign_entity_outbound --all-features --tests`
 - `cargo test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
   unset against a verified, dedicated MacroDB instance.

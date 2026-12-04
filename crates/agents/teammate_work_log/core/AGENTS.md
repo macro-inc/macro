@@ -1,14 +1,9 @@
 # teammate_work_log_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`teammate_work_log`](../AGENTS.md).
 
-Part of `teammate_work_log` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p teammate_work_log_core --all-features --tests`
+- `models`: Work log rows and their rules.
+- `ports`: Ports of the work log.
+- `service`: The work log service: who may write what, and what a reader sees.

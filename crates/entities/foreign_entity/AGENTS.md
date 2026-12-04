@@ -4,7 +4,7 @@
 
 Shared infrastructure used across many product features (GitHub PRs, Soup,
 documents, memory, AI tools): generic CRUD storage for records sourced from a
-third-party system, following the hexagonal architecture pattern.
+third-party system, following the hexagonal architecture pattern. Layers: `core`, `inbound`, `outbound`.
 
 ## Start here
 
@@ -26,7 +26,6 @@ third-party system, following the hexagonal architecture pattern.
 
 - Core imports the entity-access contracts directly and keeps filter AST types pure.
   Native filter traits live in outbound and HTTP error mapping lives in inbound.
-
 - Core depends on: `entity_access_core` (ports), `item_filters` (AST only),
   and `pagination_types`.
 - Used by: `github_pull_requests`, `github`, `soup`, `documents`, `memory`,

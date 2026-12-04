@@ -1,13 +1,19 @@
 # databases_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`databases`](../AGENTS.md).
 
-Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `databases_core`.
-- Used by: composition roots.
+- `entity_access_creators`: A creator's current grant on a database, asked of entity access on every call.
+- `entity_access_directory`: Which databases a viewer can reach, asked of the owning `entity_access` domain, whose source-id and highest-gr…
+- `pg_databases_repo`: Postgres repository for databases, tables, columns and row identities; cells are entity properties, written th…
+- `pg_view_rows`: PostgreSQL reads in a view's global order, with keyset pagination.
+- `pg_definition_store`: The `ColumnDefinitionStore` port over the properties domain: a column's definition is a `property_definition…
+- `pg_starter`: Atomic starter database persistence.
+- `pg_cell_store`: Cells as entity properties through the properties crate's adapter; a batch shares one transaction across the s…
+- `gateway_event_publisher`: Table-changed and awareness fan-out through the connection gateway; each client re-runs its own queries as its…
+- `wiring`: The one assembly of the databases service from its Postgres adapters, so every host runs the same SQL; hosts s…
+- `backfill`: The one-off backfill of formula columns' stored cells.
 
 ## Scope
 
@@ -27,6 +33,5 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
 
 ## Checks
 
-- `cargo check -p databases_outbound --all-features --tests`
 - `cargo test -p databases_outbound --all-features` with `SQLX_OFFLINE` unset
   against a verified, dedicated MacroDB instance.

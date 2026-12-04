@@ -1,14 +1,7 @@
 # unfurl_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`unfurl`](../AGENTS.md).
 
-Part of `unfurl` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `unfurl_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p unfurl_inbound --all-features --tests`
+- `axum_router`: Axum HTTP adapter for the unfurl service.

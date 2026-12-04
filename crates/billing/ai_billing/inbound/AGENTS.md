@@ -1,14 +1,9 @@
 # ai_billing_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`ai_billing`](../AGENTS.md).
 
-Part of `ai_billing` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `ai_billing_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p ai_billing_inbound --all-features --tests`
+- `admission`: Sanitized HTTP contract for AI admission failures.
+- `axum_router`: HTTP API for AI billing: the payer's position, overage settings, credit purchases, the plan catalog, and the i…
+- `sweep_worker`: Runs the reconciliation sweep on a schedule, for the service that owns Stripe.

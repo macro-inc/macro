@@ -1,14 +1,10 @@
 # favorites_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`favorites`](../AGENTS.md).
 
-Part of `favorites` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p favorites_core --all-features --tests`
+- `models`: Domain models for favorites.
+- `mutation_service`: Authorized favorites mutation use cases.
+- `ports`: Ports (trait contracts) for the favorites domain.
+- `service`: Favorites service implementation.

@@ -1,14 +1,7 @@
 # teammate_work_log_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`teammate_work_log`](../AGENTS.md).
 
-Part of `teammate_work_log` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `teammate_work_log_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p teammate_work_log_outbound --all-features --tests`
+- `pg_work_log`: The work log in Postgres: `teammate_work_log` and its entity links.

@@ -19,7 +19,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`illustrator_engine`](illustrator_engine/AGENTS.md) | Part of Documents: the engine behind the web app's Illustrator editor — a from-scratch Illustrator (`.ai`) implementation that reads Illustrator's PDF-based files … |
 | [`pptx_native_engine`](pptx_engine/AGENTS.md) | Part of the Documents feature (presentations). |
 | [`pptx_engine`](pptx_engine_wasm/AGENTS.md) | The browser build of `pptx_native_engine` (the presentation editor's worker module). |
-| [`psd_native_engine`](psd_engine/AGENTS.md) | Part of the Documents feature (image editing). |
+| [`psd_native_engine`](psd_engine/) | Part of the Documents feature (image editing). |
 | [`psd_engine`](psd_engine_wasm/AGENTS.md) | The browser build of `psd_native_engine` (the Photoshop viewer's worker module). |
 
 ## Recipes

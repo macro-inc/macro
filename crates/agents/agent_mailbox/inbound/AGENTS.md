@@ -1,14 +1,8 @@
 # agent_mailbox_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_mailbox`](../AGENTS.md).
 
-Part of `agent_mailbox` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_mailbox_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_mailbox_inbound --all-features --tests`
+- `axum_router`: HTTP routes for agent mailboxes.
+- `webhook`: The mail provider's `message.received` webhook, mounted at `WEBHOOK_PATH`: verified against the signing secr…

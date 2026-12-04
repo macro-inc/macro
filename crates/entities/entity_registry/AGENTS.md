@@ -4,7 +4,7 @@
 
 Shared infrastructure used across every owned-entity feature: the owning
 crate for the `entity` table, recording one owner per in-scope resource,
-plus the owner-grant policy for what access that owner implies.
+plus the owner-grant policy for what access that owner implies. Layers: `core`, `inbound`, `outbound`.
 
 ## Start here
 
@@ -26,22 +26,15 @@ plus the owner-grant policy for what access that owner implies.
   transactional writes → `crates/entities/entity_registry_db_utils`;
   shared types (`NewEntityRecord`, `Owner`, errors) →
   `crates/entities/shared_entity_registry`.
+- `ExternalChat` is a registered kind; adding a chat records the human owner and direct owner grant in one transaction.
 
 ## Boundaries
 
 - Shared write helpers and owning types stay in their existing sibling crates.
   SQLx owner traits activate in adapters, never through core feature aliases.
-
 - Depends on: `shared_entity_registry`, `entity_kind`, `model_owner`,
   `macro_authorization_core` (identity facts), `bot_id`; inbound adds
   `macro_authorization` for extraction.
-- Used by: `crates/ai/memory`, `crates/ai/agent_tools`, `crates/projects/folder`,
-  `crates/agents/agent_harness`, `crates/accounts/teams`, `crates/agents/agent_session`,
-  `crates/comms/ai_chat`, `crates/documents/documents`, `crates/agents/bots`,
-  `crates/clients/document_storage_service_client`, and most services that create
-  owned entities.
-
-## Recipes
 
 - Add an ownable entity type: `shared_entity_registry` (`RegisteredEntityType`)
   → `core/src/owner_grant_policy.rs` (grants for the new type) →
@@ -55,9 +48,3 @@ plus the owner-grant policy for what access that owner implies.
   unset against a verified, dedicated MacroDB instance.
 - `cargo test -p entity_registry_core -p entity_registry_inbound -p entity_registry_outbound --doc` for the public layer APIs.
 
-- `ExternalChat` is a registered kind; adding a chat records the human owner and direct owner grant in one transaction.
-
-## Related
-
-- Rules: `.agents/rules/rust/architecture.md` · Crate:
-  `crates/entities/entity_registry_db_utils`

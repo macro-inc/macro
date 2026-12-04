@@ -1,14 +1,17 @@
 # team_agents_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`team_agents`](../AGENTS.md).
 
-Part of `team_agents` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p team_agents_core --all-features --tests`
+- `activity`: An agent teammate's live status line: a short present-tense line saying what it is doing, written by the agent…
+- `admission`: Whether an account is an agent teammate the vault may admit: the facts a caller outside this crate (the vault'…
+- `browser_network`: How an agent teammate's browser reaches the web: through a residential proxy leased to it from Macro's pool (`…
+- `browser_proxies`: Macro's pool of residential proxies and the leases agents' browsers hold on them.
+- `models`: Domain models for agent teammates.
+- `oversight`: What an agent teammate's team admins can see of it beside its DM: its email, read only, and what it costs.
+- `own_costs`: What an agent teammate costs, read by the agent itself with its own key: its model spend today, over the last…
+- `ports`: Ports for agent teammates.
+- `service`: The agent teammates service.
+- `tasks_changed`: Keeps an agent teammate's Tasks pane live: when a task assigned to the agent is created or changes (or the age…
+- `voice`: Agents' call voices: the provider catalog and spoken samples team admins (and an agent, for itself) pick from,…

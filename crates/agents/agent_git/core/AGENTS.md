@@ -1,14 +1,15 @@
 # agent_git_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`agent_git`](../AGENTS.md).
 
-Part of `agent_git` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p agent_git_core --all-features --tests`
+- `jobs`: The jobs an agent keeps in its repository, as the dashboard's index reads them.
+- `migrations`: Brain migrations (`docs/design/brain-migrations.md`): numbered changes a teammate may make to its own reposito…
+- `models`: Domain models for agent workspace repos.
+- `ports`: Ports of the agent git domain.
+- `profile`: A team admin's edit of what the agent is called or does, committed to the files its invite seeded: the name in…
+- `service`: The agent git domain service.
+- `template`: The workspace every new repo starts from.
+- `voice`: The agent's call voice, committed to its repo as `config/voice.json`.
+- `api`: Wire contract of the internal API, shared by the router and the client.

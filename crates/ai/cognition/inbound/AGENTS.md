@@ -1,14 +1,7 @@
 # cognition_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`cognition`](../AGENTS.md).
 
-Part of `cognition` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `cognition_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p cognition_inbound --all-features --tests`
+- `toolset`: Generation and decisions shared by chat, agents, and public MCP.

@@ -1,14 +1,8 @@
 # brain_gateway_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`brain_gateway`](../AGENTS.md).
 
-Part of `brain_gateway` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `brain_gateway_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p brain_gateway_outbound --all-features --tests`
+- `google`: Google's Gemini API, on Macro's paid keys.
+- `openai`: OpenAI's Responses API, on Macro's key.

@@ -1,14 +1,8 @@
 # codex_cloud_agents_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`codex_cloud_agents`](../AGENTS.md).
 
-Part of `codex_cloud_agents` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `codex_cloud_agents_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p codex_cloud_agents_outbound --all-features --tests`
+- `openai`: Direct HTTP implementation of the device flow observed in Codex and OpenCode.
+- `postgres_journal`: Durable cloud conversations bound to the host session's management claim.

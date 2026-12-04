@@ -1,13 +1,12 @@
 # frecency_core
 
-## What it is
+Shared infrastructure for Search/Soup ranking and other item lists: frecency (frequency + recency) scoring. This crate holds the models, the storage and time ports, and the services that record events, aggregate them and read the top entities. The Postgres storage is `crates/entities/frecency/outbound`; the polling worker is `crates/entities/frecency/inbound`. Family guide: [`frecency`](../AGENTS.md).
 
-Shared infrastructure for Search/Soup ranking and other item lists:
-frecency (frequency + recency) scoring. This crate holds the models, the
-storage and time ports, and the services that record events, aggregate them
-and read the top entities. The Postgres storage is
-`crates/entities/frecency/outbound`; the polling worker is
-`crates/entities/frecency/inbound`.
+## Map
+
+- `models`: This crate provides the utilities to compute aggregate frecency scores from some input event
+- `ports`: This module defines all of the ports that the frecency domain requires
+- `services`: This module defines the services that are exposed by this crate
 
 ## Start here
 
@@ -23,9 +22,7 @@ and read the top entities. The Postgres storage is
 
 ## Boundaries
 
-- Depends on: `item_filters`, `entity_kind`, `macro_user_id`. Ports and
   services are behind the `ports` feature; `mock` adds mockall mocks.
-- Used by: `channels`, `email`, `soup` (models and ports only), the adapter
   crates, composition roots and
   `agent_tools`.
 

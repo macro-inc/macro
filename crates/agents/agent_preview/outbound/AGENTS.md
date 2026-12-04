@@ -1,14 +1,9 @@
 # agent_preview_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`agent_preview`](../AGENTS.md).
 
-Part of `agent_preview` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_preview_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_preview_outbound --all-features --tests`
+- `ssh_tunnel`: Open forwarded channels on a registered SSH connection.
+- `postgres`: Postgres preview ownership and credentials.
+- `peer`: Direct replica transport.

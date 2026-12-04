@@ -1,12 +1,14 @@
 # channels_inbound
 
-## What it is
+Part of Chat: the inbound adapters for `channels`. The channel-message and access-request HTTP routes (with `list` for the legacy list routes), the AI toolset (`agent_tools`), the `AttachmentService` for channel messages (`attachment`), and the teammate-DM Kafka consumer (`kafka_consumer`). Family guide: [`channels`](../AGENTS.md).
 
-Part of Chat: the inbound adapters for `channels`. The channel-message and
-access-request HTTP routes (with `list` for the legacy list
-routes), the AI toolset (`agent_tools`), the `AttachmentService` for channel
-messages (`attachment`), and the teammate-DM Kafka consumer
-(`kafka_consumer`).
+## Map
+
+- `attachment`: Attachment adapter for resolving channel references into AI-consumable context.
+- `axum_router`: Axum handler and router for channel messages.
+- `list_router`: Axum handler and router for legacy channel list routes.
+- `teammate_dms_consumer`: Kafka consumer that ensures teammate DMs after `team.member_joined`.
+- `toolset`: AI toolset for reading channel messages and threads.
 
 ## Start here
 
@@ -18,8 +20,6 @@ messages (`attachment`), and the teammate-DM Kafka consumer
 
 ## Boundaries
 
-- Depends on: `channels_core` (domain), `entity_access_core`, `macro_authorization`.
-- Used by: `agent_tools`, `services/document_storage_service`,
   `services/agent_harness_service`.
 
 ## Tool contracts

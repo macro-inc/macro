@@ -1,8 +1,6 @@
 # codex_cloud_agents_cli
 
-## What it is
-
-Command-line entry points that compose the codex cloud agents family layers.
+Command-line entry points that compose the codex cloud agents family layers. Family guide: [`codex_cloud_agents`](../AGENTS.md).
 
 ## Start here
 

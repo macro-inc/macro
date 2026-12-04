@@ -1,9 +1,20 @@
 # notification_core
 
-## What it is
+Notification models, ports and use-case policy: preferences, mute/snooze, fan-out decisions, devices, retention, active ids and bulk-action ledgers. Family guide: [`notification`](../AGENTS.md).
 
-Notification models, ports and use-case policy: preferences, mute/snooze,
-fan-out decisions, devices, retention, active ids and bulk-action ledgers.
+## Map
+
+- `active_notification_ids`: The ids of a user's active notifications of chosen event types, for clients that act on them in bulk without r…
+- `agent_session_settings`: A user's per-session choice of which agent session notifications they receive.
+- `bulk_action`: Bulk actions on one user's notifications: marking many done as one durable, resumable, undoable unit.
+- `channel_settings`: A user's per-channel choice of which channel notifications they receive.
+- `item_preferences`: User-owned notification mute and snooze preferences.
+- `models`: Domain models for the notification service.
+- `ports`: Port definitions (interfaces) for the notification service.
+- `retention`: Bounded, internal maintenance of notification history.
+- `section_settings`: A user's own notification settings for Chat sidebar sections, and how they combine with a channel's own settin…
+- `service`: Core notification service implementation.
+- `trace_context`: W3C trace context carried across the ingress queue.
 
 ## Start here
 

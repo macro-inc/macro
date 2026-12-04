@@ -1,14 +1,17 @@
 # agent_runtime_protocol_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`agent_runtime_protocol`](../AGENTS.md).
 
-Part of `agent_runtime_protocol` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p agent_runtime_protocol_core --all-features --tests`
+- `action`: Caller-facing agent actions and their ACP translation.
+- `channel`: A typed duplex channel over the logical protocol stream.
+- `connection`: Role-oriented connections over a logical Agent Runtime Protocol stream.
+- `context`: The log frame an agent leaves when it summarizes its own context.
+- `credential`: The Macro credential an external runtime's running agent holds.
+- `ports`: The physical transport port.
+- `review`: The log frame a saved review leaves each time it changes.
+- `schema`: Versioned protocol message types.
+- `tool_approval`: The log frame an MCP tool call held for the owner's approval leaves.
+- `turn`: Agent-neutral reconstructed turn lifecycle.
+- `notification`: Typed durable system events.

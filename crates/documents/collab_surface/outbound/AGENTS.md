@@ -1,14 +1,9 @@
 # collab_surface_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`collab_surface`](../AGENTS.md).
 
-Part of `collab_surface` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `collab_surface_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p collab_surface_outbound --all-features --tests`
+- `document_ids`: The document id namespace, which surfaces share in sync-service, read through macro_db_client's helper for the…
+- `pg_collab_surface_repo`: PostgreSQL implementation of the `CollabSurfaceRepo` port.
+- `surface_init`: Sync-service session initializer backed by lexical-service and sync-service HTTP clients.

@@ -1,14 +1,8 @@
 # forms_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`forms`](../AGENTS.md).
 
-Part of `forms` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `forms_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p forms_inbound --all-features --tests`
+- `axum_router`: Axum router for the forms endpoints (RFC 01 §10).
+- `toolset`: Direct workflow tools over the Forms domain.

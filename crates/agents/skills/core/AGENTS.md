@@ -1,14 +1,10 @@
 # skills_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`skills`](../AGENTS.md).
 
-Part of `skills` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p skills_core --all-features --tests`
+- `model`: Domain models for skills.
+- `ports`: Ports for skill functionality.
+- `selection`: Which of the user's skills a request needs, decided by Jev before an agent's turn.
+- `service`: Domain service implementation for skills.

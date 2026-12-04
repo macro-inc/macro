@@ -1,14 +1,8 @@
 # last_online_tracker_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`last_online_tracker`](../AGENTS.md).
 
-Part of `last_online_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `last_online_tracker_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p last_online_tracker_outbound --all-features --tests`
+- `redis`: Redis implementation of [LastOnlineRepo]
+- `time`: Default implementation of [SystemTime]

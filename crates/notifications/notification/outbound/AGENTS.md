@@ -1,15 +1,24 @@
 # notification_outbound
 
-## What it is
+Part of Notifications: every adapter behind the `notification_core` ports, one file per channel or concern: `fanout_realtime.rs` + `kafka_realtime.rs` (live WebSocket fan-out), `mobile.rs` + `sns_endpoint.rs` (push), `email.rs` + `digest_batcher.rs` (digest emails; `email.rs`'s `SignedUnsubscribeLinks` signs the domain's `models/signing.rs` unsubscribe placeholders per recipient), `repository.rs` (owned Postgres queries), `withdrawal.rs` (durable suppression), `item_preferences.rs` (owner-scoped single and atomic bulk snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-day cleanup). Family guide: [`notification`](../AGENTS.md).
 
-Part of Notifications: every adapter behind the `notification_core` ports, one file
-per channel or concern: `fanout_realtime.rs` + `kafka_realtime.rs` (live
-WebSocket fan-out), `mobile.rs` + `sns_endpoint.rs` (push), `email.rs` +
-`digest_batcher.rs` (digest emails; `email.rs`'s `SignedUnsubscribeLinks`
-signs the domain's `models/signing.rs` unsubscribe placeholders per
-recipient), `repository.rs` (owned Postgres queries), `withdrawal.rs` (durable
-suppression), `item_preferences.rs` (owner-scoped single and atomic bulk
-snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-day cleanup).
+## Map
+
+- `active_notification_ids`: PostgreSQL reads of a user's active notification ids.
+- `agent_session_settings`: PostgreSQL storage for users' per-session agent notification settings.
+- `bulk_action`: PostgreSQL storage for bulk actions and their ledgers.
+- `channel_settings`: PostgreSQL storage for users' per-channel notification settings.
+- `device_registration`: Database adapter for device registration operations.
+- `digest_batcher`: Redis-backed implementation of [DigestBatcher].
+- `email`: Email notification adapter.
+- `fanout_notification_realtime`: Notification status update fanout across multiple realtime publishers.
+- `fanout_realtime`: Realtime notification fanout across multiple delivery adapters.
+- `item_preferences`: Postgres persistence for user-owned item notification preferences.
+- `kafka_notification_realtime`: Kafka-backed notification status update publication.
+- `kafka_realtime`: Kafka-backed realtime notification delivery.
+- `last_online_checker`: Implementation of [LastOnlineChecker] that delegates to [LastOnlineService].
+- `merge`: Notifications follow a merged entity to the one that stays.
+- also: `message_receipt_repository`, `mobile`, `notification_events`, `push_notification_checker`, `push_notification_event_queue`, `queue`, `rate_limit`, `repository`, `retention`, `section_settings`, `sns_endpoint`, `user_existence_checker`, `websocket`, `withdrawal`
 
 ## Start here
 
@@ -22,9 +31,7 @@ snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-da
 
 ## Boundaries
 
-- Depends on: `notification_core`, `macro_event_broker_core` (feature
   `kafka`, on by default), Redis, SNS, SES, and SQS.
-- Used by: the composition roots, `agent_tools`, `properties_service`,
   `tooling/notification_sandbox`.
 
 ## Checks

@@ -3,7 +3,7 @@
 ## What it is
 
 Incoming database webhooks: a secret URL maps JSON payloads into validated row
-inserts as its creator.
+inserts as its creator. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Start here
 

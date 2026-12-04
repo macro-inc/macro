@@ -1,13 +1,11 @@
 # access_requests_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`access_requests`](../AGENTS.md).
 
-Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `access_requests_core`.
-- Used by: composition roots.
+- `axum_router`: Authenticated HTTP adapters; policy lives in AccessRequestService.
+- `dispatch`: Durable request event delivery; start one driver per service replica.
 
 ## Scope
 
@@ -17,5 +15,4 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
 
 ## Checks
 
-- `cargo check -p access_requests_inbound --all-features --tests`
 - `cargo test -p access_requests_inbound`

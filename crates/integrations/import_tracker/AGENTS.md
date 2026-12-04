@@ -1,30 +1,28 @@
 # import_tracker
 
-## What it is
-
-Shared read-only issue tracker contracts and the transport over a connected app's API. Used by the reviewed workspace importer in `crates/integrations/import`.
-
-## Start here
-
-- `core/src/`: source-neutral typed inventory and ports.
-- `outbound/src/`: fixed reads, pagination and rate-limit handling.
-
-## Boundaries
-
-The core owns source-neutral models and read ports without connectors.
-Provider-specific connection and plan code lives in the outbound package.
-
-Provider adapters read only. Planning, authorization, approval and writes to
-Macro belong to `import`; credentials belong to `connectors`.
-
-## Checks
-
-- `cargo test -p import_tracker_core`
-- `cargo test -p import_tracker_outbound`
-- `cargo test -p import_linear -p import_jira`
+Read-only issue tracker contracts and the transport over a connected app's
+API, used by the reviewed workspace importer in `crates/import`. Planning,
+authorization, approval and writes to Macro belong to `import`; credentials
+belong to `connectors`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
 
-Never accept arbitrary GraphQL or request paths from callers. Inventory never
-writes to the connected provider. Keep pagination complete and reject cursors
-that repeat instead of silently truncating a workspace.
+- Never accept arbitrary GraphQL or request paths from callers. Inventory
+  never writes to the connected provider.
+- Keep pagination complete and reject cursors that repeat instead of silently
+  truncating a workspace.
+- A 401/403 becomes `TrackerError::Forbidden` with a typed `ForbiddenReason`;
+  the provider's text is dropped at the transport because it can name people.
+- A provider whose refusals or rate-limit headers differ from Linear's says so
+  on `Connections` (`with_forbidden_classifier`, `with_rate_limit_headers`),
+  never in the shared transport: a reset read in the wrong unit would hold an
+  account for days. `RateLimitHeaders`: `LinearMillis` (default),
+  `UnixSeconds` (ClickUp), `RetryAfterOnly` (Asana).
+- Google's 403 `userRateLimitExceeded`/`rateLimitExceeded` are rate limits,
+  held and retried; its `insufficientPermissions` and HubSpot's
+  `MISSING_SCOPES` are `ForbiddenReason::MissingScopes`; its
+  `exportSizeLimitExceeded` is `ForbiddenReason::TooLarge`.
+- `Session::read_bytes` downloads a fixed resource byte for byte with the
+  same pacing and retries as `read`.
+- `Session::uses_same_credential` lets a client check, after a long read,
+  that the user still reads through the same vendor account.

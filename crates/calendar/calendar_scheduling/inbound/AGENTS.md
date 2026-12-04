@@ -1,14 +1,8 @@
 # calendar_scheduling_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`calendar_scheduling`](../AGENTS.md).
 
-Part of `calendar_scheduling` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `calendar_scheduling_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p calendar_scheduling_inbound --all-features --tests`
+- `router`: Thin HTTP routes; membership, availability, and write policy live in the service.
+- `toolset`: Booking links saved directly after the user confirms the proposal in conversation.

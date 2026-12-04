@@ -1,17 +1,15 @@
 # task_dedup_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`task_dedup`](../AGENTS.md).
 
-Part of `task_dedup` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
+
+- `eval`: The labeled corpus schema the semantic evaluation of duplicate detection runs against.
+- `models`: Domain models for task duplicate detection.
+- `ports`: Ports for the task duplicate detection pipeline.
+- `service`: Domain service for task duplicate detection.
 
 ## Boundaries
 
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
 The document router uses `service::TaskDuplicateDetection` to call the domain
 service. The document storage service supplies the concrete adapters.
-
-## Checks
-
-- `cargo check -p task_dedup_core --all-features --tests`

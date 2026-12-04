@@ -484,6 +484,8 @@ impl Modify for StableTags {
                         team_agents_core::models::PortraitBackground,
                         team_agents_core::activity::Activity,
                         team_agents_core::activity::ActivityKind,
+                        team_agents_core::activity::DmActivity,
+                        team_agents_core::tasks_changed::DmTasksChanged,
                         team_agents_core::models::CreateTeamAgent,
                         team_agents_core::models::UpdateTeamAgent,
                         team_agents_core::voice::AgentVoice,

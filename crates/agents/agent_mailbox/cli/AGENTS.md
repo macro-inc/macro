@@ -1,8 +1,6 @@
 # agent_mailbox_cli
 
-## What it is
-
-Command-line entry points that compose the agent mailbox family layers.
+Command-line entry points that compose the agent mailbox family layers. Family guide: [`agent_mailbox`](../AGENTS.md).
 
 ## Start here
 

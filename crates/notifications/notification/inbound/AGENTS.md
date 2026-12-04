@@ -1,10 +1,16 @@
 # notification_inbound
 
-## What it is
+Part of Notifications: the inbound adapters for `notification_core`. The HTTP routes, the AI notification tool (`ai_tool`), queue workers, the Kafka listener (`kafka`), and the PostgreSQL LISTEN adapter that forwards delete events. Family guide: [`notification`](../AGENTS.md).
 
-Part of Notifications: the inbound adapters for `notification_core`. The HTTP
-routes, the AI notification tool (`ai_tool`), queue workers, the Kafka listener
-(`kafka`), and the PostgreSQL LISTEN adapter that forwards delete events.
+## Map
+
+- `ai_tool`: This module provides the inbound adapter for ai tools using the notifications service
+- `http`: This module exposes the http adapter for inbound http requests via an axum router
+- `ingress_worker`: Worker for processing notification requests from the ingress queue.
+- `notification_consumer`: Independent Kafka consumer for WebSocket notification delivery requests.
+- `notification_events_listener`: Listener for notification database events emitted via Postgres NOTIFY.
+- `push_notification_event_worker`: Worker for processing push notification delivery events.
+- `worker`: Worker for delivering notifications from the delivery queue.
 
 ## Start here
 
@@ -18,8 +24,6 @@ routes, the AI notification tool (`ai_tool`), queue workers, the Kafka listener
 
 ## Boundaries
 
-- Depends on: `notification_core` (domain), `macro_authorization` (axum).
-- Used by: `services/document_storage_service`, `services/notification_service`, `services/agent_harness_service`,
   `agent_tools`.
 
 ## Tool contracts

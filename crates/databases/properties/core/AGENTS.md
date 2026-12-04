@@ -1,13 +1,22 @@
 # properties_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`properties`](../AGENTS.md).
 
-Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `activity`: Event-to-activity mappings for this domain.
+- `error`: Domain error types for properties.
+- `events`: Kafka event models for the `macro.properties` topic.
+- `managed`: Team definitions another feature owns, which the generic property writes (REST and GraphQL) must not create or…
+- `metadata`: Read-only metadata properties computed on-the-fly from entity data.
+- `model`: Domain models for properties.
+- `ports`: Port definitions (traits) for properties.
+- `service`: Service trait for properties.
+- `service_impl`: Service implementation for properties.
+- `database_definition_writer`: Atomic schema composition for database-owned definitions.
+- `database_cell_writer`: Atomic cell writes for database rows, and the transaction they share.
+- `database_option_writer`: Atomic option writes for database select and tag properties.
+- `tag_color`: The fixed tag color palette the AI may choose from, and that new options take their colors from by position.
 
 ## Domain contracts
 
@@ -25,7 +34,3 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
   Adapter and composition activation remains outside this core.
 - Activity event mappings use the same ungated `activity_core` models with
   defaults disabled; delivery and consumer features stay on adapter edges.
-
-## Checks
-
-- `cargo check -p properties_core --all-features --tests`

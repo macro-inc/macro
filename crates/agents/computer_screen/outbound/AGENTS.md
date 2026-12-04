@@ -1,14 +1,8 @@
 # computer_screen_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`computer_screen`](../AGENTS.md).
 
-Part of `computer_screen` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `computer_screen_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p computer_screen_outbound --all-features --tests`
+- `lease_changes`: Lease changes from every replica, over one `LISTEN` connection.
+- `pg`: `ScreenRepo` over MacroDB's `computer_screen_*` tables.

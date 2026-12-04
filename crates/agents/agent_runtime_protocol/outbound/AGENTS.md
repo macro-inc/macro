@@ -1,14 +1,7 @@
 # agent_runtime_protocol_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`agent_runtime_protocol`](../AGENTS.md).
 
-Part of `agent_runtime_protocol` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_runtime_protocol_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_runtime_protocol_outbound --all-features --tests`
+- `websocket`: Plain WebSocket carrier for logical protocol messages.

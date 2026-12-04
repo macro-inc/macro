@@ -1,16 +1,13 @@
 # calcom_webhooks_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`calcom_webhooks`](../AGENTS.md).
 
-Part of `calcom_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `models`: Core domain models for cal.com webhook processing.
+- `ports`: Port definitions for the cal.com integration.
+- `service`: Cal.com webhook service implementation.
 
 ## Checks
-
-- `cargo check -p calcom_webhooks_core --all-features --tests`
 
 Owns the unchanged HMAC-SHA256 verification, event parsing and booking policy. No analytics or HTTP dependency.

@@ -1,10 +1,12 @@
 # contacts_inbound
 
-## What it is
+Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) and the SQS worker that ingests contact-affecting events (feature `worker`), both driving `contacts_core`'s service. Family guide: [`contacts`](../AGENTS.md).
 
-Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature
-`axum`) and the SQS worker that ingests contact-affecting events (feature
-`worker`), both driving `contacts_core`'s service.
+## Map
+
+- `http`: HTTP handlers, router, DTOs, and swagger definitions.
+- `user_picture_consumer`: Kafka consumer fanning out `user.picture_changed` to contacts.
+- `worker`: SQS message parsing and worker.
 
 ## Start here
 
@@ -14,9 +16,7 @@ Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature
 
 ## Boundaries
 
-- Depends on: `contacts_core`, `macro_authorization` (axum), `rate_limit`,
   `sqs_worker`.
-- Used by: `services/contacts_service` and (with `picture-fanout`)
   `services/document_storage_service`.
 
 ## Recipes

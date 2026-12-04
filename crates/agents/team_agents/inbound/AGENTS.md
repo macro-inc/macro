@@ -1,14 +1,11 @@
 # team_agents_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`team_agents`](../AGENTS.md).
 
-Part of `team_agents` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `team_agents_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p team_agents_inbound --all-features --tests`
+- `axum_router`: HTTP routes for agent teammates, nested at `/team_agents` in the auth service, and the internal enrollment rou…
+- `browser_network_router`: The routes an agent's computer keeps its browser network with, under `/team_agents/me/browser_network`, with t…
+- `browser_proxies_router`: The operator's routes for the residential proxy pool, for internal callers only (the internal API key): `teamm…
+- `oversight_router`: What team admins see of an agent beside its DM, nested at `/team_agents` in the auth service next to [`super::…
+- `own_costs_router`: An agent teammate's read of its own costs, nested at `/team_agents` in the auth service next to [`super::axum_…

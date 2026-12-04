@@ -1,14 +1,7 @@
 # soup_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`soup`](../AGENTS.md).
 
-Part of `soup` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `soup_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p soup_outbound --all-features --tests`
+- `pg_soup_repo`: PostgreSQL-backed soup repository implementation.

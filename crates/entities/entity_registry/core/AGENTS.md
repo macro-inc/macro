@@ -1,13 +1,14 @@
 # entity_registry_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`entity_registry`](../AGENTS.md).
 
-Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `creation_principal`: Who an authenticated caller creates entities as.
+- `models`: Read-side registry records.
+- `owner_grant_policy`: Direct owner grants derived from the recorded owner, not the creating actor.
+- `ports`: Registry read and owner-grant fact ports.
+- `service`: Registry service implementation.
 
 ## Scope
 
@@ -20,5 +21,4 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the doma
 
 ## Checks
 
-- `cargo check -p entity_registry_core --all-features --tests`
 - `cargo test -p entity_registry_core --all-features`

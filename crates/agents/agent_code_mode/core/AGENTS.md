@@ -1,14 +1,10 @@
 # agent_code_mode_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`agent_code_mode`](../AGENTS.md).
 
-Part of `agent_code_mode` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p agent_code_mode_core --all-features --tests`
+- `reviews`: Persistent session interactions; completing an execution never closes a review.
+- `connected_apps`: A running execution's route to the session agent's connected apps.
+- `teammate_apps`: An agent teammate's own connected apps, outside any session.
+- `ui_commands`: A running program showing the person who prompted its turn something in the Macro app tab they typed in (`macr…

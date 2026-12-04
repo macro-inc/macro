@@ -1,18 +1,26 @@
 # messages_core
 
-## What it is
+The domain: models, ports and services. No direct adapter I/O. Family guide: [`messages`](../AGENTS.md).
 
-Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No direct adapter I/O.
+## Map
+
+- `agent_hops`: Agent-to-agent handoff counting for loop limits.
+- `annotations`: Existing PDF annotation use cases and authorization.
+- `api`: Common application boundary used by HTTP, agents, and channel adapters.
+- `delivery`: Contextual notifications and permission-aware realtime delivery.
+- `discussions`: A parent's live discussions with all of their replies.
+- `effects`: Independent delivery of committed facts.
+- `events`: Transport-independent committed message facts.
+- `historical`: Bounded historical writes, isolated from live message effects.
+- `mentions`: Parent-independent mention identities.
+- `models`: Shared message and thread models.
+- `notification`: Notification audience and semantic policy.
+- `ports`: Repository and delivery boundaries.
+- `service`: Message authorization and use-case orchestration.
 
 ## Boundaries
 
-- Depends on: `entity_access_core` contracts and `macro_event_broker_core`
   envelopes under `broker`; authorization and notification policy stay here.
 - The local `notification` module is policy, not the external delivery adapter.
 - Timeline selection uses `activity_core` shared types with defaults disabled;
   it adds no reads or transport feature.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p messages_core --all-features --tests`

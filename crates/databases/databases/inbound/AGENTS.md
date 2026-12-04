@@ -1,13 +1,12 @@
 # databases_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`databases`](../AGENTS.md).
 
-Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `databases_core`.
-- Used by: composition roots.
+- `axum_router`: Axum router for the databases endpoints: typed reads and batched ops, the one write surface of a database's sc…
+- `starter_router`: Authenticated starter provisioning endpoint.
+- `toolset`: Agent tools over the same `DatabasesService` port and receipts as the HTTP routes, so a tool reaches exactly…
 
 ## Scope
 
@@ -17,5 +16,4 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
 
 ## Checks
 
-- `cargo check -p databases_inbound --all-features --tests`
 - `cargo test -p databases_inbound --all-features`

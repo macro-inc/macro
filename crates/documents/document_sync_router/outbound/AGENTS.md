@@ -1,14 +1,7 @@
 # document_sync_router_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`document_sync_router`](../AGENTS.md).
 
-Part of `document_sync_router` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `document_sync_router_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p document_sync_router_outbound --all-features --tests`
+- `do_downstream`: `DownstreamFactory` that dials the Cloudflare Durable Object sync-service, one websocket per `(connection, d…

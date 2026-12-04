@@ -1,14 +1,8 @@
 # web_search_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`web_search`](../AGENTS.md).
 
-Part of `web_search` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `web_search_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p web_search_inbound --all-features --tests`
+- `axum_router`: HTTP adapter: `POST /web/search` and `POST /web/fetch` for any caller with a verified acting user (signed-in u…
+- `toolset`: `WebSearch` and `WebFetch` agent tools, for every model and host.

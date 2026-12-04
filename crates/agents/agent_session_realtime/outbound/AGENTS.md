@@ -1,14 +1,7 @@
 # agent_session_realtime_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`agent_session_realtime`](../AGENTS.md).
 
-Part of `agent_session_realtime` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_session_realtime_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_session_realtime_outbound --all-features --tests`
+- `redis_stream`: Runs of frames over a Redis Stream: the harness' publisher and the consumer-group reader.

@@ -1,14 +1,11 @@
 # reminders_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`reminders`](../AGENTS.md).
 
-Part of `reminders` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p reminders_core --all-features --tests`
+- `email_collection`: Private reminder metadata for original email rows.
+- `models`: Domain models for email reminder delivery.
+- `ports`: Ports (trait contracts) for the reminders domain.
+- `service`: Email reminder delivery.
+- `email_followup`: Durable single-thread email reminder workflow.

@@ -1,14 +1,9 @@
 # email_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`email`](../AGENTS.md).
 
-Part of `email` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `email_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p email_inbound --all-features --tests`
+- `attachment`: Attachment inbound adapter for the email domain.
+- `axum`
+- `toolset`: Toolset inbound adapter for the Email service.

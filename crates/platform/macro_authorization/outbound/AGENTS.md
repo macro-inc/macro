@@ -1,14 +1,11 @@
 # macro_authorization_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`macro_authorization`](../AGENTS.md).
 
-Part of `macro_authorization` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `macro_authorization_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p macro_authorization_outbound --all-features --tests`
+- `macro_auth`: JWT validation backed by the shared `macro_auth` implementation.
+- `noop`: JWT validation adapter for internal-only services.
+- `pg_bot_authorization`: PostgreSQL facts for bot authorization.
+- `pg_harness_authorization`: PostgreSQL facts for harness authorization.
+- `pg_user_api_key_authorization`: PostgreSQL facts for user API key authorization.

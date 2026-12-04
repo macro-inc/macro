@@ -1,14 +1,15 @@
 # scheduled_action_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`scheduled_action`](../AGENTS.md).
 
-Part of `scheduled_action` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `scheduled_action_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p scheduled_action_inbound --all-features --tests`
+- `axum_router`
+- `draft_job_router`: Background routine drafts over HTTP: start one, list and read them, and cancel or discard one.
+- `draft_router`
+- `event_run_worker`: Bounded continuous event dispatch.
+- `kafka_consumer`: Durable event intake, independent of routine execution.
+- `suggestion_router`
+- `task_dates`: Routines' "Task is due" and "Task starts" triggers: each task date the timer fires enters event admission as a…
+- `template_router`
+- `swagger`

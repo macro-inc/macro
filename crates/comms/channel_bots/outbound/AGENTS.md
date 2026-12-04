@@ -1,14 +1,7 @@
 # channel_bots_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`channel_bots`](../AGENTS.md).
 
-Part of `channel_bots` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `channel_bots_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p channel_bots_outbound --all-features --tests`
+- `conversation`: Current parent capabilities for built-in agent replies.

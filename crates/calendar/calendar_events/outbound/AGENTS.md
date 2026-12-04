@@ -1,14 +1,13 @@
 # calendar_events_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`calendar_events`](../AGENTS.md).
 
-Part of `calendar_events` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `calendar_events_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p calendar_events_outbound --all-features --tests`
+- `calendar_service_mutations`: Calendar-service HTTP adapter for the mutation port.
+- `gateway_refresh`: Connection-gateway adapter for the calendar refresh ports.
+- `google`: Google Calendar API adapter.
+- `notification_notifier`: Notification-service calendar reminder notifier.
+- `pg`: PostgreSQL calendar repository.
+- `pg_team`: PostgreSQL facts for team-calendar sharing.
+- `sqs_dispatch_queue`: SQS calendar reminder dispatch queue.

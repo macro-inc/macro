@@ -1,14 +1,7 @@
 # brain_gateway_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`brain_gateway`](../AGENTS.md).
 
-Part of `brain_gateway` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `brain_gateway_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p brain_gateway_inbound --all-features --tests`
+- `axum_router`: `/brain/openai/v1/responses` and `/brain/google/v1beta/models/{model}:{method}` on the harness's egress listen…

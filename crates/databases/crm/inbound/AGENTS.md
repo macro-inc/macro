@@ -1,16 +1,19 @@
 # crm_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`crm`](../AGENTS.md).
 
-Part of `crm` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
+
+- `axum_extractors`: Axum extractors specific to the CRM domain.
+- `axum_router`: Axum router for CRM endpoints.
+- `call_archived`: Kafka consumer linking archived calls to CRM records.
+- `toolset`: Toolset inbound adapter for the CRM domain.
+- `pipelines`: Pipeline routes.
+- `pipeline_workflows`: Pipeline entry, field and CSV routes addressed by name.
+- `record_merge`: Merge review and commit routes.
+- `mailbox_removal`: Removing what one mailbox alone added, and the CRM Trash.
 
 ## Boundaries
 
-- Depends on: `crm_core`; local transparent HTTP errors own response mapping.
 - Existing extractor PostgreSQL tests retain their original axum gate and
   use the real provider through a dev-dependency on `crm_outbound`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p crm_inbound --all-features --tests`

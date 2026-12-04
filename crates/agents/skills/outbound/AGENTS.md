@@ -1,14 +1,9 @@
 # skills_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`skills`](../AGENTS.md).
 
-Part of `skills` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `skills_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p skills_outbound --all-features --tests`
+- `document_skill_reader`: Skill document capabilities backed by the owning document and access services.
+- `search_service_searcher`: Outbound adapter implementing `SkillSearcher` via the search service.
+- `soup_skill_lister`: Outbound adapter implementing `SkillLister` via the soup service.

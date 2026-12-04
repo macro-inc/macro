@@ -1,14 +1,8 @@
 # codex_connection_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`codex_connection`](../AGENTS.md).
 
-Part of `codex_connection` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `codex_connection_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p codex_connection_outbound --all-features --tests`
+- `cipher`: AWS KMS envelope encryption for arbitrarily sized OAuth payloads.
+- `postgres`: PostgreSQL owner transaction locking and encrypted state persistence.

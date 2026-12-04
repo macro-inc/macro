@@ -3,7 +3,7 @@
 ## What it is
 
 Shared infrastructure for attachments and uploads: a pure port for reading
-static file content types and bytes, with attachment and CDN adapters.
+static file content types and bytes, with attachment and CDN adapters. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Start here
 

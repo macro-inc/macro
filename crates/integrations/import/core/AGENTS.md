@@ -1,14 +1,10 @@
 # import_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`import`](../AGENTS.md).
 
-Part of `import` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p import_core --all-features --tests`
+- `models`: Pure data model for the import pipeline: sources, statuses, per-source metadata shapes, and foreign-id normali…
+- `ports`: Ports (traits) the import domain depends on.
+- `service`: The import orchestrator: staging (with team-wide dedup), Slack discovery, and import jobs.
+- `toolset`: The AI tools that stage, review and run imports, also driven by the service's own agent sessions.

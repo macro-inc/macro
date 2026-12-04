@@ -1,12 +1,18 @@
 # entity_access_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`entity_access`](../AGENTS.md).
 
-Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
+
+- `models`: Domain models for entity access.
+- `ports`: Port definitions for entity access.
+- `service`: Entity access service implementation.
+- `telemetry`: Trace facts about access checks, for callers to record on their own spans without threading them through every…
+- `explain`: Explain how a user can reach an entity.
+- `receipts`: Receipt construction from authenticated facts and resolved permissions.
 
 ## Boundaries
 
-- Depends on: nothing in the family; SQLx mappings belong to outbound.
 - Disable `entity_access_management_types` defaults in core; within the family,
   only outbound enables its `db` feature.
 - `src/receipts.rs` owns fixed internal-service permission representations and
@@ -14,8 +20,3 @@ Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the domain
   bypass only for these paths; ordinary resolved permissions use `try_new`.
 - Use checked construction as the sole requirement evaluation for each resolved
   grant; keep the public-form View precheck before its lookup.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p entity_access_core --all-features --tests`

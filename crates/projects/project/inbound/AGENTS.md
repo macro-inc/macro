@@ -1,18 +1,14 @@
 # project_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`project`](../AGENTS.md).
 
-Part of `project` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
+
+- `axum_router`: Axum router for initiative endpoints.
+- `toolset`: Workflow tools for projects (the initiative domain), separate from folder tools.
 
 ## Boundaries
-
-- Depends on: `project_core`.
-- Used by: composition roots.
 
 - HTTP response rendering wraps domain failures in `InitiativeApiError`;
   public handlers retain their domain result types and route adapters forward
   the same extractors in the same order.
-
-## Checks
-
-- `cargo check -p project_inbound --all-features --tests`

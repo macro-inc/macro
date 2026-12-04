@@ -1,14 +1,7 @@
 # onboarding_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`onboarding`](../AGENTS.md).
 
-Part of `onboarding` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `onboarding_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p onboarding_outbound --all-features --tests`
+- `pg_onboarding_repo`: Postgres implementation of `OnboardingRepo`.

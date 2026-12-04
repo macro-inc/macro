@@ -1,14 +1,7 @@
 # agent_git_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_git`](../AGENTS.md).
 
-Part of `agent_git` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_git_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_git_inbound --all-features --tests`
+- `http`: HTTP: the internal create/delete API and public smart HTTP.

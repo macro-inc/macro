@@ -1,14 +1,10 @@
 # cursor_cloud_agents_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`cursor_cloud_agents`](../AGENTS.md).
 
-Part of `cursor_cloud_agents` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `cursor_cloud_agents_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p cursor_cloud_agents_outbound --all-features --tests`
+- `http_prompt_images`: Fetches pasted links that turn out to be images.
+- `postgres_journal`: Fenced durable journal for hosted sessions.
+- `static_file_artifacts`: Re-hosts artifacts on Macro's static file service.
+- `api`: The Cursor cloud API client: reqwest + SSE, implementing the domain ports.

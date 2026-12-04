@@ -1,14 +1,8 @@
 # github_pull_requests_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`github_pull_requests`](../AGENTS.md).
 
-Part of `github_pull_requests` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `github_pull_requests_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p github_pull_requests_inbound --all-features --tests`
+- `axum_router`: Axum router for GitHub pull request endpoints.
+- `changes_router`: Axum routes serving a GitHub pull request's changes, merged beside the pull request routes.

@@ -1,12 +1,11 @@
 # properties_inbound
 
-## What it is
+Part of the Databases and CRM features: the Properties HTTP API (feature `axum`: routes, router state, OpenAPI paths) and the AI property/tag toolset (feature `ai_tools`), both driving the `properties_core` domain service. It is its own crate so a route or tool edit rebuilds only this crate and the roots that serve it, not the ~100 crates that depend on `properties`. Family guide: [`properties`](../AGENTS.md).
 
-Part of the Databases and CRM features: the Properties HTTP API (feature
-`axum`: routes, router state, OpenAPI paths) and the AI property/tag toolset
-(feature `ai_tools`), both driving the `properties_core` domain service. It is its
-own crate so a route or tool edit rebuilds only this crate and the roots that
-serve it, not the ~100 crates that depend on `properties`.
+## Map
+
+- `axum_router`: Axum inbound adapter for the properties domain.
+- `toolset`: Toolset inbound adapter for the Properties service.
 
 ## Start here
 
@@ -17,9 +16,7 @@ serve it, not the ~100 crates that depend on `properties`.
 
 ## Boundaries
 
-- Depends on: `properties_core` (domain), `entity_access`, `macro_authorization`
   (axum), `ai_toolset` (agent_tools).
-- Used by: `properties_service`, `services/document_storage_service`,
   `agent_tools`.
 
 ## Checks

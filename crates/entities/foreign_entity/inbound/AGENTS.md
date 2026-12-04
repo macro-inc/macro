@@ -1,13 +1,10 @@
 # foreign_entity_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`foreign_entity`](../AGENTS.md).
 
-Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `foreign_entity_core`.
-- Used by: composition roots.
+- `axum_router`: Axum router for foreign entity endpoints.
 
 ## Scope
 
@@ -17,5 +14,4 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the inbou
 
 ## Checks
 
-- `cargo check -p foreign_entity_inbound --all-features --tests`
 - `cargo test -p foreign_entity_inbound --all-features`

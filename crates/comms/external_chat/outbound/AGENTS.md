@@ -1,14 +1,8 @@
 # external_chat_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`external_chat`](../AGENTS.md).
 
-Part of `external_chat` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `external_chat_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p external_chat_outbound --all-features --tests`
+- `pg`: Postgres repositories.
+- `signals`: `NOTIFY` channels and payloads DSS listens on.

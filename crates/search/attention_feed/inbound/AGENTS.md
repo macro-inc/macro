@@ -1,14 +1,7 @@
 # attention_feed_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`attention_feed`](../AGENTS.md).
 
-Part of `attention_feed` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `attention_feed_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p attention_feed_inbound --all-features --tests`
+- `viewers`: The viewer a feed request is evaluated as.

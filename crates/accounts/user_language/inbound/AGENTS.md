@@ -1,14 +1,7 @@
 # user_language_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`user_language`](../AGENTS.md).
 
-Part of `user_language` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `user_language_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p user_language_inbound --all-features --tests`
+- `axum_router`: Axum router for the user language endpoints.

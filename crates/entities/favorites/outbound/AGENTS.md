@@ -1,14 +1,8 @@
 # favorites_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`favorites`](../AGENTS.md).
 
-Part of `favorites` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `favorites_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p favorites_outbound --all-features --tests`
+- `merge`: Favorites follow a merged entity to the one that stays, inside the merging domain's transaction.
+- `pg_favorites_repo`: PostgreSQL implementation of the `FavoritesRepo` port.

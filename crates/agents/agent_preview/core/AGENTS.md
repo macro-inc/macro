@@ -1,14 +1,8 @@
 # agent_preview_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`agent_preview`](../AGENTS.md).
 
-Part of `agent_preview` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p agent_preview_core --all-features --tests`
+- `ports`: Capabilities supplied by the application composition root.
+- `storage`: Shared metadata and fenced ownership ports.

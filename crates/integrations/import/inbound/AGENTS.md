@@ -1,14 +1,7 @@
 # import_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`import`](../AGENTS.md).
 
-Part of `import` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `import_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p import_inbound --all-features --tests`
+- `axum_router`: HTTP surface for the import pipeline.

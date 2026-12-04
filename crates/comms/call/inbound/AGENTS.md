@@ -1,16 +1,14 @@
 # call_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`call`](../AGENTS.md).
 
-Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
+
+- `axum_router`: Axum handler and router for calls.
+- `stale_call_sweeper`: Background reconciliation of active calls against their RTC rooms.
+- `toolset`: AI toolset exposing call records to agents.
 
 ## Boundaries
 
-- Depends on: `call_core`; the local HTTP error wrapper preserves the domain
   error mapping without giving core an HTTP dependency. Soup is an unconditional
   module; HTTP and tool adapters retain their own feature gates.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p call_inbound --all-features --tests`

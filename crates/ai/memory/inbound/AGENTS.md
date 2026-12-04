@@ -1,14 +1,8 @@
 # memory_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`memory`](../AGENTS.md).
 
-Part of `memory` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `memory_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p memory_inbound --all-features --tests`
+- `axum_router`
+- `toolset`: User-invoked explicit memory edits and authorized professional activity reads.

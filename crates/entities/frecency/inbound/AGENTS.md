@@ -1,18 +1,14 @@
 # frecency_inbound
 
-## What it is
+Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. Family guide: [`frecency`](../AGENTS.md).
 
-Part of frecency scoring: the polling worker that periodically drives
-`frecency_core`'s event aggregator and persists aggregate scores.
+## Map
+
+- `polling_aggregator`: The polling aggregator defines a worker process for updating frecency aggregation records in the background
 
 ## Start here
 
 - `src/polling_aggregator.rs`: `FrecencyAggregatorWorkerHandle`.
-
-## Boundaries
-
-- Depends on: `frecency_core`.
-- Used by: `services/connection_gateway_service`.
 
 ## Checks
 

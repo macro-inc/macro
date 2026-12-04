@@ -1,14 +1,7 @@
 # collab_surface_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`collab_surface`](../AGENTS.md).
 
-Part of `collab_surface` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `collab_surface_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p collab_surface_inbound --all-features --tests`
+- `axum_router`: Axum router for collab-surface endpoints.

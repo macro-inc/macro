@@ -1,14 +1,8 @@
 # agent_inmem_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_inmem`](../AGENTS.md).
 
-Part of `agent_inmem` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_inmem_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_inmem_inbound --all-features --tests`
+- `ask_user`: Model-callable adapter for ACP elicitation.
+- `rig_engine`: Composition root for the production turn engine: the shared rig agent loop over the Macro product toolset.

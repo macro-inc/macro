@@ -1,14 +1,7 @@
 # notification_inbox_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`notification_inbox`](../AGENTS.md).
 
-Part of `notification_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `notification_inbox_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p notification_inbox_outbound --all-features --tests`
+- `gateway_clear_updates`: Clear updates over the connection gateway: one small message to every open session of the viewer.

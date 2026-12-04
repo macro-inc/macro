@@ -1,14 +1,11 @@
 # unfurl_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`unfurl`](../AGENTS.md).
 
-Part of `unfurl` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p unfurl_core --all-features --tests`
+- `favicon`: Favicon helpers used to fill in a default favicon when meta-tag extraction didn't produce one.
+- `models`: Domain models for the unfurl crate.
+- `url_parsers`: Custom URL parsers for services that embed document titles in their URLs rather than in their HTML metadata, a…
+- `ports`: Inbound and outbound ports for the unfurl domain.
+- `service`: Service implementation that drives the `UnfurlFetcher` port and turns its raw meta-tag output into a [`GetUn…

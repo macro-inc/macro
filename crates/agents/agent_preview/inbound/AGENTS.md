@@ -1,14 +1,10 @@
 # agent_preview_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_preview`](../AGENTS.md).
 
-Part of `agent_preview` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_preview_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_preview_inbound --all-features --tests`
+- `control`: Authenticated Macro control routes.
+- `http`: Root-mounted HTTP and WebSocket gateway.
+- `ssh`: SSH listener accepting only the provisioned remote forward.
+- `toolset`: Internal session-scoped MCP server.

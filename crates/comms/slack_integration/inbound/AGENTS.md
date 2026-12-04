@@ -1,14 +1,8 @@
 # slack_integration_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`slack_integration`](../AGENTS.md).
 
-Part of `slack_integration` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `slack_integration_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p slack_integration_inbound --all-features --tests`
+- `axum_router`: Admin-only routes.
+- `worker`: Bounded queue driver.

@@ -1,14 +1,8 @@
 # ai_usage_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`ai_usage`](../AGENTS.md).
 
-Part of `ai_usage` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `ai_usage_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p ai_usage_inbound --all-features --tests`
+- `axum_router`: Admin-only HTTP API for querying AI cost and re-pricing models.
+- `models`: HTTP representations of usage.

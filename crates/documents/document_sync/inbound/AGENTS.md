@@ -1,14 +1,7 @@
 # document_sync_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`document_sync`](../AGENTS.md).
 
-Part of `document_sync` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `document_sync_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p document_sync_inbound --all-features --tests`
+- `axum_router`: Authenticated bulk wakeup endpoint.

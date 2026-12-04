@@ -1,14 +1,8 @@
 # soup_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`soup`](../AGENTS.md).
 
-Part of `soup` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `soup_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p soup_inbound --all-features --tests`
+- `axum_router`: Axum router and request/response types for soup endpoints.
+- `toolset`: AI tool definitions backed by soup queries.

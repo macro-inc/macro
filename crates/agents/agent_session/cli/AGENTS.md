@@ -1,8 +1,6 @@
 # agent_session_cli
 
-## What it is
-
-Command-line entry points that compose the agent session family layers.
+Command-line entry points that compose the agent session family layers. Family guide: [`agent_session`](../AGENTS.md).
 
 ## Start here
 

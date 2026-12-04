@@ -1,8 +1,6 @@
 # databases_cli
 
-## What it is
-
-Command-line entry points that compose the databases family layers.
+Command-line entry points that compose the databases family layers. Family guide: [`databases`](../AGENTS.md).
 
 ## Start here
 

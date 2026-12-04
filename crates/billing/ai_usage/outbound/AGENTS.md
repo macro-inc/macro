@@ -1,14 +1,11 @@
 # ai_usage_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`ai_usage`](../AGENTS.md).
 
-Part of `ai_usage` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `ai_usage_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p ai_usage_outbound --all-features --tests`
+- `composition`: The Postgres usage recorder and journal.
+- `config`: Startup flags read from the process environment.
+- `pg_financial_usage_repo`: Append-only Postgres financial evidence, separate from the mutable analytics adapter.
+- `pg_tracking_repo`: Durable observational journal, isolated from financial admission and settlement.
+- `pg_usage_repo`: Postgres-backed storage adapter for AI usage and pricing.

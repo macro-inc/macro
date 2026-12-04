@@ -1,14 +1,8 @@
 # system_status_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`system_status`](../AGENTS.md).
 
-Part of `system_status` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `system_status_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p system_status_outbound --all-features --tests`
+- `connection_gateway_broadcaster`: Pushes the current status to every open app through the connection gateway.
+- `pg_system_status_repo`: PostgreSQL implementation of the `SystemStatusRepo` port.

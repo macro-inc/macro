@@ -1,8 +1,6 @@
 # agent_fold_cli
 
-## What it is
-
-Command-line entry points that compose the agent fold family layers.
+Command-line entry points that compose the agent fold family layers. Family guide: [`agent_fold`](../AGENTS.md).
 
 ## Start here
 

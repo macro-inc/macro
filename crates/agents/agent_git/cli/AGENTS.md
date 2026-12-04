@@ -1,8 +1,6 @@
 # agent_git_cli
 
-## What it is
-
-Command-line entry points that compose the agent git family layers.
+Command-line entry points that compose the agent git family layers. Family guide: [`agent_git`](../AGENTS.md).
 
 ## Start here
 

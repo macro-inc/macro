@@ -1,17 +1,11 @@
 # import_notion_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`import_notion`](../AGENTS.md).
 
-Part of `import_notion` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `import_notion_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p import_notion_outbound --all-features --tests`
+- `connected`: Reaching a user's Notion through their Notion connection: the connectors services decide which connection coun…
+- `rest`: A `NotionApi` over Notion's REST API: request shapes, decoding, pacing and retries, independent of how reque…
 
 ## Activation and fixtures
 

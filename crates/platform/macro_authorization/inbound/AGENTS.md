@@ -1,14 +1,7 @@
 # macro_authorization_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`macro_authorization`](../AGENTS.md).
 
-Part of `macro_authorization` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `macro_authorization_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p macro_authorization_inbound --all-features --tests`
+- `axum`: Axum extractors backed by the authorization service.

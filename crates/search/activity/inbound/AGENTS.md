@@ -1,20 +1,19 @@
 # activity_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`activity`](../AGENTS.md).
 
-Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
+
+- `activity_topic_consumer`: Independent Kafka consumer for activity topic events.
+- `axum_router`: HTTP adapter: `GET /activity`, the acting user's own activity in a time range.
+- `kafka_consumer`: Generic Kafka consumer that materializes activities from domain events.
 
 ## Boundaries
-
-- Depends on: `activity_core`.
-- Used by: composition roots.
 
 HTTP and Kafka adapters forward verified identities and materialized envelopes
 to core services. The independent activity-topic listener uses both the
 `consumer` and `realtime` features. Preserve agent correlation and verb context before ingest.
 
 ## Checks
-
-- `cargo check -p activity_inbound --all-features --tests`
 
 - `cargo test -p activity_inbound --all-features`.

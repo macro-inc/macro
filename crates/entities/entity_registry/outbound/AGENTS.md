@@ -1,13 +1,10 @@
 # entity_registry_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`entity_registry`](../AGENTS.md).
 
-Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `entity_registry_core`.
-- Used by: composition roots.
+- `pg_entity_registry_repo`: Pool-backed implementation of `EntityRegistryRepository`.
 
 ## Scope
 
@@ -16,6 +13,5 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 
 ## Checks
 
-- `cargo check -p entity_registry_outbound --all-features --tests`
 - `cargo test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
   unset against a verified, dedicated MacroDB instance.

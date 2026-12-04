@@ -1,14 +1,8 @@
 # database_sql_runner_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`database_sql_runner`](../AGENTS.md).
 
-Part of `database_sql_runner` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `database_sql_runner_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p database_sql_runner_inbound --all-features --tests`
+- `axum_router`: Authenticated SQL execution; visibility and write policy stay in `DatabasesSql`.
+- `toolset`: The SQL agent tools (QueryDatabase, SaveDatabaseQuery): they convert the request, run it through [`DatabasesSq…

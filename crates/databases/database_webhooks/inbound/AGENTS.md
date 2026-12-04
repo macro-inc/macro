@@ -1,13 +1,10 @@
 # database_webhooks_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`database_webhooks`](../AGENTS.md).
 
-Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `database_webhooks_core`.
-- Used by: composition roots.
+- `axum_router`: Axum router for database webhooks, mounted beside the databases router at `/databases`.
 
 ## Scope
 
@@ -16,5 +13,4 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the in
 
 ## Checks
 
-- `cargo check -p database_webhooks_inbound --all-features --tests`
 - `cargo test -p database_webhooks_inbound --all-features`

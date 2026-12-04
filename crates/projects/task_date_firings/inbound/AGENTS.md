@@ -1,14 +1,8 @@
 # task_date_firings_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`task_date_firings`](../AGENTS.md).
 
-Part of `task_date_firings` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `task_date_firings_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p task_date_firings_inbound --all-features --tests`
+- `kafka_consumer`: Keeps the schedule current from `macro.properties`, under a consumer group of its own: every write to a task's…
+- `sweeper`: The sweep's loop: a round, then sleep until the next wake time, a poll interval, or a wake from this process's…

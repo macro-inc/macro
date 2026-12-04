@@ -1,14 +1,10 @@
 # memory_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`memory`](../AGENTS.md).
 
-Part of `memory` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `memory_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p memory_outbound --all-features --tests`
+- `config`: The memory tool's startup configuration, read from the environment.
+- `generator`: The generic agent adapter accepts only a host-supplied read toolset.
+- `jev_judge`: The privacy judge: one Jev call per piece of memory, asking one yes/no question per privacy rule.
+- `pg_memory_repo`

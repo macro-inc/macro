@@ -1,8 +1,6 @@
 # task_dedup_cli
 
-## What it is
-
-Command-line entry points that compose the task dedup family layers.
+Command-line entry points that compose the task dedup family layers. Family guide: [`task_dedup`](../AGENTS.md).
 
 ## Start here
 

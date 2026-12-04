@@ -1,8 +1,6 @@
 # password_realtime_core
 
-## What it is
-
-Part of `password_realtime` (see [the family's AGENTS.md](../AGENTS.md)): the fan-out service and the `VaultHintConsumer` port. No I/O.
+The fan-out service and the `VaultHintConsumer` port. No I/O. Family guide: [`password_realtime`](../AGENTS.md).
 
 ## Checks
 

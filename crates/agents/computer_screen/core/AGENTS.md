@@ -1,14 +1,9 @@
 # computer_screen_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`computer_screen`](../AGENTS.md).
 
-Part of `computer_screen` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p computer_screen_core --all-features --tests`
+- `models`: What a screen session is made of: who may watch or drive which computer, over which transport, and the driver…
+- `ports`: What the screen service needs from storage and from the guest.
+- `service`: Tickets, the driver lease and the agent hold.

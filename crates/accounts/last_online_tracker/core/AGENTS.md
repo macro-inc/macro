@@ -1,14 +1,9 @@
 # last_online_tracker_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`last_online_tracker`](../AGENTS.md).
 
-Part of `last_online_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p last_online_tracker_core --all-features --tests`
+- `models`
+- `ports`
+- `services`

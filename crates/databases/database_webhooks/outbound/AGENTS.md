@@ -1,13 +1,12 @@
 # database_webhooks_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`database_webhooks`](../AGENTS.md).
 
-Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `database_webhooks_core`.
-- Used by: composition roots.
+- `databases_tables`: A webhook's table through the databases domain service, so its inserts keep that service's validation, journal…
+- `pg_webhooks_repo`: Webhooks in Postgres, `database_webhooks`.
+- `wiring`: The one assembly of the webhooks service, over the host's databases service and entity access.
 
 ## Scope
 
@@ -16,6 +15,5 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 
 ## Checks
 
-- `cargo check -p database_webhooks_outbound --all-features --tests`
 - `cargo test -p database_webhooks_outbound --all-features`
   with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.

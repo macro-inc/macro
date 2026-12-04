@@ -1,14 +1,7 @@
 # database_sql_runner_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`database_sql_runner`](../AGENTS.md).
 
-Part of `database_sql_runner` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p database_sql_runner_core --all-features --tests`
+- `view_rows`: Paged view reads: authorize the catalog, compile the existing view model, and keep every cursor bound to the q…

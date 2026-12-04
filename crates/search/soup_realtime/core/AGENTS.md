@@ -1,16 +1,12 @@
 # soup_realtime_core
 
-## What it is
+Part of the Soup query feature (Home/Recent/Signal). Keeps cached Soup results live: the domain service expands current access for a changed entity and publishes one `Patch` per recipient to `macro.soup`, and `SoupRealtimeConsumerService` fans recipient-targeted patches out to instance-local, user-keyed subscriptions. No composition root; starts no tasks itself. The Kafka event consumer is `crates/search/soup_realtime/inbound`; the Kafka, access and agent-session adapters are `crates/search/soup_realtime/outbound`. Family guide: [`soup_realtime`](../AGENTS.md).
 
-Part of the Soup query feature (Home/Recent/Signal). Keeps cached Soup
-results live: the domain service expands current access for a changed entity
-and publishes one `Patch` per recipient to `macro.soup`, and
-`SoupRealtimeConsumerService` fans recipient-targeted patches out to
-instance-local, user-keyed subscriptions. No composition root; starts no
-tasks itself.
+## Map
 
-The Kafka event consumer is `crates/search/soup_realtime/inbound`; the Kafka,
-access and agent-session adapters are `crates/search/soup_realtime/outbound`.
+- `models`: Versioned output message models.
+- `ports`: Inbound and outbound domain ports.
+- `service`: Realtime Soup fan-out service.
 
 ## Start here
 
@@ -32,10 +28,8 @@ access and agent-session adapters are `crates/search/soup_realtime/outbound`.
 
 ## Boundaries
 
-- Depends on: `macro_event_broker_core`, `macro_event_topics`, `macro_user_id`,
   `entity_kind`. Ports and the service are behind the default `ports`
   feature.
-- Used by: `complete_graph`, `graphql_soup`, `graphql_registered_work`,
   `attention_feed`, the two adapter crates, and the DSS and harness roots.
 
 ## Checks

@@ -1,14 +1,10 @@
 # document_sync_router_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`document_sync_router`](../AGENTS.md).
 
-Part of `document_sync_router` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p document_sync_router_core --all-features --tests`
+- `envelope`: Encode/decode helpers for the multiplex envelope.
+- `models`: Core types shared across the router.
+- `ports`: Ports the router core depends on.
+- `router`: The router core: one task owns this, so per-connection ordering is enforced by construction and no state needs…

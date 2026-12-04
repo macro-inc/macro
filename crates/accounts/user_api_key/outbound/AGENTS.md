@@ -1,14 +1,7 @@
 # user_api_key_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`user_api_key`](../AGENTS.md).
 
-Part of `user_api_key` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `user_api_key_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p user_api_key_outbound --all-features --tests`
+- `pg_user_api_keys_repo`: PostgreSQL implementation of the `UserApiKeysRepo` port.

@@ -1,14 +1,9 @@
 # agent_code_mode_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`agent_code_mode`](../AGENTS.md).
 
-Part of `agent_code_mode` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_code_mode_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_code_mode_outbound --all-features --tests`
+- `postgres`: Durable execution records scoped by session; deleting the session cascades.
+- `reviews`: Session-scoped review persistence with optimistic revision checks.
+- `turns`: Shared turn facts from the owning session domain.

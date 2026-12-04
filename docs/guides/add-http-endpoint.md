@@ -172,7 +172,8 @@ bun run sync-specs && bun run generate
   feature's `queries/` directory) with a `keys.ts`. UI never imports a service
   client (FE-01, enforced by ast-grep). Follow the
   [data rule](../../.agents/rules/web/data.md) for query factories, `enabled`,
-  cache seeding, and Suspense boundaries.
+  and cache seeding, and the [UI rule](../../.agents/rules/web/ui.md) for
+  Suspense boundaries.
 - Optimistic mutations that mint ids client-side must survive an older backend
   that ignores the id: reconcile with the id the server returns.
 

@@ -1,14 +1,8 @@
 # suggestion_generation_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`suggestion_generation`](../AGENTS.md).
 
-Part of `suggestion_generation` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `suggestion_generation_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p suggestion_generation_inbound --all-features --tests`
+- `router`: The generation routes: onboarding starts a person's generation, the web app records app loads, reads the perso…
+- `swagger`: The routes' OpenAPI, merged into the spec of the service that serves them.

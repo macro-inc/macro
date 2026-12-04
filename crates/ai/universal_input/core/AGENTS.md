@@ -1,14 +1,10 @@
 # universal_input_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`universal_input`](../AGENTS.md).
 
-Part of `universal_input` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p universal_input_core --all-features --tests`
+- `test_spans`: Span capture for this family's tests.
+- `search`: Select a search type before extracting only the filters supported by that type.
+- `temporal`: Model-selected temporal expressions resolved against the caller's clock in Rust.
+- `telemetry`: Build-time prompt and recipe versions and extraction-failure telemetry shared with the adapters.

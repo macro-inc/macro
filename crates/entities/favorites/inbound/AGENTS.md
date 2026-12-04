@@ -1,14 +1,8 @@
 # favorites_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`favorites`](../AGENTS.md).
 
-Part of `favorites` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `favorites_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p favorites_inbound --all-features --tests`
+- `axum_router`: Axum router for favorites endpoints.
+- `toolset`: AI toolset for adding items to and removing them from the user's favorites.

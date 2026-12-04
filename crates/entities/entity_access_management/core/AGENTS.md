@@ -1,13 +1,12 @@
 # entity_access_management_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`entity_access_management`](../AGENTS.md).
 
-Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `models`: Domain models for entity access management.
+- `ports`: Port definitions for entity access management.
+- `service`: Entity access management service implementation.
 
 ## Scope
 
@@ -16,5 +15,4 @@ Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)):
 
 ## Checks
 
-- `cargo check -p entity_access_management_core --all-features --tests`
 - `cargo test -p entity_access_management_core`

@@ -1,9 +1,12 @@
 # soup_realtime_outbound
 
-## What it is
+The adapters behind `soup_realtime_core`'s ports. Family guide: [`soup_realtime`](../AGENTS.md).
 
-Part of the Soup query feature (Home/Recent/Signal): the adapters behind
-`soup_realtime_core`'s ports.
+## Map
+
+- `entity_access`: Current entity-access expansion adapter.
+- `kafka_publisher`: Kafka-backed realtime Soup publisher adapter.
+- `agent_sessions`: Session dependencies for PR updates.
 
 ## Start here
 
@@ -17,9 +20,7 @@ Part of the Soup query feature (Home/Recent/Signal): the adapters behind
 
 ## Boundaries
 
-- Depends on: `soup_realtime_core`, `agent_session_core`,
   `entity_access_core`, and `macro_event_broker_core`.
-- Used by: `services/document_storage_service` and `services/agent_harness_service`.
 
 ## Checks
 

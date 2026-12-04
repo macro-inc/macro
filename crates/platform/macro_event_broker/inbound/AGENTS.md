@@ -1,8 +1,11 @@
 # macro_event_broker_inbound
 
-## What it is
+Kafka consumers for typed Macro events, built on the core's event-consumer port. Family guide: [`macro_event_broker`](../AGENTS.md).
 
-Kafka consumers for typed Macro events, built on the core's event-consumer port.
+## Map
+
+- `kafka_event_consumer`: Kafka adapter implementing the event consumer port.
+- `message`: Kafka record ownership at the domain port boundary.
 
 ## Start here
 

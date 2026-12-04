@@ -1,9 +1,6 @@
 # agent_api_keys_outbound
 
-## What it is
-
-The Postgres, KMS and billing-plan adapters implementing
-`agent_api_keys_core` ports.
+The Postgres, KMS and billing-plan adapters implementing `agent_api_keys_core` ports. Family guide: [`agent_api_keys`](../AGENTS.md).
 
 ## Start here
 

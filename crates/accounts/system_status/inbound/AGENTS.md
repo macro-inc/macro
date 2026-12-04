@@ -1,14 +1,7 @@
 # system_status_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`system_status`](../AGENTS.md).
 
-Part of `system_status` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `system_status_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p system_status_inbound --all-features --tests`
+- `axum_router`: Axum router for the system status endpoints.

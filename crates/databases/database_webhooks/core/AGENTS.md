@@ -1,13 +1,14 @@
 # database_webhooks_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`database_webhooks`](../AGENTS.md).
 
-Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `mapping`: A webhook payload as rows of a table: a JSON object per row, its keys naming columns, its values loosely typed…
+- `models`: A webhook, and what creating and calling one answers.
+- `ports`: What the webhooks service needs, and what it offers.
+- `service`: The webhooks service: every decision beyond the receipt its caller minted, over its ports.
+- `token`: Webhook tokens: `mdbw_<prefix>_<secret>`, kept only as a SHA-256.
 
 ## Scope
 
@@ -16,5 +17,4 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the do
 
 ## Checks
 
-- `cargo check -p database_webhooks_core --all-features --tests`
 - `cargo test -p database_webhooks_core --all-features`

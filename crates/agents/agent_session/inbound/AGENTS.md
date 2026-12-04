@@ -1,14 +1,11 @@
 # agent_session_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_session`](../AGENTS.md).
 
-Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_session_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_session_inbound --all-features --tests`
+- `axum_router`: Axum router and HTTP handlers exposing the agent session service.
+- `coding_agents`: Coding agent endpoints; discovery and dispatch policy live in the domain.
+- `routine_sessions`: Internal-only routine session commands.
+- `toolset`: Macro Internal MCP tools for agent sessions.
+- `notifications`: Internal system event ingress.

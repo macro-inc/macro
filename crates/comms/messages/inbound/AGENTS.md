@@ -1,14 +1,9 @@
 # messages_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`messages`](../AGENTS.md).
 
-Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `messages_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p messages_inbound --all-features --tests`
+- `axum_router`: Parent-scoped message HTTP API.
+- `guest_chat`: RTC-authenticated guest access to a call's discussion.
+- `toolset`: AI tools for reading and writing any entity's Discussion.

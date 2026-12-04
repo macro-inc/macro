@@ -1,14 +1,9 @@
 # reminders_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`reminders`](../AGENTS.md).
 
-Part of `reminders` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `reminders_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p reminders_outbound --all-features --tests`
+- `notification_notifier`: Notification-service implementation of the `ReminderNotifier` port.
+- `pg_reminders_repo`: PostgreSQL storage for email snoozes and delivery claims.
+- `sqs_dispatch_queue`: SQS implementation of the `ReminderDispatchQueue` port.

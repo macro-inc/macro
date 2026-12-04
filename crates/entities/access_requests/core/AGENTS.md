@@ -1,13 +1,12 @@
 # access_requests_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`access_requests`](../AGENTS.md).
 
-Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `models`: Public request contracts and workflow values.
+- `ports`: Persistence and delivery boundaries.
+- `service`: Access request policy.
 
 ## Scope
 
@@ -16,5 +15,4 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the doma
 
 ## Checks
 
-- `cargo check -p access_requests_core --all-features --tests`
 - `cargo test -p access_requests_core`

@@ -1,14 +1,11 @@
 # notification_inbox_core
 
-## What it is
+The domain: models, ports and services. No direct adapter I/O. Family guide: [`notification_inbox`](../AGENTS.md).
 
-Part of `notification_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No direct adapter I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p notification_inbox_core --all-features --tests`
+- `models`: Notification inbox domain models: rows, entries and scopes.
+- `policy`: Membership policy: which groups may appear in the inbox at all.
+- `ports`: What the inbox needs beyond the shared feed layer.
+- `rows`: Inbox rows: how one group's notifications are cut into rows.
+- `service`: The notification inbox use cases: list a page of groups with their rows, recompute known groups, mark rows don…

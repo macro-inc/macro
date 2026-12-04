@@ -1,14 +1,13 @@
 # slack_integration_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`slack_integration`](../AGENTS.md).
 
-Part of `slack_integration` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p slack_integration_core --all-features --tests`
+- `models`: Stable import identities, commands and receipts.
+- `slack`: Pure Slack export parsing.
+- `importer`: Conversation orchestration.
+- `maintenance`: Durable publication and recovery policy, independent of the queue transport.
+- `ports`: Capability contracts.
+- `reference_reconciliation`: Final within-job reference resolution.
+- `service`: Administrator use cases.

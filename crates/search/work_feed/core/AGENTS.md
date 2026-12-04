@@ -1,14 +1,10 @@
 # work_feed_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`work_feed`](../AGENTS.md).
 
-Part of `work_feed` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p work_feed_core --all-features --tests`
+- `models`: Work feed domain models: Home's items, stacks and scopes.
+- `policy`: Membership policy: which entities may appear in the feed at all.
+- `service`: The work feed use cases: list a page, recompute known items, mark items done, and undo a done.
+- `stacking`: Item scoping and notification stacking.

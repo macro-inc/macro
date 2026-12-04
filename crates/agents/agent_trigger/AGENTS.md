@@ -1,102 +1,41 @@
 # agent_trigger
 
-## What it is
-
-Part of agent sessions: decides whether a posted channel message, task
-assignment, or project assignment should start an agent session, and
-assembles the prompt context (thread history, people, discussion) for the
-session that results.
-
-## Start here
-
-- `core/src/service.rs`: orchestration for evaluating one posted message
-  — mention detection, admission, and dispatch.
-- `core/src/sources.rs`: the trigger sources (explicit mention, implicit
-  reply, task/project assignment).
-- `core/src/broker_events.rs`: the events, and `NewAgentSessionEvent::origin`,
-  which says what opened the session (`trigger_context::TriggerOrigin`). Only `New`
-  events tell it: a runtime already has the sessions it is following up in.
-- `core/src/context.rs`: structured context assembled for the agent
-  prompt (thread history, people, discussion). Message attachments travel on
-  each `ContextMessage` so the prompt XML and ACP file links can see files
-  that were not on the mentioning message.
-- `core/src/task_assignment.rs` / `core/src/project_assignment.rs`:
-  non-message trigger paths.
-- `core/src/fanout.rs`: fan-out guards for agent teammates' chains: which
-  session an agent acted from, and how deep a chain a teammate started may go.
-- `outbound/src/jev_judge.rs`: the Jev implicit-trigger judge — one yes/no
-  question per live agent in the thread; the domain routes to the single
-  agent at or above the threshold. The transcript names people and labels
-  agents `agent N (name)` (`thread_window::render_transcript`); raw sender ids
-  never reach the judge.
-
-## Scope
-
-- Owns: trigger detection/admission and prompt-context assembly for all
-  trigger sources.
-- Not here: running the agent session once triggered → `agent_harness`;
-  session state → `agent_session`.
-
-## Boundaries
-
-- Depends on: `agent_session`, `ai_billing` (admission, `admission`
-  feature), `messages`, `bots`, `jev_classifier` (`outbound`).
-- Used by: `agent_trigger_service` (its primary host) and `agent_harness`
-  (routes triggers it receives via `agent_harness`'s `trigger_router`).
+Decides whether a posted channel message, task assignment or project assignment starts an
+agent session, and assembles that session's prompt context. Hosts: `agent_trigger_service`
+and `agent_harness`'s `trigger_router`. Running the session → `agent_harness`; session
+state → `agent_session`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Recipes
 
-- Add a trigger source: `core/src/sources.rs` → `core/src/service.rs`
-  (admission + dispatch) → `core/src/context.rs` if it needs new context.
-- Change implicit-reply detection: `outbound/src/jev_judge.rs` →
-  `outbound/src/lexical_explicit_reply_extractor.rs`.
+- Add a trigger source: `core/src/sources.rs` → `core/src/service.rs` →
+  `core/src/context.rs` if it needs new context; also teach it to `crates/integrations/webhook`
+  ingestion and the SSE fan-out, or it is silently dropped.
+- Change implicit-reply detection: `outbound/src/jev_judge.rs` (one yes/no question per
+  live agent in the thread) → `outbound/src/lexical_explicit_reply_extractor.rs`.
 
 ## Checks
 
-- `cargo test -p agent_trigger_core -p agent_trigger_outbound` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_trigger_core -p agent_trigger_outbound`
 
 ## Gotchas
 
-- Every judged message records `agent.trigger.inferred.*` (outcome,
-  probabilities, top probability, threshold, routed bot) on the `evaluate`
-  span and logs one `agent trigger judged an unmentioned message` info event;
-  search those to count inferred replies or tune `ADDRESSED_THRESHOLD`. An
-  inferred follow-up carries the judge's confidence in its `FollowUpContext`.
-- Implicit replies need `TYPESAFE_API_KEY` in the host (`agent_trigger_service`,
-  `agent_harness_service`); while it is unset only mentions and explicit
-  replies reach agents. Image captions still use the fast vision model,
-  since Jev reads text only.
-- A new trigger variant must also be taught to `crates/integrations/webhook` ingestion
-  and the SSE fan-out, or it will be silently dropped end to end.
-- Attributed bot messages (`MessagePostedMetadata::invoking_user`) trigger
-  exactly like human ones: explicit, reply-target and inferred. The agent hop
-  limit (`messages_core::agent_hops`) is the loop guard and runs before any
-  routing or judge call; a bot's message never targets its own bot's session.
-  Unattributed bot posts trigger nothing.
-- A task joining a project inherits the project's agents under the agent
-  invocation that moved it (the envelope's `agent_correlation_id`, scoped with
-  `agent_correlation::context::scope`) only when that invocation is in a
-  teammate's chain (`ProjectAssignmentService::process` asks
-  `FanoutGuard::teammate_invocation`), so the session it starts is counted in
-  that chain. Other moves inherit as a plain write, as before.
-- An assignment an agent made names the session it acted from
-  (`FanoutGuard::attribute`): the event's invocation is resolved through
-  `agent_correlation`'s `CorrelationRepository`, then `SessionLineageRepo`
-  reads that session's chain, and the origin's `Lineage::Unattributed`
-  becomes `Lineage::Session`. An invocation that names no recorded session
-  stays unattributed. The `agent.fanout.lineage` span says which.
-- `FanoutGuard::admit` refuses a task assignment's session (direct or handed
-  down by a project) only in a chain whose root (`TriggerOrigin::chain_root`)
-  is an agent teammate's account, and only past `MAX_FANOUT_DEPTH` (2: the
-  session a teammate's action starts, and the sessions that one starts), the
-  same in every host. A teammate is an agent, so its own action is depth 1,
-  and an agent acting for it from an unrecorded session is 2. Chains a person
-  or a routine started are never refused. Sessions an agent's mention or a
-  dispatch opens are not guarded yet. The refusal is the agent's reply in the
-  task's discussion, under the id the session's discussion would have had; no
-  session starts. Search the `agent.fanout.admit_depth` span:
-  `agent.fanout.outcome` is `not_held`, `start` or `refused_depth`.
-
-## Related
-
-- Rules: `.agents/rules/rust/architecture.md`
+- `NewAgentSessionEvent::origin` says what opened the session
+  (`trigger_context::TriggerOrigin`); attachments travel on each `ContextMessage`.
+- The judge's transcript names people and labels agents `agent N (name)`
+  (`thread_window::render_transcript`); raw sender ids never reach it.
+- Every judged message records `agent.trigger.inferred.*` on the `evaluate` span; search
+  those to tune `ADDRESSED_THRESHOLD`.
+- Implicit replies need `TYPESAFE_API_KEY` in the host; without it only mentions and
+  explicit replies reach agents.
+- Attributed bot messages (`MessagePostedMetadata::invoking_user`) trigger like human
+  ones; the hop limit (`messages_core::agent_hops`) is the loop guard and runs before
+  any routing or judge call. Unattributed bot posts trigger nothing, and a bot never
+  targets its own bot's session.
+- `FanoutGuard::attribute` (`core/src/fanout.rs`) resolves an agent's assignment to the
+  session it acted from through `agent_correlation`; unresolved stays
+  `Lineage::Unattributed` (span `agent.fanout.lineage`).
+- `FanoutGuard::admit` refuses task-assignment sessions only in chains rooted at an agent
+  teammate and past `MAX_FANOUT_DEPTH`; the refusal is the agent's reply in the task's
+  discussion (span `agent.fanout.admit_depth`).
+- A task joining a project inherits its agents under the moving invocation only when that
+  invocation is in a teammate's chain (`FanoutGuard::teammate_invocation`).

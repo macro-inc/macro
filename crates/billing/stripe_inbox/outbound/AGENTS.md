@@ -1,14 +1,10 @@
 # stripe_inbox_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`stripe_inbox`](../AGENTS.md).
 
-Part of `stripe_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `stripe_inbox_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p stripe_inbox_outbound --all-features --tests`
+- `pg`: The inbox and audit tables in MacroDB.
+- `pg_wake`: Wakes the worker when the webhook stores an event (`NOTIFY stripe_inbox`).
+- `sdk`: The inbox core bound to the `async-stripe` SDK: every generic type pinned to `StripeSdk`(stripe_sdk_types::S…
+- `stripe_api`: The inbox's Stripe reads, as raw JSON (the translator reads every API version), paced so the inbox never takes…

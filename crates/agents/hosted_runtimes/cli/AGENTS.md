@@ -1,8 +1,6 @@
 # hosted_runtimes_cli
 
-## What it is
-
-Command-line entry points that compose the hosted runtimes family layers.
+Command-line entry points that compose the hosted runtimes family layers. Family guide: [`hosted_runtimes`](../AGENTS.md).
 
 ## Start here
 

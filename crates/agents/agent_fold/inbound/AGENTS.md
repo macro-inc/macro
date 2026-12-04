@@ -1,8 +1,11 @@
 # agent_fold_inbound
 
-## What it is
+Wire envelopes and wasm-bindgen glue around `agent_fold_core`'s vocabulary. Family guide: [`agent_fold`](../AGENTS.md).
 
-Wire envelopes and wasm-bindgen glue around `agent_fold_core`'s vocabulary.
+## Map
+
+- `wire`: Browser-specific wire envelopes, kept apart from the wasm-bindgen glue so a native binary can derive TypeScrip…
+- `wasm`: The wasm-bindgen entry point the web client folds through.
 
 ## Start here
 

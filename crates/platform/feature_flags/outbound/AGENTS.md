@@ -1,14 +1,8 @@
 # feature_flags_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`feature_flags`](../AGENTS.md).
 
-Part of `feature_flags` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `feature_flags_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p feature_flags_outbound --all-features --tests`
+- `posthog`: Strict remote evaluation through PostHog's V2 `/flags` endpoint.
+- `posthog_local`: Local evaluation of chosen PostHog flags from their polled definitions.

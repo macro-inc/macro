@@ -1,14 +1,8 @@
 # hosted_runtimes_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`hosted_runtimes`](../AGENTS.md).
 
-Part of `hosted_runtimes` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `hosted_runtimes_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p hosted_runtimes_inbound --all-features --tests`
+- `axum_router`: HTTP routes for computers: team routes (members read, admins buy and manage).
+- `operator_router`: The operator's routes for teammate runtimes, for internal callers only (the internal API key): `teammates_admi…

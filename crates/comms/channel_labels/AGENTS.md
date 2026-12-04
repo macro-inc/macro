@@ -1,62 +1,31 @@
 # channel_labels
 
-## What it is
-
-Part of Chat: shared or private named groups of chat channels shown in the
-Chat sidebar, following the standard hexagonal crate layout.
-
-## Start here
-
-- `core/src/service.rs` + `core/src/models.rs`: label CRUD, smart-tag
-  matching, and ordering policy — read the module doc comment in `core/src/lib.rs`
-  first for the sharing/visibility rules.
-- `outbound/src/pg_channel_labels_repo.rs`: Postgres repository.
-- `inbound/src/axum_router.rs`: HTTP routes.
-- `outbound/src/section_membership.rs` (feature `notification_sections`):
-  which sections hold a channel for each notification recipient, for the
-  `notification` crate's section settings. Its scope and rule matching must
-  stay aligned with the listing in `pg_channel_labels_repo.rs`.
-
-## Scope
-
-- Owns: manual and smart channel labels, their team-wide ordering, and per-member
-  channel visibility within a label.
-- Not here: the channels/messages themselves → `crates/comms/channels`.
-
-## Boundaries
-
-- Depends on: `entity_access` (ports), `macro_authorization`, `cowlike`,
-  `notification` (feature `notification_sections`, its section settings port).
-- Used by: `services/document_storage_service`, its composition root, and
-  `services/notification_service` (section membership at ingress).
-
-## Recipes
-
-- Add a label field or smart-tag rule: `core/src/models.rs` → `core/src/service.rs`
-  → `outbound/src/pg_channel_labels_repo.rs` → `inbound/src/axum_router.rs`.
+Shared or private named groups of chat channels in the Chat sidebar. Read the
+`src/lib.rs` module doc for the sharing and visibility rules first. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
-- `cargo test -p channel_labels_outbound --features postgres` (`SQLX_OFFLINE` unset).
+- `cargo test -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --features postgres` (`SQLX_OFFLINE` unset).
 - `SQLX_OFFLINE=true cargo check -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --all-features`.
 
 ## Gotchas
 
-- Omitted scope selects team for members and personal otherwise; explicit personal labels accept visible team, public, and private channels, never DMs.
-- Every team member sees the same team labels in the same order; only per-member
-  channel *visibility inside* a label differs — don't make label ordering
-  per-user.
-- Team labels remain restricted to channels in the same team; personal labels require active channel membership.
-- `/channel-sections` reuses label storage through `for_sections` constructors; sections use either explicit picks or a name rule, and applying a rule atomically replaces the picks.
-- Sections expose unjoined team channels only within the verified team scope. Legacy labels and previews remain participant-only; legacy smart-tag writes stay read-only.
-
-- PATCH `{label_id}` accepts optional `targetScope: "personal" | "team"` with
-  the existing `name` and optional `rule`; omission keeps rename behavior.
-  Transferring a section preserves its ID and contents, but rejects any member
-  the actor cannot access or the destination cannot label, including unjoined
-  rule matches when moving to personal scope. Conflicting manual destination
-  assignments move to the transferred section atomically.
-
-## Related
-
-- Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`
+- `outbound/src/section_membership.rs` (feature `notification_sections`) must
+  keep its scope and rule matching aligned with `pg_channel_labels_repo.rs`.
+- Omitted scope selects team for members and personal otherwise; explicit
+  personal labels accept visible team, public, and private channels, never DMs.
+- Every team member sees the same team labels in the same order; only
+  per-member channel visibility inside a label differs.
+- Team labels stay restricted to the team's channels; personal labels require
+  active channel membership.
+- `/channel-sections` reuses label storage through `for_sections`
+  constructors; a section uses explicit picks or a name rule, and applying a
+  rule atomically replaces the picks.
+- Sections expose unjoined team channels only within the verified team scope.
+  Legacy labels and previews stay participant-only; legacy smart-tag writes
+  stay read-only.
+- PATCH `{label_id}` takes optional `targetScope: "personal" | "team"`;
+  omission keeps rename behavior. A transfer keeps the section's ID and
+  contents but rejects any member the actor cannot access or the destination
+  cannot label, including unjoined rule matches moving to personal scope.
+  Conflicting manual destination assignments move atomically.

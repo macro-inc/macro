@@ -4,7 +4,7 @@
 
 Shared infrastructure for durable payload streams: Redis stores ordered items
 and lifecycle notifications, PostgreSQL indexes active streams, and a manager
-merges an entity's streams for each subscriber.
+merges an entity's streams for each subscriber. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Start here
 

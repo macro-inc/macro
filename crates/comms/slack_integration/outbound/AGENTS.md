@@ -1,14 +1,12 @@
 # slack_integration_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`slack_integration`](../AGENTS.md).
 
-Part of `slack_integration` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `slack_integration_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p slack_integration_outbound --all-features --tests`
+- `gateway_notifier`: Requester-only gateway invalidation.
+- `import_ledger`: Translation to the import domain's canonical ledger port.
+- `pg_slack_import_repo`: PostgreSQL job and manifest persistence.
+- `s3_storage`: Immutable, checksum-bound uploads and bounded streaming reads using the S3 SDK.
+- `search_backfill`: Authenticated search-processing backfill adapter.
+- `sqs_queue`: SQS publication and worker delivery controls, including a separate DLQ path.

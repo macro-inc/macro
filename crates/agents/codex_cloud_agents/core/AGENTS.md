@@ -1,14 +1,10 @@
 # codex_cloud_agents_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`codex_cloud_agents`](../AGENTS.md).
 
-Part of `codex_cloud_agents` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p codex_cloud_agents_core --all-features --tests`
+- `acp_session`: Durable cloud conversation orchestration for ACP clients.
+- `cloud`: Cloud task commands and observations used by the feasibility probe.
+- `journal`: Native append-only inputs and deterministic replay.
+- `runtime`: Authenticated cloud operation port for local and hosted runtimes.

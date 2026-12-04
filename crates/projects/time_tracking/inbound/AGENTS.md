@@ -1,14 +1,10 @@
 # time_tracking_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`time_tracking`](../AGENTS.md).
 
-Part of `time_tracking` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `time_tracking_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p time_tracking_inbound --all-features --tests`
+- `axum_router`: Axum router for time entries, the running timer and planned sessions, nested at `/time`.
+- `report_router`: Axum router for reports over logged time, merged into the `/time` router.
+- `task_close_consumer`: Releases a closed task's planned sessions, from `macro.properties`, under a consumer group of its own: a task…
+- `toolset`: AI tools for logging and reading time on a task, for hosts that call tools directly (chat, channel bots, MCP).

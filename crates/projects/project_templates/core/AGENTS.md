@@ -1,14 +1,8 @@
 # project_templates_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`project_templates`](../AGENTS.md).
 
-Part of `project_templates` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p project_templates_core --all-features --tests`
+- `application`: Pure orchestration of idempotent project-template application.
+- `capture`: Capture a visible project's current fields as a reusable configuration.

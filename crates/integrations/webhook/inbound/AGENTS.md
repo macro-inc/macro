@@ -1,17 +1,15 @@
 # webhook_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`webhook`](../AGENTS.md).
 
-Part of `webhook` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `webhook_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p webhook_inbound --all-features --tests`
+- `axum_router`: Axum router for webhook APIs.
+- `kafka_consumer`: Kafka consumer that feeds broker events into webhook ingestion.
+- `kafka_stream_consumer`: Process-level Kafka consumer feeding the local webhook stream channel.
+- `stream_router`: Axum SSE router for live webhook event streaming.
+- `worker`: Inbound worker for queued webhook events.
+- `topics`: Broker topics shared by every webhook consumption path.
 
 ## Stream heartbeat tests
 

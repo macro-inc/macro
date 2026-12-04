@@ -1,8 +1,6 @@
 # documents_cli
 
-## What it is
-
-Command-line entry points that compose the documents family layers.
+Command-line entry points that compose the documents family layers. Family guide: [`documents`](../AGENTS.md).
 
 ## Start here
 

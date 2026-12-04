@@ -1,13 +1,12 @@
 # foreign_entity_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`foreign_entity`](../AGENTS.md).
 
-Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
+- `models`: Domain models for foreign entity records.
+- `ports`: Port definitions for the foreign entity domain.
+- `service`: Foreign entity service implementation.
 
 ## Scope
 
@@ -17,5 +16,4 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the domai
 
 ## Checks
 
-- `cargo check -p foreign_entity_core --all-features --tests`
 - `cargo test -p foreign_entity_core --all-features`

@@ -1,14 +1,8 @@
 # skills_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`skills`](../AGENTS.md).
 
-Part of `skills` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `skills_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p skills_inbound --all-features --tests`
+- `axum_router`: HTTP adapter: `GET /skills` lists or searches the caller's skills, built-in ones included, and `GET /skills/{i…
+- `toolset`: Toolset inbound adapter for skills.

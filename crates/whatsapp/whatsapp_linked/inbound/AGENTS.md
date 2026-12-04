@@ -1,14 +1,7 @@
 # whatsapp_linked_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`whatsapp_linked`](../AGENTS.md).
 
-Part of `whatsapp_linked` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `whatsapp_linked_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p whatsapp_linked_inbound --all-features --tests`
+- `router`: Axum routes served by DSS.

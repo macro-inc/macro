@@ -1,14 +1,7 @@
 # jev_classifier_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`jev_classifier`](../AGENTS.md).
 
-Part of `jev_classifier` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `jev_classifier_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p jev_classifier_outbound --all-features --tests`
+- `system_one`: HTTP adapter for the `JevProvider` port against System One decision models: TypeSafe's hosted Jev and Cloudf…

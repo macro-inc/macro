@@ -1,14 +1,8 @@
 # reminders_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`reminders`](../AGENTS.md).
 
-Part of `reminders` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `reminders_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p reminders_inbound --all-features --tests`
+- `axum_router`: Axum router for reminders endpoints.
+- `dispatch_worker`: Queue worker driving reminder dispatch.

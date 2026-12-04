@@ -1,14 +1,19 @@
 # search_service_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`search_service`](../AGENTS.md).
 
-Part of `search_service` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p search_service_core --all-features --tests`
+- `access`: What each content source of a unified search may reach for the caller, turned into the arguments of its index…
+- `adapters`: The adapters the search routes read through, as one type the host picks.
+- `admission`: When a unified search may run: an API-key search first draws on its account's allowance, then every search wai…
+- `agent_session`: Search scoping uses current grants, including shared channel sessions.
+- `content`: The content source of a unified search: one OpenSearch query across every content index the search reaches, wi…
+- `email_search`: Which email threads a search reaches and the thread states its hits must meet, each meaning what the Email lis…
+- `names`: The name sources of a unified search: chat names, viewer-aware channel names and CRM company names, each read…
+- `operator_names`: Resolves the names typed into search operators to what the caller can search: `tag:` to their tag options, `in…
+- `search_allowance`: The search allowance an account's user API keys share: up to 200 searches at once, then one a second.
+- `search_lanes`: How many unified searches one caller runs at once in this process.
+- `term_matching`: Which callers get dynamic multi-term matching on document content, and how a search's terms match document con…
+- `unified_page`: The page algorithm of a unified search: merging the sources' hits into one page of distinct entities, the curs…
+- `unified_search`: One unified search: the caller's turn, then every source read through its port, merged into one page.

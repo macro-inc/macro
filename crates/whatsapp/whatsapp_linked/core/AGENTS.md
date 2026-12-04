@@ -1,14 +1,16 @@
 # whatsapp_linked_core
 
-## What it is
+The domain: models, ports and services. No I/O. Family guide: [`whatsapp_linked`](../AGENTS.md).
 
-Part of `whatsapp_linked` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
+## Map
 
-## Boundaries
-
-- Depends on: nothing in the family.
-- Used by: the other layers of the family and callers that need its models or ports.
-
-## Checks
-
-- `cargo check -p whatsapp_linked_core --all-features --tests`
+- `events`: Session-service event and command types.
+- `jid`: WhatsApp JIDs.
+- `models`: Account, pairing, roster and chat list models shared with the web app.
+- `people`: What a chat's people are called.
+- `pictures`: DSS use case: staged profile pictures become static files.
+- `ports`: Port traits.
+- `provider`: WhatsApp as an external chat provider.
+- `service`: DSS use cases: the account, pairing and chat list.
+- `session`: In-process API for the session service.
+- `signals`: `NOTIFY` channels between DSS and the session service.

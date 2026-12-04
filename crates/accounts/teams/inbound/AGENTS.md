@@ -1,17 +1,14 @@
 # teams_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`teams`](../AGENTS.md).
 
-Part of `teams` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `teams_core`.
-- Used by: composition roots.
+- `axum_router`: Axum router for team endpoints.
+- `invite_reminder_worker`: Runs the team invite reminder sweep on a schedule.
+- `toolset`: Toolset inbound adapter for teams.
 
 ## Checks
-
-- `cargo check -p teams_inbound --all-features --tests`
 
 `TeamHttpError` owns the HTTP projection of core errors. Authorization
 extractors, program refusal, status codes and JSON mappings remain here.

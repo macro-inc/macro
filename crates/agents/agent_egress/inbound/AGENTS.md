@@ -1,14 +1,7 @@
 # agent_egress_inbound
 
-## What it is
+The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. Family guide: [`agent_egress`](../AGENTS.md).
 
-Part of `agent_egress` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+## Map
 
-## Boundaries
-
-- Depends on: `agent_egress_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p agent_egress_inbound --all-features --tests`
+- `axum_router`: The sandbox-facing HTTP routes.

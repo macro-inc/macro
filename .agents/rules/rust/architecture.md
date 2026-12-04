@@ -10,8 +10,6 @@ alwaysApply: false
 
 # Rust architecture and API design
 
-Boundaries between crates and layers in the Rust backend.
-
 - **CS-23** Do not grow `macro_db_client` — new domain logic gets a new crate;
   the catch-all crates must shrink, not accumulate.
 - **CS-25** `mod.rs` declares submodules; it doesn't host logic — prefer the
@@ -27,23 +25,14 @@ Boundaries between crates and layers in the Rust backend.
   off the email/document service itself, the way the documents crate does.
 - **CS-51** Domain modules reference no infrastructure or transport: no AWS
   SDKs, redis, reqwest, opensearch, kafka, axum, or http types under
-  `core/src/**` or `src/domain/**`. Wrap clients in outbound adapters behind
-  ports and map responses in inbound. The Cargo check enforces core
-  dependencies. Ast-grep checks reference use in crate `core/src/**` and
-  service `src/domain/**` with
-  `rust-no-infra-in-domain` and `rust-no-transport-in-domain`.
-- **CS-52** Split families depend directly on their layer packages. Core
-  depends on neither adapter layer, adapters do not depend on the opposite
-  layer, and an inbound test may use its own family's outbound crate as a
-  dev-dependency. Use `cli/` for family binaries that wire concrete adapters.
-  `checks/checks/python/crate_hex_split.py` checks the Cargo boundaries.
-  In service-local modules, `src/domain/**` never imports
+  `src/domain/**` — wrap clients in outbound adapters behind ports; response
+  mapping lives in inbound. Enforced by ast-grep `rust-no-infra-in-domain`
+  warning, `rust-no-transport-in-domain` error.
+- **CS-52** Dependencies point inward: `src/domain/**` never imports
   `crate::inbound`/`crate::outbound`, and `src/outbound/**` never imports
   `crate::inbound` — define a port in domain and implement it in the adapter.
-  Ast-grep checks split crates with `rust-domain-no-adapter-imports` and
-  `rust-outbound-no-inbound-imports`. The corresponding local-module rules are
-  `rust-domain-no-local-adapter-imports` and
-  `rust-outbound-no-local-inbound-imports`.
+  Enforced by ast-grep `rust-domain-no-adapter-imports` warning,
+  `rust-outbound-no-inbound-imports` error.
 - **CS-53** Inbound adapters run no database queries — handlers, tools, and
   listeners call a domain service backed by an outbound repository, never sqlx
   directly. Enforced by ast-grep `rust-no-sqlx-in-inbound`, warning.

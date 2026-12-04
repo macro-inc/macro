@@ -1,14 +1,8 @@
 # channel_labels_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`channel_labels`](../AGENTS.md).
 
-Part of `channel_labels` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
 
-## Boundaries
-
-- Depends on: `channel_labels_core`.
-- Used by: composition roots.
-
-## Checks
-
-- `cargo check -p channel_labels_outbound --all-features --tests`
+- `pg_channel_labels_repo`: PostgreSQL implementation of the `ChannelLabelsRepo` port.
+- `section_membership`: Which Chat sections hold a channel, for notification ingress.

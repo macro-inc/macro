@@ -1,17 +1,16 @@
 # granola_sync_outbound
 
-## What it is
+The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`granola_sync`](../AGENTS.md).
 
-Part of `granola_sync` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
+## Map
+
+- `accounts`
+- `api`: The REST adapter translates Granola meeting-note objects into call resources.
+- `pg_repo`
+- `rollout`: Per-user rollout of history backfill through the backend feature flags.
+- `signature`
 
 ## Boundaries
 
-- Depends on: `granola_sync_core`.
-- Used by: composition roots.
-
 - Connector adapters retain the unified connector contract, including
   its shared fake for adapter and reconciliation tests.
-
-## Checks
-
-- `cargo check -p granola_sync_outbound --all-features --tests`

@@ -1,84 +1,33 @@
 # webhook
 
-## What it is
-
-Part of the integrations feature — lets external systems subscribe to Macro
-events. Outbound webhook management, Kafka event ingestion, FIFO SQS
-fan-out, and tracked HTTP delivery. `README.md` has the full contract (event
-names, filter semantics, delivery retry schedule, queue config) — read it
-before changing ingestion or delivery behavior.
-
-## Start here
-
-- `core/src/ingestion.rs`: event matching (workspace/filter/id rules).
-- `core/src/delivery.rs`: the delivery state machine and retry policy.
-- `inbound/src/kafka_consumer.rs` / `kafka_stream_consumer.rs`: ingestion
-  consumers for `macro.documents`, `macro.channels`, `macro.messages`,
-  `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-  `macro.users`, `macro.call_notifications`, `macro.passwords`, and
-  `macro.agent_mail`.
-- `core/src/stream.rs` / `inbound/src/stream_router.rs`: the live SSE
-  stream. `StreamFeed` keeps two minutes of events (shared `Arc`s) for
-  clients that ask `resume=true` with a `Last-Event-ID` (`StreamCursor`);
-  without `resume=true` the stream is live-only, as before. Heartbeats flow
-  while the stream's Kafka consumer progresses (`kafka_stream_consumer.rs`,
-  `kafka_util::progress`); a lagging resuming subscriber's stream ends. For a
-  subscriber that is an agent teammate (`WebhookTeamAgentChecker`, once per
-  stream), each delivery opens a `webhook.stream.deliver` span under the
-  broker record's context and its SSE data adds that span's `traceparent`;
-  nobody else gets one, and the persisted envelope never does. See README's "Live event stream and resuming".
-- `inbound/src/worker.rs`: the SQS delivery worker.
-- `outbound/src/http_delivery.rs`: signed HTTPS POST to the webhook endpoint.
-- `core/src/blocked_address.rs`: the one blocked-address classifier, used by
-  create/patch validation and outbound delivery. `outbound/src/address_guard.rs`
-  is the connect-time resolver that enforces it; never add a second
-  classifier or a preflight-only check.
-
-## Scope
-
-- Owns: webhook CRUD/validation, event ingestion matching, and delivery.
-- Not here: the business events themselves — this crate only consumes them.
-
-## Boundaries
-
-- Core contracts: `agent_session_core`, `messages_core`, `channels_core`,
-  `entity_access_core`, `documents_core`, and `macro_event_broker_core`.
-- Core depends on Document and Call event contracts.
-- The flat `password_events`, `user_events` and `agent_mail_events` contracts
-  use the broker core.
-  Keep their existing flat contract identities intact.
-- Adapters use `kafka_util`, `rdkafka`, `rate_limit`, SQLx, HTTP, and SQS.
-- Used by: `services/document_storage_service`, `crates/agents/macrod`.
-
-## Recipes
-
-- Add a new ingestible event: `core/src/ingestion.rs` (match rule) →
-  `inbound/src/kafka_consumer.rs` and `kafka_stream_consumer.rs`
-  (subscribe/decode) → README's event table. Private call notifications,
-  password and agent mail events match only the addressed user's personal
-  workspace and stream. `mail.changed` is for the web app (DSS's
-  `agent_mail_realtime`) and is skipped here; the published schema is
-  `AgentMailWebhookEvent`, which leaves it out.
-- Stream audiences: `StreamAudience` in `core/src/stream.rs`. `ContactsOf`
-  (the user plus everyone who has the user in their directory) is decided per
-  subscriber by one exact `WebhookContactChecker::is_contact(subscriber, user)`
-  lookup (adapter over the contacts crate's `lookup_contact_ids` in
-  `document_storage_service`, which follows the subscriber's
-  `contacts-list-reads` flag); directories are directed, so keep the
-  subscriber first. Never page a contact list in the stream.
-  `user.picture_changed` uses `Any([ContactsOf, Workspace per user team])`,
-  with teams resolved once per event in `kafka_stream_consumer.rs`.
-- Change delivery retry behavior: `core/src/delivery.rs` → README's retry
-  schedule table (keep them in sync).
+Outbound webhooks: management, Kafka event ingestion, FIFO SQS fan-out, tracked
+HTTP delivery and the live SSE stream. [README.md](README.md) has the contract
+(event names, filters, retry schedule, queue config, stream resuming, tracing
+fields); read it before changing ingestion or delivery. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
-- `cargo test -p webhook_core --all-features`
-- `cargo test -p webhook_inbound --all-features`
-- `cargo test -p webhook_outbound --all-features` (`SQLX_OFFLINE` unset).
-- `RUST_LOG=info,webhook=trace cargo run ...` for ingestion/delivery tracing
-  (see README's Tracing section for span fields).
+- `cargo test -p webhook_core -p webhook_inbound -p webhook_outbound` (`SQLX_OFFLINE` unset).
 
-## Related
+## Gotchas
 
-- Docs: `crates/integrations/webhook/README.md` · Rules: `.agents/rules/rust/architecture.md`
+- A new ingestible event goes in `core/src/ingestion.rs`, both
+  `kafka_consumer.rs` and `kafka_stream_consumer.rs`, and README's event table.
+  Retry changes in `core/src/delivery.rs` update README's schedule table.
+- Private call notifications, password and agent mail events match only the
+  addressed user's personal workspace and stream. `mail.changed` is for the web
+  app and skipped here (`AgentMailWebhookEvent` leaves it out).
+- `core/src/blocked_address.rs` is the one blocked-address classifier, for
+  validation and delivery; `outbound/src/address_guard.rs` enforces it at
+  connect time. Never add a second classifier or a preflight-only check.
+- The stream keeps two minutes of events (`StreamFeed`) for `resume=true` with
+  `Last-Event-ID`; without it the stream is live-only. Heartbeats flow while
+  the stream's Kafka consumer progresses; a lagging resuming subscriber's
+  stream ends.
+- Only agent-teammate subscribers (`WebhookTeamAgentChecker`, once per stream)
+  get a `webhook.stream.deliver` span under the broker record's context and its
+  `traceparent` in the SSE data; the persisted envelope never does.
+- `ContactsOf` is decided per subscriber by one exact
+  `WebhookContactChecker::is_contact(subscriber, user)` lookup; directories are
+  directed, so keep the subscriber first. Never page a contact list in the
+  stream. `user.picture_changed` resolves the user's teams once per event.
