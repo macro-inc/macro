@@ -1,10 +1,13 @@
 import type { ExternalLocation } from '../routes/types';
 import {
+  createForgottenEntries,
   createList,
   hostPath,
   normalizeBase,
+  passOver,
   readSlice,
   revertChange,
+  sessionStorageOf,
   stateForWrite,
   toMountLocation,
 } from './shared';
@@ -26,6 +29,7 @@ export function createBrowserHistory(
   const win = options.window ?? window;
   const base = normalizeBase(options.base);
   const listeners = createList<(change: ExternalChange) => void>();
+  const forgotten = createForgottenEntries(sessionStorageOf(win));
 
   const hasListeners = () => listeners.items().length > 0;
 
@@ -49,6 +53,8 @@ export function createBrowserHistory(
   });
 
   let last = position(readSlice(win.history.state)?.index ?? 0);
+  /** The highest index known to hold an entry; a push drops those after it. */
+  let furthest = last.index;
 
   const goAndWait = (delta: number) =>
     new Promise<void>((resolve) => {
@@ -64,6 +70,16 @@ export function createBrowserHistory(
   const onPopState = () => {
     const landed = readSlice(win.history.state);
     const previous = last;
+    if (landed) furthest = Math.max(furthest, landed.index);
+
+    if (landed && forgotten.shows(landed.value)) {
+      passOver(landed, previous.index, furthest, {
+        go: (delta) => win.history.go(delta),
+        replace: () => putBack(previous),
+      });
+      return;
+    }
+
     last = position(landed?.index ?? previous.index + 1);
 
     const change: ExternalChange = {
@@ -96,7 +112,10 @@ export function createBrowserHistory(
       else win.history.pushState(state, '', url);
 
       last = position(index);
+      furthest = replace ? Math.max(furthest, index) : index;
     },
+
+    forget: forgotten.add,
 
     subscribe(listener) {
       if (!hasListeners()) win.addEventListener('popstate', onPopState);

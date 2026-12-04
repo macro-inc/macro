@@ -1,10 +1,11 @@
 import { formatLocation, parseLocation } from '../routes/codec';
 import type { ExternalLocation, WriteMode } from '../routes/types';
-import { createList } from './shared';
+import { createForgottenEntries, createList } from './shared';
 import type { ExternalChange, HistoryAdapter, InterceptHandler } from './types';
 
 export type MemoryHistory = HistoryAdapter & {
   intercept(handler: InterceptHandler): () => void;
+  forget(entryIds: readonly string[]): void;
   entries(): readonly ExternalLocation[];
   index(): number;
   go(delta: number): void;
@@ -23,6 +24,7 @@ export function createMemoryHistory(
   let index = 0;
   const listeners = createList<(change: ExternalChange) => void>();
   const interceptors = createList<InterceptHandler>();
+  const forgotten = createForgottenEntries();
 
   const apply = (location: ExternalLocation, mode: WriteMode) => {
     if (mode === 'replace') {
@@ -39,9 +41,24 @@ export function createMemoryHistory(
     for (const listener of listeners.items()) listener(change);
   };
 
-  const go = (delta: number) => {
+  /** Where a traversal lands: past forgotten entries the same way, or nowhere when only they remain. */
+  const landing = (delta: number) => {
     const lastIndex = entries.length - 1;
-    const target = Math.max(0, Math.min(lastIndex, index + delta));
+    const step = Math.sign(delta);
+    let target = Math.max(0, Math.min(lastIndex, index + delta));
+
+    while (target !== index && forgotten.shows(entries[target]!.state)) {
+      const next = target + step;
+      if (next < 0 || next > lastIndex) return index;
+
+      target = next;
+    }
+
+    return target;
+  };
+
+  const go = (delta: number) => {
+    const target = landing(delta);
     if (target === index) return;
 
     const previous = index;
@@ -57,6 +74,7 @@ export function createMemoryHistory(
     subscribe: listeners.add,
     href: (location) => formatLocation(location),
     intercept: interceptors.add,
+    forget: forgotten.add,
 
     entries: () => entries,
     index: () => index,

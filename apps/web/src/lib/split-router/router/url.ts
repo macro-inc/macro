@@ -53,6 +53,13 @@ export function createUrl(options: {
       lastKnown = next;
     },
 
+    /** Entries dropped from the panes' histories, which Back and Forward pass over. */
+    forget(entryIds: readonly string[]) {
+      if (entryIds.length === 0) return;
+
+      history.forget?.(entryIds);
+    },
+
     /** An href for one pane's current entry, for copying or a new tab. */
     href(pane: PaneId): string {
       const entry = untrack(() => panes.current(pane));

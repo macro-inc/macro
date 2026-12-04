@@ -2,7 +2,12 @@ import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserHistory } from '../history/browser';
 import { createMemoryHistory } from '../history/memory';
-import { readSlice, STATE_KEY, toMountLocation } from '../history/shared';
+import {
+  createForgottenEntries,
+  readSlice,
+  STATE_KEY,
+  toMountLocation,
+} from '../history/shared';
 import {
   createSolidRouterHistory,
   type SolidRouterHistoryOptions,
@@ -22,6 +27,22 @@ const at = (path: string, entry = 'e1'): ExternalLocation => ({
   state: stateFor(entry),
 });
 
+/** Resolves once `count` popstate events have fired. */
+const popstates = (count: number) =>
+  new Promise<void>((resolve) => {
+    let left = count;
+    const onPop = () => {
+      left -= 1;
+      if (left > 0) return;
+
+      window.removeEventListener('popstate', onPop);
+      resolve();
+    };
+    window.addEventListener('popstate', onPop);
+  });
+
+beforeEach(() => window.sessionStorage.clear());
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -40,6 +61,33 @@ describe('history helpers', () => {
     expect(readSlice(slice(-1))).toBeUndefined();
     expect(readSlice(slice(1.5))).toBeUndefined();
     expect(readSlice(slice(Number.NaN))).toBeUndefined();
+  });
+});
+
+describe('forgotten entries', () => {
+  it('still forgets entries where storage refuses them', () => {
+    const refusing = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('denied');
+      },
+    } as unknown as Storage;
+    const forgotten = createForgottenEntries(refusing);
+    forgotten.add(['e1']);
+    expect(forgotten.shows(stateFor('e1'))).toBe(true);
+    expect(forgotten.shows(stateFor('e2'))).toBe(false);
+  });
+
+  it('keeps what another router in the tab forgot', () => {
+    const first = createForgottenEntries(window.sessionStorage);
+    const second = createForgottenEntries(window.sessionStorage);
+    first.add(['e1']);
+    second.add(['e2']);
+    const reloaded = createForgottenEntries(window.sessionStorage);
+    expect(reloaded.shows(stateFor('e1'))).toBe(true);
+    expect(reloaded.shows(stateFor('e2'))).toBe(true);
   });
 });
 
@@ -63,6 +111,33 @@ describe('memory history', () => {
     expect(changes.map((change) => change.location.path)).toEqual(['/a']);
     await changes[0]!.revert();
     expect(history.read().path).toBe('/b');
+  });
+
+  it('passes over forgotten entries on Back and Forward', () => {
+    const history = createMemoryHistory(at('/a', 'e1'));
+    history.write(at('/b', 'e2'), { mode: 'push' });
+    history.write(at('/c', 'e3'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    history.subscribe((change) => changes.push(change));
+    history.forget(['e2']);
+
+    history.back();
+    expect(history.index()).toBe(0);
+    history.forward();
+    expect(history.index()).toBe(2);
+    expect(changes.map((change) => change.location.path)).toEqual(['/a', '/c']);
+  });
+
+  it('stays put when only forgotten entries lie that way', () => {
+    const history = createMemoryHistory(at('/a', 'e1'));
+    history.write(at('/b', 'e2'), { mode: 'push' });
+    const listener = vi.fn();
+    history.subscribe(listener);
+    history.forget(['e1']);
+
+    history.back();
+    expect(history.index()).toBe(1);
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('lets interceptors veto outside navigations', async () => {
@@ -125,6 +200,70 @@ describe('browser history', () => {
       '/home',
       '/mail',
     ]);
+  });
+
+  it('passes over entries the router forgot, Back and Forward', async () => {
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    const stop = history.subscribe((change) => changes.push(change));
+    history.forget?.(['e2']);
+
+    const back = popstates(2);
+    window.history.back();
+    await back;
+    expect(window.location.pathname).toBe('/app/home');
+
+    const forward = popstates(2);
+    window.history.forward();
+    await forward;
+    expect(window.location.pathname).toBe('/app/mail');
+    expect(changes.map((change) => change.location.path)).toEqual([
+      '/home',
+      '/mail',
+    ]);
+    stop();
+  });
+
+  it('returns to where it was when no entry is known past a forgotten one', async () => {
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    const stop = history.subscribe((change) => changes.push(change));
+    const back = popstates(1);
+    window.history.back();
+    await back;
+    history.forget?.(['e2']);
+
+    const forward = popstates(2);
+    window.history.forward();
+    await forward;
+    expect(window.location.pathname).toBe('/app/home');
+    expect(changes.map((change) => change.location.path)).not.toContain(
+      '/project'
+    );
+    stop();
+  });
+
+  it('still passes over forgotten entries after a reload', async () => {
+    const before = createBrowserHistory({ base: '/app' });
+    before.write(at('/home', 'e1'), { mode: 'replace' });
+    before.write(at('/project', 'e2'), { mode: 'push' });
+    before.write(at('/mail', 'e3'), { mode: 'push' });
+    before.forget?.(['e2']);
+
+    const reloaded = createBrowserHistory({ base: '/app' });
+    const changes: ExternalChange[] = [];
+    const stop = reloaded.subscribe((change) => changes.push(change));
+    const back = popstates(2);
+    window.history.back();
+    await back;
+    expect(window.location.pathname).toBe('/app/home');
+    expect(changes.map((change) => change.location.path)).toEqual(['/home']);
+    stop();
   });
 
   it('rewrites legacy multi-pane paths through transformPath', () => {
@@ -241,6 +380,36 @@ describe('Solid Router history', () => {
     await reverted;
     expect(router.calls.at(-1)).toEqual([1, undefined]);
     expect(history.read().path).toBe('/mail');
+    expect(changes.map((change) => change.location.path)).toEqual([
+      '/home',
+      '/mail',
+    ]);
+    dispose();
+  });
+
+  it('passes over entries the router forgot, Back and Forward', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home');
+    const changes: ExternalChange[] = [];
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router);
+      history.subscribe((change) => changes.push(change));
+      return { history, dispose };
+    });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['e2']);
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(router.landed()).toBe('/app/home');
+    router.pop(1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(router.landed()).toBe('/app/mail');
     expect(changes.map((change) => change.location.path)).toEqual([
       '/home',
       '/mail',

@@ -12,12 +12,15 @@ import { formatLocation, sameExternalLocation } from '../routes/codec';
 import type { ExternalLocation } from '../routes/types';
 import type { MaybePromise } from '../utils';
 import {
+  createForgottenEntries,
   createList,
   type HistorySlice,
   hostPath,
   normalizeBase,
+  passOver,
   readSlice,
   revertChange,
+  sessionStorageOf,
   stateForWrite,
   toMountLocation,
 } from './shared';
@@ -52,6 +55,8 @@ export type SolidRouterHistoryOptions = {
   transformPath?: (path: string) => string;
   /** The host path a Back or Forward landed on; defaults to `window.location`. */
   landedPath?: () => string;
+  /** Where entries the router removed are remembered for the tab; defaults to `sessionStorage`. */
+  storage?: Storage;
 };
 
 type Position = { index: number; location: ExternalLocation };
@@ -92,6 +97,9 @@ export function createSolidRouterHistory(
   let queued: { location: ExternalLocation; pushed: boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopObserving: (() => void) | undefined;
+  const forgotten = createForgottenEntries(
+    options.storage ?? sessionStorageOf(window)
+  );
 
   const hasListeners = () => listeners.items().length > 0;
   const hostState = () => untrack(() => location.state);
@@ -110,6 +118,8 @@ export function createSolidRouterHistory(
     });
 
   let last: Position = { index: ownSlice()?.index ?? 0, location: read() };
+  /** The highest index known to hold an entry; a push drops those after it. */
+  let furthest = last.index;
 
   const navigateTo = (
     next: ExternalLocation,
@@ -124,6 +134,7 @@ export function createSolidRouterHistory(
     });
     // Before navigating: the write may land synchronously and must be recognized.
     last = { index, location: next };
+    furthest = replace ? Math.max(furthest, index) : index;
     writing = true;
 
     try {
@@ -183,6 +194,16 @@ export function createSolidRouterHistory(
     if (outsideBase) return;
 
     const previous = last;
+    if (landed) furthest = Math.max(furthest, landed.index);
+
+    if (landed && forgotten.shows(landed.value)) {
+      passOver(landed, previous.index, furthest, {
+        go: (delta) => navigate(delta),
+        replace: () => navigateTo(previous.location, previous.index, true),
+      });
+      return;
+    }
+
     last = { index: landed?.index ?? previous.index + 1, location: next };
 
     const change: ExternalChange = {
@@ -326,6 +347,8 @@ export function createSolidRouterHistory(
     intercept: beforeLeave
       ? (handler) => listenBeforeLeave(beforeLeave, handler)
       : undefined,
+
+    forget: forgotten.add,
   };
 }
 
