@@ -3048,6 +3048,7 @@ on mobile; retain power controls and polling while waiting.
 - Read [the icon system rules](src/components/icon/system/README.md) before adding or changing interface icons. Reuse the original Macro SVG family via individual `@icon/system/...` imports; do not introduce another icon set.
 - If a glyph is missing, author original SVG geometry on the 24-unit grid with round caps/joins, restrained detail, `currentColor`, and the documented theme-aware weight. Never trace or import proprietary symbol paths. Match active/bold variants and review 14/16/20/24 px in light and dark mode.
 - Interface glyphs never animate on press or hover; do not add shared or per-button bounce, turn, or scale effects. Disclosure carets and loading spinners keep their state-driven motion. Preserve accessible control names.
+- Keep meeting-provider marks unmodified and load gradient SVGs as image URLs; record official sources in [provider asset provenance](src/components/icon/provider-assets.md).
 
 ### Creation choices and notifications
 
