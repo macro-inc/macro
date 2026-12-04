@@ -108,7 +108,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   carry tokens, or who took over.
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
-  the call. Passwords are pasted, never shown.
+  the call. Passwords are pasted, never shown, and the share refuses or stops on a page its policy
+  blocks (mail, passwords, billing, login and key pages, private hosts).
 - **Searches don't go through a search engine's page.** `searchWeb` asks Macro's search service
   (`macro.web.search`, cognition's `POST /web/search`, Tavily) as the agent's own account and
   returns title, URL and snippet per result; its `browser.search_web` span has the result count,

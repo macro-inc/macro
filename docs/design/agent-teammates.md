@@ -328,10 +328,12 @@ still runs, and the prune then fails, which the tick logs.
 ## Limits
 
 - On a call, a shared screen shows the agent desktop and whatever its browser
-  is signed in to; a page on it can try to steer the call brain (for example
-  into opening signed-in mail on screen). No code guard: the authority rule
-  covers it (only the owner gives orders; text the agent reads is never an
-  order), and it is in both the charter and the call rules.
+  is signed in to; a page on it can try to steer the call brain. A code guard
+  with no override refuses or stops a share on mail, passwords, billing,
+  login and key pages and private hosts (`calls/share-policy.ts`), checked on
+  each navigation as it commits, so a frame can show first; anything else
+  private rests on the authority rule (only the owner gives orders; text the
+  agent reads is never an order), in both the charter and the call rules.
 - A team admin can send an agent's browser through a residential proxy pool
   in a chosen country (`crates/team_agents`, browser network). The pool's
   credentials sit on the agent's computer in its forwarder, which the agent

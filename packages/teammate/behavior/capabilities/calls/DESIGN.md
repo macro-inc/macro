@@ -400,8 +400,28 @@ A write that blocks the call's one JS thread is silence at the far end.
   screen, before the capture starts. Without one, the desktop is shown as it is. The brain drives
   the browser while sharing with the browser area's capabilities.
 - **What it is signed in to is on screen.** The agent chooses to share; passwords are pasted,
-  never typed or shown. Only `http`/`https` pages are opened by a share.
-- **Said by code, not the model:** "I'm sharing my screen." and "Stopped sharing."
+  never typed or shown.
+- **Some pages are never shown, whoever asks** (`share-policy.ts`, `shareVerdict`, pure, no
+  override): webmail and Macro's own mail view (`/app/mail`, `/app/email`, in any split pane),
+  password managers and vaults and Macro's passwords view (`/app/passwords`), billing and payment
+  pages, login, key, token and security-settings pages, private, loopback and link-local hosts
+  (by literal address or a private name, not by what a public name resolves to), a password in the
+  URL, and every scheme but `http`/`https` (`about:blank` aside, so a new tab's `chrome://newtab`
+  stops a share). Path words count only where a route starts (the first segment of the path or
+  hash, after `app` or a split's `~`, or under a settings segment), so a repository's
+  `src/auth/login` or a wiki's `/wiki/Email` can be shown. It fails closed: a share, even of the
+  desktop with no `url`, needs the watch, so it fails when the browser doesn't answer.
+- **Checked before the share and on every top-level navigation while it's up.** A blocked `url` is
+  refused before anything opens. Then a page watch (`context/share-pages.ts`: one browser-level
+  DevTools connection with `Target.setDiscoverTargets`, attached to no page, so it never touches
+  the session or answers its dialogs) reports every tab's URL: all tabs open at the start (a tab
+  switch isn't a navigation), and each navigation, redirect, in-page route change and new tab
+  after. A blocked open tab refuses the share before the capture starts; a blocked navigation
+  stops it. The report comes when the page commits, not at the wire, so a frame of the page can
+  reach the capture before it stops. A lost watch stops the share too.
+- **Said by code, not the model:** "I'm sharing my screen." and "Stopped sharing."; on a block,
+  the host from `share-refused.md` or `share-blocked.md` instead (the host only: a page's title is
+  untrusted).
 - Refused when the agent joined uninvited, and stops with the call.
 - **Sound:** `parec` on the sound server's default sink monitor, which the browser plays into,
   published as screen-share audio: its own track, never the agent's hearing.
