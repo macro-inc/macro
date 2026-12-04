@@ -642,6 +642,34 @@ windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
 shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
+With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
+(not phone Month) and Agenda window mounts `CalendarSessions`
+(`calendar-view/views/calendar-sessions.tsx`) inside a `TimeTrackingProvider`. It
+reads the viewer's planned sessions and logged time on tasks through time
+tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
+blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
+`task-logged:<id>`): planned outlined, logged tinted, and a planned block that
+ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
+`Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
+snapped to 30 minutes, with no dialog; all-day and Month drops are refused
+(`selectAllow`, since a `create: false` drag never reaches `eventAllow`), and a
+page that can't plan refuses the row (`dropAccept`). A planned or missed block of
+an open task moves by drag (long press on touch), resizes by its edges, and
+Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
+block's circle completes its task, and a closed task's sessions that have not
+started are hidden. Clicking
+a block opens a popover (a sheet on a phone): the task title, which opens it as a
+due flag's does, its time, Start timer (or the running count with Stop), `Log
+<length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
+while one of its sessions in the next 28 days has not ended. Start timer on a
+planned or missed block starts the task's timer from that session
+(`plannedSessionId`): the entry Stop saves replaces it, and the server's
+`plannedSessions` push redraws the block as logged. A server older than that
+field refuses it, and so does the server for a session gone since the page read
+it; the start then goes again without it (`running-timer.ts`).
+A server without the planned-session fields fails the reads: no blocks, and rows
+don't drag.
+
 Desktop `Booking links` is a persisted collapsible section below the Tasks section,
 or the mini calendar without it.
 Up to five active links appear with leading link icons and separate hover copy/edit
@@ -1030,7 +1058,12 @@ It applies the grant even if the old inbox list is still loading.
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
-does not silently send the invitation from another connected inbox.
+does not silently send the invitation from another connected inbox. While the
+viewer has no calendar to write to, the draft has no calendar row, its preview
+asks for none, and its notice drops `or choose another calendar` (`Reconnect
+it.`, `Wait for it to sync.`); the row comes back with the first writable
+calendar. The calendar suite's
+`draft.browser.e2e.ts` checks this on desktop and phone.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
@@ -1595,6 +1628,9 @@ controls are disabled while saving. The controls overlay the canvas without a
 separate header bar, divider, or reserved header height.
 Edit mode places outlined Display name and Introduction inputs where guests see
 the heading and description.
+A page never named (blank, or the old default `My calendar`) opens with the
+owner's name, or the team's on a team page, and guests see the same; clearing
+Display name and saving brings it back. An owner with no name shows no heading.
 The outlines sit four pixels outside the text boxes, adding visual padding without
 changing text positions or moving the meeting cards. Introduction grows with its
 text and uses the preview's typography. Preview mode removes the inputs, outlines,

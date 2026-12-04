@@ -1016,6 +1016,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
             owner: Uuid::nil(),
             epoch: 0,
             review: None,
+            attempt: uuid::Uuid::nil(),
         },
     );
 
@@ -1098,6 +1099,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
 }
 
 mod attio;
+mod drive;
 mod events;
 mod hubspot;
 mod inline;

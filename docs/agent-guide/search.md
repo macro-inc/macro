@@ -4,7 +4,8 @@
 
 Sidebar `Search` button → `/app/search` with a focused query box. The sidebar and
 `/` open it empty every time, as the phone dock does, unless a split already
-shows Search: that split comes forward as it is. Back still returns to
+shows Search: that split comes forward as it is, with the keyboard, also from
+Command K's Go to Search (`destinationTakesKeyboard`). Back still returns to
 an earlier search, and Shift opens another empty one beside. Until you type,
 desktop Search lists nothing and shows its empty state, which points to `⌘K`
 (Ctrl+K elsewhere) for the command menu. Results (led by a `Best Matches` group)
@@ -73,7 +74,12 @@ beside `type:email` too (`from:bo@example.com OR from:me`); with a name
 among them mail drops out. Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
-`author:` still means a task's creator. `in:<name>`
+`author:` still means a task's creator, unless another operator applies to no
+task: `from:me author:me` finds the events the person organized. With no type,
+operators that share no kind of item (`from:me assignee:me`, `status:open
+from:me`) are all drawn and find nothing, and the empty state says
+`“from:me” and “assignee:me” find different kinds of items.`
+(`searchOperatorsApart`). `in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; Mail's views, the Mail field's own search and a single `-from:`
 beside `type:email` keep Mail's meaning, while a `-from:` joined by `OR`

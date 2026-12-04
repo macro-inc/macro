@@ -64,6 +64,9 @@ export function TaskSidebarList(props: {
   actions: CalendarTaskActions;
   /** Where the keyboard goes when the last row leaves. */
   heading: () => HTMLElement | undefined;
+  /** Whether a task has time planned, for the row's mark. */
+  planned?: (taskId: string) => boolean;
+  ref?: (element: HTMLDivElement) => void;
 }) {
   let list!: HTMLDivElement;
   const calendar = createDateBucketBoundariesSignal();
@@ -90,7 +93,13 @@ export function TaskSidebarList(props: {
   const heading = () => props.heading();
 
   return (
-    <div ref={list} class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
+    <div
+      ref={(element) => {
+        list = element;
+        props.ref?.(element);
+      }}
+      class="flex min-w-0 flex-col gap-(--sidebar-row-gap)"
+    >
       <Switch>
         <Match when={props.source.loading()}>
           <ListSkeleton.Root label={t('calendar.loadingTasks')}>
@@ -147,6 +156,7 @@ export function TaskSidebarList(props: {
                       calendar(),
                       Date.now()
                     )}
+                    planned={props.planned?.(task().id) ?? false}
                     canComplete={props.actions.canComplete(task())}
                     completing={completing()}
                     onComplete={() => {

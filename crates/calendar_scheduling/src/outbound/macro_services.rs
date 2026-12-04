@@ -20,7 +20,10 @@ use calendar_events::domain::{
 use chrono::{DateTime, Duration, Utc};
 use std::sync::Arc;
 use sync_health::HostCalendars;
-use teams::domain::{model::TeamRole, team_repo::TeamRepository};
+use teams::domain::{
+    model::{TeamError, TeamRole},
+    team_repo::TeamRepository,
+};
 use uuid::Uuid;
 
 /// Adapter composed from existing domain services, never their outbound implementations.
@@ -516,6 +519,20 @@ impl<T: TeamRepository> Directory for MacroDirectory<T> {
                 admin: matches!(m.role, TeamRole::Owner | TeamRole::Admin),
             })
             .collect())
+    }
+    async fn user_name(&self, user: &str) -> Result<Option<String>, Error> {
+        let user = user.try_into().map_err(|_| Error::Forbidden)?;
+        self.0
+            .get_user_display_name(&user)
+            .await
+            .map_err(|_| Error::Unavailable)
+    }
+    async fn team_name(&self, team: Uuid) -> Result<Option<String>, Error> {
+        match self.0.get_team_name(&team).await {
+            Ok(name) => Ok(Some(name)),
+            Err(TeamError::TeamDoesNotExist) => Ok(None),
+            Err(_) => Err(Error::Unavailable),
+        }
     }
 }
 

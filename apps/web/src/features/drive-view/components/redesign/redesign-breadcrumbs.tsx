@@ -6,7 +6,7 @@ import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import { Button, cn, Dropdown, Tooltip } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
-import { collapseBreadcrumbs } from '../../core/drive-columns';
+import { collapseBreadcrumbs } from '../../core/breadcrumbs';
 
 export type RedesignBreadcrumbSegment = {
   id: string;

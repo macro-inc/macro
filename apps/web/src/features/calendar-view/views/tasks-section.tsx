@@ -65,7 +65,7 @@ function CalendarTasksContent() {
         </span>
       </CollapsibleSection.Header>
       <CollapsibleSection.Content>
-        <CalendarTasksList heading={() => trigger} />
+        <CalendarTasksList heading={() => trigger} dragToPlan />
       </CollapsibleSection.Content>
     </CollapsibleSection.Root>
   );

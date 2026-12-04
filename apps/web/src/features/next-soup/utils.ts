@@ -110,7 +110,9 @@ import {
   emailFolderWritesQueued,
   emailTrashRestorePoint,
   setEmailMailboxFolderStates,
+  showEmailUndo,
 } from '@queries/email/mailbox-state';
+import { rememberEmailUndo } from '@queries/email/undo-intents';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
@@ -1264,11 +1266,31 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       // not wait for the trash's answer; without the cache's queue it waits
       // for the answer, which can say the trash failed.
       rollback();
+      const intent = rememberEmailUndo(restorePoint);
+      const stopShowing = showEmailUndo(restorePoint, ids);
       await dispatched;
-      // Sent without the cache's queue (it paused or retired since the trash
-      // went in), the restore would overtake the trash: wait for its answer.
-      if (!emailFolderWritesQueued()) await Promise.allSettled([done]);
-      if (failed) return;
+      intent.dispatched();
+      if (!emailFolderWritesQueued()) {
+        // The queue paused since a Trash went in and still holds it: a
+        // restore sent now could reach the server first.
+        if (
+          restorePoint.trashes.some(
+            ({ write }) => write.transactionId() !== undefined
+          )
+        ) {
+          intent.replayWhenQueued();
+          stopShowing();
+          return;
+        }
+        // Sent without the queue, the restore would overtake the trash: wait
+        // for its answer.
+        await Promise.allSettled([done]);
+      }
+      if (failed) {
+        intent.forget();
+        stopShowing();
+        return;
+      }
       undone = true;
 
       let refusalReported = false;
@@ -1279,6 +1301,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
           false,
           {
             restorePoint,
+            replaceTrash: true,
             // Each batch of a large restore is settled on its own.
             onRestoreRefused: () => {
               queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
@@ -1293,6 +1316,8 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
         );
         if (failure) throw failure.reason;
       } finally {
+        intent.forget();
+        stopShowing();
         // The legacy lists take their restored rows from the rollback.
         await queryClient.invalidateQueries({
           queryKey: queryKeys.all.email,
