@@ -442,6 +442,28 @@ pkgs.testers.runNixOSTest {
           sound = agent.succeed(f"{on_desktop} sh -c 'timeout 5 ${pkgs.pulseaudio}/bin/parec -d @DEFAULT_MONITOR@ --raw --latency-msec=50 | head -c 4096 | wc -c' || true").strip()
           assert int(sound) == 4096, sound
 
+      with subtest("listening hears what plays on the desktop, and an idle desktop is silence"):
+          import base64, math, struct
+          pulse = "${pkgs.pulseaudio}/bin"
+          # The listening capability's capture (behavior/capabilities/listening/context.ts):
+          # the default sink's monitor as 16 kHz mono PCM16.
+          capture = f"{pulse}/parec --device=@DEFAULT_MONITOR@ --raw --format=s16le --rate=16000 --channels=1 --latency-msec=100"
+          def heard(seconds):
+              # Half a second in, so the stream has settled; 32000 bytes a second.
+              pcm = base64.b64decode(agent.succeed(f"{on_desktop} sh -c 'timeout {seconds + 3} {capture} | head -c {int((seconds + 0.5) * 32000)} | tail -c {seconds * 32000} | base64 -w0'"))
+              assert len(pcm) == seconds * 32000, len(pcm)
+              samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
+              return math.sqrt(sum(s * s for s in samples) / len(samples))
+          # Below the capability's silence gate (silenceRms, 200): no window goes to the model.
+          quiet = heard(1)
+          assert quiet < 200, quiet
+          tone = f"${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=6 -f s16le -ar 16000 -ac 1 - | {pulse}/pacat --raw --format=s16le --rate=16000 --channels=1"
+          agent.succeed(f"{on_desktop} sh -c '{tone}' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"{on_desktop} {pulse}/pactl list short sink-inputs | grep -q .")
+          # lavfi's sine is an eighth of full scale: RMS about 2900.
+          loud = heard(2)
+          assert loud > 1000, loud
+
       with subtest("while a person drives, the agent's input stops at its display's gate"):
           agent.wait_for_unit("macro-agent-xgate.service")
           xdotool = "${pkgs.lib.getExe pkgs.xdotool}"

@@ -280,6 +280,11 @@ the primary pool on every call.
 publishes committed metadata changes to `macro.password_vault` (key = vault id,
 ids only, at most 500 per event) without awaiting delivery; a failed publish is
 logged and dropped, never failing the change.
+GraphQL serves the vault's metadata through `graphql_passwords` with the same
+domain services (`ApiContext::graphql_passwords_context`).
+`api/graphql_soup.rs` `passwords_viewer` gives HTTP and websocket requests a
+vault actor only for a person's own session (`CredentialOrigin::Session`, the
+`User` variant), so API keys, programs, bots and internal callers read no vault.
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

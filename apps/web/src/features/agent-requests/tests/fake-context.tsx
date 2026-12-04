@@ -1,12 +1,18 @@
 import { err, ok } from 'neverthrow';
-import { createSignal } from 'solid-js';
+import { createMemo, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import type { PasswordItem } from '../../passwords/core/types';
 import type {
   AgentRequestsContext,
+  Read,
   RequestFailure,
 } from '../context/agent-requests-context';
-import type { CredentialRequestState } from '../core/request';
+import {
+  type CredentialRequestState,
+  PICKER_LIMIT,
+  type VaultPickerItem,
+  type VaultPickerPage,
+  type VaultPickerQuery,
+} from '../core/request';
 
 /** How the fake server answers: share, send for review, or refuse. */
 export type FakeAnswer = 'share' | 'review' | 'forbidden';
@@ -17,7 +23,31 @@ export type FakeCalls = {
   declines: string[];
   created: { operationId: string; kind: string; name: string }[];
   failures: string[];
+  /** Each vault read the picker made. */
+  pickerQueries: VaultPickerQuery[];
 };
+
+/**
+ * The vault's answer to a picker read: the kind's items by name, those whose
+ * name or site contains the search first, as the server ranks them.
+ */
+function fakePickerPage(items: VaultPickerItem[], query: VaultPickerQuery) {
+  const search = query.search.toLowerCase();
+  const contains = (item: VaultPickerItem) =>
+    search !== '' &&
+    `${item.name} ${item.url ?? ''}`.toLowerCase().includes(search);
+  const ofKind = items
+    .filter((item) => item.kind === query.kind)
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const ranked = [
+    ...ofKind.filter(contains),
+    ...ofKind.filter((item) => !contains(item)),
+  ];
+  return {
+    items: ranked.slice(0, PICKER_LIMIT),
+    more: ranked.length > PICKER_LIMIT,
+  };
+}
 
 /**
  * An app for request cards with no backend: request states and a vault in
@@ -25,7 +55,7 @@ export type FakeCalls = {
  */
 export function createFakeAgentRequestsContext(options: {
   states: CredentialRequestState[];
-  items: PasswordItem[];
+  items: VaultPickerItem[];
   answerAs: FakeAnswer;
   viewer: string;
   names: Record<string, string>;
@@ -42,6 +72,7 @@ export function createFakeAgentRequestsContext(options: {
     declines: [],
     created: [],
     failures: [],
+    pickerQueries: [],
   };
   const settle = (
     requestId: string,
@@ -58,7 +89,15 @@ export function createFakeAgentRequestsContext(options: {
       const state = states[requestId()];
       return state ? { t: 'ready', value: state } : { t: 'failed' };
     },
-    createVaultItems: () => () => ({ t: 'ready', value: items() }),
+    createPickerItems: (query) =>
+      createMemo((): Read<VaultPickerPage> => {
+        const current = query();
+        if (!current) return { t: 'loading' };
+        calls.pickerQueries.push(current);
+        return { t: 'ready', value: fakePickerPage(items(), current) };
+      }),
+    createItemName: (itemId) => () =>
+      items().find((item) => item.id === itemId())?.name,
     async answer(requestId, itemId) {
       calls.answers.push({ requestId, itemId });
       if (options.answerAs === 'forbidden') return err('forbidden');
@@ -91,23 +130,12 @@ export function createFakeAgentRequestsContext(options: {
         ...current,
         {
           id,
-          teamId: 'fixture-team',
           name: draft.name,
           kind: draft.kind,
           url: draft.url || null,
-          folderId: null,
           favorite: false,
-          version: 1,
-          hasTotp: false,
-          shared: false,
-          shareCount: 0,
-          sharedWithTeam: !draft.private,
-          canManage: true,
-          canEdit: true,
-          credentialUse: null,
-          createdAt: answeredAt,
-          updatedAt: answeredAt,
-          lastUsedAt: null,
+          creatorId: options.viewer,
+          canGrantToAgent: true,
         },
       ]);
       return ok({ id, name: draft.name });
