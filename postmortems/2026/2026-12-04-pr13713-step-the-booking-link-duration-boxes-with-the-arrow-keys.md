@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13713
 title: "fix(scheduling): step the booking link duration boxes with the arrow keys"
 date: 2026-12-04
 area: "scheduling"
@@ -14,14 +14,14 @@ paths:
   - "apps/web/src/features/scheduling/components/booking-duration-input.tsx"
   - "apps/web/src/features/scheduling/components/event-editor.tsx"
   - "apps/web/src/features/scheduling/core/types.ts"
-  - "postmortems/2026/2026-12-04-pr0-step-the-booking-link-duration-boxes-with-the-arrow-keys.md"
+  - "postmortems/2026/2026-12-04-pr13713-step-the-booking-link-duration-boxes-with-the-arrow-keys.md"
 severity: user-facing
 source: written
 ---
 
 # fix(scheduling): step the booking link duration boxes with the arrow keys
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13713](https://github.com/macro-inc/macro/pull/13713), merged YYYY-MM-DD.
 
 ## Symptom
 
