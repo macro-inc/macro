@@ -262,7 +262,9 @@ acknowledged (`204`, so it never counts toward the provider turning the
 webhook off) and dropped before anything reads it, with a debug log; every
 delivery is counted on `agent_mailbox.webhook.deliveries` by `outcome`
 (`unknown_mailbox` for these). An environment only reads mailboxes in its
-own database.
+own database. A signed `message.received` that names no mailbox or no valid
+message id is refused (`400`, counted `malformed`, with a warning naming
+what was missing), never acknowledged as if it were another event.
 
 At every startup in dev and prod, email_service makes sure its webhook
 delivers (`ensure_webhook`, span `agent_mailbox.ensure_webhook`): it turns

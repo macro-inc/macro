@@ -25,18 +25,27 @@ to YAML, plus the files derived from them (`checks.lock`,
 - Change an action's or reusable workflow's inputs: run `cargo x workflows`
   once before callers use the new setter (bindings come from the rendered files).
 
-- `agent_runtime_rollout.rs` builds the static rollout CLI from the workflow
-  commit and publishes an immutable bundle from the selected `main` commit on
-  Namespace. The in-VPC migrator verifies the CLI's SHA-256 and submits one dev
-  computer request using the image rollout's bucket and database credentials.
+- `agent_runtime_rollout.rs` builds a static `teammates_admin` from the
+  workflow commit and publishes an immutable bundle from the selected `main`
+  commit on Namespace. The roll-out job verifies the CLI's SHA-256, presigns
+  the bundle with the image rollout's bucket credentials, and runs
+  `teammates_admin runtime update --wait` against dev's agent_harness_service
+  with its `INTERNAL_API_KEY` (from Doppler via `DOPPLER_TOKEN`); it has no
+  database access. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of
+  `CLI_PACKAGE` (with `CLI_FEATURE` when set, and without default features
+  when `CLI_DEFAULT_FEATURES=false`), as the image rollout does for
+  `image-upgrade`.
 - `main_tests.rs` runs the test suites after pushes to `main`: it calls
   `web_app_tests.rs` and `cloud_storage_tests.rs`, which reuse the jobs of the
   PR checks `web_app_check_main.rs` and `code_check_cloud_storage.rs`, over
   the changes since `main` last passed (`scripts/main_tests_base.sh`).
 - `teammate_runtime_release.rs` publishes the teammate runtime release catalog
   from `main`, numbering patches itself; it embeds
-  `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its
-  own script. `check_teammate_runtime_version.rs` is the PR check on the
+  `scripts/agent_runtime_pack.sh` and `scripts/agent_runtime_bundle.sh`,
+  which the rollout shares, ahead of its own script. The pack script is the
+  bundle format (archive, manifest, template contract, release record);
+  `xtask_local`'s `teammate_runtime.rs` runs it too, to publish a worktree's
+  runtime to a local stack, so keep it free of CI-only state. `check_teammate_runtime_version.rs` is the PR check on the
   template contract (major bumps only).
 
 ## Checks

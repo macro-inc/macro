@@ -135,6 +135,15 @@ read their code, and follow that pattern rather than inventing a new one.
   (`z-mobile-prompt-region`) sits under the modal stack, so sheets and the
   pickers on them cover it; a prompt in the transient region, which stays above
   sheets, would cover a sheet's controls.
+- A phone page whose last rows a persistent prompt can cover, and which stays
+  on screen under it, adds `mobilePromptReach()`
+  (`@core/component/Toast/mobile-prompt-reach`, how far above the dock the
+  phone's prompts reach, 0 while none shows) to its scroller's end, as the
+  phone Calendar settings pages do (`CalendarSettingsScroll`), so the rows can
+  scroll out from under it. `ToastRegion` sets it once a prompt has settled,
+  never per animation frame; keep it off `<html>`, whose custom properties
+  restyle every element. Touch tablets put prompts in the desktop stack's
+  corner, which it does not cover.
 - Pass a composer typeahead or picker menu's `floatWithSelection` its
   `fullHeight` (content cap plus panel padding) so it picks the side with room
   for its whole list instead of shrinking below the caret when its first

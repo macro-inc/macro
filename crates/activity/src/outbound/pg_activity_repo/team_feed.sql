@@ -22,6 +22,14 @@ viewer_inbox AS (
     UNION
     SELECT mul.link_id FROM macro_user_links mul WHERE mul.primary_macro_id = $1
 ),
+viewer_crm AS (
+    -- The team whose CRM records the viewer can open, by the rule of
+    -- `get_crm_company_access` and `get_crm_contact_access`: a member with
+    -- CRM access, or an admin or owner, who alone also sees archived records.
+    SELECT tu.team_id, tu.team_role <> 'member' AS sees_archived
+    FROM team_user tu
+    WHERE tu.user_id = $1 AND (tu.crm_access OR tu.team_role <> 'member')
+),
 teammate AS (
     SELECT DISTINCT member.user_id
     FROM team_user viewer
@@ -69,9 +77,49 @@ scanned AS (
                                  )
                              END
                        )
+                       -- A CRM record reaches the viewer as its page does: a
+                       -- merged-away id opens the record it merged into, and
+                       -- an archived company hides its people too. Without
+                       -- CRM access no record is read at all.
+                       WHEN e.entity_type IN ('crm_company', 'crm_contact')
+                            AND NOT EXISTS (SELECT 1 FROM viewer_crm) THEN false
+                       -- Each record is read by its id alone, fenced, and only
+                       -- then matched to the viewer's team: joined to it, the
+                       -- planner can walk the whole team per row instead.
+                       WHEN e.entity_type = 'crm_company' THEN EXISTS (
+                           SELECT 1
+                           FROM (
+                               SELECT c.team_id, c.hidden AS archived
+                               FROM crm_companies c
+                               WHERE c.id = COALESCE(
+                                   (SELECT a.company_id FROM crm_company_aliases a
+                                    WHERE a.retired_id = e.entity_uuid),
+                                   e.entity_uuid
+                               )
+                               OFFSET 0
+                           ) r
+                           JOIN viewer_crm vc ON vc.team_id = r.team_id
+                           WHERE NOT r.archived OR vc.sees_archived
+                       )
+                       WHEN e.entity_type = 'crm_contact' THEN EXISTS (
+                           SELECT 1
+                           FROM (
+                               SELECT ct.team_id, ct.hidden OR c.hidden IS TRUE AS archived
+                               FROM crm_contacts ct
+                               LEFT JOIN crm_companies c ON c.id = ct.company_id
+                               WHERE ct.id = COALESCE(
+                                   (SELECT a.contact_id FROM crm_contact_aliases a
+                                    WHERE a.retired_id = e.entity_uuid),
+                                   e.entity_uuid
+                               )
+                               OFFSET 0
+                           ) r
+                           JOIN viewer_crm vc ON vc.team_id = r.team_id
+                           WHERE NOT r.archived OR vc.sees_archived
+                       )
                        WHEN e.entity_type IN (
                            'document', 'project', 'chat', 'initiative', 'database',
-                           'crm_company', 'email_thread'
+                           'email_thread'
                        ) THEN EXISTS (
                            SELECT 1 FROM entity_access ea
                            WHERE ea.entity_id::text = e.entity_id
@@ -91,7 +139,7 @@ scanned AS (
                        e.entity_type, e.entity_id, e.occurred_at,
                        -- Only these id columns are uuids; a malformed id
                        -- must hide its row, not fail the page.
-                       CASE WHEN e.entity_type IN ('call', 'email_thread') THEN
+                       CASE WHEN e.entity_type IN ('call', 'email_thread', 'crm_company', 'crm_contact') THEN
                            CASE WHEN e.entity_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
                                 THEN e.entity_id::uuid
                            END

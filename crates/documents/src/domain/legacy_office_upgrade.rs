@@ -12,6 +12,10 @@
 //!    makes it the document's current version and switches the file type.
 //!    PowerPoint and Excel become a new document instance; Word becomes a new
 //!    DOCX BOM staged for the regular DOCX pipeline.
+//!
+//! A legacy Word file uploaded under a `.docx` name never reaches this
+//! module: it is already a DOCX document, so the unzip step
+//! (`docx_unzip_handler`) requests the same conversion beside its upload.
 
 use std::future::Future;
 

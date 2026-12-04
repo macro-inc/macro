@@ -8,6 +8,7 @@ mod import_ports;
 mod label_writes;
 mod pending_labels;
 mod ports;
+mod stored_catalog;
 #[cfg(test)]
 mod test;
 mod update_labels;

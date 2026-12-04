@@ -5,7 +5,7 @@ import sectionText from './settings.md' with { type: 'text' };
 /**
  * What makes this agent this agent and no other, apart from its secrets: who
  * it is in Macro, who owns it, and the name it commits under. It is a file in
- * the repository, `agent.json`, written by `bin/setup` and the agent's own to
+ * the repository, `agent.json`, written when the agent is invited and its own to
  * change, e.g. when its owner gives it a name. The model and reasoning live
  * in `config/models.json`.
  *
@@ -34,12 +34,8 @@ export const Settings = z.object({
   mcpCallsPerDay: z.number().int().positive().optional(),
   /** How many of its jobs run at once (one of them on the computer at most); 3 if unset. */
   jobPool: z.number().int().min(1).max(10).optional(),
-  // TODO(migration 01): Remove these keys after existing teammate repositories
-  // have applied the agent.json model-role cleanup.
-  model: z.unknown().optional(),
-  thinking: z.unknown().optional(),
 });
-export type Settings = Omit<z.infer<typeof Settings>, 'model' | 'thinking'>;
+export type Settings = z.infer<typeof Settings>;
 
 /** The settings a file holds, and the keys in it this runtime doesn't know, which it ignores. */
 export type ParsedSettings = {
@@ -63,21 +59,17 @@ const parsedJson = (text: string, file: string): unknown => {
  */
 export const parseSettings = (
   text: string | undefined,
-  file: string,
-  reportLegacy?: (keys: readonly string[]) => void
+  file: string
 ): ParsedSettings => {
   if (text === undefined)
-    throw new Error(`${file} is missing: run bin/setup to create it`);
+    throw new Error(
+      `${file} is missing: Macro writes it when the agent is invited; copy agent.example.json to run one by hand`
+    );
   const json = parsedJson(text, file);
   const parsed = Settings.safeParse(json);
   if (!parsed.success)
     throw new Error(`${file} is not valid: ${parsed.error.message}`);
-  const { model, thinking, ...settings } = parsed.data;
-  const legacy = [
-    ...(model === undefined ? [] : ['model']),
-    ...(thinking === undefined ? [] : ['thinking']),
-  ];
-  if (legacy.length > 0) reportLegacy?.(legacy);
+  const settings = parsed.data;
   const keys =
     typeof json === 'object' && json !== null ? Object.keys(json) : [];
   const unknownKeys = keys.filter((key) => !Object.hasOwn(Settings.shape, key));

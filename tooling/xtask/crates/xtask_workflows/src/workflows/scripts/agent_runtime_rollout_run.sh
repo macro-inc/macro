@@ -6,7 +6,7 @@ fail() {
   exit 1
 }
 
-bin="$CLI_DIR/agent-runtime-update"
+bin="$CLI_DIR/teammates_admin"
 [[ ${CLI_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || fail "the rollout CLI checksum is missing or invalid"
 printf '%s  %s\n' "$CLI_SHA256" "$bin" | sha256sum --check --strict - \
   || fail "the rollout CLI checksum could not be verified"
@@ -29,13 +29,16 @@ echo "::add-mask::$url"
 jq -n --arg version "$SOURCE_SHA" --arg digest "$digest" --arg url "$url" \
   '{version:$version,digest:$digest,url:$url}' >"$secrets/request.json"
 
-database_url=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-  aws secretsmanager get-secret-value --secret-id macro-db-dev --query SecretString --output text)
-if [[ $database_url != *sslmode=* ]]; then
-  if [[ $database_url == *"?"* ]]; then database_url="$database_url&sslmode=require"; else database_url="$database_url?sslmode=require"; fi
-fi
-echo "::add-mask::$database_url"
-printf '%s' "$database_url" >"$secrets/database.url"
+# The harness records the request and runs it; the CLI holds only dev's
+# internal API key, never database or AWS access.
+curl --fail --silent --show-error --retry 3 \
+  --header "Authorization: Bearer $DOPPLER_TOKEN" \
+  'https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=dev&format=json&secrets=INTERNAL_API_KEY' \
+  >"$secrets/harness.json"
+internal_api_key=$(jq -er '.INTERNAL_API_KEY | strings | select(length > 0)' "$secrets/harness.json")
+echo "::add-mask::$internal_api_key"
 
-"$bin" --environment dev --database-url-file "$secrets/database.url" \
-  --request "$secrets/request.json" --computer "$COMPUTER" | tee -a "$GITHUB_STEP_SUMMARY"
+env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
+  ENVIRONMENT=dev INTERNAL_API_KEY="$internal_api_key" \
+  "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait \
+  | tee -a "$GITHUB_STEP_SUMMARY"

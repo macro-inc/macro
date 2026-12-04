@@ -34,7 +34,10 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { useCallContext } from './CallContext';
 import { CallControls } from './CallControls/CallControls';
-import { CallSharingMenu } from './CallControls/CallSharingMenu';
+import {
+  CallRecordingPill,
+  CallSharingMenu,
+} from './CallControls/CallSharingMenu';
 import { CallParticipantsList } from './CallParticipantsList';
 import { CallChatPanel } from './chat/components/CallChatPanel';
 import { CallMoreMenu } from './components/CallMoreMenu';
@@ -122,6 +125,16 @@ export function CallOverlay(props: {
     event.preventDefault();
     recordingConfirmTrigger.focus({ preventScroll: true });
   };
+  // The owner keeps their stop and resume through their own change, which
+  // shows before the server answers.
+  const recordingStopAction = () =>
+    callCtx.recording.canStop() || callCtx.recording.pending() === 'resume'
+      ? requestFromTrigger(stopRecording.request)
+      : undefined;
+  const recordingResumeAction = () =>
+    callCtx.recording.canResume() || callCtx.recording.pending() === 'stop'
+      ? requestFromTrigger(resumeRecording.request)
+      : undefined;
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -194,6 +207,11 @@ export function CallOverlay(props: {
   const canChat = () => props.showChat !== false && !!callCtx.activeCallId();
   const canShareWithTeam = () =>
     callCtx.activeChannelId() !== null && props.showTeamSharing !== false;
+  // The pill's name widens the bar, so it shows only while the bar
+  // still fits between the host's footer action and the chat toggle
+  // (measured in English with margin; the bar compacts below 640px).
+  const sharingLabelFits = () =>
+    stageWidth() >= (props.footerLeading ? 880 : 704);
   const teamShareLocked = () =>
     isConnecting() || !teamShare.canToggle() || teamShare.isPending();
 
@@ -481,26 +499,18 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
-          {/* Say a recorded call is recorded for as long as it lasts. The
-              owner's pill stays their button through their own change,
-              disabled while it waits for the server. */}
-          <RecordingIndicator
-            status={callCtx.recording.status()}
-            onStop={
-              callCtx.recording.canStop() ||
-              callCtx.recording.pending() === 'resume'
-                ? requestFromTrigger(stopRecording.request)
-                : undefined
-            }
-            onResume={
-              callCtx.recording.canResume() ||
-              callCtx.recording.pending() === 'stop'
-                ? requestFromTrigger(resumeRecording.request)
-                : undefined
-            }
-            pending={callCtx.recording.pending() !== null}
-            class="absolute top-2 left-2 z-30"
-          />
+          {/* Say a recorded call is recorded for as long as it lasts: here
+              on phones, in the control bar's recording pill elsewhere. The
+              owner's chip stays their button through their own change. */}
+          <Show when={isMobile()}>
+            <RecordingIndicator
+              status={callCtx.recording.status()}
+              onStop={recordingStopAction()}
+              onResume={recordingResumeAction()}
+              pending={callCtx.recording.pending() !== null}
+              class="absolute top-2 left-2 z-30"
+            />
+          </Show>
           <Resize.Zone
             direction="horizontal"
             gutter={12}
@@ -777,8 +787,35 @@ export function CallOverlay(props: {
                         compact={compactControls()}
                         onLeave={props.onLeave}
                         onSettingsOpenChange={setSettingsOpen}
+                        leading={
+                          <Show when={!isMobile()}>
+                            <CallRecordingPill
+                              status={callCtx.recording.status()}
+                              sharing={
+                                canShareWithTeam()
+                                  ? {
+                                      channelName: props.sharingChannelName,
+                                      sharedWithTeam: sharedWithTeam(),
+                                      disabled: teamShareLocked(),
+                                      onToggle: () =>
+                                        fireAndForget(
+                                          teamShare.toggle(),
+                                          'channel-call'
+                                        ),
+                                    }
+                                  : undefined
+                              }
+                              onStop={recordingStopAction()}
+                              onResume={recordingResumeAction()}
+                              pending={callCtx.recording.pending() !== null}
+                              compact={compactControls()}
+                              iconOnly={!sharingLabelFits()}
+                              onOpenChange={setSharingOpen}
+                            />
+                          </Show>
+                        }
                       >
-                        <Show when={canShareWithTeam()}>
+                        <Show when={isMobile() && canShareWithTeam()}>
                           <CallSharingMenu
                             compact={compactControls()}
                             channelName={props.sharingChannelName}

@@ -1,4 +1,5 @@
 use anyhow::Context;
+use database_env_vars::DatabaseUrl;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
@@ -23,6 +24,9 @@ pub struct Config {
     pub static_storage_bucket: StaticStorageBucket,
     /// Internal API key
     pub internal_api_key: InternalApiKey,
+    /// MacroDB, read only for the user API key lookup: the files stay in
+    /// DynamoDB and S3.
+    pub database_url: DatabaseUrl,
 }
 
 impl Config {

@@ -102,10 +102,6 @@ export function useChannelLabelActions(options: ChannelLabelActionsOptions) {
   const labelChannelById = (channelId: string) =>
     channelsById().get(channelId) ??
     searchResults().find((channel) => channel.id === channelId);
-  const channelName = (channelId: string) => {
-    const name = labelChannelById(channelId)?.name;
-    return name ? `#${name}` : t('channelSections.unnamedChannel');
-  };
 
   const canLabelChannelId = (channelId: string) =>
     canLabelChannel(labelChannelById(channelId)) &&
@@ -198,7 +194,6 @@ export function useChannelLabelActions(options: ChannelLabelActionsOptions) {
       }
 
       setLabelOpen(created.id, true);
-      toast.success(t('channelSections.created', { name }));
       return created.id;
     });
 
@@ -359,7 +354,6 @@ export function useChannelLabelActions(options: ChannelLabelActionsOptions) {
         throw new Error(t('channelSections.unavailable'));
       }
 
-      toast.success(t('channelSections.updated', { name }));
       return true;
     });
 
@@ -476,12 +470,6 @@ export function useChannelLabelActions(options: ChannelLabelActionsOptions) {
           sectionMode,
         });
       });
-
-      if (actorId !== userId()) {
-        return;
-      }
-
-      toast.success(t('channelSections.deleted', { name: label.name }));
     } catch (error) {
       if (actorId !== userId()) {
         return;
@@ -552,7 +540,6 @@ export function useChannelLabelActions(options: ChannelLabelActionsOptions) {
 
       if (added > 0) {
         setLabelOpen(label.id, true);
-        toast.success(t('channelSections.addedChannels', { count: added }));
       }
 
       return failed;
@@ -652,26 +639,6 @@ export function useChannelLabelActions(options: ChannelLabelActionsOptions) {
             actorId,
             sectionMode,
           });
-
-          if (actorId !== userId()) {
-            return;
-          }
-
-          if (to) {
-            toast.success(
-              t('channelSections.movedChannel', {
-                channel: channelName(channelId),
-                name: to.name,
-              })
-            );
-          } else if (from) {
-            toast.success(
-              t('channelSections.removedChannel', {
-                channel: channelName(channelId),
-                name: from.name,
-              })
-            );
-          }
         } catch (error) {
           if (actorId === userId()) {
             toast.failure(

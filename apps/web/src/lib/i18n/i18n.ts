@@ -215,6 +215,17 @@ export function inEnglish<T>(read: () => T): T {
   }
 }
 
+/**
+ * `read()`, or `inEnglish(read)` when `english` is set: for a part that one
+ * surface shows translated and another, not translated yet, shows in English.
+ */
+export function inEnglishWhen<T>(
+  english: boolean | undefined,
+  read: () => T
+): T {
+  return english ? inEnglish(read) : read();
+}
+
 /** A plural message needs its `count`; other messages take optional values. */
 type MessageParams<K extends TranslationKey> = K extends PluralKey
   ? [params: TranslationParams & { count: number }]

@@ -175,7 +175,8 @@ to the right of Call (an island on touch). While the agent runs, its status
 line follows the Messages / Attachments / Calls tabs on desktop, giving up
 width with an ellipsis as the header narrows (its full text as the tooltip).
 The sidebar shows its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+**Tasks**, **Computer**, **Costs**, **Mail**, **People** (dev builds only,
+`ENABLE_TEAMMATE_PEOPLE`) and **Access**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
@@ -193,7 +194,11 @@ is created, changed, renamed or deleted (or the teammate is taken off one),
 which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only. An opened message with an HTML body
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only: a send queued past the send cap says
+"Queued, sends at <time>", one the provider refused "Not sent", and mail the
+provider rates a high prompt-injection risk "Possible prompt injection". An
+opened message that has left the mailbox (a queued send that went out is a new
+message) says "This message is no longer in the mailbox." An opened message with an HTML body
 renders through the email renderer (`packages/email-renderer`, in a shadow
 root) with remote and inline images blocked, its quoted reply and signature
 folded behind the "Show quoted text" button; one without HTML shows its plain
@@ -201,7 +206,13 @@ text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
+against the AI allowance on a line under the total; People, shown only to
+the teammate's creator and read only, lists who the teammate knows with a
+status (Close … On thin ice), sortable by closeness or recency, and a person
+opens on two tabs: **Opinion** (the teammate's own words and its like, trust
+and respect over 90 days) and **Interactions** (its log of conversations,
+calls and mail with them). It reads invented people from an in-memory fixture
+until teammates expose their records.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on

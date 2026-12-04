@@ -120,12 +120,12 @@ export function TaskSidebarList(props: {
               fireAndForget(props.source.refetch(), 'calendar.tasks')
             }
           >
-            {t('calendar.retryTasks')}
+            {t('calendar.taskListRetry')}
           </Button>
         </Match>
         <Match when={tasks().length === 0}>
           <span class="px-(--sidebar-item-inset) py-1 text-xs text-ink-muted">
-            {t('calendar.noOpenTasks')}
+            {t('calendar.taskListNoOpenTasks')}
           </span>
         </Match>
         <Match when={tasks().length > 0}>

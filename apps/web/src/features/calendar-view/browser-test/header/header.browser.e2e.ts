@@ -394,6 +394,55 @@ test('Escape from Search keeps the keyboard at Search in every collapse state', 
   expect([...layouts].sort()).toEqual(['field', 'icon, one row', 'icon, rows']);
 });
 
+// Escape inside Search's results closes them and whatever in them held focus:
+// focus goes back to what opened them, the field or the Search icon. On the
+// page body, the next Tab would start again from the top of the page.
+test('Escape from inside the results gives the keyboard back to Search', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const icon = pane.getByRole('button', { name: 'Search events' });
+  const field = pane.getByRole('searchbox', { name: 'Search events' });
+  const results = page.getByRole('dialog');
+  for (const width of [1599, 436]) {
+    const [shown] = await measure([
+      { width, view: 'timeGridWeek', sidebar: 'closed', search: true },
+    ]);
+    const collapsed = !!shown?.header.collapsed.includes('search');
+    const label = `${width}px, ${collapsed ? 'icon' : 'field'}`;
+    expect(collapsed, label).toBe(width === 436);
+    await (collapsed ? icon : field).click();
+    await page.keyboard.type('lunch');
+    // A press on the results' empty space focuses them, as the preview of an
+    // event outside the calendar's range takes focus when it opens.
+    await results.click({ position: { x: 4, y: 4 } });
+    await expect(results, label).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(results, label).toBeHidden();
+    await expect(collapsed ? icon : field, label).toBeFocused();
+    if (!collapsed) {
+      await expect(field, label).toHaveValue('lunch');
+      // Enter has no result to open while they're closed; an arrow opens them.
+      await page.keyboard.press('Enter');
+      await expect(results, label).toBeHidden();
+      await expect(field, label).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(results, label).toBeVisible();
+      await expect(field, label).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(results, label).toBeHidden();
+      await page.keyboard.press('Tab');
+      await expect(
+        pane.getByRole('button', { name: 'Exact match' }),
+        label
+      ).toBeFocused();
+    }
+
+    await (collapsed ? icon : field).click();
+    await field.fill('');
+    await page.keyboard.press('Escape');
+  }
+});
+
 // The first letter typed into an open Search adds its exact-match button, and
 // the header measures again from nothing collapsed, which takes Search from
 // open to inline and back: only a closed Search opening may select the field's

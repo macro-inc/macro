@@ -1,12 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import { openFixture, serveFromNode } from './serve-from-node';
 
-async function openList(page: Page, tasks?: number) {
+async function openList(page: Page, tasks?: number | string) {
   await serveFromNode(page);
-  await openFixture(
-    page,
-    tasks === undefined ? '/tasks-list.html' : `/tasks-list.html?tasks=${tasks}`
-  );
+  const search = typeof tasks === 'number' ? `?tasks=${tasks}` : (tasks ?? '');
+  await openFixture(page, `/tasks-list.html${search}`);
 }
 
 const check = (page: Page, title: string) =>
@@ -119,3 +117,56 @@ test.describe('completing a task from the calendar Tasks list', () => {
     await expect(page.getByRole('button', { name: 'Tasks' })).toBeFocused();
   });
 });
+
+for (const words of [
+  {
+    locale: 'de-DE',
+    complete: 'Send the invoice abschließen',
+    untitled: 'Aufgabe ohne Titel',
+    completeUntitled: 'Aufgabe ohne Titel abschließen',
+    none: 'Keine offenen Aufgaben',
+    retry: 'Aufgaben konnten nicht geladen werden. Erneut versuchen',
+  },
+  {
+    locale: 'ja-JP',
+    complete: 'Send the invoiceを完了',
+    untitled: '無題のタスク',
+    completeUntitled: '無題のタスクを完了',
+    none: '未完了のタスクはありません',
+    retry: 'タスクを読み込めませんでした。もう一度お試しください',
+  },
+]) {
+  test.describe(`the calendar Tasks list in ${words.locale}`, () => {
+    test.use({ locale: words.locale });
+
+    test('names its rows in the interface language', async ({ page }) => {
+      await openList(page, '?tasks=1&untitled');
+      await expect(
+        page.getByRole('checkbox', { name: words.complete, exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText(words.untitled, { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('checkbox', {
+          name: words.completeUntitled,
+          exact: true,
+        })
+      ).toBeVisible();
+    });
+
+    test('says it has no open tasks in the interface language', async ({
+      page,
+    }) => {
+      await openList(page, 0);
+      await expect(page.getByText(words.none, { exact: true })).toBeVisible();
+    });
+
+    test('offers to load again in the interface language', async ({ page }) => {
+      await openList(page, '?tasks=0&failed');
+      await expect(
+        page.getByRole('button', { name: words.retry, exact: true })
+      ).toBeVisible();
+    });
+  });
+}

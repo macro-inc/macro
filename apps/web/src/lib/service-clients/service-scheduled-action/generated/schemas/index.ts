@@ -341,6 +341,7 @@ export * from './suggestionChanged';
 export * from './suggestionDraft';
 export * from './suggestionDraftAllOf';
 export * from './suggestionDraftAllOfPreview';
+export * from './suggestionDraftAllOfUnsent';
 export * from './suggestionFeed';
 export * from './suggestionFeedDone';
 export * from './suggestionFeedTopics';

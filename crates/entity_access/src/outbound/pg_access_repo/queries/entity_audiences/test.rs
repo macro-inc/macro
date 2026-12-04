@@ -185,11 +185,14 @@ async fn grouped_audiences_match_each_entitys_own_users(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    use crate::domain::{ports::EntityAccessService, service::EntityAccessServiceImpl};
+    use crate::domain::{
+        models::CallListReach, ports::EntityAccessService, service::EntityAccessServiceImpl,
+    };
     use crate::outbound::pg_access_repo::PgAccessRepository;
     let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
+    // Channel and imported calls reach the same audience.
     let channel_call = access
-        .get_call_list_viewers(&call_id, Some(channel_id))
+        .get_call_list_viewers(&call_id, CallListReach::AnyGrant)
         .await
         .unwrap();
     assert_eq!(
@@ -199,7 +202,10 @@ async fn grouped_audiences_match_each_entitys_own_users(pool: PgPool) {
             .collect::<BTreeSet<_>>(),
         BTreeSet::from([OWNER, TEAM_MEMBER, PARTICIPANT]),
     );
-    let standalone = access.get_call_list_viewers(&call_id, None).await.unwrap();
+    let standalone = access
+        .get_call_list_viewers(&call_id, CallListReach::OwnGrant)
+        .await
+        .unwrap();
     assert_eq!(
         standalone
             .iter()
