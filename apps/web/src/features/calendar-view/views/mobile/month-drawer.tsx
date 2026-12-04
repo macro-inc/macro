@@ -81,8 +81,10 @@ function MonthWheels(props: {
         </WheelPicker>
       </div>
       <div class="pt-1">
+        {/* The drawer's Close names itself "close" unless it is given a name. */}
         <MobileDrawer.Close
           as={Button}
+          aria-label={t('calendar.today')}
           variant="secondary"
           size="sheet"
           fullWidth
