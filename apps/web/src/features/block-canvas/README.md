@@ -173,7 +173,9 @@ element as the parser inserts it, until the document is parsed, and the first
 seen with a mark holds it. An element a script added has no mark, and a copy
 of one, even one a script put in its original's place, shares the mark without
 holding it: each stands for the nearest element around it that holds its own,
-so Delete, a style or a duplicate on the copy reach no element of the source.
+so Delete, a style or a duplicate picked through the copy acts on that element,
+never on the copy's original. Markup a script writes again (`innerHTML +=`, a
+re-render) is edited the same way, through the element around it.
 Text holding such an element cannot be retyped (that would write the script's
 work into the source), and the mark never reaches the source. A script can
 also change an element's words, before or while the person types. Retyped text is written only when what the
@@ -185,7 +187,10 @@ event). Text naming an uploaded image fails that test too, since the frame
 shows the image's address in place of its id. A slide's fragments are revealed
 again on every load, so the classes that reveal them are neither compared nor
 written. Typed markup that the parser reads back otherwise (a block typed into
-a paragraph closes it) is written, and the frame loads it again. On a page an edit, retyped text included, still stops when the source no
+a paragraph closes it) is written, and the frame loads it again. The host
+picks again what it holds picked once a page has loaded, for a page that
+loaded again and forgot it; once the person has picked on that page, the
+bridge keeps their pick, and their typing, instead. On a page an edit, retyped text included, still stops when the source no
 longer holds an element of the picked tag at that place. An image replacement
 that ends after an upload (`start`, `target` and `setAttributeAt`) goes only
 into the image held when it was asked for: the same tag, the same elements
@@ -209,8 +214,9 @@ logic and imports on the canvas, and Delete inside the Edit dialog. Its slide
 pictures open `slides.html?hold`, where each upload waits until the test
 releases it: a picture the slide's script drew in front of its own picks the
 slide, a heading the script added to is picked but not retyped, a note it
-copied picks the slide while its original is retyped, Delete on a copy it put
-in a note's place removes nothing, words typed into a note whose words the
+copied picks the slide while its original is retyped, even when the page
+finishes loading during the typing, a copy it put in a note's place offers
+nothing to delete, words typed into a note whose words the
 script rewrote, or into a note the script changes as it takes the keyboard,
 are refused, the later of
 two replacements stays whichever ends first, and a

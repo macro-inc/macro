@@ -421,6 +421,31 @@ const PICTURE_FILE = Buffer.from(
   'base64'
 );
 
+/**
+ * Send the frame what the host sends once the frame has loaded, picking again
+ * what it holds picked, and wait until the frame has heard it.
+ */
+async function pickAgain(page: Page, element: Locator) {
+  const at = await element.getAttribute('data-macro-at');
+  await element.evaluate(() => {
+    const heard = new Promise<void>((resolve) =>
+      addEventListener('message', () => resolve(), { once: true })
+    );
+    Object.assign(window, { heard });
+  });
+  await page
+    .locator('[data-slides-stage] iframe')
+    .evaluate((frame: HTMLIFrameElement, path) => {
+      frame.contentWindow?.postMessage(
+        { macroEditCommand: { select: { path, imported: false } } },
+        '*'
+      );
+    }, at!.split('.').map(Number));
+  await element.evaluate(
+    () => (window as unknown as { heard: Promise<void> }).heard
+  );
+}
+
 /** The slide's source, read from the fixture's editor. */
 const pictureSlide = async (page: Page) =>
   (await artifactHtml(page)).find((html) => html.includes('Second picture'));
@@ -542,6 +567,9 @@ test.describe('Slide pictures', () => {
     await expect(page.getByTestId('element-properties-title')).toHaveText(
       'Body'
     );
+    // The page can finish loading after typing starts: the typing goes on.
+    await pickAgain(page, notes.first());
+    await expect(notes.first()).toHaveAttribute('contenteditable', 'true');
     await page.keyboard.press('End');
     await page.keyboard.type(' typed');
     await page.keyboard.press('Escape');
@@ -554,10 +582,19 @@ test.describe('Slide pictures', () => {
     page,
   }) => {
     const copy = stage(page).getByText('Replaced note');
-    await clickOnSlide(page, copy);
+    // The copy alone shows the note's mark, yet stands for the slide.
+    await clickOnSlide(page, copy, 2);
     await expect(page.getByTestId('element-properties-title')).toHaveText(
       'Slide'
     );
+    await expect(copy).not.toHaveAttribute('contenteditable');
+    // Nothing to delete or duplicate: the slide is not an element of itself.
+    await expect(
+      page.getByRole('button', { name: 'Delete element' })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Duplicate element' })
+    ).toHaveCount(0);
     await page.keyboard.press('Delete');
     // Picking again goes after the key, so the key has had its effect.
     await clickOnSlide(

@@ -60,7 +60,7 @@
   // A slide's or page's elements carry where their source has them; one the
   // artifact's own scripts added has no mark.
   const STAMP = 'data-macro-at';
-  const STAMP_PATH = /^\d+(\.\d+)*$/;
+  const STAMP_PATH = /^(0|[1-9]\d*)(\.(0|[1-9]\d*))*$/;
   // Each mark belongs to the element the parser made from the source. A copy
   // a script makes carries the same mark, but is another element: the
   // parser's are taken as it inserts them, in order, so each is seen before
@@ -115,6 +115,10 @@
   }
 
   let selected = null;
+  // Whether the person has picked anything on this page. The host picks again
+  // what it holds picked once a page has loaded, for a page that loaded again
+  // and forgot it; a pick the person made here is newer than that.
+  let personPicked = false;
   let editing = null;
   let editingBefore = '';
   // Whether anything but the person's typing changed the text being typed
@@ -230,9 +234,15 @@
       if (!container) return [];
       if (!path.length) return [container];
       if (parsing) taken(parsing.takeRecords());
-      // The source's own element, never a copy, wherever it now sits.
-      const element = placed.get(path.join('.'));
-      return element && container.contains(element) ? [element] : [];
+      // The source's own element, never a copy, wherever it now sits, and
+      // only while it still holds that place: typing can renumber it.
+      const stamp = path.join('.');
+      const element = placed.get(stamp);
+      return element &&
+        marks.get(element) === stamp &&
+        container.contains(element)
+        ? [element]
+        : [];
     }
     const name = imported ? 'data-dc-import' : 'data-dc-path';
     return Array.from(
@@ -354,6 +364,7 @@
       if (editing?.element.contains(event.target)) return;
       swallow(event);
       if (!event.isTrusted) return;
+      personPicked = true;
       const element = candidate(event.target);
       select(element ? locate(element) : null);
     },
@@ -366,6 +377,7 @@
       if (editing?.element.contains(event.target)) return;
       swallow(event);
       if (!event.isTrusted) return;
+      personPicked = true;
       const element = candidate(event.target);
       const target = element ? locate(element) : null;
       if (!target) return;
@@ -465,9 +477,14 @@
       const element = Array.isArray(path)
         ? matching(path, !!command.select.imported)[0]
         : null;
-      select(
-        element ? { path, element, imported: !!command.select.imported } : null
-      );
+      // The page can finish loading after the person picked, or started
+      // typing: what they did stands.
+      if (!(path && personPicked))
+        select(
+          element
+            ? { path, element, imported: !!command.select.imported }
+            : null
+        );
     } else if (command.style && selected && !selected.imported) {
       const { property, value } = command.style;
       // A slide's or page's element is the one picked; a component's path
