@@ -1,0 +1,3 @@
+# Locked again on every switch to this computer image's own nixpkgs and
+# Home Manager (`home-manager` guide), so it never pins an image's.
+flake.lock
