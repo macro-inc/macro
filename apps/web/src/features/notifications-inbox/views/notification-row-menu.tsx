@@ -1,4 +1,9 @@
-import { SoupEntityActionDrawer } from '@app/features/soup/SoupEntityActionDrawer';
+import type { SoupEntityActionGroup } from '@app/features/soup/createSoupEntityActions';
+import {
+  SoupEntityActionDrawer,
+  type SoupEntityDrawerAction,
+  type SoupEntityDrawerActionGroup,
+} from '@app/features/soup/SoupEntityActionDrawer';
 import { SoupEntityActionMenuItems } from '@app/features/soup/SoupEntityActionsMenu';
 import { clearRowPress } from '@components/app/mobile/rowPress';
 import {
@@ -9,8 +14,10 @@ import {
 import { touchHandler } from '@core/directive/touchHandler';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { deepEqual } from '@core/util/compareUtils';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import {
+  type Accessor,
   children,
   createMemo,
   createRenderEffect,
@@ -68,12 +75,57 @@ function NotificationRowMenuItems(
   );
 }
 
+/**
+ * The drawer's choices, each kept as the same object while the card updates
+ * under the open drawer, so its buttons stay mounted: an action reads the
+ * card's current choice with its id when it renders or is pressed.
+ */
+function createDrawerGroups(
+  groups: Accessor<SoupEntityActionGroup[]>
+): Accessor<SoupEntityDrawerActionGroup[]> {
+  const layout = createMemo(
+    () => groups().map((group) => group.items.map((item) => item.id)),
+    undefined,
+    { equals: deepEqual }
+  );
+  const current = (id: string) =>
+    groups()
+      .flatMap((group) => group.items)
+      .find((item) => item.id === id);
+  const action = (id: string): SoupEntityDrawerAction => ({
+    id,
+    get label() {
+      return current(id)?.label ?? '';
+    },
+    get icon() {
+      return current(id)?.icon;
+    },
+    get disabled() {
+      return current(id)?.disabled;
+    },
+    get destructive() {
+      return current(id)?.destructive;
+    },
+    get copy() {
+      return current(id)?.copy;
+    },
+    get muteMenu() {
+      return current(id)?.muteMenu;
+    },
+    get notificationSettingsMenu() {
+      return current(id)?.notificationSettingsMenu;
+    },
+    onClick: () => current(id)?.onClick(),
+  });
+  return createMemo(() => layout().map((ids) => ({ items: ids.map(action) })));
+}
+
 function NotificationRowDrawer(
   props: Pick<NotificationRowMenuProps, 'target' | 'actions'> & {
     onClose: () => void;
   }
 ) {
-  const groups = createMenuGroups(props);
+  const groups = createDrawerGroups(createMenuGroups(props));
   return (
     <SoupEntityActionDrawer
       entity={props.target.row.content.entity}

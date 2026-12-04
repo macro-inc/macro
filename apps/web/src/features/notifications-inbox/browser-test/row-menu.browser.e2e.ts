@@ -14,11 +14,17 @@ const DESKTOP_CHOICES = [
   /^Copy Link/,
 ];
 
-async function openInbox(page: Page) {
+declare global {
+  interface Window {
+    __reactFromOutsider: () => void;
+  }
+}
+
+async function openInbox(page: Page, query = '', firstRow = STACK_ID) {
   await stayLocal(page);
-  await page.goto(PAGE);
+  await page.goto(`${PAGE}${query}`);
   // The first load pre-bundles the app's dependencies.
-  await expect(page.locator(`#${STACK_ID}`)).toBeVisible({ timeout: 180_000 });
+  await expect(page.locator(`#${firstRow}`)).toBeVisible({ timeout: 180_000 });
 }
 
 const choices = (page: Page) => page.getByRole('menu').getByRole('menuitem');
@@ -162,5 +168,34 @@ test.describe('phone', () => {
 
     await drawer.getByRole('button', { name: /Mark Done/ }).click();
     await expect(page.locator(`#${ROW_ID}`)).toHaveCount(0);
+  });
+
+  test('the drawer keeps its choices in place while its row updates', async ({
+    page,
+  }) => {
+    await openInbox(page, '?reaction', 'reactions');
+    const row = page.locator('#reactions');
+    const box = await row.boundingBox();
+    if (!box) throw new Error('row is not rendered');
+    const cdp = await page.context().newCDPSession(page);
+    const drawer = page.locator('[data-corvu-drawer-content]');
+
+    await touch(cdp, 'touchStart', {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+    });
+    await expect(drawer).toBeVisible();
+    await touch(cdp, 'touchEnd');
+    const markDone = drawer.getByRole('button', { name: /Mark Done/ });
+    await markDone.evaluate((button) => {
+      button.dataset.before = '';
+    });
+
+    await page.evaluate(() => window.__reactFromOutsider());
+    await expect(row).toContainText('The fix ships tomorrow');
+
+    await expect(markDone).toHaveAttribute('data-before', '');
+    await markDone.click();
+    await expect(row).toHaveCount(0);
   });
 });
