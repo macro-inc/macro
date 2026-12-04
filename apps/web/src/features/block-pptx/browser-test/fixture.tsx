@@ -29,7 +29,10 @@ import {
 } from '../context/pptx-editor-context';
 import { openWorkerPresentation } from '../queries/presentation-engine';
 import { PhoneEditorLayout } from '../views/mobile/editor-layout';
-import { panesAsSheets, SheetPaneFrame } from '../views/mobile/pane-sheet';
+import {
+  createPanesAsSheets,
+  SheetPaneFrame,
+} from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { CollabFixture } from './collab-fixture';
 
@@ -72,6 +75,7 @@ declare global {
 
 function Fixture() {
   const params = new URLSearchParams(location.search);
+  const panesAsSheets = createPanesAsSheets();
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
   const [engine, setEngine] = createSignal<PresentationEngine>();
@@ -221,7 +225,7 @@ function Fixture() {
         <Show when={engine()} keyed>
           {(e) => (
             <PaneFrameContext.Provider
-              value={
+              value={() =>
                 params.has('phone') || panesAsSheets()
                   ? SheetPaneFrame
                   : SidePaneFrame

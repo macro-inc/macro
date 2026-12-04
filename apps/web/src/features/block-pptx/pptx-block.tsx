@@ -63,7 +63,7 @@ import {
   presentationSyncExists,
 } from './queries/presentation-sync';
 import { PhoneEditorLayout } from './views/mobile/editor-layout';
-import { panesAsSheets, SheetPaneFrame } from './views/mobile/pane-sheet';
+import { createPanesAsSheets, SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
@@ -244,6 +244,7 @@ function DownloadOnly(props: { onDownload: () => void }): JSX.Element {
 export default function PptxBlock(props: { share?: string }) {
   useBlockEntityCommands();
   const documentId = useBlockId();
+  const panesAsSheets = createPanesAsSheets();
   const name = useBlockDocumentName('Presentation');
   const downloadName = useBlockDocumentDownloadName();
   const canEdit = useCanEdit();
@@ -312,7 +313,7 @@ export default function PptxBlock(props: { share?: string }) {
             show the right-side panes as bottom sheets.
           */}
           <PaneFrameContext.Provider
-            value={panesAsSheets() ? SheetPaneFrame : SidePaneFrame}
+            value={() => (panesAsSheets() ? SheetPaneFrame : SidePaneFrame)}
           >
             <EditorLayoutContext.Provider
               value={isMobile() ? PhoneEditorLayout : DesktopEditorLayout}

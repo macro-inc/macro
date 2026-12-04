@@ -45,3 +45,16 @@ test('a tablet held sideways keeps the Format pane beside the slide', async ({
   expect(Math.round(box.width)).toBe(320);
   expect(box.x + box.width).toBeCloseTo(1180, 0);
 });
+
+test('turning the tablet upright moves the open Format pane into a sheet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  const pane = await formatTitle(page);
+  await expect(pane).toBeVisible();
+  expect(Math.round((await pane.boundingBox())!.width)).toBe(320);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect
+    .poll(async () => (await pane.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(700);
+});
