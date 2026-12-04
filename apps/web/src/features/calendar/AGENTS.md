@@ -7,7 +7,7 @@ Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
 - `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  shared composer; see `docs/agent-guide/calendar.md`.
+  composer; see `docs/agent-guide/calendar.md`.
 
 ## Gotchas
 
