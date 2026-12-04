@@ -11,7 +11,7 @@ import CaretDown from '@icon/system/regular/caret-down.svg';
 import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button, Checkbox, Slider, Tabs } from '@ui';
-import { Select } from '@ui/components/Select';
+import { Select, selectTriggerClasses } from '@ui/components/Select';
 import { children, createSignal, type JSX, Show } from 'solid-js';
 import { type Swatch, swatchCss } from '../core/palette';
 import { ColorPicker, NumberField } from './ribbon/controls';
@@ -78,7 +78,10 @@ export function PaneGroup(props: {
   };
   children: JSX.Element;
 }) {
-  const [open, setOpen] = createSignal(props.open ?? true);
+  // Follows `open` (an effect switched on unfolds its section) until the
+  // header is clicked.
+  const [toggled, setToggled] = createSignal<boolean>();
+  const open = () => toggled() ?? props.open ?? true;
   return (
     <section
       class="border-edge-muted border-b px-4 py-2"
@@ -89,11 +92,11 @@ export function PaneGroup(props: {
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1.5 text-left font-semibold text-ink text-xs"
           aria-expanded={open()}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => setToggled(!open())}
         >
           <CaretDown
             class="size-3 shrink-0 text-ink-muted transition-transform"
-            classList={{ '-rotate-90': !open() }}
+            classList={{ 'rotate-180': !open() }}
           />
           <span class="truncate">{props.title}</span>
         </button>
@@ -215,6 +218,11 @@ export function PaneSlider(props: {
   disabled?: boolean;
   testId: string;
   onApply: (value: number, group?: string) => unknown;
+  /**
+   * Apply only once the drag ends, for edits that cannot share one undo
+   * step across a drag.
+   */
+  onRelease?: boolean;
 }) {
   const [dragging, setDragging] = createSignal<number>();
   const live = liveApplier(props.onApply);
@@ -233,16 +241,17 @@ export function PaneSlider(props: {
           if (v === undefined) return;
           if (dragging() === undefined) live.start();
           setDragging(v);
-          live.set(v);
+          if (!props.onRelease) live.set(v);
         }}
-        onChangeEnd={() => {
+        onChangeEnd={([v]) => {
+          if (props.onRelease && v !== undefined) props.onApply(v);
           live.end();
           setDragging(undefined);
         }}
       >
-        <Slider.Track class="my-1.5 h-1">
+        <Slider.Track>
           <Slider.Fill />
-          <Slider.Thumb class="size-3.5 border-ink bg-ink">
+          <Slider.Thumb>
             <Slider.Input />
           </Slider.Thumb>
         </Slider.Track>
@@ -307,7 +316,10 @@ export function PaneSelect<T extends string>(props: {
       <Select<Option>
         options={props.options}
         value={selected() ?? null}
-        onChange={(option) => option && props.onChange(option.value)}
+        onChange={(option) => {
+          if (option && option.value !== props.value)
+            props.onChange(option.value);
+        }}
         optionValue="value"
         optionTextValue="label"
         placeholder="—"
@@ -332,7 +344,7 @@ export function PaneSelect<T extends string>(props: {
         <Select.Trigger
           aria-label={props.label}
           data-testid={props.testId}
-          class="h-7 w-full rounded-md px-2 text-ink text-xs"
+          class="w-full text-ink text-xs"
         >
           <Select.Value<Option>>
             {(state) => (
@@ -395,7 +407,7 @@ export function PaneColor(props: {
         gutter={4}
       >
         <Popover.Trigger
-          class="flex h-7 w-full min-w-0 items-center gap-2 rounded-md border border-edge-muted bg-input px-2 text-ink text-xs disabled:opacity-50"
+          class={selectTriggerClasses('min-w-0 text-ink text-xs')}
           aria-label={props.label}
           disabled={props.disabled}
           data-testid={props.testId}

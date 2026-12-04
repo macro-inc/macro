@@ -14,7 +14,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { shadowPreset } from '../core/effects';
 import { swatchCss } from '../core/palette';
 import { NO_CROP, RECOLOR_ROWS, recolorLabel } from '../core/picture';
@@ -428,6 +428,14 @@ export function PicturePaneSections(props: { env: RibbonEnv }) {
   const info = () => picture()?.picture;
   const crop = () => info()?.crop ?? NO_CROP;
   const recolors = RECOLOR_ROWS.flatMap((row) => row.presets);
+  // A new array makes the Select re-assert its value; rebuild only when the
+  // picture's recolor changes.
+  const recolor = createMemo(() => info()?.recolor ?? 'none');
+  const recolorOptions = createMemo(() =>
+    recolors.some((r) => r.value === recolor())
+      ? recolors
+      : [{ value: recolor(), label: recolorLabel(recolor()) }, ...recolors]
+  );
   return (
     <div data-testid="pptx-pane-picture">
       <Show
@@ -480,17 +488,7 @@ export function PicturePaneSections(props: { env: RibbonEnv }) {
           <PaneSelect<PictureRecolor>
             label="Recolor"
             value={info()?.recolor ?? 'none'}
-            options={[
-              ...(recolors.some((r) => r.value === info()?.recolor)
-                ? []
-                : [
-                    {
-                      value: info()?.recolor ?? 'none',
-                      label: recolorLabel(info()?.recolor ?? 'none'),
-                    },
-                  ]),
-              ...recolors,
-            ]}
+            options={recolorOptions()}
             disabled={ro()}
             testId="pptx-pane-recolor"
             onChange={(recolor) =>

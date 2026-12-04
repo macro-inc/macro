@@ -30,6 +30,10 @@ export const DASH_OPTIONS = [
   { value: 'lgDash', label: 'Long dash' },
   { value: 'lgDashDot', label: 'Long dash dot' },
   { value: 'lgDashDotDot', label: 'Long dash dot dot' },
+  // Presets PowerPoint reads but no longer offers.
+  { value: 'dot', label: 'Dot' },
+  { value: 'sysDashDot', label: 'Square dash dot' },
+  { value: 'sysDashDotDot', label: 'Square dash dot dot' },
 ];
 
 /** Arrowheads `setLine` takes. */
@@ -46,8 +50,11 @@ const STROKE = 2;
 
 /** A horizontal line drawn with a dash preset. */
 export function DashPreview(props: { dash: string }) {
+  // Round dots are zero-length dashes with round caps, as PowerPoint draws them.
   const pattern = () =>
-    (DASH_PATTERNS[props.dash] ?? []).map((n) => n * STROKE).join(' ');
+    props.dash === 'sysDot'
+      ? `0.01 ${2 * STROKE}`
+      : (DASH_PATTERNS[props.dash] ?? []).map((n) => n * STROKE).join(' ');
   return (
     <svg viewBox="0 0 40 8" class="h-2 w-10" aria-hidden="true">
       <line
@@ -58,7 +65,7 @@ export function DashPreview(props: { dash: string }) {
         stroke="currentColor"
         stroke-width={STROKE}
         stroke-dasharray={pattern() || undefined}
-        stroke-linecap={props.dash.startsWith('sys') ? 'butt' : 'round'}
+        stroke-linecap={props.dash === 'sysDot' ? 'round' : 'butt'}
       />
     </svg>
   );

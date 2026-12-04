@@ -67,42 +67,41 @@ function fillChoice(kind: FillKind | undefined): FillChoice | undefined {
   return undefined;
 }
 
-/** No / solid / gradient fill, with its color, transparency or stops. */
+/**
+ * No / solid / gradient fill, with its color, transparency or stops. The
+ * choice and the color follow the outline, so undo and other people's edits
+ * show; transparency and the gradient's end color, which the outline does
+ * not report, start from what was last set here.
+ */
 function FillControls(props: {
   colors: PaneColors;
   kind: FillKind | undefined;
   /** `#RRGGBB` of the effective fill. */
   color: string | undefined;
   apply: (fill: FillSpec | null) => void;
-  /** Offers "Layout background" (the slide background). */
+  /** Offers "Follow the layout's background" (the slide background). */
   allowReset?: boolean;
   /** The slide shows its layout's background. */
   inherited?: boolean;
   disabled?: boolean;
 }) {
-  const [color, setColor] = createSignal(props.color ?? 'accent1');
+  const color = () => props.color ?? 'accent1';
   const [transparency, setTransparency] = createSignal(0);
-  const [stops, setStops] = createSignal<[string, string]>([
-    props.color ?? 'accent1',
-    'bg1',
-  ]);
+  const [end, setEnd] = createSignal('bg1');
   const [angle, setAngle] = createSignal(90);
-  // Shows what was last picked here until the outline reports it.
-  const [picked, setPicked] = createSignal<FillChoice>();
-  const kind = () => picked() ?? fillChoice(props.kind);
-  const solid = () =>
+  const solid = (value = color()) =>
     props.apply({
       kind: 'solid',
-      color: color(),
+      color: value,
       ...(transparency() > 0 ? { alpha: 1 - transparency() / 100 } : {}),
     });
-  const gradient = () =>
-    props.apply({ kind: 'gradient', colors: [...stops()], angle: angle() });
+  const gradient = (start = color()) =>
+    props.apply({ kind: 'gradient', colors: [start, end()], angle: angle() });
   return (
     <>
       <PaneChoice<FillChoice>
         label="Fill"
-        value={kind()}
+        value={fillChoice(props.kind)}
         disabled={props.disabled}
         options={[
           { value: 'none', label: 'No fill' },
@@ -110,7 +109,6 @@ function FillControls(props: {
           { value: 'gradient', label: 'Gradient' },
         ]}
         onChange={(k) => {
-          setPicked(k);
           if (k === 'none') props.apply({ kind: 'none' });
           else if (k === 'solid') solid();
           else gradient();
@@ -124,27 +122,22 @@ function FillControls(props: {
       <Show when={props.allowReset}>
         <PaneCheckbox
           label="Follow the layout's background"
-          checked={!!props.inherited && picked() === undefined}
+          checked={!!props.inherited}
           disabled={props.disabled || props.inherited}
           testId="pptx-background-reset"
           onChange={(checked) => {
-            if (!checked) return;
-            setPicked(undefined);
-            props.apply(null);
+            if (checked) props.apply(null);
           }}
         />
       </Show>
-      <Show when={kind() === 'solid'}>
+      <Show when={props.kind === 'solid'}>
         <PaneColor
           label="Color"
           value={color()}
           colors={props.colors}
           disabled={props.disabled}
           testId="pptx-pane-fill-color"
-          onPick={(v) => {
-            setColor(v);
-            solid();
-          }}
+          onPick={(v) => solid(v)}
         />
         <PaneSlider
           label="Transparency"
@@ -152,6 +145,7 @@ function FillControls(props: {
           min={0}
           max={100}
           unit="%"
+          onRelease
           disabled={props.disabled}
           testId="pptx-pane-fill-transparency"
           onApply={(v) => {
@@ -160,24 +154,21 @@ function FillControls(props: {
           }}
         />
       </Show>
-      <Show when={kind() === 'gradient'}>
+      <Show when={props.kind === 'gradient'}>
         <PaneColor
           label="Start color"
-          value={stops()[0]}
+          value={color()}
           colors={props.colors}
           disabled={props.disabled}
-          onPick={(v) => {
-            setStops([v, stops()[1]]);
-            gradient();
-          }}
+          onPick={(v) => gradient(v)}
         />
         <PaneColor
           label="End color"
-          value={stops()[1]}
+          value={end()}
           colors={props.colors}
           disabled={props.disabled}
           onPick={(v) => {
-            setStops([stops()[0], v]);
+            setEnd(v);
             gradient();
           }}
         />
@@ -263,6 +254,28 @@ export function FormatPane(props: {
     shared(shapes(), (s) => s.body?.[key]);
   const inset = (index: number) =>
     shared(shapes(), (s) => s.body?.insets[index]);
+  /** Every margin the selection shares (a margin edit sets all four). */
+  const insets = () => {
+    const all = [0, 1, 2, 3].map(inset);
+    return all.every((v) => v !== undefined)
+      ? (all as [number, number, number, number])
+      : undefined;
+  };
+  /** The selected shapes' ids, to start the Effects sections afresh per selection. */
+  const selectionKey = () =>
+    shapes().length > 0
+      ? shapes()
+          .map((x) => x.id)
+          .join(',')
+      : undefined;
+  // A new array makes the Select re-assert its value; rebuild only when the
+  // direction (and with it the offered choices) changes.
+  const directionOptions = createMemo(() =>
+    directionChoices(c.textDirection()).map((d) => ({
+      value: d.value,
+      label: d.label,
+    }))
+  );
   const title = () =>
     props.section === 'background'
       ? 'Format background'
@@ -395,7 +408,7 @@ export function FormatPane(props: {
           </Show>
         </PaneGroup>
       </Show>
-      <Show when={props.section === 'effects' && shapes().length > 0}>
+      <Show when={props.section === 'effects' && selectionKey()} keyed>
         <EffectsPaneSections env={env} />
       </Show>
       <Show when={props.section === 'picture' && shapes().length > 0}>
@@ -510,10 +523,7 @@ export function FormatPane(props: {
             value={c.textDirection()}
             disabled={ro()}
             testId="pptx-pane-text-direction"
-            options={directionChoices(c.textDirection()).map((d) => ({
-              value: d.value,
-              label: d.label,
-            }))}
+            options={directionOptions()}
             onChange={(d) =>
               fireAndForget(c.setTextDirection(d), 'pptx-editor')
             }
@@ -549,13 +559,13 @@ export function FormatPane(props: {
                 value={inset(index)}
                 min={0}
                 max={500}
-                disabled={ro()}
+                disabled={ro() || !insets()}
                 onCommit={(v) => {
-                  const insets = [0, 1, 2, 3].map(
-                    (i) => inset(i) ?? (i % 2 === 0 ? 7.2 : 3.6)
-                  ) as [number, number, number, number];
-                  insets[index] = v;
-                  fireAndForget(c.body({ insets }), 'pptx-editor');
+                  const current = insets();
+                  if (!current) return;
+                  const next = [...current] as [number, number, number, number];
+                  next[index] = v;
+                  fireAndForget(c.body({ insets: next }), 'pptx-editor');
                 }}
               />
             )}

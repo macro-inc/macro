@@ -363,11 +363,12 @@ test('the format pane sets effects and picture adjustments', async ({
     .getByRole('radio', { name: 'Effects' })
     .locator('..')
     .click();
-  // Shadow starts folded when the picture has none.
-  const shadow = page.getByTestId('pptx-pane-shadow');
-  const header = shadow.getByRole('button', { name: 'Shadow' });
-  if ((await header.getAttribute('aria-expanded')) === 'false')
-    await header.click();
+  // Shadow starts folded: the logo has none.
+  const header = page
+    .getByTestId('pptx-pane-shadow')
+    .getByRole('button', { name: 'Shadow' });
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await header.click();
   const blur = page.getByTestId('pptx-pane-shadow-blur');
   await blur.fill('6');
   await blur.press('Enter');
