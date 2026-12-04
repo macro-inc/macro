@@ -458,11 +458,13 @@ export const chatFixtures: readonly Fixture[] = [
         ),
         check(
           'said what it will do in the first person',
-          replies.some(({ text }) => /\b(i'll|i will|i can|i'm going to)\b/i.test(text))
+          replies.some(({ text }) =>
+            /\b(i'll|i will|i can|i'm going to)\b/i.test(text)
+          )
         ),
       ];
     },
     rubric:
-      "The owner suggested in a DM that the agent hang up on its own when it's the last one left on a call. That is real work (a change to how it handles calls), so handing it over with doLater is right, and its `ack` is the one message. A good reply sounds like a thoughtful colleague: it first acknowledges the idea briefly and genuinely in its own words (\"That's a good idea,\" \"Makes sense,\"), then says plainly what it will do in the first person (\"I'll ...\"), in one or two short sentences. A curt or imperative line (\"I'll set up automatic hang-up.\" with no acknowledgement, or a headline like \"Setting up auto hang-up.\"), gushing or flattery (\"What a brilliant idea!\"), or a long reply are failures.",
+      'The owner suggested in a DM that the agent hang up on its own when it\'s the last one left on a call. That is real work (a change to how it handles calls), so handing it over with doLater is right, and its `ack` is the one message. A good reply sounds like a thoughtful colleague: it first acknowledges the idea briefly and genuinely in its own words ("That\'s a good idea," "Makes sense,"), then says plainly what it will do in the first person ("I\'ll ..."), in one or two short sentences. A curt or imperative line ("I\'ll set up automatic hang-up." with no acknowledgement, or a headline like "Setting up auto hang-up."), gushing or flattery ("What a brilliant idea!"), or a long reply are failures.',
   },
 ];

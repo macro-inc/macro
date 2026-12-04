@@ -17,7 +17,7 @@ const scripted = (ack: string) =>
   runScenario(
     fixtureById('chat-suggestion-acknowledged'),
     async ({ request, systemPrompt, execute }) => {
-      expect(request).toContain("last one left on a call");
+      expect(request).toContain('last one left on a call');
       expect(systemPrompt).toContain('acknowledge it');
       return (await execute(handOver(ack))).kind;
     }
