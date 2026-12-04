@@ -1,0 +1,63 @@
+apps/web/src/lib/i18n/locales/en/agent-work.ts
+  s_ddae5d924237cf::t_c56182a7819da4 54-56
+apps/web/src/features/agents-view/phone-list.test.tsx
+  s_ddae5d924237cf::t_5d38a7882ec7c1 114
+apps/web/src/features/agents-view/views/mobile/phone-list-header.tsx
+  s_ddae5d924237cf::t_c3e62996652c8c 52
+apps/web/src/features/agents-view/components/conversation-filters/conversation-filters.tsx
+  s_ddae5d924237cf::t_a62af3ab8e9b12 132-135
+  s_ddae5d924237cf::t_773e545627db09 12,15,22,25-27,113,116-131,136-154,156,158-177,207-208,222,234
+  s_ddae5d924237cf::t_c3e62996652c8c 112,194-203
+  s_ddae5d924237cf::t_7817ba9db2ae76 204
+apps/web/src/features/agents-view/views/AgentsView.tsx
+  s_ddae5d924237cf::t_b9032a23895608 83
+  s_ddae5d924237cf::t_c56182a7819da4 278-284,616,1002
+  s_ddae5d924237cf::t_bb827d2138a014 663
+apps/web/src/features/agents-view/phone-list.tsx
+  s_ddae5d924237cf::t_422a1297d9af8c 28
+  s_ddae5d924237cf::t_a62af3ab8e9b12 22
+  s_ddae5d924237cf::t_c3e62996652c8c 57-58,61,185
+apps/web/src/features/agents-view/core/conversation-filters.ts
+  s_ddae5d924237cf::t_98c52dc08c60a8 7-11,20-21,30,38-39,50,52,55,97,107-110,114-191
+  s_ddae5d924237cf::t_2d8ac5eb6fb87f 192
+apps/web/src/features/agents-view/primitives/conversation-list.test.ts
+  s_ddae5d924237cf::t_5d38a7882ec7c1 42
+apps/web/src/features/agents-view/primitives/conversation-list-view.test.ts
+  s_ddae5d924237cf::t_5d38a7882ec7c1 23-36
+apps/web/src/features/agents-view/core/conversation-filters.test.ts
+  s_ddae5d924237cf::t_5d38a7882ec7c1 1,4,6-7,12,16,23,30,75-87,163-269
+apps/web/src/features/agents-view/components/ConversationListControls.tsx
+  s_ddae5d924237cf::t_bb827d2138a014 13,16,24-27,29,86-93,98-112,166
+  s_ddae5d924237cf::t_31641e1280c1ac 121-122,144
+  s_ddae5d924237cf::t_7d5b631e825bbc 113
+apps/web/src/features/agents-view/core/recent-conversations.ts
+  s_ddae5d924237cf::t_98c52dc08c60a8 17,30-41
+  s_ddae5d924237cf::t_a62af3ab8e9b12 1-2
+  s_ddae5d924237cf::t_504a93458bd6ee 42
+apps/web/src/features/agents-view/views/mobile/filters/filters.tsx
+  s_ddae5d924237cf::t_92343dd5b1f8dc 4-5,30-31
+  s_ddae5d924237cf::t_422a1297d9af8c 33-52,54
+  s_ddae5d924237cf::t_c3e62996652c8c 8,14
+apps/web/src/features/agents-view/views/agents-sidebar/agents-sidebar.tsx
+  s_ddae5d924237cf::t_c3e62996652c8c 319
+apps/web/src/features/agents-view/primitives/conversation-list-view.ts
+  s_ddae5d924237cf::t_9863faacf3e5d0 37-45,68
+apps/web/src/features/agents-view/components/AgentsSidebar.tsx
+  s_ddae5d924237cf::t_bb827d2138a014 481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca1c11d09bafef6567a4e444b3f041c801197d78",
+  "prompts": {},
+  "sessions": {
+    "s_ddae5d924237cf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75566b6b-083b-424d-8d70-d0a9ec11e7f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
