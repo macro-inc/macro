@@ -98,6 +98,16 @@ describe('soupFindFilters', () => {
     });
   });
 
+  it('leaves the kinds a touched-by-me feed takes no filter for unfiltered', () => {
+    const { channelFilter: _channels, ...recent } = LIST_FILTERS;
+    const find = soupFindFilters(recent, 'plan', 'TOUCHED_BY_ME');
+
+    // Channels come back unmatched and are matched by shown text instead.
+    expect(find?.filters.channelFilter).toBeUndefined();
+    expect(find?.filters.emailFilter).toEqual(LIST_FILTERS.emailFilter);
+    expect(find?.loadedOnlyKinds).toEqual(['chat']);
+  });
+
   it('reads nothing when no listed kind has a predicate', () => {
     expect(
       soupFindFilters(

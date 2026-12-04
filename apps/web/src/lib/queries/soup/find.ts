@@ -9,7 +9,8 @@ import {
   type GroupedSoupInitialInput,
   type SoupContinuationInput,
   type SoupInitialInput,
-  SoupItemPreviewFieldsFragmentDoc,
+  SoupItemFieldsFragmentDoc,
+  type SoupItemStampFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import {
@@ -40,6 +41,8 @@ import type { SoupItemsInput } from './items';
 const CACHE_ROW_CAP = 3000;
 /** Matches the server read collects before it stops (and says so). */
 const SERVER_MATCH_CAP = 2000;
+/** Pages the server read takes before it stops (and says so). */
+const SERVER_PAGE_CAP = 10;
 /** A Soup page's largest size. */
 const SERVER_PAGE_SIZE = 500;
 /** The longest subject an email subject predicate takes. */
@@ -125,21 +128,45 @@ function withPredicate(own: unknown, predicate: LiteralExpr, email: boolean) {
 }
 
 /**
+ * Kinds a sort takes no filter for at all: the touched-by-me feed folds
+ * channels and email in their own domains' queries and refuses a request
+ * that filters either (`SoupErr::TouchedUnsupportedFilter`).
+ */
+const UNFILTERABLE_KINDS: Partial<
+  Record<NonNullable<SoupInitialInput['sortMethod']>, readonly KindField[]>
+> = {
+  TOUCHED_BY_ME: ['channelFilter', 'emailFilter'],
+};
+
+/**
  * The list's filters with each listed kind's text predicate added. A listed
  * kind with no predicate is left out of the request and named in
- * `loadedOnlyKinds`: its matches come from the loaded rows only. Undefined
- * when no listed kind has a predicate.
+ * `loadedOnlyKinds`: its matches come from the loaded rows only. A kind the
+ * sort takes no filter for keeps the list's own (none): its rows come back
+ * unmatched and are matched by shown text here. Undefined when no
+ * listed kind is read.
  */
 export function soupFindFilters(
   filters: GraphqlEntityFilterAst,
-  term: string
-): { filters: GraphqlEntityFilterAst; loadedOnlyKinds: string[] } | undefined {
+  term: string,
+  sortMethod?: SoupInitialInput['sortMethod']
+):
+  | {
+      filters: GraphqlEntityFilterAst;
+      loadedOnlyKinds: string[];
+    }
+  | undefined {
   const next: GraphqlEntityFilterAst = { ...filters };
   const loadedOnlyKinds: string[] = [];
+  const unfilterable = (sortMethod && UNFILTERABLE_KINDS[sortMethod]) ?? [];
   let covered = false;
 
   for (const field of [...DEFAULT_KIND_FIELDS, ...OPT_IN_KIND_FIELDS]) {
     if (!listsKind(filters, field)) continue;
+    if (unfilterable.includes(field)) {
+      covered = true;
+      continue;
+    }
     const predicate = TEXT_PREDICATES[field]?.(term);
     if (!predicate) {
       excludeKind(next, field);
@@ -163,7 +190,12 @@ const isGrouped = (input: SoupItemsInput): input is GroupedSoupInitialInput =>
   'groupBy' in input;
 
 /** One page of a flat read. */
-type FlatPage = { items: GraphqlSoupItem[]; nextCursor: string | null };
+type FlatPage = {
+  items: GraphqlSoupItem[];
+  nextCursor: string | null;
+  /** The page's touched and notified stamps, which some lists filter by. */
+  stamps?: readonly SoupItemStampFieldsFragment[];
+};
 /** One bin of a grouped read. */
 type GroupBin = {
   key: string;
@@ -191,11 +223,14 @@ export type SoupFindPorts = {
   /** The row a list renders for a record, or undefined for none. */
   entityOf: (
     record: GraphqlSoupItem,
-    emailView: SoupInitialInput['emailView']
+    context: {
+      emailView: SoupInitialInput['emailView'];
+      stamp?: SoupItemStampFieldsFragment;
+    }
   ) => EntityData | undefined;
 };
 
-const previewSelection = selectRecords(SoupItemPreviewFieldsFragmentDoc);
+const itemSelection = selectRecords(SoupItemFieldsFragmentDoc);
 
 /** A Soup list's own query, as Cmd+F reads it. */
 export type SoupFindQuery = {
@@ -235,8 +270,13 @@ export async function readSoupFindMatches(
 const entityOf = (
   ports: SoupFindPorts,
   record: GraphqlSoupItem,
-  input: SoupItemsInput
-) => ports.entityOf(record, isGrouped(input) ? undefined : input.emailView);
+  input: SoupItemsInput,
+  stamp?: SoupItemStampFieldsFragment
+) =>
+  ports.entityOf(record, {
+    emailView: isGrouped(input) ? undefined : input.emailView,
+    stamp,
+  });
 
 /**
  * The cache's answer when it evaluates the list's query exactly: every row
@@ -269,7 +309,7 @@ async function readFromCache(
     if (options.signal.aborted) return undefined;
     const chunk = await readRecordsByKeys(
       host,
-      previewSelection,
+      itemSelection,
       page.keys.slice(offset, offset + 500)
     );
     const byKey = new Map(chunk.records.map((row) => [row.recordKey, row]));
@@ -292,14 +332,33 @@ async function readFromServer(
   ports: SoupFindPorts
 ): Promise<ListFindHydration | undefined> {
   const { input, signal } = options;
-  const find = soupFindFilters(input.filters ?? {}, options.term);
+  const find = soupFindFilters(
+    input.filters ?? {},
+    options.term,
+    input.sortMethod
+  );
   if (!find) return undefined;
+  // A read with unfiltered kinds pages through their rows; it stops at a
+  // page cap and says it did.
+  let pages = 0;
+  const morePages = () => (pages += 1) < SERVER_PAGE_CAP;
 
   const hits: ListFindHit[] = [];
   const seen = new Set<string>();
-  const collect = (items: GraphqlSoupItem[], group?: string) => {
+  const collect = (
+    items: GraphqlSoupItem[],
+    group?: string,
+    stamps: readonly SoupItemStampFieldsFragment[] = []
+  ) => {
+    const stampByKey = new Map(
+      stamps.map((stamp) => [
+        `${stamp.entityTypename}:${stamp.entityId}`,
+        stamp,
+      ])
+    );
     for (const item of items) {
-      const entity = entityOf(ports, item, input);
+      const stamp = stampByKey.get(`${item.__typename}:${item.id}`);
+      const entity = entityOf(ports, item, input, stamp);
       if (!entity || seen.has(entity.id) || !options.matches(entity)) continue;
       seen.add(entity.id);
       hits.push({ key: entity.id, group });
@@ -317,7 +376,7 @@ async function readFromServer(
     for (const bin of bins) {
       collect(bin.items, bin.key);
       let cursor = bin.nextCursor;
-      while (cursor && !full() && !signal.aborted) {
+      while (cursor && !full() && morePages() && !signal.aborted) {
         const [next] = await ports.fetchGrouped(
           {
             continuation: {
@@ -338,7 +397,7 @@ async function readFromServer(
       hits,
       source: 'server',
       loadedOnlyKinds: find.loadedOnlyKinds,
-      truncated: full(),
+      truncated: full() || pages >= SERVER_PAGE_CAP,
     };
   }
 
@@ -349,8 +408,8 @@ async function readFromServer(
     expand: true,
   };
   let page = await ports.fetchFlat({ initial }, signal);
-  collect(page.items);
-  while (page.nextCursor && !full() && !signal.aborted) {
+  collect(page.items, undefined, page.stamps);
+  while (page.nextCursor && !full() && morePages() && !signal.aborted) {
     page = await ports.fetchFlat(
       {
         continuation: {
@@ -364,7 +423,7 @@ async function readFromServer(
       },
       signal
     );
-    collect(page.items);
+    collect(page.items, undefined, page.stamps);
   }
 
   return {

@@ -1,7 +1,7 @@
 import type { ListFindHydration } from '@app/components/list/find/list-find-matches';
 import {
   GroupSoupDocument,
-  SoupPreviewPageDocument,
+  SoupDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlSoupCacheHost,
@@ -18,7 +18,8 @@ import { graphqlSoupEntity } from './graphql/soup-entity';
 /**
  * The find's own reads: the app's cache host, and network-only requests
  * under their own inputs, so a cached page never stands in for the server's
- * answer and no list shares them.
+ * answer and no list shares them. Rows carry their notifications, as a
+ * list's do, so the list's read filters judge them the same way.
  */
 const LIVE_PORTS: SoupFindPorts = {
   cacheHost: () =>
@@ -26,7 +27,7 @@ const LIVE_PORTS: SoupFindPorts = {
   fetchFlat: async (input, signal) => {
     const result = await getGraphqlSoupClient()
       .query(
-        SoupPreviewPageDocument,
+        SoupDocument,
         { input },
         { requestPolicy: 'network-only', fetchOptions: { signal } }
       )
@@ -34,7 +35,11 @@ const LIVE_PORTS: SoupFindPorts = {
     if (result.error) throw result.error;
     const soup = result.data?.user.soup;
     if (!soup) throw new Error('Soup find page returned no data');
-    return { items: soup.items, nextCursor: soup.nextCursor };
+    return {
+      items: soup.items,
+      nextCursor: soup.nextCursor,
+      stamps: soup.stamps,
+    };
   },
   fetchGrouped: async (input, signal) => {
     const result = await getGraphqlSoupClient()
@@ -53,7 +58,14 @@ const LIVE_PORTS: SoupFindPorts = {
       nextCursor: bin.nextCursor,
     }));
   },
-  entityOf: (record, emailView) => graphqlSoupEntity(record, { emailView }),
+  entityOf: (record, { emailView, stamp }) =>
+    graphqlSoupEntity(record, {
+      emailView,
+      stamps: stamp && {
+        touchedAt: stamp.touchedAt,
+        notifiedAt: stamp.notifiedAt,
+      },
+    }),
 };
 
 /** `readSoupFindMatches` over the app's cache and GraphQL client. */

@@ -22,7 +22,7 @@ export function ListFindBar(props: {
     <FindBar
       controller={props.controller}
       class={cn(
-        'absolute top-2 right-3 z-10 w-96 max-w-[calc(100%-1.5rem)]',
+        'absolute top-2 right-3 z-10 w-[30rem] max-w-[calc(100%-1.5rem)]',
         props.class
       )}
     >
@@ -89,7 +89,7 @@ function ListFindField(props: { listName: string }) {
       ref={input}
       type="text"
       aria-label={t('listFind.label', { list: props.listName })}
-      class="min-w-0 flex-1 bg-transparent border-0 px-2 text-sm text-ink placeholder:text-ink-placeholder focus:outline-none focus:ring-0"
+      class="min-w-24 flex-1 bg-transparent border-0 px-2 text-sm text-ink placeholder:text-ink-placeholder focus:outline-none focus:ring-0"
       placeholder={t('listFind.placeholder')}
       value={controller.query()}
       onInput={(event) => controller.setQuery(event.currentTarget.value)}
