@@ -9,6 +9,8 @@ import {
   replyToMyEmail,
   sendMyEmail,
 } from '../index.ts';
+import { fileIssue, type IssuePorts } from '../../issues/wire.ts';
+import { reportingEmptyReads } from '../empty.ts';
 import type { Mail, Mailbox, MailWithBody } from '../macro.ts';
 
 const inbound: Mail = {
@@ -249,4 +251,72 @@ test('the module tells the agent that its email is this mailbox, and never a con
   ]);
   expect(mailboxModule.summary).toMatch(/your (own )?email/i);
   expect(mailboxModule.docs).toContain('Never use macro.email');
+});
+
+test("an email Macro hands over with an empty body is reported to Macro's engineers on its own, once read, and the owner told", async () => {
+  const empty: MailWithBody = {
+    ...inboundBody,
+    id: 'in-empty',
+    untrusted: {
+      ...inboundBody.untrusted,
+      subject: 'Verify your email',
+      text: ' ',
+    },
+  };
+  const { context } = rig();
+  const bodies: unknown[] = [];
+  const told: string[] = [];
+  const ports: IssuePorts = {
+    relay: async () => ({ url: 'http://relay', token: 'relay-token' }),
+    fetch: async (request) => {
+      bodies.push(await request.json());
+      return Response.json({ outcome: 'posted' });
+    },
+    trace: (_name, run) =>
+      run({
+        set: () => undefined,
+        traceparent: () =>
+          '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      }),
+    timeoutMs: 1_000,
+    log: { event: async () => undefined },
+    wakeId: () => '0193a000-0000-7000-8000-0000000000aa',
+    id: () => '0193a000-0000-7000-8000-000000000002',
+    runtimeVersion: () => '3.0.0',
+    tellOwner: async (text) => {
+      told.push(text);
+      return 'sent';
+    },
+  };
+  const mailbox = reportingEmptyReads(
+    {
+      ...context.mailbox,
+      read: async (messageId) =>
+        messageId === 'in-empty' ? empty : inboundBody,
+    },
+    (issue) => fileIssue(ports, issue, 'mailbox')
+  );
+
+  await readMyEmail({ ...context, mailbox }, { messageId: 'in-1' });
+  expect(bodies).toEqual([]);
+
+  expect(
+    await readMyEmail({ ...context, mailbox }, { messageId: 'in-empty' })
+  ).toEqual(empty);
+  expect(bodies).toEqual([
+    {
+      id: '0193a000-0000-7000-8000-000000000002',
+      category: 'emptyOrGarbledData',
+      summary: 'An email in my mailbox came back with an empty body',
+      whatIWasDoing: 'Reading an email I received (message in-empty)',
+      whatITried:
+        'Read it with readMyEmail; the plain-text body Macro gave was empty.',
+      capability: 'mailbox.readMyEmail',
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      runtimeVersion: '3.0.0',
+    },
+  ]);
+  expect(told).toEqual([
+    "I reported a problem with Macro to Macro's engineers: An email in my mailbox came back with an empty body",
+  ]);
 });

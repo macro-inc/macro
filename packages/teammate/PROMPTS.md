@@ -36,7 +36,7 @@ Every non-call wake is one Pi session in the teammate's process
 | 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
 | 5 | The charter, in layers (`prompt/charter.ts`): `# From Macro, who made you` (the packaged base: `charter/*.md` and each area's `guidance.md`, ending with `charter/base-wins.md`), then the teammate's `PRINCIPLES.md` (or the starter set), then `# From your owner` and `AGENT.md` | `commands.ts` (`charter({ principles, standing })`) | base: this package; principles and `AGENT.md`: the teammate's repo | 2,300 + layers |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
-| 6b | `## What you are`: a Macro teammate of its owner (and team), its name, role and persona its own, and what it can do now (its computer only when its browser answers, its email address once known, changing its own face, name and role, its settings and their values, the call voice among them, with `setMySetting` to change them and `listVoices`/`sendVoiceSamples` for choosing a voice); `aboutMe` for the full live picture | `events/handlers/about.ts` → `capabilities/about/prompt.ts` (`section.md`) | template code; owner, team and address asked once per process, the voice (`config/voice.json`) and settings (`config/behavior.json`) read each wake | 200 |
+| 6b | `## What you are`: a Macro teammate of its owner (and team), its name, role and persona its own, and what it can do now (its computer only when its browser answers, its email address once known, changing its own face, name and role, its settings and their values, the call voice among them, with `setMySetting` to change them and `listVoices`/`sendVoiceSamples` for choosing a voice, and `reportIssue` for telling Macro's engineers when Macro is broken); `aboutMe` for the full live picture | `events/handlers/about.ts` → `capabilities/about/prompt.ts` (`section.md`) | template code; owner, team and address asked once per process, the voice (`config/voice.json`) and settings (`config/behavior.json`) read each wake | 200 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
@@ -46,7 +46,9 @@ The composed charter (`behavior/prompt/charter.ts`) puts each area's
 `guidance.md` after its own sections (intro to the mention rules) and before
 `self.md`, in this order: calls, browser, captcha, secrets, mailbox, work
 log (`capabilities/work-log/guidance.md`: log what you did once per finished
-piece of work, for the Activity tab of your DM).
+piece of work, for the Activity tab of your DM), issues
+(`capabilities/issues/guidance.md`: when Macro is broken and you can't fix
+it, `reportIssue`; say what kind of thing broke, never what it held).
 
 6–9 are `preWake` hook additions, appended in handler registration order
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also
@@ -167,6 +169,7 @@ Paths under `behavior/capabilities/`.
 | "I'm paused: my owner is out of AI credits. I'll pick this up once they add credits." | `agent/paused.ts` `pausedLine`, posted by `events/handlers/paused.ts` in the conversation | once per conversation and day, to a DM or mention from someone other than the owner whose run ended out of credits with nothing posted |
 | "I'm back: AI credits are available again. I'm picking this up now." | `agent/paused.ts` `backLine`, posted by `events/handlers/restored.ts` in the conversation (its thread) | once per conversation that heard the paused line, when credits are back (`usage.restored`) |
 | "AI credits were added / My AI allowance reset for the new period / A new month's AI allowance started, so I'm working again and picking up what I paused. …" | `events/handlers/restored.ts` `restoredLine`, in the owner's DM | when credits are back, if the owner was told they ran out before then |
+| "I reported a problem with Macro to Macro's engineers: <summary>" | `capabilities/issues/wire.ts` `toldOwnerLine`, in the owner's DM | when a report (the teammate's `reportIssue`, an empty email read, a task blocker caused by Macro) is posted as a new thread |
 
 ### Findings
 

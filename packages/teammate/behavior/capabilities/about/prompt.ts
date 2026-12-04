@@ -54,6 +54,7 @@ const abilities = (glimpse: Glimpse): string => {
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
     '- Change your own face, name and role (`updateMyProfile`) when someone asks: your owner and everyone else see it at once.',
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
+    "- Tell Macro's engineers when Macro is broken and you can't fix it yourself (`reportIssue`).",
     `- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: ${settingValues(glimpse)}.`,
   ]
     .filter((line) => line !== undefined)

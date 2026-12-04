@@ -80,6 +80,8 @@ test('a teammate with everything set up is told all of it, from its live state',
     skills: ['sign-up', 'log-in'],
     yourLibraries:
       'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.',
+    whenMacroIsBroken:
+      "When Macro is broken and you can't fix it yourself (a Macro service erroring, empty or garbled data, something your work needs that Macro can't do, a refusal), call reportIssue: Macro's engineers get it with your trace, and your owner hears it was posted. Your runtime reports an email that comes back empty, and a task blocker whose cause is Macro, on its own.",
     askYourOwner:
       'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.',
     unavailable: [],

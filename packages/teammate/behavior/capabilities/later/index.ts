@@ -16,6 +16,8 @@ import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import { AlreadyAnswered } from '../chat/receipts.ts';
 import type { Committer } from '../heartbeat/committer.ts';
+import type { IssuesContext } from '../issues/context.ts';
+import { type Filed, fileIssue, type IssueCategory } from '../issues/wire.ts';
 import {
   acknowledged,
   type CancelReason,
@@ -335,6 +337,33 @@ const report = async (
 };
 
 /**
+ * What stops a task: a person's answer (`needsPerson`), or Macro or a site
+ * outside it, by the issue category that says how (`IssueCategory`).
+ */
+export type BlockerCause = 'needsPerson' | IssueCategory;
+
+/** A report on a task under way: a milestone, or a blocker with its cause. */
+export type ProgressReport = {
+  readonly taskId: string;
+  readonly text: string;
+} & (
+  | { readonly kind: 'milestone' }
+  | { readonly kind: 'blocker'; readonly cause: 'needsPerson' }
+  | {
+      readonly kind: 'blocker';
+      readonly cause: IssueCategory;
+      readonly whatITried: string;
+      readonly capability?: string;
+    }
+);
+
+/** Whether a report reached whoever waits, and what came of a blocker reported to Macro. */
+export type Progressed = {
+  readonly delivery: Delivery['status'];
+  readonly reported?: Filed['outcome'];
+};
+
+/**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own
  * (it is always posted), or "milestone" for progress worth knowing (posted
@@ -342,20 +371,39 @@ const report = async (
  * need a person's answer to go on, report the blocker and end the run
  * without finishTask: the task waits, and starts again with their answer
  * when they reply. `delivery` says whether it reached them.
+ *
+ * A blocker says what stops you as `cause`: `needsPerson` when a person's
+ * answer gets you past it; when Macro is broken, or a site outside it
+ * blocks you, the issue category that says how (as `reportIssue` takes
+ * it), with `whatITried`: Macro's engineers are told at once, with this
+ * task's trace, and your owner hears that they were (`reported`).
  */
-export const reportProgress = (
-  context: Pick<LaterContext, 'jobs' | 'post' | 'clock'>,
-  {
-    taskId,
-    kind,
-    text,
-  }: {
-    readonly taskId: string;
-    readonly kind: 'milestone' | 'blocker';
-    readonly text: string;
-  }
-): Promise<{ readonly delivery: Delivery['status'] }> =>
-  report(context, taskId, kind, text);
+export const reportProgress = async (
+  context: Pick<LaterContext, 'jobs' | 'post' | 'clock'> &
+    Pick<IssuesContext, 'issues'>,
+  input: ProgressReport
+): Promise<Progressed> => {
+  const posted = await report(context, input.taskId, input.kind, input.text);
+  if (input.kind === 'milestone' || input.cause === 'needsPerson')
+    return posted;
+  const digest = (await context.jobs.list()).digests.find(
+    ({ id }) => id === input.taskId
+  );
+  const filed = await fileIssue(
+    context.issues,
+    {
+      summary: input.text,
+      category: input.cause,
+      whatIWasDoing: `A task of mine: ${digest?.label ?? input.taskId}`,
+      whatITried: input.whatITried,
+      ...(input.capability === undefined
+        ? {}
+        : { capability: input.capability }),
+    },
+    'blocker'
+  );
+  return { ...posted, reported: filed.outcome };
+};
 
 /**
  * Ends a task you're doing with your final word to whoever asked: the
@@ -470,5 +518,6 @@ export const laterModule = module({
   },
 });
 
-export const laterCapabilities =
-  behavior<LaterContext>().capability(laterModule);
+export const laterCapabilities = behavior<
+  LaterContext & IssuesContext
+>().capability(laterModule);

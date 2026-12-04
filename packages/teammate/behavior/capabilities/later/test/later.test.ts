@@ -190,6 +190,8 @@ const area = (
   const logged: object[] = [];
   const woken: string[] = [];
   const cancelLines: string[] = [];
+  const issueBodies: unknown[] = [];
+  const toldOwner: string[] = [];
   return {
     clock,
     schedules,
@@ -234,6 +236,26 @@ const area = (
         ? { kind: 'done', reply: 'ok' }
         : options.wake(text);
     },
+    /** Reports to Macro's engineers, answered as posted; each sent body kept. */
+    issues: {
+      relay: async () => ({ url: 'http://relay', token: 'relay-token' }),
+      fetch: async (request: Request) => {
+        issueBodies.push(await request.json());
+        return Response.json({ outcome: 'posted' });
+      },
+      trace: traced.trace,
+      timeoutMs: 1_000,
+      log: { event: async () => undefined },
+      wakeId: () => undefined,
+      id: () => '0193a000-0000-7000-8000-000000000001',
+      runtimeVersion: () => '3.0.0',
+      tellOwner: async (text: string) => {
+        toldOwner.push(text);
+        return 'sent' as const;
+      },
+    },
+    issueBodies,
+    toldOwner,
     /** The stops its wakes register, as the Pi brain's do. */
     stops: wakeStops(),
     trace: traced.trace,
@@ -345,7 +367,14 @@ test('a blocker is always posted, a milestone at most every ten minutes, and the
     ack: 'On it.',
   });
   const report = (kind: 'milestone' | 'blocker', text: string) =>
-    reportProgress(context, { taskId: 'j1', kind, text });
+    kind === 'milestone'
+      ? reportProgress(context, { taskId: 'j1', kind, text })
+      : reportProgress(context, {
+          taskId: 'j1',
+          kind,
+          cause: 'needsPerson',
+          text,
+        });
   expect(await report('milestone', 'opened the page')).toEqual({
     delivery: 'posted',
   });
@@ -377,6 +406,52 @@ test('a blocker is always posted, a milestone at most every ten minutes, and the
   ]);
   // A blocker followed by a final word is past.
   expect(digest.blocker).toBeUndefined();
+});
+
+test("a blocker on Macro is posted, then reported to Macro's engineers with what was tried, and the owner told; a person's blocker reports nothing", async () => {
+  const context = area();
+  await context.work.start({
+    task: 'Sign up for Example',
+    label: 'Example sign-up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  expect(
+    await reportProgress(context, {
+      taskId: 'j1',
+      kind: 'blocker',
+      cause: 'needsPerson',
+      text: 'Which card should I use?',
+    })
+  ).toEqual({ delivery: 'posted' });
+  expect(context.issueBodies).toEqual([]);
+
+  expect(
+    await reportProgress(context, {
+      taskId: 'j1',
+      kind: 'blocker',
+      cause: 'emptyOrGarbledData',
+      whatITried: 'Read the verification email three times',
+      capability: 'mailbox.readMyEmail',
+      text: 'The verification email has an empty body in my mailbox',
+    })
+  ).toEqual({ delivery: 'posted', reported: 'posted' });
+  expect(context.issueBodies).toEqual([
+    {
+      id: '0193a000-0000-7000-8000-000000000001',
+      category: 'emptyOrGarbledData',
+      summary: 'The verification email has an empty body in my mailbox',
+      whatIWasDoing: 'A task of mine: Example sign-up',
+      whatITried: 'Read the verification email three times',
+      capability: 'mailbox.readMyEmail',
+      // The task's wake's trace, so engineers open the run that was blocked.
+      traceId: '11111111111111111111111111111111',
+      runtimeVersion: '3.0.0',
+    },
+  ]);
+  expect(context.toldOwner).toEqual([
+    "I reported a problem with Macro to Macro's engineers: The verification email has an empty body in my mailbox",
+  ]);
 });
 
 test('a line said for the running task is posted even right after a milestone, but never twice in a row; with no task running nobody is told', async () => {
@@ -552,6 +627,7 @@ test('a run that ends on an open blocker waits for an answer, says nothing over 
         await reportProgress(context, {
           taskId: 'j1',
           kind: 'blocker',
+          cause: 'needsPerson',
           text: 'What email should I use?',
         });
       return { kind: 'done', reply: 'ok' };
@@ -585,6 +661,7 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
         await reportProgress(context, {
           taskId: 'j1',
           kind: 'blocker',
+          cause: 'needsPerson',
           text: 'What email should I use?',
         });
       else
@@ -638,6 +715,7 @@ test('a message about something else resumes a blocked job, whose blocker said a
       await reportProgress(context, {
         taskId: 'j1',
         kind: 'blocker',
+        cause: 'needsPerson',
         text: 'Google wants a phone number to finish my account.',
       });
       return { kind: 'done', reply: 'ok' };
@@ -686,6 +764,7 @@ test('with two jobs blocked in one conversation, the reply run resumes the one i
       await reportProgress(context, {
         taskId,
         kind: 'blocker',
+        cause: 'needsPerson',
         text: `need ${taskId}`,
       });
       return { kind: 'done', reply: 'ok' };
@@ -1218,6 +1297,7 @@ test('an answer to an older blocker never resumes a job now waiting on a newer o
   await reportProgress(context, {
     taskId: 'j1',
     kind: 'blocker',
+    cause: 'needsPerson',
     text: 'first?',
   });
   const blocker = (await digestOf(context, 'j1')).blocker;
@@ -1232,6 +1312,7 @@ test('an answer to an older blocker never resumes a job now waiting on a newer o
         await reportProgress(context, {
           taskId: 'j1',
           kind: 'blocker',
+          cause: 'needsPerson',
           text: 'second?',
         });
         return jobs.change(...args);

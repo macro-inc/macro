@@ -14,6 +14,9 @@ import callsGuidance from '../capabilities/calls/guidance.md' with {
 import captchaGuidance from '../capabilities/captcha/guidance.md' with {
   type: 'text',
 };
+import issuesGuidance from '../capabilities/issues/guidance.md' with {
+  type: 'text',
+};
 import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
   type: 'text',
 };
@@ -54,6 +57,7 @@ const before = [
   mailboxGuidance,
   mcpGuidance,
   workLogGuidance,
+  issuesGuidance,
   self,
   source,
   owner,

@@ -83,6 +83,7 @@ What you can do now:
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
 - Ask your owner, in your DM with them, when something is theirs to decide.
+- Tell Macro's engineers when Macro is broken and you can't fix it yourself (\`reportIssue\`).
 - Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30, voice aura-2-orion-en.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
@@ -100,6 +101,7 @@ What you can do now:
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
 - Ask your owner, in your DM with them, when something is theirs to decide.
+- Tell Macro's engineers when Macro is broken and you can't fix it yourself (\`reportIssue\`).
 - Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
@@ -193,7 +195,7 @@ Summarize the launch doc.
 
 Nobody is waiting on a reply: leave what you found in your notes.
 
-Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line. If you can work around it, keep going; if only a person's answer gets you past it, end the run there without finishTask: the task waits, and starts again with their answer as soon as they reply. A milestone worth knowing is reportProgress kind "milestone". Everything you post in this run is about this task alone: never restate what another task is waiting on. Unless you are ending on such a blocker, end with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If a run that isn't waiting on a person ends without it, they are told you stopped without finishing."
+Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, with its \`cause\`: \`needsPerson\` when a person's answer gets you past it; when Macro is broken, or a site outside it blocks you, the issue category that says how, with \`whatITried\`, so Macro's engineers hear of it. If you can work around it, keep going; if only a person's answer gets you past it, end the run there without finishTask: the task waits, and starts again with their answer as soon as they reply. A milestone worth knowing is reportProgress kind "milestone". Everything you post in this run is about this task alone: never restate what another task is waiting on. Unless you are ending on such a blocker, end with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If a run that isn't waiting on a person ends without it, they are told you stopped without finishing."
 `;
 
 exports[`wake requests: task, report in thread 1`] = `
@@ -203,7 +205,7 @@ Summarize the launch doc.
 
 Whoever asked is waiting in channel channel-1, in the thread of message message-1.
 
-Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line. If you can work around it, keep going; if only a person's answer gets you past it, end the run there without finishTask: the task waits, and starts again with their answer as soon as they reply. A milestone worth knowing is reportProgress kind "milestone". Everything you post in this run is about this task alone: never restate what another task is waiting on. Unless you are ending on such a blocker, end with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If a run that isn't waiting on a person ends without it, they are told you stopped without finishing."
+Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, with its \`cause\`: \`needsPerson\` when a person's answer gets you past it; when Macro is broken, or a site outside it blocks you, the issue category that says how, with \`whatITried\`, so Macro's engineers hear of it. If you can work around it, keep going; if only a person's answer gets you past it, end the run there without finishTask: the task waits, and starts again with their answer as soon as they reply. A milestone worth knowing is reportProgress kind "milestone". Everything you post in this run is about this task alone: never restate what another task is waiting on. Unless you are ending on such a blocker, end with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If a run that isn't waiting on a person ends without it, they are told you stopped without finishing."
 `;
 
 exports[`wake requests: secrets decided, wake 1`] = `
@@ -1159,6 +1161,20 @@ by you: don't put hours in the log. The log is a record, not the work: if
 a row is refused, read its \`reason\`; when it names a link or the task you
 can't open, drop or fix that one and log once more. Never let a refused
 row hold up or fail the work.
+
+## When Macro is broken
+
+When something in Macro stops your work and you can't fix it yourself (a
+Macro service erroring, an email or a document that comes back empty or
+garbled, something your work needs that Macro gives you no way to do, a
+refusal that makes no sense), tell Macro's engineers with \`reportIssue\`
+before you give up or block on it: what broke, what you were doing, and
+what you tried. A site outside Macro blocking you is \`externalSiteBlocked\`.
+Say what kind of thing broke, never what it held: no message contents,
+passwords, codes or anyone's personal details. Your runtime files some
+reports itself (an email that comes back empty, a task blocked on Macro),
+and your owner hears of each posted one in your DM. Don't blame yourself
+or your owner for what is Macro's: say Macro was broken.
 
 ## Changing yourself
 

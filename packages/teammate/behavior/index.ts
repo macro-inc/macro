@@ -53,6 +53,8 @@ import {
   wakes as wakeDigest,
   wakesDirectory,
 } from './capabilities/jobs/wakes.ts';
+import { issuesContext } from './capabilities/issues/context.ts';
+import { issuesCapabilities } from './capabilities/issues/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
 import { cancelJob, laterCapabilities } from './capabilities/later/index.ts';
@@ -257,6 +259,8 @@ export const assistant = (
       base.log.event(logs.heartbeat, { line }).catch(() => undefined);
     },
   });
+  // Reports to Macro's engineers: the agent's, and its code's own.
+  const issues = issuesContext(base);
   // A task handed over from a reply or a call is a wake of its own, later.
   const later = laterContext(
     base,
@@ -328,7 +332,7 @@ export const assistant = (
     status.decorations.status.refresh()
   );
   const listeningEvents = listeningSources(listening.decorations);
-  const mailbox = mailboxContext(base);
+  const mailbox = mailboxContext(base, issues.decorations.issues);
   const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
@@ -471,6 +475,8 @@ export const assistant = (
     .use(profileCapabilities)
     .use(memoryCapabilities)
     .use(later)
+    // Before later's capabilities: a task's blocker on Macro files a report.
+    .use(issues)
     .use(laterCapabilities)
     .use(laterHandlers(chatEvents, scheduled, booted, later.sources.digests))
     .use(restoredHandlers(restored))
@@ -530,6 +536,7 @@ export const assistant = (
     )
     .use(workLog)
     .use(workLogCapabilities)
+    .use(issuesCapabilities)
     .use(skills)
     .use(skillsCapabilities)
     .use(telemetry)

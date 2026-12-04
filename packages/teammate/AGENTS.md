@@ -200,6 +200,16 @@ in `packages/sdk`:
   cursor. Delivery is at least once: whatever failed is tried at the next
   read, and a retry may repeat a line that already went out. A reason it
   doesn't know is malformed and logged, never guessed.
+- Issue reports (`capabilities/issues`): `reportIssue` sends a masked
+  report to `POST /brain/teammate/issue-reports` in the wake's trace, and
+  the owner hears one line in their DM when it was posted (not for a repeat
+  or a `recorded` one). The runtime files two on its own: a read of an
+  inbound email whose body comes back empty (`mailbox/empty.ts`, wrapped
+  around the mailbox port in `mailboxContext`), and a task blocker whose
+  `cause` is an issue category (`reportProgress` requires a `cause`:
+  `needsPerson` or a category). The harness dedupes and rate-limits
+  (`crates/teammate_issue_reports`); a failure is logged in the `issues`
+  stream and never fails the work.
 - Secrets are masked only by `behavior/redaction` (`maskSecrets`, with
   `known` for values the teammate holds): `crates/secret_masking`'s
   algorithm over a copy of its `shapes.json`, which

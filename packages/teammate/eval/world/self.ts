@@ -99,20 +99,14 @@ export const listLater = async ({ world }: WorldContext): Promise<string> => {
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own,
- * or "milestone" for progress worth knowing.
+ * or "milestone" for progress worth knowing. A blocker on Macro is recorded
+ * like any other: the eval world has no engineers to tell.
  */
 export const reportProgress = async (
   context: WorldContext,
-  {
-    taskId,
-    kind,
-    text,
-  }: {
-    readonly taskId: string;
-    readonly kind: 'milestone' | 'blocker';
-    readonly text: string;
-  }
-): Promise<{ readonly delivery: Delivery['status'] }> => {
+  input: later.ProgressReport
+): Promise<later.Progressed> => {
+  const { taskId, kind, text } = input;
   if (text.trim() === '') throw new Error('text: empty');
   record(context.world, { kind: 'reported', taskId, report: kind, text });
   return { delivery: deliver(context, taskOf(context, taskId), text.trim()) };
