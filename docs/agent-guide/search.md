@@ -299,7 +299,12 @@ answers: one-to-one DMs whose person matches first, then by how well the name
 matches (whole name, first word, start of a word, inside a word), with group
 chats after other kinds. The other matching chats fold behind an `N more chats`
 row under them, which lists them in place (Enter or a click) until the text
-changes; other name matches start `More Results`. A search narrowed to one type
+changes or `Show less` (the same row, now under the last chat, its caret turned
+up and `aria-expanded`) folds them again; ArrowLeft or H on one of the listed
+chats folds them too, leaving keyboard focus on the last best match. In Search
+H collapses whatever ArrowLeft would (a result's shown matches, the listed
+chats) before it means Remind me, which it still means where nothing is open;
+other list views keep H for tasks only. Other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
