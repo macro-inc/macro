@@ -17256,6 +17256,7 @@ dependencies = [
  "document_sub_type",
  "entity_access",
  "entity_access_db_utils",
+ "feature_flags",
  "futures",
  "macro_authorization",
  "macro_db_migrator",

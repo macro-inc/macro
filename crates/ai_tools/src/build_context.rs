@@ -477,10 +477,15 @@ pub async fn build_tool_service_context_from_env(
     .with_photoshop_files(Arc::new(document_files.clone()))
     .with_illustrator_files(Arc::new(document_files));
 
+    let whole_days = properties::outbound::whole_day_dates::whole_day_dates(
+        matches!(side_effect_clients.environment, Environment::Local),
+        side_effect_clients.feature_flags.clone(),
+    );
     let properties_tool_context = crate::tool_context::build_properties_tool_context(
         properties_service.clone(),
         entity_access_service.clone(),
-    );
+    )
+    .with_whole_day_dates(whole_days.clone());
 
     let user_email_service = Arc::new(
         EmailServiceImpl::new(
@@ -680,7 +685,8 @@ pub async fn build_tool_service_context_from_env(
             document_properties:
                 import::outbound::document_properties::DocumentPropertiesApplicator::new(
                     properties_service.clone(),
-                ),
+                )
+                .with_whole_day_dates(whole_days),
             team_repository: crate::tool_context::build_team_repository(pool.clone()),
             initiative_service: initiative_tool_context.service.clone(),
             project_service: project_tool_context.service.clone(),

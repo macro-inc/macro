@@ -1474,6 +1474,7 @@ pub fn build_properties_tool_context(
         service: properties,
         entity_access_service,
         actor: bot_id::MACRO_AI_BOT_ID,
+        whole_days: Arc::new(properties::domain::ports::WholeDayDatesOff),
     }
 }
 

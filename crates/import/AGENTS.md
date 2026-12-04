@@ -193,6 +193,11 @@ from this import's other databases into it are not linked.
 
 ## Gotchas
 
+- An imported date property that is a bare `YYYY-MM-DD` is stored at 00:00
+  UTC of that day for an importer with `enable-whole-day-dates`
+  (`DocumentPropertiesApplicator::with_whole_day_dates`). Any other text, or
+  without the flag, is read by `dateparser`, which gives a bare date the time
+  of the import.
 - Workspace imports write through the host's `WorkspaceWriter` (the
   `ai_tools` entity creator), which also implements `EntityCreator`; the
   import service's `N` type parameter is the Notion connection factory, and
