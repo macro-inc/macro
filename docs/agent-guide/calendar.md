@@ -93,8 +93,16 @@ occurrence. Details opened on it stay open while the move is answered, then
 follow the occurrence the answer names to its chip, and the URL drops a link's
 locator for the old one. A resize, and a one-occurrence move of a series, keep
 the key. When the answer cannot say
-which occurrence replaced the moved one (a whole series moved, a queued move),
-the details close as the old occurrence leaves the grid.
+which occurrence replaced the moved one (a queued move), or another tab or
+device moved the event, details opened from the grid on a standalone event
+follow it to its new chip when the page has exactly one occurrence of it, and
+leave the event's notifications as they were; only a landing the answer names
+marks the event read. They close as the old occurrence leaves the grid for a
+series (a whole series moved, or an event that became a series elsewhere), an
+event with more than one occurrence on the page, a teammate's card, and a move
+onto a hidden calendar or out of the dates shown. Details opened from a list
+are left to it: Agenda closes them as the moved event's row leaves it, and the
+Calls view's Upcoming list keeps them on the event as it was.
 
 If a permission change retires a successful create response, the composer uses
 the preserved server identity. If that identity cannot be read yet, it closes
