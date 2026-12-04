@@ -44,8 +44,9 @@ export type DraftTemplate = {
   /** Each place the draft differs from the author's routine or holds theirs. */
   references: TemplateReference[];
   /**
-   * The template version an existing routine (the draft's `id`) is being
-   * brought up to; absent for a new routine.
+   * The template version the draft was built from: what activating it
+   * records, or what an existing routine (the draft's `id`) is brought up
+   * to. Absent on drafts saved before it was kept.
    */
   version?: number;
 };

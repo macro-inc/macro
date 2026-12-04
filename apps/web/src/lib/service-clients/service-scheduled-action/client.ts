@@ -334,9 +334,16 @@ export const scheduledActionClient = {
       method: 'DELETE',
     }),
 
-  activateTemplate: (args: { templateId: string; body: ActionConfiguration }) =>
+  /** `version`: the template version the body was built from. */
+  activateTemplate: (args: {
+    templateId: string;
+    version?: number;
+    body: ActionConfiguration;
+  }) =>
     fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
-      `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`,
+      args.version === undefined
+        ? `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`
+        : `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate?${new URLSearchParams({ version: String(args.version) })}`,
       {
         method: 'POST',
         body: JSON.stringify(args.body),

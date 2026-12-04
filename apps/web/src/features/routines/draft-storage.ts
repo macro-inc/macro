@@ -23,6 +23,7 @@ export type RoutineDraftSlot = {
 export function draftSlot(draft: ScheduleDraft): RoutineDraftSlot | undefined {
   const template = draft.template;
   if (!template) return undefined;
+  // A new routine's draft has no id; an update's is the routine's.
   if (template.version === undefined || !draft.id)
     return { templateId: template.id };
   return {

@@ -117,6 +117,7 @@ export function useActivateTemplateMutation(
     Error,
     {
       templateId: string;
+      version?: number;
       body: ActionConfiguration;
       parentSpan?: TraceContext;
     }
@@ -125,6 +126,7 @@ export function useActivateTemplateMutation(
   return useMutation(() => ({
     mutationFn: (args: {
       templateId: string;
+      version?: number;
       body: ActionConfiguration;
       parentSpan?: TraceContext;
     }) =>
@@ -132,6 +134,7 @@ export function useActivateTemplateMutation(
         throwOnErr(() =>
           scheduledActionClient.activateTemplate({
             templateId: args.templateId,
+            version: args.version,
             body: args.body,
           })
         )

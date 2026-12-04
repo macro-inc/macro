@@ -26,6 +26,7 @@ import { templateReview } from '../core/template-draft';
 import { isClaimActive, scheduleToEntity } from './entities';
 import {
   draftFromSchedule,
+  draftToActivation,
   draftToCreateBody,
   draftToUpdateBody,
   isUnchangedUpdate,
@@ -287,10 +288,11 @@ export function createRoutineCreatorSource(): RoutineCreatorSource {
           (reference) => reference.state === 'needs_pick'
         ).length
       );
+      if (draft.template.version !== undefined)
+        span.setAttr('routine.template.version', draft.template.version);
       try {
         const routine = await activation.mutateAsync({
-          templateId: draft.template.id,
-          body: draftToCreateBody(draft),
+          ...draftToActivation(draft),
           parentSpan: span,
         });
         if (routine.id) span.setAttr('routine.id', routine.id);

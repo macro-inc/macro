@@ -24,6 +24,7 @@ import {
   draftFromSchedule,
   draftFromTemplateDraft,
   draftFromTemplateUpdate,
+  draftToActivation,
   draftToCreateBody,
   draftToTemplateUpdateBody,
   draftToUpdateBody,
@@ -872,6 +873,7 @@ describe('routines opened from a template', () => {
       appearance: { color: 'blue' },
       active_count: 2,
       updated_at: '2026-10-20T00:00:00Z',
+      version: 3,
     },
     routine: {
       name: 'Weekly digest',
@@ -1128,6 +1130,20 @@ describe('routines opened from a template', () => {
     const body = JSON.stringify(draftToCreateBody(filled));
     expect(body).toContain('channel-mine');
     expect(body).not.toContain('"blockName":"missing"');
+  });
+
+  it('activates the template version the draft was built from', () => {
+    const filled = Object.values(FILLS).reduce(
+      (draft, fill) => fill(draft),
+      opened()
+    );
+    const draft = filled.template && { ...filled, template: filled.template };
+    if (!draft) throw new Error('The draft has no template');
+    // A version shared while the page was open stays an update to offer.
+    expect(draftToActivation(draft)).toMatchObject({
+      templateId: 'template-1',
+      version: 3,
+    });
   });
 
   it('never posts a placeholder for an item to pick', () => {
