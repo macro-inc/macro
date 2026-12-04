@@ -342,14 +342,17 @@ impl PresentationService {
             .context("reading the presentation file")?;
         let ops = ops.to_vec();
         let id = document_id.clone();
-        let render = matches!(preview, EditPreview::ChangedSlides { .. });
         let span = tracing::Span::current();
         let applied = tokio::task::spawn_blocking(move || {
             let _entered = span.enter();
-            apply(id, bytes, &ops, render)
+            apply(id, bytes, &ops)
         })
         .await
         .context("editing the presentation")??;
+        // Rendering waits until the version is written, so it never widens
+        // the window between reading the deck and saving the edit.
+        let rendered_from =
+            matches!(preview, EditPreview::ChangedSlides { .. }).then(|| applied.saved.clone());
         // The write runs to completion even if this request is dropped, so a
         // version is never recorded without its file.
         let files = self.files.clone();
@@ -361,21 +364,34 @@ impl PresentationService {
             .context("saving the presentation")?;
         // The edit is saved: a preview that could not be made or stored only
         // means the result shows no images.
-        let preview = match (preview, applied.preview) {
-            (EditPreview::ChangedSlides { owner }, Some(Ok(images))) => self
-                .store(
-                    &document_id,
-                    &owner,
-                    applied.slide_count,
-                    images.images,
-                    images.omitted,
-                )
+        let preview = match (preview, rendered_from) {
+            (EditPreview::ChangedSlides { owner }, Some(bytes)) if !applied.changed.is_empty() => {
+                let changed = applied.changed;
+                let span = tracing::Span::current();
+                let rendered = tokio::task::spawn_blocking(move || {
+                    let _entered = span.enter();
+                    render_changed(bytes, &changed)
+                })
                 .await
-                .inspect_err(|error| preview_failed("storing", error))
-                .ok(),
-            (_, Some(Err(error))) => {
-                preview_failed("rendering", &error);
-                None
+                .context("rendering the changed slides")
+                .and_then(|rendered| rendered);
+                match rendered {
+                    Ok((slide_count, images)) => self
+                        .store(
+                            &document_id,
+                            &owner,
+                            slide_count,
+                            images.images,
+                            images.omitted,
+                        )
+                        .await
+                        .inspect_err(|error| preview_failed("storing", error))
+                        .ok(),
+                    Err(error) => {
+                        preview_failed("rendering", &error);
+                        None
+                    }
+                }
             }
             _ => None,
         };
@@ -415,7 +431,7 @@ impl PresentationService {
             ));
         }
         let ops = ops.to_vec();
-        let applied = tokio::task::spawn_blocking(move || apply(String::new(), bytes, &ops, false))
+        let applied = tokio::task::spawn_blocking(move || apply(String::new(), bytes, &ops))
             .await
             .context("editing the presentation")??;
         Ok((applied.saved, applied.outcome))
@@ -443,10 +459,23 @@ struct PreviewImages {
 struct Applied {
     saved: Vec<u8>,
     outcome: PresentationEditOutcome,
-    slide_count: usize,
-    /// Images of the changed slides, when asked for and a slide changed; an
-    /// error here never fails the edit.
-    preview: Option<anyhow::Result<PreviewImages>>,
+    /// 1-based numbers of the slides the batch changed, in deck order.
+    changed: Vec<usize>,
+}
+
+/// Images of the `changed` slides of the saved deck `bytes`, and its slide
+/// count.
+fn render_changed(bytes: Vec<u8>, changed: &[usize]) -> anyhow::Result<(usize, PreviewImages)> {
+    let mut pres = open(bytes)?;
+    let slide_count = pres.slides().len();
+    let selection = render::select_slides(Some(changed), slide_count)?;
+    Ok((
+        slide_count,
+        PreviewImages {
+            images: render::render_images(&mut pres, &selection.shown, embedded_fonts())?,
+            omitted: selection.omitted,
+        },
+    ))
 }
 
 /// Records on the edit's span that its preview failed. The error names no
@@ -456,14 +485,8 @@ fn preview_failed(step: &'static str, error: &anyhow::Error) {
     tracing::warn!(step, error = %error, "the presentation edit was saved without a preview");
 }
 
-/// Applies a batch to a deck; returns the new file, what changed and, when
-/// `render`, images of the changed slides.
-fn apply(
-    document_id: String,
-    bytes: Vec<u8>,
-    ops: &[EditOp],
-    render: bool,
-) -> anyhow::Result<Applied> {
+/// Applies a batch to a deck; returns the new file and what changed.
+fn apply(document_id: String, bytes: Vec<u8>, ops: &[EditOp]) -> anyhow::Result<Applied> {
     let mut pres = open(bytes)?;
     let result = pres
         .apply(ops, embedded_fonts())
@@ -500,18 +523,10 @@ fn apply(
         structure_changed: result.structure_changed,
         changed_slides,
     };
-    let preview = (render && !numbers.is_empty()).then(|| {
-        let selection = render::select_slides(Some(numbers.as_slice()), pres.slides().len())?;
-        Ok(PreviewImages {
-            images: render::render_images(&mut pres, &selection.shown, embedded_fonts())?,
-            omitted: selection.omitted,
-        })
-    });
     Ok(Applied {
         saved,
         outcome,
-        slide_count: pres.slides().len(),
-        preview,
+        changed: numbers,
     })
 }
 
