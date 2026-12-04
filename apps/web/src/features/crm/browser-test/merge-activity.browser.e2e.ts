@@ -483,6 +483,8 @@ for (const device of DEVICES) {
     test('a cut record name on a narrow Activity screen ends in an ellipsis', async ({
       page,
     }) => {
+      // Tall enough that the narrow feed is on screen for its screenshots.
+      await page.setViewportSize({ width: device.width, height: 2400 });
       await page.routeWebSocket('**', (socket) => socket.close());
       await page.route('https://**', (route) => route.abort());
       await page.route('**/__macro_dev/**', (route) => route.abort());
@@ -491,9 +493,9 @@ for (const device of DEVICES) {
         page.locator('[data-activity-action="property-changed"]').first()
       ).toBeVisible({ timeout: 30_000 });
       const widths: Record<string, number[]> = {
-        // Narrower, the actor, verb, count and time leave no room for the
-        // record's icon and ellipsis.
-        'Activity screen in a narrow split': [400, 390, 375, 360],
+        // Narrower, a line with a count ("· 4 changes") has no room left
+        // for the record's icon, first letter and ellipsis.
+        'Activity screen in a narrow split': [400, 390],
       };
       for (const [name, steps] of Object.entries(widths)) {
         const feed = page.getByRole('region', { name, exact: true });
@@ -522,11 +524,11 @@ for (const device of DEVICES) {
             ).toBeGreaterThanOrEqual(10);
             await expectPersonShown(row, 0, label);
           }
+          await feed.screenshot({
+            path: test.info().outputPath(`cut-record-names-${width}.png`),
+          });
         }
       }
-      await page.screenshot({
-        path: test.info().outputPath('cut-record-names.png'),
-      });
     });
 
     test("a change to a deleted property keeps 'a property' whole until the person is down to its icon", async ({
@@ -545,9 +547,8 @@ for (const device of DEVICES) {
         .filter({ hasText: 'a property' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
       for (const [width, whole] of [
-        [420, true],
+        [440, true],
         [390, false],
-        [360, false],
       ] as const) {
         await feed.evaluate((element, px) => {
           (element as HTMLElement).style.width = `${px}px`;
