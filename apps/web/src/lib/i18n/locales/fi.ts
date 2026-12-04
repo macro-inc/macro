@@ -1043,4 +1043,14 @@ export default {
     confirmNewTime: 'Vahvista uusi aika',
     keepCurrentTime: 'Säilytä nykyinen aika',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} lisää',
+      other: '+{{count}} lisää',
+    },
+    showMoreEvents: {
+      one: 'Näytä {{count}} tapahtuma lisää',
+      other: 'Näytä {{count}} tapahtumaa lisää',
+    },
+  },
 } satisfies PartialDictionary;

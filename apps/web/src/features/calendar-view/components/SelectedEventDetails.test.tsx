@@ -229,6 +229,7 @@ describe.each([
       scope: 'all',
       recurrenceId: undefined,
       occurrenceKey: undefined,
+      onRefused: expect.any(Function),
     });
   });
 

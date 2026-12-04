@@ -153,6 +153,7 @@ fn an_unknown_time_zone_is_bad_input() {
         task_id: ID(TASK.to_string()),
         time_zone: Some("Mars/Olympus".to_string()),
         started_at: None,
+        planned_session_id: None,
     }
     .into_domain()
     .unwrap_err();

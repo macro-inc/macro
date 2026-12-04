@@ -450,18 +450,20 @@ export const [CalendarViewContextProvider, useCalendarView] =
         changed = hiddenChanged || changed;
         if (!changed) return;
         if (hiddenChanged) setPreferences('hiddenSourceIds', [...hidden]);
-
+        if (!visible) closeHiddenEventDetails();
+      };
+      const closeHiddenEventDetails = () => {
         const selected = selection.event();
-        if (
-          !visible &&
-          selected &&
-          !isCalendarEventVisible(selected, isSourceVisible)
-        ) {
+        if (selected && !isCalendarEventVisible(selected, isSourceVisible))
           closeEventDetails();
-        }
       };
       const setSourceVisibility = (sourceId: string, visible: boolean) =>
         setSourcesVisibility([sourceId], visible);
+      // As with unchecking a teammate, only a choice that drops someone
+      // closes the card: one opened from the list while the overlay is off
+      // counts as hidden, and adding teammates must leave it open.
+      const dropsTeammate = (next: ReadonlySet<string>) =>
+        [...teamMembers.selectedMemberIds()].some((id) => !next.has(id));
 
       return {
         displaySettings,
@@ -471,6 +473,17 @@ export const [CalendarViewContextProvider, useCalendarView] =
         hiddenSourceIds,
         teamOooMembers: teamMembers.members,
         teamOooMemberIds: teamMembers.selectedMemberIds,
+        teamOooDefaultMemberIds: teamMembers.defaultMemberIds,
+        setTeamOooMembers: (ownerIds: readonly string[]) => {
+          const drops = dropsTeammate(new Set(ownerIds));
+          teamMembers.setMembers(ownerIds);
+          if (drops) closeHiddenEventDetails();
+        },
+        resetTeamOooMembers: () => {
+          const drops = dropsTeammate(teamMembers.defaultMemberIds());
+          teamMembers.resetMembers();
+          if (drops) closeHiddenEventDetails();
+        },
         isSourceVisible,
         setSourceVisibility,
         setSourcesVisibility,

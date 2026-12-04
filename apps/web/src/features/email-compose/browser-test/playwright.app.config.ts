@@ -32,7 +32,7 @@ export default defineConfig({
     {
       name: 'phone',
       testMatch:
-        /(recipient-(directory|already-added)|reply-no-recipients)\.app\.e2e\.ts$/,
+        /(recipient-(directory|already-added|remove)|reply-no-recipients)\.app\.e2e\.ts$/,
       use: {
         ...devices['iPhone 13'],
         browserName: 'chromium',

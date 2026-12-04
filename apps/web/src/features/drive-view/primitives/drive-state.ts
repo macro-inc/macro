@@ -114,6 +114,18 @@ export function createDriveState(options: {
 
     setFacetSelected,
 
+    /** Replaces one facet's values in a single write. */
+    setFacetValues: (facetId: string, ids: readonly string[]) =>
+      updateFilter(() => {
+        setState((current) => ({
+          ...current,
+          facets: normalizeFacetSelection({
+            ...current.facets,
+            [facetId]: [...ids],
+          }),
+        }));
+      }),
+
     setTags: (ids: string[]) =>
       updateFilter(() => {
         setState((current) => ({

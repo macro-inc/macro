@@ -7,6 +7,10 @@
 --
 -- Channels are sorted before their names are resolved, so the LIMIT stops the
 -- participant lookups once a page has matched.
+--
+-- A term that can name an address ($12, $13 beside $6, $11) also matches any
+-- other active member's, in every kind of channel: one probe of the channel's
+-- active members by key, made only for such a term.
 SELECT c.id AS "id!", c.updated_at AS "updated_at!"
 FROM (
     SELECT c.id, c.name, c.channel_type, c.updated_at
@@ -87,7 +91,7 @@ CROSS JOIN LATERAL (
 WHERE cardinality($6::text[]) > 0
     AND NOT EXISTS (
         SELECT 1
-        FROM unnest($6::text[]) AS p(pattern)
+        FROM unnest($6::text[], $12::text[]) AS p(pattern, member_address)
         WHERE NOT COALESCE(
             (
                 NULLIF(BTRIM(c.name), '') IS NOT NULL
@@ -103,13 +107,26 @@ WHERE cardinality($6::text[]) > 0
                     WHEN $7::bool THEN person.name ~* p.pattern
                     ELSE person.name ILIKE p.pattern
                 END
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM comms_channel_participants member
+                WHERE p.member_address IS NOT NULL
+                    AND member.channel_id = c.id
+                    AND member.left_at IS NULL
+                    AND member.user_id <> $1
+                    AND member.user_id LIKE 'macro|%'
+                    AND CASE
+                        WHEN $7::bool THEN split_part(member.user_id, '|', 2) ~* p.member_address
+                        ELSE split_part(member.user_id, '|', 2) ILIKE p.member_address
+                    END
             ),
             false
         )
     )
     AND NOT EXISTS (
         SELECT 1
-        FROM unnest($11::text[]) AS e(pattern)
+        FROM unnest($11::text[], $13::text[]) AS e(pattern, member_address)
         WHERE COALESCE(
             (
                 NULLIF(BTRIM(c.name), '') IS NOT NULL
@@ -125,6 +142,19 @@ WHERE cardinality($6::text[]) > 0
                     WHEN $7::bool THEN person.name ~* e.pattern
                     ELSE person.name ILIKE e.pattern
                 END
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM comms_channel_participants member
+                WHERE e.member_address IS NOT NULL
+                    AND member.channel_id = c.id
+                    AND member.left_at IS NULL
+                    AND member.user_id <> $1
+                    AND member.user_id LIKE 'macro|%'
+                    AND CASE
+                        WHEN $7::bool THEN split_part(member.user_id, '|', 2) ~* e.member_address
+                        ELSE split_part(member.user_id, '|', 2) ILIKE e.member_address
+                    END
             ),
             false
         )

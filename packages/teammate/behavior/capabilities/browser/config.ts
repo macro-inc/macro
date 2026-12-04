@@ -24,6 +24,8 @@ export type BrowserConfig = {
   readonly solverLease: string;
   /** Where a use of the browser marks it busy (`busy.ts`): the image's, from startup; none off a computer. */
   readonly busy: string | undefined;
+  /** The image's snapshot of the browser's network (`exit.ts`), from startup; none off a computer. */
+  readonly network: string | undefined;
 };
 
 const screenshotsDirectory = 'screenshots';
@@ -36,6 +38,7 @@ const solverLeaseFile = 'solver-lease.json';
 export const browserConfig = ({
   browserEndpoint,
   browserBusy,
+  browserNetwork,
   state,
   config,
   join,
@@ -44,6 +47,8 @@ export const browserConfig = ({
   readonly browserEndpoint: string;
   /** The image's busy directory, from startup (`MUPPET_BROWSER_BUSY_DIRECTORY`). */
   readonly browserBusy?: string;
+  /** The image's snapshot of the browser's network, from startup (`MUPPET_BROWSER_NETWORK_FILE`). */
+  readonly browserNetwork?: string;
   readonly state: Pick<State, 'private' | 'run'>;
   readonly config: Pick<Config, 'home'>;
   readonly join: (...parts: readonly string[]) => string;
@@ -55,4 +60,5 @@ export const browserConfig = ({
   screenDriver: join(config.home, ...screenDriverPath),
   solverLease: join(state.run(owner), solverLeaseFile),
   busy: browserBusy,
+  network: browserNetwork,
 });

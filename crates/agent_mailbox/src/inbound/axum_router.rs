@@ -27,8 +27,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 
 use crate::domain::models::{
-    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SendCaps, SendOutcome, WakeArrivals,
+    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, OverseenMailMessage,
+    ProviderMessageId, ReplyMessage, SendCaps, SendOutcome, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
@@ -574,7 +574,7 @@ pub async fn list_existing_messages<
     operation_id = "read_existing_agent_mailbox_message",
     params(("user_id" = String, Path), ("message_id" = String, Path)),
     responses(
-        (status = 200, body = MailMessage),
+        (status = 200, body = OverseenMailMessage),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
@@ -588,7 +588,7 @@ pub async fn read_existing_message<
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Path((user_id, message_id)): Path<(String, String)>,
-) -> Result<Json<MailMessage>, AgentMailboxHttpError> {
+) -> Result<Json<OverseenMailMessage>, AgentMailboxHttpError> {
     let agent = agent_path(&user_id)?;
     let message_id = message_path(&message_id)?;
     Ok(Json(
