@@ -158,7 +158,7 @@ describe('summarizeChecks', () => {
 });
 
 describe('job grouping', () => {
-  it('preserves job and run order, splits only the first separator, and leaves an ungrouped tail', () => {
+  it('splits only the first separator, preserves wire names, and keeps one ungrouped tail', () => {
     const checks = [
       { id: 1, name: 'CI gate', status: 'completed', conclusion: 'success' },
       {
@@ -173,72 +173,115 @@ describe('job grouping', () => {
       { id: 5, name: 'CodeRabbit', status: 'completed', conclusion: 'success' },
     ];
     const grouped = groupChecksByJob(checks);
-    expect(grouped.jobs.map((job) => job.name)).toEqual(['Web', 'Cloud']);
-    expect(grouped.jobs[0].checks.map((entry) => entry.displayName)).toEqual([
+    expect(grouped.map((job) => job.name)).toEqual(['Web', 'Cloud', '']);
+    expect(grouped[0].checks.map((entry) => entry.displayName)).toEqual([
       'Test / shard 1',
       'Lint',
     ]);
-    expect(grouped.jobs[0].checks[0].check).toBe(checks[1]);
-    expect(grouped.ungrouped.map((entry) => entry.name)).toEqual([
+    expect(grouped[0].checks[0].check).toBe(checks[1]);
+    expect(grouped[2].checks.map((entry) => entry.displayName)).toEqual([
       'CI gate',
       'CodeRabbit',
     ]);
     expect(checks[1].name).toBe('Web / Test / shard 1');
   });
 
-  it("keeps a spanning job separately in each state with only that state's runs", () => {
-    const groups = groupChecks([
-      {
-        id: 1,
-        name: 'Web / build',
-        status: 'completed',
-        conclusion: 'failure',
-      },
-      { id: 2, name: 'Web / test', status: 'in_progress' },
-      { id: 3, name: 'Web / lint', status: 'completed', conclusion: 'success' },
-      {
-        id: 4,
-        name: 'Web / optional',
-        status: 'completed',
-        conclusion: 'skipped',
-      },
+  it('prioritizes jobs and runs by failures and unfinished work, preserving provider order within each priority', () => {
+    const checks = [
+      check('Standalone failure', 'completed', 'failure'),
+      check('Passed / Build', 'completed', 'success'),
+      check('Running first / Build', 'completed', 'success'),
+      check('Failed first / Build', 'completed', 'success'),
+      check('Skipped / Optional', 'completed', 'skipped'),
+      check('Failed second / Test', 'completed', 'failure'),
+      check('Failed second / Build', 'queued'),
+      check('Failed first / Optional', 'completed', 'skipped'),
+      check('Running second / Build', 'queued'),
+      check('Mixed / Optional', 'completed', 'skipped'),
+      check('Failed first / Test', 'completed', 'failure'),
+      check('Failed first / Deploy', 'in_progress'),
+      check('Running first / Test', 'in_progress'),
+      check('Mixed / Test', 'completed', 'success'),
+      check('Standalone neutral', 'completed', 'neutral'),
+      check('Standalone queued', 'queued'),
+    ];
+    const grouped = groupChecksByJob(checks);
+    expect(grouped.map((job) => [job.name, job.outcome])).toEqual([
+      ['Failed first', 'failed'],
+      ['Failed second', 'failed'],
+      ['Running first', 'pending'],
+      ['Running second', 'pending'],
+      ['Passed', 'passed'],
+      ['Skipped', 'other'],
+      ['Mixed', 'passed'],
+      ['', 'failed'],
     ]);
-    expect(
-      (['failed', 'pending', 'passed', 'other'] as const).map((state) =>
-        groupChecksByJob(groups[state]).jobs.map((job) => [
-          job.name,
-          job.checks.map((entry) => entry.displayName),
-        ])
-      )
-    ).toEqual([
-      [['Web', ['build']]],
-      [['Web', ['test']]],
-      [['Web', ['lint']]],
-      [['Web', ['optional']]],
+    expect(grouped[0].checks.map((entry) => entry.displayName)).toEqual([
+      'Test',
+      'Deploy',
+      'Build',
+      'Optional',
     ]);
+    expect(grouped[7].checks.map((entry) => entry.displayName)).toEqual([
+      'Standalone failure',
+      'Standalone queued',
+      'Standalone neutral',
+    ]);
+    expect(checks[0].name).toBe('Standalone failure');
+    expect(checks[3].name).toBe('Failed first / Build');
   });
 
-  it('opens status sections, expands failed jobs only, and scopes user toggles to a state and job', () => {
+  it('keeps spanning jobs together and applies each filter before job grouping', () => {
     createRoot((dispose) => {
-      const view = createPrChecksView(() => CHECKS);
+      const view = createPrChecksView(() => [
+        check('Web / build', 'completed', 'failure'),
+        check('Web / test', 'in_progress'),
+        check('Web / lint', 'completed', 'success'),
+        check('Web / optional', 'completed', 'skipped'),
+      ]);
+      expect(view.jobs.map((job) => job.checks.length)).toEqual([4]);
+      view.onFilterChange('failed');
       expect(
-        (['failed', 'pending', 'passed', 'other'] as const).map((state) =>
-          view.groupOpen(state)
-        )
-      ).toEqual([true, true, true, true]);
-      expect(view.jobOpen('failed', 'Web')).toBe(true);
-      expect(view.jobOpen('pending', 'Web')).toBe(false);
-      expect(view.jobOpen('passed', 'Web')).toBe(false);
-      view.toggleJob('pending', 'Web');
-      view.toggleJob('failed', 'Web');
+        view.jobs.map((job) => job.checks.map((entry) => entry.displayName))
+      ).toEqual([['build']]);
       view.onFilterChange('pending');
-      expect(view.filter).toBe('pending');
-      expect(view.jobOpen('pending', 'Web')).toBe(true);
-      expect(view.jobOpen('failed', 'Web')).toBe(false);
-      expect(view.jobOpen('passed', 'Web')).toBe(false);
-      view.toggleGroup('failed');
-      expect(view.groupOpen('failed')).toBe(false);
-      expect(view.groupOpen('pending')).toBe(true);
+      expect(
+        view.jobs.map((job) => job.checks.map((entry) => entry.displayName))
+      ).toEqual([['test']]);
+      view.onFilterChange('passed');
+      expect(
+        view.jobs.map((job) => job.checks.map((entry) => entry.displayName))
+      ).toEqual([['lint']]);
+      view.onFilterChange('all');
+      expect(view.jobs.map((job) => job.checks.length)).toEqual([4]);
+      dispose();
+    });
+  });
+
+  it('expands new jobs by default and preserves explicit job toggles across filters and check updates', () => {
+    createRoot((dispose) => {
+      const [checks, setChecks] = createSignal([
+        check('Web / build', 'completed', 'failure'),
+        check('Web / lint', 'completed', 'success'),
+        check('__proto__ / test', 'queued'),
+        check('CI gate', 'queued'),
+      ]);
+      const view = createPrChecksView(checks);
+      expect(view.jobOpen('Web')).toBe(true);
+      expect(view.jobOpen('__proto__')).toBe(true);
+      expect(view.jobOpen('')).toBe(true);
+      view.toggleJob('Web');
+      view.toggleJob('');
+      view.onFilterChange('passed');
+      expect(view.jobOpen('Web')).toBe(false);
+      expect(view.jobOpen('__proto__')).toBe(true);
+      setChecks([...checks(), check('Cloud / build', 'queued')]);
+      view.onFilterChange('all');
+      expect(view.jobOpen('Cloud')).toBe(true);
+      expect(view.jobOpen('Web')).toBe(false);
+      expect(view.jobOpen('')).toBe(false);
+      view.toggleJob('Web');
+      expect(view.jobOpen('Web')).toBe(true);
       dispose();
     });
   });
@@ -781,33 +824,9 @@ describe('grouped checks', () => {
   });
 });
 
-function assertPhoneCheckGroups(dialog: HTMLElement) {
-  for (const outcome of ['failed', 'pending', 'passed', 'other']) {
-    const label = {
-      failed: 'Failing',
-      pending: 'Running',
-      passed: 'Passed',
-      other: 'Other',
-    }[outcome];
-    const group = within(dialog).getByRole('group', { name: label });
-    const control = within(group).getByRole('button');
-    if (!(control instanceof HTMLButtonElement))
-      throw new Error('Missing phone check group control');
-    expect(control.classList.contains('min-h-11')).toBe(true);
-    expect(control.lastElementChild?.getAttribute('data-macro-icon')).toBe(
-      'caret-right'
-    );
-    expect(control.getAttribute('aria-expanded')).toBe('true');
-    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(true);
-    control.click();
-    expect(control.getAttribute('aria-expanded')).toBe('false');
-    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(false);
-    control.click();
-  }
-}
 describe('C1 grouped checks', () => {
   it.each([false, true])(
-    'filters, folds passed checks, and keeps run metadata honest (touch: %s)',
+    'filters job groups and keeps run metadata honest (touch: %s)',
     (touch) => {
       device.touch = touch;
       vi.stubGlobal(
@@ -905,8 +924,7 @@ describe('C1 grouped checks', () => {
             .getAllByRole('group')
             .map((group) => group.getAttribute('aria-label'))
             .filter((label) => label !== null)
-        ).toEqual(['Failing', 'Running', 'Passed', 'Other']);
-        if (touch) assertPhoneCheckGroups(dialog);
+        ).toEqual(['Other']);
         expect(within(dialog).queryByText('Passed run')).not.toBeNull();
         select('passed');
         expect(within(dialog).queryByText('Passed run')).not.toBeNull();

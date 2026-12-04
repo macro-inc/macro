@@ -46,14 +46,16 @@ muted ink. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
 C1 checks-only dialog, 640px wide and fixed at the smaller of 720px or viewport
 minus 160px for every filter. Header and All/Failing/Running/Passed tabs never move;
-only All uses collapsible status sections, all open initially. Inside each section,
-checks group by the prefix before the first ` / `; grouped rows show only the suffix.
-Failed job groups start open; other job groups start collapsed. Filtered tabs retain
-job groups without status sections. Jobs spanning states appear in each relevant
-section. Preserve provider order within each state, with full-name ungrouped checks
-last. Both section and job headers toggle expansion. Every filter shows one centered muted empty line when empty,
-including No checks in All; the title icon also opens an empty PR's overlay. Neutral/skipped runs remain under
-Other in All and never count as passes. Filter-tab running icons stay static;
+every tab uses one level of collapsible job groups, with all groups initially open.
+Checks group by the prefix before the first ` / `; grouped rows show only the suffix.
+A job spanning states stays together in All; filters limit its visible checks before
+grouping. Order jobs by failed, then running, then completed work, preserving GitHub
+order within each priority; order rows the same way. Checks without a job prefix
+share one final Other group with full names. Job headers reuse the Details section
+component: name, adjacent caret and its small count, without a state icon. Details'
+checks list stays flat. Every filter shows one centered muted empty line when empty,
+including No checks in All; the title icon also opens an empty PR's overlay.
+Neutral/skipped runs never count as passes. Filter-tab running icons stay static;
 active check rows use the app's warning/pending gold Spinner and quiet current-color track.
 Skipped markers keep the original muted neutral color. Available durations and GitHub
 run links appear; durations at least 24 hours use days/hours. Queued/waiting
@@ -180,7 +182,7 @@ shared confirmation dialog with roomy 24px slots, a borderless footer, and the
 short Update stack action. When all checks finish without failures, one **All checks passed**
 summary row replaces the list and opens the full checks dialog, including when
 runs are skipped or neutral. Failed or unfinished checks retain the list;
-zero checks has no section. C1 still distinguishes Other runs from real passes.
+zero checks has no section. C1 still distinguishes neutral/skipped runs from real passes.
 Headline priority is draft, conflicts, failed checks, requested changes, pending
 reviews, running checks, then ready. An unassociated viewer gets the author layout;
 identity-backed reviewer actions never guess who the viewer is. Unknown mergeability
@@ -300,7 +302,7 @@ The standard Back control uses that owning-list action even without a page
 callback or split history, preserving the parent's Reviews scope. The phone's
 Reviews list return replaces its detail entry so later Back does not reopen the
 PR; ordinary desktop breadcrumb navigation keeps its existing history policy.
-Every phone checks disclosure uses the shared mobile row pattern, with a trailing caret and the same 44px collapsed row.
+Phone checks job headers reuse the same collapsible Details section pattern as desktop; check rows retain 44px touch sizing.
 Phone swipes use the app Pager with 24px system-edge clearance and native axis
 locking. Shared admission rejects nested horizontal scrollports, editable controls,
 sheets, and the interactive diff excerpt's `data-pager-swipe-ignore` surface;

@@ -2,7 +2,11 @@ import { beginInteraction } from '@app/observability/flow';
 import { type Accessor, createMemo } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
-import { type CheckOutcome, groupChecks } from '../data/checks';
+import {
+  type CheckOutcome,
+  groupChecks,
+  groupChecksByJob,
+} from '../data/checks';
 
 export type PrCheckFilter = 'all' | Exclude<CheckOutcome, 'other'>;
 
@@ -13,15 +17,20 @@ export function createPrChecksView(
   const groups = createMemo(() => groupChecks(checks() ?? []));
   const [state, setState] = createStore<{
     filter: PrCheckFilter;
-    expanded: Partial<Record<CheckOutcome, boolean>>;
-    expandedJobs: Record<string, boolean | undefined>;
-  }>({ filter: 'all', expanded: {}, expandedJobs: {} });
-  const groupOpen = (outcome: CheckOutcome) => state.expanded[outcome] ?? true;
-  const jobOpen = (outcome: CheckOutcome, name: string) =>
-    state.expandedJobs[`${outcome}:${name}`] ?? outcome === 'failed';
+    collapsedJobs: string[];
+  }>({ filter: 'all', collapsedJobs: [] });
+  const jobs = createMemo(() =>
+    groupChecksByJob(
+      state.filter === 'all' ? (checks() ?? []) : groups()[state.filter]
+    )
+  );
+  const jobOpen = (name: string) => !state.collapsedJobs.includes(name);
   return {
     get groups() {
       return groups();
+    },
+    get jobs() {
+      return jobs();
     },
     get filter() {
       return state.filter;
@@ -34,13 +43,13 @@ export function createPrChecksView(
         interaction.end();
       }
     },
-    groupOpen,
-    toggleGroup(outcome: CheckOutcome) {
-      setState('expanded', outcome, !groupOpen(outcome));
-    },
     jobOpen,
-    toggleJob(outcome: CheckOutcome, name: string) {
-      setState('expandedJobs', `${outcome}:${name}`, !jobOpen(outcome, name));
+    toggleJob(name: string) {
+      setState('collapsedJobs', (collapsed) =>
+        collapsed.includes(name)
+          ? collapsed.filter((job) => job !== name)
+          : [...collapsed, name]
+      );
     },
   };
 }

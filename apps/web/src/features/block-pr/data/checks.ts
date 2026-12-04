@@ -64,35 +64,50 @@ export function groupChecks(
 }
 
 export type CheckJobGroup = {
+  /** An empty name is the single group for checks without a job prefix. */
   name: string;
+  outcome: CheckOutcome;
   checks: { check: GithubPullRequestCheckRun; displayName: string }[];
 };
 
-/** Split only the first caller-job separator; preserve provider order and full wire names. */
+/** Group once by job, prioritizing failed/running work and keeping ungrouped checks last. */
 export function groupChecksByJob(
   checks: readonly GithubPullRequestCheckRun[]
-): {
-  jobs: CheckJobGroup[];
-  ungrouped: GithubPullRequestCheckRun[];
-} {
+): CheckJobGroup[] {
   const jobs = new Map<string, CheckJobGroup>();
-  const ungrouped: GithubPullRequestCheckRun[] = [];
   for (const check of checks) {
     const separator = check.name.indexOf(' / ');
-    if (separator <= 0) {
-      ungrouped.push(check);
-      continue;
-    }
-    const name = check.name.slice(0, separator);
+    const name = separator > 0 ? check.name.slice(0, separator) : '';
+    const outcome = checkOutcome(check);
     let group = jobs.get(name);
     if (!group) {
-      group = { name, checks: [] };
+      group = { name, outcome, checks: [] };
       jobs.set(name, group);
+    }
+    if (
+      OUTCOME_ORDER[outcome] < OUTCOME_ORDER[group.outcome] ||
+      (outcome === 'passed' && group.outcome === 'other')
+    ) {
+      group.outcome = outcome;
     }
     group.checks.push({
       check,
-      displayName: check.name.slice(separator + 3) || check.name,
+      displayName: name
+        ? check.name.slice(separator + 3) || check.name
+        : check.name,
     });
   }
-  return { jobs: [...jobs.values()], ungrouped };
+  const groups = [...jobs.values()];
+  for (const group of groups) {
+    group.checks.sort(
+      (a, b) =>
+        OUTCOME_ORDER[checkOutcome(a.check)] -
+        OUTCOME_ORDER[checkOutcome(b.check)]
+    );
+  }
+  return groups.sort((a, b) => {
+    if (a.name === '') return 1;
+    if (b.name === '') return -1;
+    return OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome];
+  });
 }

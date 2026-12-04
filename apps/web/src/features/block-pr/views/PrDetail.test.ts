@@ -2158,7 +2158,7 @@ describe('M2 actions and Trial D accessibility', () => {
         document
           .querySelector('[role="group"][aria-label="Other"]')
           ?.querySelectorAll('a, [tabindex="-1"]')
-      ).toHaveLength(2);
+      ).toHaveLength(passed.length + 2);
     } finally {
       dispose();
       container.remove();
