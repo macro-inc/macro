@@ -3,6 +3,7 @@
 mod computers;
 mod hosts;
 mod pg_audit;
+mod proxies;
 mod runtime;
 
 pub use pg_audit::PgAdminAudit;

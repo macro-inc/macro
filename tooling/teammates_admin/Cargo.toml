@@ -39,7 +39,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 teammates_control = { path = "../../crates/teammates_control" }
-team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
+team_agents = { path = "../../crates/team_agents" }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }

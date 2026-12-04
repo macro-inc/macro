@@ -8,6 +8,7 @@ pub mod models;
 pub mod oversight;
 pub mod own_costs;
 pub mod ports;
+pub mod proxy_admin;
 pub mod service;
 pub mod tasks_changed;
 pub mod voice;

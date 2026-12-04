@@ -13,6 +13,7 @@ inbound = [
   "dep:utoipa",
   "dep:zeroize",
   "hosted_runtimes/schema",
+  "team_agents/schema",
 ]
 # Each area's handler over its owning crate's admin service.
 outbound = ["dep:sqlx", "hosted_runtimes/ports"]
@@ -24,6 +25,7 @@ hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
 serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
+team_agents = { path = "../team_agents" }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

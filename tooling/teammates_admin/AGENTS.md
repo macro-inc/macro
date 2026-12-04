@@ -3,7 +3,7 @@
 The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (browser proxies), `hosts` and `computers` (Firecracker), `channels` (runtime
 release channels) and `runtime` (the desired runtime, one computer's update);
-`hosts`, `computers` and `runtime` via `src/control_plane.rs`: `POST
+all but `mail` and `channels` via `src/control_plane.rs`: `POST
 /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as actor. Add
 provisioning and removal under `agents`. Feature `mail` (default) links Kafka's
 C library; without it the binary builds musl-static (the rollout workflow's).
@@ -14,8 +14,8 @@ C library; without it the binary builds musl-static (the rollout workflow's).
   ports, tested there (like `agent_mailbox::domain::admin`); this binary has no
   SQL, raw provider calls or policy. Add `src/<area>.rs` and a `main.rs` variant.
 - `mail` runs under `email-service`; every other area under
-  `agent-harness-service` (which lacks `ENVIRONMENT`) through the harness's
-  internal routes, since the harness holds the grants, catalog and bucket:
+  `agent-harness-service` (which lacks `ENVIRONMENT`) through the harness,
+  which holds the grants, catalog and bucket:
 
   ```bash
   doppler run --project email-service --config dev -- \

@@ -35,7 +35,7 @@ enum Command {
     Mail(mail::MailCommand),
     /// Residential browser proxies leased by agent teammates.
     #[command(subcommand)]
-    Proxies(proxies::ProxyCommand),
+    Proxies(proxies::ProxyCommandLine),
     /// Firecracker hosts: register one, and its admission and overcommit.
     #[command(subcommand)]
     Hosts(hosts::HostCommandLine),
