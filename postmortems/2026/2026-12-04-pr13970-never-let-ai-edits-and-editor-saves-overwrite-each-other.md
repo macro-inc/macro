@@ -78,7 +78,9 @@ times on a conflict; the editor saves through the new `PUT
 the latest version. The live copy records the highest stored version it holds
 (`pptxFile` map), and an editor brings the changes of any newer version into it
 when it opens the deck, when its save is refused, and when told of an AI edit,
-then saves on top of it.
+then saves on top of it. A live copy from before this change has no record of
+its base version, so it adopts the version it is opened with (the old
+behaviour); an agent's edit already stranded in such a copy is not recovered.
 
 ## How it was found
 
