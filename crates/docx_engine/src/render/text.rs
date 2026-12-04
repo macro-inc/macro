@@ -210,6 +210,31 @@ pub(super) fn line_nodes(r: &mut Renderer<'_>, pl: &PlacedLine, out: &mut Vec<No
                 let Some(font) = c.font else {
                     continue;
                 };
+                if let Some(parts) = inline.glyph_parts.get(&k) {
+                    let size = if c.size > 0.0 { c.size } else { style.size };
+                    let (x, y) = (pl.x + lines.x[k], baseline - style.shift);
+                    let color = style.color;
+                    let bold = font.synthetic_bold.then_some(size * 0.035);
+                    if batch.color != color || batch.bold.is_some() != bold.is_some() {
+                        batch.flush(out);
+                        batch.color = color;
+                    }
+                    batch.bold = bold;
+                    for &(glyph, dx, dy) in parts.iter() {
+                        if let Some(p) = glyph_path(
+                            r,
+                            font.face,
+                            glyph,
+                            (x + dx, y - dy),
+                            size,
+                            style.props.scale,
+                            font.synthetic_italic,
+                        ) {
+                            batch.path.extend(&p);
+                        }
+                    }
+                    continue;
+                }
                 if c.glyph == 0 {
                     if missing_advance(c.ch).is_some_and(|a| a > 0.0) {
                         // No face has the character: a light box shows
