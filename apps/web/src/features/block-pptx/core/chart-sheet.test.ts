@@ -101,9 +101,9 @@ describe('chart ranges', () => {
         { name: 'C1', x: 'A2:A4', values: 'C2:C4' },
       ],
     };
-    expect(
-      chartRangeRoles(scatter).filter((r) => r.role === 'x')
-    ).toHaveLength(1);
+    expect(chartRangeRoles(scatter).filter((r) => r.role === 'x')).toHaveLength(
+      1
+    );
     expect(growRanges(scatter, { row: 4, column: 1 }).series[0]).toEqual({
       name: 'B1',
       x: 'A2:A5',
