@@ -79,6 +79,23 @@ export function useIncludedAiCentsByTier(): () => Partial<
     );
 }
 
+function aiUsageBreakdownQueryOptions(
+  period: AiUsageBreakdownPeriod,
+  enabled: boolean
+) {
+  return {
+    queryKey: authKeys.aiUsageBreakdown(period).queryKey,
+    queryFn: async () =>
+      await throwOnErr(
+        async () => await authServiceClient.getAiUsageBreakdown(period)
+      ),
+    staleTime: AI_BILLING_SUMMARY_STALE_TIME,
+    throwOnError: false,
+    retry: 1,
+    enabled,
+  };
+}
+
 /**
  * What the signed-in user's counted AI usage in the current or previous
  * billing period went to, by category, as shares of the usage and the limit.
@@ -87,17 +104,7 @@ export function useAiUsageBreakdownQuery(
   period: () => AiUsageBreakdownPeriod,
   enabled: () => boolean
 ) {
-  return useQuery(() => ({
-    queryKey: authKeys.aiUsageBreakdown(period()).queryKey,
-    queryFn: async () =>
-      await throwOnErr(
-        async () => await authServiceClient.getAiUsageBreakdown(period())
-      ),
-    staleTime: AI_BILLING_SUMMARY_STALE_TIME,
-    throwOnError: false,
-    retry: 1,
-    enabled: enabled(),
-  }));
+  return useQuery(() => aiUsageBreakdownQueryOptions(period(), enabled()));
 }
 
 /** The signed-in user's billing summary, from the cache when fresh. Rejects
