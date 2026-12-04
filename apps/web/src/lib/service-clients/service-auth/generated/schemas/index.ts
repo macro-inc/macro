@@ -406,6 +406,7 @@ export * from './userLanguage';
 export * from './userLanguageLanguage';
 export * from './userLinkResponse';
 export * from './userName';
+export * from './userNameEmail';
 export * from './userNameFirstName';
 export * from './userNameLastName';
 export * from './userNames';
