@@ -53,13 +53,18 @@ calls keep their Join and Decline actions.
 
 Every way of opening a conversation follows one rule
 (`arrivalFocusesComposer` in `features/channel/composer-arrival-focus.ts`):
-a click, Enter or Cmd+K focuses its composer, whether it opens from the Chat
-sidebar, Home, the Notifications list, search, a link or mention, a
-notification, or in a new split. Arrow keys and `j` / `k` preview conversations
-and keep focus in the list. Back/Forward, switching to a view that restores its
-last conversation (the sidebar or a `g` shortcut), and taps leave focus where
-it is, so the on-screen keyboard stays down. A click or Enter on the
-conversation already open focuses its composer again.
+Enter or Cmd+K focuses its composer, whether it opens from the Chat sidebar,
+Home, the Notifications list, search, or in a new split. A click (a row, a link
+or mention, a search result) only shows the conversation and leaves the
+keyboard where it was, so the list's keys keep working: in Notifications `e`
+marks the row done, and Enter on the row then focuses the composer. An Enter
+counts only while the keyboard is the last input, so a click after an earlier
+Enter doesn't focus. Arrow keys and `j` / `k` preview conversations and keep
+focus in the list. Back/Forward, switching to a view that restores its last
+conversation (the sidebar or a `g` shortcut), and taps leave focus where it
+is, so the on-screen keyboard stays down. Enter on the conversation already
+open focuses its composer again. Each list asks for focus from its activation
+`reason` (`'keyboard'`, not `'pointer'`).
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -82,8 +87,9 @@ drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
-then click another conversation and type. Repeat from Home and from the
-Notifications list.
+then click another conversation (focus stays on its row) and press Enter (the
+composer takes focus). Repeat from Home and from the Notifications list, where
+`e` after a click marks the row done.
 
 ## Message links
 

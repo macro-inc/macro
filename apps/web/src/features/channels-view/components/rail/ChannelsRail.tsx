@@ -36,7 +36,6 @@ import { enableChannelTags } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
-import { isModality } from '@core/mobile/inputModality';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import type { ChannelEntity, WithNotification } from '@entity';
 import { createChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
@@ -205,15 +204,11 @@ export function ChannelsRail(props: ChannelsRailProps) {
     toast.failure('Unable to open conversation. Please try again.');
   };
 
-  // A click or Enter opens a conversation to write in, so its composer takes
-  // focus; arrowing through the rail only previews. A tap would raise the
-  // on-screen keyboard.
-  const activationOptions = () => ({ focusComposer: !isModality('touch') });
-
   const selectChannel = async (
     channel: WithNotification<ChannelEntity>,
     channelId: string,
-    openInNewSplit: boolean
+    openInNewSplit: boolean,
+    focusComposer = false
   ) => {
     try {
       const entity = withEntityNotifications(channel, notificationSource);
@@ -233,7 +228,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
         }),
       });
       const previous = selectedChannel();
-      if (!setSelectedChannel(selection, activationOptions())) return;
+      if (!setSelectedChannel(selection, { focusComposer })) return;
       // The detail owns read marking on route opens. Re-clicks refresh and
       // mark again even though the mounted route does not change.
       if (previous?.id === selection.id && channel.isParticipant !== false) {
@@ -258,7 +253,8 @@ export function ChannelsRail(props: ChannelsRailProps) {
     pending: Promise<WithNotification<ChannelEntity>>,
     request: number,
     channelId: string,
-    openInNewSplit: boolean
+    openInNewSplit: boolean,
+    focusComposer = false
   ) => {
     try {
       const channel = await pending;
@@ -267,7 +263,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       await startTransition(() => {
         if (request === activation)
           fireAndForget(
-            selectChannel(channel, channelId, openInNewSplit),
+            selectChannel(channel, channelId, openInNewSplit, focusComposer),
             'channels-view'
           );
       });
@@ -276,7 +272,15 @@ export function ChannelsRail(props: ChannelsRailProps) {
     }
   };
 
-  const activateChannel = (channel: ChannelEntity, openInNewSplit: boolean) => {
+  /**
+   * Enter opens a conversation to write in, so its composer takes focus. A
+   * click only shows it and leaves the keyboard in the rail.
+   */
+  const activateChannel = (
+    channel: ChannelEntity,
+    openInNewSplit: boolean,
+    focusComposer = false
+  ) => {
     const request = ++activation;
     // Capture before hydrate/await — store proxies from the list can lose
     // fields if the query refreshes while notifications are fetched.
@@ -301,7 +305,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
             ? { kind: 'message', ...channel.target }
             : undefined,
         }),
-        activationOptions()
+        { focusComposer }
       );
       return;
     }
@@ -313,12 +317,18 @@ export function ChannelsRail(props: ChannelsRailProps) {
     // instances of that constructor. Detect the pending edge structurally.
     if ('then' in selection) {
       fireAndForget(
-        selectHydratedChannel(selection, request, channelId, false),
+        selectHydratedChannel(
+          selection,
+          request,
+          channelId,
+          false,
+          focusComposer
+        ),
         'channels-view'
       );
     } else {
       fireAndForget(
-        selectChannel(selection, channelId, false),
+        selectChannel(selection, channelId, false, focusComposer),
         'channels-view'
       );
     }
@@ -920,7 +930,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
           row.kind === 'conversation' &&
           row.channel.id === initialSelectedChannelId
       )?.id,
-      onActivate: ({ item, metadata }) => {
+      onActivate: ({ item, metadata, reason }) => {
         activation++;
         previewAfterNavigation.clear();
         const openInNewSplit =
@@ -966,7 +976,8 @@ export function ChannelsRail(props: ChannelsRailProps) {
 
         const channel =
           item.kind === 'conversation' ? item.channel : channelById(channelId);
-        if (channel) activateChannel(channel, openInNewSplit);
+        const focusComposer = reason === 'keyboard';
+        if (channel) activateChannel(channel, openInNewSplit, focusComposer);
         else {
           const request = ++activation;
           if (openInNewSplit) {
@@ -982,7 +993,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
           } else
             setSelectedChannel(
               { type: 'channel', id: channelId },
-              activationOptions()
+              { focusComposer }
             );
         }
       },

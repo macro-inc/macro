@@ -33,10 +33,23 @@ afterEach(() => {
 });
 
 describe('composer focus when a conversation opens', () => {
-  it('focuses the composer of a conversation opened with a click', () => {
+  it('leaves focus in the list for a conversation opened with a click', () => {
     setModality('mouse');
+    expect(arrivalFocusesComposer(arrival())).toBe(false);
+    expect(arrivalFocusesComposer(arrival('search'))).toBe(false);
+  });
+
+  it('does not count an earlier Enter for a conversation opened with a click', () => {
+    setModality('keyboard');
+    lastPressed('enter');
     expect(arrivalFocusesComposer(arrival())).toBe(true);
-    expect(arrivalFocusesComposer(arrival('search'))).toBe(true);
+    setModality('mouse');
+    expect(arrivalFocusesComposer(arrival())).toBe(false);
+  });
+
+  it('focuses the composer of a conversation opened from Cmd+K by a click', () => {
+    setModality('mouse');
+    expect(arrivalFocusesComposer(arrival('kommand-menu'))).toBe(true);
   });
 
   it('focuses the composer of a conversation opened with Enter', () => {

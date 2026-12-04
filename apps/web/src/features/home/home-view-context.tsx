@@ -26,7 +26,6 @@ import {
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createAssertedContextProvider } from '@core/context/createContext';
 import { useUserId } from '@core/context/user';
-import { isModality } from '@core/mobile/inputModality';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
@@ -68,6 +67,13 @@ type HomeViewProviderProps = ContextProviderProps & {
 
 export type HomeComposerFocusRequest = { channelId: string; id: number };
 
+export type HomePreviewOptions = {
+  /** A click or Enter: a split already showing the item takes the keyboard. */
+  activate?: boolean;
+  /** Enter: a conversation's composer takes focus. */
+  focusComposer?: boolean;
+};
+
 export type HomeViewContext = {
   state: Store<HomeViewState>;
   setState: SetStoreFunction<HomeViewState>;
@@ -83,11 +89,11 @@ export type HomeViewContext = {
   calendarRefocus: Accessor<number>;
   openPreview: (
     entity: PreviewSelection,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => boolean;
   /**
-   * Set when a click or Enter previews a conversation: its composer takes
-   * focus, also when it was already open. Any other preview clears it.
+   * Set when Enter previews a conversation: its composer takes focus, also
+   * when it was already open. Any other preview clears it.
    */
   composerFocusRequest: Accessor<HomeComposerFocusRequest | undefined>;
   /** Keyboard focus back to the list, on its focused row; false without one. */
@@ -215,7 +221,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
   let lastComposerFocusRequestId = 0;
   const openPreview = (
     entity: PreviewSelection,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => {
     setStartedSessionToHighlight(undefined);
     if (entity.type === 'calendar_event') {
@@ -223,11 +229,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       return openCalendarEvent(entity, options);
     }
     const target = previewBlockTarget(entity);
-    // A tap would raise the on-screen keyboard.
     const focusComposer =
-      options?.activate === true &&
-      target.blockType === 'channel' &&
-      !isModality('touch');
+      options?.focusComposer === true && target.blockType === 'channel';
     setComposerFocusRequest(
       focusComposer
         ? { channelId: target.blockId, id: ++lastComposerFocusRequestId }

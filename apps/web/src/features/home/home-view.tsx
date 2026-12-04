@@ -25,7 +25,11 @@ import { HomeReturnBreadcrumb } from './components/HomeReturnBreadcrumb';
 import { HomeSetupPromotion } from './components/HomeSetupPromotion';
 import { HomeTabs } from './components/HomeTabs';
 import { HomeViewLayout } from './components/HomeViewLayout';
-import { HomeViewProvider, useHomeView } from './home-view-context';
+import {
+  type HomePreviewOptions,
+  HomeViewProvider,
+  useHomeView,
+} from './home-view-context';
 import { homeTour } from './tour';
 import type { HomeViewStateOptions } from './types';
 
@@ -60,7 +64,7 @@ function HomeListPane(props: {
   hasPreview: boolean;
   onPreviewEntityChange: (
     entity: PreviewSelection | undefined,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => void;
   onNewChat: () => void;
 }) {
@@ -105,7 +109,7 @@ function HomeViewRoot() {
   const newChat = closePreview;
   const onPreviewEntityChange = (
     entity: PreviewSelection | undefined,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => {
     if (entity) openPreview(entity, options);
     else closePreview();

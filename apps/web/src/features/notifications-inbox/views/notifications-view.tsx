@@ -33,7 +33,6 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
-import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -371,8 +370,9 @@ export function NotificationsView(props: NotificationsViewProps) {
   /** Leave what the content area shows for the list. */
   const closePreview = (history: HistoryOptions = {}) =>
     selection.clear(history);
-  // A click or Enter on a conversation's row hands its composer focus, also
-  // when the preview already shows it; browsing the list keeps focus here.
+  // Enter on a conversation's row hands its composer focus, also when the
+  // preview already shows it. A click or browsing the list keeps focus here,
+  // so `e` marks the row done.
   const [composerFocus, setComposerFocus] = createSignal<{
     blockId: string;
     id: number;
@@ -421,7 +421,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     getKey: (item) => item.id,
     isNavigable: isInboxNotification,
     isSelectable: isInboxRow,
-    onActivate: ({ item, metadata }) => {
+    onActivate: ({ item, metadata, reason }) => {
       const row = rowOf(item);
       if (!row) return;
       const notification = notificationOf(item);
@@ -439,7 +439,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       }
       const target = previewTargetFor(row, notification);
       setComposerFocus(
-        target?.blockType === 'channel' && !isModality('touch')
+        target?.blockType === 'channel' && reason === 'keyboard'
           ? { blockId: target.blockId, id: ++lastComposerFocusId }
           : undefined
       );

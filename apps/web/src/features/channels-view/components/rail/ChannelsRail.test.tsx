@@ -113,7 +113,10 @@ const mocks = vi.hoisted(() => ({
   },
   snooze: vi.fn(),
   success: vi.fn(),
-  activate: (_event: MouseEvent) => {},
+  activate: (
+    _event?: MouseEvent,
+    _reason: 'pointer' | 'keyboard' = 'pointer'
+  ) => {},
   row: undefined as ChannelEntity | undefined,
   failure: vi.fn(),
   prefetch: vi.fn(),
@@ -140,11 +143,12 @@ vi.mock('@app/components/list', () => ({
     items: () => ChannelRailRow[];
     onActivate: (event: {
       item: ChannelRailRow;
-      metadata: { event: MouseEvent };
+      metadata?: { event: MouseEvent };
+      reason: 'pointer' | 'keyboard';
     }) => void;
   }) => {
     mocks.actualRows = options.items;
-    mocks.activate = (event) =>
+    mocks.activate = (event, reason = 'pointer') =>
       options.onActivate({
         item: mocks.favoriteId
           ? {
@@ -165,16 +169,28 @@ vi.mock('@app/components/list', () => ({
               localIndex: 0,
               channel: mocks.row!,
             },
-        metadata: { event },
+        metadata: event ? { event } : undefined,
+        reason,
       });
     const items = () => mocks.listRows ?? options.items();
 
     return {
       items: { at: (index: number) => items()[index], all: items },
       activate: {
-        key: (id: string, activation: { metadata: { event: MouseEvent } }) => {
+        key: (
+          id: string,
+          activation: {
+            metadata: { event: MouseEvent };
+            reason: 'pointer' | 'keyboard';
+          }
+        ) => {
           const item = items().find((row) => row.id === id);
-          if (item) options.onActivate({ item, metadata: activation.metadata });
+          if (item)
+            options.onActivate({
+              item,
+              metadata: activation.metadata,
+              reason: activation.reason,
+            });
         },
       },
       focus: {
@@ -1445,7 +1461,7 @@ it.each(['team_channels', 'channels'] as const)(
     fireEvent.click(row);
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
       { type: 'channel', id: 'one', target: undefined },
-      { focusComposer: true }
+      { focusComposer: false }
     );
   }
 );
@@ -1734,7 +1750,7 @@ describe('explicit channel activation read marking', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
       { type: 'channel', id: 'another' },
-      { focusComposer: true }
+      { focusComposer: false }
     );
     resolve({ ...hydrated, id: 'uncached' });
     await Promise.resolve();
@@ -1765,7 +1781,7 @@ describe('explicit channel activation read marking', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
       { type: 'channel', id: channel.id },
-      { focusComposer: true }
+      { focusComposer: false }
     );
     expect(mocks.hydrate).not.toHaveBeenCalled();
     expect(mocks.markRead).not.toHaveBeenCalled();
@@ -1794,7 +1810,7 @@ describe('explicit channel activation read marking', () => {
         id: channel.id,
         target: { messageId: 'reply', threadId: 'thread' },
       },
-      { focusComposer: true }
+      { focusComposer: false }
     );
     expect(mocks.hydrate).not.toHaveBeenCalled();
   });
@@ -1812,7 +1828,7 @@ describe('explicit channel activation read marking', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
       { type: 'channel', id: 'two' },
-      { focusComposer: true }
+      { focusComposer: false }
     );
     resolve(hydrated);
     await Promise.resolve();
@@ -1944,37 +1960,37 @@ describe('composer focus on opening a conversation', () => {
     mocks.selected = { type: 'channel', id: 'previous' };
   });
 
-  it.each(['mouse', 'keyboard'])(
-    'asks a conversation opened by %s for its composer focus',
+  it.each(['mouse', 'touch'])(
+    'leaves the keyboard in the rail after a %s click',
     (modality) => {
       document.documentElement.dataset.modality = modality;
       mount();
       fireEvent.click(screen.getByRole('button'));
       expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
         { type: 'channel', id: channel.id },
-        { focusComposer: true }
+        { focusComposer: false }
       );
     }
   );
 
-  it('asks the open conversation for its composer focus again', () => {
-    mocks.selected = { type: 'channel', id: channel.id };
+  it('asks a conversation opened with Enter for its composer focus', () => {
     document.documentElement.dataset.modality = 'keyboard';
     mount();
-    fireEvent.click(screen.getByRole('button'));
+    mocks.activate(undefined, 'keyboard');
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
       { type: 'channel', id: channel.id },
       { focusComposer: true }
     );
   });
 
-  it('leaves the on-screen keyboard down after a tap', () => {
-    document.documentElement.dataset.modality = 'touch';
+  it('asks the open conversation for its composer focus again on Enter', () => {
+    mocks.selected = { type: 'channel', id: channel.id };
+    document.documentElement.dataset.modality = 'keyboard';
     mount();
-    fireEvent.click(screen.getByRole('button'));
+    mocks.activate(undefined, 'keyboard');
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
       { type: 'channel', id: channel.id },
-      { focusComposer: false }
+      { focusComposer: true }
     );
   });
 

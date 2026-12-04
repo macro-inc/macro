@@ -71,7 +71,7 @@ import {
   openEntityInSplitFromUnifiedList,
 } from '../../next-soup/utils';
 import { createHomeOpenRow, type PreviewedEntity } from '../home-open-row';
-import { useHomeView } from '../home-view-context';
+import { type HomePreviewOptions, useHomeView } from '../home-view-context';
 import {
   createHomeListEntryStorage,
   DEFAULT_HOME_LIST_STATE,
@@ -100,7 +100,7 @@ type HomeListProps = {
   hasPreview: boolean;
   onPreviewEntityChange: (
     entity: PreviewSelection | undefined,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => void;
   onPreviewActivate?: () => void;
 };
@@ -222,6 +222,7 @@ export function HomeList(props: HomeListProps) {
   function onActivate({
     item,
     metadata,
+    reason,
   }: ListActivation<HomeDataSourceItem, HomeListActivationMetadata>) {
     if (item.kind !== 'entity') return;
 
@@ -241,7 +242,12 @@ export function HomeList(props: HomeListProps) {
           notificationSource
         );
       }
-      showPreview(sourceRow.entity, { activate: true });
+      // Enter gives a conversation's composer the keyboard; a click leaves
+      // it in the list.
+      showPreview(sourceRow.entity, {
+        activate: true,
+        focusComposer: reason === 'keyboard',
+      });
       props.onPreviewActivate?.();
       // Home keeps the keyboard only when the item opened in Home itself,
       // and gives it to a conversation's composer.
@@ -268,7 +274,7 @@ export function HomeList(props: HomeListProps) {
 
   function showPreview(
     entity: WithNotification<EntityData> | undefined,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) {
     if (entity) markRowNotificationsSeenOnOpen(entity, notificationSource);
     openRow.previewed(previewedEntity(entity));
