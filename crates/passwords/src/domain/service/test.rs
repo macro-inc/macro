@@ -113,6 +113,7 @@ async fn metadata_never_decrypts_and_disclosure_checks_membership_and_grants() {
                     password: SecretString("sensitive-test-marker".into()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )
@@ -294,6 +295,7 @@ async fn accepted_provider_write_recovers_metadata_and_deletion_remains_resumabl
             password: SecretString("private".into()),
             notes: SecretString(String::new()),
             fields: vec![],
+            card_expiry: None,
         },
     };
     repository.fail_save.store(true, Ordering::SeqCst);
@@ -386,6 +388,7 @@ async fn cancelling_a_create_with_accepted_provider_values_erases_values_and_pre
             password: SecretString("private".into()),
             notes: SecretString(String::new()),
             fields: vec![],
+            card_expiry: None,
         },
     };
     repository.fail_save.store(true, Ordering::SeqCst);
@@ -461,6 +464,7 @@ async fn delayed_write_recovery_preserves_later_grant_revocation_and_metadata_ed
                     password: SecretString("first".into()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )
@@ -498,6 +502,7 @@ async fn delayed_write_recovery_preserves_later_grant_revocation_and_metadata_ed
                 password: SecretString("second".into()),
                 notes: SecretString(String::new()),
                 fields: vec![],
+                card_expiry: None,
             },
         )
         .await
@@ -580,6 +585,7 @@ async fn unique_totp_generations_isolate_late_writes_and_durable_cleanup_preserv
                     password: SecretString("private".into()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )
@@ -883,6 +889,7 @@ async fn a_creators_initial_favorite_is_not_shared_with_a_viewer() {
                     password: SecretString::default(),
                     notes: SecretString::default(),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )

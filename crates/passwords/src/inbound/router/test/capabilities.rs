@@ -55,6 +55,7 @@ async fn can_edit_matches_http_value_and_totp_write_authorization() {
                     password: SecretString("synthetic".into()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )

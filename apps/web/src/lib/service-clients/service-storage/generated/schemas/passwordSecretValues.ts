@@ -4,13 +4,16 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { PasswordSecretField } from './passwordSecretField';
 import type { PasswordSecretString } from './passwordSecretString';
+import type { PasswordSecretValuesCardExpiry } from './passwordSecretValuesCardExpiry';
 
 /**
  * Secret payload; never persisted in the metadata database or traced.
  */
 export interface PasswordSecretValues {
+  cardExpiry?: PasswordSecretValuesCardExpiry;
   /** Additional private fields, including their labels. */
   fields: PasswordSecretField[];
   /** Private free-form notes, stored only by the secret provider. */

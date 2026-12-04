@@ -17531,6 +17531,20 @@ export type PasswordAgentWriteResult = {
 };
 
 /**
+ * Card expiry: the last month the card can be used.
+ */
+export type PasswordCardExpiry = {
+    /**
+     * Month of the year, 1 for January.
+     */
+    month: number;
+    /**
+     * Four-digit year.
+     */
+    year: number;
+};
+
+/**
  * New folder, at the top level or inside another folder of the team.
  */
 export type PasswordCreateFolderBody = {
@@ -18007,6 +18021,7 @@ export type PasswordSecretString = string;
  * Secret payload; never persisted in the metadata database or traced.
  */
 export type PasswordSecretValues = {
+    cardExpiry?: null | PasswordCardExpiry;
     /**
      * Additional private fields, including their labels.
      */

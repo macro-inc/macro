@@ -246,6 +246,7 @@ async fn accepted_create_survives_postwrite_lookup_interruption_and_same_operati
             password: SecretString("synthetic-private-value".into()),
             notes: SecretString("synthetic-private-notes".into()),
             fields: vec![],
+            card_expiry: None,
         },
     };
     assert!(matches!(

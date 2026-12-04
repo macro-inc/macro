@@ -207,6 +207,7 @@ fn values() -> SecretValues {
         password: SecretString("synthetic-password".into()),
         notes: SecretString(String::new()),
         fields: vec![],
+        card_expiry: None,
     }
 }
 

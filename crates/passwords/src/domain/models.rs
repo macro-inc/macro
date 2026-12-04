@@ -52,6 +52,10 @@ pub struct SecretValues {
     pub notes: SecretString,
     /// Additional private fields, including their labels.
     pub fields: Vec<SecretField>,
+    /// Card items only: a write of any other kind with it is invalid. Absent on
+    /// cards saved before it; a metadata-only kind change leaves it stored, unread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_expiry: Option<CardExpiry>,
 }
 
 /// One private custom field.
@@ -193,6 +197,9 @@ impl WriteItem {
                     || field.value.0.len() > vault::MAX_VALUE_BYTES
             })
         {
+            return Err(Error::Invalid);
+        }
+        if self.values.card_expiry.is_some() && !matches!(self.kind, ItemKind::Card) {
             return Err(Error::Invalid);
         }
         Ok(())
@@ -519,5 +526,7 @@ pub struct TotpCleanup {
     pub key_id: TotpKeyId,
 }
 
+mod card;
 mod import;
+pub use card::*;
 pub use import::*;

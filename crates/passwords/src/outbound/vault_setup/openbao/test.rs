@@ -674,6 +674,7 @@ async fn real_vault_provisioner_sets_up_a_team_the_provider_can_use() {
         password: SecretString("synthetic-password".into()),
         notes: SecretString(String::new()),
         fields: vec![],
+        card_expiry: None,
     };
     let item = ItemId(uuid::Uuid::now_v7());
     assert_eq!(

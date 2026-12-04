@@ -215,6 +215,7 @@ impl AgentCreateSecret {
             password,
             notes: SecretString(String::new()),
             fields: vec![],
+            card_expiry: None,
         })
     }
 }

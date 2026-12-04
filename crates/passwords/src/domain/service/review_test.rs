@@ -48,6 +48,7 @@ async fn sharing_canonicalizes_recipient_identity_before_grants_are_persisted() 
                     password: SecretString("synthetic".into()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )
@@ -143,6 +144,7 @@ async fn disabled_and_nonmember_calls_never_acquire_vault_lease_admission() {
                             password: SecretString(String::new()),
                             notes: SecretString(String::new()),
                             fields: vec![],
+                            card_expiry: None,
                         },
                     },
                 )
@@ -167,6 +169,7 @@ async fn disabled_and_nonmember_calls_never_acquire_vault_lease_admission() {
                             password: SecretString(String::new()),
                             notes: SecretString(String::new()),
                             fields: vec![],
+                            card_expiry: None,
                         },
                     },
                 )
@@ -278,6 +281,7 @@ async fn team_default_private_admin_and_departure_preserve_creator_and_values() 
                         password: SecretString("synthetic".into()),
                         notes: SecretString(String::new()),
                         fields: vec![],
+                        card_expiry: None,
                     },
                 },
             )
@@ -335,6 +339,7 @@ async fn team_default_private_admin_and_departure_preserve_creator_and_values() 
                         password: SecretString("synthetic".into()),
                         notes: SecretString(String::new()),
                         fields: vec![],
+                        card_expiry: None,
                     },
                 },
             )
@@ -464,6 +469,7 @@ async fn canonical_agent_recipient_is_rejected_before_persisting_grants() {
                     password: SecretString(String::new()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )
@@ -570,6 +576,7 @@ async fn can_edit_reflects_current_grants_without_grant_management() {
                     password: SecretString("synthetic".into()),
                     notes: SecretString(String::new()),
                     fields: vec![],
+                    card_expiry: None,
                 },
             },
         )

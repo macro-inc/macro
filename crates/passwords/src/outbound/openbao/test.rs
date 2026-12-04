@@ -85,6 +85,7 @@ async fn local_provider_versions_totp_isolation_and_deletion_fence() {
             label: "private-label".into(),
             value: SecretString("synthetic-field".into()),
         }],
+        card_expiry: None,
     };
     let operation = uuid::Uuid::now_v7();
     assert!(
