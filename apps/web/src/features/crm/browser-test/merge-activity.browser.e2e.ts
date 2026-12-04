@@ -59,5 +59,50 @@ for (const device of DEVICES) {
         path: test.info().outputPath('merge-activity.png'),
       });
     });
+
+    test('a property change in Activity shows its new value, its name giving way first', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const row = page.locator('[data-activity-action="property-changed"]');
+      await expect(row).toContainText('2 changes', { timeout: 30_000 });
+      const value = row.getByText('3', { exact: true });
+      const shown = await value.evaluate((element) => {
+        // The row clips what runs past it; the value must end inside every
+        // box that clips it.
+        let visibleRight = Number.POSITIVE_INFINITY;
+        for (
+          let box = element.parentElement;
+          box && !box.hasAttribute('data-activity-row');
+          box = box.parentElement
+        ) {
+          if (getComputedStyle(box).overflowX !== 'visible') {
+            visibleRight = Math.min(
+              visibleRight,
+              box.getBoundingClientRect().right
+            );
+          }
+        }
+        const own = element.getBoundingClientRect();
+        return {
+          width: own.width,
+          clipped: element.scrollWidth > element.clientWidth,
+          inside: own.right <= visibleRight + 0.5,
+        };
+      });
+      expect(shown.width, 'the new value keeps its width').toBeGreaterThan(0);
+      expect(shown.clipped, 'the new value is not cut').toBe(false);
+      expect(shown.inside, 'the new value is inside the row').toBe(true);
+      const name = row.getByText('Expected Story Points', { exact: true });
+      expect(
+        await name.evaluate(
+          (element) => element.scrollWidth > element.clientWidth
+        ),
+        'the property name gives way'
+      ).toBe(true);
+    });
   });
 }

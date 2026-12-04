@@ -56,10 +56,10 @@ events to the `macro.properties` Kafka topic.
 - `src/outbound/record_merge.rs` moves a merged CRM record's values inside
   the merging domain's transaction, locking rows in key order; database cells
   move through the databases write path.
-- CRM companies and contacts (`CrmCompany` ↔ `COMPANY`, `CrmContact` ↔
-  `CONTACT`) take access from `entity_access`'s CRM rules. Stage, Owner and
-  Revenue are company-only (`is_property_applicable_to`);
-  `src/inbound/axum_router/test/crm_contact_access.rs` covers the routes.
+- CRM companies/contacts use `entity_access` CRM rules
+  (`src/inbound/axum_router/test/crm_contact_access.rs`). Stage, Owner, Revenue,
+  and team single-select `"Deal Stage"` (`is_team_deal_stage`) are refused on
+  companies by `reject_company_deal_field` (internal callers too) until cleanup.
 - A user or team definition can't take a built-in name:
   `PropertiesErr::ReservedName` (409) mirrors the
   `check_property_name_not_system` trigger, which would surface as a 500.
@@ -71,7 +71,6 @@ events to the `macro.properties` Kafka topic.
   writer's zone, which only GraphQL `setEntityProperty.timeZone` sends.
 - `ExternalChat` has no property-storage mapping, and AI property and tag
   adapters omit legacy chat targets.
-
 - `domain::ports::WholeDayDates` is the per-user `enable-whole-day-dates`
   rollout (`outbound::whole_day_dates`: on for everyone on a local stack, the
   user's PostHog flag elsewhere, off without a flag client or when the load

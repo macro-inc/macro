@@ -38,8 +38,9 @@ identity header, status, and lazy panes (Tasks, Computer, Mail, Access, Costs).
   images). Mail and Costs endpoints are owner/admin only (`/team_agents/{agent}/…`).
 - **Live naming & task pushes:** Read teammate DM titles/placeholders via
   `useConversationName` (team agents cache), not the channel directory name.
-  Tasks pane refreshes on gateway `team_agent_tasks_changed` pushes
-  (`useTeamAgentTasksChanged`) with no polling.
+  Tasks pane passes `hideTaskAssignees` and `hideTaskProject`, and refreshes
+  on gateway `team_agent_tasks_changed` pushes (`useTeamAgentTasksChanged`)
+  with no polling.
 - **Draft DM & account manager:** Creator draft DMs pass `draft` (no panes until
   created). In a teammate DM, header/in-chat account-manager controls turn off
   (`useTeammateSidebar()?.teammate()`) so the Access pane owns that row.
