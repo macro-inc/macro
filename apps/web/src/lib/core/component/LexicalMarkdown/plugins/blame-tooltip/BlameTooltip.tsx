@@ -34,9 +34,7 @@ function UserLine(props: { authorId: string; editedAt: Date }) {
       const macroId = tryMacroId(userId);
       return (
         getDisplayNameParts(macroId).firstName ||
-        (macroId
-          ? (getShownEmail(macroId) ?? getDisplayName(macroId))
-          : userId)
+        (macroId ? (getShownEmail(macroId) ?? getDisplayName(macroId)) : userId)
       );
     }
   );

@@ -111,7 +111,9 @@ export function shownEmail(
 }
 
 /** Reactive `shownEmail`; it reads names only for agent teammates. */
-export function getShownEmail(id: MacroId | undefined | null): string | undefined {
+export function getShownEmail(
+  id: MacroId | undefined | null
+): string | undefined {
   if (!id) return undefined;
   if (!isPlaceholderAddress(macroIdToEmail(id))) return macroIdToEmail(id);
   return shownEmail(id, getUserNameItem(id));

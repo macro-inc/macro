@@ -6,10 +6,10 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
-    MailboxAddress, MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox, ProviderMailboxId,
-    ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox, QueueEntry,
-    ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord, SendReservation,
-    SentMessage, WakeArrival,
+    MailboxAddress, MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox,
+    ProviderMailboxId, ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox,
+    QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord,
+    SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
