@@ -1,0 +1,26 @@
+crates/agent_session/AGENTS.md
+  s_572f2c8def8285::t_635e2b13436abc 172-178
+crates/soup/AGENTS.md
+  s_572f2c8def8285::t_635e2b13436abc 156-160
+docs/agent-guide/notifications.md
+  s_572f2c8def8285::t_635e2b13436abc 525-528
+docs/agent-guide/home.md
+  s_572f2c8def8285::t_635e2b13436abc 182-185,201-207
+  s_572f2c8def8285::t_43b70fb9fdc57d 208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2a49b30d3f1964732fedecf2375b60bd5b7d339d",
+  "prompts": {},
+  "sessions": {
+    "s_572f2c8def8285": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e5fced2-2d17-42a1-90c3-a120870e09d5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
