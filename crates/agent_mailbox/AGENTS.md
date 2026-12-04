@@ -64,7 +64,8 @@ provider (DeadSimple for now) behind the provider-neutral `MailProvider` port.
   mailbox at once; release deletes the row only unchanged (`delete_unchanged`).
   Keep both halves. Derive provider keys with `provider_key`, never raw.
 - A send past a cap queues instead of failing; check `send_by_key` before
-  counting or sending, so a retry finds a send that went out.
+  counting or sending, so a retry finds a send that went out. `mail.changed`
+  is a fire-and-forget hint (queued sends hint both ids); never retry/fail writes.
 - Provider `401`/`402`/`403` is `KeyRefused` (a deployment fault). Only codes
   confirmed live go in `ADDRESS_TAKEN_CODES`; other conflicts retry under the
   same key.
