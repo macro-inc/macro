@@ -13,6 +13,10 @@ paths:
   - "apps/web/src/features/crm/core/contact.ts"
   - "apps/web/src/features/crm/browser-test/archive/preview-adapters.ts"
   - "apps/web/src/features/crm/browser-test/archive/fixture.tsx"
+  - "apps/web/src/features/crm/browser-test/archive/picker-preview.tsx"
+  - "apps/web/src/lib/i18n/locales/en/crm-record.ts"
+  - "apps/docs/product/crm.mdx"
+  - "docs/agent-guide/crm.md"
   - "apps/web/src/features/crm/browser-test/archive/archive.browser.e2e.ts"
 severity: user-facing
 source: written
@@ -32,7 +36,7 @@ The person's email lists asked for mail by the person's addresses whatever the r
 
 ## Fix
 
-Each record kind's email lists share one rule (`views/record-mail.ts`): no read while the record is archived or its company's sync is off, and a note saying why. A person's page reads its company for the sync setting, which the contact detail doesn't carry, before it reads the mail. When the record is restored or sync turned on, the input gets its addresses back, the key changes, and the list reads in place. While the mail isn't read, the lists get an empty, disabled source: the GraphQL Soup list keeps a previous input's rows until the next input's page arrives, which a disabled read never does, so a list open during an archive would keep its threads.
+Each record kind's email lists share one rule (`views/record-mail.ts`): no read while the record is archived or its company's sync is off, and a note saying why. A live person's page reads its company for the sync setting, which the contact detail doesn't carry, before it reads the mail; an archived person's lists say so without waiting for that read. When the record is restored or sync turned on, the input gets its addresses back, the key changes, and the list reads in place. While the mail isn't read, the lists get an empty, disabled source: the GraphQL Soup list keeps a previous input's rows until the next input's page arrives, which a disabled read never does, so a list open during an archive would keep its threads.
 
 ## How it was found
 

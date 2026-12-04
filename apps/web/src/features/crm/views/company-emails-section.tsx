@@ -85,7 +85,7 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
     >
       <RecordItemList
         source={emailsQuery}
-        search={search()}
+        search={mail.block() ? undefined : search()}
         pending={!props.company}
         onClearSearch={() => setSearch('')}
         emptyContent={

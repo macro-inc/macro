@@ -470,7 +470,7 @@ their expanded targets, then check focus after confirmation or cancellation.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
 company), and **Emails** says the emails are hidden. Restoring a person loads them
-in place, without a reload. A person whose company has email sync off, as a company
+in place, without a reload, unless their company's email sync is off. A person whose company has email sync off, as a company
 restore leaves it, gets no **Recent emails**, and **Emails** says sync is disabled
 for their company.
 

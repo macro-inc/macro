@@ -618,3 +618,21 @@ test('archiving a person with Emails open says the emails are hidden', async ({
     0
   );
 });
+
+test('archiving a person while searching their emails says the emails are hidden', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await showSection(page, 'Emails');
+  await page.getByRole('searchbox', { name: 'Search emails' }).fill('person1');
+  await expect(
+    page.getByRole('button', { name: /Thread with person1@example\.com/ })
+  ).toBeVisible();
+  const dialog = await archive(page);
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByText('Emails are hidden while this person is archived.')
+  ).toBeVisible();
+  await expect(page.getByText('No matching items')).toHaveCount(0);
+});
