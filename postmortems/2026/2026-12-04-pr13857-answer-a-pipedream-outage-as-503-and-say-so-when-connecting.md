@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13857
 title: "fix(connectors): answer a Pipedream outage as 503 and say so when connecting"
 date: 2026-12-04
 area: "connectors"
@@ -9,8 +9,11 @@ crates:
   - "web"
   - "sdk"
 paths:
+  - ".github/workspace-dep-closures.json"
   - "Cargo.lock"
   - "apps/web/AGENTS.md"
+  - "apps/web/src/features/block-agent/primitives/create-connector-continuation.ts"
+  - "apps/web/src/features/connector-import/views/import-dialog.tsx"
   - "apps/web/src/features/onboarding/queries/tool-connect.ts"
   - "apps/web/src/features/settings/connections/integrations-view.test.tsx"
   - "apps/web/src/features/settings/connections/integrations-view.tsx"
@@ -57,7 +60,7 @@ source: written
 
 # fix(connectors): answer a Pipedream outage as 503 and say so when connecting
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13857](https://github.com/macro-inc/macro/pull/13857), merged 2026-12-04.
 
 ## Symptom
 
@@ -84,7 +87,7 @@ The `/connectors` and `/teammates/{account}/connectors` routes answer it with
 `UpstreamError`'s 503 and `UpstreamErrorResponse`, agent tools as
 unavailable. The cognition client maps that answer to
 `CONNECTOR_UPSTREAM_UNAVAILABLE`, and one helper (`connectFailureMessage`)
-gives every connect surface its toast: "Linear can't be connected right now.
+gives the connect toasts: "Linear can't be connected right now.
 Try again in a few minutes." The Integrations page names the app.
 
 ## How it was found
