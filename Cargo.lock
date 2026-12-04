@@ -21868,6 +21868,7 @@ dependencies = [
  "chrono",
  "clap",
  "feature_flags",
+ "hosted_runtimes",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
@@ -21880,6 +21881,7 @@ dependencies = [
  "team_agents",
  "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]
