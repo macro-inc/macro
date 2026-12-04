@@ -1,0 +1,29 @@
+apps/web/tauri/src-tauri/gen/apple/NotificationServiceExtension/Info.plist
+  s_e741442b41671a::t_589e01c1dede44 20,22
+apps/web/tauri/src-tauri/gen/apple/ShareExtension/Info.plist
+  s_e741442b41671a::t_ec302986cb6078 20,22
+apps/web/tauri/src-tauri/gen/apple/app_iOS/Info.plist
+  s_e741442b41671a::t_f378c2e82d9ead 18,31
+apps/web/tauri/src-tauri/gen/apple/project.yml
+  s_e741442b41671a::t_cd14ee804d14c4 63-64,150-151,185-186
+apps/web/tauri/src-tauri/tauri.android.conf.json
+  s_e741442b41671a::t_12832f71d3a53c 5
+apps/web/tauri/src-tauri/tauri.ios.conf.json
+  s_e741442b41671a::t_69142f90ba9e6b 3,6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "90d8b140f8c7bc8831557b2eccbc196cab52cc68",
+  "prompts": {},
+  "sessions": {
+    "s_e741442b41671a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "218053e9-fb5b-45ce-b2bc-cd64560fd791",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
