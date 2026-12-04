@@ -64,7 +64,10 @@ function scheduleLine(
       });
 }
 
-/** When an event happens, in one line, in the interface language. */
+/**
+ * When an event happens, in one line, in the interface language. Its clock
+ * times keep the calendar's clock format, like the grid's.
+ */
 export function formatEventSchedule(
   event: ScheduleEvent,
   timeFormat: CalendarTimeFormat
