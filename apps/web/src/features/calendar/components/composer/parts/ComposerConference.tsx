@@ -9,14 +9,8 @@ import {
   keptConferenceName,
 } from '../../../utils/conference-link';
 import { useCalendarConferencePreference } from '../../../utils/preferences';
+import { CalendarCallRow, CONFERENCE_STUBS } from '../../CalendarCallRow';
 import type { EventEditorConferenceChoice } from '../event-form-model';
-import {
-  CONFERENCE_STUBS,
-  ComposerCallButton,
-  ComposerCallCopy,
-  ComposerCallIcon,
-  ComposerCallText,
-} from './ComposerCallContent';
 
 export interface ComposerConferenceProps {
   provider?: CalendarCapabilities['conferenceProvider'];
@@ -92,35 +86,6 @@ export function ComposerConference(props: ComposerConferenceProps) {
     setOpen(false);
     summary?.focus({ preventScroll: true });
   };
-  const content = (value: EventEditorConferenceChoice, title: string) => (
-    <span class="flex min-w-0 flex-1 items-start gap-3">
-      <ComposerCallIcon
-        choice={value}
-        url={props.existing?.url}
-        empty={value === 'none' && !open()}
-      />
-      <span
-        class="flex min-h-8 min-w-0 flex-1 items-center py-1 pl-3"
-        classList={{ 'pr-1.5': !!link(value), 'pr-2.5': !link(value) }}
-      >
-        <ComposerCallText
-          title={title}
-          detail={detail(value)}
-          empty={value === 'none' && !open()}
-          placeholder={value !== 'none' && !link(value)}
-        />
-      </span>
-    </span>
-  );
-  const actions = (value: EventEditorConferenceChoice) => (
-    <Show when={link(value)}>
-      {(url) => (
-        <span class="relative">
-          <ComposerCallCopy url={url()} />
-        </span>
-      )}
-    </Show>
-  );
   return (
     <div
       class={props.wide ? 'calendar-composer-section min-w-0' : '-mx-4 min-w-0'}
@@ -157,24 +122,30 @@ export function ComposerConference(props: ComposerConferenceProps) {
         when={open()}
         fallback={
           <div class="relative isolate flex min-w-0 items-center gap-1 px-6 py-3 hover:bg-hover">
-            <ComposerCallButton
-              hint={[label(props.value), detail(props.value)]
-                .filter(Boolean)
-                .join('\n')}
-              ref={summary}
-              type="button"
-              class="flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-              disabled={props.disabled}
-              aria-label={`${t('calendar.conferencing')}: ${label(props.value)}`}
-              aria-expanded={false}
-              onClick={() => {
-                setOpen(true);
-                if (choices) focusFirstControl(choices);
+            <CalendarCallRow
+              mode="edit"
+              choice={props.value}
+              title={label(props.value)}
+              detail={detail(props.value)}
+              url={link(props.value)}
+              empty={props.value === 'none'}
+              placeholder={props.value !== 'none' && !link(props.value)}
+              buttonProps={{
+                type: 'button',
+                ref: (element) => {
+                  summary = element;
+                },
+                class:
+                  "flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+                disabled: props.disabled,
+                'aria-label': `${t('calendar.conferencing')}: ${label(props.value)}`,
+                'aria-expanded': false,
+                onClick: () => {
+                  setOpen(true);
+                  if (choices) focusFirstControl(choices);
+                },
               }}
-            >
-              {content(props.value, label(props.value))}
-            </ComposerCallButton>
-            {actions(props.value)}
+            />
           </div>
         }
       >
@@ -194,33 +165,30 @@ export function ComposerConference(props: ComposerConferenceProps) {
                   'hover:bg-hover': props.value !== choice.value,
                 }}
               >
-                <ComposerCallButton
-                  hint={[
-                    choice.value === 'existing'
-                      ? label(choice.value)
-                      : choice.label,
-                    detail(choice.value),
-                  ]
-                    .filter(Boolean)
-                    .join('\n')}
-                  type="button"
-                  data-call-choice
-                  class="flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-                  aria-pressed={props.value === choice.value}
-                  disabled={props.disabled}
-                  onClick={() => {
-                    conference.choose(choice.value);
-                    close();
-                  }}
-                >
-                  {content(
-                    choice.value,
+                <CalendarCallRow
+                  mode="edit"
+                  choice={choice.value}
+                  title={
                     choice.value === 'existing'
                       ? label(choice.value)
                       : choice.label
-                  )}
-                </ComposerCallButton>
-                {actions(choice.value)}
+                  }
+                  detail={detail(choice.value)}
+                  url={link(choice.value)}
+                  placeholder={choice.value !== 'none' && !link(choice.value)}
+                  choiceMarker
+                  buttonProps={{
+                    type: 'button',
+                    class:
+                      "flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+                    'aria-pressed': props.value === choice.value,
+                    disabled: props.disabled,
+                    onClick: () => {
+                      conference.choose(choice.value);
+                      close();
+                    },
+                  }}
+                />
               </div>
             )}
           </For>

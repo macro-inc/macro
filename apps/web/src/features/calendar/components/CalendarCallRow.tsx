@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
+import { openExternalUrl } from '@core/util/url';
 import googleMeetLogo from '@icon/google-meet-color.svg?url';
 import MacroLogo from '@icon/macro-logo.svg';
 import microsoftTeamsLogo from '@icon/microsoft-teams-color.svg?url';
@@ -9,10 +10,13 @@ import CameraIcon from '@icon/system/regular/video-camera.svg';
 import NoCameraIcon from '@icon/system/regular/video-camera-slash.svg';
 import zoomLogo from '@icon/zoom-color.svg?url';
 import { mergeRefs } from '@solid-primitives/refs';
-import { CopyButton, Tooltip } from '@ui';
+import { Button, CopyButton, Tooltip } from '@ui';
 import { type ComponentProps, Match, Show, Switch, splitProps } from 'solid-js';
-import { keptConferenceName } from '../../../utils/conference-link';
-import type { EventEditorConferenceChoice } from '../event-form-model';
+import {
+  conferenceJoinUrl,
+  keptConferenceName,
+} from '../utils/conference-link';
+import type { EventEditorConferenceChoice } from './composer/event-form-model';
 
 export const CONFERENCE_STUBS: Partial<
   Record<EventEditorConferenceChoice, string>
@@ -22,7 +26,7 @@ export const CONFERENCE_STUBS: Partial<
   microsoft_teams: 'teams.microsoft.com/…',
 };
 
-export function ComposerCallIcon(props: {
+function CallIcon(props: {
   choice: EventEditorConferenceChoice;
   url?: string;
   empty?: boolean;
@@ -61,7 +65,7 @@ export function ComposerCallIcon(props: {
   );
 }
 
-export function ComposerCallText(props: {
+function CallText(props: {
   title: string;
   detail?: string;
   placeholder?: boolean;
@@ -95,9 +99,7 @@ export function ComposerCallText(props: {
 }
 
 /** The real button owns hover and focus, including its extended row hit area. */
-export function ComposerCallButton(
-  props: ComponentProps<'button'> & { hint: string }
-) {
+function CallButton(props: ComponentProps<'button'> & { hint: string }) {
   const [local, rest] = splitProps(props, ['hint', 'ref', 'children']);
   let button: HTMLButtonElement | undefined;
   return (
@@ -124,7 +126,7 @@ export function ComposerCallButton(
   );
 }
 
-export function ComposerCallCopy(props: { url: string }) {
+function CallCopy(props: { url: string }) {
   return (
     <CopyButton
       aria-label={t('calendar.copyCallLink')}
@@ -139,5 +141,101 @@ export function ComposerCallCopy(props: { url: string }) {
         return false;
       }}
     />
+  );
+}
+
+/** One provider row for editing and viewing; the host owns selection and placement. */
+export function CalendarCallRow(props: {
+  mode: 'edit' | 'view';
+  choice: EventEditorConferenceChoice;
+  title: string;
+  detail?: string;
+  url?: string;
+  accountEmail?: string;
+  placeholder?: boolean;
+  empty?: boolean;
+  mobile?: boolean;
+  buttonProps?: ComponentProps<'button'>;
+  choiceMarker?: boolean;
+}) {
+  const content = () => (
+    <span class="flex min-w-0 flex-1 items-start gap-3">
+      <CallIcon
+        choice={props.choice}
+        url={props.url}
+        empty={props.empty}
+        mobile={props.mobile}
+      />
+      <span
+        class="flex min-w-0 flex-1 items-center"
+        classList={{
+          'min-h-8 py-1 pl-3': !props.mobile,
+          'pr-1.5': !props.mobile && !!props.url,
+          'pr-2.5': !props.mobile && !props.url,
+        }}
+      >
+        <CallText
+          title={props.title}
+          detail={props.detail}
+          placeholder={props.placeholder}
+          empty={props.empty}
+        />
+      </span>
+    </span>
+  );
+  let passive: HTMLDivElement | undefined;
+  return (
+    <div class="flex min-w-0 flex-1 items-center gap-1">
+      <Show
+        when={props.buttonProps}
+        fallback={
+          <Tooltip
+            class="min-w-0 flex-1"
+            tabIndex={0}
+            label={[props.title, props.detail].filter(Boolean).join('\n')}
+            measureTarget={() =>
+              Array.from(
+                passive?.querySelectorAll<HTMLElement>('[data-call-text]') ?? []
+              ).find((element) => element.scrollWidth > element.clientWidth)
+            }
+          >
+            <div ref={passive} class="min-w-0 flex-1">
+              {content()}
+            </div>
+          </Tooltip>
+        }
+      >
+        {(button) => (
+          <CallButton
+            {...button()}
+            data-call-choice={props.choiceMarker ? '' : undefined}
+            hint={[props.title, props.detail].filter(Boolean).join('\n')}
+          >
+            {content()}
+          </CallButton>
+        )}
+      </Show>
+      <Show when={props.url}>
+        {(url) => (
+          <span class="relative flex shrink-0 items-center gap-1 self-center">
+            <CallCopy url={url()} />
+            <Show when={props.mode === 'view'}>
+              <Button
+                variant="secondary"
+                finish="flat"
+                size="sm"
+                aria-label={t('calendar.joinMeeting')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openExternalUrl(conferenceJoinUrl(url(), props.accountEmail));
+                }}
+              >
+                {t('calendar.join')}
+              </Button>
+            </Show>
+          </span>
+        )}
+      </Show>
+    </div>
   );
 }

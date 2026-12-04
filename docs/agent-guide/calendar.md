@@ -261,8 +261,8 @@ new call, the second line is a placeholder host stub, not a working link. Pressi
 the row replaces its summary with inline type choices; the selected type has an
 accent tint and ring. Choosing No meeting link closes the choices and shows Add
 meeting link above the available types. While editing, saved links offer Copy
-only; it preserves the saved URL. Join remains on the event-viewing surfaces,
-including their existing full-width action. A kept other-provider link shows its known provider or hostname
+only; it preserves the saved URL. Event details use the same two-line row with
+Copy and Join instead of a full-width Join button. A kept other-provider link shows its known provider or hostname
 and offers only keeping that link or removing it.
 
 The last explicitly selected reusable call type becomes that person's new-event
@@ -1211,8 +1211,8 @@ Adding a call to an existing event attaches it after the update; a failed
 attachment keeps the composer open with a retry message, and Save reuses the same
 call instead of creating duplicates. The invitation includes
 the call link in its description and, when no location was entered, its location.
-Event details show a plain icon row with a standard gray `Join Macro call` button
-and `Copy call link`, without an enclosing border or the full URL.
+Event details show the shared two-line provider row with the saved URL and
+separate Copy and Join actions; editing shows Copy alone.
 Day-view chips, which show an event's location under its time on desktop and phone,
 leave out a location that is only the call link and keep a location typed beside it.
 Editing or rescheduling an owned event retains and updates its selected Macro call.

@@ -2,14 +2,11 @@ import { t } from '@app/lib/i18n';
 import { useOptionalUserContext } from '@core/context/user';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { createMemo, For, Show } from 'solid-js';
-import type { EventEditorConferenceChoice } from '../../../components/composer/event-form-model';
 import {
+  CalendarCallRow,
   CONFERENCE_STUBS,
-  ComposerCallButton,
-  ComposerCallCopy,
-  ComposerCallIcon,
-  ComposerCallText,
-} from '../../../components/composer/parts/ComposerCallContent';
+} from '../../../components/CalendarCallRow';
+import type { EventEditorConferenceChoice } from '../../../components/composer/event-form-model';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
 import { createComposerConference } from '../../../primitives/create-composer-conference';
@@ -73,58 +70,39 @@ export function MobileComposerConference() {
         ]
       : conference.choices();
   });
-  const content = (choice: EventEditorConferenceChoice, title: string) => (
-    <>
-      <ComposerCallIcon
-        mobile
-        choice={choice}
-        url={model.existingConference()?.url}
-        empty={choice === 'none' && !opened()}
-      />
-      <ComposerCallText
-        title={title}
-        detail={detail(choice)}
-        empty={choice === 'none' && !opened()}
-        placeholder={choice !== 'none' && !link(choice)}
-      />
-    </>
-  );
-  const actions = (choice: EventEditorConferenceChoice) => (
-    <Show when={link(choice)}>
-      {(url) => (
-        <span class="relative">
-          <ComposerCallCopy url={url()} />
-        </span>
-      )}
-    </Show>
-  );
   return (
     <div>
       {/* Keep the trigger mounted so the shared menu restores focus after choosing. */}
       <div hidden={opened()}>
         <div class="relative isolate flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2 hover:bg-hover">
-          <ComposerCallButton
-            hint={[label(value()), detail(value())].filter(Boolean).join('\n')}
-            type="button"
-            class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-            aria-label={`${t('calendar.conferencing')}: ${value() === 'none' ? t('calendar.addMeetingLink') : label(value())}`}
-            aria-expanded={opened()}
-            disabled={disabled()}
-            onClick={(event) => {
-              if (menus.when.state.active === 'call') menus.close();
-              conference.open();
-              menus.open('call', event.currentTarget);
-            }}
-          >
-            {content(
-              value(),
+          <CalendarCallRow
+            mobile
+            mode="edit"
+            choice={value()}
+            title={
               value() === 'none' ? t('calendar.addMeetingLink') : label(value())
-            )}
-          </ComposerCallButton>
+            }
+            detail={detail(value())}
+            url={link(value())}
+            empty={value() === 'none'}
+            placeholder={value() !== 'none' && !link(value())}
+            buttonProps={{
+              type: 'button',
+              class:
+                "flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+              'aria-label': `${t('calendar.conferencing')}: ${value() === 'none' ? t('calendar.addMeetingLink') : label(value())}`,
+              'aria-expanded': opened(),
+              disabled: disabled(),
+              onClick: (event) => {
+                if (menus.when.state.active === 'call') menus.close();
+                conference.open();
+                menus.open('call', event.currentTarget);
+              },
+            }}
+          />
           <Show when={!link(value())}>
             <CaretIcon class="size-4 shrink-0 self-center text-ink-subtle" />
           </Show>
-          {actions(value())}
         </div>
       </div>
       <Show when={opened()}>
@@ -143,33 +121,31 @@ export function MobileComposerConference() {
                   'hover:bg-hover': choice.value !== value(),
                 }}
               >
-                <ComposerCallButton
-                  hint={[
-                    choice.value === 'existing'
-                      ? label(choice.value)
-                      : choice.label,
-                    detail(choice.value),
-                  ]
-                    .filter(Boolean)
-                    .join('\n')}
-                  type="button"
-                  class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-                  aria-pressed={choice.value === value()}
-                  disabled={disabled()}
-                  onClick={() => {
-                    conference.choose(choice.value);
-                    conference.close();
-                    menus.close();
-                  }}
-                >
-                  {content(
-                    choice.value,
+                <CalendarCallRow
+                  mobile
+                  mode="edit"
+                  choice={choice.value}
+                  title={
                     choice.value === 'existing'
                       ? label(choice.value)
                       : choice.label
-                  )}
-                </ComposerCallButton>
-                {actions(choice.value)}
+                  }
+                  detail={detail(choice.value)}
+                  url={link(choice.value)}
+                  placeholder={choice.value !== 'none' && !link(choice.value)}
+                  buttonProps={{
+                    type: 'button',
+                    class:
+                      "flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+                    'aria-pressed': choice.value === value(),
+                    disabled: disabled(),
+                    onClick: () => {
+                      conference.choose(choice.value);
+                      conference.close();
+                      menus.close();
+                    },
+                  }}
+                />
               </div>
             )}
           </For>

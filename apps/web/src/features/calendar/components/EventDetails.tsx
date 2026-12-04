@@ -1,6 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
-import { toast } from '@core/component/Toast/Toast';
 import { UserIcon, type UserIconProps } from '@core/component/UserIcon';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
 import { isMobile } from '@core/mobile/isMobile';
@@ -9,14 +8,11 @@ import {
   getDisplayName,
   getInitialsFromName,
 } from '@core/user';
-import { writeClipboardData } from '@core/util/dataTransfer';
 import { openExternalUrl } from '@core/util/url';
-import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import BellSimpleIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
 import MapPinIcon from '@icon/system/regular/map-pin.svg';
 import PhoneIcon from '@icon/system/regular/phone.svg';
@@ -24,14 +20,13 @@ import QuestionMarkIcon from '@icon/system/regular/question-mark.svg';
 import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
 import PersonIcon from '@icon/system/regular/user.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import VideoCameraIcon from '@icon/system/regular/video-camera.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Collapsible } from '@kobalte/core/collapsible';
 import type { AttendeeResponseStatus } from '@service-storage/generated/schemas/attendeeResponseStatus';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import { createCallback } from '@solid-primitives/rootless';
-import { Avatar, Button, CopyButton, cn } from '@ui';
+import { Avatar, cn } from '@ui';
 import {
   type Accessor,
   createMemo,
@@ -46,7 +41,10 @@ import {
   parseMacroAppLink,
   sanitizeCalendarDescription,
 } from '../utils/calendar-description';
-import { conferenceJoinUrl, safeConferenceUrl } from '../utils/conference-link';
+import {
+  keptConferenceName,
+  safeConferenceUrl,
+} from '../utils/conference-link';
 import {
   type CalendarPerson,
   eventAttribution,
@@ -73,6 +71,8 @@ import {
   zoneReadsReaderClock,
 } from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
+import { CalendarCallRow } from './CalendarCallRow';
+import type { EventEditorConferenceChoice } from './composer/event-form-model';
 
 const ATTENDEE_RESPONSE = {
   accepted: {
@@ -514,14 +514,22 @@ export function EventDetails(props: {
   const conferenceUrl = createMemo(
     () => macroMeetingUrl() ?? safeConferenceUrl(props.event.conferenceUrl)
   );
-  const conferenceLabel = () =>
-    macroMeetingUrl()
-      ? t('calendar.joinMacroCall')
-      : props.event.conferenceProvider === 'google_meet'
-        ? t('calendar.joinGoogleMeet')
-        : props.event.conferenceProvider === 'microsoft_teams'
-          ? t('calendar.joinMicrosoftTeams')
-          : t('calendar.joinMeeting');
+  const conferenceChoice = (): EventEditorConferenceChoice => {
+    if (macroMeetingUrl()) return 'macro';
+    if (props.event.conferenceProvider === 'google_meet') return 'google_meet';
+    if (props.event.conferenceProvider === 'microsoft_teams')
+      return 'microsoft_teams';
+    return 'existing';
+  };
+  const conferenceLabel = () => {
+    if (conferenceChoice() === 'macro') return t('calendar.macroCall');
+    if (conferenceChoice() === 'google_meet') return 'Google Meet';
+    if (conferenceChoice() === 'microsoft_teams') return 'Microsoft Teams';
+    return (
+      keptConferenceName(conferenceUrl() ?? '') ??
+      t('calendar.currentConferencing')
+    );
+  };
   const attribution = createMemo(() => eventAttribution(props.event));
   const originalTimeZone = createMemo(() =>
     formatOriginalTimeZone(props.event, props.timeFormat)
@@ -597,37 +605,16 @@ export function EventDetails(props: {
 
       <Show when={conferenceUrl()}>
         {(url) => (
-          <div class="contents">
-            <VideoCameraIcon class="mt-2 size-5 text-ink-extra-muted sm:size-4" />
-            <div class="flex min-w-0 items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                class="h-8 min-w-0 bg-hover text-ink not-touch:not-disabled:hover:bg-active"
-                onClick={() =>
-                  openExternalUrl(
-                    conferenceJoinUrl(url(), props.event.calendar.emailAddress)
-                  )
-                }
-              >
-                {conferenceLabel()}
-                <ArrowSquareOutIcon class="size-3.5 shrink-0" />
-              </Button>
-              <CopyButton
-                aria-label={t('calendar.copyCallLink')}
-                tooltip={t('calendar.copyCallLink')}
-                variant="ghost"
-                size="icon-sm"
-                class="shrink-0"
-                onClick={async () => {
-                  if (await writeClipboardData({ 'text/plain': url() }))
-                    return true;
-                  toast.failure(t('calendar.copyCallLinkFailed'));
-                  return false;
-                }}
-                icon={<CopyIcon class="size-3.5" />}
-              />
-            </div>
+          <div class="col-span-2 min-w-0">
+            <CalendarCallRow
+              mode="view"
+              mobile={isMobile()}
+              choice={conferenceChoice()}
+              title={conferenceLabel()}
+              detail={url().replace(/^https?:\/\//, '')}
+              url={url()}
+              accountEmail={props.event.calendar.emailAddress}
+            />
           </div>
         )}
       </Show>
