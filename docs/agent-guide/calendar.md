@@ -75,7 +75,10 @@ calendar account metadata and other conferencing providers keep their original U
 
 With the calendar cache, `Create event` and `Save` close the composer as soon as
 the write is saved locally and queued (as property saves do), before the provider
-answers; the event is already on the grid under a local id. The composer hands
+answers; the event is already on the grid under a local id. The create puts that
+copy on every week whose dates hold it as the queue takes the create, without
+waiting for the cache to read the week again (`calendar.create_event` records
+how many as `calendar.create.shown_viewports`). The composer hands
 the create the calendar it shows, so the create reads no calendar list first.
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads

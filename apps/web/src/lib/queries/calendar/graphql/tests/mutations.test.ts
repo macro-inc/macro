@@ -1395,7 +1395,18 @@ describe('executeGraphqlCreate', () => {
 
     const clientId = calls[0]?.optimistic.uuid ?? '';
     expect(accepted).toHaveBeenCalledWith(
-      expect.objectContaining({ id: clientId, title: 'Offsite' })
+      expect.objectContaining({ id: clientId, title: 'Offsite' }),
+      expect.objectContaining({
+        event: expect.objectContaining({ id: clientId, title: 'Offsite' }),
+        occurrence: expect.objectContaining({
+          eventId: clientId,
+          time: {
+            kind: 'allDay',
+            startDate: '2026-11-28',
+            endDate: '2026-11-29',
+          },
+        }),
+      })
     );
     expect(calls[0]?.variables.input).not.toHaveProperty('onAccepted');
     expect(isCalendarEventCreating(clientId)).toBe(true);
