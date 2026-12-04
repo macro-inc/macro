@@ -1399,6 +1399,13 @@ export default {
     wheelYear: 'Năm',
     startTime: 'giờ bắt đầu sự kiện',
     endTime: 'giờ kết thúc sự kiện',
+    durationMinutes: {
+      other: '{{count}} phút',
+    },
+    durationHours: {
+      other: '{{count}} giờ',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'đến',
     wheelHour: 'Giờ',
     wheelMinute: 'Phút',
