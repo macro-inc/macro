@@ -362,10 +362,10 @@ function cachedClient(server: FakeGraphqlServer) {
   return { client, host };
 }
 
-function mountMetadata(client: Client) {
+function mountMetadata(client: Client, liveCache = true) {
   return createRoot((done) => {
     dispose = done;
-    return createGraphqlVaultMetadata(client, VAULT_ID);
+    return createGraphqlVaultMetadata(client, VAULT_ID, () => liveCache);
   });
 }
 
@@ -373,7 +373,7 @@ function mountVault(source: FakePasswordSource, client: Client) {
   let vault: VaultController | undefined;
   createRoot((done) => {
     dispose = done;
-    const metadata = createGraphqlVaultMetadata(client, VAULT_ID);
+    const metadata = createGraphqlVaultMetadata(client, VAULT_ID, () => true);
     createComponent(PasswordsProvider, {
       value: {
         scope: FIXTURE_SCOPE,
@@ -825,4 +825,40 @@ it('keeps an item filed in a folder the list still holds', async () => {
     ]
   );
   expect(shown().items).toEqual([{ id: ITEM_A, folderId: CHILD }]);
+});
+
+it('reads the list when an item read after a REST write fails', async () => {
+  const { server, metadata } = await mountCached([
+    seedItem(ITEM_A, 'Alpha', null),
+  ]);
+  const reads = server.reads('PasswordVaultMetadata').length;
+  server.state.offline = true;
+
+  await metadata.refreshItem(ITEM_A);
+
+  expect(server.reads('PasswordVaultItemMetadata')).toHaveLength(1);
+  expect(server.reads('PasswordVaultMetadata')).toHaveLength(reads + 1);
+});
+
+it('reads the list after each write when no cache keeps it current', async () => {
+  const source = createFakePasswordSource([seedItem(ITEM_A, 'Alpha', null)]);
+  const server = createFakeGraphqlServer(source);
+  const metadata = mountMetadata(plainClient(server), false);
+  await vi.waitFor(() => expect(metadata.items().t).toBe('ready'));
+  await vi.waitFor(() =>
+    expect(server.reads('PasswordVaultMetadata').length).toBeGreaterThanOrEqual(
+      2
+    )
+  );
+  const reads = server.reads('PasswordVaultMetadata').length;
+
+  expect((await metadata.setFavorite(ITEM_A, true)).isOk()).toBe(true);
+  expect(server.reads('PasswordVaultMetadata')).toHaveLength(reads + 1);
+  await metadata.refreshItem(ITEM_A);
+  expect(server.reads('PasswordVaultItemMetadata')).toHaveLength(0);
+  expect(server.reads('PasswordVaultMetadata')).toHaveLength(reads + 2);
+  await vi.waitFor(() => {
+    const items = metadata.items();
+    expect(items.t === 'ready' && items.value[0]?.favorite).toBe(true);
+  });
 });

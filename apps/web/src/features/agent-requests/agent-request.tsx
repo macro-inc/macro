@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
 import { createPasswordSource } from '../passwords/queries/source';
-import { readVaultItem } from '../passwords/queries/vault-metadata';
+import { readVaultList } from '../passwords/queries/vault-metadata';
 import {
   type AgentRequestsContext,
   AgentRequestsProvider,
@@ -132,8 +132,9 @@ function createAppAgentRequestsContext(
       const saved = await vault.save(undefined, undefined, draft, operationId);
       if (saved.isErr()) return err('failed' as const);
       // The save answered over REST: put the new item's metadata in the
-      // cache. An open vault lists it once its live updates hear of it.
-      await readVaultItem(getGraphqlSoupClient(), scope.teamId, saved.value.id);
+      // cache, and read the vault list for its new member, which the live
+      // updates would bring only while they are connected.
+      await readVaultList(getGraphqlSoupClient(), scope.teamId);
       return ok({ id: saved.value.id, name: saved.value.name });
     },
     async setTotp(itemId, key) {

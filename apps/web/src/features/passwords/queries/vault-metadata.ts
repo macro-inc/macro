@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { querySnapshot } from '@graphql-cache/exchange/live-query';
 import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
@@ -40,6 +41,7 @@ import {
   SharePasswordItemDocument,
   type SharePasswordItemMutation,
 } from '@service-storage/graphql/generated/graphql';
+import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import type {
   AnyVariables,
   Client,
@@ -241,6 +243,38 @@ export function createVaultItemNames(
     )?.name;
 }
 
+/** Whether a normalized cache keeps this tab's GraphQL reads current. */
+export function hasLiveGraphqlCache(): boolean {
+  const host = getGraphqlSoupCacheHost();
+  return host !== undefined && host.disabled !== true;
+}
+
+/**
+ * Read the vault list from the server, after a REST write created an item:
+ * the cache keeps the list's rows current but learns of a new member only
+ * from a read (or the vault's live updates, which may be down).
+ */
+export async function readVaultList(
+  client: Client,
+  vaultId: string
+): Promise<void> {
+  await Telemetry.span('passwords.vault.read', async (span) => {
+    span.setAttr('passwords.vault_id', vaultId);
+    const result = await client
+      .query(
+        PasswordVaultMetadataDocument,
+        { vaultId, limit: VAULT_ITEMS_LIMIT },
+        { requestPolicy: 'network-only' }
+      )
+      .toPromise();
+    if (result.error)
+      span.setAttr(
+        'passwords.error_code',
+        errorCode(result.error) ?? 'network'
+      );
+  });
+}
+
 /**
  * Read one item's metadata from the server into the cache, after a REST write
  * (which answers outside the cache) or a reveal moved it. A new item is not in
@@ -250,8 +284,8 @@ export async function readVaultItem(
   client: Client,
   vaultId: string,
   itemId: string
-): Promise<void> {
-  await Telemetry.span('passwords.item.read', async (span) => {
+): Promise<boolean> {
+  return Telemetry.span('passwords.item.read', async (span) => {
     span.setAttr('passwords.vault_id', vaultId);
     span.setAttr('passwords.item_id', itemId);
     const result = await client
@@ -266,6 +300,7 @@ export async function readVaultItem(
         'passwords.error_code',
         errorCode(result.error) ?? 'network'
       );
+    return !result.error;
   });
 }
 
@@ -294,16 +329,23 @@ function writeResult<TData, Variables extends AnyVariables>(
  */
 export function createGraphqlVaultMetadata(
   client: Client,
-  vaultId: string
+  vaultId: string,
+  /**
+   * Whether a normalized cache keeps this client's reads current. Without one
+   * (the cache rolled out off, or failed), a write's answer reaches no list,
+   * so the list is read again after each write instead.
+   */
+  liveCache: () => boolean
 ): PasswordVaultMetadata {
   const list = createVaultListQuery(client, vaultId);
   const vaultOf = (data: PasswordVaultMetadataQuery): VaultData | undefined =>
     data.user.passwordVault ?? undefined;
 
-  // Unchanged rows keep their objects across results (the cache's snapshots
-  // do), so rows keyed by object identity stay mounted as the list updates.
-  const mappedItems = new WeakMap<object, PasswordItem | undefined>();
-  const unfiledItems = new WeakMap<PasswordItem, PasswordItem>();
+  // Rows keep their objects while their metadata is unchanged, so rows keyed
+  // by identity stay mounted as the list updates. Compared by value, keyed by
+  // id: without the cache the result is a reconciled store whose row objects
+  // stay the same while their fields change.
+  let shownItems = new Map<string, PasswordItem>();
   const items = createMemo((): VaultRead<PasswordItem[]> => {
     const data = list.data;
     if (data === undefined)
@@ -314,31 +356,38 @@ export function createGraphqlVaultMetadata(
     // server leaves it once a folder delete commits: a delete still queued
     // offline removes the folder before the server unfiles its items.
     const folderIds = new Set(vault.folders.map((folder) => folder.id));
+    const next = new Map<string, PasswordItem>();
     const value = vault.items.items.flatMap((item) => {
-      if (!mappedItems.has(item))
-        mappedItems.set(item, passwordItemFromGraphql(item));
-      const mapped = mappedItems.get(item);
+      const mapped = passwordItemFromGraphql(item);
       if (!mapped) return [];
-      if (mapped.folderId === null || folderIds.has(mapped.folderId))
-        return [mapped];
-      const unfiled = unfiledItems.get(mapped) ?? { ...mapped, folderId: null };
-      unfiledItems.set(mapped, unfiled);
-      return [unfiled];
+      const filed =
+        mapped.folderId === null || folderIds.has(mapped.folderId)
+          ? mapped
+          : { ...mapped, folderId: null };
+      const previous = shownItems.get(filed.id);
+      const shown = previous && deepEqual(previous, filed) ? previous : filed;
+      next.set(shown.id, shown);
+      return [shown];
     });
+    shownItems = next;
     return { t: 'ready', value };
   });
-  const mappedFolders = new WeakMap<object, PasswordFolder>();
+  let shownFolders = new Map<string, PasswordFolder>();
   const folders = createMemo((): VaultRead<PasswordFolder[]> => {
     const data = list.data;
     if (data === undefined)
       return list.isPending ? { t: 'loading' } : { t: 'failed' };
     const vault = vaultOf(querySnapshot(data));
     if (!vault) return { t: 'failed' };
+    const next = new Map<string, PasswordFolder>();
     const value = vault.folders.map((folder) => {
-      const mapped = mappedFolders.get(folder) ?? passwordFolder(folder);
-      mappedFolders.set(folder, mapped);
-      return mapped;
+      const mapped = passwordFolder(folder);
+      const previous = shownFolders.get(mapped.id);
+      const shown = previous && deepEqual(previous, mapped) ? previous : mapped;
+      next.set(shown.id, shown);
+      return shown;
     });
+    shownFolders = next;
     return { t: 'ready', value };
   });
 
@@ -402,6 +451,7 @@ export function createGraphqlVaultMetadata(
       const outcome = writeResult(await send());
       if (outcome.kind !== 'failed') {
         span.setAttr('passwords.outcome', outcome.kind);
+        if (outcome.kind === 'committed' && !liveCache()) await refresh();
         return ok(outcome.kind === 'committed' ? outcome.data : undefined);
       }
       const code = errorCode(outcome.error);
@@ -422,7 +472,13 @@ export function createGraphqlVaultMetadata(
       list.error ? connectionProblemFromGraphql(list.error) : undefined,
     loading: () => list.isLoading,
     refresh,
-    refreshItem: (itemId) => readVaultItem(client, vaultId, itemId),
+    // After a REST write: read the one item into the cache. When that read
+    // fails, or no cache holds the list, read the list, whose failure shows as
+    // the vault's connection problem with its Retry.
+    async refreshItem(itemId) {
+      if (liveCache() && (await readVaultItem(client, vaultId, itemId))) return;
+      await refresh();
+    },
     async setFavorite(id, favorite) {
       const optimistic: OptimisticResponse<SetPasswordItemFavoriteMutation> = {
         setPasswordItemFavorite: { __typename: ITEM_TYPENAME, id, favorite },

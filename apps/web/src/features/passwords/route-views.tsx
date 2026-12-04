@@ -29,7 +29,10 @@ import { createAgentRequestSource } from './queries/agent-requests';
 import { createSessionImportResume } from './queries/import-resume';
 import { passwordRecipients } from './queries/recipients';
 import { createPasswordSource } from './queries/source';
-import { createGraphqlVaultMetadata } from './queries/vault-metadata';
+import {
+  createGraphqlVaultMetadata,
+  hasLiveGraphqlCache,
+} from './queries/vault-metadata';
 import {
   focusFromParams,
   type PasswordsFocus,
@@ -157,7 +160,8 @@ function PasswordsTeamView() {
               // A team's vault id is its team's id.
               const metadata = createGraphqlVaultMetadata(
                 getGraphqlSoupClient(),
-                current.teamId
+                current.teamId,
+                hasLiveGraphqlCache
               );
               return (
                 <PasswordsProvider
