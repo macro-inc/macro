@@ -17,6 +17,7 @@ import {
 import { fileTypeToBlockName, itemToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import { getItemPreview } from '@queries/preview/preview';
 import {
   type ItemEntity,
@@ -237,15 +238,22 @@ export async function composerDraft(
   about: SuggestionTarget[],
   read: ReadPreview = getItemPreview
 ): Promise<string> {
-  const mentions = await Promise.all(
-    about.map((target) => aboutMention(target, read))
-  );
-  const chips = mentions
-    .filter((mention) => mention !== undefined)
-    .map(chatAttachmentMentionToMarkdown);
-  if (chips.length === 0) return prompt;
+  return Telemetry.span('suggestions.composer_draft', async (span) => {
+    span.setAttr('suggestion.items', about.length);
+    const mentions = (
+      await Promise.all(about.map((target) => aboutMention(target, read)))
+    ).filter((mention) => mention !== undefined);
+    span.setAttr('suggestion.chips', mentions.length);
+    // Attached by id: its preview failed, took too long, or isn't readable.
+    span.setAttr(
+      'suggestion.chips_unnamed',
+      mentions.filter((mention) => !mention.documentName).length
+    );
+    if (mentions.length === 0) return prompt;
 
-  return `${chips.join(' ')}\n\n${prompt}`;
+    const chips = mentions.map(chatAttachmentMentionToMarkdown);
+    return `${chips.join(' ')}\n\n${prompt}`;
+  });
 }
 
 /** A card's actions over the app's splits, composer and routine suggestions. */
