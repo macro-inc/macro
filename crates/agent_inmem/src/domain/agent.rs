@@ -23,10 +23,10 @@ use agent_client_protocol::schema::v1::{
     BooleanPropertySchema, CancelNotification, ContentBlock, ContentChunk,
     CreateElicitationRequest, ElicitationAction, ElicitationFormMode, ElicitationPropertySchema,
     ElicitationSchema, ElicitationSessionScope, EnumOption, Implementation, InitializeRequest,
-    InitializeResponse, IntegerPropertySchema, Meta, NewSessionRequest, NewSessionResponse,
-    NumberPropertySchema, OtherElicitationPropertySchema, PromptRequest, PromptResponse, RequestId,
-    ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities, SessionConfigOption,
-    SessionId, SessionNotification, SessionResumeCapabilities, SessionUpdate,
+    InitializeResponse, IntegerPropertySchema, McpCapabilities, Meta, NewSessionRequest,
+    NewSessionResponse, NumberPropertySchema, OtherElicitationPropertySchema, PromptRequest,
+    PromptResponse, RequestId, ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities,
+    SessionConfigOption, SessionId, SessionNotification, SessionResumeCapabilities, SessionUpdate,
     SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason, StringFormat,
     StringPropertySchema, ToolCall as AcpToolCall, ToolCallId, ToolCallStatus, ToolCallUpdate,
     ToolCallUpdateFields, ToolKind, UnstructuredCommandInput,
@@ -736,9 +736,16 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         .store(renders_forms, Ordering::Relaxed);
                     responder.respond(
                         InitializeResponse::new(request.protocol_version)
-                            .agent_capabilities(AgentCapabilities::new().session_capabilities(
-                                SessionCapabilities::new().resume(SessionResumeCapabilities::new()),
-                            ))
+                            .agent_capabilities(
+                                AgentCapabilities::new()
+                                    // The session machine opens an agent that does not
+                                    // offer them without them if it refuses them.
+                                    .mcp_capabilities(McpCapabilities::new().http(true))
+                                    .session_capabilities(
+                                        SessionCapabilities::new()
+                                            .resume(SessionResumeCapabilities::new()),
+                                    ),
+                            )
                             .agent_info(Implementation::new(AGENT_NAME, env!("CARGO_PKG_VERSION"))),
                     )
                 }

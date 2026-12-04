@@ -743,17 +743,21 @@ impl<Token> SessionMachine<Token> {
     ///
     /// Some agents refuse every per-session MCP server: OpenClaw's ACP bridge
     /// answers any non-empty `mcpServers` with an error and configures MCP on
-    /// its own gateway instead. Its `mcpCapabilities` cannot tell, because
-    /// agents that do connect to the servers advertise none either (macrod's
-    /// own `herdr-acp`). A session without Macro's servers still answers its
-    /// prompts; a refused one never runs. Asked once: a refusal of the request
-    /// without servers is the agent's last word.
+    /// its own gateway instead. Only an agent that did not offer HTTP MCP
+    /// servers in `initialize` is asked again: one that offered them refused
+    /// for another reason, and opening it without Macro's tools would hide
+    /// that. Not offering them is no refusal by itself, since agents that
+    /// connect to the servers can advertise nothing (macrod's `herdr-acp`), so
+    /// they are always sent first. A session without Macro's servers still
+    /// answers its prompts; a refused one never runs. Asked once: a refusal
+    /// of the request without servers is the agent's last word.
     fn reopen_without_mcp_servers(
         &mut self,
         frame: &RawJsonRpcMessage,
         effects: &mut Vec<Effect<Token>>,
     ) -> bool {
-        if self.mcp_servers_refused || self.mcp_servers.is_empty() {
+        let offered_http_mcp = self.restore.is_none_or(|restore| restore.http_mcp);
+        if offered_http_mcp || self.mcp_servers_refused || self.mcp_servers.is_empty() {
             return false;
         }
         let SessionPhase::Opening { kind, .. } = &self.phase else {

@@ -91,10 +91,10 @@ pub(super) enum SessionOpening {
     Refresh(SessionId),
 }
 
-/// What the agent said it can do about a session it has seen before, distilled
-/// from the `initialize` response.
+/// What the agent said it can do about a session it has seen before, and
+/// whether it takes HTTP MCP servers, distilled from the `initialize` response.
 ///
-/// Only these two facts decide how a session opens, and one connection's
+/// Only these facts decide how a session opens, and one connection's
 /// answer serves every session on it. The handshake also retains its frames
 /// so each session can establish its own durable initialization context.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +103,10 @@ pub struct SessionRestoreSupport {
     pub resume: bool,
     /// The agent offers `session/load`.
     pub load: bool,
+    /// The agent offers HTTP MCP servers (`mcpCapabilities.http`). One that
+    /// does not is still sent them, and opens without them only if it
+    /// refuses them.
+    pub http_mcp: bool,
 }
 
 impl SessionRestoreSupport {
@@ -115,6 +119,7 @@ impl SessionRestoreSupport {
                 .resume
                 .is_some(),
             load: response.agent_capabilities.load_session,
+            http_mcp: response.agent_capabilities.mcp_capabilities.http,
         }
     }
 }

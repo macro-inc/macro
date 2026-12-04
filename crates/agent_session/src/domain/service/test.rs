@@ -2427,6 +2427,7 @@ async fn assert_restore_persistence_failure_does_not_send_prompt(failure: Restor
             restore: SessionRestoreSupport {
                 resume: false,
                 load: true,
+                http_mcp: false,
             },
             context: Arc::new(InitializationContext {
                 request: ToRuntimeMessage::Acp(AcpMessage(
@@ -3319,7 +3320,7 @@ async fn shared_ready_restores_session_credentials_before_loading_and_closure_re
     );
     let init_id = RequestId::Str("shared-initialize".into());
     actor.dispatch(Input::SharedReady {
-        restore: SessionRestoreSupport { resume: false, load: true },
+        restore: SessionRestoreSupport { resume: false, load: true, http_mcp: false },
         context: Arc::new(InitializationContext {
             request: ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::request(
                 "initialize".into(), serde_json::json!({"protocolVersion":1}), init_id.clone(),

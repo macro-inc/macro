@@ -1,7 +1,7 @@
 //! Machine behavior and the actor's log boundary.
 
 use agent_client_protocol::schema::v1::{
-    AgentCapabilities, HttpHeader, InitializeResponse, McpServer, McpServerHttp,
+    AgentCapabilities, HttpHeader, InitializeResponse, McpCapabilities, McpServer, McpServerHttp,
     NewSessionResponse, PermissionOption, PermissionOptionKind, RequestId,
     RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, Response,
     ResumeSessionResponse, SelectedPermissionOutcome, SessionCapabilities,
@@ -1379,6 +1379,7 @@ fn a_session_on_an_initialized_connection_opens_without_handshaking() {
         restore: SessionRestoreSupport {
             resume: false,
             load: false,
+            http_mcp: false,
         },
     });
 
@@ -1404,6 +1405,7 @@ fn a_ready_connection_still_picks_resume_for_a_session_that_has_one() {
         restore: SessionRestoreSupport {
             resume: true,
             load: false,
+            http_mcp: false,
         },
     });
 
@@ -1424,6 +1426,7 @@ fn a_ready_connection_that_cannot_restore_stops_the_session() {
         restore: SessionRestoreSupport {
             resume: false,
             load: false,
+            http_mcp: false,
         },
     });
 
@@ -1448,6 +1451,7 @@ fn the_session_that_ran_the_handshake_ignores_being_told_it_is_ready() {
         restore: SessionRestoreSupport {
             resume: true,
             load: true,
+            http_mcp: false,
         },
     });
 
@@ -1471,7 +1475,8 @@ fn the_handshake_result_is_announced_for_the_connection() {
         announced,
         Some(SessionRestoreSupport {
             resume: false,
-            load: true
+            load: true,
+            http_mcp: false
         })
     );
 }
@@ -1619,6 +1624,7 @@ fn late_load_response_from_a_previous_actor_cannot_select_history() {
             restore: SessionRestoreSupport {
                 resume: false,
                 load: true,
+                http_mcp: false,
             },
         });
         let Effect::Send {
@@ -2509,6 +2515,29 @@ fn a_refusal_with_no_mcp_servers_to_drop_stops_at_once() {
     let effects = machine.handle(session_refused());
 
     assert!(sent_request_ids(&effects).is_empty());
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn an_agent_that_offers_mcp_servers_is_not_asked_again_without_them() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("doomed", 1));
+    machine.handle(acp_ready());
+    machine.handle(initialized_with(
+        InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+            AgentCapabilities::new().mcp_capabilities(McpCapabilities::new().http(true)),
+        ),
+    ));
+
+    let effects = machine.handle(refused(1));
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Stop {
+            reason: StopReason::SessionRefused
+        }
+    )));
     assert_eq!(machine.status(), RuntimeStatus::Dead);
 }
 
