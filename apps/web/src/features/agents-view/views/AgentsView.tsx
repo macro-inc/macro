@@ -80,6 +80,11 @@ import { Topbar } from '../components/Topbar';
 import type { ConversationActions } from '../context/conversation-actions';
 import { DataModeProvider, dataModeFor } from '../context/data-mode';
 import { type AgentKind, modeForKind } from '../core/agent-kind';
+import {
+  type ConversationAgentOption,
+  conversationAgentOptions,
+  keepUnchangedAgentOptions,
+} from '../core/conversation-filters';
 import type { AgentsMode } from '../core/mode';
 import { type AgentsPage, parseAgentsPage } from '../core/pages';
 import {
@@ -274,6 +279,33 @@ function AgentsWorkspace(props: AgentsViewProps) {
     (query.isPending ? [] : (query.data?.entities ?? [])).filter(
       (entity): entity is AgentSessionEntity => entity.type === 'agent_session'
     );
+  // The Agent filter's choices: the agents the user has conversations with,
+  // then (on desktop, where the menu is searchable) the rest of the roster.
+  // Unchanged options keep their objects as pages load, so an open menu
+  // keeps its rows.
+  const desktopAgentOptions = createMemo(
+    (previous: ConversationAgentOption[] | undefined) =>
+      keepUnchangedAgentOptions(
+        previous,
+        conversationAgentOptions(
+          allConversations(),
+          rosterSource.roster(),
+          listView.filters().agent
+        )
+      )
+  );
+  const phoneAgentOptions = createMemo(
+    (previous: ConversationAgentOption[] | undefined) =>
+      keepUnchangedAgentOptions(
+        previous,
+        conversationAgentOptions(
+          allConversations(),
+          rosterSource.roster(),
+          phoneListView().filters().agent,
+          { listRoster: false }
+        )
+      )
+  );
   const modeForConversation = (conversation: AgentConversationEntity) =>
     conversationMode(conversation, (botId) =>
       kindForBot(botId, rosterSource.roster())
@@ -605,6 +637,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
         }
       }}
       filters={listView.filters()}
+      agents={desktopAgentOptions()}
       onFilterChange={listView.setSelected}
       onClearFilters={listView.clear}
       activePage={selected() || props.dmChannelId ? undefined : page()}
@@ -651,6 +684,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const sidebar = () => (
     <AgentsSidebar
       filters={listView.filters()}
+      agents={desktopAgentOptions()}
       grouping={listView.grouping()}
       onFilterChange={listView.setSelected}
       onClearFilters={listView.clear}
@@ -989,6 +1023,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
                     page() === 'archived' ? setArchivedSearch : setSearch
                   }
                   filters={phoneListView().filters()}
+                  agents={phoneAgentOptions()}
                   onFilterChange={(category, value, selected) =>
                     phoneListView().setSelected(category, value, selected)
                   }

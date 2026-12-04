@@ -4,7 +4,11 @@ import {
   conversationState,
 } from './conversation-state';
 import type { AgentsMode } from './mode';
-import type { AgentConversationEntity } from './recent-conversations';
+import {
+  type AgentConversationEntity,
+  conversationAgentId,
+  conversationTimestamp,
+} from './recent-conversations';
 
 export type StatusFilter = 'waiting' | 'working' | 'unread' | 'idle';
 export type PullRequestFilter = 'open' | 'draft' | 'merged' | 'closed' | 'none';
@@ -13,6 +17,8 @@ export type ConversationGrouping = 'none' | 'status';
 /** Values are ORed inside a category and categories are ANDed. */
 export type ConversationFilters = {
   type: AgentsMode[];
+  /** Persona ids (`conversationAgentId`): the agents a conversation ran as. */
+  agent: string[];
   status: StatusFilter[];
   pullRequest: PullRequestFilter[];
 };
@@ -21,6 +27,7 @@ export type ConversationFilterCategory = keyof ConversationFilters;
 
 export const EMPTY_CONVERSATION_FILTERS: ConversationFilters = {
   type: [],
+  agent: [],
   status: [],
   pullRequest: [],
 };
@@ -28,6 +35,8 @@ export const EMPTY_CONVERSATION_FILTERS: ConversationFilters = {
 /** What the sidebar knows about a row, independent of its entity shape. */
 export type ConversationFacts = {
   mode: AgentsMode;
+  /** The persona the conversation ran as (`conversationAgentId`). */
+  agentId: string;
   state: ConversationState;
   unread: boolean;
   pullRequest: Exclude<PullRequestFilter, 'none'> | null;
@@ -38,10 +47,12 @@ export function conversationFacts(
   mode: AgentsMode,
   unread: boolean
 ): ConversationFacts {
+  const agentId = conversationAgentId(conversation);
   if (conversation.type !== 'agent_session')
-    return { mode, state: 'dormant', unread, pullRequest: null };
+    return { mode, agentId, state: 'dormant', unread, pullRequest: null };
   return {
     mode,
+    agentId,
     state: conversationState(conversation.status, conversation.turnState),
     unread,
     pullRequest: conversation.pullRequestState ?? null,
@@ -83,6 +94,7 @@ export function conversationMatchesFilters(
 ): boolean {
   return (
     matchesCategory(filters.type, (mode) => facts.mode === mode) &&
+    matchesCategory(filters.agent, (agentId) => facts.agentId === agentId) &&
     matchesCategory(filters.status, (status) => hasStatus(facts, status)) &&
     matchesCategory(filters.pullRequest, (pullRequest) =>
       hasPullRequest(facts, pullRequest)
@@ -92,8 +104,117 @@ export function conversationMatchesFilters(
 
 export function activeFilterCount(filters: ConversationFilters): number {
   return (
-    filters.type.length + filters.status.length + filters.pullRequest.length
+    filters.type.length +
+    filters.agent.length +
+    filters.status.length +
+    filters.pullRequest.length
   );
+}
+
+/** An agent the list can be filtered by. */
+export type ConversationAgentOption = {
+  /** Persona id, as `conversationAgentId` gives it. */
+  id: string;
+  botId?: string;
+  /** Undefined for an agent neither the roster nor its sessions name. */
+  name?: string;
+  avatarUrl?: string;
+};
+
+/** The roster fields the agent filter reads. */
+export type AgentFilterIdentity = {
+  id: string;
+  botId?: string;
+  name: string;
+  avatarUrl?: string;
+};
+
+/**
+ * The agents to offer in the Agent filter: the ones the loaded conversations
+ * ran as, most recently used first, then (unless `listRoster` is false) the
+ * rest of the roster, then any selected agent neither lists (a filter saved
+ * for an agent since removed), so it can still be cleared.
+ */
+export function conversationAgentOptions(
+  conversations: readonly AgentConversationEntity[],
+  roster: readonly AgentFilterIdentity[],
+  selected: readonly string[],
+  options: { listRoster?: boolean } = {}
+): ConversationAgentOption[] {
+  const rosterById = new Map(roster.map((agent) => [agent.id, agent]));
+  const used = new Map<
+    string,
+    { option: ConversationAgentOption; lastUsedAt: number }
+  >();
+  for (const conversation of conversations) {
+    const id = conversationAgentId(conversation);
+    const at = conversationTimestamp(conversation);
+    const current = used.get(id);
+    if (current) {
+      current.lastUsedAt = Math.max(current.lastUsedAt, at);
+      continue;
+    }
+    const known = rosterById.get(id);
+    const bot =
+      conversation.type === 'agent_session' ? conversation.bot : undefined;
+    used.set(id, {
+      option: known
+        ? optionFor(known)
+        : {
+            id,
+            botId: id,
+            name: bot?.name || undefined,
+            avatarUrl: bot?.avatarUrl ?? undefined,
+          },
+      lastUsedAt: at,
+    });
+  }
+  const result = [...used.values()]
+    .sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+    .map((entry) => entry.option);
+  for (const agent of options.listRoster === false ? [] : roster) {
+    if (!used.has(agent.id)) result.push(optionFor(agent));
+  }
+  for (const id of selected) {
+    const known = rosterById.get(id);
+    if (!result.some((option) => option.id === id))
+      result.push(known ? optionFor(known) : { id, botId: id });
+  }
+  return result;
+}
+
+/**
+ * `next`, with each option that has not changed since `previous` kept as the
+ * same object, so an open menu keeps its rows while more pages load.
+ */
+export function keepUnchangedAgentOptions(
+  previous: readonly ConversationAgentOption[] | undefined,
+  next: ConversationAgentOption[]
+): ConversationAgentOption[] {
+  if (!previous) return next;
+  const byId = new Map(previous.map((option) => [option.id, option]));
+  const kept = next.map((option) => {
+    const old = byId.get(option.id);
+    return old &&
+      old.botId === option.botId &&
+      old.name === option.name &&
+      old.avatarUrl === option.avatarUrl
+      ? old
+      : option;
+  });
+  const same =
+    kept.length === previous.length &&
+    kept.every((option, index) => option === previous[index]);
+  return same ? (previous as ConversationAgentOption[]) : kept;
+}
+
+function optionFor(agent: AgentFilterIdentity): ConversationAgentOption {
+  return {
+    id: agent.id,
+    botId: agent.botId,
+    name: agent.name,
+    avatarUrl: agent.avatarUrl,
+  };
 }
 
 export type ConversationGroup<Item> = {

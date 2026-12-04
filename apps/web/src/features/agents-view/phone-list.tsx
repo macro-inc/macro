@@ -19,11 +19,13 @@ import {
   Show,
 } from 'solid-js';
 import { AgentBubble } from './components/agent-bubble/agent-bubble';
+import type { ConversationFilterValue } from './components/conversation-filters/conversation-filters';
 import { ConversationSkeleton } from './components/conversation-skeleton/conversation-skeleton';
 import { PhoneListSection } from './components/phone-list-section';
 import { SessionStatusGlyph } from './components/session-status-glyph/session-status-glyph';
 import type { ConversationActions } from './context/conversation-actions';
 import {
+  type ConversationAgentOption,
   type ConversationFilters,
   conversationFacts,
 } from './core/conversation-filters';
@@ -52,20 +54,11 @@ export function PhoneAgentsList(props: {
   search: string;
   onSearchChange: (value: string) => void;
   filters: ConversationFilters;
+  /** The agents the list can be filtered by (`conversationAgentOptions`). */
+  agents: readonly ConversationAgentOption[];
   onFilterChange: (
     category: keyof ConversationFilters,
-    value:
-      | 'chat'
-      | 'code'
-      | 'waiting'
-      | 'working'
-      | 'unread'
-      | 'idle'
-      | 'open'
-      | 'draft'
-      | 'merged'
-      | 'closed'
-      | 'none',
+    value: ConversationFilterValue,
     selected: boolean
   ) => void;
   onClearFilters: () => void;
@@ -189,6 +182,7 @@ export function PhoneAgentsList(props: {
             search={props.search}
             onSearchChange={props.onSearchChange}
             filters={props.filters}
+            agents={props.agents}
             onFilterChange={props.onFilterChange}
             onClearFilters={props.onClearFilters}
             showUnlistedRuns={props.showUnlistedRuns}

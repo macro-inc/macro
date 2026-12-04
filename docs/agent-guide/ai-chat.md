@@ -584,8 +584,14 @@ the shimmer.
   apply to every active section.
   **Sort conversations** offers **Last updated** (default) and **Date created**,
   newest first. The server query follows the selected sort. **Filter conversations**
-  combines Type, Status, and Pull request filters; choices within a category are
-  ORed and categories are ANDed. Sort and filters are remembered per user;
+  combines Type, Agent, Status, and Pull request filters; choices within a
+  category are ORed and categories are ANDed. **Agent** lists the agents the
+  loaded conversations ran as, most recently used first (plain chats count as
+  Macro's); the desktop menu is searchable and adds the rest of the roster, and
+  the phone sheet lists only agents with conversations. The list keeps loading
+  pages until the filtered list fills or every conversation is loaded, so it
+  finds all of a person's active conversations with one agent; the desktop
+  Archive page is not filtered. Sort and filters are remembered per user;
   previously saved grouping is ignored by the redesigned desktop list.
   The phone list's **Group conversations** offers Status (default) and None:
   Needs you and Working show counts above an uncounted Recent, a list that is
