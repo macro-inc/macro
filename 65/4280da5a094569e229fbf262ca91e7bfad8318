@@ -1,0 +1,31 @@
+apps/web/src/features/onboarding/primitives/plan-confirmation.test.ts
+  s_ebc2d8feb3da1d::t_2fcb9c2b1ecaa6 1-62
+apps/web/src/lib/core/desktop-return/desktop-return-page.ts
+  s_ebc2d8feb3da1d::t_56c5ff8197d1d8 25,27-31,48
+apps/web/AGENTS.md
+  s_ebc2d8feb3da1d::t_56c5ff8197d1d8 2310-2313
+apps/web/src/lib/core/desktop-return/desktop-return-page.test.ts
+  s_ebc2d8feb3da1d::t_56c5ff8197d1d8 75
+apps/web/src/features/onboarding/views/plan-step.tsx
+  s_ebc2d8feb3da1d::t_5625f2953ca6c6 35
+docs/agent-guide/onboarding.md
+  s_ebc2d8feb3da1d::t_56c5ff8197d1d8 75-79
+apps/web/src/features/onboarding/primitives/plan-confirmation.ts
+  s_ebc2d8feb3da1d::t_5625f2953ca6c6 3,21-23,28,32-38,43,46,52-53,71,76-95,99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "654280da5a094569e229fbf262ca91e7bfad8318",
+  "prompts": {},
+  "sessions": {
+    "s_ebc2d8feb3da1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9d8901ae-c1e5-4d5a-800b-895e95dbcc7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
