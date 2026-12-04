@@ -513,14 +513,7 @@ export default {
     toastRestoredFromTrash: 'กู้คืนจากถังขยะแล้ว',
     toastRestoreFromTrashFailed: 'กู้คืนจากถังขยะไม่สำเร็จ',
     toastMoveToTrashFailed: 'ย้ายไปที่ถังขยะไม่สำเร็จ',
-    toastDeleted: 'ลบแล้ว',
-    toastDeletedCount: {
-      other: 'ลบ {{count}} รายการแล้ว',
-    },
     toastDeleteFailed: 'ลบไม่สำเร็จ',
-    toastPropertySet: {
-      other: 'ตั้งค่า {{property}} ให้ {{count}} รายการแล้ว',
-    },
     toastAddedToFavorites: 'เพิ่มในรายการโปรดแล้ว',
     toastAddedCountToFavorites: {
       other: 'เพิ่ม {{count}} รายการในรายการโปรดแล้ว',
@@ -538,19 +531,11 @@ export default {
         'นำ {{succeeded}} จาก {{count}} รายการออกจากรายการโปรดแล้ว ไม่สำเร็จ {{failed}} รายการ',
     },
     toastFavoritesUpdateFailed: 'อัปเดตรายการโปรดไม่สำเร็จ',
-    toastMuted: 'ปิดการแจ้งเตือนแล้ว',
-    toastMutedCount: {
-      other: 'ปิดการแจ้งเตือนของ {{count}} รายการแล้ว',
-    },
     toastMutedSome: {
       other:
         'ปิดการแจ้งเตือน {{succeeded}} จาก {{count}} รายการแล้ว ไม่สำเร็จ {{failed}} รายการ',
     },
     toastMuteFailed: 'ปิดการแจ้งเตือนไม่สำเร็จ',
-    toastUnmuted: 'เปิดการแจ้งเตือนแล้ว',
-    toastUnmutedCount: {
-      other: 'เปิดการแจ้งเตือนของ {{count}} รายการแล้ว',
-    },
     toastUnmutedSome: {
       other:
         'เปิดการแจ้งเตือน {{succeeded}} จาก {{count}} รายการแล้ว ไม่สำเร็จ {{failed}} รายการ',
@@ -584,29 +569,14 @@ export default {
     },
     toastNotificationsNotRestored: 'กู้คืนการแจ้งเตือนบางรายการไม่ได้',
     toastWithWarnings: '{{message}} {{warnings}}',
-    toastMarkedRead: 'ทำเครื่องหมายว่าอ่านแล้ว',
-    toastMarkedReadCount: {
-      other: 'ทำเครื่องหมาย {{count}} รายการว่าอ่านแล้ว',
-    },
     toastMarkReadFailed: 'ทำเครื่องหมายว่าอ่านแล้วไม่สำเร็จ',
-    toastMarkedUnread: 'ทำเครื่องหมายว่ายังไม่อ่านแล้ว',
-    toastMarkedUnreadCount: {
-      other: 'ทำเครื่องหมาย {{count}} รายการว่ายังไม่อ่านแล้ว',
-    },
     toastMarkUnreadFailed: 'ทำเครื่องหมายว่ายังไม่อ่านไม่สำเร็จ',
     toastMovedToFolder: 'ย้ายไปที่โฟลเดอร์แล้ว',
     toastMovedCount: {
       other: 'ย้าย {{count}} รายการแล้ว',
     },
     toastMoveToFolderFailed: 'ย้ายไปที่โฟลเดอร์ไม่สำเร็จ',
-    toastRemovedFromFolder: 'นำออกจากโฟลเดอร์แล้ว',
-    toastRemovedCountFromFolder: {
-      other: 'นำ {{count}} รายการออกจากโฟลเดอร์แล้ว',
-    },
     toastRenamed: 'เปลี่ยนชื่อแล้ว',
-    toastRenamedCount: {
-      other: 'เปลี่ยนชื่อ {{count}} รายการแล้ว',
-    },
     toastRenameFailed: 'เปลี่ยนชื่อไม่สำเร็จ',
     toastFolderUpdateFailed: 'อัปเดตโฟลเดอร์ไม่สำเร็จ',
   },
@@ -1106,7 +1076,6 @@ export default {
     turnOffPending: 'กำลังปิดปฏิทินและนำกิจกรรมที่ซิงค์ออก…',
     turnOffConfirm: 'ปิด',
     turnOffConfirming: 'กำลังปิด…',
-    turnOffDone: 'ปิดปฏิทินแล้ว',
     turnOffFailed: 'ปิดปฏิทินไม่ได้ ลองอีกครั้ง',
     promotionHeadline: 'เชื่อมต่อปฏิทินเพิ่ม',
     promotionPitch: 'เพิ่มบัญชีอื่นเพื่อดูปฏิทินงานและปฏิทินส่วนตัวไว้ด้วยกัน',

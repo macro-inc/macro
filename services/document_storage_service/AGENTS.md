@@ -279,7 +279,10 @@ account classification and membership, including session-shaped agent accounts.
 Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, the
 vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
 human creator or, once it is deleted, the team owner; live computer), read from
-the primary pool on every call.
+the primary pool on every call. Agent credential requests check where an agent
+may ask through `src/outbound/passwords_channels.rs` (current
+`comms_channel_participants`); `passwords_cleanup::deliver_credential_requests`
+publishes their outbox to `macro.passwords` every 2 seconds.
 `src/outbound/passwords_vault_changes.rs` is the vault's `VaultChangeSink`: it
 publishes committed metadata changes to `macro.password_vault` (key = vault id,
 ids only, at most 500 per event) without awaiting delivery; a failed publish is

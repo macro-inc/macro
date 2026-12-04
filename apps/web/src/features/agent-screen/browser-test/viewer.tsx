@@ -252,7 +252,6 @@ function Viewer(props: { phone: boolean }) {
   const input = createScreenInput({
     frame: () => session.store.frame,
     container: size,
-    rotation: () => 0,
     sendsInput: session.drivingMe,
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),

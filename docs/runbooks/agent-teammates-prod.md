@@ -5,7 +5,9 @@ harness's fleet keys, a staged image with its goldens, staff-only access, and
 a smoke test. Each step ends with a **Verify** line; do not start the next
 step until it holds.
 
-Related: [Firecracker rollout](firecracker-computers-rollout.md),
+Related: [launch checklist](teammates-prod-launch.md) (the order across
+teammates, Passwords and mail),
+[Firecracker rollout](firecracker-computers-rollout.md),
 [host provisioning](../guides/firecracker-host-provisioning.md),
 [Firecracker runbook](firecracker-computers.md),
 [computer setup traces](computer-setup-traces.md),
@@ -35,7 +37,7 @@ Related: [Firecracker rollout](firecracker-computers-rollout.md),
    The release must contain #13270 (an unknown `agent.json` key no longer
    stops a start), #13273 (staging builds goldens; the harness's goldens
    pass) and the change that lets the image rollout target production
-   (section 4), and the host fix in 1.3 (`environment`).
+   (section 4).
    **Verify:** each required commit prints `contained`.
 2. Confirm the harness has no fleet. In Datadog logs:
    `service:agent-harness-service env:prod "no computer fleet attached"`.
@@ -149,13 +151,9 @@ In one pull request:
   `pulumi stack output internalAddress`), `apiSources` = the addresses from
   1.1, no `tunnel`, `clientCertificates = [ ./certs/control-plane-prod.crt ]`,
   `storage.goldenRootDiskGib` equal to `ROOT_DISK_GIB`, the Datadog key file,
-  and `environment = "production"`.
-- **Blocker, code fix first:** the module passes `environment` unchanged as
-  the agent's `ENVIRONMENT` and `DD_ENV`, but the agent parses only `prod`,
-  `dev` and `local` (`macro_env::Environment`), so `production` stops it at
-  start, and the Firecracker monitors filter on `env:prod`, so they would
-  not see the host either. Map the option to `prod` (and `develop` to `dev`)
-  in `firecracker-host.nix` before installing a production host.
+  and `environment = "prod"` (the option is an enum of `local`, `dev` and
+  `prod`, the values `macro_env::Environment` parses and the monitors' `env`
+  tag).
 - `nix/hosts.nix` has no `nixosConfigurations` yet and no host file or
   `certs/` directory is committed (dev's host configuration is not in the
   repository): the pull request also wires the flake output, the disko

@@ -524,7 +524,7 @@ new routine page with its template review, and the created routine's page,
 over a fixture template with private items, the author's person knob and a
 scoped trigger) has a backend-free desktop/phone regression: the card's one
 button, each kind of missing value red and listed while both Creates stay
-off, one of the author's items in two places picked once for both, an Ask AI step's agent the viewer can't run required until picked (and
+off, one of the author's items in two places picked once for both (and filled into a single agent's open instructions at once, `?steps=agent`), an Ask AI step's agent the viewer can't run required until picked (and
 kept when they can), a listed value scrolling to its flashed field, the top card's Create
 when every value was filled in, and Create once everything is filled in,
 posting no placeholder:
@@ -891,7 +891,9 @@ confirmation deleting the server's copy a created event's details landed on
 (`?follow=created`), and the
 phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
-hiding an hour label the current time would overlap:
+hiding an hour label the current time would overlap, and widening past its
+46px, with the days beside it, to fit a 12-hour label in Japanese or Korean
+on one line (`오전 10시`):
 `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
@@ -1026,6 +1028,9 @@ desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
 its own format.
+The week's 12-hour clock reads the interface language (an hour label, an
+event's time and the current time in English, German, Japanese and Korean;
+`clock.browser.e2e.ts`), as do Agenda's and the day sheet's times.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
