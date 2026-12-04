@@ -135,14 +135,19 @@ in-call chat.
   (previews, the call list, downloads without `part`) keep working; recorder
   webhooks update both by egress id. Archive closes an open part at the call's
   end.
-- Discarding a recording stops it and, in the stop's transaction, stamps
+- Discarding a recording stores the stop and, in the same transaction, stamps
   `calls.recording_discarded_at`, marks every part `discarded_at`, clears the
   call's own (part 0's) recorder, file and preview, and deletes its
-  `call_transcripts`; then it deletes the parts' files. Discarded parts keep
-  their rows and file keys: a recorder that finishes later finds its part
-  discarded and its file is deleted, never attached, a resume numbers its
-  part after them, and a retry deletes the files again. Readers of the record
-  skip them (`read_recording_parts`). Transcript ingest takes the call's row
+  `call_transcripts`; it runs as a `RecordingChange` like a stop, announcing
+  the discard (never a plain stop) beside the media stop, then deleting the
+  parts' files. Discarded parts keep their rows and file keys: a recorder that
+  finishes later finds its part discarded and its file is deleted, never
+  attached, and a resume numbers its part after them. A part's files stay
+  pending (`files_deleted_at` unset) until their delete succeeds; storing a
+  key on a discarded part (a late recorder, the preview handler) makes it
+  pending again, and the stale call sweeper deletes pending files
+  (`sweep_discarded_recording_files`). Readers of the record skip discarded
+  parts (`read_recording_parts`). Transcript ingest takes the call's row
   `FOR KEY SHARE` and refuses a segment that began before the discard, so a
   segment in flight never outlives it; a new writer of live transcript or
   recording rows must respect `recording_discarded_at` the same way.
