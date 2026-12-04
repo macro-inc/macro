@@ -145,6 +145,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
     <>
       <RibbonGroup label="Create Graphic">
         <RibbonPopover
+          large
           label="Add Shape"
           text="Add Shape"
           icon={<PlusSquare class="size-3.5" />}
@@ -158,6 +159,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           )}
         </RibbonPopover>
         <RibbonTextButton
+          large
           aria-label="Text Pane"
           tooltip="Show or hide the Text Pane"
           aria-pressed={s().pane.open()}
@@ -207,6 +209,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
       </RibbonGroup>
       <RibbonGroup label="Layouts">
         <RibbonPopover
+          large
           label="Layouts"
           text={outline()?.layout.name ?? 'Layouts'}
           icon={<TreeStructure class="size-3.5" />}
@@ -246,6 +249,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
       </RibbonGroup>
       <RibbonGroup label="SmartArt Styles">
         <RibbonPopover
+          large
           label="Change Colors"
           text="Change Colors"
           icon={<Palette class="size-3.5" />}
@@ -269,6 +273,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           )}
         </RibbonPopover>
         <RibbonPopover
+          large
           label="SmartArt Styles"
           text={outline()?.styleName ?? 'Styles'}
           icon={<Shapes class="size-3.5" />}
@@ -311,6 +316,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
       </RibbonGroup>
       <RibbonGroup label="Reset">
         <RibbonTextButton
+          large
           aria-label="Reset Graphic"
           tooltip="Discard formatting changes to the graphic"
           data-testid="pptx-smartart-reset"
@@ -321,6 +327,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           Reset Graphic
         </RibbonTextButton>
         <RibbonPopover
+          large
           label="Convert"
           text="Convert"
           icon={<Swap class="size-3.5" />}

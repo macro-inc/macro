@@ -618,6 +618,7 @@ export function ChartDesignTab(props: {
     <>
       <RibbonGroup label="Chart layouts">
         <RibbonPopover
+          large
           label="Chart title"
           text="Title"
           icon={<span class="sr-only">Title</span>}
@@ -659,6 +660,7 @@ export function ChartDesignTab(props: {
           )}
         </RibbonPopover>
         <RibbonPopover
+          large
           label="Legend"
           text="Legend"
           icon={<span class="sr-only">Legend</span>}
@@ -685,6 +687,7 @@ export function ChartDesignTab(props: {
           )}
         </RibbonPopover>
         <RibbonTextButton
+          large
           aria-label="Data labels"
           variant={chart()?.dataLabels ? 'primary' : 'ghost'}
           aria-pressed={!!chart()?.dataLabels}
@@ -701,6 +704,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Chart styles">
         <RibbonPopover
+          large
           label="Change colors"
           text="Colors"
           icon={
@@ -763,6 +767,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Data">
         <RibbonTextButton
+          large
           aria-label="Edit data"
           disabled={ro()}
           data-testid="pptx-chart-edit-data"
@@ -774,6 +779,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Type">
         <RibbonPopover
+          large
           label="Change chart type"
           text="Change chart type"
           icon={<span class="sr-only">Change chart type</span>}

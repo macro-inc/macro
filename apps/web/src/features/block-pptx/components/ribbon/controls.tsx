@@ -29,9 +29,75 @@ import {
 import { match } from 'ts-pattern';
 import type { Swatch } from '../../core/palette';
 
+/**
+ * Whether the controls are in a phone sheet (`RibbonSheet`) rather than the
+ * desktop ribbon: there each control is a tile, its icon over its caption,
+ * 44px tall, and groups are sections of a wrapping grid.
+ */
+const RibbonSheetContext = createContext(false);
+
+/**
+ * Lays a tab's contents out for a phone sheet: the same tab components the
+ * ribbon shows, as sections (group names as headers) of tiles in a wrapping
+ * grid. Never steps down or folds.
+ */
+export function RibbonSheet(props: { children: JSX.Element }) {
+  return (
+    <RibbonSheetContext.Provider value={true}>
+      <div class="flex flex-col gap-3">{props.children}</div>
+    </RibbonSheetContext.Provider>
+  );
+}
+
+/** A control in a phone sheet: its icon over its caption, 44px tall. */
+function SheetTile(
+  props: Omit<ButtonProps, 'children'> & {
+    icon?: JSX.Element;
+    caption: JSX.Element;
+  }
+) {
+  // Touch has no hover: a tile's caption is its whole hint, so it drops the
+  // tooltip it was given.
+  const [local, , rest] = splitProps(
+    props,
+    ['icon', 'caption', 'class'],
+    ['tooltip']
+  );
+  return (
+    <Button
+      variant={rest['aria-pressed'] ? 'primary' : 'ghost'}
+      size="sm"
+      class={cn(
+        'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5',
+        local.class
+      )}
+      {...rest}
+    >
+      <Show when={local.icon}>
+        <span class="flex size-5 items-center justify-center">
+          {local.icon}
+        </span>
+      </Show>
+      <span class="line-clamp-2">{local.caption}</span>
+    </Button>
+  );
+}
+
 /** An icon button; `aria-pressed` shows a pressed state. */
 export function RibbonButton(props: ButtonProps) {
   const [local, rest] = splitProps(props, ['aria-pressed', 'class']);
+  const sheet = useContext(RibbonSheetContext);
+  if (sheet) {
+    const [own, others] = splitProps(rest, ['children']);
+    return (
+      <SheetTile
+        aria-pressed={local['aria-pressed']}
+        icon={own.children}
+        caption={others['aria-label'] ?? ''}
+        {...others}
+      />
+    );
+  }
   return (
     <Button
       variant={local['aria-pressed'] ? 'primary' : 'ghost'}
@@ -125,6 +191,20 @@ export function RibbonTextButton(props: ButtonProps & { large?: boolean }) {
   const hasIcon = () => parts().some((part) => typeof part !== 'string');
   const hasCaption = () => parts().some((part) => typeof part === 'string');
   const large = () => !!local.large && level() === 0 && hasIcon();
+  if (useContext(RibbonSheetContext))
+    return (
+      <SheetTile
+        icon={parts().filter((part) => typeof part !== 'string')}
+        caption={
+          parts()
+            .filter((part) => typeof part === 'string')
+            .join(' ') ||
+          rest['aria-label'] ||
+          ''
+        }
+        {...rest}
+      />
+    );
   return (
     <Show
       when={large()}
@@ -185,6 +265,15 @@ export function RibbonLargeButton(
 ) {
   const [local, rest] = splitProps(props, ['icon', 'label', 'class']);
   const level = useContext(RibbonLevelContext);
+  if (useContext(RibbonSheetContext))
+    return (
+      <SheetTile
+        aria-label={local.label}
+        icon={local.icon}
+        caption={local.label}
+        {...rest}
+      />
+    );
   return (
     <Show
       when={level() === 0}
@@ -233,6 +322,7 @@ export function RibbonSplitButton(props: {
   children: (close: () => void) => JSX.Element;
 }) {
   const level = useContext(RibbonLevelContext);
+  const sheet = useContext(RibbonSheetContext);
   const menu = (text?: string) => (
     <RibbonPopover
       label={props.menuLabel}
@@ -243,6 +333,20 @@ export function RibbonSplitButton(props: {
       {props.children}
     </RibbonPopover>
   );
+  if (sheet)
+    return (
+      <>
+        <SheetTile
+          aria-label={props.label}
+          icon={props.icon}
+          caption={props.label}
+          disabled={props.disabled}
+          data-testid={props.testId}
+          onClick={() => props.onClick()}
+        />
+        {menu(props.menuLabel)}
+      </>
+    );
   return (
     <Show
       when={level() === 0}
@@ -281,8 +385,60 @@ export function RibbonSplitButton(props: {
   );
 }
 
+/** Height and width fields stacked, as in PowerPoint's Size group. */
+export function SizeFields(props: {
+  height: number | undefined;
+  width: number | undefined;
+  disabled?: boolean;
+  heightLabel: string;
+  widthLabel: string;
+  heightTestId?: string;
+  widthTestId?: string;
+  onHeight: (pt: number) => void;
+  onWidth: (pt: number) => void;
+}) {
+  return (
+    <RibbonStack>
+      <div class="flex items-center gap-1.5 text-ink-muted text-xs">
+        <span class="w-11" aria-hidden="true">
+          Height
+        </span>
+        <NumberField
+          label={props.heightLabel}
+          unit="pt"
+          value={props.height}
+          min={1}
+          max={10000}
+          width="3.5rem"
+          disabled={props.disabled}
+          testId={props.heightTestId}
+          onCommit={props.onHeight}
+        />
+      </div>
+      <div class="flex items-center gap-1.5 text-ink-muted text-xs">
+        <span class="w-11" aria-hidden="true">
+          Width
+        </span>
+        <NumberField
+          label={props.widthLabel}
+          unit="pt"
+          value={props.width}
+          min={1}
+          max={10000}
+          width="3.5rem"
+          disabled={props.disabled}
+          testId={props.widthTestId}
+          onCommit={props.onWidth}
+        />
+      </div>
+    </RibbonStack>
+  );
+}
+
 /** Small controls stacked in two or three rows, as in PowerPoint's groups. */
 export function RibbonStack(props: { children: JSX.Element }) {
+  if (useContext(RibbonSheetContext))
+    return <div class="contents">{props.children}</div>;
   return (
     <div class="flex h-full flex-col items-start justify-center gap-px">
       {props.children}
@@ -292,6 +448,8 @@ export function RibbonStack(props: { children: JSX.Element }) {
 
 /** One row of small controls inside a stack. */
 export function RibbonRow(props: { children: JSX.Element }) {
+  if (useContext(RibbonSheetContext))
+    return <div class="contents">{props.children}</div>;
   return <div class="flex items-center gap-0.5">{props.children}</div>;
 }
 
@@ -310,6 +468,20 @@ export function RibbonGroup(props: {
   testId?: string;
   children: JSX.Element;
 }) {
+  if (useContext(RibbonSheetContext))
+    return (
+      <section
+        role="group"
+        aria-label={props.label}
+        data-testid={props.testId}
+        class="flex flex-col gap-1"
+      >
+        <h3 class="px-1 font-medium text-ink-muted text-xs">{props.label}</h3>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] items-start gap-1">
+          {props.children}
+        </div>
+      </section>
+    );
   const layout = useContext(RibbonLayoutContext);
   let element: HTMLDivElement | undefined;
   const id = layout?.register(props.label, () => element);
@@ -329,7 +501,9 @@ export function RibbonGroup(props: {
       data-level={level()}
       data-testid={props.testId}
       aria-label={props.label}
-      class="flex h-full shrink-0 flex-col border-edge-muted border-r px-1 last:border-r-0"
+      class="flex shrink-0 flex-col border-edge-muted border-r px-1 last:border-r-0"
+      // Outside a ribbon (a sheet) a group sizes itself, at full size.
+      classList={{ 'h-full': !!layout, 'h-[5.75rem]': !layout }}
     >
       <Show
         when={level() < 3}
@@ -339,7 +513,9 @@ export function RibbonGroup(props: {
           </RibbonGroupMenu>
         }
       >
-        <div class="flex min-h-0 flex-1 items-stretch gap-1">{content()}</div>
+        <div class="flex min-h-0 flex-1 items-center gap-1 [&>*]:max-h-full">
+          {content()}
+        </div>
         <div class="relative flex h-4 shrink-0 items-center justify-center px-3 text-[11px] text-ink-extra-muted leading-none">
           <span class="truncate">{props.label}</span>
           <Show when={props.launcher}>
@@ -450,7 +626,9 @@ export function RibbonPopover(props: {
   const [open, setOpen] = createSignal(false);
   const level = useContext(RibbonLevelContext);
   const focus = useContext(RibbonLayoutContext);
-  const large = () => !!props.large && level() === 0;
+  const sheet = useContext(RibbonSheetContext);
+  const large = () =>
+    !!props.large && level() === 0 && props.icon !== undefined;
   const captionShown = () =>
     !!props.text && !(props.icon !== undefined && level() >= 2);
   return (
@@ -466,9 +644,11 @@ export function RibbonPopover(props: {
         variant="ghost"
         size="sm"
         class={
-          large()
-            ? 'h-full min-h-0 w-auto min-w-12 max-w-24 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
-            : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
+          sheet
+            ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5'
+            : large()
+              ? 'h-full min-h-0 w-auto min-w-12 max-w-24 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
+              : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
         }
         // The open menu says what the control is; a tooltip would cover it.
         tooltip={captionTooltip(
@@ -480,7 +660,7 @@ export function RibbonPopover(props: {
         data-testid={props.testId}
       >
         <Show
-          when={large()}
+          when={large() || sheet}
           fallback={
             <>
               {props.icon}

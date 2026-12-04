@@ -46,6 +46,7 @@ import {
   RibbonRow,
   RibbonStack,
   RibbonTextButton,
+  SizeFields,
 } from './controls';
 import { SlideSizeGroup } from './deck-setup-controls';
 import { ShapeEffectsMenu, TextEffectsMenu } from './effects-menu';
@@ -518,10 +519,12 @@ export function ShapeFormatTab() {
     swatchCss(one()?.fill?.replace('#', ''), env.deck()?.themeColors ?? []);
   return (
     <>
-      <RibbonGroup label="Insert shapes">
+      <RibbonGroup label="Insert Shapes" icon={<ShapesIcon />}>
         <RibbonPopover
+          large
           label="Insert shape"
-          icon={<ShapesIcon class="size-3.5" />}
+          text="Shapes"
+          icon={<ShapesIcon />}
           disabled={ro()}
         >
           {(close) => (
@@ -534,90 +537,96 @@ export function ShapeFormatTab() {
             />
           )}
         </RibbonPopover>
-        <EditShapeMenu />
-        <MergeShapesMenu />
+        <RibbonStack>
+          <EditShapeMenu />
+          <MergeShapesMenu />
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="Shape styles">
+      <RibbonGroup
+        label="Shape Styles"
+        icon={<PaintBucket />}
+        launcher={() => env.openFormatPane('shape')}
+      >
         <ShapeStyles />
-        <RibbonPopover
-          label="Shape fill"
-          icon={
-            <span class="flex flex-col items-center">
-              <PaintBucket class="size-3.5" />
-              <span
-                class="-mt-0.5 h-[3px] w-3.5 rounded-sm"
-                style={{ background: fillCss() ?? 'transparent' }}
-              />
-            </span>
-          }
-          disabled={ro()}
-        >
-          {(close) => <FillMenu close={close} />}
-        </RibbonPopover>
-        <RibbonPopover
-          label="Shape outline"
-          icon={<PenNib class="size-3.5" />}
-          disabled={ro()}
-        >
-          {(close) => <OutlineMenu close={close} />}
-        </RibbonPopover>
-        <ShapeEffectsMenu label="Shape effects" testId="pptx-shape-effects" />
-        <RibbonTextButton
-          aria-label="Format pane"
-          disabled={ro()}
-          onClick={() => env.openFormatPane('shape')}
-        >
-          Format pane
-        </RibbonTextButton>
+        <RibbonStack>
+          <RibbonPopover
+            label="Shape fill"
+            text="Shape Fill"
+            icon={
+              <span class="flex flex-col items-center">
+                <PaintBucket class="size-3.5" />
+                <span
+                  class="-mt-0.5 h-[3px] w-3.5 rounded-sm"
+                  style={{ background: fillCss() ?? 'transparent' }}
+                />
+              </span>
+            }
+            disabled={ro()}
+          >
+            {(close) => <FillMenu close={close} />}
+          </RibbonPopover>
+          <RibbonPopover
+            label="Shape outline"
+            text="Shape Outline"
+            icon={<PenNib />}
+            disabled={ro()}
+          >
+            {(close) => <OutlineMenu close={close} />}
+          </RibbonPopover>
+          <ShapeEffectsMenu
+            label="Shape effects"
+            text="Shape Effects"
+            testId="pptx-shape-effects"
+          />
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="WordArt styles">
+      <RibbonGroup
+        label="WordArt Styles"
+        launcher={() => env.openFormatPane('text')}
+      >
         <TextEffectsMenu />
       </RibbonGroup>
-      <RibbonGroup label="Arrange">
-        <RibbonButton
-          aria-label="Bring forward"
-          tooltip="Bring forward (⌘])"
-          disabled={ro()}
-          onClick={() => c.arrange('forward')}
-        >
-          <ArrowUp />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Send backward"
-          tooltip="Send backward (⌘[)"
-          disabled={ro()}
-          onClick={() => c.arrange('backward')}
-        >
-          <ArrowDown />
-        </RibbonButton>
-        <RibbonPopover
-          label="Arrange"
-          icon={<Stack class="size-3.5" />}
-          disabled={ro()}
-        >
-          {(close) => <ArrangeMenu close={close} />}
-        </RibbonPopover>
+      <RibbonGroup label="Arrange" icon={<Stack />}>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Bring forward"
+            tooltip="Bring forward (⌘])"
+            disabled={ro()}
+            onClick={() => c.arrange('forward')}
+          >
+            <ArrowUp />
+            Bring Forward
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Send backward"
+            tooltip="Send backward (⌘[)"
+            disabled={ro()}
+            onClick={() => c.arrange('backward')}
+          >
+            <ArrowDown />
+            Send Backward
+          </RibbonTextButton>
+          <RibbonPopover
+            label="Arrange"
+            text="Arrange"
+            icon={<Stack />}
+            disabled={ro()}
+          >
+            {(close) => <ArrangeMenu close={close} />}
+          </RibbonPopover>
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="Size">
-        <NumberField
-          label="Shape height"
-          unit="pt"
-          value={selectionSize(env)?.h}
-          min={1}
-          max={10000}
+      <RibbonGroup label="Size" launcher={() => env.openFormatPane('size')}>
+        <SizeFields
+          height={selectionSize(env)?.h}
+          width={selectionSize(env)?.w}
           disabled={ro()}
-          testId="pptx-shape-height"
-          onCommit={(h) => c.resize({ h })}
-        />
-        <NumberField
-          label="Shape width"
-          unit="pt"
-          value={selectionSize(env)?.w}
-          min={1}
-          max={10000}
-          disabled={ro()}
-          testId="pptx-shape-width"
-          onCommit={(w) => c.resize({ w })}
+          heightLabel="Shape height"
+          widthLabel="Shape width"
+          heightTestId="pptx-shape-height"
+          widthTestId="pptx-shape-width"
+          onHeight={(h) => c.resize({ h })}
+          onWidth={(w) => c.resize({ w })}
         />
       </RibbonGroup>
     </>
@@ -638,6 +647,7 @@ function ShapeStyles() {
   const value = (slot: string) => (slot === 'dk1' ? 'tx1' : slot);
   return (
     <RibbonPopover
+      large
       label="Shape styles"
       text="Styles"
       icon={<span class="size-3 rounded-sm bg-accent" />}
