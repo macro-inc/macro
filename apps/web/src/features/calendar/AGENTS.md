@@ -50,9 +50,11 @@ owns the legacy host.
   (`CACHE_READ_DEADLINE_MS`), and reread cache updates from cache alone
   (`waitForCache`) without racing the server. Never show another range's
   retained events during initial account/range loads.
-- **Task due flags:** All-day `task-due:` items (`core/calendar-task.ts`) stay
-  out of event selection/colors/chip registry, sort after events (`EVENT_ORDER`),
-  and read due days via `startDueOf`.
+- **Task due flags & time blocks:** All-day `task-due:` items
+  (`core/calendar-task.ts`) and timed `task-session:` / `task-logged:` blocks
+  (`core/calendar-session.ts`) stay out of event selection/colors/chip registry;
+  due flags sort after events (`EVENT_ORDER`) and read due days via `startDueOf`,
+  while planned/logged blocks write only through `createPlannedSessionWrites`.
 - **Desktop header & draft seeding:** Use `createLabelCollapse` (sizing title
   to the year's widest month); keep both Search faces mounted across measure.
   Seed async defaults only into untouched drafts and rebase initial state.
