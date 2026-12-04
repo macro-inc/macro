@@ -96,6 +96,8 @@ export const PlaceRow = z.object({
   rule: z.string().optional(),
   why: z.string().optional(),
   callId: z.string().optional(),
+  /** The one called is an agent: what the daily cap on calls between agents counts. */
+  agent: z.boolean().optional(),
 });
 export type PlaceRow = z.infer<typeof PlaceRow>;
 /** A row as it is added: the ledger stamps the time unless one is given. */

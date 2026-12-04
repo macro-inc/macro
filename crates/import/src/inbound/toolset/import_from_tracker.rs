@@ -193,6 +193,7 @@ async fn call<T: WorkspaceImporter>(
             Err(error) => Err(error),
         },
     }.map_err(|error| match error {
+        ImportError::LedgerBusy if matches!(action, NotionImportAction::Cancel) => tool_error(crate::domain::models::CANCEL_BUSY.into(), error),
         ImportError::NotRolledOut(source) => tool_error(not_rolled_out_message(source), error),
         ImportError::NotionSharingRequired => tool_error("The user is on a team. Ask whether to share with their team, keep everything personal, or let AI choose per group, then plan with their answer.".into(), error),
         other => import_error(&format!("{} import failed", source.label()), other),

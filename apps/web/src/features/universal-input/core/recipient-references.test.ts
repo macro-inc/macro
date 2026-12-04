@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { applySuggestions, fieldsSchema } from './input';
 import { inputPeopleTerms } from './people-terms';
 import {
@@ -204,7 +204,37 @@ it('requests only current mode fields and preserves structured search term bound
     () => undefined,
     []
   );
-  // A person's name stays a name, which the search resolves.
-  expect(search.unresolved).toEqual([]);
+  // A person the model extracted whom no one was matched to holds the search.
+  expect(search.unresolved).toEqual(['Person, One', 'Other Person']);
   expect(search.state.task.assignees).toEqual(['Person, One']);
+});
+
+describe('message channel recipients', () => {
+  it('resolves an extracted channel name to the available channel', () => {
+    const channel: Recipient = {
+      id: 'bug-reports-channel',
+      label: 'Bug Reports',
+      kind: 'channel',
+    };
+    const result = resolveRecipientTerms(
+      ['bug reports'],
+      [
+        channel,
+        { id: 'engineering-channel', label: 'Engineering', kind: 'channel' },
+      ],
+      false
+    );
+
+    expect(result).toEqual({ recipients: [channel], unresolved: [] });
+  });
+
+  it('leaves the channel unresolved when it is unavailable to the user', () => {
+    const result = resolveRecipientTerms(
+      ['bug reports'],
+      [{ id: 'engineering-channel', label: 'Engineering', kind: 'channel' }],
+      false
+    );
+
+    expect(result).toEqual({ recipients: [], unresolved: ['bug reports'] });
+  });
 });

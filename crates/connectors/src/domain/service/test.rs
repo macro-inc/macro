@@ -240,6 +240,15 @@ impl Source for Down {
         }
         self.source.remove(user, key).await
     }
+
+    /// Closing fails as removing does while revocation is down.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), rootcause::Report> {
+        self.remove(user, key).await
+    }
 }
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
@@ -708,6 +717,30 @@ async fn holders_answer_without_a_source_that_holds_none_of_them() {
     assert_eq!(users, vec![user()]);
 }
 
+/// An app's API connection is read only from the sources that can count for
+/// it: the GitHub link (one authentication-service call a user) is never
+/// asked about another app, so it being down changes nothing there. It is
+/// still asked about GitHub.
+#[tokio::test]
+async fn an_api_connection_reads_only_the_sources_that_can_count_for_its_app() {
+    let world = World::new()
+        .holding(row(SourceKind::Pipedream, app_key("granola")))
+        .source_down(SourceKind::GithubLink);
+    let connectors = world.connectors();
+
+    let granola = connectors
+        .connection(&user(), &app("granola"))
+        .await
+        .unwrap();
+    assert!(granola.is_some());
+    assert!(
+        connectors
+            .connection(&user(), &ConnectorId::github())
+            .await
+            .is_err()
+    );
+}
+
 #[tokio::test]
 async fn holders_fail_when_a_candidates_flag_cannot_be_read() {
     let world = World::new()
@@ -826,13 +859,13 @@ async fn connecting_goes_through_the_source_that_counts() {
     };
 
     let flagged = connectors
-        .start_connect(&other_user(), &app_key("linear"))
+        .start_connect(&other_user(), &app_key("linear"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(opened(flagged), "source=Connect&key=linear");
 
     let overlaid = connectors
-        .start_connect(&user(), &app_key("stripe"))
+        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(
@@ -841,7 +874,7 @@ async fn connecting_goes_through_the_source_that_counts() {
     );
 
     let unknown = connectors
-        .start_connect(&user(), &app_key("not-an-app"))
+        .start_connect(&user(), &app_key("not-an-app"), ConnectingFor::Themselves)
         .await
         .unwrap_err();
     assert!(matches!(unknown, ConnectorsError::UnknownApp(_)));
@@ -950,6 +983,104 @@ async fn the_shared_fake_puts_each_connection_where_the_rules_count_it() {
         .await
         .unwrap();
     assert_eq!(fake.api_calls().len(), 1);
+}
+
+#[tokio::test]
+async fn a_fake_responder_answers_each_call_from_the_call_after_queued_answers() {
+    let fake = FakeConnectors::new().with_connection(
+        &user(),
+        FakeConnection::app("linear")
+            .answering_in_turn([ApiResponse {
+                status: http::StatusCode::ACCEPTED,
+                headers: http::HeaderMap::new(),
+                body: "queued".to_owned(),
+            }])
+            .answering_with(|call| ApiResponse {
+                status: http::StatusCode::OK,
+                headers: http::HeaderMap::new(),
+                body: format!("{} {}", call.method, call.url),
+            }),
+    );
+    let connectors = fake.build();
+    let handle = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    let get = |path: &str| ApiRequest {
+        method: http::Method::GET,
+        url: format!("https://api.linear.app/{path}"),
+        headers: http::HeaderMap::new(),
+        body: None,
+    };
+
+    let first = connectors.call(&handle, get("a")).await.unwrap();
+    let second = connectors.call(&handle, get("b")).await.unwrap();
+
+    assert_eq!(first.body, "queued");
+    assert_eq!(second.body, "GET https://api.linear.app/b");
+}
+
+#[tokio::test]
+async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connection(&user(), FakeConnection::app("linear").with_account("first"));
+    let connectors = fake.build();
+    let before = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    let again = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(before.uses_same_credential(&again));
+
+    fake.accounts().switch(&user(), "linear", "second");
+    let switched = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!before.uses_same_credential(&switched));
+
+    fake.accounts().disable(&user(), "linear");
+    assert!(
+        connectors
+            .connection(&user(), &app("linear"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_connect_api_handle_names_no_credential_but_a_pipedream_one_does() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connect_app("attio", true)
+        .with_macro_connect_enabled(&user())
+        .with_connection(&user(), FakeConnection::app("attio"))
+        .with_connection(&other_user(), FakeConnection::app("linear"));
+    let connectors = fake.build();
+
+    let connect = connectors
+        .connection(&user(), &app("attio"))
+        .await
+        .unwrap()
+        .unwrap();
+    let pipedream = connectors
+        .connection(&other_user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(!connect.has_credential_identity());
+    assert!(!connect.uses_same_credential(&connect));
+    assert!(pipedream.has_credential_identity());
 }
 
 #[test]

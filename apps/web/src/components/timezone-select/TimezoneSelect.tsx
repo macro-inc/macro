@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
-import { Combobox } from '@kobalte/core/combobox';
+import { Combobox, type ComboboxContentOptions } from '@kobalte/core/combobox';
 import { buttonClasses, Dropdown, Layer, selectTriggerClasses } from '@ui';
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { TimezoneListbox } from './TimezoneListbox';
@@ -26,6 +26,7 @@ export function TimezoneSelect(props: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   size?: 'sm' | 'md';
+  onPointerDownOutside?: ComboboxContentOptions['onPointerDownOutside'];
 }) {
   let triggerRef: HTMLButtonElement | undefined;
   let searchRef: HTMLInputElement | undefined;
@@ -139,6 +140,7 @@ export function TimezoneSelect(props: {
           <Layer depth={2}>
             <Combobox.Content
               as={Dropdown.ContentFrame}
+              onPointerDownOutside={props.onPointerDownOutside}
               onInteractOutside={() => {
                 restoreTriggerFocus = false;
               }}

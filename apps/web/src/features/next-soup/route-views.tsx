@@ -85,7 +85,6 @@ type SearchRouteViewParams = {
 };
 
 export const SearchRouteView = withAuth(() => {
-  useViewRestoration();
   const panel = useSplitPanelOrThrow();
   const params = (): SearchRouteViewParams => {
     const content = panel.handle.content();

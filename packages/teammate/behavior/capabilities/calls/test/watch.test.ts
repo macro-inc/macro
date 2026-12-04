@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import {
+  busyLine,
+  followUpLine,
   type InCall,
   joinDue,
   leaveLine,
@@ -267,6 +269,12 @@ const fakes = (
     clock,
     paths,
     disk: {
+      list: async (directory) =>
+        [...files.keys()].flatMap((path) =>
+          path.startsWith(`${directory}/`)
+            ? [path.slice(directory.length + 1)]
+            : []
+        ),
       exists: async (path) => files.has(path),
       read: async (path) => files.get(path),
       write: async (path, text) => void files.set(path, text),
@@ -333,6 +341,7 @@ const paths = callsPaths({
     run: (owner) => `/s/run/${owner}`,
     log: (owner) => `/s/log/${owner}`,
     jobs: '/s/jobs',
+    jobFiles: '/.jobs',
   },
   join: (...parts) => parts.join('/'),
 });
@@ -369,6 +378,46 @@ test("busy: the other caller is told once, in their channel, and a restart doesn
   await tick(w, watchState(), again.ports);
   expect(again.posts).toEqual([]);
   expect(again.started).toEqual([]);
+});
+
+test("told it was busy, a caller whose call ended hears from it once it's free; one still on is joined instead", async () => {
+  const inA: InCall = { pid: 7, callId: 'a', args: ['channel', 'ch-a'] };
+  const ann = 'macro|ann@example.com';
+  const rig = fakes({ joins: [inA] });
+  await tick(
+    base({ calls: [dm('a', cy), dm('b', ann)] }),
+    watchState(),
+    rig.ports
+  );
+  expect(rig.posts.map(([, text]) => text)).toEqual([busyLine]);
+  expect(rig.files.has(paths.followUp('b'))).toBe(true);
+
+  // Still on A, B's call over: nothing yet.
+  await tick(base({ calls: [dm('a', cy)] }), watchState(), rig.ports);
+  expect(rig.posts).toHaveLength(1);
+
+  // Free, and B's call ended: one follow-up, in the same place, never again.
+  const free = fakes();
+  for (const [path, text] of rig.files) free.files.set(path, text);
+  await tick(base({ calls: [] }), watchState(), free.ports);
+  await tick(base({ calls: [] }), watchState(), free.ports);
+  expect(free.posts).toEqual([[{ channel: 'ch-b' }, followUpLine]]);
+  expect(free.files.has(paths.followUp('b'))).toBe(false);
+
+  // Free while B's call is still on: it joins B, and says nothing more.
+  const still = fakes();
+  for (const [path, text] of rig.files) still.files.set(path, text);
+  const state = watchState();
+  await tick(base({ calls: [dm('b', ann)] }), state, still.ports);
+  expect(still.started.map(({ callId }) => callId)).toEqual(['b']);
+  expect(still.posts).toEqual([]);
+  const onB = fakes({
+    joins: [{ pid: 9, callId: 'b', args: ['channel', 'ch-b'] }],
+  });
+  for (const [path, text] of still.files) onB.files.set(path, text);
+  await tick(base({ calls: [dm('b', ann)] }), watchState(), onB.ports);
+  expect(onB.files.has(paths.followUp('b'))).toBe(false);
+  expect(onB.posts).toEqual([]);
 });
 
 test("the owner calls while it's on someone's call: the line is left for the join, it's signalled, and it joins only once it's out", async () => {

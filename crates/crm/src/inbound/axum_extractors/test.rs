@@ -301,6 +301,7 @@ impl crate::domain::email_privacy::EmailPrivacyService for FakeCrmService {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &crate::domain::email_policy_api::EmailPolicyActor,
         _: crate::domain::email_privacy::EmailPrivacyChange,
     ) -> Result<crate::domain::email_privacy::EmailPrivacySettings, CrmError> {
         panic!("unexpected change_email_privacy call")
@@ -510,6 +511,14 @@ impl CrmService for FakeCrmService {
         _name: &str,
     ) -> Result<(), CrmError> {
         panic!("unexpected set_contact_name call")
+    }
+
+    async fn set_contact_linkedin(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        panic!("unexpected set_contact_linkedin call")
     }
 
     async fn set_contact_hidden(

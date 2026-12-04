@@ -1,16 +1,15 @@
 /**
  * The real ports of placing calls, asks, the two judgments and the ledgers
  * they keep: the one place this part of calls touches the disk's lock, the
- * network, and the `claude` program.
+ * network, and the side model calls.
  */
 import { dlopen, FFIType } from 'bun:ffi';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { jsonLine, parseLines } from '../../../context/disk.ts';
 import type { Base } from '../../../context/index.ts';
-import type { Shell } from '../../../context/shell.ts';
+import type { Side } from '../../../context/side.ts';
 import type { Work } from '../../../contracts.ts';
 import { readIdentity } from '../../identity/index.ts';
 import {
@@ -18,6 +17,8 @@ import {
   type AskOutcome,
   askToJoin,
   callTopic,
+  parseSwitch,
+  switchOutcome,
   type Weigh,
   weigh,
 } from '../asks.ts';
@@ -32,10 +33,12 @@ import {
   type JudgeContext,
   type Judgments,
   judgeMs,
-  judgeWithClaude,
+  judgeWithModel,
   judgments,
   maxWork,
+  parseVerdict,
   type Verdict,
+  verdictOutcome,
 } from '../judge.ts';
 import {
   hungUpKept,
@@ -67,7 +70,6 @@ import {
 /** The stream of `base.log` this part writes its decisions to. */
 export const logStream = 'calls';
 
-const claude = 'claude';
 const lockPollMs = 100;
 // flock(2)'s operations.
 const exclusive = 2;
@@ -119,42 +121,12 @@ const fileLock =
     };
   };
 
-/**
- * One `claude -p` call from a temporary directory: no project, so no hooks,
- * no CLAUDE.md and no repo, and no tools. `LD_LIBRARY_PATH` is removed
- * because the flake's (for LiveKit's native audio) breaks other programs.
- */
-const askClaude =
-  (shell: Pick<Shell, 'run'>): AskModel =>
-  async (prompt, model, timeoutMs = judgeMs) => {
-    const ran = await shell.run(
-      [
-        claude,
-        '-p',
-        '--model',
-        model,
-        '--setting-sources',
-        '',
-        '--tools',
-        '',
-        '--output-format',
-        'text',
-      ],
-      {
-        cwd: tmpdir(),
-        stdin: prompt,
-        env: { LD_LIBRARY_PATH: undefined },
-        timeoutMs,
-      }
-    );
-    if (ran.code !== 0) throw new Error(`${claude} exited ${ran.code}`);
-    return ran.stdout;
-  };
-
 /** What this part needs from the rest of the agent: Macro's calls, work in flight, and a way to post (chat's). */
 export type LedgerNeeds = Tell & {
   readonly api: CallApi;
   readonly work: Pick<Work, 'inFlight'>;
+  /** One question to a model (`context/side.ts`): the judge's and the ask-weigher's. */
+  readonly side: Side;
 };
 
 export type LedgerPorts = {
@@ -189,9 +161,9 @@ export type LedgerPorts = {
 
 export const ledgerPorts = (
   base: Base,
-  { api, work, send, dm }: LedgerNeeds
+  { api, work, send, dm, side }: LedgerNeeds
 ): LedgerPorts => {
-  const { disk, clock, shell, config, log } = base;
+  const { disk, clock, config, log } = base;
   const paths = callsPaths(base);
   const outbound = ledger<PlaceRow, NewPlaceRow>({
     file: paths.outbound,
@@ -208,7 +180,23 @@ export const ledgerPorts = (
   const noCall = idList({ file: paths.noCall, disk });
   const hungUp = idList({ file: paths.hungUp, disk, keep: hungUpKept });
   const suffix = () => crypto.randomUUID().slice(0, 4);
-  const askModel = askClaude(shell);
+  // Each records what it decided on its span, by its own parser's labels.
+  const judgeModel: AskModel = (prompt, role, timeoutMs = judgeMs) =>
+    side({
+      prompt,
+      role,
+      timeoutMs,
+      purpose: 'calls.judge',
+      outcome: (answer) => verdictOutcome(parseVerdict(answer)),
+    });
+  const weighModel: AskModel = (prompt, role, timeoutMs = judgeMs) =>
+    side({
+      prompt,
+      role,
+      timeoutMs,
+      purpose: 'calls.judge',
+      outcome: (answer) => switchOutcome(parseSwitch(answer)),
+    });
   const facts = macroPlaceFacts(api);
   const lock = fileLock({
     file: paths.outboundLock,
@@ -217,7 +205,7 @@ export const ledgerPorts = (
   });
 
   const judge = (candidate: Candidate, context: JudgeContext) =>
-    judgeWithClaude(candidate, context, askModel);
+    judgeWithModel(candidate, context, judgeModel);
 
   const late = async (): Promise<never> => {
     await clock.sleep(gatherMs);
@@ -235,6 +223,18 @@ export const ledgerPorts = (
         owner: config.owner,
         rows: outbound,
         noCall,
+        calledByAgent: async () => {
+          const text = await disk
+            .read(paths.calledByAgent)
+            .catch(() => undefined);
+          try {
+            return text === undefined
+              ? undefined
+              : Temporal.Instant.from(text.trim());
+          } catch {
+            return undefined;
+          }
+        },
         lock,
         clock,
         suffix,
@@ -248,7 +248,7 @@ export const ledgerPorts = (
         clock,
         suffix,
       }),
-    weigh: weigh(askModel),
+    weigh: weigh(weighModel),
     judge,
     judgments: judgments({
       gather: async (call) =>

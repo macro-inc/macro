@@ -39,7 +39,7 @@ for (const layout of ['auto', 'grid', 'speaker', 'sidebar']) {
     page,
   }, testInfo) => {
     await page.goto(
-      `${PATH}?miniPlayerFocus=true&media=on&count=3&chat=off&work=off&layout=${layout}`
+      `${PATH}?miniPlayerFocus=true&media=on&count=3&chat=off&layout=${layout}`
     );
     await page
       .getByRole('button', { name: 'Pin Participant 1', exact: true })
@@ -94,7 +94,7 @@ test('mini-player distinguishes a pinned camera from a pinned shared screen', as
   page,
 }, testInfo) => {
   await page.goto(
-    `${PATH}?miniPlayerFocus=true&media=on&count=3&chat=off&work=off&share=remote-pair`
+    `${PATH}?miniPlayerFocus=true&media=on&count=3&chat=off&share=remote-pair`
   );
   await page
     .getByRole('button', { name: 'Pin Participant 2', exact: true })

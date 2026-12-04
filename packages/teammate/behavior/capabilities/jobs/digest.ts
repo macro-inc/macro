@@ -1,6 +1,6 @@
 /**
- * A job's digest: one small JSON file per job, `state/jobs/<id>.json` in the
- * agent's repository, committed and pushed, so the job outlives the computer
+ * A job's digest: what one file per job holds, `.jobs/<id>.md` in the
+ * agent's repository (`file.ts`), committed and pushed, so the job outlives the computer
  * and Macro can index it for the owner's dashboard. It answers "what's going
  * on" by itself: what was asked and by whom, where the job is, the reports it
  * posted (each with whether it reached the conversation), and what it waits
@@ -8,15 +8,15 @@
  * index and every wake read.
  *
  * Everything here is pure: the transitions take a digest and the facts and
- * return the next digest, and the pick says which job runs next. A teammate
- * works on one job at a time: the oldest due queued job runs when nothing of
- * this boot is running.
+ * return the next digest, and `picks` says which jobs start now. A teammate
+ * runs a few jobs at once (`jobPool` in agent.json), the most urgent and
+ * then the oldest first, and at most one of them on the computer.
  */
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 
 /** What the digest format is, so a reader can refuse one it doesn't know. */
-export const digestVersion = 1;
+export const digestVersion = 2;
 
 /** Whether a line reached the conversation, by Macro's own answer. */
 export const Delivery = z.discriminatedUnion('status', [
@@ -49,13 +49,19 @@ export const Report = z.object({
 });
 export type Report = z.infer<typeof Report>;
 
-/** How a run ended. `blocked` frees the slot until someone answers; `lost` was a restart. */
+/**
+ * How a run ended. `blocked` frees the slot until someone answers; `lost`
+ * was a restart; `paused` was the payer out of AI credits; `cancelled` was
+ * the job called off (`cancelJob`).
+ */
 export const RunOutcome = z.enum([
   'done',
   'failed',
   'timed_out',
   'blocked',
   'lost',
+  'paused',
+  'cancelled',
 ]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
@@ -81,10 +87,45 @@ export const Blocker = z.object({
 });
 export type Blocker = z.infer<typeof Blocker>;
 
+/** How soon a job should run: the queue goes by this first, then by age. */
+export const Priority = z.enum(['urgent', 'high', 'normal', 'low']);
+export type Priority = z.infer<typeof Priority>;
+
+/** Why a job that is due hasn't started. */
+export const Waiting = z.enum([
+  /** As many jobs as the pool holds are running. */
+  'pool_full',
+  /** It needs the computer, and another job has it. */
+  'computer_busy',
+  /** A spending limit holds new work (the day's budget, the team's monthly limit). */
+  'held',
+]);
+export type Waiting = z.infer<typeof Waiting>;
+
+/** Who called a job off: its owner (or whoever asked for it), the agent itself, or someone on a call. */
+export const CancelledBy = z.enum(['owner', 'agent', 'call']);
+export type CancelledBy = z.infer<typeof CancelledBy>;
+
+/**
+ * Why a job is called off. `note`: for `call`, who on the call asked, by
+ * display name (never an id); otherwise why, in a few words.
+ */
+export const CancelReason = z.object({
+  by: CancelledBy,
+  note: z.string().optional(),
+});
+export type CancelReason = z.infer<typeof CancelReason>;
+
+/** A cancel as the job keeps it: the reason, and when it was asked for. */
+export const Cancel = CancelReason.extend({ at: z.string() });
+export type Cancel = z.infer<typeof Cancel>;
+
 export const Status = z.enum([
   'queued',
   'running',
   'blocked',
+  /** Its run was refused for money: it waits, in its place, until spending is back. */
+  'paused',
   'done',
   'failed',
   'cancelled',
@@ -99,7 +140,13 @@ export const Digest = z.object({
   request: z.string(),
   asker: Asker.optional(),
   macroTaskId: z.string().optional(),
+  /** How soon it should run. */
+  priority: Priority,
+  /** Whether it needs the computer (the browser or the desktop): one such job runs at a time. */
+  computer: z.boolean(),
   status: Status,
+  /** Why it is due and still waiting, while it is. */
+  waiting: Waiting.optional(),
   /** Its place in the queue: the oldest goes first. Kept when a blocked job resumes. */
   queuedAt: z.string(),
   /** Not before this instant. */
@@ -113,6 +160,13 @@ export const Digest = z.object({
   run: Run.optional(),
   /** Open while the job waits on a person. */
   blocker: Blocker.optional(),
+  /** When its run was refused for AI credits: only while paused. */
+  pausedAt: z.string().optional(),
+  /**
+   * Called off: set as the cancel is asked for, so a run still ending, or a
+   * restart that cut it off, ends the job cancelled instead of going on.
+   */
+  cancel: Cancel.optional(),
   /** The messages that answered a blocker, oldest first. */
   answers: z
     .array(z.object({ messageId: z.string(), at: z.string() }))
@@ -143,11 +197,15 @@ export const created = ({
   notBefore,
   traceparent,
   queuedAt,
+  priority = 'normal',
+  computer = false,
 }: {
   readonly id: string;
   readonly label: string;
   readonly request: string;
   readonly asker?: Asker;
+  readonly priority?: Priority;
+  readonly computer?: boolean;
   readonly now: Temporal.Instant;
   readonly notBefore?: Temporal.Instant;
   readonly traceparent?: string;
@@ -163,6 +221,8 @@ export const created = ({
     label: label.trim(),
     request,
     ...(asker === undefined ? {} : { asker }),
+    priority,
+    computer,
     status: 'queued',
     queuedAt: iso(queuedAt ?? now),
     ...(notBefore === undefined ? {} : { notBefore: iso(notBefore) }),
@@ -180,8 +240,16 @@ export const finished = (digest: Digest): boolean =>
   digest.status === 'failed' ||
   digest.status === 'cancelled';
 
-/** Queue order: oldest first, then by id, so every reader agrees. */
+const rank: Readonly<Record<Priority, number>> = {
+  urgent: 0,
+  high: 1,
+  normal: 2,
+  low: 3,
+};
+
+/** Queue order: the most urgent first, then the oldest, then by id, so every reader agrees. */
 export const byQueue = (a: Digest, b: Digest): number =>
+  rank[a.priority] - rank[b.priority] ||
   Temporal.Instant.compare(at(a.queuedAt), at(b.queuedAt)) ||
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -189,39 +257,78 @@ const due = (digest: Digest, now: Temporal.Instant): boolean =>
   digest.notBefore === undefined ||
   Temporal.Instant.compare(at(digest.notBefore), now) <= 0;
 
-/** What to do next with the one slot a teammate has. */
-export type Pick =
-  /** A job of this boot is running: everything else waits for it. */
-  | { readonly kind: 'busy'; readonly running: Digest }
-  | { readonly kind: 'run'; readonly job: Digest }
-  /** Nothing is due. `next` is when the soonest not-yet-due job is. */
-  | { readonly kind: 'idle'; readonly next?: Temporal.Instant };
+/** The pool's size: how many jobs of one teammate run at once. */
+export const defaultPoolSize = 3;
+
+/** What to start now, and why each due job left waiting waits. */
+export type Picks = {
+  /** The jobs to start now, in queue order. */
+  readonly start: readonly Digest[];
+  /** Due jobs that stay queued, and why. */
+  readonly waiting: ReadonlyMap<string, Waiting>;
+  /** When the soonest job not yet due is, if any. */
+  readonly next?: Temporal.Instant;
+};
 
 /**
- * Which job runs now. One at a time: a job of this boot that is running
- * holds the slot. A job running under another boot was cut off by a restart
- * and must be settled (`lost`) first, so it doesn't hold the slot here.
+ * Which jobs start now. Up to `size` jobs of this boot run at once, the
+ * most urgent and then the oldest first; of those, one at most needs the
+ * computer. A computer job that has to wait doesn't hold up the jobs behind
+ * it that don't need it. Nothing running is stopped for a more urgent job.
+ * `held` (the spending cap, say) starts nothing. A job running under
+ * another boot was cut off by a restart and is settled (`lost`) first, so it
+ * takes no place here.
  */
-export const pick = (
+export const picks = (
   digests: readonly Digest[],
   now: Temporal.Instant,
-  bootId: string
-): Pick => {
-  const running = digests.find(
+  bootId: string,
+  { size, held }: { readonly size: number; readonly held: boolean }
+): Picks => {
+  const running = digests.filter(
     (digest) => digest.status === 'running' && digest.run?.bootId === bootId
   );
-  if (running !== undefined) return { kind: 'busy', running };
   const queued = digests
     .filter((digest) => digest.status === 'queued')
     .sort(byQueue);
-  const ready = queued.find((digest) => due(digest, now));
-  if (ready !== undefined) return { kind: 'run', job: ready };
-  const later = queued
+  let free = Math.max(0, size - running.length);
+  let computerFree = !running.some((digest) => digest.computer);
+  const start: Digest[] = [];
+  const waiting = new Map<string, Waiting>();
+  for (const digest of queued.filter((job) => due(job, now))) {
+    if (held) waiting.set(digest.id, 'held');
+    else if (free === 0) waiting.set(digest.id, 'pool_full');
+    else if (digest.computer && !computerFree)
+      waiting.set(digest.id, 'computer_busy');
+    else {
+      start.push(digest);
+      free -= 1;
+      if (digest.computer) computerFree = false;
+    }
+  }
+  const next = queued
     .flatMap((digest) =>
-      digest.notBefore === undefined ? [] : [at(digest.notBefore)]
+      digest.notBefore === undefined || due(digest, now)
+        ? []
+        : [at(digest.notBefore)]
     )
     .sort(Temporal.Instant.compare)[0];
-  return later === undefined ? { kind: 'idle' } : { kind: 'idle', next: later };
+  return { start, waiting, ...(next === undefined ? {} : { next }) };
+};
+
+/** A queued job's wait, as it is now: set while it waits, gone once it doesn't. */
+export const waited = (
+  digest: Digest,
+  why: Waiting | undefined,
+  now: Temporal.Instant
+): Digest | undefined => {
+  if (digest.status !== 'queued' || digest.waiting === why) return undefined;
+  const { waiting: _, ...rest } = digest;
+  return {
+    ...rest,
+    ...(why === undefined ? {} : { waiting: why }),
+    updatedAt: iso(now),
+  };
 };
 
 /** Runs on record as running under a boot that isn't this one: cut off by a restart. */
@@ -259,8 +366,9 @@ export const claim = (
   now: Temporal.Instant
 ): Digest => {
   expect(digest, 'queued');
+  const { waiting: _, ...rest } = digest;
   return {
-    ...digest,
+    ...rest,
     status: 'running',
     attempts: digest.attempts + 1,
     run: { bootId, startedAt: iso(now) },
@@ -342,10 +450,11 @@ export const finalOf = (digest: Digest): Report | undefined =>
   digest.reports.find(({ kind }) => kind === 'final');
 
 /**
- * How a run that has ended leaves the job: its final word decides; without
- * one, an open blocker that was posted where someone asked means it waits on
- * a person; otherwise it failed, and the agent's process says so for it
- * (`fallback`).
+ * How a run that has ended leaves the job: its final word decides, even
+ * over a cancel asked for while it was ending (the run finished first);
+ * without one, a cancel ends it cancelled; an open blocker that was posted
+ * where someone asked means it waits on a person; otherwise it failed, and
+ * the agent's process says so for it (`fallback`).
  */
 export const endingOf = (
   digest: Digest,
@@ -353,6 +462,7 @@ export const endingOf = (
 ): Exclude<RunOutcome, 'lost'> => {
   const final = finalOf(digest);
   if (final !== undefined) return final.outcome ?? 'done';
+  if (digest.cancel !== undefined) return 'cancelled';
   // Waiting is only for a blocker someone saw and can answer: one nobody
   // was told of would wait forever, so the run failed and says so.
   if (digest.blocker?.messageId !== undefined && digest.asker !== undefined)
@@ -360,18 +470,29 @@ export const endingOf = (
   return woke === 'done' ? 'failed' : woke;
 };
 
-/** Whether an answer came in after the open blocker was posted (while the run was still ending). */
+/**
+ * Whether an answer came in after the open blocker was posted (while the run
+ * was still ending). A blocker the run said again word for word waits on its
+ * first post, from before the run: the answer that started the run isn't one.
+ */
 export const answeredSinceBlocker = (digest: Digest): boolean => {
   const blocker = digest.blocker;
   if (blocker === undefined) return false;
+  const started = digest.run?.startedAt;
   return digest.answers.some(
-    ({ at: when }) => Temporal.Instant.compare(at(when), at(blocker.at)) >= 0
+    ({ at: when }) =>
+      Temporal.Instant.compare(at(when), at(blocker.at)) >= 0 &&
+      (started === undefined ||
+        Temporal.Instant.compare(at(when), at(started)) >= 0)
   );
 };
 
 /** Whether the agent's process must post the final word for a run ending this way. */
 export const needsFallback = (digest: Digest, outcome: RunOutcome): boolean =>
-  finalOf(digest) === undefined && outcome !== 'blocked' && outcome !== 'lost';
+  finalOf(digest) === undefined &&
+  outcome !== 'blocked' &&
+  outcome !== 'lost' &&
+  outcome !== 'cancelled';
 
 /** The run ended. The slot is free again. */
 export const ended = (
@@ -383,17 +504,19 @@ export const ended = (
   expect(digest, 'running');
   // Answered while the run was still ending: no wait, back in its place.
   const answered = outcome === 'blocked' && answeredSinceBlocker(digest);
-  const status: Status =
-    outcome === 'done'
-      ? 'done'
-      : outcome === 'blocked'
-        ? answered
-          ? 'queued'
-          : 'blocked'
-        : 'failed';
+  const status: Status = match(outcome)
+    .with('done', () => 'done' as const)
+    .with('blocked', () => (answered ? 'queued' : 'blocked'))
+    .with('cancelled', () => 'cancelled' as const)
+    .with('failed', 'timed_out', 'paused', () => 'failed' as const)
+    .exhaustive();
   const { blocker: _, ...unblocked } = digest;
+  const kept = answered ? unblocked : digest;
+  // A run that finished first keeps its own end: a cancel asked for as it
+  // ended came too late, and leaves no trace.
+  const { cancel: __, ...uncancelled } = kept;
   return {
-    ...(answered ? unblocked : digest),
+    ...(outcome === 'cancelled' ? kept : uncancelled),
     status,
     ...(digest.run === undefined
       ? {}
@@ -458,6 +581,41 @@ export const resumed = (
 };
 
 /**
+ * The run was refused for AI credits: the job waits in its place until
+ * credits are back. The run doesn't count as one of its attempts, and
+ * nothing is said for it: the owner hears it from `budget.ts`, a person who
+ * asked hears the paused line (`events/handlers/paused.ts`).
+ */
+export const paused = (digest: Digest, now: Temporal.Instant): Digest => {
+  expect(digest, 'running');
+  return {
+    ...digest,
+    status: 'paused',
+    attempts: Math.max(0, digest.attempts - 1),
+    pausedAt: iso(now),
+    ...(digest.run === undefined
+      ? {}
+      : { run: { ...digest.run, endedAt: iso(now), outcome: 'paused' } }),
+    updatedAt: iso(now),
+  };
+};
+
+/**
+ * Credits are back (`usage.restored`): a paused job goes back to its own
+ * place in the queue. Every paused job does, whenever the pause began: one
+ * still out of credits is refused once more and pauses again, where a
+ * filter could leave a job paused for good.
+ */
+export const unpaused = (
+  digest: Digest,
+  now: Temporal.Instant
+): Digest | undefined => {
+  if (digest.status !== 'paused') return undefined;
+  const { pausedAt: _, ...rest } = digest;
+  return { ...rest, status: 'queued', updatedAt: iso(now) };
+};
+
+/**
  * Someone answered a running job's open blocker before its run ended: the
  * answer is kept, and the run's end puts the job straight back in line.
  */
@@ -476,10 +634,45 @@ export const answeredWhileRunning = (
   };
 };
 
-/** The owner called it off. */
-export const cancelled = (digest: Digest, now: Temporal.Instant): Digest => {
+/**
+ * A cancel asked for while a run is going: kept on the job, so the run's
+ * end makes it cancelled. The first one asked for stands.
+ */
+export const cancelAsked = (
+  digest: Digest,
+  reason: CancelReason,
+  now: Temporal.Instant
+): Digest => {
+  expect(digest, 'running');
+  if (digest.cancel !== undefined) return digest;
+  return {
+    ...digest,
+    cancel: { ...reason, at: iso(now) },
+    updatedAt: iso(now),
+  };
+};
+
+/**
+ * Called off with no run of it going (queued, blocked, paused, or a run a
+ * restart cut off): it is over at once and never runs. What it waited on
+ * goes with it.
+ */
+export const cancelled = (
+  digest: Digest,
+  reason: CancelReason,
+  now: Temporal.Instant
+): Digest => {
   if (finished(digest)) return digest;
-  return { ...digest, status: 'cancelled', updatedAt: iso(now) };
+  const { blocker: _, waiting: __, pausedAt: ___, ...rest } = digest;
+  return {
+    ...rest,
+    status: 'cancelled',
+    cancel: digest.cancel ?? { ...reason, at: iso(now) },
+    ...(digest.status !== 'running' || digest.run === undefined
+      ? {}
+      : { run: { ...digest.run, endedAt: iso(now), outcome: 'cancelled' } }),
+    updatedAt: iso(now),
+  };
 };
 
 /** A message that may answer a blocked job. */
@@ -560,6 +753,14 @@ const ordinal = (n: number): string => {
   return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`;
 };
 
+/** Why a due job waits, in words. */
+const waitingText: Readonly<Record<Waiting, string>> = {
+  pool_full:
+    'waiting for a free place (as many tasks as run at once are running)',
+  computer_busy: 'waiting for the computer',
+  held: 'held: no new task starts past the spending cap',
+};
+
 /**
  * The jobs as a wake sees them, so a reply can say what is going on from the
  * job's own record: running (since when), queued (in which place, behind
@@ -571,7 +772,6 @@ export const statusText = (
   now: Temporal.Instant
 ): string => {
   const ordered = [...digests].sort(byQueue);
-  const running = ordered.find((digest) => digest.status === 'running');
   const lines = ordered.flatMap((digest) => {
     if (
       finished(digest) &&
@@ -593,8 +793,10 @@ export const statusText = (
       )
       .with('queued', () => {
         const place = queuePosition(digests, digest.id) ?? 1;
-        const behind =
-          running === undefined ? '' : `, after "${running.label}"`;
+        const why =
+          digest.waiting === undefined
+            ? ''
+            : `, ${waitingText[digest.waiting]}`;
         const answer = digest.answers.at(-1);
         // A reply run that sees this knows the message it is answering
         // already resumed the job, and doesn't do the work itself.
@@ -602,12 +804,17 @@ export const statusText = (
           answer === undefined
             ? ''
             : `, resumed by message ${answer.messageId}`;
-        return `queued, ${ordinal(place)} in line${behind}${resumedBy}`;
+        return `queued, ${ordinal(place)} in line${why}${resumedBy}`;
       })
       .with(
         'blocked',
         () =>
           `blocked ${minutesSince(digest.blocker?.at ?? digest.updatedAt, now)} min, waiting on: ${JSON.stringify(digest.blocker?.text ?? '')}`
+      )
+      .with(
+        'paused',
+        () =>
+          `paused ${minutesSince(digest.pausedAt ?? digest.updatedAt, now)} min, out of AI credits; it picks up on its own once credits are back, so don't redo it`
       )
       .with(
         'done',
@@ -621,7 +828,14 @@ export const statusText = (
       latest === undefined
         ? 'no update yet'
         : `last update ${minutesSince(latest.at, now)} min ago, ${latest.kind}: ${JSON.stringify(latest.text)}`;
-    return [`- ${digest.id} "${digest.label}" (${where}): ${state}; ${update}`];
+    const tags = [
+      ...(digest.priority === 'normal' ? [] : [digest.priority]),
+      ...(digest.computer ? ['computer'] : []),
+    ];
+    const tagged = tags.length === 0 ? '' : ` [${tags.join(', ')}]`;
+    return [
+      `- ${digest.id} "${digest.label}"${tagged} (${where}): ${state}; ${update}`,
+    ];
   });
   return lines.length === 0 ? 'None.' : lines.join('\n');
 };

@@ -6,6 +6,7 @@ import {
 } from '@app/components/date-time-range/time-options';
 import { t } from '@app/lib/i18n';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { WhenTimeOptions } from './WhenTimeOptions';
 
 export function WhenTime(props: {
@@ -33,6 +34,7 @@ export function WhenTime(props: {
       disabled={composer.fieldIsDisabled(props.endpoint)}
       open={when.state.active === key()}
       compact={props.compact}
+      onPointerDownOutside={closeMenuWithoutCreatingEvent}
       onOpen={(reset) => when.open(key(), reset)}
       onClose={() => when.open('when')}
       onChange={(option) => when.chooseTime(props.endpoint, option)}

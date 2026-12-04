@@ -108,6 +108,38 @@ where
         }
     }
 
+    async fn replay_imported(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        detail: InitiativeDetail,
+        values: &[crate::domain::models::InitialPropertyValue],
+    ) -> Result<InitiativeDetail, InitiativeError> {
+        if !values.is_empty() {
+            let stored = self
+                .resources
+                .initial_property_values(
+                    owner.clone().into_owned(),
+                    detail.id,
+                    values
+                        .iter()
+                        .map(|value| value.property_definition_id)
+                        .collect(),
+                )
+                .await?;
+            if !values.iter().all(|value| {
+                stored
+                    .get(&value.property_definition_id)
+                    .is_some_and(|stored| initial_value_matches(stored, &value.value))
+            }) {
+                return Err(InitiativeError::Conflict(
+                    "cannot verify imported project's initial properties".into(),
+                ));
+            }
+        }
+        self.resources.initialize(detail.id).await?;
+        Ok(detail)
+    }
+
     async fn create_with_id(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -128,9 +160,11 @@ where
         if !authorized {
             return Err(InitiativeError::Unauthorized);
         }
+        let property_values = validate_initial_properties(request.property_values)?;
         if reuse && let Some(detail) = self.imported_existing(user_id, id).await? {
-            self.resources.initialize(id).await?;
-            return Ok(detail);
+            return self
+                .replay_imported(user_id, detail, &property_values)
+                .await;
         }
         let name = normalize_name(&request.name)?;
         // Imports carry the complete source description. The 2,000-grapheme
@@ -143,7 +177,6 @@ where
         };
         let owner_id = user_id.clone().into_owned();
         let member_ids = parse_member_ids(request.member_ids.unwrap_or_default(), &owner_id)?;
-        let property_values = validate_initial_properties(request.property_values)?;
         let team_default = self
             .repo
             .get_team_default_link_share(&owner_id)
@@ -188,8 +221,9 @@ where
             Ok(detail) => detail,
             Err(error) => {
                 if reuse && let Some(detail) = self.imported_existing(user_id, id).await? {
-                    self.resources.initialize(id).await?;
-                    return Ok(detail);
+                    return self
+                        .replay_imported(user_id, detail, &property_values)
+                        .await;
                 }
                 if seeded {
                     self.retire_description(id).await;
@@ -224,6 +258,7 @@ where
         self.publish(
             id,
             InitiativeTopicEvent::Created(InitiativeChange {
+                lost_access: Vec::new(),
                 initiative_id: id,
                 attribution: Some(attribution.into()),
                 occurred_at: Utc::now(),
@@ -242,6 +277,19 @@ where
             // The write has committed. Returning an error would invite a duplicate mutation.
             tracing::error!(?error, %id, "failed to publish committed initiative event");
         }
+    }
+
+    /// The users who can see the initiative now, or `None` when they cannot be
+    /// read: the write goes ahead, and only its unshared viewers' realtime
+    /// removal is lost, so they keep a stale row until their lists reload.
+    async fn audience(&self, id: InitiativeId) -> Option<Vec<MacroUserIdStr<'static>>> {
+        self.resources
+            .audience(id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, %id, "failed to read initiative audience");
+            })
+            .ok()
     }
 
     /// Retire the description surface of an initiative that never came to exist.
@@ -470,6 +518,7 @@ where
                 id,
                 InitiativeTopicEvent::AppearanceChanged {
                     change: InitiativeChange {
+                        lost_access: Vec::new(),
                         initiative_id: id,
                         attribution,
                         occurred_at: update.occurred_at,
@@ -526,6 +575,15 @@ where
             None
         };
 
+        // Removing members or changing sharing can leave people out; they are
+        // named on the event, since current access no longer reaches them.
+        let audience_before =
+            if !member_ids_removed.is_empty() || request.share_permission.is_some() {
+                self.audience(id).await
+            } else {
+                None
+            };
+
         let mut detail = self
             .repo
             .update(UpdateInitiativeRepoArgs {
@@ -538,12 +596,20 @@ where
             })
             .await
             .map_err(Into::into)?;
+        let lost_access = match audience_before {
+            Some(before) => match self.audience(id).await {
+                Some(after) => entity_access::domain::models::users_left_out(before, &after),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        };
         self.publish(
             id,
             InitiativeTopicEvent::Updated(InitiativeChange {
                 initiative_id: id,
                 attribution: receipt_attribution(&receipt),
                 occurred_at: Utc::now(),
+                lost_access,
             }),
         )
         .await;
@@ -685,6 +751,26 @@ fn parse_member_ids(
         }
     }
     Ok(parsed)
+}
+
+fn initial_value_matches(
+    stored: &models_properties::service::property_value::PropertyValue,
+    input: &models_properties::api::SetPropertyValue,
+) -> bool {
+    use models_properties::service::property_value::{
+        PropertyValue, convert_set_property_value_to_property_value,
+    };
+    let expected = convert_set_property_value_to_property_value(input);
+    // Select options and links are stored after unordered set deduplication.
+    match (stored, &expected) {
+        (PropertyValue::SelectOption(stored), PropertyValue::SelectOption(expected)) => {
+            stored.len() == expected.len() && stored.iter().all(|value| expected.contains(value))
+        }
+        (PropertyValue::Link(stored), PropertyValue::Link(expected)) => {
+            stored.len() == expected.len() && stored.iter().all(|value| expected.contains(value))
+        }
+        _ => stored == &expected,
+    }
 }
 
 /// More than any project form sends; bounds the writes one create can fan out to.

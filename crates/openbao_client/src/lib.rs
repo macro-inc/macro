@@ -11,6 +11,9 @@ mod secret;
 /// Generated wire API. Keep request and response values inside this crate.
 mod generated;
 
-pub use client::{KvMetadata, KvVersion, OpenBaoClient, Session};
+pub use client::{
+    JwtConfig, JwtConfigReading, JwtRole, JwtRoleReading, KvConfig, KvMetadata, KvVersion, Mount,
+    Namespace, OpenBaoClient, Session,
+};
 pub use error::{Cause, Error};
 pub use secret::SecretString;

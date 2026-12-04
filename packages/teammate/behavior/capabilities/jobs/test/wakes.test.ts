@@ -37,6 +37,7 @@ describe('a wake line', () => {
     expect(kindOf(ended({ event: 'calls' }))).toBe('call');
     expect(kindOf(ended({ event: 'schedules', jobId: 'j1' }))).toBe('job');
     expect(kindOf(ended({ event: 'started' }))).toBe('other');
+    expect(kindOf(ended({ event: 'stuckChecks' }))).toBe('heartbeat');
   });
   test('is a valid line, in the UTC day it ended', () => {
     const line = wakeLine(ended({ costUsd: -1, reason: 'no_reply' }));
@@ -70,7 +71,7 @@ describe('wakes.ended', () => {
     const jobs = jobStore({
       disk,
       join,
-      directory: 'state/jobs',
+      directory: '.jobs',
       locks: 'run/jobs',
       lock: freeLock,
     });

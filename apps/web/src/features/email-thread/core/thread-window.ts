@@ -9,16 +9,50 @@ export function isUnreadMessage(message: OpenTargetMessage): boolean {
   return !message.is_read;
 }
 
-/** Oldest, penultimate, and newest stay visible. Hide the rest when length > 3. */
+/** Index of the newest of `messages` the open thread opened with, or -1. */
+export function lastOpenedIndex(
+  messages: readonly { db_id?: string | null }[],
+  opened: readonly string[]
+): number {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const id = messages[index]?.db_id;
+    if (id && opened.includes(id)) return index;
+  }
+  return -1;
+}
+
+/**
+ * How many messages, oldest first, the open thread was laid out with: up to
+ * and including the newest message it opened with that is still there. Mail
+ * that arrives while it is open, and replies sent from it, come after these
+ * and never fold what the reader already sees. A thread that opened with no
+ * messages is laid out as a fresh open; one whose opened messages are all
+ * gone holds only mail that arrived later.
+ */
+export function openedThreadLength(
+  messages: readonly { db_id?: string | null }[],
+  opened: readonly string[] | undefined
+): number {
+  if (!opened?.length) return messages.length;
+  return lastOpenedIndex(messages, opened) + 1;
+}
+
+/**
+ * Of the messages the thread opened with, the oldest, penultimate, and newest
+ * stay visible; the rest hide when there are more than 3. Messages after
+ * `openedLength` arrived while it was open and always show.
+ */
 export function isTruncatedMiddleMessage(
   chronologicalIndex: number,
-  length: number
+  openedLength: number
 ): boolean {
   return (
-    length > 3 && chronologicalIndex > 0 && chronologicalIndex < length - 2
+    openedLength > 3 &&
+    chronologicalIndex > 0 &&
+    chronologicalIndex < openedLength - 2
   );
 }
 
-export function truncatedMiddleCount(length: number): number {
-  return length > 3 ? length - 3 : 0;
+export function truncatedMiddleCount(openedLength: number): number {
+  return openedLength > 3 ? openedLength - 3 : 0;
 }

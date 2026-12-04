@@ -54,7 +54,7 @@ test.describe('an open thread loading', () => {
       timeout: 60_000,
     });
     await expect(
-      page.getByText('Check your internet connection and try again.')
+      page.getByText('Something went wrong while loading. Try again.')
     ).toBeVisible();
     const retry = page.getByRole('button', { name: 'Retry', exact: true });
     await expect(retry).toBeVisible();

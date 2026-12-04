@@ -40,6 +40,8 @@ const accessLost = (error: unknown) =>
 export type ProjectSoupTransport = {
   client(): Client;
   cacheHost?(): CacheHost | undefined;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone?(): string | undefined;
 };
 
 /** Transport and cache mechanics stay outside the feature's reactive consumers. */
@@ -48,7 +50,8 @@ export function createProjectSources(
   soup: ProjectSoupTransport,
   cache: QueryClient,
   userId: Accessor<string | undefined>,
-  createReadGate: () => Accessor<boolean> = () => () => true
+  createReadGate: () => Accessor<boolean> = () => () => true,
+  createFromTemplate?: Parameters<typeof createProjectMutation>[4]
 ): ProjectsContext {
   const refresh = (projectIds: Iterable<string> | null) =>
     refreshProjectQueries(
@@ -78,7 +81,8 @@ export function createProjectSources(
       return createProjectSoupSource(
         soup.client,
         filters,
-        () => Boolean(userId()) && readEnabled() && enabled()
+        () => Boolean(userId()) && readEnabled() && enabled(),
+        () => soup.wholeDayZone?.()
       );
     },
     createProjectSource(id) {
@@ -146,7 +150,8 @@ export function createProjectSources(
         client,
         cache,
         userId,
-        soup.cacheHost
+        soup.cacheHost,
+        createFromTemplate
       );
       const update = useMutation(
         () => ({
