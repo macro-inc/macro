@@ -104,6 +104,17 @@ export interface EditingState {
   goalX?: number;
 }
 
+/** An undo step made by editing text, and where the selection was around it. */
+interface TextStep {
+  slide: number;
+  shape: number;
+  cell?: CellRef;
+  /** The selection before the step's first edit (where undo puts it back). */
+  before: TextSelection;
+  /** The selection after its last edit (where redo puts it back). */
+  after: TextSelection;
+}
+
 /** What the stage draws. */
 export interface StageImages {
   /** The whole slide. */
@@ -336,6 +347,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       setDrag(null);
     });
     textDragAnchor = null;
+    textSteps.clear();
   });
 
   function goToSlide(i: number) {
@@ -818,11 +830,13 @@ export function createSlideEditor(options: SlideEditorOptions) {
     group: string | undefined
   ) {
     if (ops.length === 0) return;
+    const before = editing()?.selection;
     setEditingSelection({ anchor: caret, focus: caret });
     pendingTextOps++;
     const done = (async () => {
       try {
         await session.apply(ops, group);
+        if (before) noteTextStep(before);
       } finally {
         pendingTextOps--;
       }
@@ -830,6 +844,56 @@ export function createSlideEditor(options: SlideEditorOptions) {
     })();
     lastText = done.catch(() => {});
     await done;
+  }
+
+  /**
+   * Undo steps made by editing text, by the engine's step id, so undo and
+   * redo while editing that text can stay in it with the selection back where
+   * it was. Steps without a note leave editing as before.
+   */
+  const textSteps = new Map<number, TextStep>();
+
+  /** Notes the undo step a text edit just made or extended. */
+  function noteTextStep(before: TextSelection) {
+    const step = session.history().undoStep;
+    const edit = editing();
+    const s = slide();
+    if (step === undefined || !edit || !s) return;
+    const known = textSteps.get(step);
+    textSteps.set(step, {
+      slide: s.id,
+      shape: edit.shape,
+      cell: edit.cell,
+      before: known?.before ?? before,
+      after: edit.selection,
+    });
+  }
+
+  /**
+   * Undoes (or redoes) the next step in place when it only edited the text
+   * being edited: editing goes on with the selection where it was. False
+   * when the step did anything else, which the caller undoes after leaving
+   * editing.
+   */
+  async function undoText(redo: boolean): Promise<boolean> {
+    await textSettled();
+    const edit = editing();
+    const s = slide();
+    if (!edit || !s) return false;
+    const history = session.history();
+    const step = redo ? history.redoStep : history.undoStep;
+    const note = step === undefined ? undefined : textSteps.get(step);
+    if (
+      !note ||
+      note.slide !== s.id ||
+      note.shape !== edit.shape ||
+      !sameCell(note.cell, edit.cell)
+    )
+      return false;
+    await (redo ? session.redo() : session.undo());
+    setEditingSelection(redo ? note.after : note.before);
+    await refreshEditing();
+    return true;
   }
 
   /** Resolves once editing has started and text edits in flight have landed. */
@@ -1005,6 +1069,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       if (!t) return;
       const range = formatRange(edit.layout, edit.selection);
       await session.apply([build(t, range)]);
+      noteTextStep(edit.selection);
       await refreshEditing();
       return;
     }
@@ -1089,6 +1154,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     deleteText,
     moveCaret,
     selectAllText,
+    undoText,
     selectText,
     selectedText,
     formatWith,

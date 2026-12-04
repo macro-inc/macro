@@ -1157,11 +1157,21 @@ export function PptxEditor() {
 
   const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
+  // Undo while editing text stays in the text when the step only changed
+  // that text, as in PowerPoint; any other step ends editing first.
   const undo = async () => {
+    if (editor.editing() && (await editor.undoText(false))) {
+      focusInput();
+      return;
+    }
     if (editor.editing()) editor.stopEditing();
     await session.undo();
   };
   const redo = async () => {
+    if (editor.editing() && (await editor.undoText(true))) {
+      focusInput();
+      return;
+    }
     if (editor.editing()) editor.stopEditing();
     await session.redo();
   };
