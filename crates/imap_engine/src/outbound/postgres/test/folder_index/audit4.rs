@@ -265,6 +265,71 @@ async fn a_narrowed_window_keeps_its_end_across_a_yield_and_a_reload(pool: PgPoo
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_narrowed_window_end_is_stored_before_the_narrowed_fetch_fails(pool: PgPool) {
+    schema(&pool).await;
+    let overflowing = |server: &Arc<FakeServer>| {
+        server.with(|s| {
+            for n in 1..=1_000 {
+                s.append("INBOX", FakeMessage::numbered(n));
+            }
+            s.repeat_rows = 3;
+        })
+    };
+    // The same overflowing folder on another link, stopped right after the
+    // first narrowing, shows which end the narrowed retry asks for.
+    let probe = FakeServer::new(ServerCaps::default()).folder("inbox", "INBOX", FolderRole::Inbox);
+    overflowing(&probe);
+    let probe_binding = binding(&pool).await;
+    let one_window = SyncLimits {
+        folder_window_budget: 1,
+        ..SyncLimits::default()
+    };
+    pass(
+        &limited(
+            Arc::new(PgRepository::new(pool.clone())),
+            &probe,
+            one_window,
+        ),
+        probe_binding,
+    )
+    .await;
+    let narrowed = sqlx::query_scalar!(
+        "SELECT scan_window_end FROM imap_folder_state WHERE link_id = $1 AND folder_id = 'inbox'",
+        probe_binding.link_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .expect("the narrowed end is stored");
+    let retry = format!("UID FETCH 1:{narrowed}");
+    assert!(!"UID FETCH 1:1000".starts_with(&retry));
+
+    let binding = binding(&pool).await;
+    let server = FakeServer::new(ServerCaps::default()).folder("inbox", "INBOX", FolderRole::Inbox);
+    overflowing(&server);
+    server.with(|s| s.failures.push(retry.clone()));
+    let engine = engine(Arc::new(PgRepository::new(pool.clone())), &server);
+    let _ = engine.execute(binding, SYNC).await;
+    assert!(
+        server.transcript().contains(&format!("{retry} FAILED")),
+        "the narrowed fetch failed"
+    );
+    let stored = sqlx::query_scalar!(
+        "SELECT scan_window_end FROM imap_folder_state WHERE link_id = $1 AND folder_id = 'inbox'",
+        binding.link_id
+    )
+    .fetch_optional(&pool)
+    .await
+    .unwrap()
+    .flatten();
+    assert_eq!(
+        stored,
+        Some(narrowed),
+        "the narrowed end was committed before the command that failed"
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_sent_copies_of_one_submission_in_a_page_take_its_id_once(pool: PgPool) {
     schema(&pool).await;
     let binding = binding(&pool).await;

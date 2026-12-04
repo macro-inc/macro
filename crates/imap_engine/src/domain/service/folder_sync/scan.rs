@@ -90,6 +90,9 @@ impl Engine {
                         window_end,
                         ..start
                     });
+                    // Commit the narrowed end before the narrowed FETCH, so an
+                    // error in it or later in the folder cannot widen it again.
+                    self.save_folder(account, folder.clone()).await?;
                 }
                 if budget.exhausted(reader) {
                     // Nothing of the abandoned window is kept; the stored position
@@ -327,6 +330,7 @@ impl Engine {
                     window_end,
                     ..start
                 });
+                self.save_folder(account, folder.clone()).await?;
                 if budget.exhausted(reader) {
                     return Ok(PassOutcome::Yielded);
                 }
