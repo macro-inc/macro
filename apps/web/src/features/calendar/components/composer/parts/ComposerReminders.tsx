@@ -4,7 +4,7 @@ import { Dropdown } from '@ui';
 import { For, Show } from 'solid-js';
 import type { ComposerReminderOptions } from '../../../primitives/create-composer-reminders';
 import { createComposerReminders } from '../../../primitives/create-composer-reminders';
-import { formatReminderOffset } from '../../../utils/event-reminders';
+import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
 import { ComposerReminderPill } from './ComposerReminderPill';
 
 export function ComposerReminders(props: ComposerReminderOptions) {
@@ -42,7 +42,7 @@ export function ComposerReminders(props: ComposerReminderOptions) {
                     disabled={props.minutes.includes(offset)}
                     onSelect={() => reminders.add(offset)}
                   >
-                    {formatReminderOffset(offset)}
+                    {formatReminderOffsetInEnglish(offset)}
                   </Dropdown.Item>
                 )}
               </For>

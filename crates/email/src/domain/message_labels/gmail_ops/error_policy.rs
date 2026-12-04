@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use email_api_client::domain::models::EmailApiError;
+use email_api_client::domain::models::{EmailApiError, RateLimitOrigin};
 use models_email::gmail::gmail_ops::GmailOpsPubsubMessage;
 use models_email::service::pubsub::{DetailedError, FailureReason, ProcessingError};
 
-use super::{Failure, GmailOpsRetryQueue, GmailOpsService};
+use super::{Failure, GmailOpsRetryQueue, GmailOpsService, RetryReason, queue_name};
 use crate::domain::mailbox::connection::ConnectionSourceError;
 
 /// The backoff of a write's first retry; each later one doubles it.
@@ -84,6 +84,8 @@ async fn handle_rate_limit<R, G, Q: GmailOpsRetryQueue>(
     error: EmailApiError,
     receives: u32,
 ) -> Failure {
+    let reason = retry_reason(&error);
+    reason.record();
     let retry_after = match &error {
         EmailApiError::RateLimited { retry_after, .. } => *retry_after,
         _ => None,
@@ -107,6 +109,8 @@ async fn handle_rate_limit<R, G, Q: GmailOpsRetryQueue>(
             error = %error,
             attempt,
             delay_ms,
+            retry_reason = reason.as_str(),
+            queue = queue_name(ctx.retry_worker),
             "Gmail API rate limited or unavailable in retry worker, message will be retried after its backoff"
         );
         return Failure {
@@ -119,6 +123,8 @@ async fn handle_rate_limit<R, G, Q: GmailOpsRetryQueue>(
         link_id = %data.link_id,
         error = %error,
         delay_ms,
+        retry_reason = reason.as_str(),
+        queue = queue_name(ctx.retry_worker),
         "Gmail API rate limited or unavailable, moving message from primary queue to retry queue"
     );
     if let Err(enqueue_error) = ctx.retry_queue.enqueue(data.clone(), delay).await {
@@ -132,6 +138,19 @@ async fn handle_rate_limit<R, G, Q: GmailOpsRetryQueue>(
     }
 
     processing_error(error, false).into()
+}
+
+fn retry_reason(error: &EmailApiError) -> RetryReason {
+    match error {
+        EmailApiError::RateLimited {
+            origin: RateLimitOrigin::Provider { .. },
+            ..
+        } => RetryReason::ProviderRateLimited,
+        EmailApiError::RateLimited { .. } => RetryReason::LocalQuota,
+        EmailApiError::CredentialsUnavailable { .. } => RetryReason::CredentialsUnavailable,
+        // Only transient failures reach here besides the two above.
+        _ => RetryReason::Unavailable,
+    }
 }
 
 fn rate_limit_route(retry_worker: bool) -> RateLimitRoute {

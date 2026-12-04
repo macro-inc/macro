@@ -12,8 +12,8 @@ import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
-import { passwordKeys } from '../passwords/queries/keys';
 import { createPasswordSource } from '../passwords/queries/source';
+import { readVaultList } from '../passwords/queries/vault-metadata';
 import {
   type AgentRequestsContext,
   AgentRequestsProvider,
@@ -53,7 +53,7 @@ function read<T>(query: {
 
 /**
  * The viewer's vault scope, keyed as Passwords keys it (account, sign-in
- * session and team), so a new item refreshes the vault's own list.
+ * session and team).
  */
 function useViewerScope() {
   const account = useQueryAccount();
@@ -131,9 +131,10 @@ function createAppAgentRequestsContext(
     async createItem(draft, operationId) {
       const saved = await vault.save(undefined, undefined, draft, operationId);
       if (saved.isErr()) return err('failed' as const);
-      await queryClient.invalidateQueries({
-        queryKey: passwordKeys.items(scope.key).queryKey,
-      });
+      // The save answered over REST: put the new item's metadata in the
+      // cache, and read the vault list for its new member, which the live
+      // updates would bring only while they are connected.
+      await readVaultList(getGraphqlSoupClient(), scope.teamId);
       return ok({ id: saved.value.id, name: saved.value.name });
     },
     async setTotp(itemId, key) {

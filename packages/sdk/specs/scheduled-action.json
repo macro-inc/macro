@@ -7167,6 +7167,10 @@
               "preview": {
                 "type": ["string", "null"],
                 "description": "The start of its plain text, as it was when attached."
+              },
+              "unsent": {
+                "type": ["boolean", "null"],
+                "description": "Whether it is still an unsent draft in the person's own inboxes, in the\nfeed only: false once they deleted or sent it. Absent when it couldn't\nbe read."
               }
             }
           }

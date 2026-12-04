@@ -17,6 +17,44 @@ use models_email::service::pubsub::{DetailedError, FailureReason, ProcessingErro
 use std::time::Duration;
 use tracing::field;
 
+/// Why an operation goes back to the retry queue, as its span and events
+/// record it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RetryReason {
+    /// A newer label write on one of its messages is still on its way.
+    TurnWait,
+    /// Local quota policy refused the request before any Gmail call.
+    LocalQuota,
+    /// Gmail answered 429.
+    ProviderRateLimited,
+    /// Gmail answered 5xx or could not be reached.
+    Unavailable,
+    /// The inbox's Gmail credentials could not be read.
+    CredentialsUnavailable,
+}
+
+impl RetryReason {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::TurnWait => "turn_wait",
+            Self::LocalQuota => "local_quota",
+            Self::ProviderRateLimited => "provider_rate_limited",
+            Self::Unavailable => "unavailable",
+            Self::CredentialsUnavailable => "credentials_unavailable",
+        }
+    }
+
+    /// Records the reason on the operation's processing span, once.
+    pub(crate) fn record(self) {
+        tracing::Span::current().record("retry_reason", self.as_str());
+    }
+}
+
+/// The queue a delivery came from, as its span and events record it.
+pub(crate) fn queue_name(retry_worker: bool) -> &'static str {
+    if retry_worker { "retry" } else { "primary" }
+}
+
 /// Logging policy already decided by the domain for a terminal delivery.
 #[derive(Clone, Copy)]
 pub enum GmailOpsFailureLog {
@@ -155,7 +193,13 @@ where
 
 #[tracing::instrument(
     skip(ctx, data, receives),
-    fields(retry.attempt = field::Empty, retry.delay_ms = field::Empty),
+    fields(
+        link_id = %data.link_id,
+        queue = queue_name(ctx.retry_worker),
+        retry_reason = tracing::field::Empty,
+        retry.attempt = field::Empty,
+        retry.delay_ms = field::Empty,
+    ),
     err
 )]
 async fn inner_process_message<R, G, Q>(
@@ -242,6 +286,7 @@ async fn wait_in_retry_queue<R, G, Q: GmailOpsRetryQueue>(
     ctx: &GmailOpsService<R, G, Q>,
     data: &GmailOpsPubsubMessage,
 ) -> ProcessingError {
+    RetryReason::TurnWait.record();
     let waiting = || DetailedError {
         reason: FailureReason::NewerLabelWritePending,
         source: anyhow!("a newer label write on its messages is still on its way"),

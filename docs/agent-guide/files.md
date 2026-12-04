@@ -466,17 +466,24 @@ document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
 `pending`. The Word editor shows the same panel instead of opening such a
 document. On touch both panels sit under the phone header, with the file's
-name and its menu (Share, Rename, Move, Delete). In Drive's and Home's desktop
+name and its menu (Share, Rename, Move, Delete). A block's panel on desktop
+(the Word editor, `/app/write/<id>`, or the PDF block, opened on its own and
+not as a card in a document) puts the same name and
+menu in the split's title, read from the document's metadata and access
+queries, since the block's own header is not rendered. In Drive's and Home's desktop
 file views the header names the file beside either panel, and beside a file
 that failed to load. A touch view that shows the file beside its list (Drive
 on a tablet) puts the file's icon and name in its header there, without the
 menu its access decides.
 
 A PDF whose bytes pdf.js can't read (a damaged file, or another format named
-`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again**: in the
-Drive file view, and in the PDF block (the standalone `/app/pdf/<id>` view a
-phone opens), where the block's load answers `UNREADABLE` instead of throwing
-to the app's error page. On touch the panel sits under the phone header.
+`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and
+**Download**: in the Drive file view, and in the PDF block (the standalone
+`/app/pdf/<id>` view a phone opens), where the block's load answers
+`UNREADABLE` instead of throwing to the app's error page. On touch the panel
+sits under the phone header. **Download** saves the file as Drive's row menu
+does, since there is no open viewer to bake markup and comments in: a `.docx`
+previewed as a PDF rebuilt from its stored parts, any other file as stored.
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
 bytes. An encrypted compound file is marked failed as `password_protected`,

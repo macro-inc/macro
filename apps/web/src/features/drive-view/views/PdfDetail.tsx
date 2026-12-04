@@ -213,6 +213,7 @@ export function PdfDetail(props: {
       documentId={props.documentId}
       entityType="pdf"
       label="PDF"
+      offersDownload
       load={loadPdfDocument}
       recordsOpen={props.recordsOpen}
       discard={(data) =>

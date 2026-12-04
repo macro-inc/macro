@@ -11,6 +11,7 @@ pub(super) const WRITE: Uuid = Uuid::from_u128(200);
 pub(super) enum Call {
     Link,
     Turns(Vec<Uuid>, Vec<String>, Uuid),
+    Newer(Vec<Uuid>, Vec<String>, Uuid),
     Abandon(Vec<Uuid>, Uuid),
     Confirm(Vec<Uuid>, Uuid),
     Revert(Vec<Uuid>, LabelWriteRevert),
@@ -28,6 +29,7 @@ pub(super) struct State {
     pub missing_link: bool,
     pub fault: Option<&'static str>,
     pub turns: VecDeque<HashMap<Uuid, LabelWriteTurn>>,
+    pub newer: Vec<NewerLabelWrites>,
     pub replies: VecDeque<Result<(), EmailApiError>>,
     pub retry_delays: Vec<std::time::Duration>,
     settled: HashSet<Uuid>,
@@ -165,6 +167,19 @@ impl GmailLabelWrites for Fake {
                 })
                 .collect()
         }))
+    }
+
+    async fn newer_writes(
+        &self,
+        messages: &[Uuid],
+        labels: &[String],
+        write: Uuid,
+    ) -> Result<Vec<NewerLabelWrites>, Self::Err> {
+        self.record(
+            "newer",
+            Call::Newer(messages.to_vec(), labels.to_vec(), write),
+        )?;
+        Ok(self.0.lock().unwrap().newer.clone())
     }
 
     async fn abandon(&self, link: Uuid, messages: &[Uuid], write: Uuid) -> Result<(), Self::Err> {
