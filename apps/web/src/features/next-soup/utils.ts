@@ -122,10 +122,7 @@ import {
   bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
-import {
-  dropSearchEntitiesNowAndWhenLoaded,
-  searchEntityRestorePoint,
-} from '@queries/soup/cache';
+import { hideSearchEntities } from '@queries/soup/cache';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -1219,13 +1216,9 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   });
 
   const idSet = new Set(ids);
-  const searchResults = searchEntityRestorePoint(idSet, 'email');
   // The server's deletion reaches the searches only once the local cache has
   // processed it, which can take long while the cache stalls.
-  const stopDroppingFromSearches = dropSearchEntitiesNowAndWhenLoaded(
-    idSet,
-    (item) => item.type === 'email'
-  );
+  const searchResults = hideSearchEntities(idSet, 'email');
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
@@ -1277,7 +1270,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       }
     } catch (err) {
       failed = true;
-      stopDroppingFromSearches();
       rollback();
       searchResults.restore();
       throw err;
@@ -1299,7 +1291,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       // once the restore is answered). It only has to queue behind the trash,
       // not wait for the trash's answer; without the cache's queue it waits
       // for the answer, which can say the trash failed.
-      stopDroppingFromSearches();
       rollback();
       searchResults.restore();
       const intent = rememberEmailUndo(restorePoint);

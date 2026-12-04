@@ -123,15 +123,25 @@ export function dropSearchEntities(
  * Removes entities from every cached search now, and from each search still
  * loading again once it has loaded: its response may have been read before
  * they went, and a next page is joined to the pages the search held when it
- * started. Unlike `removeSearchEntities`, it cancels no search. Returns a
- * function that stops the removals still to come.
+ * started. Unlike `removeSearchEntities`, it cancels no search.
  */
 export function dropSearchEntitiesNowAndWhenLoaded(
   entityIds: Set<string>,
   matches?: (item: UnifiedSearchResponseItem, id: string) => boolean
-): () => void {
+): void {
   dropSearchEntities(entityIds, matches);
+  whenLoadingSearchesLand((queryKey) =>
+    dropSearchEntities(entityIds, matches, queryKey)
+  );
+}
 
+/**
+ * Calls `landed` with each search loading now once it has loaded. Returns a
+ * function that stops waiting for the ones still loading.
+ */
+function whenLoadingSearchesLand(
+  landed: (queryKey: QueryKey) => void
+): () => void {
   const cache = queryClient.getQueryCache();
   const loading = new Set(
     cache
@@ -151,7 +161,7 @@ export function dropSearchEntitiesNowAndWhenLoaded(
       loading.delete(query.queryHash);
     } else if (query.state.fetchStatus === 'idle') {
       loading.delete(query.queryHash);
-      dropSearchEntities(entityIds, matches, query.queryKey);
+      landed(query.queryKey);
     }
 
     if (loading.size === 0) stop();
@@ -174,12 +184,11 @@ type SearchEntityRestorePoint = {
  */
 export function searchEntityRestorePoint(
   entityIds: ReadonlySet<string>,
-  type: UnifiedSearchResponseItem['type']
+  type: UnifiedSearchResponseItem['type'],
+  queryKey: QueryKey = soupKeys.search._def
 ): SearchEntityRestorePoint {
   const held = queryClient
-    .getQueriesData<SoupSearchInfiniteData>({
-      queryKey: soupKeys.search._def,
-    })
+    .getQueriesData<SoupSearchInfiniteData>({ queryKey })
     .flatMap(([queryKey, data]) => {
       const results = (data?.pages ?? []).flatMap((page, pageIndex) =>
         page.results.flatMap((result, index) => {
@@ -226,6 +235,35 @@ export function searchEntityRestorePoint(
           'soup-normalized-cache'
         );
       }
+    },
+  };
+}
+
+/**
+ * Takes entities of one type out of every cached search now, and out of each
+ * search still loading once it lands, for a change the server has yet to make.
+ * Its `restore` stops taking them and puts each one it took back where it was.
+ */
+export function hideSearchEntities(
+  entityIds: ReadonlySet<string>,
+  type: UnifiedSearchResponseItem['type']
+): SearchEntityRestorePoint {
+  const ids = new Set(entityIds);
+  const matches = (item: UnifiedSearchResponseItem) => item.type === type;
+  const points = [searchEntityRestorePoint(ids, type)];
+  dropSearchEntities(ids, matches);
+  const stop = whenLoadingSearchesLand((queryKey) => {
+    points.push(searchEntityRestorePoint(ids, type, queryKey));
+    dropSearchEntities(ids, matches, queryKey);
+  });
+
+  return {
+    restore: () => {
+      stop();
+      for (const point of points) point.restore();
+    },
+    refresh: () => {
+      for (const point of points) point.refresh();
     },
   };
 }
