@@ -74,16 +74,37 @@ test('right-click menus and their submenus fit their labels and shortcuts', asyn
   await open(page);
   const deck = await outline(page);
 
-  // The empty slide.
-  const empty = await screen(page, 10, 10);
+  // The empty slide: a point no shape on slide 1 covers.
+  const covered = (x: number, y: number) =>
+    deck.slides[0].shapes.some(
+      (s) => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h
+    );
+  const corner = [
+    [4, 4],
+    [deck.width - 4, 4],
+    [4, deck.height - 4],
+    [deck.width - 4, deck.height - 4],
+  ].find(([x, y]) => !covered(x, y));
+  if (!corner) throw new Error('Slide 1 has no empty corner.');
+  const empty = await screen(page, corner[0], corner[1]);
   await page.mouse.click(empty.x, empty.y, { button: 'right' });
+  await expect(
+    page.getByRole('menuitem', { name: 'Format background…' })
+  ).toBeVisible();
   await checkMenu(page, 'slide');
 
-  // One shape of each kind the deck has.
+  // One shape of each kind the deck has, where a click at its box's center
+  // lands on it (not groups or lines, whose center can be empty).
+  const kinds = ['text', 'shape', 'picture', 'table', 'chart', 'diagram'];
   const seen = new Set<string>();
   for (const [index, slide] of deck.slides.entries()) {
     for (const shape of slide.shapes) {
-      if (seen.has(shape.kind) || shape.rotation !== 0) continue;
+      if (
+        !kinds.includes(shape.kind) ||
+        seen.has(shape.kind) ||
+        shape.rotation !== 0
+      )
+        continue;
       seen.add(shape.kind);
       await goToSlide(page, index);
       const at = await screen(
