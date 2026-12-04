@@ -276,4 +276,6 @@ export default {
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',
+  // The flag on a day's "+N more" link while it hides a task's due flag.
+  moreIncludesTasksDue: 'Includes tasks due',
 };
