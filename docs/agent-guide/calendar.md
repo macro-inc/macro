@@ -2075,8 +2075,8 @@ new links use automatic confirmation and provider calendar invitations. Existing
 links must switch to automatic confirmation before accepting new bookings.
 
 `Insights` reports the selected personal/team owner with 7/30/90-day or custom
-ranges, event/host filters, previous-period comparisons, event trends, meeting
-hours, no-shows, popular events, and host counts. Download exports the filtered
+ranges, booking link/host filters, previous-period comparisons, event trends, meeting
+hours, no-shows, popular booking links, and host counts. Download exports the filtered
 bookings to CSV. Metrics use booking start dates in the default schedule’s time
 zone; failed/processing requests are excluded. Completed means ended confirmed
 bookings excluding recorded no-shows. Rescheduled counts bookings with recorded
@@ -2086,8 +2086,8 @@ The top toolbar places the filter button beside **Download**. Touch uses the
 shared circular filter button and mobile filter drawer, with collapsible
 **Booking links**, **Hosts**, and **Date range** sections. Selectable rows replace
 nested dropdowns, and the date section includes presets and inline custom dates.
-Desktop uses a popover with event-type, host, and date-range selectors.
-Clear all resets event and host filters. Closing and reopening keeps selected
+Desktop uses a popover with booking link, host, and date-range selectors.
+Clear all resets booking link and host filters. Closing and reopening keeps selected
 filters; nested menus and date pickers dismiss before the filter surface.
 Closing the drawer restores its trigger.
 The desktop host filter uses Tasks' Assignee submenu search header, compact rows, and small

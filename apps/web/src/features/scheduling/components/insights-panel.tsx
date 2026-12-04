@@ -465,7 +465,7 @@ export function InsightsPanel(props: {
       }
     >
       <SelectInput
-        label="Filter booking links"
+        label="Filter by booking link"
         class="w-full text-sm touch:h-9"
         value={eventId()}
         options={eventOptions()}
@@ -641,7 +641,6 @@ export function InsightsPanel(props: {
             <div class="flex min-w-0 flex-col gap-5">
               <RankedList
                 title="Popular booking links"
-                description="Number of bookings by link"
                 rows={current().eventCounts.map((row) => ({
                   ...row,
                   name:

@@ -103,6 +103,22 @@ test.describe('desktop', () => {
   }
 });
 
+test('the editor calls a booking link a booking link in its errors', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openEditor(page, 'new');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Give this booking link a title.')).toBeVisible();
+
+  await page.getByLabel('Title').fill('Intro call');
+  await page.getByRole('button', { name: 'Edit link' }).click();
+  await page.getByLabel('Custom link').fill('30-minute-meeting');
+  await expect(
+    page.getByText('Another booking link uses this link.')
+  ).toBeVisible();
+});
+
 test.describe('Escape on a slider', () => {
   test.use({ viewport: { width: 1280, height: 820 } });
 
