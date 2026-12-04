@@ -612,6 +612,24 @@ for (const device of DEVICES) {
       }
     });
 
+    test('screen readers hear an Activity row without its dots', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const rows = page
+        .getByRole('region', { name: 'Activity screen', exact: true })
+        .locator('[data-activity-action]');
+      await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+      for (const row of await rows.all()) {
+        const spoken = await row.ariaSnapshot();
+        expect(spoken, `${spoken}: the row is read`).toContain('You');
+        expect(spoken, `${spoken}: the dots are not read`).not.toContain('·');
+      }
+    });
+
     test('adding one option to several on the Activity screen names the one added', async ({
       page,
     }) => {

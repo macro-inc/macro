@@ -36,7 +36,7 @@ function recordFloor(name: string | undefined) {
 
 function Separator() {
   return (
-    <span aria-hidden class="shrink-0 text-ink-extra-muted">
+    <span aria-hidden="true" class="shrink-0 text-ink-extra-muted">
       ·
     </span>
   );
