@@ -907,7 +907,7 @@ emulation (`phone-language.browser.e2e.ts`), the desktop sidebar
 (`sidebar.html`: its title, sections, Watch tutorial, the Settings menu and
 an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
 time-zone and notifications prompts and the turn-off confirmation, which
-Settings shows in English (`prompts.html`, which waits for the interface
+Settings → Email shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
 A prompt opened before the messages arrive (`prompts.html?late`) or left open
 while the language changes reads its title and buttons again: the time-zone,
@@ -1021,8 +1021,7 @@ too (`grid.browser.e2e.ts`). The Copy availability dialog speaks it whole on
 desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
-its own format. Settings → Calendar keeps its availability wheels in English
-(`AvailabilityPhoneTime`'s `english`).
+its own format.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
@@ -1069,10 +1068,14 @@ its empty search. The Tasks list's rows and its empty and failed states are chec
 from before the header and the desktop Booking links were translated. Show
 sidebar and the sheet it
 opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
-Settings → Calendar keeps
-the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German. The banners above the grid and in
-Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
+Settings → Calendar speaks it whole, its color picker and turn-off
+confirmation included, and so do the phone Calendar settings page, its
+availability wheels and its Busy calendars (`settings-language.browser.e2e.ts`, the real
+`CalendarSettings` and `MobileCalendarSettingsPage` over the calendar, inbox,
+availability, time zone and team sharing routes in `settings.html`;
+`SETTINGS_SCREENSHOT_DIR` saves its screenshots); `colors.browser.e2e.ts`
+checks the picker Settings → Calendar opens in German. The banners above the
+grid and in Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
 `CalendarGridColumn` over the inbox and calendar queries): each setup state
 (connect, grant access, turned off, reconnect, a calendar that stopped
 syncing), the first sync, dates the calendar doesn't hold, and German messages
