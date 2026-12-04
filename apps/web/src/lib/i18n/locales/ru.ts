@@ -1132,7 +1132,7 @@ export default {
     setupDisabledDescription:
       'Снова предоставьте доступ к календарю, чтобы видеть свои события в Macro.',
     setupDisabledAction: 'Включить',
-    setupReauthTitle: 'Переподключите календарь',
+    setupReauthTitle: 'Переподключить календарь',
     setupReauthDescription:
       'Переподключите аккаунт, чтобы возобновить синхронизацию календаря.',
     setupReconnect: 'Переподключить',
@@ -1140,6 +1140,10 @@ export default {
     setupStoppedTitleFor: 'Календарь {{address}} перестал синхронизироваться',
     setupStoppedDescription:
       'Переподключите его, чтобы снова видеть его события в Macro.',
+    syncingTitle: 'Синхронизация календаря…',
+    syncingDescription:
+      'Импортируем события. Это может занять некоторое время. Пока можно пользоваться Macro как обычно.',
+    rangeUnavailable: 'События календаря недоступны для этого диапазона дат.',
     team: 'Команда',
     options: 'Параметры календаря',
     color: 'Цвет календаря',

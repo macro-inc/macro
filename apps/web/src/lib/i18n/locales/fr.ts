@@ -1116,6 +1116,11 @@ export default {
     setupStoppedTitleFor: 'L’agenda de {{address}} ne se synchronise plus',
     setupStoppedDescription:
       'Reconnectez-le pour afficher à nouveau ses événements dans Macro.',
+    syncingTitle: 'Synchronisation de votre agenda…',
+    syncingDescription:
+      'Import des événements en cours. Cela peut prendre un moment. Vous pouvez continuer à utiliser Macro normalement.',
+    rangeUnavailable:
+      'Les événements de l’agenda ne sont pas disponibles pour cette période.',
     team: 'Équipe',
     options: 'Options de l’agenda',
     color: 'Couleur de l’agenda',

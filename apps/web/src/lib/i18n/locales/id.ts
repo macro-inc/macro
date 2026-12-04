@@ -1052,6 +1052,11 @@ export default {
     setupStoppedTitleFor: 'Kalender untuk {{address}} berhenti menyinkronkan',
     setupStoppedDescription:
       'Hubungkan ulang untuk menampilkan acaranya di Macro lagi.',
+    syncingTitle: 'Menyinkronkan kalender Anda…',
+    syncingDescription:
+      'Acara sedang diimpor. Proses ini mungkin memerlukan waktu. Sementara itu, Anda tetap dapat menggunakan Macro seperti biasa.',
+    rangeUnavailable:
+      'Acara kalender tidak tersedia untuk rentang tanggal ini.',
     team: 'Tim',
     options: 'Opsi kalender',
     color: 'Warna kalender',

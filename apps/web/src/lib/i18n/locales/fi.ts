@@ -1077,6 +1077,11 @@ export default {
     setupStoppedTitleFor: 'Kalenterin {{address}} synkronointi pysähtyi',
     setupStoppedDescription:
       'Yhdistä uudelleen, niin sen tapahtumat näkyvät taas Macrossa.',
+    syncingTitle: 'Kalenteriasi synkronoidaan…',
+    syncingDescription:
+      'Tapahtumia tuodaan. Tämä voi kestää hetken. Voit käyttää Macroa sillä välin normaalisti.',
+    rangeUnavailable:
+      'Kalenterin tapahtumat eivät ole saatavilla tälle aikavälille.',
     team: 'Tiimi',
     options: 'Kalenterin valinnat',
     color: 'Kalenterin väri',

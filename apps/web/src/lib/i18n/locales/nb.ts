@@ -1075,6 +1075,11 @@ export default {
       'Kalenderen for {{address}} har sluttet å synkronisere',
     setupStoppedDescription:
       'Koble til på nytt for å vise hendelsene i Macro igjen.',
+    syncingTitle: 'Synkroniserer kalenderen din…',
+    syncingDescription:
+      'Hendelsene importeres. Dette kan ta litt tid. Du kan bruke Macro som vanlig så lenge.',
+    rangeUnavailable:
+      'Kalenderhendelser er ikke tilgjengelige for denne datoperioden.',
     team: 'Team',
     options: 'Kalenderalternativer',
     color: 'Kalenderfarge',

@@ -1111,6 +1111,11 @@ export default {
     setupStoppedTitleFor: 'Il calendario di {{address}} non si sincronizza più',
     setupStoppedDescription:
       'Ricollegalo per mostrare di nuovo i suoi eventi in Macro.',
+    syncingTitle: 'Sincronizzazione del calendario…',
+    syncingDescription:
+      'Importazione degli eventi in corso. Potrebbe volerci un po’. Nel frattempo puoi continuare a usare Macro come al solito.',
+    rangeUnavailable:
+      'Gli eventi del calendario non sono disponibili per questo intervallo di date.',
     team: 'Team',
     options: 'Opzioni del calendario',
     color: 'Colore del calendario',

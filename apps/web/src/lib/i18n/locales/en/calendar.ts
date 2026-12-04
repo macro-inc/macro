@@ -68,6 +68,13 @@ export default {
   setupStoppedTitle: 'Calendar stopped syncing',
   setupStoppedTitleFor: 'Calendar for {{address}} stopped syncing',
   setupStoppedDescription: 'Reconnect to show its events in Macro again.',
+  // Shown in the same place while the first sync runs, and for dates the
+  // calendar doesn't hold. The syncing title is its own: the composer says
+  // the same through syncingCalendar.
+  syncingTitle: 'Syncing your calendar…',
+  syncingDescription:
+    'Events are being imported. This may take a while. You can keep using Macro as normal.',
+  rangeUnavailable: 'Calendar events aren’t available for this date range.',
   team: 'Team',
   options: 'Calendar options',
   color: 'Calendar color',

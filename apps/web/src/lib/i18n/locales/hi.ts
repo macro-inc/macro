@@ -1061,6 +1061,10 @@ export default {
     setupStoppedTitle: 'कैलेंडर का सिंक रुक गया',
     setupStoppedTitleFor: '{{address}} के कैलेंडर का सिंक रुक गया',
     setupStoppedDescription: 'Macro में इसके इवेंट फिर से दिखाने के लिए फिर से कनेक्ट करें।',
+    syncingTitle: 'आपका कैलेंडर सिंक हो रहा है…',
+    syncingDescription:
+      'इवेंट इंपोर्ट किए जा रहे हैं। इसमें कुछ समय लग सकता है। तब तक आप Macro को सामान्य रूप से इस्तेमाल कर सकते हैं।',
+    rangeUnavailable: 'इस तारीख सीमा के लिए कैलेंडर इवेंट उपलब्ध नहीं हैं।',
     team: 'टीम',
     options: 'कैलेंडर विकल्प',
     color: 'कैलेंडर का रंग',

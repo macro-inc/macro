@@ -1020,6 +1020,10 @@ export default {
     setupStoppedTitle: 'ปฏิทินหยุดซิงค์แล้ว',
     setupStoppedTitleFor: 'ปฏิทินของ {{address}} หยุดซิงค์แล้ว',
     setupStoppedDescription: 'เชื่อมต่ออีกครั้งเพื่อแสดงกิจกรรมของปฏิทินนี้ใน Macro อีกครั้ง',
+    syncingTitle: 'กำลังซิงค์ปฏิทินของคุณ…',
+    syncingDescription:
+      'กำลังนำเข้ากิจกรรม อาจใช้เวลาสักครู่ ระหว่างนี้คุณยังใช้ Macro ได้ตามปกติ',
+    rangeUnavailable: 'ไม่มีกิจกรรมในปฏิทินสำหรับช่วงวันที่นี้',
     team: 'ทีม',
     options: 'ตัวเลือกปฏิทิน',
     color: 'สีปฏิทิน',

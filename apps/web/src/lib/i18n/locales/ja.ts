@@ -1045,6 +1045,10 @@ export default {
     setupStoppedTitleFor: '{{address}} のカレンダーの同期が停止しました',
     setupStoppedDescription:
       '再接続すると、このカレンダーの予定が再び Macro に表示されます。',
+    syncingTitle: 'カレンダーを同期しています…',
+    syncingDescription:
+      '予定を読み込んでいます。しばらく時間がかかる場合がありますが、その間も Macro は通常どおり使えます。',
+    rangeUnavailable: 'この期間のカレンダーの予定は表示できません。',
     team: 'チーム',
     options: 'カレンダーのオプション',
     color: 'カレンダーの色',

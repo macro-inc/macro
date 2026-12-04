@@ -1115,6 +1115,11 @@ export default {
     setupStoppedTitleFor: 'O calendário de {{address}} deixou de sincronizar',
     setupStoppedDescription:
       'Volte a ligá-lo para mostrar novamente os seus eventos no Macro.',
+    syncingTitle: 'A sincronizar o seu calendário…',
+    syncingDescription:
+      'Os eventos estão a ser importados. Isto pode demorar algum tempo. Entretanto, pode continuar a utilizar o Macro normalmente.',
+    rangeUnavailable:
+      'Os eventos do calendário não estão disponíveis para este intervalo de datas.',
     team: 'Equipa',
     options: 'Opções do calendário',
     color: 'Cor do calendário',

@@ -1077,6 +1077,11 @@ export default {
     setupStoppedTitleFor: 'Agenda van {{address}} synchroniseert niet meer',
     setupStoppedDescription:
       'Koppel opnieuw om de afspraken weer in Macro te tonen.',
+    syncingTitle: 'Je agenda wordt gesynchroniseerd…',
+    syncingDescription:
+      'Je afspraken worden geïmporteerd. Dit kan even duren. Je kunt Macro intussen gewoon blijven gebruiken.',
+    rangeUnavailable:
+      'Agenda-afspraken zijn niet beschikbaar voor deze periode.',
     team: 'Team',
     options: 'Agenda-opties',
     color: 'Agendakleur',

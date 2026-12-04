@@ -1086,6 +1086,11 @@ export default {
     setupStoppedTitleFor: 'Kalender für {{address}} synchronisiert nicht mehr',
     setupStoppedDescription:
       'Verbinden Sie ihn erneut, um seine Termine wieder in Macro anzuzeigen.',
+    syncingTitle: 'Ihr Kalender wird synchronisiert…',
+    syncingDescription:
+      'Termine werden importiert. Das kann eine Weile dauern. Sie können Macro währenddessen wie gewohnt verwenden.',
+    rangeUnavailable:
+      'Für diesen Zeitraum sind keine Kalendertermine verfügbar.',
     team: 'Team',
     options: 'Kalenderoptionen',
     color: 'Kalenderfarbe',

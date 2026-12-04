@@ -1015,6 +1015,10 @@ export default {
     setupStoppedTitle: '行事曆已停止同步',
     setupStoppedTitleFor: '{{address}} 的行事曆已停止同步',
     setupStoppedDescription: '重新連結後，它的活動會再次顯示在 Macro 中。',
+    syncingTitle: '正在同步你的行事曆…',
+    syncingDescription:
+      '正在匯入活動，可能需要一些時間。在此期間，你可以照常使用 Macro。',
+    rangeUnavailable: '無法顯示此日期範圍內的活動。',
     team: '團隊',
     options: '行事曆選項',
     color: '行事曆顏色',

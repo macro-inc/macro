@@ -1045,6 +1045,10 @@ export default {
     setupStoppedTitleFor: 'Lịch của {{address}} đã ngừng đồng bộ',
     setupStoppedDescription:
       'Kết nối lại để hiển thị lại các sự kiện của lịch này trong Macro.',
+    syncingTitle: 'Đang đồng bộ lịch của bạn…',
+    syncingDescription:
+      'Đang nhập sự kiện. Việc này có thể mất một lúc. Trong lúc đó, bạn vẫn có thể dùng Macro như bình thường.',
+    rangeUnavailable: 'Không có sự kiện lịch cho khoảng ngày này.',
     team: 'Nhóm',
     options: 'Tùy chọn lịch',
     color: 'Màu lịch',

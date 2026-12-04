@@ -40,12 +40,20 @@ const STATES = {
   ],
 } as const;
 
+/** A Google inbox whose calendar syncs. */
+const HEALTHY = [inbox({ has_calendar_data: true })];
+
 type Wording = Record<
   keyof typeof STATES,
   { title: string; description: string; action: string }
 >;
 
-const WORDINGS: { locale: string; states: Wording }[] = [
+const WORDINGS: {
+  locale: string;
+  states: Wording;
+  syncing: { title: string; description: string };
+  range: string;
+}[] = [
   {
     locale: 'de-DE',
     states: {
@@ -80,6 +88,12 @@ const WORDINGS: { locale: string; states: Wording }[] = [
         action: 'Erneut verbinden',
       },
     },
+    syncing: {
+      title: 'Ihr Kalender wird synchronisiert…',
+      description:
+        'Termine werden importiert. Das kann eine Weile dauern. Sie können Macro währenddessen wie gewohnt verwenden.',
+    },
+    range: 'Für diesen Zeitraum sind keine Kalendertermine verfügbar.',
   },
   {
     locale: 'ja-JP',
@@ -115,18 +129,24 @@ const WORDINGS: { locale: string; states: Wording }[] = [
         action: '再接続',
       },
     },
+    syncing: {
+      title: 'カレンダーを同期しています…',
+      description:
+        '予定を読み込んでいます。しばらく時間がかかる場合がありますが、その間も Macro は通常どおり使えます。',
+    },
+    range: 'この期間のカレンダーの予定は表示できません。',
   },
 ];
 
-async function openSetup(page: Page, links: readonly unknown[]) {
+async function openSetup(page: Page, links: readonly unknown[], query = '') {
   await answerCalendar(page, { events: [], calendars: [] });
   await page.route('**/email/links', (route) =>
     route.fulfill({ json: { links } })
   );
-  await openFixture(page, '/setup.html');
+  await openFixture(page, `/setup.html${query}`);
 }
 
-for (const { locale, states } of WORDINGS) {
+for (const { locale, states, syncing, range } of WORDINGS) {
   test.describe(`the calendar setup banner in ${locale}`, () => {
     test.use({ locale });
 
@@ -150,5 +170,64 @@ for (const { locale, states } of WORDINGS) {
         ).toBeVisible();
       });
     }
+
+    // Class web-cal-interface-language: when this fails, the first sync's
+    // banner reads English above the setup banner it can show with.
+    test('says the calendar is syncing in the interface language', async ({
+      page,
+    }) => {
+      await openSetup(page, STATES.stopped, '?syncing');
+      await expect(
+        page.getByText(syncing.title, { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText(syncing.description, { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText(states.stopped.title, { exact: true })
+      ).toBeVisible();
+    });
+
+    // Class web-cal-interface-language: when this fails, paging past the
+    // dates the calendar holds swaps in an English banner.
+    test('says a range has no events in the interface language', async ({
+      page,
+    }) => {
+      await openSetup(page, HEALTHY, '?range=later');
+      await expect(
+        page.getByRole('status').getByText(range, { exact: true })
+      ).toBeVisible();
+    });
   });
 }
+
+test.describe('the calendar setup banner while German loads', () => {
+  test.use({ locale: 'de-DE' });
+
+  // Class web-cal-interface-language: when this fails, a banner drawn before
+  // the interface language's messages arrive keeps its English wording.
+  test('switches to German once the messages arrive', async ({ page }) => {
+    await openSetup(page, STATES.connect);
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/lib\/i18n\/locales\/de\.ts/, async (route) => {
+      await released;
+      await route.fallback();
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    const banner = page.getByRole('status');
+    await expect(
+      banner.getByText('Connect your calendar', { exact: true })
+    ).toBeVisible();
+    release();
+    await expect(
+      banner.getByText(WORDINGS[0]!.states.connect.title, { exact: true })
+    ).toBeVisible();
+    await expect(
+      banner.getByRole('button', { name: 'Kalender verbinden', exact: true })
+    ).toBeVisible();
+  });
+});
