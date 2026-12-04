@@ -14,10 +14,10 @@ import ArrowBendUpRight from '@icon/system/regular/arrow-bend-up-right.svg';
 import ArrowDown from '@icon/system/regular/arrow-down.svg';
 import ArrowUp from '@icon/system/regular/arrow-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { createCallback } from '@solid-primitives/rootless';
-import { Button, cn, Spinner } from '@ui';
+import { cn } from '@ui';
 import { type Component, createSignal, Show } from 'solid-js';
+import { DraftReplyButton } from '../components/draft-reply-button';
 import type { EmailThreadListNavigation } from '../context/email-thread-context';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
@@ -58,10 +58,6 @@ function ReplyActionButton(props: {
       </button>
     </MobileDockIsland>
   );
-}
-
-function WritingIcon(props: { class?: string }) {
-  return <Spinner decorative class={props.class} />;
 }
 
 export function BottomReplyButtons(props: {
@@ -110,23 +106,15 @@ export function BottomReplyButtons(props: {
 
   const showForward = () => ctx.permissions().isOwner;
 
-  // Draft reply answers the latest message until it has a reply draft; one
-  // Macro wrote ahead of time waits behind Draft ready on touch.
-  const draftReply = viewContext.draftReply;
-  const latestDraft = () => {
+  // Draft reply answers the latest message until it has a reply draft. Touch
+  // shows it at the end of the last message instead (MessageContainer).
+  const draftReply = () => {
+    const capability = viewContext.draftReply;
     const messageId = props.lastMessage.db_id;
-    return messageId ? ctx.drafts.getDraftForMessage(messageId) : undefined;
-  };
-  const offersDraftReply = () =>
-    !!draftReply?.available() && (draftReply.writing() || !latestDraft());
-  const draftReady = () => {
-    const draftId = latestDraft()?.db_id;
-    return !!draftId && draftReply?.opensItself(draftId) === false;
-  };
-  const writingReply = () => !!draftReply?.writing();
-  const openReadyDraft = () => {
-    const messageId = props.lastMessage.db_id;
-    if (messageId) ctx.mobileReplyComposer.openForMessage(messageId);
+    if (!capability?.available() || !messageId) return;
+    if (!capability.writing() && ctx.drafts.getDraftForMessage(messageId))
+      return;
+    return capability;
   };
 
   // A narrow phone row drops these labels one at a time, in this order.
@@ -135,7 +123,6 @@ export function BottomReplyButtons(props: {
     'reply',
     ...(showForward() ? ['forward'] : []),
     ...(showReplyAll() ? ['reply-all'] : []),
-    ...(offersDraftReply() || draftReady() ? ['draft'] : []),
   ]);
   const shownLabel = (id: string, label: string) =>
     labelCollapsed(id) ? undefined : label;
@@ -177,24 +164,8 @@ export function BottomReplyButtons(props: {
             />
             <span class="truncate">{t('emailThread.replyPlaceholder')}</span>
           </button>
-          <Show when={offersDraftReply()}>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="shrink-0"
-              disabled={writingReply() || draftReply?.offline()}
-              onClick={() => draftReply?.draft()}
-            >
-              <Show
-                when={writingReply()}
-                fallback={<SparkleIcon class="size-4" aria-hidden="true" />}
-              >
-                <Spinner size="sm" decorative />
-              </Show>
-              {writingReply()
-                ? t('emailThread.writingReply')
-                : t('emailThread.draftReply')}
-            </Button>
+          <Show when={draftReply()}>
+            {(capability) => <DraftReplyButton draftReply={capability()} />}
           </Show>
         </div>
       }
@@ -227,42 +198,6 @@ export function BottomReplyButtons(props: {
                   ariaLabel={t('emailThread.forward')}
                   onClick={open('forward')}
                 />
-              </Show>
-              <Show when={draftReady()}>
-                <ReplyActionButton
-                  icon={SparkleIcon}
-                  label={shownLabel('draft', t('emailThread.draftReady'))}
-                  ariaLabel={t('emailThread.draftReady')}
-                  onClick={openReadyDraft}
-                />
-              </Show>
-              <Show when={offersDraftReply()}>
-                <Show
-                  when={writingReply()}
-                  fallback={
-                    <ReplyActionButton
-                      icon={SparkleIcon}
-                      label={shownLabel(
-                        'draft',
-                        t('emailThread.draftReplyShort')
-                      )}
-                      ariaLabel={t('emailThread.draftReply')}
-                      disabled={draftReply?.offline()}
-                      onClick={() => draftReply?.draft()}
-                    />
-                  }
-                >
-                  <ReplyActionButton
-                    icon={WritingIcon}
-                    label={shownLabel(
-                      'draft',
-                      t('emailThread.writingReplyShort')
-                    )}
-                    ariaLabel={t('emailThread.writingReply')}
-                    disabled
-                    onClick={() => {}}
-                  />
-                </Show>
               </Show>
             </div>
 

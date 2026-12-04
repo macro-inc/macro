@@ -195,8 +195,7 @@ export function useDraftReplyWriting(threadId: Accessor<string | undefined>) {
 
 /**
  * Record that the person opened a draft Macro wrote ahead of time. A dropped
- * request is tried again, so the draft doesn't wait behind Draft ready on the
- * next visit; a refusal is not.
+ * request is tried again; a refusal is not.
  */
 export function useMarkDraftReplyOpenedMutation() {
   return useMutation(() => ({

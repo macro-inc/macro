@@ -15,53 +15,32 @@ export function createThreadReplyArea(options: {
   bottomReply: { open: Accessor<boolean>; setOpen(open: boolean): void };
   mobileReply: {
     open: Accessor<boolean>;
-    openForMessage(id: string): void;
     close(): void;
   };
-  /**
-   * Whether a saved draft opens the touch composer by itself: false keeps it
-   * closed, undefined waits until that is known. Every draft opens without it.
-   */
-  draftOpensItself?: (draftId: string) => boolean | undefined;
 }) {
-  // On thread change: collapse the bottom reply, then re-evaluate auto-open
-  // for the current thread's last message. Single effect to avoid an
-  // ordering race between separate "reset on thread change" and "auto-open
-  // on draft" effects (Solid runs effects in declaration order on first
-  // mount, which can let the reset clobber the auto-open if both data
-  // sources are synchronously available).
+  // On thread change: collapse the bottom reply and close a touch composer,
+  // then re-evaluate auto-open for the current thread's last message. Single
+  // effect to avoid an ordering race between separate "reset on thread
+  // change" and "auto-open on draft" effects (Solid runs effects in
+  // declaration order on first mount, which can let the reset clobber the
+  // auto-open if both data sources are synchronously available).
+  //
+  // Only desktop opens a saved draft in place. Touch never opens its
+  // full-screen composer by itself: the draft waits as a card at the end of
+  // the message it answers until it is tapped.
   let prevThreadId: string | undefined;
-  // Once the full-screen composer has been shown in this thread, closing it
-  // is final: Save Draft updates the draft, and reopening on that change
-  // would keep the user in the composer.
-  let mobileReplyShown = false;
-  createEffect(() => {
-    if (options.mobileReply.open()) mobileReplyShown = true;
-  });
   createEffect(() => {
     const tid = options.threadId();
     if (prevThreadId !== tid) {
       prevThreadId = tid;
-      mobileReplyShown = false;
       options.bottomReply.setOpen(false);
       options.mobileReply.close();
     }
-    const filtered = options.messages();
-    const lastMessage = filtered.at(-1);
+    if (options.isTouch()) return;
+    const lastMessage = options.messages().at(-1);
     if (!lastMessage?.db_id) return;
-    const draft = options.drafts.getDraftForMessage(lastMessage.db_id);
-    if (draft) {
-      if (options.isTouch()) {
-        const opens =
-          draft.db_id && options.draftOpensItself
-            ? options.draftOpensItself(draft.db_id)
-            : true;
-        if (!mobileReplyShown && opens === true)
-          options.mobileReply.openForMessage(lastMessage.db_id);
-      } else {
-        options.bottomReply.setOpen(true);
-      }
-    }
+    if (options.drafts.getDraftForMessage(lastMessage.db_id))
+      options.bottomReply.setOpen(true);
   });
 
   const emailReplyInfo = createMemo(() => {

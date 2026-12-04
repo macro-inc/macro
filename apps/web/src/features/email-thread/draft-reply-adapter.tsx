@@ -3,7 +3,6 @@ import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { enableEmailDraftReply } from '@core/constant/featureFlags';
 import { createBrowserOfflineSignal } from '@core/util/connectivity';
-import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import {
   draftReplyHitUsageLimit,
@@ -16,7 +15,6 @@ import { type Accessor, createSignal, type JSX, onMount, Show } from 'solid-js';
 import { DraftOriginBar } from '../suggestions/components/draft-origin-bar';
 import { rewriteDraftReply } from '../suggestions/draft-origin';
 import type { EmailThreadDraftReply } from './context/email-thread-view-context';
-import { draftOpensItself } from './core/draft-reply-opens';
 
 /**
  * Draft reply for one thread view, over its queries. `owned` is whether the
@@ -70,37 +68,12 @@ export function createDraftReplyAdapter(options: {
     );
   };
 
-  // When this view first saw each draft. Origins read before then may not
-  // know it yet: a draft written ahead of time lands while the thread is
-  // open, or after its origins were cached.
-  const firstSeen = new Map<string, number>();
-  const seenAt = (draftId: string) => {
-    const known = firstSeen.get(draftId);
-    if (known !== undefined) return known;
-    const now = Date.now();
-    firstSeen.set(draftId, now);
-    return now;
-  };
-
   const capability: EmailThreadDraftReply = {
     available,
     writing,
     offline,
     draft,
     saved,
-    opensItself: (draftId) => {
-      const opens = draftOpensItself({
-        flagLoading: flag().loading,
-        available: available(),
-        origins,
-        origin: origin(draftId),
-        seenAt: seenAt(draftId),
-      });
-      if (opens !== 'stale') return opens;
-
-      fireAndForget(origins.refetch(), 'email-draft-reply-origins');
-      return undefined;
-    },
   };
 
   /** The footer for a reply draft Macro wrote, else `fallback`. */

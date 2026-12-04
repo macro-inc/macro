@@ -32,12 +32,6 @@ export interface EmailThreadDraftReply {
    * whose earlier draft the person discarded this session.
    */
   saved: Accessor<readonly string[]>;
-  /**
-   * Whether a saved reply draft opens its composer by itself on touch: not
-   * one Macro wrote ahead of time that the person hasn't opened yet, which
-   * waits behind Draft ready. Undefined while that is unknown.
-   */
-  opensItself(draftId: string): boolean | undefined;
 }
 
 export interface EmailThreadViewContext {
