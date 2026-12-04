@@ -132,7 +132,8 @@ function StageEditorRow(props: {
   onDraft: (value: string | undefined) => void;
   onRename: (value: string) => void;
   onMove: (direction: -1 | 1) => void;
-  onDelete: (opener: HTMLElement) => void;
+  onDelete: () => void;
+  deleteRef: (button: HTMLButtonElement) => void;
 }) {
   const value = () => props.draft ?? props.label;
   const hasChanged = () => {
@@ -275,12 +276,13 @@ function StageEditorRow(props: {
           }
         >
           <Button
+            ref={props.deleteRef}
             aria-label={`Delete ${props.label}`}
             variant="ghost"
             size="icon-sm"
             class="text-ink-extra-muted not-touch:hover:text-failure"
             disabled={props.pending || isLastStage()}
-            onClick={(event) => props.onDelete(event.currentTarget)}
+            onClick={() => props.onDelete()}
           >
             <TrashIcon class="size-4" />
           </Button>
@@ -290,24 +292,30 @@ function StageEditorRow(props: {
   );
 }
 
-/** Puts focus back on the button that opened a confirmation, once it closes. */
-function returnFocusTo(opener: () => HTMLElement | undefined) {
+/**
+ * Once a confirmation has closed, focuses the first of `targets` still on the
+ * page and enabled: the button that opened it, then what took its place.
+ */
+function returnFocusTo(...targets: (() => HTMLElement | undefined)[]) {
   return (event: Event) => {
-    const target = opener();
-    if (!target?.isConnected) return;
     event.preventDefault();
-    // A confirmed change closes this while the stage buttons are still disabled.
+    // After the dialog's own focus restore, which runs once this returns.
     queueMicrotask(() => {
-      if (target.isConnected && !target.matches(':disabled')) {
-        target.focus({ preventScroll: true });
-      }
+      targets
+        .map((target) => target())
+        .find(
+          (element) => element?.isConnected && !element.matches(':disabled')
+        )
+        ?.focus({ preventScroll: true });
     });
   };
 }
 
 export function StagesSection() {
-  let deleteOpener: HTMLElement | undefined;
-  let resetOpener: HTMLElement | undefined;
+  let customizeButton: HTMLButtonElement | undefined;
+  let resetButton: HTMLButtonElement | undefined;
+  const deleteButtons = new Map<string, HTMLButtonElement>();
+  let deleting = { id: '', index: 0 };
   const defaultStages = useDefaultStages();
   const crmPermissions = useCrmPermissions();
   const teamCrmConfig = useTeamCrmConfig();
@@ -381,6 +389,7 @@ export function StagesSection() {
             when={defaultStages.isCustomized()}
             fallback={
               <Button
+                ref={customizeButton}
                 variant="secondary"
                 size="sm"
                 disabled={pending()}
@@ -393,13 +402,11 @@ export function StagesSection() {
             }
           >
             <Button
+              ref={resetButton}
               variant="secondary"
               size="sm"
               disabled={blocked()}
-              onClick={(event) => {
-                resetOpener = event.currentTarget;
-                setShowResetModal(true);
-              }}
+              onClick={() => setShowResetModal(true)}
             >
               Reset to defaults
             </Button>
@@ -449,10 +456,11 @@ export function StagesSection() {
                     onDraft={(value) => setDrafts(stage.id, value)}
                     onRename={(label) => handleRename(index(), label)}
                     onMove={(direction) => handleMove(index(), direction)}
-                    onDelete={(opener) => {
-                      deleteOpener = opener;
+                    onDelete={() => {
+                      deleting = { id: stage.id, index: index() };
                       setStageToDelete(stage);
                     }}
+                    deleteRef={(button) => deleteButtons.set(stage.id, button)}
                   />
                 )}
               </For>
@@ -500,7 +508,15 @@ export function StagesSection() {
         confirmLabel="Delete"
         pending={replaceMutation.isPending}
         onConfirm={handleDeleteStage}
-        onCloseAutoFocus={returnFocusTo(() => deleteOpener)}
+        onCloseAutoFocus={returnFocusTo(
+          () => deleteButtons.get(deleting.id),
+          () => {
+            const stages = orderedStages();
+            const next = stages[Math.min(deleting.index, stages.length - 1)];
+            return next && deleteButtons.get(next.id);
+          },
+          () => resetButton
+        )}
         body={
           <>
             New pipelines no longer start with{' '}
@@ -520,7 +536,10 @@ export function StagesSection() {
         confirmLabel="Reset"
         pending={resetMutation.isPending}
         onConfirm={handleReset}
-        onCloseAutoFocus={returnFocusTo(() => resetOpener)}
+        onCloseAutoFocus={returnFocusTo(
+          () => resetButton,
+          () => customizeButton
+        )}
         body={
           <>
             New pipelines start with Macro's default stages again. Existing
