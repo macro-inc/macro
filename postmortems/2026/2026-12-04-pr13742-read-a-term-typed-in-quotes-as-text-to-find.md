@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13742
 title: "fix(search): read a term typed in quotes as text to find"
 date: 2026-12-04
 area: "search"
@@ -31,14 +31,14 @@ paths:
   - "crates/search_service/src/api/search/terms.rs"
   - "crates/search_service/src/api/search/terms/test.rs"
   - "docs/agent-guide/search.md"
-  - "postmortems/2026/2026-12-04-pr0-read-a-term-typed-in-quotes-as-text-to-find.md"
+  - "postmortems/2026/2026-12-04-pr13742-read-a-term-typed-in-quotes-as-text-to-find.md"
 severity: user-facing
 source: written
 ---
 
 # fix(search): read a term typed in quotes as text to find
 
-PR number pending.
+[#13742](https://github.com/macro-inc/macro/pull/13742).
 
 ## Symptom
 
