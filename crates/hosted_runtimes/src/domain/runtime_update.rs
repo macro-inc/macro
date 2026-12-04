@@ -105,7 +105,9 @@ impl RuntimeBundle {
     }
 }
 
-/// Terminal outcome; guest diagnostics remain in its service journal.
+/// Terminal outcome; the guest's reason for not applying, when it gives
+/// one, is on the `computer.runtime_update.guest` span, and the rest of its
+/// diagnostics in its service journal.
 #[derive(
     Debug,
     Clone,
