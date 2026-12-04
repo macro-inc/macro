@@ -22,7 +22,6 @@ import type {
   HintClass,
   Operation,
   Parameter,
-  PathStep,
   Property,
   Schema,
 } from '../src/catalog';
