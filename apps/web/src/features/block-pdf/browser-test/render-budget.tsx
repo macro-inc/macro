@@ -13,8 +13,10 @@ export type PdfProbe = {
   pages: number;
   /** The pages holding a drawn canvas. */
   drawn: () => number[];
-  /** Canvas pixels per CSS pixel of a page's canvas; null while undrawn. */
+  /** Canvas pixels per CSS pixel of a page's canvas; null until it settles. */
   density: (pageNumber: number) => number | null;
+  /** A page's canvas width in pixels; null until it settles. */
+  canvasWidth: (pageNumber: number) => number | null;
   scrollToPage: (pageNumber: number) => void;
   /** Zooms in as a pinch does: stretched at once, drawn again after. */
   zoomIn: (steps: number) => void;
@@ -70,6 +72,19 @@ async function open(mountpoint: HTMLElement) {
   popup.load(documentProxy);
 
   const container = root.container();
+  /**
+   * The page's one canvas, once pdf.js has sized and shown it. While a page
+   * draws again after a zoom it holds the old canvas beside a hidden new one.
+   */
+  const settledCanvas = (pageNumber: number) => {
+    const canvases = container.querySelectorAll<HTMLCanvasElement>(
+      `.page[data-page-number="${pageNumber}"] canvas`
+    );
+    const canvas = canvases.length === 1 ? canvases[0] : undefined;
+    if (!canvas || canvas.hidden || canvas.width === 0) return undefined;
+    const cssWidth = canvas.getBoundingClientRect().width;
+    return cssWidth > 0 ? { canvas, cssWidth } : undefined;
+  };
   const probe: PdfProbe = {
     pages: PAGES,
     drawn: () =>
@@ -81,12 +96,11 @@ async function open(mountpoint: HTMLElement) {
         )
         .map((page) => Number(page.dataset.pageNumber)),
     density: (pageNumber: number) => {
-      const canvas = container.querySelector<HTMLCanvasElement>(
-        `.page[data-page-number="${pageNumber}"] canvas`
-      );
-      if (!canvas || canvas.width === 0) return null;
-      return canvas.width / canvas.getBoundingClientRect().width;
+      const settled = settledCanvas(pageNumber);
+      return settled ? settled.canvas.width / settled.cssWidth : null;
     },
+    canvasWidth: (pageNumber: number) =>
+      settledCanvas(pageNumber)?.canvas.width ?? null,
     scrollToPage: (pageNumber: number) => {
       const page = container.querySelector<HTMLElement>(
         `.page[data-page-number="${pageNumber}"]`

@@ -19,10 +19,11 @@ const pdf = (page: Page) => ({
     page.evaluate((number) => window.__pdf.scrollToPage(number), pageNumber),
   zoomIn: (steps: number) =>
     page.evaluate((count) => window.__pdf.zoomIn(count), steps),
-  canvasWidth: (pageNumber: number) =>
-    page
-      .locator(`.page[data-page-number="${pageNumber}"] canvas`)
-      .evaluate((canvas: HTMLCanvasElement) => canvas.width),
+  canvasWidth: async (pageNumber: number) =>
+    (await page.evaluate(
+      (number) => window.__pdf.canvasWidth(number),
+      pageNumber
+    )) ?? 0,
 });
 
 const openPdf = async (page: Page) => {
@@ -78,7 +79,6 @@ test('on a phone, zooming in draws the page again larger, at 2x or the canvas ca
   // One jump well past the zoom at which 2x would pass iOS's 5.24 MP canvas cap.
   await viewer.zoomIn(12);
   await expect.poll(() => viewer.canvasWidth(1)).toBeGreaterThan(before * 1.4);
-  const density = await viewer.density(1);
-  expect(density).toBeGreaterThan(1.4);
-  expect(density).toBeLessThanOrEqual(2.01);
+  await expect.poll(() => viewer.density(1)).toBeGreaterThan(1.4);
+  expect(await viewer.density(1)).toBeLessThanOrEqual(2.01);
 });
