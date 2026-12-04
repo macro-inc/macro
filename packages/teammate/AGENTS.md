@@ -160,9 +160,9 @@ in `packages/sdk`:
   `budgeted` reads the code from the wake's error (`refusal.ts`
   `refusalOf`, a typed `RefusalCode` from the provider body or the
   message's leading code, checked against
-  `crates/brain_gateway/contract/refusals.json`), never the prose, and ends the wake with its own prefix
-  (`creditsRefused`, outcome category `credits`), keeping the provider's
-  error for logs and spans. The owner hears "I'm out of AI credits …" in
+  `crates/brain_gateway/contract/refusals.json`), never the prose, and ends the wake
+  for reason `credits` (muppet's `WakeFailure`, also the outcome category),
+  keeping the provider's error for logs and spans. The owner hears "I'm out of AI credits …" in
   their DM once a day (`state/run/budget/told-credits`, the instant they
   were told); a line that timed out counts as told, so a late send is never
   said twice.
@@ -191,9 +191,8 @@ in `packages/sdk`:
   (`WakeStops` in `agent/wake.ts`, on the steer ports: the Pi brain
   registers each wake's stop, then checks whether its job was called off
   before that); every other process forwards over the relay
-  (`/local/jobs/cancel`). Muppet's wake has no cancelled kind (and changing
-  muppet's API needs a teammate major), so a stopped wake ends `failed`
-  with `cancelledError`, which the failure telemetry and spans skip; the
+  (`/local/jobs/cancel`). A stopped wake ends `failed` for reason
+  `cancelled` (`cancelledWake`), which the failure telemetry and spans skip; the
   runner never reads it, and settles the job from the `cancel` on its
   digest. A job's own wake cancelling itself is answered `stopping` at
   once: waiting would wait on itself. See `capabilities/steer/DESIGN.md`.
