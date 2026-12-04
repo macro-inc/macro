@@ -1693,7 +1693,10 @@ async fn an_html_only_verification_mail_reads_as_text_with_its_code() {
         .unwrap();
 
     let text = read.text_body.unwrap();
-    assert!(text.contains("Enter this temporary verification code"), "{text}");
+    assert!(
+        text.contains("Enter this temporary verification code"),
+        "{text}"
+    );
     assert!(text.lines().any(|line| line.trim() == "482913"), "{text}");
     assert!(!text.contains('<'), "no markup reaches the agent: {text}");
 }
