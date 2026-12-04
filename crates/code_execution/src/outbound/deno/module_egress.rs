@@ -402,7 +402,11 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
                 span.record("outcome", "forwarded");
                 span.record("status", answer.status().as_u16());
                 let mut response = Response::builder().status(answer.status());
-                for (name, value) in &super::egress::end_to_end(answer.headers()) {
+                // A host can't make its answer read as the proxy's refusal.
+                let mut headers = super::egress::end_to_end(answer.headers());
+                headers.remove(REFUSED_HEADER);
+                headers.remove(FAILED_HEADER);
+                for (name, value) in &headers {
                     response = response.header(name, value);
                 }
                 let body = answer.bytes_stream().map_err(std::io::Error::other);
