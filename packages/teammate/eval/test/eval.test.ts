@@ -52,7 +52,7 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 10,
+    'chat reply': 11,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
