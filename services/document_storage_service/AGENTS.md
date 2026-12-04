@@ -289,6 +289,8 @@ domain services (`ApiContext::graphql_passwords_context`).
 `api/graphql_soup.rs` `passwords_viewer` gives HTTP and websocket requests a
 vault actor only for a person's own session (`CredentialOrigin::Session`, the
 `User` variant), so API keys, programs, bots and internal callers read no vault.
+`password_realtime`'s consumer runs on `consumer_tracker` with a restart loop and
+feeds `passwordVaultUpdates` (`ApiContext::graphql_password_vault_hints`).
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks
