@@ -6,6 +6,7 @@
 mod channels;
 mod computers;
 mod confirm;
+mod control_plane;
 #[cfg(feature = "mail")]
 mod environment;
 mod harness;

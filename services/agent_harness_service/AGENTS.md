@@ -435,14 +435,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   update pass checks bundles against: keep the two naming one bucket. The
   rollout pass runs on the hosts the operator drives (`driven_hosts`).
   See hosted_runtimes' `domain::release_rollout`.
-- `src/runtime_operations.rs`: the operator's teammate runtime routes,
-  internal key only (`hosted_runtimes::inbound::operator_router`):
+- `src/runtime_operations.rs`: the teammates control plane's
+  `POST /internal/admin` (`crates/teammates_control`): only
+  `TEAMMATES_OPERATOR_KEY` (required; Doppler dev and prd, the local Doppler
+  config, an `xtask_local` placeholder) is accepted, never the internal key;
+  each command is audited in `teammates_admin_audit` before it runs, and
+  `teammates_admin runtime` and the Agent runtime rollout workflow call it.
+  Beside it, the routes it replaces, internal key only
+  (`hosted_runtimes::inbound::operator_router`):
   `/internal/release-channels*` (list, create, settings, candidate,
   target, promote, pause, resume, pin; `ChannelAdmin` over MacroDB and the
   release catalog in `TEAMMATE_RUNTIME_BUCKET`) and, where a fleet is
   attached, `/internal/runtime-updates*` (request one computer's update,
-  read its outcome). `teammates_admin channels` and `runtime` call them,
-  as does the Agent runtime rollout workflow; answers carry ids, versions,
+  read its outcome). `teammates_admin channels` calls them; answers carry ids, versions,
   settings and counts, never the bundle's presigned URL.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal

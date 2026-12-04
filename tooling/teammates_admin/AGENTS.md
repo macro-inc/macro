@@ -18,9 +18,11 @@ and one computer's update. Add provisioning and removal operations under `agents
   grant, calls its internal routes, as `proxies` does), and prints.
 - `src/harness.rs`: `Harness`, agent_harness_service's internal routes
   with `INTERNAL_API_KEY`, for every area whose service holds the grant.
-  `Harness::admin` sends one `teammates_control::domain::AdminCommand` to
-  `POST /internal/admin`; areas move onto it one by one (`runtime` so far),
-  each clap command mapping straight onto its area's command.
+- `src/control_plane.rs`: `ControlPlane`, the teammates control plane's one
+  endpoint (`POST /internal/admin`) with `TEAMMATES_OPERATOR_KEY` and, in a
+  GitHub Actions run, `GITHUB_RUN_ID` as the audited actor. Areas move onto
+  it one by one (`runtime` so far), each clap command mapping straight onto
+  its area's command.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - Feature `mail` (default) holds the `mail` area, whose direct provider and
   MacroDB adapters link Kafka's C library; without it the binary builds
@@ -124,7 +126,9 @@ and one computer's update. Add provisioning and removal operations under `agents
   `runtime set-desired` is in use.
 
 - `runtime` sends the control plane's `runtime` commands
-  (`POST /internal/admin`) the same way:
+  (`POST /internal/admin`) with `TEAMMATES_OPERATOR_KEY` from the same
+  `agent-harness-service` Doppler config (locally, the `local` project's
+  config; xtask_local gives the harness `local-teammates-operator-key`):
 
   ```bash
   doppler run --project agent-harness-service --config dev -- \

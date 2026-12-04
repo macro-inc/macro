@@ -9,30 +9,31 @@ default = []
 # `POST /internal/admin`, for agent_harness_service.
 inbound = [
   "dep:axum",
-  "dep:macro_authorization",
+  "dep:constant_time_eq",
   "dep:utoipa",
+  "dep:zeroize",
   "hosted_runtimes/schema",
-  "macro_authorization/axum",
 ]
 # Each area's handler over its owning crate's admin service.
-outbound = ["hosted_runtimes/ports"]
+outbound = ["dep:sqlx", "hosted_runtimes/ports"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
+constant_time_eq = { workspace = true, optional = true }
 hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
-macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 serde = { workspace = true }
+sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
+uuid = { workspace = true, features = ["v7"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
+zeroize = { workspace = true, optional = true }
 
 [dev-dependencies]
-model_user = { path = "../model_user" }
-rootcause = { workspace = true }
+macro_db_migrator = { path = "../macro_db_migrator" }
 semver = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }
-uuid = { workspace = true }

@@ -4,8 +4,10 @@
 
 The agent teammates control plane: one typed command, `AdminCommand`, for
 everything an operator changes about teammates' infrastructure, served by
-agent_harness_service at `POST /internal/admin` (internal key only) and sent
-by `tooling/teammates_admin`. Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
+agent_harness_service at `POST /internal/admin` and sent by
+`tooling/teammates_admin`. Only the operator key (`TEAMMATES_OPERATOR_KEY`,
+header `x-teammates-operator-key`) is accepted, never the internal API key
+other services share. Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
 
 ## Start here
 
@@ -14,7 +16,13 @@ by `tooling/teammates_admin`. Design: [teammates control plane](../../docs/desig
   `hosted_runtimes::domain::runtime_admin`). Flat JSON: `area` next to the
   area's `command` (or `outcome`) tag and fields.
 - `src/domain/control_plane.rs`: `ControlPlane::run`, the exhaustive dispatch
-  and the `teammates.admin` span (`area`, `command`, `target`, `outcome`).
+  and the `teammates.admin` span (`command_id`, `area`, `command`, `target`,
+  `actor`, `github_run_id`, `outcome`). A command runs only once its
+  `requested` audit row is written (`AdminAudit`, `outbound/pg_audit.rs`,
+  table `teammates_admin_audit`, insert only); a `finished` row follows.
+- `src/domain/audit.rs`: `Actor` (a GitHub run by `GITHUB_RUN_ID`, header
+  `x-teammates-github-run`, or an operator; never a name) and `AuditRecord`.
+- `src/wire.rs`: the headers, shared with the CLI.
 - `src/domain/error.rs`: `AdminError`, the same refusals for every area.
 - `src/inbound/admin_router.rs`: the route, its status per `AdminError`, and
   `AdminApi` (OpenAPI).
@@ -31,7 +39,7 @@ by `tooling/teammates_admin`. Design: [teammates control plane](../../docs/desig
 
 ## Checks
 
-- `cargo test -p teammates_control --all-features`
+- `cargo test -p teammates_control --all-features` (`SQLX_OFFLINE` unset)
 - `cargo test -p hosted_runtimes runtime_admin`
 
 ## Gotchas
