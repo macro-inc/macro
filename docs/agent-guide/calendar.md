@@ -261,7 +261,9 @@ View changes remeasure the replacement chip without remounting the editor.
 Closing discards the projection; saving keeps the existing queued-create/update path.
 
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
-intact. Start changes preserve duration; end changes change duration and an end before
+intact. Start changes preserve duration, measured in the composer's zone, so a
+daylight-saving change only the device has never stretches or shrinks a moved
+event; end changes change duration and an end before
 the start shows the range error. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
