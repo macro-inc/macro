@@ -123,6 +123,16 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
 
+    /// Apply a dependency delta without replacing concurrent unrelated edges.
+    fn apply_task_dependency_delta(
+        &self,
+        access: &ViewReceipt,
+        primary_edit: Option<&EditReceipt>,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
     /// Append the project's agent assignees to a newly added task, preserving
     /// existing assignees and concurrent edits. Both capabilities must belong
     /// to the same actor. Publishes assignment changes with the task's attribution.

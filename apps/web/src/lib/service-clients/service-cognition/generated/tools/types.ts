@@ -16419,6 +16419,8 @@ export interface SendEmail {
 /**
  * Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.
  *
+ * For Blocked by and Blocking task dependencies, use add_entity_ids / remove_entity_ids to apply only those changes atomically. Do not send entity_refs unless replacing every relationship explicitly.
+ *
  * For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
  *
  * Tasks always have these system properties (use these property_definition_id values directly):
@@ -16430,7 +16432,7 @@ export interface SendEmail {
  * - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
  * - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
  * - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
- * - Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to the blocker; only added and removed endpoints are checked. Links grant no access.
+ * - Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to newly added blockers. Removing Blocked by needs only edit access to the blocked task; Blocking edits require edit access to changed dependents. Links grant no access.
  * - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
  *
  * A task can belong to one project:
@@ -16507,6 +16509,14 @@ export interface SetEntityProperty {
    * For multi entity reference properties.
    */
   entity_refs?: ToolEntityRef[] | null;
+  /**
+   * For task Blocked by / Blocking: add these task IDs without replacing existing links. Cannot be combined with value fields or option deltas.
+   */
+  add_entity_ids?: string[] | null;
+  /**
+   * For task Blocked by / Blocking: remove these task IDs without replacing other links. Cannot be combined with value fields or option deltas.
+   */
+  remove_entity_ids?: string[] | null;
   /**
    * For single link properties.
    */

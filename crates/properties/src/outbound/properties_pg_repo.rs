@@ -532,6 +532,14 @@ impl PropertiesRepo for PropertiesPgRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn existing_task_dependency_targets(
+        &self,
+        task_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, Self::Err> {
+        let mut connection = self.pool.acquire().await?;
+        task_dependency_queries::existing_targets(&mut connection, task_ids).await
+    }
+
     async fn task_dependency_targets(
         &self,
         task_id: Uuid,
@@ -557,6 +565,16 @@ impl PropertiesRepo for PropertiesPgRepo {
         )
         .await
         .map_err(super::query_error::task_write_error)
+    }
+
+    async fn apply_task_dependency_delta(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+        delta: crate::domain::model::TaskDependencyDelta,
+    ) -> Result<TaskDependencyLinkOutcome, Self::Err> {
+        task_dependency_queries::apply_delta(&self.pool, task_id, property_definition_id, delta)
+            .await
     }
 
     async fn get_entity_properties(

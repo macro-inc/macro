@@ -81,6 +81,15 @@ impl EntityPropertyWriter for Writer {
         unreachable!()
     }
 
+    async fn apply_task_dependency_delta(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: properties::domain::model::TaskDependencyDelta,
+    ) -> Result<properties::domain::model::EntityPropertyMutation, Report> {
+        unreachable!()
+    }
+
     async fn update_entity_property_options(
         &self,
         _: ModelEntityType,

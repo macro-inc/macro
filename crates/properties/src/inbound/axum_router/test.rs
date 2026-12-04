@@ -144,12 +144,26 @@ impl EntityAccessService for FakeEntityAccessService {
 
     async fn generate_bot_entity_access_receipt<T: RequiredPermission>(
         &self,
-        _bot_id: BotId,
-        _scope: BotAccessScope,
-        _entity_id: &str,
-        _entity_type: EntityType,
+        bot_id: BotId,
+        scope: BotAccessScope,
+        entity_id: &str,
+        entity_type: EntityType,
     ) -> Result<EntityAccessReceipt<T>, AccessError> {
-        panic!("unexpected bot receipt request")
+        EntityAccessReceipt::try_new_bot(
+            bot_id.into_storage_id(),
+            (&scope).into(),
+            entity_access::domain::models::Entity {
+                entity_id: entity_id.to_owned(),
+                entity_type,
+            },
+            EntityPermission::AccessLevel {
+                access_level: if self.view_only {
+                    AccessLevel::View
+                } else {
+                    AccessLevel::Edit
+                },
+            },
+        )
     }
 
     async fn get_access_level(
@@ -1125,5 +1139,155 @@ fn taken_names_and_values_are_conflicts_and_blank_values_bad_requests() {
     assert_eq!(
         properties_err_status(&PropertiesErr::Validation("blank".to_string())),
         StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        properties_err_status(&PropertiesErr::DependencyCycle),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        properties_err_status(&PropertiesErr::DependencySelfReference),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        properties_err_status(&PropertiesErr::DependencyAccessDenied),
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+async fn rest_blocking_delta_uses_view_primary_and_authorizes_dependent_edit() {
+    let blocker = Uuid::from_u128(0x1901);
+    let dependent = Uuid::from_u128(0x1902);
+    let key = system_properties::SystemPropertyKey::BLOCKING_UUID;
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_document_sub_types().returning(move |_| {
+        Box::pin(async move {
+            Ok(std::collections::HashMap::from([(
+                blocker,
+                document_sub_type::DocumentSubType::Task,
+            )]))
+        })
+    });
+    repo.expect_get_property_definition().returning(move |_| {
+        Box::pin(async move {
+            let now = chrono::Utc::now();
+            Ok(Some(
+                models_properties::service::property_definition::PropertyDefinition {
+                    id: key,
+                    owner: models_properties::PropertyOwner::System,
+                    display_name: "Blocking".into(),
+                    data_type: models_properties::DataType::Entity,
+                    is_multi_select: true,
+                    specific_entity_type: Some(models_properties::EntityType::Task),
+                    created_at: now,
+                    updated_at: now,
+                    is_system: true,
+                    is_metadata: false,
+                },
+            ))
+        })
+    });
+    repo.expect_existing_task_dependency_targets()
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    repo.expect_apply_task_dependency_delta().never();
+    let mut permissions = MockPermissionService::new();
+    permissions.expect_mint_document_view_receipts().never();
+    permissions
+        .expect_mint_document_edit_receipts()
+        .once()
+        .withf(move |user, ids| user.as_ref() == VALID_USER_ID && ids == [dependent])
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
+    let router = properties_router(
+        PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>),
+        FakeEntityAccessService {
+            view_only: true,
+            ..Default::default()
+        },
+    );
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/entities/DOCUMENT/{blocker}/{key}"))
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({ "remove_ids": [dependent] }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn tool_blocking_delta_dispatches_with_view_receipt_and_acting_user() {
+    use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
+    let blocker = Uuid::from_u128(0x2901);
+    let dependent = Uuid::from_u128(0x2902);
+    let key = system_properties::SystemPropertyKey::BLOCKING_UUID;
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_document_sub_types().returning(move |_| {
+        Box::pin(async move {
+            Ok(std::collections::HashMap::from([(
+                blocker,
+                document_sub_type::DocumentSubType::Task,
+            )]))
+        })
+    });
+    repo.expect_get_property_definition().returning(move |_| {
+        Box::pin(async move {
+            let now = chrono::Utc::now();
+            Ok(Some(
+                models_properties::service::property_definition::PropertyDefinition {
+                    id: key,
+                    owner: models_properties::PropertyOwner::System,
+                    display_name: "Blocking".into(),
+                    data_type: models_properties::DataType::Entity,
+                    is_multi_select: true,
+                    specific_entity_type: Some(models_properties::EntityType::Task),
+                    created_at: now,
+                    updated_at: now,
+                    is_system: true,
+                    is_metadata: false,
+                },
+            ))
+        })
+    });
+    repo.expect_existing_task_dependency_targets()
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    repo.expect_apply_task_dependency_delta().never();
+    let mut permissions = MockPermissionService::new();
+    permissions.expect_mint_document_view_receipts().never();
+    permissions
+        .expect_mint_document_edit_receipts()
+        .once()
+        .withf(move |user, ids| user.as_ref() == VALID_USER_ID && ids == [dependent])
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
+    let context = super::super::toolset::PropertiesToolContext::new(
+        PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>),
+        FakeEntityAccessService {
+            view_only: true,
+            ..Default::default()
+        },
+    );
+    let tool: super::super::toolset::SetEntityProperty =
+        serde_json::from_value(serde_json::json!({
+            "entity_id": blocker.to_string(), "entity_type": "document",
+            "property_definition_id": key.to_string(), "remove_entity_ids": [dependent],
+        }))
+        .unwrap();
+    let result = tool
+        .call(
+            ServiceContext(context),
+            RequestContext::new(MacroUserIdStr::try_from(VALID_USER_ID.to_string()).unwrap()),
+        )
+        .await;
+    let err = result.expect_err("dependent edit denial must reach the domain");
+    assert!(
+        err.description.contains("dependency"),
+        "{}",
+        err.description
     );
 }

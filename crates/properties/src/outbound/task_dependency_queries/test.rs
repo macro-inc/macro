@@ -23,6 +23,19 @@ async fn task(pool: &Pool<Postgres>, task_id: Uuid) -> anyhow::Result<()> {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn legacy_desired_ids_only_keep_existing_task_assignments(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7();
+    let missing = Uuid::now_v7();
+    task(&pool, task_id).await?;
+    let mut connection = pool.acquire().await?;
+    let existing = existing_targets(&mut connection, &[missing, task_id]).await?;
+    assert_eq!(existing, [task_id]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn both_directions_replace_and_clear_atomically(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let a = Uuid::now_v7();
     let b = Uuid::now_v7();
@@ -332,37 +345,25 @@ async fn inverse_capacity_is_atomic_and_oversized_snapshots_can_clear(
         // capacity so the fail-fast contention error is not the tested outcome.
         let mut legacy_tx = pool.begin().await?;
         lock_endpoints(&mut legacy_tx, &[root, leaves[1000]]).await?;
-        let legacy = sqlx::query!(
+        sqlx::query!(
             "UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND entity_type = 'TASK' AND property_definition_id = $3",
             serde_json::json!({"type":"EntityReference","value":[{"entity_type":"TASK","entity_id":root.to_string()}]}),
             leaves[1000].to_string(),
             leaf_property
-        ).execute(&mut *legacy_tx).await.unwrap_err();
-        legacy_tx.rollback().await?;
-        assert_eq!(
-            legacy.as_database_error().unwrap().code().as_deref(),
-            Some("22023")
-        );
+        ).execute(&mut *legacy_tx).await?;
+        legacy_tx.commit().await?;
         let mut connection = pool.acquire().await?;
-        assert!(
-            targets(&mut connection, leaves[1000], leaf_property)
-                .await?
-                .is_empty()
+        assert_eq!(
+            targets(&mut connection, leaves[1000], leaf_property).await?,
+            vec![root]
         );
         assert_eq!(
             targets(&mut connection, root, root_property).await?.len(),
-            1000
+            1001
         );
 
-        // Simulate a pre-existing oversized snapshot without weakening bounded application writes.
-        sqlx::query!(
-            "INSERT INTO task_dependency_edges (dependent_task_id, blocker_task_id, dependent_property_id, blocking_property_id)
-             VALUES ($1, $2, $3, $4)",
-            if forward { leaves[1000] } else { root },
-            if forward { root } else { leaves[1000] },
-            if forward { depends_ids[1000] } else { root_assignment },
-            if forward { root_assignment } else { blocking_ids[1000] }
-        ).execute(&pool).await?;
+        // The rollout bridge preserves valid historical oversized relationships;
+        // bounded modern writes still reject replacing an oversized authored set.
         let expected = leaves[..1001].to_vec();
         assert!(
             link(
@@ -918,5 +919,115 @@ async fn deleting_one_dependency_assignment_cleans_edges_and_the_inverse(
         let mut connection = pool.acquire().await?;
         assert!(targets(&mut connection, b, inverse).await?.is_empty());
     }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn dependency_deltas_preserve_unrelated_edges_and_transaction_snapshots(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let primary = Uuid::now_v7();
+    let first = Uuid::now_v7();
+    let second = Uuid::now_v7();
+    let third = Uuid::now_v7();
+    for id in [primary, first, second, third] {
+        task(&pool, id).await?;
+    }
+    for blocker in [first, second] {
+        let TaskDependencyLinkOutcome::Updated(snapshot, reciprocal) = apply_delta(
+            &pool,
+            primary,
+            SystemPropertyKey::DEPENDS_ON_UUID,
+            TaskDependencyDelta {
+                add_ids: vec![blocker],
+                remove_ids: vec![],
+            },
+        )
+        .await?
+        else {
+            anyhow::bail!("expected committed delta");
+        };
+        assert_eq!(reciprocal.len(), 1);
+        let previous = snapshot.previous_value.unwrap();
+        let previous_ids = match previous {
+            models_properties::service::property_value::PropertyValue::EntityRef(refs) => refs,
+            other => anyhow::bail!("unexpected previous value: {other:?}"),
+        };
+        assert_eq!(previous_ids.len(), usize::from(blocker == second));
+    }
+    let TaskDependencyLinkOutcome::Updated(snapshot, reciprocal) = apply_delta(
+        &pool,
+        primary,
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        TaskDependencyDelta {
+            add_ids: vec![third],
+            remove_ids: vec![first],
+        },
+    )
+    .await?
+    else {
+        anyhow::bail!("expected committed delta");
+    };
+    assert_eq!(reciprocal.len(), 2);
+    let models_properties::service::property_value::PropertyValue::EntityRef(previous) =
+        snapshot.previous_value.unwrap()
+    else {
+        anyhow::bail!("expected previous references");
+    };
+    assert_eq!(previous.len(), 2);
+    let mut connection = pool.acquire().await?;
+    let current: HashSet<_> = targets(&mut connection, primary, SystemPropertyKey::DEPENDS_ON_UUID)
+        .await?
+        .into_iter()
+        .collect();
+    assert_eq!(current, HashSet::from([second, third]));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_dependency_deltas_merge_without_replacing_other_writers(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7();
+    let first = Uuid::now_v7();
+    let second = Uuid::now_v7();
+    for id in [task_id, first, second] {
+        task(&pool, id).await?;
+    }
+    let (first_write, second_write) = tokio::join!(
+        apply_delta(
+            &pool,
+            task_id,
+            SystemPropertyKey::DEPENDS_ON_UUID,
+            TaskDependencyDelta {
+                add_ids: vec![first],
+                remove_ids: vec![]
+            },
+        ),
+        apply_delta(
+            &pool,
+            task_id,
+            SystemPropertyKey::DEPENDS_ON_UUID,
+            TaskDependencyDelta {
+                add_ids: vec![second],
+                remove_ids: vec![]
+            },
+        ),
+    );
+    assert!(matches!(
+        first_write?,
+        TaskDependencyLinkOutcome::Updated(..)
+    ));
+    assert!(matches!(
+        second_write?,
+        TaskDependencyLinkOutcome::Updated(..)
+    ));
+    let mut connection = pool.acquire().await?;
+    let endpoints: HashSet<_> =
+        targets(&mut connection, task_id, SystemPropertyKey::DEPENDS_ON_UUID)
+            .await?
+            .into_iter()
+            .collect();
+    assert_eq!(endpoints, HashSet::from([first, second]));
     Ok(())
 }

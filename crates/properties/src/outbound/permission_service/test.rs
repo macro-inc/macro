@@ -17,7 +17,12 @@ fn bulk_document_edit_receipts_reject_omitted_documents() {
         )
         .unwrap(),
     )]);
-    assert!(document_edit_receipts(&ids, receipts).is_err());
+    assert!(matches!(
+        document_edit_receipts(&ids, receipts)
+            .unwrap_err()
+            .downcast::<crate::domain::error::PropertiesErr>(),
+        Ok(crate::domain::error::PropertiesErr::DependencyAccessDenied)
+    ));
 }
 
 #[test]
@@ -56,7 +61,12 @@ fn bulk_document_edit_receipts_enforce_and_preserve_actual_permissions() {
                 }
             );
         } else {
-            assert!(result.is_err());
+            assert!(matches!(
+                result
+                    .unwrap_err()
+                    .downcast::<crate::domain::error::PropertiesErr>(),
+                Ok(crate::domain::error::PropertiesErr::DependencyAccessDenied)
+            ));
         }
     }
 }
@@ -75,6 +85,12 @@ async fn bulk_document_edit_receipts_propagate_access_service_failure_without_pr
         .mint_document_edit_receipts(&user, &[Uuid::from_u128(1)])
         .await;
     assert!(result.is_err());
+    assert!(
+        result
+            .unwrap_err()
+            .downcast::<crate::domain::error::PropertiesErr>()
+            .is_err()
+    );
     assert!(
         service
             .mint_document_edit_receipts(&user, &[])

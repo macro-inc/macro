@@ -8,6 +8,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
 /// Adapter for the dependency graph's indexed, batched read model.
+#[derive(Clone)]
 pub struct PgTaskDependencyStateRepository {
     pool: PgPool,
     neighbor_pool: PgPool,

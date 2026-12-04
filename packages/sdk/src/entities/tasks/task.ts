@@ -27,6 +27,8 @@ import { User } from '../users/user';
  * crate.
  */
 const ASSIGNEES_PROPERTY_ID = '00000001-0000-0000-0000-000000000001';
+const DEPENDS_ON_PROPERTY_ID = '00000001-0000-0000-0000-000000000007';
+const BLOCKING_PROPERTY_ID = '00000001-0000-0000-0000-000000000017';
 const STATUS_PROPERTY_ID = '00000001-0000-0000-0000-000000000002';
 const PRIORITY_PROPERTY_ID = '00000001-0000-0000-0000-000000000003';
 const DUE_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000004';
@@ -284,6 +286,62 @@ export class Task extends Document {
     await this.setProperty(
       PropertyDefinition.byId(this.client, STATUS_PROPERTY_ID),
       { type: 'select_option', option_id: STATUS_OPTION_IDS[status] },
+    );
+  }
+
+  /**
+   * Add blockers to this task without replacing other blockers.
+   * @write
+   * @idempotent
+   */
+  async addBlockers(blockers: Task[]): Promise<void> {
+    await this.updateDependencies(DEPENDS_ON_PROPERTY_ID, blockers, []);
+  }
+
+  /**
+   * Remove blockers from this task without replacing other blockers.
+   * @write
+   * @idempotent
+   */
+  async removeBlockers(blockers: Task[]): Promise<void> {
+    await this.updateDependencies(DEPENDS_ON_PROPERTY_ID, [], blockers);
+  }
+
+  /**
+   * Block dependent tasks without replacing other dependents.
+   * @write
+   * @idempotent
+   */
+  async addDependents(dependents: Task[]): Promise<void> {
+    await this.updateDependencies(BLOCKING_PROPERTY_ID, dependents, []);
+  }
+
+  /**
+   * Unblock dependent tasks without replacing other dependents.
+   * @write
+   * @idempotent
+   */
+  async removeDependents(dependents: Task[]): Promise<void> {
+    await this.updateDependencies(BLOCKING_PROPERTY_ID, [], dependents);
+  }
+
+  private async updateDependencies(
+    propertyId: string,
+    add: Task[],
+    remove: Task[],
+  ): Promise<void> {
+    unwrap(
+      await this.client.properties.setEntityProperty({
+        path: {
+          entity_type: 'DOCUMENT',
+          entity_id: this.id,
+          property_id: propertyId,
+        },
+        body: {
+          add_ids: add.map((task) => task.id),
+          remove_ids: remove.map((task) => task.id),
+        },
+      }),
     );
   }
 

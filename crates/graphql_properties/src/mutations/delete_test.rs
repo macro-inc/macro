@@ -61,6 +61,15 @@ impl EntityPropertyWriter for DeleteWriter {
     ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
         Err(rootcause::report!("unexpected task assignment write"))
     }
+    async fn apply_task_dependency_delta(
+        &self,
+        _task_id: Uuid,
+        _property_definition_id: Uuid,
+        _delta: properties::domain::model::TaskDependencyDelta,
+    ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
+        Err(rootcause::report!("unexpected dependency delta"))
+    }
+
     async fn update_entity_property_options(
         &self,
         _entity_type: model_entity::EntityType,

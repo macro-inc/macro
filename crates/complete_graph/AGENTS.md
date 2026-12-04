@@ -1,5 +1,6 @@
 # complete_graph — schema conventions
 
+- Dependency mutation inputs add optional `addIds`/`removeIds` without removing legacy `value`; downstream client codegen remains owned by the web integration.
 - Keep task dependency states non-recursive and compose document `dependentTasks` through the shared properties helper; schema depth is capped at 32 (139 authored operations peaked at depth 10).
 
 ## What it is

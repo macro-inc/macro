@@ -65,6 +65,10 @@ async fn batched_state_tracks_completion_reopening_and_deleted_blockers(
     assert!(repository.load(&[a]).await?[0].open_blocker_ids.is_empty());
     set_status(&pool, b, StatusOption::InProgress).await?;
     assert_eq!(repository.load(&[a]).await?[0].open_blocker_ids, vec![b]);
+    set_status(&pool, b, StatusOption::Canceled).await?;
+    assert!(repository.load(&[a]).await?[0].open_blocker_ids.is_empty());
+    set_status(&pool, b, StatusOption::InProgress).await?;
+    assert_eq!(repository.load(&[a]).await?[0].open_blocker_ids, vec![b]);
     sqlx::query!(
         "UPDATE \"Document\" SET \"deletedAt\" = NOW() WHERE id = $1",
         b.to_string()
@@ -105,13 +109,15 @@ async fn storage_guard_covers_direct_and_bulk_status_writes_and_defaults_off(
     );
     let repository = PgTaskDependencyStateRepository::new(pool.clone());
     assert_eq!(repository.load(&[a]).await?[0].open_blocker_ids, vec![b]);
-    set_status(&pool, b, StatusOption::Completed).await?;
+    set_status(&pool, b, StatusOption::Canceled).await?;
     set_status(&pool, a, StatusOption::Completed).await?;
     Ok(())
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn completion_admission_tries_only_its_task_endpoint(pool: PgPool) -> anyhow::Result<()> {
+async fn completion_admission_serializes_with_blocker_reopen_in_both_orders(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let (team, a, b) = seed(&pool).await?;
     sqlx::query!(
         "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
@@ -119,19 +125,61 @@ async fn completion_admission_tries_only_its_task_endpoint(pool: PgPool) -> anyh
     )
     .execute(&pool)
     .await?;
-    let mut graph = pool.begin().await?;
-    task_dependency_queries::lock_endpoints(&mut graph, &[a]).await?;
-    // B has no blockers and shares no completion endpoint with A.
-    set_status(&pool, b, StatusOption::Completed).await?;
-    let error = set_status(&pool, a, StatusOption::Completed)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        error.as_database_error().unwrap().code().as_deref(),
-        Some("40001")
-    );
-    graph.rollback().await?;
-    set_status(&pool, a, StatusOption::Completed).await?;
+    for closed in [StatusOption::Completed, StatusOption::Canceled] {
+        set_status(&pool, a, StatusOption::InProgress).await?;
+        set_status(&pool, b, closed).await?;
+        let mut complete = pool.begin().await?;
+        let value =
+            serde_json::json!({"type":"SelectOption", "value":[StatusOption::Completed.uuid()]});
+        sqlx::query!(
+            "UPDATE entity_properties SET values = $1 WHERE entity_id = $2
+            AND entity_type = 'TASK' AND property_definition_id = $3",
+            value,
+            a.to_string(),
+            SystemPropertyKey::STATUS_UUID
+        )
+        .execute(&mut *complete)
+        .await?;
+        let error = set_status(&pool, b, StatusOption::InProgress)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().unwrap().code().as_deref(),
+            Some("40001")
+        );
+        complete.commit().await?;
+        set_status(&pool, b, StatusOption::InProgress).await?;
+
+        set_status(&pool, a, StatusOption::InProgress).await?;
+        set_status(&pool, b, closed).await?;
+        let mut reopen = pool.begin().await?;
+        let value =
+            serde_json::json!({"type":"SelectOption", "value":[StatusOption::InProgress.uuid()]});
+        sqlx::query!(
+            "UPDATE entity_properties SET values = $1 WHERE entity_id = $2
+            AND entity_type = 'TASK' AND property_definition_id = $3",
+            value,
+            b.to_string(),
+            SystemPropertyKey::STATUS_UUID
+        )
+        .execute(&mut *reopen)
+        .await?;
+        let error = set_status(&pool, a, StatusOption::Completed)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().unwrap().code().as_deref(),
+            Some("40001")
+        );
+        reopen.commit().await?;
+        let error = set_status(&pool, a, StatusOption::Completed)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().unwrap().constraint(),
+            Some("task_completion_blocked")
+        );
+    }
     Ok(())
 }
 

@@ -113,7 +113,17 @@ where
         self.permission_service()?
             .mint_document_edit_receipts(user_id, referenced_task_ids)
             .await
-            .map_err(|_| PropertiesErr::PermissionDenied)?;
+            .map_err(|error| {
+                let error = anyhow::Error::from(error);
+                if matches!(
+                    error.downcast_ref::<PropertiesErr>(),
+                    Some(PropertiesErr::DependencyAccessDenied)
+                ) {
+                    PropertiesErr::DependencyAccessDenied
+                } else {
+                    PropertiesErr::Repo(error)
+                }
+            })?;
         Ok(())
     }
 
@@ -136,7 +146,17 @@ where
         self.permission_service()?
             .mint_document_view_receipts(user_id, referenced_task_ids)
             .await
-            .map_err(|_| PropertiesErr::PermissionDenied)?;
+            .map_err(|error| {
+                let error = anyhow::Error::from(error);
+                if matches!(
+                    error.downcast_ref::<PropertiesErr>(),
+                    Some(PropertiesErr::DependencyAccessDenied)
+                ) {
+                    PropertiesErr::DependencyAccessDenied
+                } else {
+                    PropertiesErr::Repo(error)
+                }
+            })?;
         Ok(())
     }
 
@@ -184,9 +204,7 @@ where
             let id = Uuid::parse_str(&reference.entity_id)
                 .map_err(|_| PropertiesErr::Validation("Invalid task ID".to_string()))?;
             if id == task_id {
-                return Err(PropertiesErr::Validation(
-                    "A task cannot depend on itself".to_string(),
-                ));
+                return Err(PropertiesErr::DependencySelfReference);
             }
             desired.insert(id);
         }
@@ -201,16 +219,37 @@ where
                 .map(|id| EntityReference::new(id.to_string(), EntityType::Task))
                 .collect(),
         ));
+        // Drop deleted legacy task IDs before authorization; non-task references
+        // were rejected above. Keep the complete edge snapshot for the writer.
         let current_set: HashSet<Uuid> = current.iter().copied().collect();
-        let touched = current_set
-            .symmetric_difference(&desired)
+        let requested_additions = desired
+            .difference(&current_set)
+            .copied()
+            .collect::<Vec<_>>();
+        if !requested_additions.is_empty() {
+            let existing = self
+                .repository
+                .existing_task_dependency_targets(&requested_additions)
+                .await
+                .map_err(anyhow::Error::from)?
+                .into_iter()
+                .collect::<HashSet<_>>();
+            desired.retain(|id| current_set.contains(id) || existing.contains(id));
+        }
+        let removed = current_set
+            .difference(&desired)
+            .copied()
+            .collect::<Vec<_>>();
+        let added = desired
+            .difference(&current_set)
             .copied()
             .collect::<Vec<_>>();
         if property_definition_id == SystemPropertyKey::DEPENDS_ON_UUID {
-            self.check_referenced_task_view_access(&access, &touched)
+            self.check_referenced_task_view_access(&access, &added)
                 .await?;
         } else {
-            self.check_referenced_task_edit_access(&access, &touched)
+            let changed = removed.into_iter().chain(added).collect::<Vec<_>>();
+            self.check_referenced_task_edit_access(&access, &changed)
                 .await?;
         }
         match self
@@ -233,9 +272,78 @@ where
                 })
             }
             TaskDependencyLinkOutcome::Stale => Err(PropertiesErr::DependencyContended),
-            TaskDependencyLinkOutcome::Cycle => {
-                Err(PropertiesErr::Validation("Task dependency cycle".into()))
+            TaskDependencyLinkOutcome::Cycle => Err(PropertiesErr::DependencyCycle),
+            TaskDependencyLinkOutcome::MissingTask => Err(PropertiesErr::Validation(
+                "Task dependency endpoint not found".into(),
+            )),
+        }
+    }
+
+    /// Authorize only authored changes; the repository merges them with current edges.
+    pub(crate) async fn handle_task_dependency_delta(
+        &self,
+        write: TaskDependencyWrite<'_>,
+        mut delta: crate::domain::model::TaskDependencyDelta,
+    ) -> Result<TaskRelationshipMutation, PropertiesErr> {
+        let (access, key) = match write {
+            TaskDependencyWrite::BlockedBy(access) => (
+                access
+                    .clone()
+                    .try_into_requirement::<ViewAccessLevel>()
+                    .map_err(|_| PropertiesErr::PermissionDenied)?,
+                SystemPropertyKey::DEPENDS_ON_UUID,
+            ),
+            TaskDependencyWrite::Blocking(access) => {
+                (access.clone(), SystemPropertyKey::BLOCKING_UUID)
             }
+        };
+        let task_id = Uuid::parse_str(access.entity_id())
+            .map_err(|_| PropertiesErr::Validation("Invalid task ID".into()))?;
+        if delta.add_ids.len() + delta.remove_ids.len() > TASK_DEPENDENCY_REFERENCE_LIMIT {
+            return Err(PropertiesErr::Validation(
+                "At most 1000 task relationships can be edited at once".into(),
+            ));
+        }
+        if delta.add_ids.contains(&task_id) || delta.remove_ids.contains(&task_id) {
+            return Err(PropertiesErr::DependencySelfReference);
+        }
+        let existing = self
+            .repository
+            .existing_task_dependency_targets(&delta.add_ids)
+            .await
+            .map_err(anyhow::Error::from)?
+            .into_iter()
+            .collect::<HashSet<_>>();
+        delta.add_ids.retain(|id| existing.contains(id));
+        if key == SystemPropertyKey::DEPENDS_ON_UUID {
+            self.check_referenced_task_view_access(&access, &delta.add_ids)
+                .await?;
+        } else {
+            let changed = delta
+                .add_ids
+                .iter()
+                .chain(&delta.remove_ids)
+                .copied()
+                .collect::<Vec<_>>();
+            self.check_referenced_task_edit_access(&access, &changed)
+                .await?;
+        }
+        match self
+            .repository
+            .apply_task_dependency_delta(task_id, key, delta)
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            TaskDependencyLinkOutcome::Updated(snapshot, reciprocal) => {
+                Ok(TaskRelationshipMutation {
+                    property: snapshot.property,
+                    value: snapshot.value,
+                    previous_value: snapshot.previous_value,
+                    reciprocal,
+                })
+            }
+            TaskDependencyLinkOutcome::Stale => Err(PropertiesErr::DependencyContended),
+            TaskDependencyLinkOutcome::Cycle => Err(PropertiesErr::DependencyCycle),
             TaskDependencyLinkOutcome::MissingTask => Err(PropertiesErr::Validation(
                 "Task dependency endpoint not found".into(),
             )),

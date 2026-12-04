@@ -46,3 +46,18 @@ fn dependency_states_are_flat_and_document_dependents_keep_canonical_type() {
         .0;
     assert!(document.contains("dependentTasks: [GraphqlTaskDependencyState!]!"));
 }
+
+#[test]
+fn task_property_mutations_accept_additive_dependency_ids() {
+    let sdl = crate::build_schema().sdl();
+    let input = sdl
+        .split_once("input SetEntityPropertyInput {")
+        .unwrap()
+        .1
+        .split_once('}')
+        .unwrap()
+        .0;
+    assert!(input.contains("addIds: [ID!]"));
+    assert!(input.contains("removeIds: [ID!]"));
+    assert!(input.contains("value: GraphqlSetPropertyValue"));
+}

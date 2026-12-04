@@ -52,6 +52,12 @@ pub struct SetEntityPropertyRequest {
     /// The value to set for the property. If None, the property is attached to the entity without a value.
     #[serde(default)]
     pub value: Option<SetPropertyValue>,
+    /// Task dependencies to add to the currently stored relationships.
+    #[serde(default)]
+    pub add_ids: Option<Vec<Uuid>>,
+    /// Task dependencies to remove from the currently stored relationships.
+    #[serde(default)]
+    pub remove_ids: Option<Vec<Uuid>>,
 }
 
 /// Request for getting properties for multiple entities in bulk
@@ -376,18 +382,50 @@ pub async fn set_entity_property<
 ) -> Result<StatusCode, SetEntityPropertyErr> {
     tracing::info!("setting entity property");
 
+    let delta = if request.add_ids.is_some() || request.remove_ids.is_some() {
+        if request.value.is_some() {
+            return Err(PropertiesErr::Validation(
+                "Dependency deltas cannot include a value".into(),
+            )
+            .into());
+        }
+        Some(crate::domain::model::TaskDependencyDelta {
+            add_ids: request.add_ids.unwrap_or_default(),
+            remove_ids: request.remove_ids.unwrap_or_default(),
+        })
+    } else {
+        None
+    };
     match access.0 {
         SetPropertyReceipt::Blocking(access) => {
-            state
-                .properties_service
-                .set_task_blocking_with_effects(&access, request.value, None)
-                .await?;
+            if let Some(delta) = delta {
+                state
+                    .properties_service
+                    .apply_task_dependency_delta(&access, None, property_uuid, delta, None)
+                    .await?;
+            } else {
+                state
+                    .properties_service
+                    .set_task_blocking_with_effects(&access, request.value, None)
+                    .await?;
+            }
         }
         SetPropertyReceipt::Edit(access) => {
-            state
-                .properties_service
-                .set_entity_property(&access, property_uuid, request.value)
-                .await?;
+            if let Some(delta) = delta {
+                let view = access
+                    .clone()
+                    .try_into_requirement::<entity_access::domain::models::ViewAccessLevel>()
+                    .map_err(|_| PropertiesErr::PermissionDenied)?;
+                state
+                    .properties_service
+                    .apply_task_dependency_delta(&view, Some(&access), property_uuid, delta, None)
+                    .await?;
+            } else {
+                state
+                    .properties_service
+                    .set_entity_property(&access, property_uuid, request.value)
+                    .await?;
+            }
         }
     }
 

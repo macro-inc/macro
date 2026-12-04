@@ -1463,6 +1463,18 @@ export const setEntityPropertyParams = zod.object({
 
 export const setEntityPropertyBody = zod
   .object({
+    add_ids: zod
+      .array(zod.uuid())
+      .nullish()
+      .describe(
+        'Task dependencies to add to the currently stored relationships.'
+      ),
+    remove_ids: zod
+      .array(zod.uuid())
+      .nullish()
+      .describe(
+        'Task dependencies to remove from the currently stored relationships.'
+      ),
     value: zod
       .union([
         zod.null(),

@@ -62,6 +62,29 @@ impl Query {
     }
 }
 
+#[test]
+fn wrapped_dependency_refusals_have_stable_codes() {
+    use properties::domain::error::PropertiesErr;
+    for (reason, code) in [
+        (PropertiesErr::DependencyCycle, "DEPENDENCY_CYCLE"),
+        (
+            PropertiesErr::DependencySelfReference,
+            "DEPENDENCY_SELF_REFERENCE",
+        ),
+        (
+            PropertiesErr::DependencyAccessDenied,
+            "DEPENDENCY_FORBIDDEN",
+        ),
+    ] {
+        let report = rootcause::report!(reason).context("task property write failed");
+        let error = task_property_error(report.into(), None);
+        assert_eq!(
+            error.extensions.unwrap().get("code"),
+            Some(&async_graphql::Value::from(code))
+        );
+    }
+}
+
 #[tokio::test]
 async fn batch_omits_unavailable_tasks_and_rejects_oversized_input_before_loading() {
     let visible = Uuid::from_u128(1);

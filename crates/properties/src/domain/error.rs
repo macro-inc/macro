@@ -15,6 +15,18 @@ pub enum PropertiesErr {
     #[error("Task dependencies changed; retry")]
     DependencyContended,
 
+    /// A direct dependency cycle would be introduced.
+    #[error("Task dependency cycle")]
+    DependencyCycle,
+
+    /// A task cannot reference itself as a dependency.
+    #[error("A task cannot depend on itself")]
+    DependencySelfReference,
+
+    /// A changed dependency endpoint is not accessible to the caller.
+    #[error("Access denied to task dependency endpoint")]
+    DependencyAccessDenied,
+
     /// Atomic storage admission rejected a blocked task's completion.
     #[error("Task is blocked")]
     TaskCompletionBlocked,

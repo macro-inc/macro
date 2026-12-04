@@ -379,6 +379,19 @@ pub(crate) fn task_property_error(
             Some(properties::domain::error::PropertiesErr::DependencyContended)
         )
     });
+    let dependency_code = error.iter_reports().find_map(|report| {
+        use properties::domain::error::PropertiesErr;
+        match report.downcast_current_context::<PropertiesErr>() {
+            Some(PropertiesErr::DependencyCycle) => Some("DEPENDENCY_CYCLE"),
+            Some(PropertiesErr::DependencySelfReference) => Some("DEPENDENCY_SELF_REFERENCE"),
+            Some(PropertiesErr::DependencyAccessDenied) => Some("DEPENDENCY_FORBIDDEN"),
+            _ => None,
+        }
+    });
+    if let Some(code) = dependency_code {
+        return async_graphql::Error::new(message)
+            .extend_with(|_, extensions| extensions.set("code", code));
+    }
     if contended {
         return async_graphql::Error::new(message).extend_with(|_, extensions| {
             extensions.set("code", "DEPENDENCY_BUSY");

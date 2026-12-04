@@ -76,6 +76,16 @@ pub trait EntityPropertyWriter: PropertyCatalogWriter + Send + Sync + 'static {
         Output = Result<properties::domain::model::EntityPropertyMutation, rootcause::Report>,
     > + Send;
 
+    /// Apply a task dependency delta using the primary capability for its direction.
+    fn apply_task_dependency_delta(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+        delta: properties::domain::model::TaskDependencyDelta,
+    ) -> impl Future<
+        Output = Result<properties::domain::model::EntityPropertyMutation, rootcause::Report>,
+    > + Send;
+
     /// Apply option add/remove deltas across one entity's multi-select
     /// properties, returning each touched property as committed.
     ///
@@ -128,6 +138,14 @@ impl EntityPropertyWriter for NoOpEntityPropertyWriter {
         _task_id: Uuid,
         _property_definition_id: Uuid,
         _value: Option<SetPropertyValue>,
+    ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
+        Err(rootcause::report!("property writer is not configured"))
+    }
+    async fn apply_task_dependency_delta(
+        &self,
+        _task_id: Uuid,
+        _property_definition_id: Uuid,
+        _delta: properties::domain::model::TaskDependencyDelta,
     ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
         Err(rootcause::report!("property writer is not configured"))
     }
@@ -335,6 +353,57 @@ where
             .await
             .map_err(|error| rootcause::report!(error))?)
     }
+    async fn apply_task_dependency_delta(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+        delta: properties::domain::model::TaskDependencyDelta,
+    ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
+        if property_definition_id == SystemPropertyKey::BLOCKING_UUID {
+            let view = self
+                .entity_access_service
+                .generate_entity_access_receipt::<ViewAccessLevel>(
+                    &self.user_id,
+                    None,
+                    &task_id.to_string(),
+                    model_entity::EntityType::Document,
+                )
+                .await
+                .map_err(|error| rootcause::report!(error))?;
+            Ok(self
+                .properties_service
+                .apply_task_dependency_delta(&view, None, property_definition_id, delta, None)
+                .await
+                .map_err(|error| rootcause::report!(error))?)
+        } else {
+            let edit = self
+                .entity_access_service
+                .generate_entity_access_receipt::<EditAccessLevel>(
+                    &self.user_id,
+                    None,
+                    &task_id.to_string(),
+                    model_entity::EntityType::Document,
+                )
+                .await
+                .map_err(|error| rootcause::report!(error))?;
+            let view = edit
+                .clone()
+                .try_into_requirement::<ViewAccessLevel>()
+                .map_err(|error| rootcause::report!(error))?;
+            Ok(self
+                .properties_service
+                .apply_task_dependency_delta(
+                    &view,
+                    Some(&edit),
+                    property_definition_id,
+                    delta,
+                    None,
+                )
+                .await
+                .map_err(|error| rootcause::report!(error))?)
+        }
+    }
+
     async fn update_entity_property_options(
         &self,
         entity_type: model_entity::EntityType,
@@ -429,6 +498,10 @@ struct SetEntityPropertyInput {
     property_definition_id: ID,
     /// Omit or pass null to attach the property without a value.
     value: Option<GraphqlSetPropertyValue>,
+    /// Task IDs to add without replacing unrelated relationships.
+    add_ids: Option<Vec<ID>>,
+    /// Task IDs to remove without replacing unrelated relationships.
+    remove_ids: Option<Vec<ID>>,
 }
 
 /// Input for applying option deltas across one entity's properties.
@@ -669,15 +742,51 @@ where
             .map(GraphqlSetPropertyValue::try_into_model)
             .transpose()?;
 
-        let property = writer
-            .set_entity_property(
-                input.entity_type.into_model(),
-                input.entity_id,
-                property_definition_id,
-                value,
-            )
-            .await
-            .map_err(|error| crate::task_dependencies::task_property_error(error, task_id))?;
+        let property = if input.add_ids.is_some() || input.remove_ids.is_some() {
+            if input.entity_type != GraphqlPropertyTargetEntityType::Document
+                || !matches!(
+                    property_definition_id,
+                    SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+                )
+                || value.is_some()
+            {
+                return Err(async_graphql::Error::new(
+                    "Dependency deltas require a task dependency property and no value",
+                ));
+            }
+            let task_id = task_id.ok_or_else(|| async_graphql::Error::new("Invalid task ID"))?;
+            writer
+                .apply_task_dependency_delta(
+                    task_id,
+                    property_definition_id,
+                    properties::domain::model::TaskDependencyDelta {
+                        add_ids: input
+                            .add_ids
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|id| parse_id(id, "addIds"))
+                            .collect::<async_graphql::Result<Vec<_>>>()?,
+                        remove_ids: input
+                            .remove_ids
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|id| parse_id(id, "removeIds"))
+                            .collect::<async_graphql::Result<Vec<_>>>()?,
+                    },
+                )
+                .await
+                .map(|outcome| outcome.property)
+        } else {
+            writer
+                .set_entity_property(
+                    input.entity_type.into_model(),
+                    input.entity_id,
+                    property_definition_id,
+                    value,
+                )
+                .await
+        }
+        .map_err(|error| crate::task_dependencies::task_property_error(error, task_id))?;
 
         Ok(GraphqlProperty::new(property))
     }
@@ -717,6 +826,29 @@ where
             .value
             .map(GraphqlSetPropertyValue::try_into_model)
             .transpose()?;
+        let delta = if input.add_ids.is_some() || input.remove_ids.is_some() {
+            if value.is_some() || definition_id == SystemPropertyKey::STATUS_UUID {
+                return Err(async_graphql::Error::new(
+                    "Dependency deltas require a dependency property and no value",
+                ));
+            }
+            Some(properties::domain::model::TaskDependencyDelta {
+                add_ids: input
+                    .add_ids
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|id| parse_id(id, "addIds"))
+                    .collect::<async_graphql::Result<Vec<_>>>()?,
+                remove_ids: input
+                    .remove_ids
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|id| parse_id(id, "removeIds"))
+                    .collect::<async_graphql::Result<Vec<_>>>()?,
+            })
+        } else {
+            None
+        };
         let mut ids = vec![task_id];
         if let Some(before) = before {
             ids.extend(before.facts.blocker_ids);
@@ -730,10 +862,19 @@ where
             );
         }
         let writer = ctx.data::<T>()?;
-        let mutation = writer
-            .set_task_property(task_id, definition_id, value)
-            .await
-            .map_err(|error| crate::task_dependencies::task_property_error(error, Some(task_id)))?;
+        if let Some(delta) = &delta {
+            ids.extend(delta.add_ids.iter().chain(&delta.remove_ids).copied());
+        }
+        let mutation = if let Some(delta) = delta {
+            writer
+                .apply_task_dependency_delta(task_id, definition_id, delta)
+                .await
+        } else {
+            writer
+                .set_task_property(task_id, definition_id, value)
+                .await
+        }
+        .map_err(|error| crate::task_dependencies::task_property_error(error, Some(task_id)))?;
         ids.extend(mutation.affected_task_ids);
         let property = mutation.property;
         let effects =
@@ -871,6 +1012,15 @@ mod tests {
                 property,
                 affected_task_ids: Vec::new(),
             })
+        }
+
+        async fn apply_task_dependency_delta(
+            &self,
+            _task_id: Uuid,
+            _property_definition_id: Uuid,
+            _delta: properties::domain::model::TaskDependencyDelta,
+        ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
+            Err(rootcause::report!("unexpected dependency delta"))
         }
 
         async fn update_entity_property_options(

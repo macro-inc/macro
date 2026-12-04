@@ -14985,6 +14985,14 @@ input SetEntityPropertyInput {
 	Omit or pass null to attach the property without a value.
 	"""
 	value: GraphqlSetPropertyValue
+	"""
+	Task IDs to add without replacing unrelated relationships.
+	"""
+	addIds: [ID!]
+	"""
+	Task IDs to remove without replacing unrelated relationships.
+	"""
+	removeIds: [ID!]
 }
 
 """

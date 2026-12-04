@@ -2178,6 +2178,22 @@
         "type": "object",
         "description": "Type-safe request for setting entity property values.",
         "properties": {
+          "add_ids": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Task dependencies to add to the currently stored relationships."
+          },
+          "remove_ids": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Task dependencies to remove from the currently stored relationships."
+          },
           "value": {
             "oneOf": [
               {

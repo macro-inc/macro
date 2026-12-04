@@ -146,12 +146,21 @@ updated task.
 Depends On and Blocking are reciprocal task-only system properties. Indexed
 `task_dependency_edges` and their JSON assignments change in one transaction;
 foreign-key cleanup removes references from surviving tasks. Writers require
-Edit on the task being blocked and View on the blocker. Only added and removed
-endpoints need fresh receipts: bulk View for Blocked by, bulk Edit for Blocking.
+Edit on the task being blocked and View on newly added blockers. Removing
+Blocked by references needs only Edit on the blocked task, including when the
+removed blocker is hidden. Blocking requires bulk Edit on changed dependents.
+Nonexistent legacy desired task IDs are dropped before endpoint authorization;
+existing non-task references remain invalid. Permission-service faults remain
+separate from typed endpoint denials.
 A view-only primary blocker uses `set_task_blocking_with_effects`; ordinary
 property setters remain Edit-only. Retained inaccessible references do not block
 unrelated edits. The transaction still locks
-the source and all old/new endpoints and compares the complete expected snapshot. Self-dependencies and direct two-task cycles are rejected; longer cycles
+the source and all old/new endpoints and compares the complete expected snapshot for legacy replacements.
+Modern `add_ids` / `remove_ids` writes authorize only requested changes, lock
+current and requested endpoints, and apply changes to current edges without
+replacing concurrent unrelated links. Transactional before/after receipts retain
+reciprocal effects. Both REST and GraphQL retain legacy `value` replacements;
+`setTaskProperty` returns the affected states for delta writes too. Self-dependencies and direct two-task cycles have typed errors; longer cycles
 remain allowed so each request uses bounded reverse-edge probes rather than a
 tenant-sized recursive walk. Edits accept up to 1,000 references and have a
 transaction deadline. Statement-level transition tables rebuild each changed

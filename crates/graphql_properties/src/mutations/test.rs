@@ -31,6 +31,7 @@ type CapturedOptionsWrite = (
 struct CapturingWriter {
     write: Arc<Mutex<Option<CapturedWrite>>>,
     options_write: Arc<Mutex<Option<CapturedOptionsWrite>>>,
+    dependency_delta: Arc<Mutex<Option<properties::domain::model::TaskDependencyDelta>>>,
     property: EntityPropertyWithDefinition,
     affected_task_ids: Vec<Uuid>,
 }
@@ -91,6 +92,22 @@ impl EntityPropertyWriter for CapturingWriter {
         })
     }
 
+    async fn apply_task_dependency_delta(
+        &self,
+        _task_id: Uuid,
+        _property_definition_id: Uuid,
+        delta: properties::domain::model::TaskDependencyDelta,
+    ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
+        *self
+            .dependency_delta
+            .lock()
+            .expect("capture mutex poisoned") = Some(delta);
+        Ok(properties::domain::model::EntityPropertyMutation {
+            property: self.property.clone(),
+            affected_task_ids: self.affected_task_ids.clone(),
+        })
+    }
+
     async fn update_entity_property_options(
         &self,
         entity_type: model_entity::EntityType,
@@ -124,6 +141,7 @@ async fn set_entity_property_forwards_to_writer() {
     let writer = CapturingWriter {
         write: Arc::default(),
         options_write: Arc::default(),
+        dependency_delta: Arc::default(),
         affected_task_ids: Vec::new(),
         property: EntityPropertyWithDefinition {
             property: models_properties::service::entity_property::EntityProperty {
@@ -269,6 +287,7 @@ async fn update_entity_property_options_forwards_deltas_and_returns_properties()
     let writer = CapturingWriter {
         write: Arc::default(),
         options_write: Arc::default(),
+        dependency_delta: Arc::default(),
         affected_task_ids: Vec::new(),
         property: tag_property(
             property_assignment_id,
@@ -391,6 +410,7 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
     let writer = CapturingWriter {
         write: Arc::default(),
         options_write: Arc::default(),
+        dependency_delta: Arc::default(),
         affected_task_ids: vec![task, removed],
         property: EntityPropertyWithDefinition {
             property: models_properties::service::entity_property::EntityProperty {
@@ -417,6 +437,7 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
             options: None,
         },
     };
+    let added = Uuid::from_u128(4);
     // Neither read exposes the removed neighbor; only the committed receipt does.
     let loader = crate::task_dependencies::task_dependency_loader(
         MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
@@ -427,14 +448,14 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
         PropertiesMutationRoot::<CapturingWriter>::new(),
         EmptySubscription,
     )
-    .data(writer)
+    .data(writer.clone())
     .data(loader)
     .finish();
     let response = schema
         .execute(format!(
             r#"mutation {{ setTaskProperty(input: {{
             entityType: DOCUMENT, entityId: "{task}",
-            propertyDefinitionId: "{definition}", value: null
+            propertyDefinitionId: "{definition}", addIds: ["{added}"], removeIds: ["{removed}"]
         }}) {{ effectsComplete tasks {{ id }} }} }}"#
         ))
         .await;
@@ -449,6 +470,12 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
         .collect::<Vec<_>>();
     assert!(ids.contains(&removed.to_string().as_str()));
     assert!(ids.contains(&task.to_string().as_str()));
+    let delta = writer.dependency_delta.lock().unwrap();
+    let delta = delta
+        .as_ref()
+        .expect("GraphQL forwards the dependency delta");
+    assert_eq!(delta.add_ids, [added]);
+    assert_eq!(delta.remove_ids, [removed]);
 }
 
 struct RejectingCompletionWriter {
@@ -505,6 +532,15 @@ impl EntityPropertyWriter for RejectingCompletionWriter {
         Err(rootcause::report!(error)
             .context("task property write failed")
             .into())
+    }
+
+    async fn apply_task_dependency_delta(
+        &self,
+        _task_id: Uuid,
+        _property_definition_id: Uuid,
+        _delta: properties::domain::model::TaskDependencyDelta,
+    ) -> Result<properties::domain::model::EntityPropertyMutation, rootcause::Report> {
+        Err(rootcause::report!("unexpected dependency delta"))
     }
 
     async fn update_entity_property_options(

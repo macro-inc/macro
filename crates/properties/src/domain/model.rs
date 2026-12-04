@@ -21,6 +21,13 @@ pub use system_properties::CRM_TEAM_STAGE_DEFINITION_NAME;
 /// Historical relationships remain readable and removable without truncation.
 pub const TASK_DEPENDENCY_REFERENCE_LIMIT: usize = 1000;
 
+/// Add/remove operations against the current task edges, without replacing other edges.
+#[derive(Debug, Clone, Default)]
+pub struct TaskDependencyDelta {
+    pub add_ids: Vec<Uuid>,
+    pub remove_ids: Vec<Uuid>,
+}
+
 /// A committed property assignment and its exact reciprocal task endpoints.
 #[derive(Debug)]
 pub struct EntityPropertyMutation {

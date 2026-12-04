@@ -250,37 +250,39 @@ async fn project_values_must_name_one_project() {
 }
 
 #[tokio::test]
-async fn dependency_removal_requires_access_to_the_changed_side() {
+async fn dependency_removal_requires_edit_only_on_changed_dependents() {
     let user = MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap();
-    let blocker = Uuid::from_u128(2);
+    let endpoint = Uuid::from_u128(2);
     for key in [
         SystemPropertyKey::DEPENDS_ON_UUID,
         SystemPropertyKey::BLOCKING_UUID,
     ] {
-        // Rebuild mocks per direction so the expectation verifies each removal.
         let mut repo = MockPropertiesRepo::new();
         repo.expect_task_dependency_targets()
             .once()
-            .returning(move |_, _| Box::pin(async move { Ok(vec![blocker]) }));
+            .returning(move |_, _| Box::pin(async move { Ok(vec![endpoint]) }));
+        repo.expect_link_task_dependencies()
+            .times(usize::from(key == SystemPropertyKey::DEPENDS_ON_UUID))
+            .returning(|_, _, _, _| Box::pin(async { Ok(TaskDependencyLinkOutcome::Stale) }));
         let mut permissions = MockPermissionService::new();
+        permissions.expect_mint_document_view_receipts().never();
         permissions
             .expect_mint_document_edit_receipts()
             .times(usize::from(key == SystemPropertyKey::BLOCKING_UUID))
-            .withf(move |_, ids| ids == [blocker])
-            .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("view only")) }));
-        permissions
-            .expect_mint_document_view_receipts()
-            .times(usize::from(key == SystemPropertyKey::DEPENDS_ON_UUID))
-            .withf(move |_, ids| ids == [blocker])
-            .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("no view access")) }));
+            .withf(move |_, ids| ids == [endpoint])
+            .returning(|_, _| {
+                Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) })
+            });
         let service =
             PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>);
-        assert!(matches!(
-            service
-                .handle_task_relationship_property(&task_edit(&user), key, None)
-                .await,
-            Err(PropertiesErr::PermissionDenied)
-        ));
+        let result = service
+            .handle_task_relationship_property(&task_edit(&user), key, None)
+            .await;
+        if key == SystemPropertyKey::DEPENDS_ON_UUID {
+            assert!(matches!(result, Err(PropertiesErr::DependencyContended)));
+        } else {
+            assert!(matches!(result, Err(PropertiesErr::DependencyAccessDenied)));
+        }
     }
 }
 
@@ -297,18 +299,24 @@ async fn dependency_self_and_invalid_references_are_rejected_without_writes() {
         EntityReference::new("not-a-uuid", EntityType::Task),
         EntityReference::new(Uuid::from_u128(2).to_string(), EntityType::Document),
     ] {
-        assert!(matches!(
-            service
-                .handle_task_relationship_property(
-                    &task_edit(&user),
-                    SystemPropertyKey::DEPENDS_ON_UUID,
-                    Some(SetPropertyValue::MultiEntityReference {
-                        references: vec![reference]
-                    }),
-                )
-                .await,
-            Err(PropertiesErr::Validation(_))
-        ));
+        let expected_self = reference.entity_id == Uuid::from_u128(1).to_string();
+        let result = service
+            .handle_task_relationship_property(
+                &task_edit(&user),
+                SystemPropertyKey::DEPENDS_ON_UUID,
+                Some(SetPropertyValue::MultiEntityReference {
+                    references: vec![reference],
+                }),
+            )
+            .await;
+        if expected_self {
+            assert!(matches!(
+                result,
+                Err(PropertiesErr::DependencySelfReference)
+            ));
+        } else {
+            assert!(matches!(result, Err(PropertiesErr::Validation(_))));
+        }
     }
 }
 
@@ -322,6 +330,9 @@ async fn changed_dependency_endpoints_require_direction_specific_access() {
         SystemPropertyKey::BLOCKING_UUID,
     ] {
         for adding in [true, false] {
+            if !adding && key == SystemPropertyKey::DEPENDS_ON_UUID {
+                continue;
+            }
             let current = if adding {
                 vec![retained]
             } else {
@@ -336,18 +347,30 @@ async fn changed_dependency_endpoints_require_direction_specific_access() {
             repo.expect_task_dependency_targets()
                 .once()
                 .return_once(|_, _| Box::pin(async move { Ok(current) }));
+            if adding {
+                repo.expect_existing_task_dependency_targets()
+                    .once()
+                    .withf(move |ids| ids == [changed])
+                    .returning(|ids| Box::pin(std::future::ready(Ok(ids.to_vec()))));
+            }
             repo.expect_link_task_dependencies().never();
             let mut permissions = MockPermissionService::new();
             permissions
                 .expect_mint_document_edit_receipts()
                 .times(usize::from(key == SystemPropertyKey::BLOCKING_UUID))
                 .withf(move |_, ids| ids == [changed])
-                .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("view only")) }));
+                .returning(|_, _| {
+                    Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) })
+                });
             permissions
                 .expect_mint_document_view_receipts()
-                .times(usize::from(key == SystemPropertyKey::DEPENDS_ON_UUID))
+                .times(usize::from(
+                    key == SystemPropertyKey::DEPENDS_ON_UUID && adding,
+                ))
                 .withf(move |_, ids| ids == [changed])
-                .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("no view access")) }));
+                .returning(|_, _| {
+                    Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) })
+                });
             let service = PropertiesServiceImpl::new(
                 repo,
                 Some(permissions),
@@ -366,7 +389,7 @@ async fn changed_dependency_endpoints_require_direction_specific_access() {
                         }),
                     )
                     .await,
-                Err(PropertiesErr::PermissionDenied)
+                Err(PropertiesErr::DependencyAccessDenied)
             ));
         }
     }
@@ -386,6 +409,8 @@ async fn retained_inaccessible_dependencies_do_not_prevent_unrelated_edits() {
         repo.expect_task_dependency_targets()
             .once()
             .returning(move |_, _| Box::pin(async move { Ok(vec![retained, removed]) }));
+        repo.expect_existing_task_dependency_targets()
+            .returning(|ids| Box::pin(std::future::ready(Ok(ids.to_vec()))));
         repo.expect_link_task_dependencies()
             .once()
             .withf(move |_, property, expected, desired| {
@@ -440,7 +465,7 @@ async fn retained_inaccessible_dependencies_do_not_prevent_unrelated_edits() {
         permissions
             .expect_mint_document_view_receipts()
             .times(usize::from(key == SystemPropertyKey::DEPENDS_ON_UUID))
-            .withf(move |_, ids| ids.len() == 2 && ids.contains(&removed) && ids.contains(&added))
+            .withf(move |_, ids| ids == [added])
             .returning(|user, ids| {
                 let receipts = ids
                     .iter()
@@ -478,35 +503,112 @@ async fn retained_inaccessible_dependencies_do_not_prevent_unrelated_edits() {
 #[tokio::test]
 async fn changed_dependency_snapshot_rejects_write() {
     let user = MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap();
-    let mut repo = MockPropertiesRepo::new();
-    repo.expect_task_dependency_targets()
-        .once()
-        .returning(|_, _| Box::pin(async { Ok(vec![]) }));
-    repo.expect_link_task_dependencies()
-        .once()
-        .withf(|_, key, expected, desired| {
-            *key == SystemPropertyKey::DEPENDS_ON_UUID && expected.is_empty() && desired.is_empty()
-        })
-        .returning(|_, _, _, _| Box::pin(async { Ok(TaskDependencyLinkOutcome::Stale) }));
-    let service = PropertiesServiceImpl::new(
-        repo,
-        None::<MockPermissionService>,
-        None::<MockNotificationService>,
-    );
-    assert!(matches!(
-        service
+    for cycle in [false, true] {
+        let mut repo = MockPropertiesRepo::new();
+        repo.expect_task_dependency_targets()
+            .once()
+            .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+        repo.expect_link_task_dependencies()
+            .once()
+            .withf(|_, key, expected, desired| {
+                *key == SystemPropertyKey::DEPENDS_ON_UUID
+                    && expected.is_empty()
+                    && desired.is_empty()
+            })
+            .returning(move |_, _, _, _| {
+                Box::pin(async move {
+                    Ok(if cycle {
+                        TaskDependencyLinkOutcome::Cycle
+                    } else {
+                        TaskDependencyLinkOutcome::Stale
+                    })
+                })
+            });
+        let service = PropertiesServiceImpl::new(
+            repo,
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        );
+        let result = service
             .handle_task_relationship_property(
                 &task_edit(&user),
                 SystemPropertyKey::DEPENDS_ON_UUID,
-                None
+                None,
             )
-            .await,
-        Err(PropertiesErr::DependencyContended)
-    ));
+            .await;
+        if cycle {
+            assert!(matches!(result, Err(PropertiesErr::DependencyCycle)));
+        } else {
+            assert!(matches!(result, Err(PropertiesErr::DependencyContended)));
+        }
+    }
 }
 
 #[tokio::test]
-async fn oversized_dependency_snapshot_can_clear_after_authorizing_every_endpoint() {
+async fn nonexistent_legacy_desired_id_is_dropped_before_authorization() {
+    let user = MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap();
+    let missing = Uuid::from_u128(2);
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_task_dependency_targets()
+        .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+    repo.expect_existing_task_dependency_targets()
+        .once()
+        .withf(move |ids| ids == [missing])
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    repo.expect_link_task_dependencies()
+        .once()
+        .withf(|_, _, before, after| before.is_empty() && after.is_empty())
+        .returning(|_, _, _, _| Box::pin(async { Ok(TaskDependencyLinkOutcome::Stale) }));
+    let mut permissions = MockPermissionService::new();
+    permissions.expect_mint_document_view_receipts().never();
+    let service =
+        PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>);
+    let result = service
+        .handle_task_relationship_property(
+            &task_edit(&user),
+            SystemPropertyKey::DEPENDS_ON_UUID,
+            assignment(vec![EntityReference::new(
+                missing.to_string(),
+                EntityType::Task,
+            )]),
+        )
+        .await;
+    assert!(matches!(result, Err(PropertiesErr::DependencyContended)));
+}
+
+#[tokio::test]
+async fn dependency_permission_fault_is_not_a_denial() {
+    let user = MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap();
+    let blocker = Uuid::from_u128(2);
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_task_dependency_targets()
+        .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+    repo.expect_existing_task_dependency_targets()
+        .returning(|ids| Box::pin(std::future::ready(Ok(ids.to_vec()))));
+    repo.expect_link_task_dependencies().never();
+    let mut permissions = MockPermissionService::new();
+    permissions
+        .expect_mint_document_view_receipts()
+        .returning(|_, _| {
+            Box::pin(async { Err(anyhow::anyhow!("permission storage unavailable")) })
+        });
+    let service =
+        PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>);
+    let result = service
+        .handle_task_relationship_property(
+            &task_edit(&user),
+            SystemPropertyKey::DEPENDS_ON_UUID,
+            assignment(vec![EntityReference::new(
+                blocker.to_string(),
+                EntityType::Task,
+            )]),
+        )
+        .await;
+    assert!(matches!(result, Err(PropertiesErr::Repo(_))));
+}
+
+#[tokio::test]
+async fn oversized_dependency_snapshot_can_clear_without_hidden_blocker_view() {
     let user = MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap();
     for key in [
         SystemPropertyKey::DEPENDS_ON_UUID,
@@ -570,7 +672,7 @@ async fn oversized_dependency_snapshot_can_clear_after_authorizing_every_endpoin
             });
         permissions
             .expect_mint_document_view_receipts()
-            .times(usize::from(key == SystemPropertyKey::DEPENDS_ON_UUID))
+            .times(0)
             .withf(|_, ids| {
                 ids.len() == 1001
                     && ids
@@ -612,6 +714,8 @@ async fn blocked_by_a_view_only_task_succeeds() {
     let mut repo = MockPropertiesRepo::new();
     repo.expect_task_dependency_targets()
         .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+    repo.expect_existing_task_dependency_targets()
+        .returning(|ids| Box::pin(std::future::ready(Ok(ids.to_vec()))));
     repo.expect_link_task_dependencies()
         .returning(|task, key, _, desired| {
             Box::pin(async move {
@@ -640,7 +744,7 @@ async fn blocked_by_a_view_only_task_succeeds() {
     let mut permissions = MockPermissionService::new();
     permissions
         .expect_mint_document_edit_receipts()
-        .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("view only")) }));
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
     permissions
         .expect_mint_document_view_receipts()
         .returning(|user, ids| {
@@ -687,12 +791,14 @@ async fn blocking_a_view_only_task_is_refused_before_writing() {
     let mut repo = MockPropertiesRepo::new();
     repo.expect_task_dependency_targets()
         .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+    repo.expect_existing_task_dependency_targets()
+        .returning(|ids| Box::pin(std::future::ready(Ok(ids.to_vec()))));
     repo.expect_link_task_dependencies().never();
     let mut permissions = MockPermissionService::new();
     permissions.expect_mint_document_view_receipts().never();
     permissions
         .expect_mint_document_edit_receipts()
-        .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("view only")) }));
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
     let service =
         PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>);
     let result = service
@@ -705,7 +811,7 @@ async fn blocking_a_view_only_task_is_refused_before_writing() {
             )]),
         )
         .await;
-    assert!(matches!(result, Err(PropertiesErr::PermissionDenied)));
+    assert!(matches!(result, Err(PropertiesErr::DependencyAccessDenied)));
 }
 
 #[tokio::test]
@@ -764,4 +870,81 @@ async fn dependency_endpoint_checks_use_the_bots_acting_user() {
         .check_referenced_task_edit_access(&access, &[dependent])
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn blocked_by_delta_removes_hidden_blocker_without_view_and_preserves_authored_ids() {
+    let user = MacroUserIdStr::parse_from_str("macro|editor@example.com").unwrap();
+    let hidden = Uuid::from_u128(2);
+    let added = Uuid::from_u128(3);
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_existing_task_dependency_targets()
+        .withf(move |ids| ids == [added])
+        .returning(|ids| Box::pin(std::future::ready(Ok(ids.to_vec()))));
+    repo.expect_apply_task_dependency_delta()
+        .once()
+        .withf(move |task, key, delta| {
+            *task == Uuid::from_u128(1)
+                && *key == SystemPropertyKey::DEPENDS_ON_UUID
+                && delta.add_ids == [added]
+                && delta.remove_ids == [hidden]
+        })
+        .returning(|_, _, _| Box::pin(async { Ok(TaskDependencyLinkOutcome::Stale) }));
+    let mut permissions = MockPermissionService::new();
+    permissions
+        .expect_mint_document_view_receipts()
+        .once()
+        .withf(move |caller, ids| caller == &user && ids == [added])
+        .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+    permissions.expect_mint_document_edit_receipts().never();
+    let service =
+        PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>);
+    let user = MacroUserIdStr::parse_from_str("macro|editor@example.com").unwrap();
+    let err = service
+        .handle_task_dependency_delta(
+            TaskDependencyWrite::BlockedBy(&task_edit(&user)),
+            crate::domain::model::TaskDependencyDelta {
+                add_ids: vec![added],
+                remove_ids: vec![hidden],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PropertiesErr::DependencyContended));
+}
+
+#[tokio::test]
+async fn blocking_delta_requires_dependent_edit_and_preserves_typed_denial() {
+    let dependent = Uuid::from_u128(2);
+    let user = MacroUserIdStr::parse_from_str("macro|editor@example.com").unwrap();
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_existing_task_dependency_targets()
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    repo.expect_apply_task_dependency_delta().never();
+    let mut permissions = MockPermissionService::new();
+    permissions.expect_mint_document_view_receipts().never();
+    permissions
+        .expect_mint_document_edit_receipts()
+        .once()
+        .withf(move |caller, ids| caller == &user && ids == [dependent])
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
+    let service =
+        PropertiesServiceImpl::new(repo, Some(permissions), None::<MockNotificationService>);
+    let user = MacroUserIdStr::parse_from_str("macro|editor@example.com").unwrap();
+    let view = ViewReceipt::dangerously_assert_authenticated_user(
+        user,
+        &Uuid::from_u128(1).to_string(),
+        entity_access::domain::models::EntityType::Document,
+    );
+    let err = service
+        .handle_task_dependency_delta(
+            TaskDependencyWrite::Blocking(&view),
+            crate::domain::model::TaskDependencyDelta {
+                add_ids: vec![],
+                remove_ids: vec![dependent],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PropertiesErr::DependencyAccessDenied));
 }

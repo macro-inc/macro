@@ -52,6 +52,8 @@ pub struct ToolDateRange {
     title = "SetEntityProperty",
     description = "Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.
 
+For Blocked by and Blocking task dependencies, use add_entity_ids / remove_entity_ids to apply only those changes atomically. Do not send entity_refs unless replacing every relationship explicitly.
+
 For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
 
 Tasks always have these system properties (use these property_definition_id values directly):
@@ -63,7 +65,7 @@ Tasks always have these system properties (use these property_definition_id valu
 - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
 - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
 - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
-- Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to the blocker; only added and removed endpoints are checked. Links grant no access.
+- Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to newly added blockers. Removing Blocked by needs only edit access to the blocked task; Blocking edits require edit access to changed dependents. Links grant no access.
 - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
 
 A task can belong to one project:
@@ -154,6 +156,18 @@ pub struct SetEntityProperty {
     #[schemars(description = "For multi entity reference properties.")]
     #[serde(default)]
     pub entity_refs: Option<Vec<ToolEntityRef>>,
+
+    #[schemars(
+        description = "For task Blocked by / Blocking: add these task IDs without replacing existing links. Cannot be combined with value fields or option deltas."
+    )]
+    #[serde(default)]
+    pub add_entity_ids: Option<Vec<Uuid>>,
+
+    #[schemars(
+        description = "For task Blocked by / Blocking: remove these task IDs without replacing other links. Cannot be combined with value fields or option deltas."
+    )]
+    #[serde(default)]
+    pub remove_entity_ids: Option<Vec<Uuid>>,
 
     #[schemars(description = "For single link properties.")]
     #[serde(default)]
@@ -280,6 +294,25 @@ where
                 description: "You do not have edit access to this entity".to_string(),
                 internal_error: e.into(),
             })?;
+        let dependency_delta = if self.add_entity_ids.is_some() || self.remove_entity_ids.is_some()
+        {
+            if set_value.is_some()
+                || self.add_option_ids.is_some()
+                || self.remove_option_ids.is_some()
+            {
+                return Err(ToolCallError {
+                    description: "Dependency deltas cannot be combined with value or option fields"
+                        .into(),
+                    internal_error: anyhow::anyhow!("dependency delta combined with another field"),
+                });
+            }
+            Some(crate::domain::model::TaskDependencyDelta {
+                add_ids: self.add_entity_ids.clone().unwrap_or_default(),
+                remove_ids: self.remove_entity_ids.clone().unwrap_or_default(),
+            })
+        } else {
+            None
+        };
         if self.property_definition_id == SystemPropertyKey::BLOCKING_UUID
             && self
                 .add_option_ids
@@ -305,14 +338,29 @@ where
                     description: "You do not have view access to this task".to_string(),
                     internal_error: error.into(),
                 })?;
-            service_context
-                .service
-                .set_task_blocking_with_effects(&access, set_value, None)
-                .await
-                .map_err(|error| ToolCallError {
-                    description: format!("Failed to set property: {error}"),
-                    internal_error: error.into(),
-                })?;
+            let result = if let Some(delta) = dependency_delta {
+                service_context
+                    .service
+                    .apply_task_dependency_delta(
+                        &access,
+                        None,
+                        self.property_definition_id,
+                        delta,
+                        None,
+                    )
+                    .await
+                    .map(|_| ())
+            } else {
+                service_context
+                    .service
+                    .set_task_blocking_with_effects(&access, set_value, None)
+                    .await
+                    .map(|_| ())
+            };
+            result.map_err(|error| ToolCallError {
+                description: format!("Failed to set property: {error}"),
+                internal_error: error.into(),
+            })?;
             return Ok(SetEntityPropertyResponse {
                 success: true,
                 message: "Property updated successfully.".to_string(),
@@ -332,6 +380,33 @@ where
                 description: "You do not have edit access to this entity".to_string(),
                 internal_error: e.into(),
             })?;
+        if let Some(delta) = dependency_delta {
+            let view = entity_access_receipt
+                .clone()
+                .try_into_requirement::<ViewAccessLevel>()
+                .map_err(|error| ToolCallError {
+                    description: "No view access".into(),
+                    internal_error: error.into(),
+                })?;
+            service_context
+                .service
+                .apply_task_dependency_delta(
+                    &view,
+                    Some(&entity_access_receipt),
+                    self.property_definition_id,
+                    delta,
+                    None,
+                )
+                .await
+                .map_err(|error| ToolCallError {
+                    description: format!("Failed to set property: {error}"),
+                    internal_error: error.into(),
+                })?;
+            return Ok(SetEntityPropertyResponse {
+                success: true,
+                message: "Property updated successfully.".into(),
+            });
+        }
         // Delta mode: add/remove specific options atomically so concurrent
         // edits to the same multi-select value are never overwritten.
         let add_option_ids = self.add_option_ids.as_deref().unwrap_or_default();

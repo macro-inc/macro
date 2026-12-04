@@ -293,6 +293,9 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
             Err(
                 error @ (PropertiesErr::Validation(_)
                 | PropertiesErr::TaskCompletionBlocked
+                | PropertiesErr::DependencyCycle
+                | PropertiesErr::DependencySelfReference
+                | PropertiesErr::DependencyAccessDenied
                 | PropertiesErr::PermissionDenied
                 | PropertiesErr::NotFound
                 | PropertiesErr::OptionNotFound

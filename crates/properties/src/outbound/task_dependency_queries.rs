@@ -11,9 +11,24 @@ use sqlx::{PgConnection, Pool, Postgres};
 use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
-use crate::domain::model::TASK_DEPENDENCY_REFERENCE_LIMIT;
+use crate::domain::model::{TASK_DEPENDENCY_REFERENCE_LIMIT, TaskDependencyDelta};
 use crate::domain::ports::TaskDependencyLinkOutcome;
 
+/// Return desired IDs with an existing TASK assignment, without consulting access.
+pub async fn existing_targets(
+    connection: &mut PgConnection,
+    task_ids: &[Uuid],
+) -> anyhow::Result<Vec<Uuid>> {
+    let ids = task_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
+    Ok(sqlx::query_scalar!(
+        r#"SELECT requested.id::uuid AS "id!" FROM unnest($1::text[]) requested(id)
+         WHERE EXISTS (SELECT 1 FROM entity_properties
+             WHERE entity_id = requested.id AND entity_type = 'TASK')"#,
+        &ids
+    )
+    .fetch_all(connection)
+    .await?)
+}
 /// Read the endpoints of a task relationship from the indexed edge table.
 pub async fn targets(
     connection: &mut PgConnection,
@@ -52,7 +67,15 @@ pub async fn link(
 ) -> anyhow::Result<TaskDependencyLinkOutcome> {
     // Database timeouts bound statements without abandoning COMMIT and losing
     // receipts for an edit that the server has already committed.
-    let result = link_transaction(pool, task_id, property_definition_id, expected, desired).await;
+    let result = link_transaction(
+        pool,
+        task_id,
+        property_definition_id,
+        expected,
+        desired,
+        None,
+    )
+    .await;
     let outcome = match &result {
         Ok(TaskDependencyLinkOutcome::Updated(..)) => "Updated",
         Ok(TaskDependencyLinkOutcome::Stale) => "Stale",
@@ -64,6 +87,33 @@ pub async fn link(
     result
 }
 
+/// Retry discovery if another writer changes this task before endpoint locks are acquired.
+pub async fn apply_delta(
+    pool: &Pool<Postgres>,
+    task_id: Uuid,
+    property_definition_id: Uuid,
+    delta: TaskDependencyDelta,
+) -> anyhow::Result<TaskDependencyLinkOutcome> {
+    for _ in 0..3 {
+        let mut connection = pool.acquire().await?;
+        let discovered = targets(&mut connection, task_id, property_definition_id).await?;
+        drop(connection);
+        let outcome = link_transaction(
+            pool,
+            task_id,
+            property_definition_id,
+            discovered,
+            vec![],
+            Some(&delta),
+        )
+        .await?;
+        if !matches!(outcome, TaskDependencyLinkOutcome::Stale) {
+            return Ok(outcome);
+        }
+    }
+    Ok(TaskDependencyLinkOutcome::Stale)
+}
+
 /// Keep endpoint locks and all edge work within one database transaction.
 async fn link_transaction(
     pool: &Pool<Postgres>,
@@ -71,6 +121,7 @@ async fn link_transaction(
     property_definition_id: Uuid,
     expected: Vec<Uuid>,
     desired: Vec<Uuid>,
+    delta: Option<&TaskDependencyDelta>,
 ) -> anyhow::Result<TaskDependencyLinkOutcome> {
     if desired.len() > TASK_DEPENDENCY_REFERENCE_LIMIT {
         anyhow::bail!("At most 1000 task relationships can be edited at once");
@@ -80,8 +131,8 @@ async fn link_transaction(
         anyhow::bail!("invalid task dependency property")
     }
 
-    let desired: HashSet<Uuid> = desired.into_iter().collect();
-    if desired.contains(&task_id) {
+    let mut desired: HashSet<Uuid> = desired.into_iter().collect();
+    if desired.contains(&task_id) || delta.is_some_and(|delta| delta.add_ids.contains(&task_id)) {
         return Ok(TaskDependencyLinkOutcome::Cycle);
     }
 
@@ -92,6 +143,11 @@ async fn link_transaction(
     let endpoints = std::iter::once(task_id)
         .chain(expected.iter().copied())
         .chain(desired.iter().copied())
+        .chain(
+            delta
+                .into_iter()
+                .flat_map(|delta| delta.add_ids.iter().chain(&delta.remove_ids).copied()),
+        )
         .collect::<Vec<_>>();
     lock_endpoints(&mut tx, &endpoints).await?;
 
@@ -101,6 +157,31 @@ async fn link_transaction(
         .collect();
     if current != expected.into_iter().collect() {
         return Ok(TaskDependencyLinkOutcome::Stale);
+    }
+    let previous_value = Some(
+        models_properties::service::property_value::PropertyValue::EntityRef(
+            current
+                .iter()
+                .map(|id| {
+                    models_properties::shared::EntityReference::new(
+                        id.to_string(),
+                        EntityType::Task,
+                    )
+                })
+                .collect(),
+        ),
+    );
+    if let Some(delta) = delta {
+        desired = current.clone();
+        desired.extend(&delta.add_ids);
+        for id in &delta.remove_ids {
+            desired.remove(id);
+        }
+        if delta.add_ids.iter().any(|id| !current.contains(id))
+            && desired.len() > TASK_DEPENDENCY_REFERENCE_LIMIT
+        {
+            anyhow::bail!("At most 1000 task relationships are allowed per property");
+        }
     }
 
     let task_id_str = task_id.to_string();
@@ -304,7 +385,7 @@ async fn link_transaction(
     .await?;
     let primary = crate::domain::model::EntityPropertyMutationSnapshot {
         value: super::entity_property_queries::decode_stored_property_value(property.values)?,
-        previous_value: None,
+        previous_value,
         property: EntityProperty {
             id: property.id,
             entity_id: property.entity_id,

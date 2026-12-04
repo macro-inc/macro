@@ -824,6 +824,90 @@ where
         })
     }
 
+    #[tracing::instrument(skip_all, err)]
+    async fn apply_task_dependency_delta(
+        &self,
+        access: &ViewReceipt,
+        primary_edit: Option<&EditReceipt>,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<super::model::EntityPropertyMutation, PropertiesErr> {
+        let subject = self.resolve_subject(access).await?;
+        if subject.storage_entity_type != EntityType::Task
+            || !matches!(
+                property_definition_id,
+                SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+            )
+        {
+            return Err(PropertiesErr::Validation(
+                "Blocking must target a task".into(),
+            ));
+        }
+        let definition = self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation("Blocking property definition not found".into())
+            })?;
+
+        let change = if property_definition_id == SystemPropertyKey::BLOCKING_UUID {
+            self.handle_task_dependency_delta(
+                task_properties::TaskDependencyWrite::Blocking(access),
+                delta,
+            )
+            .await?
+        } else {
+            let edit = primary_edit.ok_or(PropertiesErr::PermissionDenied)?;
+            if edit.entity() != access.entity() || edit.acting_user_id() != access.acting_user_id()
+            {
+                return Err(PropertiesErr::PermissionDenied);
+            }
+            self.handle_task_dependency_delta(
+                task_properties::TaskDependencyWrite::BlockedBy(edit),
+                delta,
+            )
+            .await?
+        };
+        let mut affected_task_ids = change
+            .reciprocal
+            .iter()
+            .filter_map(|snapshot| Uuid::parse_str(&snapshot.property.entity_id).ok())
+            .collect::<Vec<_>>();
+        affected_task_ids.extend(Uuid::parse_str(access.entity_id()).ok());
+        affected_task_ids.sort_unstable();
+        affected_task_ids.dedup();
+        for reciprocal in &change.reciprocal {
+            self.publish_property_event(Self::entity_property_updated_event(
+                &reciprocal.property,
+                &reciprocal.value,
+                &reciprocal.previous_value,
+                access,
+                source.as_ref(),
+                None,
+            ));
+        }
+        self.publish_property_event(Self::entity_property_updated_event(
+            &change.property,
+            &change.value,
+            &change.previous_value,
+            access,
+            source.as_ref(),
+            None,
+        ));
+        Ok(super::model::EntityPropertyMutation {
+            property: EntityPropertyWithDefinition {
+                property: change.property,
+                definition,
+                value: change.value,
+                options: None,
+            },
+            affected_task_ids,
+        })
+    }
+
     #[tracing::instrument(skip_all)]
     async fn set_entity_property_with_effects(
         &self,

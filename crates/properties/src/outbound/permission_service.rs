@@ -131,9 +131,9 @@ fn document_edit_receipts(
             receipts
                 .get(id)
                 .cloned()
-                .ok_or_else(|| anyhow::anyhow!("Access denied"))?
+                .ok_or(crate::domain::error::PropertiesErr::DependencyAccessDenied)?
                 .try_into_requirement::<EditAccessLevel>()
-                .map_err(anyhow::Error::from)
+                .map_err(|_| crate::domain::error::PropertiesErr::DependencyAccessDenied.into())
         })
         .collect()
 }
@@ -235,10 +235,9 @@ impl<Svc: EntityAccessService> PermissionService for PermissionServiceImpl<Svc> 
         document_ids
             .iter()
             .map(|id| {
-                receipts
-                    .get(id)
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("Access denied"))
+                receipts.get(id).cloned().ok_or_else(|| {
+                    crate::domain::error::PropertiesErr::DependencyAccessDenied.into()
+                })
             })
             .collect()
     }

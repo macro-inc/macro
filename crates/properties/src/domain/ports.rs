@@ -376,7 +376,13 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         subtask_ids: Vec<Uuid>,
     ) -> impl Future<Output = Result<Option<EntityProperty>, Self::Err>> + Send;
 
-    /// Read current endpoints for authorization of both additions and removals.
+    /// Keep only desired task IDs that still have a task assignment.
+    fn existing_task_dependency_targets(
+        &self,
+        task_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
+
+    /// Read current endpoints for snapshot validation and changed-endpoint authorization.
     fn task_dependency_targets(
         &self,
         task_id: Uuid,
@@ -391,6 +397,14 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         property_definition_id: Uuid,
         expected: Vec<Uuid>,
         desired: Vec<Uuid>,
+    ) -> impl Future<Output = Result<TaskDependencyLinkOutcome, Self::Err>> + Send;
+
+    /// Apply requested edge changes to the current graph under endpoint locks.
+    fn apply_task_dependency_delta(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
     ) -> impl Future<Output = Result<TaskDependencyLinkOutcome, Self::Err>> + Send;
 
     /// Get a property value for a specific entity and property definition.

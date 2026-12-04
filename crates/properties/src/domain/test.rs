@@ -1919,7 +1919,7 @@ async fn entity_property_event_task_permission_and_transaction_failures_publish_
     let mut permission_service = MockPermissionService::new();
     permission_service
         .expect_mint_document_edit_receipts()
-        .return_once(|_, _| Box::pin(async { Err(anyhow!("permission denied")) }));
+        .return_once(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
     let permission_broker = RecordingEventBroker::default();
     let service = PropertiesServiceImpl::new(
         permission_repo,
@@ -1936,7 +1936,7 @@ async fn entity_property_event_task_permission_and_transaction_failures_publish_
         )
         .await;
 
-    assert!(matches!(result, Err(PropertiesErr::PermissionDenied)));
+    assert!(matches!(result, Err(PropertiesErr::DependencyAccessDenied)));
     assert!(permission_broker.events().is_empty());
 
     let mut transaction_repo = MockPropertiesRepo::new();
@@ -2051,7 +2051,7 @@ async fn test_link_parent_task_requires_edit_on_parent() {
     let mut perm_service = MockPermissionService::new();
     perm_service
         .expect_mint_document_edit_receipts()
-        .returning(|_, _| Box::pin(async { Err(anyhow!("Access denied")) }));
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
 
     let service =
         PropertiesServiceImpl::new(repo, Some(perm_service), None::<MockNotificationService>);
@@ -2068,7 +2068,7 @@ async fn test_link_parent_task_requires_edit_on_parent() {
 
     assert!(matches!(
         err,
-        crate::domain::error::PropertiesErr::PermissionDenied
+        crate::domain::error::PropertiesErr::DependencyAccessDenied
     ));
 }
 
@@ -2266,7 +2266,7 @@ async fn test_link_subtasks_requires_edit_on_subtasks() {
     let mut perm_service = MockPermissionService::new();
     perm_service
         .expect_mint_document_edit_receipts()
-        .returning(|_, _| Box::pin(async { Err(anyhow!("Access denied")) }));
+        .returning(|_, _| Box::pin(async { Err(PropertiesErr::DependencyAccessDenied.into()) }));
 
     let service =
         PropertiesServiceImpl::new(repo, Some(perm_service), None::<MockNotificationService>);
@@ -2283,7 +2283,7 @@ async fn test_link_subtasks_requires_edit_on_subtasks() {
 
     assert!(matches!(
         err,
-        crate::domain::error::PropertiesErr::PermissionDenied
+        crate::domain::error::PropertiesErr::DependencyAccessDenied
     ));
 }
 

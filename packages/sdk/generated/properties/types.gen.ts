@@ -594,6 +594,14 @@ export type SelectStringOption = {
  * Type-safe request for setting entity property values.
  */
 export type SetEntityPropertyRequest = {
+    /**
+     * Task dependencies to add to the currently stored relationships.
+     */
+    add_ids?: Array<string> | null;
+    /**
+     * Task dependencies to remove from the currently stored relationships.
+     */
+    remove_ids?: Array<string> | null;
     value?: null | SetPropertyValue;
 };
 
