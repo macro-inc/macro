@@ -51,6 +51,8 @@ the gateway `/email` prefix.
   releases unseated agents' ones. A mailbox follows its agent creator's
   `enable-agent-teammates` (`agent_credentials`), so
   without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
+  `POST /internal/admin/mail` (`mail_admin`) runs the teammates control
+  plane's `mail` area, forwarded by agent_harness_service.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),

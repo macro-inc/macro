@@ -13,8 +13,11 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/domain/service/provisioning.rs`: every seated agent has a mailbox
   (`provision` for the invite, `reconcile` to retry, backfill and release
   unseated agents', `setup` for the Mail pane).
-- `src/domain/admin.rs`: operator views for `tooling/teammates_admin`
-  (`mail list|release|delete-orphan`).
+- `src/domain/admin.rs`: `MailboxAdmin::run`, the teammates control plane's
+  `mail` area (`teammates_control::domain::areas::mail`: list, release,
+  delete-orphan), checking each destructive command's typed `confirm`.
+  `src/inbound/admin_router.rs` serves it at `POST /internal/admin/mail`
+  (internal key), where agent_harness_service forwards it.
 - `src/domain/service.rs`: creating the mailbox, the agent's reads
   and sends, release, and the one walk of each mailbox's provider listing
   into the index (`walk_next`, for mail the webhook never recorded).
