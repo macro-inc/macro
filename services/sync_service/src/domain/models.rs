@@ -18,7 +18,7 @@ pub struct CopyDocumentRequest {
 pub struct GetSnapshotRequest {
     pub version_id: Option<VersionIndicator>,
     /// `state` exports the current state without its history. The response
-    /// then names the exported version in [`DOCUMENT_VERSION_HEADER`].
+    /// then names the exported version in its `x-document-version` header.
     #[serde(default)]
     pub mode: Option<SnapshotMode>,
 }
