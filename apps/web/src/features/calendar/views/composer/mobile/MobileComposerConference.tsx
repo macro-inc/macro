@@ -103,11 +103,11 @@ export function MobileComposerConference() {
     <div>
       {/* Keep the trigger mounted so the shared menu restores focus after choosing. */}
       <div hidden={opened()}>
-        <div class="relative flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2 hover:bg-hover">
+        <div class="relative isolate flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2 hover:bg-hover">
           <button
             type="button"
-            class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-            aria-label={t('calendar.conferencing')}
+            class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+            aria-label={`${t('calendar.conferencing')}: ${value() === 'none' ? t('calendar.addMeetingLink') : label(value())}`}
             aria-expanded={opened()}
             disabled={disabled()}
             onClick={(event) => menus.open('call', event.currentTarget)}
@@ -132,7 +132,7 @@ export function MobileComposerConference() {
           <For each={choices()}>
             {(choice) => (
               <div
-                class="relative flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2"
+                class="relative isolate flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2"
                 classList={{
                   'bg-accent-bg ring-1 ring-inset ring-accent/30':
                     choice.value === value(),
@@ -141,7 +141,7 @@ export function MobileComposerConference() {
               >
                 <button
                   type="button"
-                  class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+                  class="flex min-w-0 flex-1 items-start gap-3 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
                   aria-pressed={choice.value === value()}
                   disabled={disabled()}
                   onClick={() => {

@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { useOptionalUserContext } from '@core/context/user';
 import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { createComposerConference } from '../../../primitives/create-composer-conference';
 import { focusFirstControl } from '../../../utils/composer-focus';
 import {
@@ -32,7 +32,8 @@ export interface ComposerConferenceProps {
 export function ComposerConference(props: ComposerConferenceProps) {
   const user = useOptionalUserContext();
   const preference = useCalendarConferencePreference(() => user?.userId());
-  const [open, setOpen] = createSignal(false);
+  const [expanded, setOpen] = createSignal(false);
+  const open = () => expanded() && !props.disabled;
   let summary: HTMLButtonElement | undefined;
   let choices: HTMLDivElement | undefined;
   const conference = createComposerConference({
@@ -46,9 +47,6 @@ export function ComposerConference(props: ComposerConferenceProps) {
       props.onChange(value);
       preference.remember(value);
     },
-  });
-  createEffect(() => {
-    if (props.disabled) setOpen(false);
   });
   const link = (value: EventEditorConferenceChoice) =>
     composerConferenceLink(value, props.original, props.existing?.url);
@@ -159,13 +157,13 @@ export function ComposerConference(props: ComposerConferenceProps) {
       <Show
         when={open()}
         fallback={
-          <div class="relative flex min-w-0 items-center gap-1 px-6 py-3 hover:bg-hover">
+          <div class="relative isolate flex min-w-0 items-center gap-1 px-6 py-3 hover:bg-hover">
             <button
               ref={summary}
               type="button"
-              class="flex min-w-0 flex-1 text-left before:absolute before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+              class="flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
               disabled={props.disabled}
-              aria-label={t('calendar.conferencing')}
+              aria-label={`${t('calendar.conferencing')}: ${label(props.value)}`}
               aria-expanded={false}
               onClick={() => {
                 setOpen(true);
@@ -187,7 +185,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
           <For each={orderedChoices()}>
             {(choice) => (
               <div
-                class="relative flex min-w-0 items-center gap-1 rounded-lg px-3"
+                class="relative isolate flex min-w-0 items-center gap-1 rounded-lg px-3"
                 classList={{
                   'bg-accent-bg ring-1 ring-inset ring-accent/30':
                     props.value === choice.value,
@@ -197,7 +195,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
                 <button
                   type="button"
                   data-call-choice
-                  class="flex min-w-0 flex-1 text-left before:absolute before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+                  class="flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
                   aria-pressed={props.value === choice.value}
                   disabled={props.disabled}
                   onClick={() => {

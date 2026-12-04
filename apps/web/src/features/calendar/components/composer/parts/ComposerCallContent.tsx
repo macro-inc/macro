@@ -9,7 +9,7 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import CameraIcon from '@icon/system/regular/video-camera.svg';
 import NoCameraIcon from '@icon/system/regular/video-camera-slash.svg';
 import zoomLogo from '@icon/zoom-color.svg?url';
-import { Button, CopyButton } from '@ui';
+import { Button, CopyButton, Tooltip } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
 import {
   conferenceJoinUrl,
@@ -70,9 +70,21 @@ export function ComposerCallText(props: {
   placeholder?: boolean;
   empty?: boolean;
 }) {
+  let titleElement: HTMLSpanElement | undefined;
+  let detailElement: HTMLSpanElement | undefined;
   return (
-    <span class="min-w-0 flex-1 text-left">
+    <Tooltip
+      as="span"
+      class="min-w-0 flex-1 flex-col items-stretch text-left"
+      label={[props.title, props.detail].filter(Boolean).join('\n')}
+      measureTarget={() =>
+        titleElement && titleElement.scrollWidth > titleElement.clientWidth
+          ? titleElement
+          : detailElement
+      }
+    >
       <span
+        ref={titleElement}
         class="block truncate text-base leading-[22px]"
         classList={{ 'text-ink-subtle': props.empty, 'text-ink': !props.empty }}
       >
@@ -81,6 +93,7 @@ export function ComposerCallText(props: {
       <Show when={props.detail}>
         {(detail) => (
           <span
+            ref={detailElement}
             class="block truncate text-sm leading-5"
             classList={{
               'text-ink-subtle': props.placeholder,
@@ -91,7 +104,7 @@ export function ComposerCallText(props: {
           </span>
         )}
       </Show>
-    </span>
+    </Tooltip>
   );
 }
 
