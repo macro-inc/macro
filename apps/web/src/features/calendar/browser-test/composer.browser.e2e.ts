@@ -575,3 +575,102 @@ test.describe('a new event started before the first calendar arrives', () => {
     await expect(calendarRow).toHaveText('viewer@example.com');
   });
 });
+
+/** Opens the planning meeting, Thursday 10 to 11, in the composer. */
+async function editPlanning(page: Page) {
+  await answerCalendar(page, { events: [planning()] });
+  await openFixture(page, '/composer.html');
+  await page.getByRole('button', { name: 'Planning' }).click();
+  const composer = page.getByRole('region', { name: 'Event composer' });
+  await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+  return composer;
+}
+
+test.describe('the keyboard in the composer', () => {
+  // Class web-cal-composer-focus: when this fails, Tab and Shift+Tab indent
+  // inside an event's description instead of moving between fields, Escape
+  // drops the keyboard on the page while the composer stays open, opening a
+  // folded group leaves the keyboard nowhere, or a popover composer starts
+  // on its dialog instead of its title.
+  test('Tab, Shift+Tab and Escape leave the description for the fields beside it', async ({
+    page,
+  }) => {
+    const composer = await editPlanning(page);
+    const description = composer.getByRole('textbox', { name: 'Description' });
+    const guests = composer.getByRole('button', { name: /^Add guests/ });
+    const when = composer.getByRole('button', { name: /^Thu, Jan 3, / });
+    await description.click();
+    await page.keyboard.type('Agenda');
+
+    await page.keyboard.press('Tab');
+    await expect(guests).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(description).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(when).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(description).toBeFocused();
+    await expect(description).toHaveText('Agenda');
+
+    await page.keyboard.press('Escape');
+    await expect(guests).toBeFocused();
+    await expect(description).toHaveText('Agenda');
+
+    // An Escape that closes the mention search is the search's alone.
+    await description.click();
+    await page.keyboard.type(' @');
+    await page.keyboard.press('Escape');
+    await expect(description).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(guests).toBeFocused();
+    await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+  });
+
+  test('a folded summary hands the keyboard to the first field it opens', async ({
+    page,
+  }) => {
+    const composer = await editPlanning(page);
+
+    await composer.getByRole('button', { name: /^Thu, Jan 3, / }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      composer.getByRole('button', { name: 'Edit Event start date' })
+    ).toBeFocused();
+
+    await composer.getByRole('button', { name: /^Add guests/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      composer.getByRole('button', { name: 'Guests', exact: true })
+    ).toBeFocused();
+
+    await composer.getByRole('button', { name: /Add reminder/ }).click();
+    await expect(
+      composer.getByRole('button', { name: 'Reminder', exact: true })
+    ).toBeFocused();
+  });
+
+  test('a popover composer that loads after its dialog opens starts on the title', async ({
+    page,
+  }) => {
+    await answerCalendar(page, { events: [] });
+    await openFixture(page, '/composer.html?popover');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeFocused();
+
+    await page.evaluate(() => window.composerFixture.loadComposer());
+    const title = dialog.getByLabel('Title');
+    await expect(title).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(title).not.toBeFocused();
+    expect(
+      await title.evaluate(
+        (field) =>
+          !!document.activeElement &&
+          !!(
+            field.compareDocumentPosition(document.activeElement) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+          )
+      )
+    ).toBe(true);
+  });
+});
