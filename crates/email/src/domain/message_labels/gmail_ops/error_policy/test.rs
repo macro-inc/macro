@@ -104,4 +104,5 @@ fn a_retry_waits_what_the_refusal_asked_and_a_jittered_backoff_capped_at_a_minut
     assert_eq!(retry_delay(None, u32::MAX, 1.0), secs(60));
     assert_eq!(retry_delay(Some(secs(90)), 1, 0.5), secs(60));
     assert_eq!(retry_delay(None, 0, 2.0), secs(1));
+    assert_eq!(retry_delay(Some(Duration::MAX), 3, 1.0), secs(60));
 }

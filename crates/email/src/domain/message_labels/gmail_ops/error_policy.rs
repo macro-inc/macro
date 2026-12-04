@@ -70,7 +70,12 @@ pub(super) fn retry_delay(retry_after: Option<Duration>, attempt: u32, jitter: f
     let doublings = attempt.saturating_sub(1).min(16);
     let backoff = FIRST_RETRY.saturating_mul(1 << doublings).min(MAX_RETRY);
     let spread = (backoff / 2).mul_f64(jitter.clamp(0.0, 1.0));
-    (retry_after.unwrap_or_default().max(backoff / 2) + spread).min(MAX_RETRY)
+    retry_after
+        .unwrap_or_default()
+        .min(MAX_RETRY)
+        .max(backoff / 2)
+        .saturating_add(spread)
+        .min(MAX_RETRY)
 }
 
 async fn handle_rate_limit<R, G, Q: GmailOpsRetryQueue>(

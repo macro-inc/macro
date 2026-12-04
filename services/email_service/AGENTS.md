@@ -253,7 +253,9 @@ the gateway `/email` prefix.
   refused. One still refused answers 429 with `Retry-After`. Inbox sync and
   the link manager's maintenance lane use `RateBudget::Sync`: the live
   window, refused at once, and one slot fewer than live, so the owner's own
-  writes (gmail_ops label writes, settings, sends) always find a slot.
+  writes (gmail_ops label writes, settings, sends) find a slot. Like
+  `LiveQueued`, it may take the last slot once Gmail's learned cap is down
+  to one.
   The Outlook projection releases the upload claims of the attachments a
   pass did not reach when it stops at a refused download, and the event's
   next try takes them again.
@@ -301,13 +303,14 @@ the gateway `/email` prefix.
 - `gmail_ops` workers decode both label write forms: single-message
   `ModifyMessageLabels` and `ModifyMessageLabelsBatch` (up to 1,000 messages).
   A write Gmail or the request gate refuses, or Gmail can't serve, moves to
-  the retry queue delayed by the refusal's `retry_after` plus a backoff that
-  doubles from a second, half of it jittered, capped at a minute
-  (`gmail_ops::error_policy::retry_delay`). Refused again there, it stays,
-  visible again after its next backoff (the attempt counts the retry
-  queue's `ApproximateReceiveCount`), so the queue's 100 receives still
-  span over an hour. Other retryable failures keep the 60 s visibility
-  timeout. Spans record `retry.attempt` and `retry.delay_ms`.
+  the retry queue delayed by at least the refusal's `retry_after` and a
+  backoff that doubles from a second, with half of it jittered on top,
+  capped at a minute (`gmail_ops::error_policy::retry_delay`). Refused again
+  there, it stays, visible again after its next backoff (the attempt counts
+  the retry queue's `ApproximateReceiveCount`). The queue's 100 receives
+  then span about 70 minutes on average and at least 48 before the write is
+  dead-lettered. Other retryable failures keep the 60 s visibility timeout.
+  Spans record `retry.attempt` and `retry.delay_ms`.
   From ten messages up a batch is one `batchModify`, which a permanent failure
   reverts as a whole. Below that, gmail_ops sends one `messages.modify` per
   message (5 units each against a flat 50), checks the message's turn just
