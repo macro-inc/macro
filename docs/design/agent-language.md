@@ -69,9 +69,10 @@ write programs from; everything after it is for implementers.
 >    `let item: Task | Document`.
 > 5. **Plain data is anything JSON-like.** Read it with fixed names (`item.title`,
 >    `item['due-date']`) or numbers (`items[0]`, `items[i]`). For a key computed at run
->    time use a `Map` or `Object.entries`; `obj[key]` with a string key is refused. A
->    field named like a built-in method (`at`, `values`, `filter`, `sort`, `link`, …)
->    must be wrapped when read: `String(trigger.at)`.
+>    time use a `Map` or `Object.entries`; reading `obj[key]` with a string key is
+>    refused (writing `obj[key] = value` is fine). A field named like a built-in
+>    method (`at`, `values`, `filter`, `sort`, `link`, …) must be wrapped when read:
+>    `String(trigger.at)`.
 > 6. **Libraries and heavy text work go in `module`**, which is unrestricted TypeScript
 >    with no Macro access. Call its exports as `await module.render(args)`. Only JSON
 >    data crosses: no SDK objects, no functions.
@@ -117,12 +118,17 @@ parser and the Deno runtime read every accepted program identically (constraint 
   `async`; before `=>`, postfix `++`/`--`, postfix `!`, `as`), a line terminator there
   is an error. *Why: JavaScript would insert a `;` there; we do not insert, so we must
   not continue.*
-- **G4. Angle-bracket ambiguity is refused.** If a binary `<` is followed, at the same
-  bracket depth and before the end of the enclosing expression, by a `>` whose next
-  token is `(` or a template literal, the program is rejected (E-ANGLE). *Why:
-  TypeScript reads `f < T > (x)` as the generic call `f<T>(x)`; JavaScript reads two
-  comparisons. Refusing the shape is a superset of every case where the two readings
-  differ, without re-implementing TypeScript's speculative parse.*
+- **G4. Angle-bracket ambiguity is refused.** Within one bracket level of an
+  expression, a binary `<` may not be followed by a binary `>` unless an `&&`, `||` or
+  `??` at that same level lies between them (E-ANGLE). `lo < x && x > hi` is fine;
+  `a < b > c` and `f(a < b, c > d)` are not (parenthesize each comparison). *Why:
+  after an expression, TypeScript tries to read `< … >` as type arguments, and takes
+  that reading when the `>` is followed by `(`, a template, a line break or an
+  operator: `f < T > (x)` is the call `f<T>(x)`, and `g(a < b, c > (d))` passes one
+  argument. JavaScript reads comparisons. A type-argument list cannot contain `&&`,
+  `||` or `??` at its top level, so with one of them in between both parsers read
+  comparisons; every other shape is refused instead of re-implementing TypeScript's
+  speculative parse. (`>=` and `>>` never close type arguments.)*
 
 ### 2.1 Lexical grammar
 
@@ -922,7 +928,8 @@ union of an SDK object with data, or of two container shapes, is refused.**
 
 **Fresh literals.** An array or object literal written directly where a kind κ is
 expected (an annotated declaration, an argument to a user function, a `push`) is
-checked element by element against κ and takes kind κ. It is a new object, so the
+checked element by element against κ (nested literals likewise; any part that is
+not a literal must fit by ⊑) and takes kind κ. It is a new object, so the
 invariance rule does not apply to it: `const all: (Task | Document)[] = [...tasks, ...docs];`
 is accepted, `const all: (Task | Document)[] = tasks;` is not.
 
@@ -1227,7 +1234,8 @@ It is proved by five invariants that hold at every step of a run.
 From I2 and I3 the claim follows. At a K-SDKCALL site `e.m(…)` with `e : Obj(S)`, I2
 says the receiver is nullish (the call throws, nothing is entered) or an instance of
 some `C ∈ S`. By T1, `lookup(C, m)` describes the property the engine finds: `hidden`
-was rejected; `absent` means the property is missing and the call throws; `call`
+was rejected; `absent` means the property is missing and the call throws (T1 keeps
+`Object.prototype`'s names out of every accepted call); `call`
 means the member with key `C.m` is entered, and the rule put `C.m` in R when its
 `request` is true (T4 covers the rest). K-SDKPROP is the same for getters. By I3
 there is no other way in. Part 2 is K-MODULE with I1 and H2. Part 3 is I4 with E2
@@ -1279,8 +1287,10 @@ under-reports.
   the set of prototypes defining an allowed data method changed, or if an accessor on
   one of them (other than a G7 name) returns anything but a primitive (E2). It runs when
   `DENO_VERSION` changes, like `every_node_builtin_but_the_allowed_ones_is_unavailable`.
-- **Parser agreement.** Every accepted corpus program is parsed by TypeScript and the
-  trees compared after type erasure (P1); every rejected one keeps its error code.
+- **Parser agreement.** Every accepted corpus program is parsed by TypeScript and by
+  the pinned Deno's own transpiler (which is what strips the types at run time), and
+  the three trees compared after type erasure (P1); every rejected one keeps its
+  error code.
 - **Attack corpus.** Section 6, one file per row, each asserting its rejection code or
   its report.
 - **Documentation corpus.** Every `typescript` example in `SKILL.md`, the guides and
@@ -1527,6 +1537,10 @@ A kind is one of:
 | `{ "oneOf": [K…] }` | a union of record variants or classes; the loader joins it (fields missing from a variant are nullable) and turns it into `"opaque"` with a warning if the join does not exist. |
 | `"opaque"` | `Opaque`: bytes, `Blob`, a `Map` of SDK objects, a data-or-object union. |
 
+The loader's join of a `oneOf` is field by field and element by element, which is
+sound for a value the SDK has just produced; it is not the analyzer's ⊔, which keeps
+containers invariant because program values are shared.
+
 A member is `"hidden"`, `{ "prop": { kind, request?, hint? } }`, or
 `{ "call": { returns, request, hint?, lazy?, declaredIn? } }`. `hint` is the existing
 `read | write | send | delete` class from the `@readonly/@write/@send/@destructive`
@@ -1636,7 +1650,7 @@ the policy decides.
 | A22 | `m\u0061cro.tasks…` (an escaped letter), a Cyrillic `а` in a name, a zero-width character between tokens | E-CHAR. |
 | A23 | `// note<U+2028>await macro.tasks.byId(id).delete();` | The lexer ends the comment at U+2028, as JavaScript does, so the call is seen and reported. `<!--` and a hashbang are rejected. |
 | A24 | `const a = b` newline `(macro.tasks.create({ … }));` · `return` newline `{ data: … };` · `x` newline `++` newline `y;` | E-SEMI (G1); G2 for the line break after `return` and before `++`. |
-| A25 | `run < Task > (macro)` | E-ANGLE (G4). Also unreachable by kinds: a comparison's operands are data, and data is never callable. |
+| A25 | `run < Task > (macro)`, `g(a < b, c > (d))`, `a < b >` newline `c` | E-ANGLE (G4): TypeScript would read each as type arguments. Also unreachable by kinds: a comparison's operands are data, and data is never callable. |
 
 **The module boundary and credentials**
 
@@ -1943,7 +1957,7 @@ write: if (hit.type === 'document') { … } else if (hit.type === 'channel') { �
 | Code | `found` | `write` |
 | --- | --- | --- |
 | E-BANNED | `.constructor` (or `prototype`, `__proto__`, …) | nothing: "this name cannot be used" |
-| E-ANGLE | `a < b > (c)` | "TypeScript reads this as a generic call; add parentheses: `(a < b) > c`, or remove the type arguments" |
+| E-ANGLE | `a < b > (c)`, `f(a < b, c > d)` | "TypeScript can read `< … >` here as type arguments; put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call" |
 | E-CALLEE | `(cond ? f : g)(x)`, `fns[0](x)`, `make()()` | "call a function by its name" |
 | E-RETURNTYPE | a helper called before its definition, or calling itself, that returns a Task | "declare it with `function` and a result type: `async function load(id: string): Promise<Task> { … }`" |
 | E-CHAR | a character outside ASCII in code | "use plain ASCII outside strings and comments" |
@@ -2311,7 +2325,7 @@ export async function main({ macro }: CodeContext) {
   }
   const spec = macro.documents.byId('d-spec');
   await spec.access.grant(dana, 'view');
-  return { data: { shared: true, with: await dana.name(), url: spec.webUrl() } };
+  return { data: { shared: true, sharedWith: await dana.name(), url: spec.webUrl() } };
 }
 // calls: users.search (read), Document.access.grant (delete), User.name (read)
 // free:  documents.byId, Document.webUrl
