@@ -14,10 +14,12 @@ paths:
   - "apps/web/AGENTS.md"
   - "apps/web/src/features/block-agent/primitives/create-connector-continuation.ts"
   - "apps/web/src/features/connector-import/views/import-dialog.tsx"
+  - "apps/web/src/features/granola-connect/primitives/create-granola-connection.ts"
   - "apps/web/src/features/onboarding/queries/tool-connect.ts"
   - "apps/web/src/features/settings/connections/integrations-view.test.tsx"
   - "apps/web/src/features/settings/connections/integrations-view.tsx"
   - "apps/web/src/features/settings/connections/model.ts"
+  - "apps/web/src/features/settings/connections/slack-channel-import/SlackChannelImportFlow.tsx"
   - "apps/web/src/features/slack-import/slack-import.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.tsx"
   - "apps/web/src/lib/core/connectors/connect-action.ts"
@@ -44,7 +46,9 @@ paths:
   - "crates/connectors/src/inbound/axum_router.rs"
   - "crates/connectors/src/inbound/axum_router/test.rs"
   - "crates/connectors/src/inbound/managed.rs"
+  - "crates/connectors/src/inbound/managed/test.rs"
   - "crates/connectors/src/inbound/toolset.rs"
+  - "crates/connectors/src/inbound/toolset/test.rs"
   - "crates/connectors/src/outbound.rs"
   - "crates/connectors/src/outbound/app_directory.rs"
   - "crates/connectors/src/outbound/pipedream/api.rs"
@@ -102,8 +106,9 @@ reporting a major outage of its Connect API.
 Wiremock tests in `outbound/pipedream/api/test.rs` (503 on the app lookup and
 on the token, 429 with its delay, an unreachable host are outages; a 400 is
 not), a router test that a connect and complete over a down Pipedream answer
-503 with `upstream_unavailable`, and unit tests of the web's classification
-and toast text.
+503 with `upstream_unavailable`, a test that the agent tool answers an outage as unavailable, a
+teammate route's 503, and unit tests of the web's classification and toast
+text.
 
 ## Prior art
 
