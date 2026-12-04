@@ -239,3 +239,106 @@ fn corpus_round_trips_through_collaborative_entries() {
         failures.join("\n")
     );
 }
+
+/// MACRO-7957 proof of concept: every slide text body goes through the
+/// rich-text codec (`collab::text_body`). Each one the codec carries must read
+/// back from its written XML unchanged, and every slide rendered with all its
+/// bodies rewritten must look as before. Prints how many bodies the codec
+/// carries and how their size compares with the raw XML.
+#[test]
+fn corpus_text_bodies_round_trip_through_rich_text() {
+    use pptx_engine::collab::text_body::TextBody;
+    use pptx_engine::xml::XmlDoc;
+
+    let root = default_corpus();
+    let decks = discover(&root, &[]).expect("the corpus directory");
+    let fonts = fonts();
+    let mut failures = Vec::new();
+    let (mut total, mut carried, mut raw_bytes, mut content_bytes) = (0, 0, 0, 0);
+    for deck in &decks {
+        let bytes = std::fs::read(&deck.path).expect("the deck");
+        if is_lfs_pointer(&bytes) {
+            continue;
+        }
+        let Ok(mut pkg) = Package::open(bytes.clone()) else {
+            continue;
+        };
+        let slides: Vec<String> = pkg
+            .part_names()
+            .filter(|n| n.starts_with("/ppt/slides/slide") && n.ends_with(".xml"))
+            .map(str::to_owned)
+            .collect();
+        for name in &slides {
+            let Ok(data) = pkg.read(name) else { continue };
+            let Ok(mut doc) = XmlDoc::parse(&data, name) else {
+                continue;
+            };
+            let bodies: Vec<_> = doc
+                .descendants(doc.root())
+                .into_iter()
+                .filter(|&n| doc.local(n) == "txBody")
+                .collect();
+            for node in bodies {
+                total += 1;
+                let Some(record) = TextBody::from_xml(&doc, node) else {
+                    continue;
+                };
+                carried += 1;
+                raw_bytes += doc.fragment(node).to_bytes().len();
+                // What a rich text stores: each span's text and marks once.
+                content_bytes += record.head.len()
+                    + serde_json::to_string(&record.to_delta()).map_or(0, |j| j.len());
+                let written = record.to_xml();
+                match TextBody::from_fragment(&written) {
+                    Some(again) if again == record => {}
+                    Some(_) => {
+                        failures.push(format!("{} {name}: content changed on rewrite", deck.key))
+                    }
+                    None => failures.push(format!("{} {name}: rewrite unreadable", deck.key)),
+                }
+                let Ok(fresh) = XmlDoc::parse(written.as_bytes(), "txBody") else {
+                    continue;
+                };
+                let grafted = doc.import(&fresh, fresh.root());
+                doc.insert_before(node, grafted);
+                doc.detach(node);
+            }
+            pkg.write(name, doc.to_bytes(), None);
+        }
+        let (Ok(mut before), Ok(after)) = (
+            Presentation::open(bytes),
+            pkg.save().map(Presentation::open),
+        ) else {
+            continue;
+        };
+        let Ok(mut after) = after else {
+            failures.push(format!("{}: rewritten deck does not open", deck.key));
+            continue;
+        };
+        for index in 0..before.slides().len() {
+            let (Ok(a), Ok(b)) = (
+                before.render_slide(index, FINGERPRINT_WIDTH, &fonts),
+                after.render_slide(index, FINGERPRINT_WIDTH, &fonts),
+            ) else {
+                failures.push(format!("{} slide {}: render failed", deck.key, index + 1));
+                continue;
+            };
+            if fingerprint_changed(&fingerprint(&a), &fingerprint(&b)) {
+                failures.push(format!(
+                    "{} slide {}: renders differently",
+                    deck.key,
+                    index + 1
+                ));
+            }
+        }
+    }
+    eprintln!(
+        "text bodies: {carried} of {total} carried; raw XML {raw_bytes} B, head + rich-text delta {content_bytes} B"
+    );
+    assert!(
+        failures.is_empty(),
+        "{} problems:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
