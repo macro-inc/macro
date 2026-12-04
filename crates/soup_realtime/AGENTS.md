@@ -64,7 +64,8 @@ tasks itself.
   it uncommitted for redelivery, so downstream consumers must tolerate
   duplicate patches. The Soup-topic receiver (`SoupRealtimeConsumerService::run`)
   instead returns after five failed receives for its supervisor to restart.
-- Document Updated fanout requests explicit task roots through the neighbor port; the properties adapter checks subtype in the same indexed statement. Missing subtype does not qualify. Keep the original document patch, add only neighbors, and leave deletion/property fanout unfiltered.
+- Skip dependency lookup for Document Updated events marked `is_task:false`; old publishers retain an indexed task-root lookup. Keep the original document patch, add only neighbors, and preserve deletion/property fanout and existing restoration handling.
+- Hydrate all dependency neighbor batches within one 250 ms deadline without retries; publish direct patches when hydration fails or expires.
 - Property definition/option lifecycle events are intentionally ignored; they
   don't identify every affected entity.
 - Channel threads use their containing channel as the access source.

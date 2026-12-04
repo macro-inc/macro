@@ -817,20 +817,23 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
             }
         }
     }
-    let direct_patches = patches.clone();
-    match Retry::start(notify_retry_strategy(), || async {
-        let mut expanded = direct_patches.clone();
-        task_dependencies::expand(neighbors, event, &mut expanded).await?;
-        Ok::<_, Report>(expanded)
-    })
+    // Neighbor hydration is best effort and shares one short deadline across
+    // every batch, so an unavailable graph cannot stall the serial consumer.
+    let mut expanded = patches.clone();
+    match tokio::time::timeout(
+        Duration::from_millis(250),
+        task_dependencies::expand(neighbors, event, &mut expanded),
+    )
     .await
     {
-        Ok(expanded) => patches = expanded,
-        Err(error) => tracing::error!(
+        Ok(Ok(())) => patches = expanded,
+        Ok(Err(error)) => tracing::warn!(
             error=?error,
-            attempts=MAX_NOTIFY_ATTEMPTS,
-            "skipping task dependency neighbors after lookup retries; publishing direct patches"
+            "skipping task dependency neighbors; publishing direct patches"
         ),
+        Err(_) => {
+            tracing::warn!("task dependency neighbor deadline exceeded; publishing direct patches")
+        }
     }
     let mut outcome = if patches.is_empty() {
         tracing::trace!("ignoring event without a Soup patch");

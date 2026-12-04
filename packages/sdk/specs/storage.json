@@ -45805,6 +45805,10 @@
               }
             ]
           },
+          "is_task": {
+            "type": ["boolean", "null"],
+            "description": "Task discriminator for neighbor fanout; absent on older publishers."
+          },
           "on_behalf_of": {
             "oneOf": [
               {

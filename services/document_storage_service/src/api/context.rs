@@ -1147,6 +1147,9 @@ pub(crate) struct ApiContext {
     pub sync_sessions: sync_router::session::SyncSessionFactory,
     pub system_properties_service: Arc<SystemPropertiesService>,
     pub properties_service: Arc<PropertiesService>,
+    /// Dependency storage shared by request-scoped loaders and realtime fanout.
+    pub task_dependency_repository:
+        properties::outbound::task_dependency_state::PgTaskDependencyStateRepository,
     pub opensearch_client: Arc<OpensearchClient>,
     pub authorization_state: MacroAuthorizationState<AuthorizationService>,
     pub jwt_validation_args: JwtValidationArgs,

@@ -574,6 +574,7 @@ fn document_event_cases() -> Vec<EventCase> {
         EventCase::new(
             TestBrokerEvent::Document(Event::with_schema_version(
                 DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+                    is_task: None,
                     appearance_change: None,
                     document_id: DOCUMENT_ID.to_string(),
                     owner: Owner::User(user_id("macro|owner@example.com")),
@@ -1369,6 +1370,7 @@ async fn fans_out_exact_envelope_once_per_personal_and_team_webhook() {
 #[tokio::test]
 async fn an_unshared_document_update_does_not_tell_subscribers_who_was_left_out() {
     let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user_id("macro|owner@example.com")),

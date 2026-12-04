@@ -73,8 +73,8 @@ pub(super) async fn expand(
             _ => {}
         },
         DeclaredMacroEvent::DocumentMacroEvent(event) => match &event.event().event {
-            // Restorations use Updated, which has no dedicated restoration marker.
-            DocumentTopicEvent::Updated(metadata) => {
+            // Older publishers omit the discriminator and require a task-root lookup.
+            DocumentTopicEvent::Updated(metadata) if metadata.is_task != Some(false) => {
                 only_task_roots = true;
                 task_ids.push(&metadata.document_id);
             }

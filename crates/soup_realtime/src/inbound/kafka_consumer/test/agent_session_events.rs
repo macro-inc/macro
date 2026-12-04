@@ -157,9 +157,15 @@ async fn consume(
     );
     let commits = AtomicUsize::new(0);
 
-    let outcome = process_event(&service, &NoPullRequestSessions, &event, || {
-        commits.fetch_add(1, Ordering::SeqCst);
-    })
+    let outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    )
     .await;
 
     assert!(matches!(outcome, EventOutcome::Notified));

@@ -171,56 +171,65 @@ async fn deleted_tasks_do_not_resurrect_through_cycles_and_folder_lookups_are_ba
 async fn document_updates_filter_roots_without_publishing_a_second_root_update() {
     let task = Uuid::now_v7();
     let related = Uuid::now_v7();
-    for results in [
-        vec![],
-        vec![entity(EntityType::Document, related)],
-        vec![
-            entity(EntityType::Document, task),
-            entity(EntityType::Document, related),
-        ],
-    ] {
-        let lookup = Neighbors {
-            results: results.clone(),
-            batches: Mutex::new(vec![]),
-        };
-        let event = DocumentMacroEvent::updated(
-            task.to_string(),
-            documents::domain::events::DocumentUpdatedMetadata {
-                appearance_change: None,
-                document_id: task.to_string(),
-                owner: model_owner::Owner::Team(Uuid::now_v7()),
-                actor_user_id: None,
-                actor: None,
-                on_behalf_of: None,
-                document_name: None,
-                previous_project_id: None,
-                project_id: None,
-                file_type: None,
-                share_permission_updated: false,
-            },
-        );
-        let mut patches = vec![update(EntityType::Document, task)];
-        expand(
-            &lookup,
-            &DeclaredMacroEvent::DocumentMacroEvent(event),
-            &mut patches,
-        )
-        .await
-        .unwrap();
-        assert_eq!(*lookup.batches.lock().unwrap(), vec![(1, true)]);
-        assert_eq!(
-            patches.len(),
-            1 + results
-                .iter()
-                .filter(|entity| entity.entity_id != task.to_string())
-                .count()
-        );
-        assert_eq!(
-            patches
-                .iter()
-                .filter(|p| p.patch.value().entity_id == task.to_string())
-                .count(),
-            1
-        );
+    for is_task in [None, Some(false), Some(true)] {
+        for results in [
+            vec![],
+            vec![entity(EntityType::Document, related)],
+            vec![
+                entity(EntityType::Document, task),
+                entity(EntityType::Document, related),
+            ],
+        ] {
+            let lookup = Neighbors {
+                results: results.clone(),
+                batches: Mutex::new(vec![]),
+            };
+            let event = DocumentMacroEvent::updated(
+                task.to_string(),
+                documents::domain::events::DocumentUpdatedMetadata {
+                    is_task,
+                    appearance_change: None,
+                    document_id: task.to_string(),
+                    owner: model_owner::Owner::Team(Uuid::now_v7()),
+                    actor_user_id: None,
+                    actor: None,
+                    on_behalf_of: None,
+                    document_name: None,
+                    previous_project_id: None,
+                    project_id: None,
+                    file_type: None,
+                    share_permission_updated: false,
+                    lost_access: Vec::new(),
+                },
+            );
+            let mut patches = vec![update(EntityType::Document, task)];
+            expand(
+                &lookup,
+                &DeclaredMacroEvent::DocumentMacroEvent(event),
+                &mut patches,
+            )
+            .await
+            .unwrap();
+            let expected_batches = if is_task == Some(false) {
+                vec![]
+            } else {
+                vec![(1, true)]
+            };
+            assert_eq!(*lookup.batches.lock().unwrap(), expected_batches);
+            assert_eq!(
+                patches.len(),
+                1 + results
+                    .iter()
+                    .filter(|entity| is_task != Some(false) && entity.entity_id != task.to_string())
+                    .count()
+            );
+            assert_eq!(
+                patches
+                    .iter()
+                    .filter(|p| p.patch.value().entity_id == task.to_string())
+                    .count(),
+                1
+            );
+        }
     }
 }

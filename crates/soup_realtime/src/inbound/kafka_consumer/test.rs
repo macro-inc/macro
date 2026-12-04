@@ -79,6 +79,7 @@ fn user() -> MacroUserIdStr<'static> {
 
 fn updated_event() -> Event<DocumentTopicEvent> {
     Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -130,6 +131,43 @@ fn flaky_service(failures: usize) -> FlakyService {
         failures: (1..=failures).collect(),
         patches: Arc::new(Mutex::new(Vec::new())),
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn neighbor_deadline_publishes_direct_patch_without_retrying() {
+    struct PendingNeighbors(AtomicUsize);
+
+    impl TaskDependencyNeighbors for PendingNeighbors {
+        async fn neighbors(&self, _: &[Uuid], _: bool) -> Result<Vec<Entity<'static>>, Report> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            std::future::pending().await
+        }
+    }
+
+    let neighbors = PendingNeighbors(AtomicUsize::new(0));
+    let event = DeclaredMacroEvent::DocumentMacroEvent(DocumentMacroEvent::updated(
+        DOCUMENT_ID,
+        match updated_event().event {
+            DocumentTopicEvent::Updated(metadata) => metadata,
+            _ => unreachable!(),
+        },
+    ));
+    let service = flaky_service(0);
+    let commits = AtomicUsize::new(0);
+    let started = tokio::time::Instant::now();
+    let outcome = process_event(&service, &NoPullRequestSessions, &neighbors, &event, || {
+        commits.fetch_add(1, Ordering::SeqCst);
+    })
+    .await;
+
+    assert!(matches!(outcome, EventOutcome::Notified));
+    assert_eq!(started.elapsed(), Duration::from_millis(250));
+    assert_eq!(neighbors.0.load(Ordering::SeqCst), 1);
+    assert_eq!(commits.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *service.patches.lock().expect("patches lock"),
+        vec![update(EntityType::Document, DOCUMENT_ID)]
+    );
 }
 
 #[test]
@@ -267,6 +305,7 @@ fn released_email_attachments_leave_open_lists_only_when_trashed() {
 fn moving_a_document_out_of_a_project_updates_the_previous_project() {
     let previous_project_id = Uuid::now_v7().to_string();
     let event = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -294,6 +333,7 @@ fn unsharing_a_document_removes_it_for_the_viewers_left_out() {
         MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).expect("valid user id"),
     ];
     let event = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -321,6 +361,7 @@ fn unsharing_a_document_removes_it_for_the_viewers_left_out() {
 #[test]
 fn a_document_update_from_before_lost_access_existed_names_no_one() {
     let mut encoded = serde_json::to_value(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),

@@ -226,9 +226,7 @@ fn insert_graphql_context_data(
     data.insert(complete_graph::task_dependency_loader(
         macro_user_id.clone(),
         complete_graph::PropertiesTaskDependencyReader::new(
-            properties::outbound::task_dependency_state::PgTaskDependencyStateRepository::new(
-                state.db.clone(),
-            ),
+            state.task_dependency_repository.clone(),
             state.properties_service.clone(),
             state.entity_access_service.clone(),
         ),
