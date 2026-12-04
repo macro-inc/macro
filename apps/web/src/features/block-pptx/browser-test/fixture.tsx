@@ -27,6 +27,7 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
+import { createPanesAsSheets } from '../primitives/create-panes-as-sheets';
 import { openWorkerPresentation } from '../queries/presentation-engine';
 import { PhoneEditorLayout } from '../views/mobile/editor-layout';
 import { SheetPaneFrame } from '../views/mobile/pane-sheet';
@@ -72,6 +73,7 @@ declare global {
 
 function Fixture() {
   const params = new URLSearchParams(location.search);
+  const panesAsSheets = createPanesAsSheets();
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
   const [engine, setEngine] = createSignal<PresentationEngine>();
@@ -221,7 +223,11 @@ function Fixture() {
         <Show when={engine()} keyed>
           {(e) => (
             <PaneFrameContext.Provider
-              value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
+              value={() =>
+                params.has('phone') || panesAsSheets()
+                  ? SheetPaneFrame
+                  : SidePaneFrame
+              }
             >
               <EditorLayoutContext.Provider
                 value={
