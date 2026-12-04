@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13766
 title: "fix(drive): start a PDF's toolbar below the touch header"
 date: 2026-12-04
 area: "drive"
@@ -13,14 +13,14 @@ paths:
   - "apps/web/src/features/drive-view/components/pdf-detail-frame.tsx"
   - "apps/web/src/features/drive-view/views/PdfDetail.tsx"
   - "docs/agent-guide/files.md"
-  - "postmortems/2026/2026-12-04-pr0-start-a-pdfs-toolbar-below-the-touch-header.md"
+  - "postmortems/2026/2026-12-04-pr13766-start-a-pdfs-toolbar-below-the-touch-header.md"
 severity: user-facing
 source: written
 ---
 
 # fix(drive): start a PDF's toolbar below the touch header
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#13766](https://github.com/macro-inc/macro/pull/13766).
 
 ## Symptom
 
