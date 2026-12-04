@@ -18,7 +18,7 @@ import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import { createInputActions } from './actions';
 import { DraftEditor } from './components/draft-editor';
 import type { InputSession } from './context/input-session';
-import { emptyDraft, fieldsSchema, typesOverKeptText } from './core/input';
+import { emptyDraft, fieldsSchema } from './core/input';
 import { createInferenceSource } from './inference';
 import {
   createUniversalInput,
@@ -71,7 +71,9 @@ function InputContent(props: {
     telemetry.parent
   );
   onCleanup(inference.dispose);
-  let keptText = session.draft?.text;
+  // A draft given back with its text selected starts over when its first
+  // edit replaces all of that text; any other edit keeps its type and fields.
+  let restored = session.draft !== undefined;
   const controller = createUniversalInput({
     ...inference,
     initialDraft: session.draft ?? { ...emptyDraft(), text: session.text },
@@ -132,11 +134,11 @@ function InputContent(props: {
             config={editor}
             text={controller.draft().text}
             disabled={controller.sending()}
-            onChange={(text) => {
+            onChange={(text, edit) => {
               if (controller.sending()) return;
-              if (keptText !== undefined) {
-                if (typesOverKeptText(keptText, text)) controller.setText('');
-                keptText = undefined;
+              if (restored) {
+                if (edit.replacedAll) controller.setText('');
+                restored = false;
               }
               controller.setText(text);
               session.onTextChange(text);

@@ -249,6 +249,10 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   let selection = restoring
     ? { start: 0, end: restoring.query.length }
     : { start: 0, end: 0 };
+  // Only the first composer of this opening takes the kept draft, and only for
+  // the text it was kept with: cleared or closed, the composer opens again
+  // afresh, even for the same text.
+  let keptComposer = restoring?.composer;
   let typing = false;
   let composing = false;
   let input: HTMLTextAreaElement | undefined;
@@ -331,32 +335,37 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   return (
     <div class="contents" data-command-menu>
       <Show when={expanded() && eligible()} fallback={searchMenu()}>
-        <CommandComposerMenu {...props}>
-          <Suspense
-            fallback={<p class="text-sm text-ink-muted">Opening composer…</p>}
-          >
-            <CommandUniversalInput
-              text={CommandState.query()}
-              selection={selection}
-              // Only for the text it was kept with: the composer can close and
-              // open again for other text in the same opening.
-              draft={
-                restoring?.composer?.text === CommandState.query()
-                  ? restoring.composer
-                  : undefined
-              }
-              onDraftChange={CommandState.setComposerDraft}
-              onSendingChange={CommandState.setComposerSending}
-              layout={CommandComposerLayout}
-              onTextChange={(text) => {
-                CommandState.setQuery(text.trim() ? text : '');
-                if (!text.trim()) setExpanded(false);
-              }}
-              onComplete={finish}
-              onNavigate={() => finish()}
-            />
-          </Suspense>
-        </CommandComposerMenu>
+        {(_shown) => {
+          const draft =
+            keptComposer?.text === CommandState.query()
+              ? keptComposer
+              : undefined;
+          keptComposer = undefined;
+          return (
+            <CommandComposerMenu {...props}>
+              <Suspense
+                fallback={
+                  <p class="text-sm text-ink-muted">Opening composer…</p>
+                }
+              >
+                <CommandUniversalInput
+                  text={CommandState.query()}
+                  selection={selection}
+                  draft={draft}
+                  onDraftChange={CommandState.setComposerDraft}
+                  onSendingChange={CommandState.setComposerSending}
+                  layout={CommandComposerLayout}
+                  onTextChange={(text) => {
+                    CommandState.setQuery(text.trim() ? text : '');
+                    if (!text.trim()) setExpanded(false);
+                  }}
+                  onComplete={finish}
+                  onNavigate={() => finish()}
+                />
+              </Suspense>
+            </CommandComposerMenu>
+          );
+        }}
       </Show>
     </div>
   );

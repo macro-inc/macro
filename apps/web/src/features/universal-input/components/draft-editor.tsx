@@ -1,23 +1,53 @@
 import type { EditorConfigBuilder } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { ComposerEditor } from '@core/component/LexicalMarkdown/component/ComposerEditor';
-import { $createRangeSelection, $getRoot, $setSelection } from 'lexical';
-import { createEffect, createSignal, untrack } from 'solid-js';
+import {
+  $createRangeSelection,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  $setSelection,
+  type EditorState,
+} from 'lexical';
+import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
+
+/** Whether an edit replaced a selection that held all of the text. */
+export type DraftEdit = { replacedAll: boolean };
+
+function selectsAllText(state: EditorState) {
+  return state.read(() => {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || selection.isCollapsed()) return false;
+    const text = $getRoot().getTextContent().replace(/\s+/g, '');
+    return (
+      text.length > 0 && selection.getTextContent().replace(/\s+/g, '') === text
+    );
+  });
+}
 
 /** Keep the Lexical document mounted while inference reveals editable fields. */
 export function DraftEditor(props: {
   config: EditorConfigBuilder;
   text: string;
   disabled: boolean;
-  onChange: (markdown: string) => void;
+  onChange: (markdown: string, edit: DraftEdit) => void;
   onSubmit: () => void;
   initialSelection?: { start: number; end: number };
   registerFocus?: (focus: () => void) => void;
 }) {
   const [connected, setConnected] = createSignal(false);
   const initialValue = untrack(() => props.text);
+  // Lexical's update listeners can run before or after onChange for the same
+  // edit, so keep the last commit's states and read the one before the edit.
+  let commit: { before: EditorState; after: EditorState } | undefined;
+  let stopTracking: (() => void) | undefined;
+  onCleanup(() => stopTracking?.());
   const config = props.config
     .onChange((markdown) => {
-      if (markdown !== props.text) props.onChange(markdown);
+      if (markdown === props.text) return;
+      const now = config.controls.getLexical().getEditorState();
+      const before =
+        commit?.after === now ? commit.before : (commit?.after ?? now);
+      props.onChange(markdown, { replacedAll: selectsAllText(before) });
     })
     .onEnter((event) => {
       if (
@@ -56,9 +86,14 @@ export function DraftEditor(props: {
         onConnect={() => {
           setConnected(true);
           props.registerFocus?.(() => config.controls.focus());
+          const editor = config.controls.getLexical();
+          stopTracking = editor.registerUpdateListener(
+            ({ editorState, prevEditorState }) => {
+              commit = { before: prevEditorState, after: editorState };
+            }
+          );
           const selection = props.initialSelection;
           if (selection) {
-            const editor = config.controls.getLexical();
             editor.update(
               () => {
                 const nodes = $getRoot().getAllTextNodes();

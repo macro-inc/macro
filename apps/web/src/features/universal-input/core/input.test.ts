@@ -6,7 +6,6 @@ import {
   type Intent,
   inferIntent,
   missingFields,
-  typesOverKeptText,
 } from './input';
 import { localFields } from './local-fields';
 import { resolveRecipients } from './recipients';
@@ -245,30 +244,4 @@ it('writes the links and mentions in a search as their words', () => {
 it('keeps a complete Markdown note and a structural first-line title', () => {
   const text = '# Research\n\n- First finding\n- Second finding';
   expect(localFields(text, 'note')).toEqual({ title: 'Research', body: text });
-});
-
-describe('a kept draft typed over', () => {
-  const kept = 'search messages from julia about budget';
-
-  it('starts over when the first edit replaces the selected text', () => {
-    expect(typesOverKeptText(kept, 'a')).toBe(true);
-    expect(typesOverKeptText(kept, 's')).toBe(true);
-    expect(typesOverKeptText(kept, 't')).toBe(true);
-    expect(typesOverKeptText(kept, 'atlas roadmap')).toBe(true);
-  });
-
-  it('keeps going when the first edit inserts or deletes anywhere', () => {
-    expect(typesOverKeptText(kept, `${kept} 2026`)).toBe(false);
-    expect(typesOverKeptText(kept, kept.slice(0, -1))).toBe(false);
-    expect(typesOverKeptText(kept, `type:email ${kept}`)).toBe(false);
-    expect(
-      typesOverKeptText(
-        kept,
-        'search messages and docs from julia about budget'
-      )
-    ).toBe(false);
-    expect(typesOverKeptText(kept, 'search from julia about budget')).toBe(
-      false
-    );
-  });
 });

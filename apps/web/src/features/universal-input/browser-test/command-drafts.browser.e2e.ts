@@ -162,6 +162,69 @@ test('reads a restored draft afresh once typing replaces its selected text', asy
   ).toHaveText('type:channel from:julia@macro.com');
 });
 
+/** Leaves a draft whose Search for was edited by hand, and opens it again. */
+async function reopenEditedDraft(page: Page) {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel budget from:');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const input = again.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  return {
+    input,
+    query: again.getByRole('textbox', { name: 'Search for', exact: true }),
+  };
+}
+
+test('reads a restored draft afresh when pasted text replaces its selected text, however alike', async ({
+  page,
+}) => {
+  const { input, query } = await reopenEditedDraft(page);
+  await page.keyboard.insertText('search messages from julia about forecast');
+
+  await expect(input).toHaveText('search messages from julia about forecast');
+  await expect(query).toHaveText('type:channel from:julia@macro.com forecast');
+});
+
+test("keeps a restored draft's fields when its first edit leaves the rest of its text", async ({
+  page,
+}) => {
+  const { input, query } = await reopenEditedDraft(page);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' today');
+
+  await expect(input).toHaveText(
+    'search messages from julia about budget today'
+  );
+  await expect(query).toHaveText('type:channel budget from:');
+});
+
+test('opens a cleared restored composer afresh when the same text comes back', async ({
+  page,
+}) => {
+  const { input } = await reopenEditedDraft(page);
+  await page.keyboard.press('Backspace');
+  await expect(input).toBeHidden();
+  const search = page.getByPlaceholder('Search...', { exact: true });
+  await expect(search).toHaveValue('');
+
+  await search.fill('search messages from julia about budget');
+  await expect(
+    page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com budget');
+});
+
 test('opens empty after a search was acted on', async ({ page }) => {
   const { dialog, search } = await commandK(page, '');
   await search.fill('Scope');

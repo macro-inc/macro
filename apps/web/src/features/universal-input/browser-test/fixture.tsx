@@ -68,7 +68,6 @@ import {
   type Intent,
   intents,
   type Submission,
-  typesOverKeptText,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
 import { createUniversalInput } from '../primitives/universal-input';
@@ -804,7 +803,7 @@ export function UniversalInputFixture(
       ? (props.command.draft ?? { ...emptyDraft(), text: props.command.text })
       : undefined,
   });
-  let keptText = props.command?.draft?.text;
+  let restored = props.command?.draft !== undefined;
   createEffect(
     on(
       () => props.command?.text,
@@ -923,12 +922,11 @@ export function UniversalInputFixture(
                             text={state.draft().text}
                             disabled={state.sending()}
                             initialSelection={props.command?.selection}
-                            onChange={(text) => {
+                            onChange={(text, edit) => {
                               if (state.sending()) return;
-                              if (keptText !== undefined) {
-                                if (typesOverKeptText(keptText, text))
-                                  state.setText('');
-                                keptText = undefined;
+                              if (restored) {
+                                if (edit.replacedAll) state.setText('');
+                                restored = false;
                               }
                               state.setText(text);
                               props.command?.onTextChange(text);

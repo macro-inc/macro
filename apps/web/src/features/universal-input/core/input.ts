@@ -128,27 +128,6 @@ export function emptyDraft(): Draft {
   return draftSchema.parse({ text: '', locked: false });
 }
 
-/**
- * Whether the first edit of a draft given back with its text selected types
- * over that text, so the draft starts over instead of keeping its type and
- * fields. An insertion or deletion anywhere keeps the rest of the text around
- * it, and its type and fields, as in a draft never closed. Typing over leaves
- * at most one character in place by chance, such as a first letter that
- * matches the text's.
- */
-export function typesOverKeptText(kept: string, text: string) {
-  const longest = Math.min(kept.length, text.length);
-  let start = 0;
-  while (start < longest && kept[start] === text[start]) start++;
-  let end = 0;
-  while (
-    end < longest - start &&
-    kept[kept.length - 1 - end] === text[text.length - 1 - end]
-  )
-    end++;
-  return start + end <= 1;
-}
-
 export function applySuggestions(
   fields: Partial<InputFields>,
   edited: Field[],
