@@ -1,0 +1,19 @@
+packages/teammate/eval/test/eval.test.ts
+  s_a0c057f5c70ca2::t_aaa29ebea707dc 65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bea8befc7f5435680513d312a2d510f71f3d1507",
+  "prompts": {},
+  "sessions": {
+    "s_a0c057f5c70ca2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "790a5597-fff5-4f20-a33a-8a0d80950a52",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
