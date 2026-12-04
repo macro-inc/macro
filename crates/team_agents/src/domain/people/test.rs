@@ -229,10 +229,10 @@ async fn the_agents_manager_reads_its_people_from_its_computer() {
         .unwrap();
     assert_eq!(
         card,
-        PersonAnswer::Ready(PersonCard {
+        PersonAnswer::Ready(Box::new(PersonCard {
             as_of: as_of(),
             person: None,
-        })
+        }))
     );
     assert_eq!(
         people.reader.asked(),
@@ -496,7 +496,7 @@ fn a_person_key_is_sixteen_lowercase_hex_characters() {
 
 #[test]
 fn answers_have_the_wire_shape() {
-    let card = PersonAnswer::Ready(PersonCard {
+    let card = PersonAnswer::Ready(Box::new(PersonCard {
         as_of: as_of(),
         person: Some(PersonView {
             row: PersonRow {
@@ -542,7 +542,7 @@ fn answers_have_the_wire_shape() {
                 respect: 0,
             }],
         }),
-    });
+    }));
     let wire = serde_json::to_value(&card).unwrap();
     assert_eq!(
         wire,

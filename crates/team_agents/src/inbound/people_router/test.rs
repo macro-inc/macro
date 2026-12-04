@@ -82,10 +82,10 @@ impl PeopleService for Answers {
         if !self.found {
             return Err(PeopleError::NotFound);
         }
-        Ok(PersonAnswer::Ready(PersonCard {
+        Ok(PersonAnswer::Ready(Box::new(PersonCard {
             as_of: "2026-12-04T10:00:00Z".parse().unwrap(),
             person: None,
-        }))
+        })))
     }
 }
 

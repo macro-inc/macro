@@ -303,7 +303,7 @@ pub enum PeopleAnswer {
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum PersonAnswer {
     /// Read.
-    Ready(PersonCard),
+    Ready(Box<PersonCard>),
     /// Its computer sleeps; it is not woken for this.
     Asleep,
     /// It can't be read now.
@@ -640,7 +640,7 @@ where
             })
             .await?;
         Ok(match reading {
-            Reading::Read(card) => PersonAnswer::Ready(card),
+            Reading::Read(card) => PersonAnswer::Ready(Box::new(card)),
             Reading::Asleep => PersonAnswer::Asleep,
             Reading::Unavailable(reason) => PersonAnswer::Unavailable { reason },
         })
