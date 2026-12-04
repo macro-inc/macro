@@ -979,10 +979,11 @@ describe('a change in the cache while a delete is out', () => {
     const provider = answerProviderWith();
     const shown = await deletingWeek(records);
     await deleteOccurrence(event, shown);
+    const patched = shown.query.data;
 
     // A change lands in the cache before the delete does.
     await shown.readAgain();
-    expect(shown.query.data?.items).toHaveLength(0);
+    expect(shown.query.data).toBe(patched);
 
     records.length = 0;
     provider.resolve(ok({}));
