@@ -48,6 +48,7 @@ paths:
   - "crates/time_tracking/src/outbound/pg_time_repo/planned/test.rs"
   - "crates/time_tracking/src/outbound/pg_time_repo/test.rs"
   - "crates/time_tracking/src/test_support.rs"
+  - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/tasks.md"
   - "packages/sdk/generated/storage/index.ts"
   - "packages/sdk/generated/storage/types.gen.ts"
@@ -88,7 +89,9 @@ linked to it. `undoSwitch` sends it, and when a server refuses it (one without
 the field, or a session it cannot plan again) it restarts the timer on its own
 as before. If deleting the entry then fails, Undo discards the restarted timer
 and removes the restored session, so the entry stays the one record of the
-interval.
+interval. The restart's reply puts the restored block back on the cached
+planned windows and its task's list at once, as a switch's reply takes it off
+them, instead of waiting for the `plannedSessions` push.
 
 ## How it was found
 
@@ -100,7 +103,7 @@ Repository and service tests plan a session, start from it, switch, and undo
 with the returned session: the session is back under its id with its span,
 the restarted timer replaces it when stopped, and a restore of another
 person's session or of an id an entry has starts nothing. Web tests cover the
-restore, the fallback, and the compensation.
+restore, the cached lists it edits, the fallback, and the compensation.
 
 ## Prior art
 

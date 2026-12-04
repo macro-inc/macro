@@ -6,14 +6,20 @@ import {
   type RunningTimerQuery,
   StartTimerDocument,
   type StartTimerMutation,
-  StartTimerWithoutReplacedSessionDocument,
+  StartTimerWithoutSessionDocument,
   StopTimerDocument,
   type StopTimerMutation,
+  StopTimerWithoutSessionDocument,
   type TimeTrackingFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
-import type { Client, OperationResult } from '@urql/core';
+import type { AnyVariables, Client, OperationResult } from '@urql/core';
 import { err, ok, type Result } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
+import {
+  cacheStoppedTimer,
+  type StoppedTimerReply,
+  type TimerListsHost,
+} from './planned-sessions';
 import { authoritativeWriteResult, type TimeWriteResult } from './write-result';
 
 /**
@@ -115,33 +121,57 @@ function deviceTimeZone(): string | undefined {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
 }
 
-/** The GraphQL client a timer write goes through. */
-export type TimerDependencies = { client: Client };
+/**
+ * The GraphQL client a timer write goes through, and the cache whose planned
+ * and logged lists its reply edits; absent without the normalized cache.
+ */
+export type TimerDependencies = { client: Client; host?: TimerListsHost };
+
+const REPLACED_SESSION_REFUSED =
+  /(?:Cannot query|Unknown) field ["'](?:stoppedReplacedSession|replacedSessionId)["']/;
 
 /**
- * The viewer's running timer as the server holds it now. Reads past the live
- * projection and every request in flight, whose promise can settle on a copy
- * from before the write.
+ * Whether the server is from before the session a stop replaced was in its
+ * replies, and refused the whole document for selecting it, before running it.
  */
-export async function readRunningTimer(
-  dependencies: TimerDependencies
-): Promise<Result<RunningTimer | undefined, Error>> {
-  const result = await dependencies.client
-    .query(RunningTimerDocument, {}, { requestPolicy: 'network-only' })
-    .toPromise();
-  if (result.error) return err(result.error);
-  if (!result.data) return err(new Error('time tracking returned no data'));
-  return ok(timeTrackingOf(result.data).runningTimer ?? undefined);
-}
-
-/** Whether a server older than `stoppedReplacedSession` refused the document unrun. */
-function lacksReplacedSession(result: OperationResult): boolean {
+function refusesReplacedSession(result: OperationResult): boolean {
   return (
-    result.error?.graphQLErrors.some((error) =>
-      error.message.startsWith('Unknown field "stoppedReplacedSession" ')
+    result.error?.graphQLErrors.some(({ message }) =>
+      REPLACED_SESSION_REFUSED.test(message)
     ) ?? false
   );
 }
+
+/**
+ * Settle a timer write that may have stopped a timer, and list what the stop
+ * saved in the cached planned and logged reads.
+ */
+async function settleStoppingWrite<TData, TOut>(
+  result: OperationResult<TData, AnyVariables>,
+  select: (data: TData) => TOut,
+  stopped: (reply: TOut) => StoppedTimerReply,
+  host: TimerListsHost | undefined
+): Promise<TimeWriteResult<TOut>> {
+  const settled = authoritativeWriteResult(result, select);
+  const outcome = settled.isOk() ? settled.value : undefined;
+  if (host && outcome?.kind === 'committed' && outcome.data !== undefined) {
+    await cacheStoppedTimer(
+      host,
+      stopped(outcome.data),
+      result.operation.context.cacheSessionGeneration
+    );
+  }
+  return settled;
+}
+
+/** What a start stopped and, when it restored one, the session it planned again. */
+const startStopped =
+  (restored: StoppedTimerReply['restoredSession']) =>
+  (reply: StartTimerMutation['startTimer']): StoppedTimerReply => ({
+    entry: reply.stoppedEntry,
+    replacedSessionId: reply.stoppedReplacedSession?.sessionId ?? null,
+    restoredSession: restored,
+  });
 
 /**
  * Whether a start refused the session it named in `field` before it ran
@@ -159,6 +189,22 @@ export function refusesStartSession(
 }
 
 /**
+ * The viewer's running timer as the server holds it now. Reads past the live
+ * projection and every request in flight, whose promise can settle on a copy
+ * from before the write.
+ */
+export async function readRunningTimer(
+  dependencies: TimerDependencies
+): Promise<Result<RunningTimer | undefined, Error>> {
+  const result = await dependencies.client
+    .query(RunningTimerDocument, {}, { requestPolicy: 'network-only' })
+    .toPromise();
+  if (result.error) return err(result.error);
+  if (!result.data) return err(new Error('time tracking returned no data'));
+  return ok(timeTrackingOf(result.data).runningTimer ?? undefined);
+}
+
+/**
  * Start timing a task. A timer running on another task stops and saves its
  * entry in the same step (`stoppedEntry`), or is dropped when it ran under
  * half a minute; the planned session that entry replaced comes back as
@@ -167,7 +213,9 @@ export function refusesStartSession(
  * The timer keeps `id`, so a caller can recognize it without the reply.
  * `plannedSessionId` works from one of the viewer's planned sessions on the
  * task: the entry the timer saves replaces that session. `restoreSession`
- * plans the session a switch replaced again and starts from it (Undo).
+ * plans the session a switch replaced again and starts from it (Undo). A
+ * stopped timer's entry and replaced session reach the cached lists as
+ * `stopTimer`'s do, and a restored session goes back on them.
  */
 export async function startTimer(
   args: {
@@ -179,57 +227,93 @@ export async function startTimer(
   },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StartTimerMutation['startTimer']>> {
-  const { client } = dependencies;
+  const { client, host } = dependencies;
   const restore = args.restoreSession;
-  const input = {
-    id: args.id,
-    taskId: args.taskId,
-    timeZone: deviceTimeZone(),
-    startedAt: args.startedAt,
-    plannedSessionId: args.plannedSessionId,
-    restoreSession: restore && {
-      sessionId: restore.sessionId,
-      startsAt: restore.startsAt,
-      endsAt: restore.endsAt,
+  const restored = restore
+    ? {
+        id: restore.sessionId,
+        taskId: args.taskId,
+        startsAt: restore.startsAt,
+        endsAt: restore.endsAt,
+      }
+    : null;
+  const variables = {
+    input: {
+      id: args.id,
+      taskId: args.taskId,
+      timeZone: deviceTimeZone(),
+      startedAt: args.startedAt,
+      plannedSessionId: args.plannedSessionId,
+      restoreSession: restore && {
+        sessionId: restore.sessionId,
+        startsAt: restore.startsAt,
+        endsAt: restore.endsAt,
+      },
     },
   };
   const result = await client
-    .mutation(StartTimerDocument, { input })
+    .mutation(StartTimerDocument, variables)
     .toPromise();
-  if (!lacksReplacedSession(result)) {
-    return authoritativeWriteResult(result, (data) => data.startTimer);
+  if (!refusesReplacedSession(result)) {
+    return settleStoppingWrite(
+      result,
+      (data) => data.startTimer,
+      startStopped(restored),
+      host
+    );
   }
-  const older = await client
-    .mutation(StartTimerWithoutReplacedSessionDocument, { input })
+  const earlier = await client
+    .mutation(StartTimerWithoutSessionDocument, variables)
     .toPromise();
-  return authoritativeWriteResult(older, (data) => ({
-    ...data.startTimer,
-    stoppedReplacedSession: null,
-  }));
+  return settleStoppingWrite(
+    earlier,
+    (data) => ({ ...data.startTimer, stoppedReplacedSession: null }),
+    startStopped(restored),
+    host
+  );
 }
 
 /**
  * Stop the viewer's timer and save its entry; one that ran under half a
  * minute saves none. A timer past the limit is refused (`over-limit`) until
  * `endedAt` or `logAll` says what to log. A timer another device stopped
- * returns the entry it saved.
+ * returns the entry it saved. The entry joins the cached logged time of its
+ * day, and the planned session it replaced leaves the cached planned reads,
+ * once the reply names them.
  */
 export async function stopTimer(
   args: { timerId: string; endedAt?: string; logAll?: boolean },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StopTimerMutation['stopTimer']>> {
-  const { client } = dependencies;
+  const { client, host } = dependencies;
+  const variables = {
+    input: {
+      timerId: args.timerId,
+      timeZone: deviceTimeZone(),
+      endedAt: args.endedAt,
+      logAll: args.logAll,
+    },
+  };
   const result = await client
-    .mutation(StopTimerDocument, {
-      input: {
-        timerId: args.timerId,
-        timeZone: deviceTimeZone(),
-        endedAt: args.endedAt,
-        logAll: args.logAll,
-      },
-    })
+    .mutation(StopTimerDocument, variables)
     .toPromise();
-  return authoritativeWriteResult(result, (data) => data.stopTimer);
+  if (!refusesReplacedSession(result)) {
+    return settleStoppingWrite(
+      result,
+      (data) => data.stopTimer,
+      (reply) => reply,
+      host
+    );
+  }
+  const earlier = await client
+    .mutation(StopTimerWithoutSessionDocument, variables)
+    .toPromise();
+  return settleStoppingWrite(
+    earlier,
+    (data) => ({ ...data.stopTimer, replacedSessionId: null }),
+    (reply) => reply,
+    host
+  );
 }
 
 /** Discard the viewer's timer without saving anything. */
