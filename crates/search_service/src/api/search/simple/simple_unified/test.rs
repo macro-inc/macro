@@ -1949,7 +1949,11 @@ fn an_or_between_words_is_no_word_to_find_or_mark() {
     let words = read(&mut filters, "tea OR coffee").unwrap();
 
     assert_eq!(words.terms, ["tea", "coffee"]);
-    assert_eq!(words.name_search_term("tea OR coffee"), "tea coffee");
+    assert_eq!(
+        channel_name_search_term(&words.name_search_term("tea OR coffee")),
+        "tea coffee",
+        "channel names are matched word by word"
+    );
 
     let mut filters = every_kind_and_sessions();
     let labels = read(&mut filters, "label:travel or label:receipts tea").unwrap();
@@ -1958,13 +1962,52 @@ fn an_or_between_words_is_no_word_to_find_or_mark() {
 }
 
 #[test]
+fn names_keep_an_or_between_words_as_their_phrase() {
+    let mut filters = every_kind_and_sessions();
+    let plain = read(&mut filters, "postgres or mysql").unwrap();
+
+    assert_eq!(
+        plain.name_search_term("postgres or mysql"),
+        "postgres or mysql"
+    );
+
+    let query = "type:agent postgres or mysql -draft";
+    let mut filters = every_kind_and_sessions();
+    let typed = read(&mut filters, query).unwrap();
+
+    assert_eq!(typed.terms, ["postgres", "mysql"]);
+    assert_eq!(typed.name_search_term(query), "postgres or mysql");
+
+    let query = "tea from:me OR from:ana@example.com coffee";
+    let mut filters = every_kind_and_sessions();
+    let joined = read(&mut filters, query).unwrap();
+
+    assert_eq!(
+        joined.name_search_term(query),
+        "tea coffee",
+        "an OR joining two operators stands between no words"
+    );
+}
+
+#[test]
 fn an_or_alone_is_still_searched() {
     let mut filters = every_kind_and_sessions();
 
-    let read = read(&mut filters, "or").unwrap();
+    let alone = read(&mut filters, "or").unwrap();
 
-    assert_eq!(read.terms, ["or"]);
-    assert_eq!(read.name_search_term("or"), "or");
+    assert_eq!(alone.terms, ["or"]);
+    assert_eq!(alone.name_search_term("or"), "or");
+    assert_eq!(channel_name_search_term("or"), "or");
+
+    let mut filters = every_kind_and_sessions();
+    let beside_minus = read(&mut filters, "OR -draft").unwrap();
+
+    assert_eq!(
+        beside_minus.terms,
+        ["OR"],
+        "a minus word is no word to find"
+    );
+    assert_eq!(beside_minus.excluded_terms, ["draft"]);
 }
 
 #[test]

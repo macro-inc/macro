@@ -603,11 +603,7 @@ fn a_minus_from_me_beside_me_or_an_address_keeps_the_mail() {
 fn a_minus_from_joined_by_or_beside_a_search_of_email_leaves_out_each_sender() {
     let (filters, read, conditions) = apply("type:email -from:ana@example.com OR -from:me launch");
     assert_eq!(kinds(&filters), ["emails"]);
-    assert_eq!(
-        read.terms,
-        ["launch"],
-        "Mail's operators would keep OR as a word"
-    );
+    assert_eq!(read.terms, ["launch"], "no OR is a word to find");
     assert_eq!(
         filters.email_filters.text_matches,
         [email_from("ana@example.com", true)]

@@ -126,7 +126,8 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
       : only && searchIndexCategory(only);
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
-  const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
+  const query =
+    parts.read.operators === 0 ? parts.nameServiceText : parts.nameText;
   const leaveOut = only && searchIndexLeavesOut(only);
   return channelNameSearch(
     leaveOut ? { query, category, leaveOut } : { query, category }

@@ -19,6 +19,7 @@ import {
   searchQueryParts,
   searchTypeToken,
   splitSearchTerms,
+  withOrsBetween,
 } from './search-operators';
 
 type TypedQuery = {
@@ -205,6 +206,33 @@ describe('splitSearchTerms', () => {
   });
 });
 
+describe('withOrsBetween', () => {
+  it.each([
+    [
+      ['more', 'or', 'less'],
+      ['more', 'less'],
+      ['more', 'or', 'less'],
+    ],
+    [
+      ['from:me', 'sooner', 'OR', 'later'],
+      ['sooner', 'later'],
+      ['sooner', 'OR', 'later'],
+    ],
+    [
+      ['tea', 'from:me', 'OR', 'from:ana', 'coffee'],
+      ['tea', 'coffee'],
+      ['tea', 'coffee'],
+    ],
+    [['or', 'tea', 'or'], ['tea'], ['tea']],
+    [['launch'], ['launc'], ['launc']],
+  ])(
+    'puts back into %j, read as %j, the ORs between words: %j',
+    (typed, terms, words) => {
+      expect(withOrsBetween(typed, terms)).toEqual(words);
+    }
+  );
+});
+
 describe('searchedWords', () => {
   it.each([
     ['type:email -from:pat@example.com OR -from:me workers', ['workers']],
@@ -213,6 +241,7 @@ describe('searchedWords', () => {
     ['jsmith OR pat', ['jsmith', 'pat']],
     ['label:travel or label:receipts workers', ['workers']],
     ['or', ['or']],
+    ['OR -draft', ['OR']],
     ['workers & pages - notes', ['workers', 'pages', 'notes']],
     ['workers -draft "and pages"', ['workers', 'and pages']],
   ])('reads %s as looking for %j', (query, words) => {

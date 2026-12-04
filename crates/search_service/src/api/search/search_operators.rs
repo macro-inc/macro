@@ -13,7 +13,8 @@
 //! (`type:`, `status:`, `priority:`), whose values are alternatives however
 //! they are repeated (`type:task type:doc`). Anywhere else `OR` joins
 //! nothing and is no word to find either, so `tea OR coffee` finds what
-//! holds both words; only a search of `OR` alone looks for it.
+//! holds both words; only a search with no other word to find (`OR -draft`)
+//! looks for it.
 //! A term that names no operator, or one with an invalid value, stays a
 //! search term, and so do a `from:` and an `in:` that the email operators
 //! read.
@@ -696,8 +697,8 @@ pub(in crate::api::search) struct SearchOperators {
 /// they are Mail's, which the email operators read. A `from:` of `me` and
 /// addresses, or a `-from:`, joined by `OR` is read beside email alone too,
 /// which Mail's operators can't join, unless the request reaches only
-/// email, as Mail's own field asks. No `OR` is left among the terms unless
-/// it is all the search holds.
+/// email, as Mail's own field asks. No `OR` is left among the terms while
+/// an operator or another word to find (not one a minus leaves out) is.
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -741,7 +742,8 @@ pub(in crate::api::search) fn read_search_operators(
             Entry::Operator(group) => read.terms.extend(group.terms),
         }
     }
-    if read.operators > 0 || read.terms.iter().any(|term| !is_or(term)) {
+    let finds_a_word = |term: &String| !is_or(term) && left_out(term).is_none();
+    if read.operators > 0 || read.terms.iter().any(finds_a_word) {
         read.terms.retain(|term| !is_or(term));
     }
     read

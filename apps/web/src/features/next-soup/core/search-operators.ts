@@ -364,6 +364,37 @@ const isOneOf = <T extends string>(
 const hasWord = (text: string) => /[\p{Alphabetic}\p{N}]/u.test(text);
 
 /**
+ * `terms`, the words read from `typed` in its order, with each `OR` that
+ * stood between two of them put back: the words as a phrase holds them
+ * (`more or less`). `terms` alone when they can't be found in `typed` in that
+ * order, as the service's `with_ors_between` does.
+ */
+export function withOrsBetween(
+  typed: readonly string[],
+  terms: readonly string[]
+): string[] {
+  const words: string[] = [];
+  let ors: string[] = [];
+  let next = 0;
+  let afterWord = false;
+  for (const token of typed) {
+    if (next < terms.length && terms[next] === token) {
+      if (afterWord) words.push(...ors);
+      words.push(token);
+      ors = [];
+      next += 1;
+      afterWord = true;
+    } else if (afterWord && isOr(token)) {
+      ors.push(token);
+    } else {
+      afterWord = false;
+      ors = [];
+    }
+  }
+  return next < terms.length ? [...terms] : words;
+}
+
+/**
  * The query's terms as the service splits them: by whitespace outside
  * quotes, the quotes dropped.
  */
@@ -783,7 +814,8 @@ export type SearchOperators = {
  * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
- * No `OR` is left among the terms unless it is all the search holds.
+ * No `OR` is left among the terms while an operator or another word to find
+ * (not one a minus leaves out) is.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -844,7 +876,8 @@ export function readSearchOperators(
       result.terms.push(...entry.group.terms);
     }
   }
-  if (result.operators > 0 || result.terms.some((term) => !isOr(term))) {
+  const findsAWord = (term: string) => !isOr(term) && !leavesOut(term);
+  if (result.operators > 0 || result.terms.some(findsAWord)) {
     result.terms = result.terms.filter((term) => !isOr(term));
   }
   return result;
@@ -944,6 +977,12 @@ export type SearchQueryParts = {
    * check. Bound tokens are left out; they go with the request by id.
    */
   serviceText: string;
+  /**
+   * `serviceText` without an `OR` the search drops (`tea OR coffee` gives
+   * `tea coffee`), quotes kept: the words as typed that names are matched
+   * with.
+   */
+  nameServiceText: string;
   /**
    * The names `in:` gives without a `#` when they alone search mail: a
    * channel the view finds by one of them lists through its feed instead,
@@ -1309,15 +1348,18 @@ export function searchQueryParts(
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
   const typesConflict = searchOperatorTypesConflict(read);
+  const sent =
+    (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
+      ? tokens.filter((token) => !boundTokens.has(token))
+      : [];
+  const dropsOr = !read.terms.some(isOr);
   return {
     typesConflict,
-    serviceText:
-      (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
-        ? tokens
-            .filter((token) => !boundTokens.has(token))
-            .map(({ token }) => token)
-            .join(' ')
-        : '',
+    serviceText: sent.map(({ token }) => token).join(' '),
+    nameServiceText: sent
+      .filter((token) => !(dropsOr && isOr(token.term)))
+      .map(({ token }) => token)
+      .join(' '),
     channelNamesAlone:
       mailAlone && !namesSender
         ? read.groups.flatMap((group) =>
