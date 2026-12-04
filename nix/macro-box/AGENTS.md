@@ -60,7 +60,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   written by `macrod enroll`; without one, the deployed S3 bucket), with
   curl limited to that origin's scheme, so only a local stack's LocalStack
   is plain http. An image runtime that ships `identity`
-  (`<version>:<digest>`, a pinned published release) answers a plain update
+  (`<sourceSha>:<digest>`, a pinned published release) answers a plain update
   to that release as already ready, without a download or restart. It
   stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
@@ -772,12 +772,11 @@ existing credentials: no new pairing and no Claude login.
   (`builtins.getFlake "github:macro-inc/macro/<sourceSha>"`): the
   repository is public, so no credentials are needed, and the first
   evaluation on a machine downloads that commit's source once (~500 MB in
-  the store). `version` is `null` only for a `main` commit that was never
-  released. A released
-  pin also ships `identity` (`<sourceSha>:<digest>`, linked beside the
-  release's files), so the updater answers the rollout's request for that
-  release as already ready on a computer still on its image; an unreleased
-  pin ships none.
+  the store). The pin is always a release (`version` is required; boot
+  an unreleased runtime with `macro.box.agent.runtime`), and ships
+  `identity` (`<sourceSha>:<digest>`, linked beside the release's files),
+  so the updater answers the rollout's request for that release as already
+  ready on a computer still on its image.
   Bump it to a newer release of the major the release channels roll out,
   never across majors: the updater checks every update's revision against
   the image runtime too, so a pin in an older major refuses the channel's

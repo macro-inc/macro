@@ -58,8 +58,10 @@ for (const provider of PROVIDERS) {
       await expect.poll(() => scheduledTimes(mailbox)).toEqual([tomorrow]);
       await scheduledNotice(page).getByRole('button', { name: 'Undo' }).click();
       did('AC-055');
-      // Exactly: not the notice of a schedule cancelled from the composer.
-      await expect(notice(page, /^Schedule cancelled\.$/)).toBeVisible();
+      // No notice: the message reopening in its composer says it.
+      const subject = page.getByRole('textbox', { name: 'Subject' });
+      await expect(subject).toHaveValue('Taken back');
+      await expect(subject).toBeEditable();
       saw('STC-065');
       await expect.poll(() => scheduledTimes(mailbox)).toEqual([]);
       await expect
