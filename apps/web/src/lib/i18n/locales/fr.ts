@@ -1085,6 +1085,17 @@ export default {
     keepCurrentTime: 'Conserver le créneau actuel',
   },
   calendar: {
+    dayEvents: 'Événements du jour',
+    createOnDay: 'Créer un événement le jour sélectionné',
+    agendaEvents: 'Événements de l’agenda',
+    agendaStarting: 'Agenda à partir du {{date}}',
+    agendaSignIn: 'Connectez-vous pour voir les événements.',
+    agendaLoadError: 'Impossible de charger les événements.',
+    agendaNoEvents: 'Aucun événement',
+    agendaUntitled: '(Sans titre)',
+    agendaUntitledTask: 'Tâche sans titre',
+    agendaOutOfRange:
+      'Cette date est en dehors de la période disponible du calendrier.',
     allDay: 'Toute la journée',
     scheduleAllDay: '{{date}} · Toute la journée',
     scheduleAt: '{{date}}, {{time}}',

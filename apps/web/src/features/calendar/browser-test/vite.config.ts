@@ -120,6 +120,7 @@ export default defineConfig({
       'booking-links.html',
       'sessions.html',
       'draft.html',
+      'agenda.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

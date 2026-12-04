@@ -1080,6 +1080,17 @@ export default {
     keepCurrentTime: 'Mantener hora actual',
   },
   calendar: {
+    dayEvents: 'Eventos del día',
+    createOnDay: 'Crear evento en el día seleccionado',
+    agendaEvents: 'Eventos de la agenda',
+    agendaStarting: 'Agenda a partir del {{date}}',
+    agendaSignIn: 'Inicia sesión para ver los eventos.',
+    agendaLoadError: 'No se pudieron cargar los eventos.',
+    agendaNoEvents: 'No hay eventos',
+    agendaUntitled: '(Sin título)',
+    agendaUntitledTask: 'Tarea sin título',
+    agendaOutOfRange:
+      'Esta fecha está fuera del rango disponible del calendario.',
     allDay: 'Todo el día',
     scheduleAllDay: '{{date}} · Todo el día',
     scheduleAt: '{{date}}, {{time}}',

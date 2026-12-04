@@ -1046,6 +1046,17 @@ export default {
     keepCurrentTime: 'Säilytä nykyinen aika',
   },
   calendar: {
+    dayEvents: 'Päivän tapahtumat',
+    createOnDay: 'Luo tapahtuma valitulle päivälle',
+    agendaEvents: 'Agendan tapahtumat',
+    agendaStarting: 'Agenda alkaen {{date}}',
+    agendaSignIn: 'Kirjaudu sisään nähdäksesi tapahtumat.',
+    agendaLoadError: 'Tapahtumia ei voitu ladata.',
+    agendaNoEvents: 'Ei tapahtumia',
+    agendaUntitled: '(Nimetön)',
+    agendaUntitledTask: 'Nimetön tehtävä',
+    agendaOutOfRange:
+      'Tämä päivämäärä on kalenterin käytettävissä olevan aikavälin ulkopuolella.',
     allDay: 'Koko päivän',
     scheduleAllDay: '{{date}} · Koko päivän',
     scheduleAt: '{{date}} klo {{time}}',

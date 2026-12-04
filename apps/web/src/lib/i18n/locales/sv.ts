@@ -1044,6 +1044,17 @@ export default {
     keepCurrentTime: 'Behåll nuvarande tid',
   },
   calendar: {
+    dayEvents: 'Dagens händelser',
+    createOnDay: 'Skapa händelse på vald dag',
+    agendaEvents: 'Händelser i agendan',
+    agendaStarting: 'Agenda från {{date}}',
+    agendaSignIn: 'Logga in för att se händelser.',
+    agendaLoadError: 'Det gick inte att läsa in händelser.',
+    agendaNoEvents: 'Inga händelser',
+    agendaUntitled: '(Namnlös)',
+    agendaUntitledTask: 'Namnlös uppgift',
+    agendaOutOfRange:
+      'Det här datumet ligger utanför kalenderns tillgängliga intervall.',
     allDay: 'Heldag',
     scheduleAllDay: '{{date}} · Heldag',
     scheduleAt: '{{date}} {{time}}',

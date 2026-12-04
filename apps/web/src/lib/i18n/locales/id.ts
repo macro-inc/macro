@@ -1021,6 +1021,17 @@ export default {
     keepCurrentTime: 'Pertahankan waktu saat ini',
   },
   calendar: {
+    dayEvents: 'Acara pada hari tersebut',
+    createOnDay: 'Buat acara pada hari yang dipilih',
+    agendaEvents: 'Acara agenda',
+    agendaStarting: 'Agenda mulai {{date}}',
+    agendaSignIn: 'Masuk untuk melihat acara.',
+    agendaLoadError: 'Tidak dapat memuat acara.',
+    agendaNoEvents: 'Tidak ada acara',
+    agendaUntitled: '(Tanpa judul)',
+    agendaUntitledTask: 'Tugas tanpa judul',
+    agendaOutOfRange:
+      'Tanggal ini berada di luar rentang kalender yang tersedia.',
     allDay: 'Sepanjang hari',
     scheduleAllDay: '{{date}} · Sepanjang hari',
     scheduleAt: '{{date}}, {{time}}',

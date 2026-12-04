@@ -1043,6 +1043,17 @@ export default {
     keepCurrentTime: 'Behold nuværende tidspunkt',
   },
   calendar: {
+    dayEvents: 'Dagens begivenheder',
+    createOnDay: 'Opret begivenhed på den valgte dag',
+    agendaEvents: 'Begivenheder i agendaen',
+    agendaStarting: 'Agenda fra {{date}}',
+    agendaSignIn: 'Log ind for at se begivenheder.',
+    agendaLoadError: 'Begivenhederne kunne ikke indlæses.',
+    agendaNoEvents: 'Ingen begivenheder',
+    agendaUntitled: '(Uden titel)',
+    agendaUntitledTask: 'Opgave uden titel',
+    agendaOutOfRange:
+      'Denne dato ligger uden for kalenderens tilgængelige periode.',
     allDay: 'Hele dagen',
     scheduleAllDay: '{{date}} · Hele dagen',
     scheduleAt: '{{date}} kl. {{time}}',

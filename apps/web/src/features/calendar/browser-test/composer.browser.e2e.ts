@@ -576,7 +576,10 @@ test.describe('a new event started before the first calendar arrives', () => {
   });
 });
 
-for (const locale of ['de-DE', 'ja-JP']) {
+for (const { locale, allDay } of [
+  { locale: 'de-DE', allDay: 'Ganztägig' },
+  { locale: 'ja-JP', allDay: '終日' },
+]) {
   test.describe(`a new event's composer in ${locale}`, () => {
     test.use({ locale });
 
@@ -587,9 +590,11 @@ for (const locale of ['de-DE', 'ja-JP']) {
     test('speaks one language', async ({ page }) => {
       await answerCalendar(page, { events: [] });
       await openFixture(page, '/composer.html?grid');
-      await expect(
-        page.locator('.fc-timegrid-col[data-date="2030-01-05"]')
-      ).toBeVisible();
+      // The grid's hidden all-day label is translated: once it is, the
+      // interface language has loaded.
+      await expect(page.locator('.fc-timegrid-axis-cushion').last()).toHaveText(
+        allDay
+      );
       const slot = await emptyTime(page);
       await page.mouse.click(slot.x, slot.y);
       const composer = page.getByRole('region', { name: 'Event composer' });

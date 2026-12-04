@@ -94,6 +94,8 @@ export default {
   searchOutsideRange: "Outside the calendar's navigable range",
   searchLoading: 'Searching events…',
   searchUntitled: 'Untitled event',
+  // Calendar search isn't translated yet, while allDay is (Agenda).
+  searchAllDay: 'All day',
   searchFind: 'Find an event',
   searchHint: "Type part of an event's title.",
   searchEmpty: 'No matching events',
@@ -142,10 +144,12 @@ export default {
   agendaEvents: 'Agenda events',
   agendaStarting: 'Agenda starting {{date}}',
   agendaSignIn: 'Sign in to view events.',
-  agendaLoading: 'Loading events…',
   agendaLoadError: 'Events could not be loaded.',
   agendaNoEvents: 'No events',
   agendaUntitled: '(Untitled)',
+  // Agenda and the phone Month day sheet are translated; untitledTask's other
+  // surfaces (the Tasks sidebar, the composer, session details) aren't yet.
+  agendaUntitledTask: 'Untitled task',
   agendaOutOfRange: 'This date is outside the available calendar range.',
   viewLabel: 'Calendar view',
   viewDay: 'Day',
@@ -194,10 +198,8 @@ export default {
   planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
-  // The composer's own "All day", apart from allDay, which Agenda and search
-  // show translated: the composer isn't translated yet, and a surface speaks
-  // one language, so this stays English until its other messages are
-  // translated with it.
+  // The composer isn't translated yet, while allDay is (Agenda): this stays
+  // English until the composer's other messages are translated with it.
   composerAllDay: 'All day',
   composerRepeats: 'Repeats',
   customRepeat: 'Custom repeat',

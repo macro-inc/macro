@@ -1043,6 +1043,17 @@ export default {
     keepCurrentTime: 'Behold nåværende tidspunkt',
   },
   calendar: {
+    dayEvents: 'Dagens hendelser',
+    createOnDay: 'Opprett hendelse på valgt dag',
+    agendaEvents: 'Hendelser i agendaen',
+    agendaStarting: 'Agenda fra {{date}}',
+    agendaSignIn: 'Logg inn for å se hendelser.',
+    agendaLoadError: 'Kunne ikke laste inn hendelser.',
+    agendaNoEvents: 'Ingen hendelser',
+    agendaUntitled: '(Uten tittel)',
+    agendaUntitledTask: 'Oppgave uten tittel',
+    agendaOutOfRange:
+      'Denne datoen er utenfor kalenderens tilgjengelige periode.',
     allDay: 'Hele dagen',
     scheduleAllDay: '{{date}} · Hele dagen',
     scheduleAt: '{{date}} kl. {{time}}',
