@@ -94,6 +94,11 @@ export type EmailTrashRestorePoint = {
   trashes: { write: EmailFolderWrite; threadIds: readonly string[] }[];
 };
 
+/** What a restore predicts each thread back to, by thread id. */
+type RestorePredictions = ReadonlyMap<string, EmailTrashRestoreFieldsFragment>;
+
+const NO_PREDICTIONS: RestorePredictions = new Map();
+
 export function emailTrashRestorePoint(): EmailTrashRestorePoint {
   return { threads: new Map(), listed: new Set(), trashes: [] };
 }
@@ -104,7 +109,9 @@ export function emailTrashRestorePoint(): EmailTrashRestorePoint {
  * through the Trash's prediction until the restore's own is in. Any other
  * thread stays hidden, as one of a queued Trash does: a list can show it
  * only from a server page, which the cache's evaluation overrules once the
- * Trash's prediction is queued, so it would show and drop out again.
+ * Trash's prediction is queued, so it would show and drop out again. So
+ * does one the restore cannot predict back (`predictableThreads`): the
+ * Trash's prediction takes it out of the cache's lists once queued.
  * Returns the hold's release, for once the restore holds the threads
  * itself. */
 export function showEmailUndo(
@@ -112,10 +119,11 @@ export function showEmailUndo(
   threadIds: readonly string[]
 ): () => void {
   const { release } = holdEmailRestore(emailFolderWrite(), threadIds);
+  const predictions = predictableThreads(restorePoint);
   const unqueued = restorePoint.trashes
     .filter(({ write }) => write.transactionId() === undefined)
     .flatMap((trash) => trash.threadIds)
-    .filter((id) => restorePoint.listed.has(id));
+    .filter((id) => restorePoint.listed.has(id) && predictions.has(id));
   emailTrashHoldsOf(unqueued)(unqueued);
   return release;
 }
@@ -147,6 +155,8 @@ type BatchOptions = FolderStateOptions & {
   undoneTrashes: readonly EmailFolderWrite[];
   /** The Trash batch this restore replaces, whose uuid it takes. */
   replaces?: EmailFolderWrite;
+  /** What a restore predicts each thread back to, by thread id. */
+  predictions: RestorePredictions;
 };
 
 /** The batches a write sends: an Undo's restore keeps each batch the cache
@@ -180,14 +190,17 @@ export async function setEmailMailboxFolderStates(
 ): Promise<PromiseSettledResult<void>[]> {
   // Undo and Restore show every thread again at once, not batch by batch,
   // except one Undo cannot predict back: the cache could not read it before
-  // the Trash, so it stays hidden until its restore is answered rather than
-  // show from an older page and drop out again.
+  // the Trash, or the cache will not take what was read, so it stays hidden
+  // until its restore is answered rather than show from an older page and
+  // drop out again.
   const restoring = field === 'TRASHED' && !value;
+  const restorePoint = restoring ? options?.restorePoint : undefined;
+  const predictions = restorePoint
+    ? predictableThreads(restorePoint)
+    : NO_PREDICTIONS;
   const unpredicted = new Set(
-    restoring && options?.restorePoint
-      ? threadIds
-          .map(String)
-          .filter((id) => !options.restorePoint?.threads.has(id))
+    restorePoint
+      ? threadIds.map(String).filter((id) => !predictions.has(id))
       : []
   );
   // The others show once the last restore's prediction is queued: a list
@@ -242,6 +255,7 @@ export async function setEmailMailboxFolderStates(
             onPredictionQueued: restoring && last ? showPredicted : undefined,
             undoneTrashes,
             replaces,
+            predictions,
           }
         )
       )
@@ -297,6 +311,7 @@ async function setEmailMailboxFolderState(
     onPredictionQueued,
     undoneTrashes,
     replaces,
+    predictions,
   }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
@@ -350,10 +365,9 @@ async function setEmailMailboxFolderState(
     const revalidations = getEmailListRevalidations(client).filter(
       ({ document }) => mailListDocuments.has(document)
     );
-    const restored =
-      restoring && restorePoint
-        ? restorePrediction(input.threadIds, restorePoint)
-        : undefined;
+    const restored = restoring
+      ? restorePrediction(input.threadIds, predictions)
+      : undefined;
     // A write the cache queued runs before any it queues later. A disabled
     // or retired cache also reports its writes as queued, but sends them on
     // side by side: it is this client's host that must still be enabled.
@@ -626,13 +640,26 @@ async function withinBudget<T>(
   }
 }
 
+/** The threads a restore can predict back: none from a restore point read
+ * under a cache generation that is no longer current, as when the owner's
+ * generation was confirmed after the Trash began. The cache's queue drops a
+ * prediction stamped with an old generation, so the Trash's own would keep
+ * the thread out of the cache's lists until the restore is answered. */
+function predictableThreads(
+  restorePoint: EmailTrashRestorePoint
+): RestorePredictions {
+  const authority = crmSnapshotAuthorization();
+  const current =
+    !authority.paused && restorePoint.authorizationEpoch === authority.epoch;
+  return current ? restorePoint.threads : NO_PREDICTIONS;
+}
+
 /** Undo predicts each thread back to its Mail membership before the Trash;
  * the server's answer settles a thread it puts elsewhere. */
 function restorePrediction(
   threadIds: SetEmailThreadFolderStatesInput['threadIds'],
-  restorePoint: EmailTrashRestorePoint
+  threads: RestorePredictions
 ) {
-  const { threads } = restorePoint;
   if (!threadIds.some((id) => threads.has(String(id)))) return undefined;
   return {
     setEmailThreadFolderStates: threadIds.map((id) => {

@@ -1497,9 +1497,10 @@ stays cut off.
   before it still has the Trash's own prediction and would drop the row
   again. A thread a Mail list showed from the cache's evaluation, whose
   Trash the cache has not queued yet at Undo, is still in the cache's lists,
-  so it shows at once (`showEmailUndo`); one only a server page listed stays
-  hidden, since the Trash's prediction takes it out of the cache's lists
-  once queued. A Mail list keeps an earlier evaluation that has it
+  so it shows at once (`showEmailUndo`) when its restore can predict it
+  back; one only a server page listed stays hidden, since the Trash's
+  prediction takes it out of the cache's lists once queued. A Mail list
+  keeps an earlier evaluation that has it
   (`heldOver` in `create-soup-live-query.ts`) while a later one, made before
   the restore's prediction is in, leaves it out (`unqueuedRestoreKeys`).
   Never build a row in Mail code for a thread the cache's lists leave out:
@@ -1544,8 +1545,11 @@ stays cut off.
   answer. A restore queued behind the Trash is reported done when admitted,
   and one the server refuses later still raises "Failed to restore from
   Trash" (`onRestoreRefused`). A thread with no prediction (the cache did
-  not hold it yet, as in the first catch-up after opening Mail, or the read
-  had not answered) keeps its Trash hold until the restore is answered,
+  not hold it yet, as in the first catch-up after opening Mail, the read
+  had not answered, or it was read under a cache generation the page no
+  longer holds, as when the owner's generation is confirmed after the Trash
+  began: the cache's queue drops a prediction stamped with an old one,
+  `predictableThreads`) keeps its Trash hold until the restore is answered,
   refused, its queue reset, or a Trash hold's 30 seconds pass, so it comes
   back once instead of showing from an older page and dropping out again;
   only the holds that hid it at Undo let it go, so a newer Trash of it keeps

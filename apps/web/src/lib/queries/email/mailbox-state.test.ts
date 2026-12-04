@@ -74,6 +74,8 @@ const mocks = vi.hoisted(() => ({
   host: { disabled: false } as { disabled: boolean },
   /** The records mounted Mail lists render, by key. */
   shown: new Map<string, object>(),
+  /** The cache generation this page holds. */
+  epoch: 'epoch-1',
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
@@ -107,7 +109,7 @@ vi.mock('@service-storage/email-mailbox-effects-exchange', () => ({
 }));
 
 vi.mock('@app/lib/urql-solid/authorization', () => ({
-  crmSnapshotAuthorization: () => ({ epoch: 'epoch-1', paused: false }),
+  crmSnapshotAuthorization: () => ({ epoch: mocks.epoch, paused: false }),
 }));
 
 vi.mock('@graphql-cache/session-generation', () => ({
@@ -145,6 +147,7 @@ beforeAll(() =>
 );
 afterEach(() => {
   mocks.shown.clear();
+  mocks.epoch = 'epoch-1';
   exporter.reset();
 });
 
@@ -698,6 +701,53 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     await trashed;
     stopShowing();
     emailTrashHoldsOf(['early'])(['early']);
+  });
+
+  it('keeps hiding at Undo a thread a list showed under a cache generation the page no longer holds', async () => {
+    mocks.enqueues.length = 0;
+    mocks.answers.true = 'queued-later';
+    mocks.shown.set('GraphqlSoupEmailThread:early', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+      id: 'early',
+    });
+    const restorePoint = emailTrashRestorePoint();
+    const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
+      restorePoint,
+    });
+    await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+    mocks.epoch = 'epoch-2';
+
+    const stopShowing = showEmailUndo(restorePoint, ['early']);
+    // Its restore cannot predict it back: the Trash's prediction would take
+    // it out of the cache's lists once queued.
+    expect(held('early')).toBe(true);
+    mocks.enqueues[0]();
+    await trashed;
+    stopShowing();
+    emailTrashHoldsOf(['early'])(['early']);
+  });
+
+  it('predicts nothing back from a restore point read under a cache generation the page no longer holds', async () => {
+    const restorePoint = emailTrashRestorePoint();
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', true, {
+      restorePoint,
+    });
+    // The owner's generation was confirmed after the Trash began: the cache
+    // drops a prediction stamped with the old one.
+    mocks.epoch = 'epoch-2';
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', false, {
+      restorePoint,
+    });
+    expect(sentPrediction(1)).toBeUndefined();
+    expect(held('one') && held('two')).toBe(true);
+
+    settle({
+      mutationUuid: uuid(1),
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    expect(held('one') || held('two')).toBe(false);
   });
 
   it('keeps hiding at Undo a thread whose Trash the cache queued', async () => {
