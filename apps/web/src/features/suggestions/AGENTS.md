@@ -40,7 +40,14 @@ none of it: its idle pane is the composer alone.
   is that message; `queries/draft-origin.ts` reads the feed's own entry and
   never polls. Its **Drafted by Macro** opens For you with that suggestion
   shown first, on Done once it is done (`openSuggestion`, the
-  `forYou.suggestion` search), the bar
+  `forYou.suggestion` search). When another split already shows For you
+  (`paneShowing`, leaving out the split the open starts in, as next-soup
+  does), it opens from the thread's split without `preferNewSplit`,
+  so the router's claim yields to that split, and `focusShownPane` gives it the
+  keyboard, as search results do (`docs/agent-guide/search.md`); asking for a
+  new split would update For you without bringing it up. On touch, stacked
+  panes keep opening For you as before. The split focus browser test checks
+  it with and without room for another column. The bar
   links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request
   typed, unsent. A send time takes the card's footer instead, and a draft
