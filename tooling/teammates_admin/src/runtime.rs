@@ -1,23 +1,30 @@
-//! `teammates_admin runtime`: one dev teammate's runtime update, through
-//! agent_harness_service's internal `/internal/runtime-updates` routes. The
-//! service checks the bundle against its deployment's bucket and records
-//! the request; its runtime update pass runs it. Releases reach computers
-//! through `channels`; this is for trying one build on one dev teammate.
+//! `teammates_admin runtime`: the environment's desired teammate runtime,
+//! and one computer's update to try a build, as the control plane's
+//! `runtime` commands (`POST /internal/admin`). The harness rolls the
+//! desired runtime to every computer at once.
 //!
-//! The request file holds a presigned URL: it is read, never printed.
+//! An update's request file holds a presigned URL: it is read, never
+//! printed.
 
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::time::Duration;
 
 use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes::domain::runtime_admin::{
+    DesiredRuntime, RuntimeChoice, RuntimeCommand, RuntimeOutcome,
+};
 use hosted_runtimes::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome};
-use hosted_runtimes::inbound::operator_router::{OutcomeView, UpdateRequest, UpdateView};
-use macro_service_urls::macro_env::Environment;
+use semver::Version;
+use teammates_control::domain::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::environment;
+use crate::confirm;
 use crate::harness::Harness;
+
+#[cfg(test)]
+mod test;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Longer than an update's deadline, so `--wait` sees its outcome.
@@ -25,11 +32,24 @@ const WAIT_LIMIT: Duration = Duration::from_secs(95 * 60);
 /// How often `--wait` asks for the outcome.
 const WAIT_INTERVAL: Duration = Duration::from_secs(10);
 
-const ROUTES: &str = "/internal/runtime-updates";
-
 #[derive(Debug, clap::Subcommand)]
-pub enum RuntimeCommand {
-    /// Request a runtime update of one dev teammate's computer.
+pub enum RuntimeCommandLine {
+    /// The runtime every computer should run.
+    Desired,
+    /// Set the runtime every computer should run: a released version, or
+    /// `newest` to follow the newest release of its major.
+    SetDesired {
+        /// A released version, or `newest`.
+        choice: Choice,
+        /// The desired version you read (`unset` before any): refused if it
+        /// changed since. Read now when left out.
+        #[arg(long)]
+        expected: Option<Expected>,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Request one computer's update to a build, to try it.
     Update {
         /// The teammate's computer.
         #[arg(long)]
@@ -41,56 +61,213 @@ pub enum RuntimeCommand {
         /// Wait for its outcome, and fail unless it applied.
         #[arg(long)]
         wait: bool,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// A requested update's outcome.
     Status { id: Uuid },
 }
 
+/// `newest` or a version, as typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice(RuntimeChoice);
+
+impl FromStr for Choice {
+    type Err = semver::Error;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text == "newest" {
+            return Ok(Self(RuntimeChoice::Newest));
+        }
+        Ok(Self(RuntimeChoice::Version {
+            version: Version::parse(text)?,
+        }))
+    }
+}
+
+/// A version, or `unset`, as typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Expected(Option<Version>);
+
+impl FromStr for Expected {
+    type Err = semver::Error;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text == "unset" {
+            return Ok(Self(None));
+        }
+        Version::parse(text).map(|version| Self(Some(version)))
+    }
+}
+
+/// The control plane command for `set-desired`.
+fn set_desired(choice: Choice, expected: Option<Version>) -> RuntimeCommand {
+    RuntimeCommand::SetDesired {
+        choice: choice.0,
+        expected,
+    }
+}
+
 /// Run one `runtime` subcommand.
-pub async fn run(command: RuntimeCommand) -> Result<(), rootcause::Report> {
+pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
     let harness = Harness::new(REQUEST_TIMEOUT)?;
     match command {
-        RuntimeCommand::Update {
+        RuntimeCommandLine::Desired => {
+            print_desired(
+                desired(&harness, RuntimeCommand::Desired {})
+                    .await?
+                    .as_ref(),
+            );
+        }
+        RuntimeCommandLine::SetDesired {
+            choice,
+            expected,
+            yes,
+        } => {
+            let expected = match expected {
+                Some(Expected(expected)) => expected,
+                None => desired(&harness, RuntimeCommand::Desired {})
+                    .await?
+                    .and_then(|desired| desired.version),
+            };
+            if !yes {
+                let to = match &choice.0 {
+                    RuntimeChoice::Newest => "newest".to_owned(),
+                    RuntimeChoice::Version { version } => version.to_string(),
+                };
+                let from = expected
+                    .as_ref()
+                    .map_or_else(|| "unset".to_owned(), ToString::to_string);
+                confirm::typed(&format!("Move every computer from {from} to {to}"), &to)?;
+            }
+            print_desired(
+                desired(&harness, set_desired(choice, expected))
+                    .await?
+                    .as_ref(),
+            );
+        }
+        RuntimeCommandLine::Update {
             computer,
             request,
             wait,
+            yes,
         } => {
-            let Environment::Develop = environment::current()? else {
-                return Err(rootcause::report!(
-                    "a single runtime update is dev only; release through `channels`"
-                ));
-            };
             let bundle: RuntimeBundle =
                 serde_json::from_slice(&Zeroizing::new(std::fs::read(request)?))
                     .map_err(|_| rootcause::report!("the request is not a runtime bundle"))?;
-            if !bundle.well_formed() {
-                return Err(rootcause::report!("the request is not a runtime bundle"));
-            }
-            let recorded: UpdateView = harness
-                .post(ROUTES, Some(&UpdateRequest { computer, bundle }))
-                .await?;
-            println!("runtime update {} recorded", recorded.id);
+            let confirm = if yes {
+                computer
+            } else {
+                let typed = confirm::answer(
+                    &format!("Update computer {computer} to this build"),
+                    &computer.to_string(),
+                )?;
+                typed
+                    .parse()
+                    .map_err(|_| rootcause::report!("not confirmed: nothing changed"))?
+            };
+            let id = match runtime(
+                &harness,
+                RuntimeCommand::Update {
+                    computer,
+                    bundle,
+                    confirm,
+                },
+            )
+            .await?
+            {
+                RuntimeOutcome::Recorded { id } => id,
+                RuntimeOutcome::NotFromBucket => {
+                    return Err(rootcause::report!(
+                        "the bundle is not from this deployment's runtime bucket"
+                    ));
+                }
+                RuntimeOutcome::Ineligible => {
+                    return Err(rootcause::report!(
+                        "computer {computer} is not a running agent teammate's, \
+                         or something else holds it"
+                    ));
+                }
+                other => return Err(unexpected(&other)),
+            };
+            println!("runtime update {id} recorded");
             if wait {
-                return wait_for(&harness, recorded.id).await;
+                return wait_for(&harness, id).await;
             }
         }
-        RuntimeCommand::Status { id } => {
-            let answer: OutcomeView = harness.get(&format!("{ROUTES}/{id}")).await?;
-            match answer.outcome {
-                Some(outcome) => println!("runtime update {id}: {}", outcome.as_ref()),
-                None => println!("runtime update {id}: pending"),
-            }
-        }
+        RuntimeCommandLine::Status { id } => match status(&harness, id).await? {
+            Some(outcome) => println!("runtime update {id}: {}", outcome.as_ref()),
+            None => println!("runtime update {id}: pending"),
+        },
     }
     Ok(())
+}
+
+async fn runtime(
+    harness: &Harness,
+    command: RuntimeCommand,
+) -> Result<RuntimeOutcome, rootcause::Report> {
+    match harness.admin(&AdminCommand::Runtime(command)).await? {
+        AdminOutcome::Runtime(outcome) => Ok(outcome),
+        other => Err(rootcause::report!(
+            "the harness answered another area's outcome: {other:?}"
+        )),
+    }
+}
+
+async fn desired(
+    harness: &Harness,
+    command: RuntimeCommand,
+) -> Result<Option<DesiredRuntime>, rootcause::Report> {
+    match runtime(harness, command).await? {
+        RuntimeOutcome::Desired { desired } => Ok(desired),
+        other => Err(unexpected(&other)),
+    }
+}
+
+async fn status(
+    harness: &Harness,
+    id: Uuid,
+) -> Result<Option<RuntimeUpdateOutcome>, rootcause::Report> {
+    match runtime(harness, RuntimeCommand::Status { id }).await? {
+        RuntimeOutcome::Status { result, .. } => Ok(result),
+        other => Err(unexpected(&other)),
+    }
+}
+
+fn unexpected(outcome: &RuntimeOutcome) -> rootcause::Report {
+    rootcause::report!("the harness answered another command's outcome: {outcome:?}")
+}
+
+fn print_desired(desired: Option<&DesiredRuntime>) {
+    let Some(desired) = desired else {
+        println!("no desired runtime: computers keep their image's runtime");
+        return;
+    };
+    let version = desired
+        .version
+        .as_ref()
+        .map_or_else(|| "unset".to_owned(), ToString::to_string);
+    let follows = if desired.follow_newest {
+        format!(", following the newest {}.x", desired.major)
+    } else {
+        String::new()
+    };
+    println!(
+        "desired runtime {version}{follows} (since {})",
+        desired.updated_at
+    );
+    if let Some(rolling) = &desired.rolling {
+        println!("  rolling {rolling}");
+    }
 }
 
 /// Ask for `id`'s outcome until it has one.
 async fn wait_for(harness: &Harness, id: Uuid) -> Result<(), rootcause::Report> {
     let deadline = tokio::time::Instant::now() + WAIT_LIMIT;
     loop {
-        let answer: OutcomeView = harness.get(&format!("{ROUTES}/{id}")).await?;
-        if let Some(outcome) = answer.outcome {
+        if let Some(outcome) = status(harness, id).await? {
             println!("runtime update {id}: {}", outcome.as_ref());
             return match outcome {
                 RuntimeUpdateOutcome::Applied => Ok(()),

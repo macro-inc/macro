@@ -17,6 +17,7 @@ use forms::domain::events::FormMacroEvent;
 use initiative::domain::events::InitiativeMacroEvent;
 use macro_event_broker::MacroEvent as _;
 use messages::outbound::broker::MessageMacroEvent;
+use password_events::PasswordMacroEvent;
 use projects_hex::domain::events::ProjectMacroEvent;
 use properties::domain::events::PropertyMacroEvent;
 use time_tracking::domain::events::TimeEntryMacroEvent;
@@ -40,6 +41,7 @@ mod source {
             FormMacroEvent,
             AgentSessionLifecycleMacroEvent,
             TimeEntryMacroEvent,
+            PasswordMacroEvent,
     );
 }
 pub(crate) use source::ActivitySourceEvent;
@@ -85,6 +87,13 @@ pub(crate) async fn ingest(
             ActivitySourceEvent::FormMacroEvent(event) => arm(event.event()),
             ActivitySourceEvent::AgentSessionLifecycleMacroEvent(event) => arm(event.event()),
             ActivitySourceEvent::TimeEntryMacroEvent(event) => arm(event.event()),
+            ActivitySourceEvent::PasswordMacroEvent(event) => {
+                let envelope = event.event();
+                channels::domain::activity::ingest_password_event(
+                    envelope.event_id,
+                    &envelope.event,
+                )
+            }
         }
     })
     .await

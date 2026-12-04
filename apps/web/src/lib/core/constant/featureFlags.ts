@@ -117,6 +117,15 @@ export function isFeatureEnabled(flag: Flag): boolean {
 }
 
 /**
+ * Imperative snapshot that tells "off" from "not answered yet": `undefined`
+ * until PostHog has an answer for the flag. Env/`default` override wins.
+ */
+export function featureFlagAnswer(flag: RemoteFlag): boolean | undefined {
+  if (flag.override !== undefined) return flag.override;
+  return analytics.posthog.isFeatureEnabled(flag.key);
+}
+
+/**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
  */
@@ -157,6 +166,15 @@ export const enableAgentTeammates = defineFlag({
   env: 'ENABLE_AGENT_TEAMMATES',
   default: DEV_MODE_ENV || undefined,
 });
+
+/**
+ * The teammate sidebar's People pane, a mock over invented people until
+ * teammates expose their relationship records. Never on outside dev builds.
+ */
+export const ENABLE_TEAMMATE_PEOPLE = defineFlag({
+  env: 'ENABLE_TEAMMATE_PEOPLE',
+  default: DEV_MODE_ENV,
+}).enabled;
 
 /**
  * Auto in the agent composer's mode switch: the agent harness picks Chat or

@@ -8,11 +8,12 @@ Windows, Linux, and mobile layouts do not add this space.
 On macOS, Back and Forward arrows beside the traffic lights navigate the active
 split's history. Each arrow is
 disabled when its direction has no entry. Sidebar controls remain inside each
-workspace. The top-right split icon opens another Home split to the right of
-the active split, even when Home is already open, and is disabled when that
+workspace. The top-right split icon opens the default page (see
+[Sidebar](#sidebar-a11y-names-are-load-bearing)) in another split to the right
+of the active split, even when it is already open, and is disabled when that
 split has no room to divide. Its tooltip is “New split” and displays the
 registered new-split shortcut (`\`). The icon before it, “New split below”
-(`|`), opens Home stacked below the active split.
+(`|`), opens the default page stacked below the active split.
 
 ## Desktop tabs (macOS, `enable-desktop-tabs` flag)
 
@@ -24,7 +25,7 @@ they had. Background tabs are hidden, inert, and skip
 rendering; past five, the least recently used unmount and reload when next
 opened. Closing the active tab runs its unsaved-changes guards. A tab holding more than one split shows a
 split icon with the count. The strip's `+` button (and `Cmd+T`) opens a tab on
-Home; the `X` or a middle click closes one (the last tab cannot close).
+the default page; the `X` or a middle click closes one (the last tab cannot close).
 `Cmd+W` (File > Close Tab) closes the active tab, or the window when it is
 the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
@@ -253,7 +254,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 
 | Route | Surface |
 | --- | --- |
-| `/app` | Redirects to Home |
+| `/app` | Redirects to the default page (Home unless the person moved another app above it in the sidebar) |
 | `/app/welcome` | Login page (when unauthenticated) |
 | `/app/invite?token=<token>` | GTM invite welcome page ("Welcome, <first name>", Continue → signup). Links come from the staff portal, last 48h, and grant the first month of Premium free once the account is created |
 | `/app/internal/invite-links` | Macro staff only (`@macro.com`): create GTM invite links and track opens, signups, and subscriptions |
@@ -319,7 +320,7 @@ pages outside the app (`/app/login`, `/app/welcome`, `/app/signup`,
 `/app/onboarding`, `/app/setup`, the invite pages, `/app/meet/...` and
 `/app/task-slug/...`) render without the split layout and take one part only.
 `/app/login/~/home` and URLs nothing matches, such as `/app/garbage`, are
-replaced with `/app`, which goes to Home or to login. An unknown split among app
+replaced with `/app`, which goes to the default page or to login. An unknown split among app
 splits (`/app/mail/~/garbage`) shows the in-split 404 instead. A split that
 navigates to a page outside the app replaces every split; Back restores them.
 
@@ -378,9 +379,9 @@ while retaining the theme hue. Any split can be divided beside or stacked:
 the split menu (right-click a split's header) offers **New split left**,
 **right**, **above**, and **below**, each splitting that split and disabled
 when it lacks room (400px wide, 240px tall per split). `\` (or Cmd+\ while
-typing) opens Home to the right of the active split, so in a stack only the
-active split divides; `|` (Shift+\, or Shift+Cmd+\ while typing) stacks Home
-below it. A new split beside others along the same axis takes an equal share.
+typing) opens the default page to the right of the active split, so in a
+stack only the active split divides; `|` (Shift+\, or Shift+Cmd+\ while
+typing) stacks it below. The split menu's new splits open the default page too. A new split beside others along the same axis takes an equal share.
 Option+Shift-click (Alt+Shift elsewhere) on anything that
 Shift-clicks into a new split opens it below the split it came from. Closing a
 stacked split gives its space to its neighbours; **Swap split left/right**
@@ -661,8 +662,15 @@ The outer sidebar is an icon rail; labels appear in tooltips.
 
 Open **More → Customize sidebar** to show, hide, or reorder available apps.
 On desktop, drag an app by its **Reorder <name>** handle; Up/Down on the focused
-handle also moves it. Touch devices offer move buttons. Home stays first and
-cannot be hidden. Verify that hovering within a destination row keeps the drag
+handle also moves it. Touch devices offer move buttons. Home moves and hides like
+any other app; a hidden Home stays in More, and `g h` and `/app/home` still open
+it. The top app shown on the rail is the default page: `/app` (launch, sign-in,
+invites), a new desktop tab, the new-split controls, finishing onboarding, and
+closing Settings when nothing came before it all open it. Home is the default
+page until the person changes the order, and again when every app is hidden. A
+flag that has not loaded yet counts as on. The preferences live in this
+browser's storage (`macro:sidebar:prefs`) and do not sync. Touch devices use the
+mobile dock and always open Home. Verify that hovering within a destination row keeps the drag
 preview stable, dropping saves the order, and reopening retains it. In short
 desktop windows, the rail shows only whole app buttons: apps that don't fit move
 to the top of More in rail order, and More and the footer remain reachable.
