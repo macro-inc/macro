@@ -65,6 +65,99 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
   await expect(page.getByRole('button', { name: 'Columns' })).toHaveCount(0);
 });
 
+test('desktop right-click opens item actions on Grid cards and the create menu on empty space', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // List: empty space below the rows opens the create menu, and its
+  // choices create in place.
+  const listViewport = page.locator('[data-drive-create-menu-area]');
+  const listBox = await listViewport.boundingBox();
+  if (!listBox) throw new Error('Drive content area has no box');
+  await page.mouse.click(
+    listBox.x + listBox.width / 2,
+    listBox.y + listBox.height - 24,
+    { button: 'right' }
+  );
+  const createMenu = page.getByRole('menu');
+  await expect(
+    createMenu.getByRole('menuitem', { name: /New folder/ }).first()
+  ).toBeVisible();
+  await expect(
+    createMenu.getByRole('menuitem', { name: /Upload files/ })
+  ).toBeVisible();
+  await createMenu
+    .getByRole('menuitem', { name: /New folder/ })
+    .first()
+    .click();
+  await expect(page.getByLabel('New folder name')).toBeFocused();
+  await page.getByLabel('New folder name').press('Escape');
+
+  // A row keeps its own item menu.
+  await page
+    .getByRole('row', { name: /Q3 Operating Plan\.md/ })
+    .click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /New folder/ })).toHaveCount(
+    0
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // Grid: a card right-click opens the same item actions as a List row,
+  // for files and folders.
+  await page.getByRole('button', { name: 'Grid' }).click();
+  for (const id of ['doc-plan', 'folder-product']) {
+    await page
+      .locator(`[data-drive-card-id="${id}"]`)
+      .click({ button: 'right' });
+    await expect(
+      page.getByRole('menuitem', { name: 'Duplicate' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: /New folder/ })
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+
+  // Grid: a card's rename field keeps the browser's own menu.
+  const planCard = page.locator('[data-drive-card-id="doc-plan"]');
+  await planCard.hover();
+  await planCard.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const renameField = page.getByLabel('Rename Q3 Operating Plan.md');
+  await expect(renameField).toBeFocused();
+  await renameField.click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await renameField.press('Escape');
+
+  // Grid: empty space below the cards opens the create menu.
+  const gridBox = await listViewport.boundingBox();
+  if (!gridBox) throw new Error('Drive content area has no box');
+  await page.mouse.click(
+    gridBox.x + gridBox.width / 2,
+    gridBox.y + gridBox.height - 24,
+    { button: 'right' }
+  );
+  await expect(
+    page.getByRole('menuitem', { name: /New folder/ }).first()
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Starred rows have no item menu, and the create menu stays off there.
+  await page.getByRole('button', { name: 'Starred' }).click();
+  const starred = page.getByRole('main').getByText(/Note/).first();
+  await expect(starred).toBeVisible();
+  await starred.click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
 test('desktop keyboard navigation, extension-preserving inline rename, trash, undo, and Trash restore', async ({
   page,
 }) => {
@@ -253,7 +346,7 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
     page.getByRole('row', { name: /Employee Handbook\.pdf/ })
   ).toBeVisible();
   // Widening the search lists every owner's files, not only the viewer's.
-  await expect(page.getByTestId('drive-filter-source')).toContainText(
+  await expect(page.getByTestId('drive-filter-scope')).toContainText(
     'All files'
   );
   await searchInput.fill('Board Review');
@@ -291,10 +384,17 @@ test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and
   await page.getByTestId('drive-ask-ai').click();
   await expect(page.locator('[data-ask-ai-calls="1"]')).toHaveCount(1);
 
-  // People -> My agents filters to agent-authored documents even from My Drive.
-  await page.getByTestId('drive-filter-people').getByRole('button').click();
-  await page.getByRole('menuitemcheckbox', { name: /My agents/ }).click();
+  // The shared filter menu: People -> My agents filters to agent-authored
+  // documents even from My Drive, and shows the Soup filter chip.
+  const filterMenu = page.getByTestId('drive-filter-menu').getByRole('button');
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'People' }).hover();
+  await page.getByRole('option', { name: /My agents/ }).click();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByTestId('drive-filter-created-by')).toContainText(
+    'My agents'
+  );
   await expect(
     page.getByRole('row', { name: /Daily Research Digest\.md/ })
   ).toBeVisible();
@@ -302,18 +402,84 @@ test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toHaveCount(0);
 
-  // Clear people filter via inline x button.
+  // Clear the people filter from its chip.
   await page.getByRole('button', { name: 'Remove People filter' }).click();
+  await expect(page.getByTestId('drive-filter-created-by')).toHaveCount(0);
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
 
   // Modified -> Today keeps recently updated docs.
-  await page.getByTestId('drive-filter-modified').getByRole('button').click();
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Modified' }).hover();
   await page.getByRole('menuitemradio', { name: 'Today' }).click();
+  await expect(page.getByTestId('drive-filter-modified')).toContainText(
+    'Today'
+  );
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
+
+  // Picking the source already shown keeps the other filters.
+  await page.getByRole('button', { name: 'Remove Modified filter' }).click();
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Source' }).hover();
+  await page.getByRole('menuitemradio', { name: 'All files' }).click();
+  await page.keyboard.press('Escape');
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Modified' }).hover();
+  await page.getByRole('menuitemradio', { name: 'Today' }).click();
+  await page.keyboard.press('Escape');
+  const sourceChip = page.getByTestId('drive-filter-scope');
+  await sourceChip.getByRole('button').first().click();
+  await page.getByRole('menuitem', { name: 'All files' }).click();
+  await expect(sourceChip).toContainText('All files');
+  await expect(page.getByTestId('drive-filter-modified')).toContainText(
+    'Today'
+  );
+});
+
+test('desktop Tags filter keeps its menu and chip to their width with a long tag name', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+
+  const filterMenu = page.getByTestId('drive-filter-menu').getByRole('button');
+  await expect(filterMenu).toBeVisible({ timeout: 15_000 });
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Tags' }).hover();
+  const longTag = page.getByRole('option', { name: /Quarterly planning/ });
+  await expect(longTag).toBeVisible();
+  // The tag list keeps its fixed width; the long name truncates in its row.
+  const listBox = await page.getByRole('listbox').boundingBox();
+  expect(listBox?.width ?? 0).toBeLessThanOrEqual(270);
+  await longTag.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  const chip = page.getByTestId('drive-filter-tags');
+  await expect(chip).toContainText('Quarterly planning');
+  const chipBox = await chip.boundingBox();
+  expect(chipBox?.width ?? 0).toBeLessThanOrEqual(260);
+
+  // The chip's value reopens the same searchable tag picker.
+  await chip.getByRole('button').first().click();
+  const launch = page.getByRole('option', { name: 'Launch' });
+  await expect(launch).toBeVisible();
+
+  // Only swaps the sole tag in one step: the chip stays mounted and its
+  // picker stays open.
+  await chip.evaluate((element) => {
+    element.dataset.mark = 'kept';
+  });
+  await launch.hover();
+  await launch.getByRole('button', { name: 'Only' }).click();
+  await expect(chip).toContainText('Launch');
+  await expect(chip).not.toContainText('Quarterly planning');
+  await expect(chip).toHaveAttribute('data-mark', 'kept');
+  await expect(launch).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('desktop Shared with me groups Direct vs Team & Channels with provenance badges and filters', async ({
@@ -327,7 +493,8 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
     .getByRole('button', { name: 'Shared with me' })
     .click();
 
-  // Default "All" scope partitions into Shared directly and Team & Channels sections with badges.
+  // Default "All" scope lists Shared directly and Team & Channels sections,
+  // each from its own paged query, with badges.
   const directSection = page.locator('[data-drive-shared-section="direct"]');
   const teamSection = page.locator(
     '[data-drive-shared-section="team_or_channel"]'
@@ -335,7 +502,25 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(directSection).toBeVisible();
   await expect(teamSection).toBeVisible();
   await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByText('1:1 Feedback Notes.md')).toHaveCount(0);
+
+  // Each section pages on its own: only Shared directly has more, and its
+  // Load more adds the next page to that section without moving the other.
+  await expect(
+    teamSection.getByRole('button', { name: /Load more/ })
+  ).toHaveCount(0);
+  const teamRowsBefore = await teamSection.getByRole('row').count();
+  await directSection
+    .getByRole('button', { name: 'Load more in Shared directly' })
+    .click();
   await expect(directSection.getByText('1:1 Feedback Notes.md')).toBeVisible();
+  await expect(
+    directSection.getByRole('button', { name: /Load more/ })
+  ).toHaveCount(0);
+  await expect(teamSection.getByRole('row')).toHaveCount(teamRowsBefore);
+  await expect(
+    page.getByRole('button', { name: 'Load more', exact: true })
+  ).toHaveCount(0);
   await expect(
     directSection.locator('[data-share-provenance="direct"]')
   ).toBeVisible();
@@ -380,6 +565,34 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     page.getByRole('row', { name: /Board Review Memo\.md/ })
   ).toHaveCount(0);
+});
+
+test('desktop Shared with me keeps a section whose read failed, with its own Try again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sharedFail`);
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+
+  const directSection = page.locator('[data-drive-shared-section="direct"]');
+  const teamSection = page.locator(
+    '[data-drive-shared-section="team_or_channel"]'
+  );
+  // The failed section has no rows, yet stays with its error and Try again.
+  await expect(teamSection.getByText('API Migration Plan.md')).toBeVisible();
+  await expect(directSection.getByRole('alert')).toContainText(
+    'This section couldn’t be loaded.'
+  );
+  await expect(directSection.getByText('Board Review Memo.md')).toHaveCount(0);
+
+  await directSection
+    .getByRole('button', { name: 'Try again loading Shared directly' })
+    .click();
+  await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByRole('alert')).toHaveCount(0);
 });
 
 test.describe('mobile phone width (390x844 touch)', () => {
@@ -494,6 +707,21 @@ test.describe('mobile phone width (390x844 touch)', () => {
       page.locator('[data-drive-mobile-shared-section="team_or_channel"]')
     ).toBeVisible();
 
+    // Shared directly pages on its own, from a Load more inside its section.
+    const mobileDirect = page.locator(
+      '[data-drive-mobile-shared-section="direct"]'
+    );
+    await expect(mobileDirect.getByText('1:1 Feedback Notes.md')).toHaveCount(
+      0
+    );
+    await mobileDirect
+      .getByRole('button', { name: 'Load more in Shared directly' })
+      .click();
+    await expect(mobileDirect.getByText('1:1 Feedback Notes.md')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Load more', exact: true })
+    ).toHaveCount(0);
+
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
     );
@@ -509,5 +737,35 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await mobileScopeTabs.getByText('Team & Channels', { exact: true }).click();
     await expect(page.getByText('API Migration Plan.md')).toBeVisible();
     await expect(page.getByText('Board Review Memo.md')).toHaveCount(0);
+  });
+
+  test('Shared with me touch Grid pages each section from its own Load more', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1`);
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await page.getByRole('button', { name: 'Shared with me' }).click();
+    await page.getByRole('button', { name: 'Grid' }).click();
+
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-direct"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-dm"]')
+    ).toHaveCount(0);
+    // No Load more for the whole list: it would page both sections at once.
+    await expect(
+      page.getByRole('button', { name: 'Load more', exact: true })
+    ).toHaveCount(0);
+    await page
+      .getByRole('button', { name: 'Load more in Shared directly' })
+      .click();
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-dm"]')
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Load more in Shared directly' })
+    ).toHaveCount(0);
   });
 });

@@ -38,8 +38,9 @@ legacy workspace intact when the flag is off.
 - `views/redesign/drive-filter-bar.tsx`,
   `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
-  Type / People / Modified / Source (and, when tags exist, Tags on desktop)
-  filter bars, Shared with me scope switcher
+  filters (desktop: the shared `ListFilterDropdown` with Soup's
+  `ConsolidatedFilterChip` per active group; touch: Type / People / Modified /
+  Source sheets), Shared with me scope switcher
   (`All` / `Shared directly` / `Team & Channels`), and provenance badges for
   desktop and touch.
 - `queries/`: Drive data sources, per-folder live contents adapter
@@ -79,6 +80,20 @@ legacy workspace intact when the flag is off.
   and never holds a copy.
 - `SoupEntityContextMenu` sets `h-full` on its trigger by default; pass
   `as="div" class="h-auto"` when wrapping stacked list rows inside a scroller.
+  Grid cards pass `class="grid min-w-0"` instead so a card still fills its
+  row. A trigger stops `contextmenu`, so the empty-space create menu
+  (`DriveCreateContextMenu`) opens only where no row or card claims the click.
+- Desktop filters reuse the app's filter components; don't hand-build pills
+  or menus in `drive-filter-bar.tsx`. People's Me / My agents / Team agents
+  presets ride the contact source (`withCreatorPresets`), so every surface
+  that lists People gets them.
+- Shared with me's **All** tab reads one Soup query per share source
+  (`sharedSections` on the list source, redesign only) instead of the mixed
+  feed, so each section pages on its own; a search still reads one feed. Key
+  section loops by bucket (`sharedBuckets`), not by the group objects, or
+  every page load remounts the sections.
+- Item menus (`SoupEntityActionsMenu`) need `GlobalAppStateProvider` and
+  `MutationUndoProvider`; the browser fixture stubs both.
 - `<Tooltip>` renders an `inline-flex` trigger (`min-width: auto`); pass
   `class="min-w-0 max-w-full"` or `class="min-w-0 flex-1"` around truncated text
   so long filenames ellipsize cleanly instead of overflowing sibling columns.

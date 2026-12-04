@@ -22,6 +22,8 @@ for the web app through `crates/graphql_time_tracking`.
   `src/outbound/pg_time_repo/planned.rs`, and
   `src/inbound/axum_router/planned.rs` (`/time/planned`,
   `/time/tasks/{task_id}/planned`, `/time/planned/{session_id}` and its `/log`).
+  The SDK's `PlannedSession` (`task.planTime`, `task.plannedSessions`,
+  `macro.time.plannedSessions`) is how agents reach them; no chat tool does.
 - `src/inbound/task_close_consumer.rs` (feature `consumer`, hosted by
   `document_storage_service`): releases a task's planned sessions when its
   Status becomes Completed or Canceled.

@@ -54,7 +54,7 @@ export function DriveRedesignHeader(props: {
   });
 
   let focusSearchFn: (() => void) | undefined;
-  const [typeFilterOpen, setTypeFilterOpen] = createSignal(false);
+  const [filterMenuOpen, setFilterMenuOpen] = createSignal(false);
 
   onCleanup(
     registerFocusSearch(() => {
@@ -150,7 +150,7 @@ export function DriveRedesignHeader(props: {
       description: t('drive.viewOptions'),
       run: () => {
         if (!showFilters()) return false;
-        setTypeFilterOpen(true);
+        setFilterMenuOpen(true);
         return true;
       },
     },
@@ -440,8 +440,8 @@ export function DriveRedesignHeader(props: {
 
       <Show when={showFilters()}>
         <DriveDesktopFilterBar
-          typeOpen={typeFilterOpen()}
-          onTypeOpenChange={setTypeFilterOpen}
+          filterOpen={filterMenuOpen()}
+          onFilterOpenChange={setFilterMenuOpen}
         />
       </Show>
     </>

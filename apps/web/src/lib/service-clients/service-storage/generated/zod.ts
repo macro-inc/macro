@@ -12281,6 +12281,12 @@ export const previewCrmMergeResponse = zod
                                 zod
                                   .object({
                                     id: zod.uuid().describe('Record id.'),
+                                    label: zod
+                                      .string()
+                                      .nullish()
+                                      .describe(
+                                        'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                      ),
                                     name: zod
                                       .string()
                                       .describe(
@@ -12293,6 +12299,12 @@ export const previewCrmMergeResponse = zod
                             survivor: zod
                               .object({
                                 id: zod.uuid().describe('Record id.'),
+                                label: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                  ),
                                 name: zod
                                   .string()
                                   .describe(
@@ -12384,6 +12396,12 @@ export const previewCrmMergeResponse = zod
         zod
           .object({
             id: zod.uuid().describe('Record id.'),
+            label: zod
+              .string()
+              .nullish()
+              .describe(
+                'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+              ),
             name: zod.string().describe('Display name, as listings show it.'),
           })
           .describe('A record as the review names it.')
@@ -12392,6 +12410,12 @@ export const previewCrmMergeResponse = zod
     survivor: zod
       .object({
         id: zod.uuid().describe('Record id.'),
+        label: zod
+          .string()
+          .nullish()
+          .describe(
+            'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+          ),
         name: zod.string().describe('Display name, as listings show it.'),
       })
       .describe('A record as the review names it.'),

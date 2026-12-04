@@ -455,6 +455,25 @@ async fn request(app: &Router, method: &str, uri: &str, body: Value) -> (StatusC
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
 }
+/// The plain-text answer a refusal carries.
+async fn request_text(app: &Router, method: &str, uri: &str, body: Value) -> (StatusCode, String) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .header(header::AUTHORIZATION, "Bearer owner")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
 fn cron_action() -> Value {
     json!({"name":"cron", "kind":"Agent", "trigger":{"type":"cron", "schedule":"0 0 9 * * *", "timezone":"UTC"}, "task":{"model":"model", "prompt":"instructions", "user_prompt":"task"}, "enabled":true})
 }
@@ -983,6 +1002,46 @@ async fn an_email_routine_filtered_to_one_inbox_runs_only_for_mail_into_it(pool:
     assert_eq!(
         calls[0].1.as_ref().map(EventReference::event_id),
         Some(EventId::try_from(mail.event_id).unwrap())
+    );
+}
+
+/// A routine holding U+0000, which PostgreSQL can't store, is refused with
+/// where it is instead of failing in the store with a 500, and checking it
+/// says the same before anything is saved.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_routine_holding_a_nul_is_refused_with_where_it_is(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    let mut input = cron_action();
+    input["task"]["user_prompt"] = json!("Strip [\u{0}-\u{1f}] from each message");
+    let refusal = "the task, at `user_prompt` contains a NUL character (U+0000), which a routine \
+                   can't store: remove it, or where code needs one, write it as the six \
+                   characters \\u0000 in the code's text";
+
+    let (status, body) = request_text(&h.app, "POST", "/scheduled-actions", input.clone()).await;
+    assert_eq!((status, body.as_str()), (StatusCode::BAD_REQUEST, refusal));
+
+    let (status, check) = request(
+        &h.app,
+        "POST",
+        "/scheduled-actions/check",
+        json!({ "routine": input }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check}");
+    assert_eq!(check["ok"], false);
+    assert_eq!(check["problems"], json!([refusal]));
+
+    // An update is refused the same way, and the saved routine stays as it was.
+    let saved = h.create(cron_action()).await;
+    let url = format!("/scheduled-actions/{}", action_id(&saved));
+    let (status, body) = request_text(&h.app, "PUT", &url, input).await;
+    assert_eq!((status, body.as_str()), (StatusCode::BAD_REQUEST, refusal));
+    let (_, list) = request(&h.app, "GET", "/scheduled-actions", Value::Null).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["task"], saved["task"]);
+    assert_eq!(
+        list[0]["configuration_revision"],
+        saved["configuration_revision"]
     );
 }
 

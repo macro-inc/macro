@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use super::models::ScheduledAction;
+use super::nul_characters::nul_in_task;
 use super::ports::{CodeRun, CodeUpgrades, RoutineCode, ScheduledActionRepo, StepProblems};
 
 #[cfg(test)]
@@ -194,6 +195,16 @@ async fn rewrite(
     program.assign_step_ids();
     program.sdk = Some(version.clone());
     let task = task_with(&action.task, &program).map_err(|error| (error.to_string(), None))?;
+    // The store can't hold the rewrite, nor keep it for review.
+    if let Some(place) = nul_in_task(&task) {
+        return Err((
+            format!(
+                "The routine's code was updated for Macro's current SDK, but the update can't \
+                 be saved: {place} contains a NUL character (U+0000)"
+            ),
+            None,
+        ));
+    }
     let failed = |reason: String| (reason, Some(task.clone()));
     // A rewrite keeps the step's knobs, so it must still read every one.
     if let Err(error) = program.validate() {
@@ -267,7 +278,15 @@ fn task_with(task: &Value, program: &RoutineProgram) -> Result<Value> {
     Ok(task)
 }
 
+/// `reason` as it is kept for the owner: at most [`MAX_REASON_CHARS`], with
+/// each NUL character replaced, since the store can't hold one and a dry
+/// run's error can quote one the code made.
 fn bounded(reason: String) -> String {
+    let reason = if reason.contains('\0') {
+        reason.replace('\0', "\u{FFFD}")
+    } else {
+        reason
+    };
     match reason.char_indices().nth(MAX_REASON_CHARS - 1) {
         Some((end, _)) => format!("{}…", &reason[..end]),
         None => reason,
