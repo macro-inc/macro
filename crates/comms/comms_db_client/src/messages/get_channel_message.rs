@@ -1,5 +1,5 @@
 use crate::model::SimpleMention;
-use channels_core::models::ChannelType;
+use channel_types::ChannelType;
 use uuid::Uuid;
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

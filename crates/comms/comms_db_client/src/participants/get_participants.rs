@@ -12,7 +12,7 @@ pub enum DbParticipantRole {
     Owner,
 }
 
-impl From<DbParticipantRole> for channels_core::models::ParticipantRole {
+impl From<DbParticipantRole> for channel_types::ParticipantRole {
     fn from(role: DbParticipantRole) -> Self {
         match role {
             DbParticipantRole::Admin => Self::Admin,

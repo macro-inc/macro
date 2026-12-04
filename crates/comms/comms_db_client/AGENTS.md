@@ -23,7 +23,8 @@ channel/document conversations.
 
 ## Boundaries
 
-- Depends on: `channels` (message event types), `model` (shared models).
+- Depends on `channels_core` for channel read models and `channel_types` with
+  `sqlx` for channel and participant enums used in database queries.
 - Used by: `documents`, `search_service`, and services that read/write
   channel messages (`document_storage_service`, `authentication_service`,
   `search_processing_service`), plus `tooling/seed_cli`.
@@ -39,6 +40,7 @@ channel/document conversations.
 
 ## Checks
 
+- `cargo check -p comms_db_client` verifies the standalone SQLx feature set.
 - `cargo test -p comms_db_client` (`SQLX_OFFLINE` unset; requires local
   MacroDB — `just run_dbs -d` then `sqlx database setup`, per `README.md`).
 

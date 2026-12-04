@@ -7119,6 +7119,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cached",
+ "channel_types",
  "channels_core",
  "chrono",
  "macro_db_migrator",

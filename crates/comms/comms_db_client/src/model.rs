@@ -1,4 +1,4 @@
-use channels_core::models::ChannelType;
+use channel_types::ChannelType;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::fmt;

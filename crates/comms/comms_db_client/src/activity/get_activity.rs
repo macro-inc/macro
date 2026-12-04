@@ -5,7 +5,7 @@ use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
 use uuid::Uuid;
 use {
-    channels_core::models::ChannelHistoryInfo, channels_core::models::ChannelType,
+    channel_types::ChannelType, channels_core::models::ChannelHistoryInfo,
     channels_core::models::UserActivityForChannel,
 };
 

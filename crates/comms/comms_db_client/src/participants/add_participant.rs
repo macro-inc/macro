@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use channels_core::models::ParticipantRole;
+use channel_types::ParticipantRole;
 use uuid::Uuid;
 
 pub struct AddParticipantOptions<'a> {
