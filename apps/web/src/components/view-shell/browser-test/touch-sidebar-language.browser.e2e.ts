@@ -41,6 +41,7 @@ for (const { locale, messages } of LANGUAGES) {
         name: words.showSidebar,
         exact: true,
       });
+      await expect(opener).toBeVisible();
       await expect(
         page.getByRole('button', { name: en.nav.showSidebar, exact: true })
       ).toHaveCount(0);
