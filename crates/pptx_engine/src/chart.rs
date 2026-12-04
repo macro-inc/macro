@@ -26,6 +26,11 @@ mod pie;
 mod plot;
 mod radar;
 mod series;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "chartEx drawing (MACRO-8007) uses it next")
+)]
+mod statistics;
 mod style;
 mod table;
 #[cfg(test)]
