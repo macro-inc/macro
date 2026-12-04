@@ -1,5 +1,5 @@
 import { Button } from '@ui';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { RecordArchivedStatus } from '../components/record-archived-status';
 import { RecordVisibilityAction } from '../components/record-visibility-action';
 import { useCrmContext } from '../context/crm-context';
@@ -46,6 +46,7 @@ export function ContactVisibilityButton(props: {
   };
   const isTeamAdmin = useIsTeamAdmin();
   const hiddenMutation = useSetContactHiddenMutation();
+  const [requested, setRequested] = createSignal<boolean>();
 
   const action = () => (
     <Show when={contactQuery.isSuccess ? contactQuery.data : undefined}>
@@ -61,8 +62,11 @@ export function ContactVisibilityButton(props: {
           parentPending={hidden() && !!current().companyId && parentPending()}
           onOpenParent={openCompany}
           canManage={isTeamAdmin()}
-          pending={hiddenMutation.isPending}
-          onChange={(hidden, onSuccess, onError) =>
+          // Once the change lands only the lists are refreshing, and the
+          // control already offers the opposite change.
+          pending={hiddenMutation.isPending && requested() !== hidden()}
+          onChange={(hidden, onSuccess, onError) => {
+            setRequested(hidden);
             hiddenMutation.mutate(
               { contactId: current().id, hidden },
               {
@@ -77,8 +81,8 @@ export function ContactVisibilityButton(props: {
                   context.feedback.failure('Could not update person');
                 },
               }
-            )
-          }
+            );
+          }}
         />
       )}
     </Show>

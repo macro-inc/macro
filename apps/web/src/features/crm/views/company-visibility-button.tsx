@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { RecordArchivedStatus } from '../components/record-archived-status';
 import { RecordVisibilityAction } from '../components/record-visibility-action';
 import { useCrmContext } from '../context/crm-context';
@@ -18,6 +18,7 @@ export function CompanyVisibilityButton(props: {
   const { company } = useCompanyQuery(() => props.companyId);
   const isAdmin = useIsTeamAdmin();
   const mutation = useSetCompanyHiddenMutation();
+  const [requested, setRequested] = createSignal<boolean>();
   const action = () => (
     <Show when={company()}>
       {(current) => (
@@ -29,8 +30,11 @@ export function CompanyVisibilityButton(props: {
           grouped={props.grouped}
           labelled={props.labelled}
           canManage={isAdmin()}
-          pending={mutation.isPending}
-          onChange={(hidden, success, failure) =>
+          // Once the change lands only the lists are refreshing, and the
+          // control already offers the opposite change.
+          pending={mutation.isPending && requested() !== current().hidden}
+          onChange={(hidden, success, failure) => {
+            setRequested(hidden);
             mutation.mutate(
               { companyId: current().id, hidden },
               {
@@ -45,8 +49,8 @@ export function CompanyVisibilityButton(props: {
                   context.feedback.failure('Could not update company');
                 },
               }
-            )
-          }
+            );
+          }}
         />
       )}
     </Show>

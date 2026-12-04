@@ -64,21 +64,6 @@ function focusOpenSection(scope: ParentNode) {
 const focusLost = () =>
   !document.activeElement || document.activeElement === document.body;
 
-/** Moves focus to `control` once it's enabled, unless it has moved on since. */
-function focusOnceEnabled(control: HTMLButtonElement) {
-  const holder = document.activeElement;
-  const observer = new MutationObserver(() => {
-    if (control.disabled) return;
-    observer.disconnect();
-    if (!control.isConnected) return;
-    if (focusLost() || document.activeElement === holder) control.focus();
-  });
-  observer.observe(control, {
-    attributes: true,
-    attributeFilter: ['disabled'],
-  });
-}
-
 function VisibilityControl(props: RecordVisibilityActionProps) {
   const [confirming, setConfirming] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
@@ -119,13 +104,14 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
       opposite?.focus();
       if (opposite && document.activeElement === opposite) return;
       // A details sheet that stays open would pull focus back into itself.
-      if (open) open.focus({ preventScroll: true });
+      if (open) {
+        open.focus({ preventScroll: true });
+        return;
+      }
       // The opposite control isn't on screen with the details closed; the
       // record keeps focus instead.
-      else if (!focusOpenSection(scope)) pane?.focus({ preventScroll: true });
-      // The details control shares the change, which stays pending until the
-      // lists it touched have refreshed.
-      if (opposite?.disabled) focusOnceEnabled(opposite);
+      if (focusOpenSection(scope)) return;
+      pane?.focus({ preventScroll: true });
     });
   });
   const label = () => (props.hidden ? 'Restore' : 'Archive');
