@@ -4749,6 +4749,7 @@ dependencies = [
  "models_permissions",
  "non_empty",
  "notification",
+ "password_events",
  "rdkafka",
  "recursion",
  "rootcause",
@@ -16276,6 +16277,7 @@ dependencies = [
 name = "password_events"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "macro_event_broker",
  "macro_event_topics",
  "macro_user_id",

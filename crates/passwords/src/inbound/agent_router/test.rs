@@ -221,3 +221,201 @@ async fn a_malformed_use_is_an_invalid_request_after_admission() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body, serde_json::json!({"code": "invalid_request"}));
 }
+
+const REQUESTS: &str = "/teams/00000000-0000-0000-0000-00000000007e/credential-requests";
+const CHANNEL: &str = "00000000-0000-0000-0000-000000000c4a";
+
+fn review_app(vault: crate::domain::agent::test::Vault) -> Router {
+    review_router(AgentRouterState {
+        service: Arc::new(vault.service),
+        authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
+    })
+}
+
+fn ask_request(csrf: bool) -> Request<Body> {
+    let mut request = Request::post(REQUESTS)
+        .header("authorization", "Bearer key")
+        .header(WAKE_HEADER, Uuid::now_v7().to_string())
+        .header("content-type", "application/json");
+    if csrf {
+        request = request.header("x-macro-passwords", "1");
+    }
+    request
+        .body(Body::from(format!(
+            r#"{{"channelId":"{CHANNEL}","need":"login","host":"example.test","purpose":"Sign in"}}"#
+        )))
+        .unwrap()
+}
+
+/// An admitted key user in the channel, with one open request of its own.
+async fn asked() -> (crate::domain::agent::test::Vault, Uuid) {
+    let vault = vault();
+    *vault.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
+    vault
+        .channels
+        .participants
+        .lock()
+        .unwrap()
+        .insert(Uuid::parse_str(CHANNEL).unwrap(), vec![KEY_USER.into()]);
+    let request = vault
+        .service
+        .request_credential(
+            crate::domain::agent::service::AgentCall {
+                key_user: macro_user_id::user_id::MacroUserIdStr::parse_from_str(KEY_USER)
+                    .unwrap()
+                    .into_owned(),
+                team: TeamId(Uuid::from_u128(0x7e)),
+                wake: Some(Uuid::now_v7().to_string()),
+                run: None,
+            },
+            serde_json::from_str(&format!(
+                r#"{{"channelId":"{CHANNEL}","need":"api_key","purpose":"Call the API"}}"#
+            ))
+            .map_err(|_| AgentError::Invalid),
+        )
+        .await
+        .unwrap();
+    let id = match request {
+        CredentialRequested::Created(state) | CredentialRequested::Existing(state) => {
+            state.request_id
+        }
+    };
+    (vault, id)
+}
+
+#[tokio::test]
+async fn an_agent_asks_with_csrf_and_reads_only_its_own_request() {
+    let (vault, own) = asked().await;
+    let foreign = Uuid::now_v7();
+    {
+        let mut requests = vault.agents.credential_requests.lock().unwrap();
+        let mut other = requests[&own].clone();
+        other.id = foreign;
+        other.agent =
+            macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|agent@example.test")
+                .unwrap()
+                .into_owned();
+        requests.insert(foreign, other);
+    }
+    let app = app(vault);
+    let (status, body) = json(app.clone(), ask_request(false)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, serde_json::json!({"code": "forbidden"}));
+
+    let (status, body) = json(app.clone(), ask_request(true)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let mut keys: Vec<_> = body.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, ["expiresAt", "item", "requestId", "status"]);
+    assert_eq!(body["status"], "open");
+    assert_eq!(body["item"], serde_json::Value::Null);
+    let (status, again) = json(app.clone(), ask_request(true)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["requestId"], body["requestId"]);
+
+    let read = |id: Uuid| {
+        Request::get(format!("{REQUESTS}/{id}"))
+            .header("authorization", "Bearer key")
+            .header(WAKE_HEADER, Uuid::now_v7().to_string())
+            .body(Body::empty())
+            .unwrap()
+    };
+    let (status, mine) = json(app.clone(), read(own)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(mine["requestId"], own.to_string());
+    let (status, body) = json(app, read(foreign)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, serde_json::json!({"code": "not_found"}));
+}
+
+#[tokio::test]
+async fn people_read_cards_as_members_and_answer_with_csrf() {
+    let (vault, request) = asked().await;
+    let path = format!("{REQUESTS}/{request}");
+    let read = |token: &str| {
+        Request::get(&path)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    // A person outside the team sees nothing.
+    let (status, body) = json(review_app(vault), read("session")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, serde_json::json!({"code": "not_found"}));
+
+    // A member reads the card; an API key is no person.
+    let (vault, request) = asked().await;
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(KEY_USER.into(), vec![TeamId(Uuid::from_u128(0x7e))]);
+    let app = review_app(vault);
+    let path = format!("{REQUESTS}/{request}");
+    let (status, body) = json(
+        app.clone(),
+        Request::get(&path)
+            .header("authorization", "Bearer session")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut keys: Vec<_> = body.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "agentUserId",
+            "answeredAt",
+            "answeredBy",
+            "canAnswer",
+            "channelId",
+            "expiresAt",
+            "host",
+            "itemId",
+            "kind",
+            "need",
+            "purpose",
+            "requestId",
+            "status"
+        ]
+    );
+    assert_eq!(body["kind"], "credential");
+    assert_eq!(body["need"], "api_key");
+    assert_eq!(body["canAnswer"], true);
+    let (status, body) = json(
+        app.clone(),
+        Request::get(&path)
+            .header("authorization", "Bearer key")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, serde_json::json!({"code": "forbidden"}));
+
+    let (status, body) = json(
+        app.clone(),
+        Request::post(format!("{path}/decline"))
+            .header("authorization", "Bearer session")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, serde_json::json!({"code": "forbidden"}));
+    let (status, body) = json(
+        app,
+        Request::post(format!("{path}/decline"))
+            .header("authorization", "Bearer session")
+            .header("x-macro-passwords", "1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "declined");
+    assert_eq!(body["canAnswer"], false);
+}
