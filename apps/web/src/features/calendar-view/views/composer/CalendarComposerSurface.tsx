@@ -90,7 +90,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
           classList={{
             'menu-open-animation': opensFloating,
             'rounded-3xl': !docked(),
-            'rounded-none border-r border-edge shadow-none': docked(),
+            'rounded-none': docked(),
           }}
           style={{
             width: docked() ? `${dockRect()?.width ?? 384}px` : '476px',

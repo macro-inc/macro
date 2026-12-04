@@ -194,9 +194,10 @@ The legacy split route opens the active composer; old forms remain unwired refer
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
-It floats on the shared `menu-surface`, with no shadow or outline of its own,
-opens with the menu animation (not when it opens pinned), and its fields start
-right under the header row.
+It floats and docks on the shared `menu-surface`, with no shadow, border or
+outline of its own (the pinned event card's edge when docked), opens with the
+menu animation (not when it opens pinned), and its fields run from right under
+the header row to the footer's divider.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
