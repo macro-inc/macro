@@ -64,6 +64,7 @@ import { useUniversalInputEnabled } from '../universal-input/use-universal-input
 import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
+import { destinationTakesKeyboard } from './core/destination-takes-keyboard';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
 import { createCommandResultOpener } from './open-command-result';
 import { useCommandServiceSearch } from './queries/service-search';
@@ -171,7 +172,7 @@ export function CommandMenu() {
             (!isGithubPrEntity(item.data) || USE_MACRO_PR_SUMMARY_BLOCK)))
     );
     if (
-      isSearchItem(item) ||
+      destinationTakesKeyboard(item) ||
       isAskAiItem(item) ||
       isUserItem(item) ||
       item.kind === 'new-project' ||
@@ -655,7 +656,7 @@ function CommandSearchMenu(
       if (CommandState.commandScopeCommands().length > 0) {
         setActiveScope(hotkeyScope);
       }
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       runCommand(command);
       return;
@@ -669,9 +670,7 @@ function CommandSearchMenu(
     }
 
     if (openResult(item, openInNewSplit)) {
-      // Search takes the keyboard in the split that runs it, which need not be
-      // the one that had focus before the menu opened.
-      CommandState.close({ returnFocus: !isSearchItem(item) });
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       return;
     }
