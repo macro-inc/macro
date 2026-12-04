@@ -105,10 +105,9 @@ function FixtureLayout(parts: InputLayoutParts) {
 /**
  * The Search field with operators inside a header that clips what overflows
  * it, as a split header does, listing its suggestion rows above the results
- * as the Search view does.
+ * as the Search view does. `short` holds them in a box that clips what
+ * overflows it without scrolling, as a short split does.
  */
-/** Search's field over its results; `short` holds them in a box that clips
- * what overflows it without scrolling, as a short split does. */
 function OperatorSearchbarFixture(props: { short?: boolean }) {
   const [query, setQuery] = createSignal('');
   const [opened, setOpened] = createSignal<string[]>([]);

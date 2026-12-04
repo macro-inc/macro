@@ -70,6 +70,17 @@ function rowDetail(row: SearchOperatorCompletion): string | undefined {
     .otherwise(() => undefined);
 }
 
+/** Whether the nearest box around `element` that clips what overflows it is
+ * one a person can scroll. */
+function inScroller(element: HTMLElement) {
+  for (let box = element.parentElement; box; box = box.parentElement) {
+    const { overflowY } = getComputedStyle(box);
+    if (overflowY === 'visible') continue;
+    return overflowY === 'auto' || overflowY === 'scroll';
+  }
+  return false;
+}
+
 /**
  * The operators and values the Search field offers for what is typed at its
  * end, each drawn as the field draws the operator it writes.
@@ -86,15 +97,17 @@ export function SearchOperatorSuggestions(props: {
 }) {
   let list: HTMLDivElement | undefined;
   // The highlighted row stays in view as arrows move it and as its room
-  // changes: the list scrolls to it, and when rows that fit the list are
-  // still cut off (a short Command K), what holds the field scrolls too. The
-  // new max-height is already on the list when this runs: Solid applies
-  // bindings before effects.
+  // changes. A list that scrolls brings it into view; rows that fit the list
+  // but are cut off by a box the person can scroll (a short Command K's card)
+  // scroll that box. A box that only hides what overflows it, as a split
+  // does, is not scrolled for them. The new max-height is already on the list
+  // when this runs: Solid applies bindings before effects.
   createEffect(
     on(
       [() => props.active, () => props.maxHeight],
       ([active]) => {
         if (!list) return;
+        if (list.scrollHeight <= list.clientHeight && !inScroller(list)) return;
         list.ownerDocument
           .getElementById(`${props.listId}-${active}`)
           ?.scrollIntoView({ block: 'nearest' });

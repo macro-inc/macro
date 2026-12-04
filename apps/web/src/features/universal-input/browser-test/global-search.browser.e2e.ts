@@ -468,12 +468,20 @@ test('a very short Command K scrolls to a Search for suggestion its card cuts of
     exact: true,
   });
   await expect(rows.getByRole('option')).toHaveCount(3);
+  expect(
+    await rows.evaluate((list) => list.scrollHeight <= list.clientHeight)
+  ).toBe(true);
   const highlighted = rows.getByRole('option', { selected: true });
   for (let press = 0; press < 3; press++) {
     await page.keyboard.press('ArrowUp');
     await expect.poll(() => shownWhole(highlighted)).toBe(true);
   }
   await expect(query).toBeFocused();
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/very-short-command-k-suggestions-${test.info().project.name}.png`,
+    });
 });
 
 test('Search for offers no sender the search already names', async ({
