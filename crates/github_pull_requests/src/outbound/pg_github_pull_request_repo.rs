@@ -427,6 +427,14 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             &normalized_keys
         ).fetch_all(&mut *tx).await?;
         tx.commit().await?;
+        if rows.len() > 1000 {
+            return Err(sqlx::Error::Protocol("ambiguous stored stack keys".into()));
+        }
+        // Scope ambiguity to the verified repository without widening the indexed lookup.
+        let rows = rows
+            .into_iter()
+            .filter(|row| row.repository_id == Some(repository_id))
+            .collect::<Vec<_>>();
         let mut canonical_keys = std::collections::BTreeSet::new();
         if rows
             .iter()
@@ -434,10 +442,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         {
             return Err(sqlx::Error::Protocol("ambiguous stored stack keys".into()));
         }
-        // Filter identity after the indexed key lookup. A SQL repository predicate can
-        // make stale statistics choose a scan of every row in that repository.
         rows.into_iter()
-            .filter(|row| row.repository_id == Some(repository_id))
             .map(|row| {
                 Ok((
                     row.github_key,

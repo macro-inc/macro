@@ -968,3 +968,20 @@ async fn stack_updates_reject_reused_repository_names_and_unknown_identity(pool:
     );
     assert_eq!(repo.stored_stack("Macro/App/pull/7").await.unwrap(), None);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_batch_scopes_case_ambiguity_to_verified_repository(pool: PgPool) {
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) VALUES ('Macro/App/pull/7',99,7,'Macro','App'), ('macro/app/pull/7',100,7,'macro','app')")
+        .execute(&pool).await.unwrap();
+    let repo = PgGithubPullRequestRepo::new(pool);
+    let first = repo
+        .stored_stacks(99, &["macro/app/pull/7".into()])
+        .await
+        .unwrap();
+    let second = repo
+        .stored_stacks(100, &["Macro/App/pull/7".into()])
+        .await
+        .unwrap();
+    assert_eq!(first.keys().collect::<Vec<_>>(), vec!["Macro/App/pull/7"]);
+    assert_eq!(second.keys().collect::<Vec<_>>(), vec!["macro/app/pull/7"]);
+}
