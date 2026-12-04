@@ -135,6 +135,7 @@ export default {
   searchUntitled: 'Untitled event',
   // Calendar search isn't translated yet, while allDay is (Agenda).
   searchAllDay: 'All day',
+  searchRepeats: 'Repeats',
   searchFind: 'Find an event',
   searchHint: "Type part of an event's title.",
   searchEmpty: 'No matching events',
@@ -223,13 +224,8 @@ export default {
   previewUnavailable: 'Calendar event preview unavailable.',
   closeComposer: 'Close event composer',
   moreOptions: 'More options',
-  fewerOptions: 'Fewer options',
   applyChangesTo: 'Apply changes to',
   composerTitle: 'Title',
-  // The composer isn't translated yet, while newEvent is (the grid's new-event
-  // block): this stays English until the composer's other messages are
-  // translated with it.
-  composerNewEvent: 'New event',
   newEvent: 'New event',
   eventKind: 'Event type',
   eventKindEvent: 'Event',
@@ -241,10 +237,13 @@ export default {
   planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
-  // The composer isn't translated yet, while allDay is (Agenda): this stays
-  // English until the composer's other messages are translated with it.
-  composerAllDay: 'All day',
   composerRepeats: 'Repeats',
+  repeatNone: 'Does not repeat',
+  repeatCustom: 'Custom',
+  // A rule the repeat menu can't edit, kept as it is: "Custom: Weekly on
+  // Monday · 3 exceptions (unchanged)".
+  repeatExisting: 'Custom: {{rule}} (unchanged)',
+  repeatExistingUnknown: 'Custom: existing rule (unchanged)',
   customRepeat: 'Custom repeat',
   done: 'Done',
   addDescription: 'Add description',
@@ -328,6 +327,62 @@ export default {
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
+  composerBack: 'Back',
+  composerEditStartDate: 'Edit event start date',
+  composerEditEndDate: 'Edit event end date',
+  composerLoadingOptions: 'Loading options…',
+  composerOptionsUnavailable: 'Options unavailable. Selected values are kept.',
+  composerTimeZone: 'Time zone',
+  composerUntitledTask: 'Untitled task',
+  composerAvailability: 'Availability',
+  macroCall: 'Macro call',
+  enterStartDate: 'Enter a start date.',
+  enterEndDate: 'Enter an end date.',
+  enterValidStartDate: 'Enter a valid start date.',
+  enterValidEndDate: 'Enter a valid end date.',
+  endDateBeforeStart: 'End date cannot be before the start date.',
+  endTimeBeforeStart: 'End time must be after the start time.',
+  pastEventGuestsWarning:
+    'This event has already ended — guests will still be invited.',
+  conferenceUnsupported:
+    'This calendar cannot create the selected meeting link. Choose another calendar or remove the conference.',
+  outOfOfficeDeclinesAll:
+    'Your calendar will show you as away and automatically decline all conflicting invitations.',
+  outOfOfficeDeclinesNew:
+    'Your calendar will show you as away and automatically decline newly received conflicting invitations.',
+  outOfOfficeDeclinesNone:
+    'Your calendar will show you as away for this time; conflicting invitations are left untouched.',
+  guestEditsRestricted: 'Only the organizer can change this event.',
+  macroCallNeedsDuration:
+    'Give this event a duration before adding a Macro call.',
+  callDetailsNotUpdated: 'Event saved, but call details could not be updated',
+  callLinkNotAdded:
+    'Your event is saved, but its call link could not be added. Save again to retry.',
+  updateEventFailed: 'Failed to update event',
+  createEventFailed: 'Failed to create event',
+  // An agent's event draft, in a chat or a review.
+  draftLoadingEditor: 'Loading calendar editor',
+  draftCalendarsFailed: 'Could not load your calendars.',
+  draftLoadingCalendars: 'Loading your calendars…',
+  draftNoCalendar: 'Connect a calendar to create this event.',
+  draftReconnectOrChoose:
+    'The requested calendar is unavailable. Reconnect it or choose another calendar.',
+  draftReconnect: 'The requested calendar is unavailable. Reconnect it.',
+  draftWaitOrChoose:
+    'The requested calendar is unavailable. Wait for it to sync or choose another calendar.',
+  draftWait: 'The requested calendar is unavailable. Wait for it to sync.',
+  draftReconnectCalendar: 'Reconnect calendar',
+  draftConnectCalendar: 'Connect calendar',
+  previewRegion: 'Calendar event preview',
+  previewGoToEvent: 'Go to event',
+  previewPreviousWeek: 'Previous week',
+  previewPreviousMonth: 'Previous month',
+  previewNextWeek: 'Next week',
+  previewNextMonth: 'Next month',
+  previewLoadingEventsLabel: 'Loading calendar events',
+  previewLoadingEvents: 'Loading events…',
+  previewEventsFailed: 'Other calendar events couldn’t be loaded.',
+  gridLoading: 'Loading calendar',
   tasks: 'Tasks',
   tasksAssignedToMe: 'Assigned to me',
   loadingTasks: 'Loading tasks',

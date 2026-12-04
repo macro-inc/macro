@@ -5,7 +5,7 @@ import { For, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { createComposerReminders } from '../../../primitives/create-composer-reminders';
-import { formatReminderOffsetInEnglish } from '../../../utils/event-reminders';
+import { formatReminderOffset } from '../../../utils/event-reminders';
 
 /** Full-width reminder picker for the desktop composer. */
 export function ComposerReminderSelect() {
@@ -58,7 +58,7 @@ export function ComposerReminderSelect() {
         >
           <span class="min-w-0 flex-1 truncate text-left">
             {minutes().length
-              ? minutes().map(formatReminderOffsetInEnglish).join(', ')
+              ? minutes().map(formatReminderOffset).join(', ')
               : t('calendar.addReminder')}
           </span>
           <CaretDownIcon class="size-3.5" />
@@ -70,7 +70,7 @@ export function ComposerReminderSelect() {
           <Dropdown.Group>
             <For each={reminders.offsets()}>
               {(offset) => {
-                const label = () => formatReminderOffsetInEnglish(offset);
+                const label = () => formatReminderOffset(offset);
                 const checked = () => minutes().includes(offset);
                 return (
                   <Dropdown.MultiSelectItem

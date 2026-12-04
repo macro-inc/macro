@@ -114,7 +114,7 @@ export function CalendarEventPreviewContent(props: {
               <RepeatIcon
                 aria-hidden={false}
                 class="size-3 shrink-0 text-ink-muted"
-                aria-label={t('calendar.composerRepeats')}
+                aria-label={t('calendar.searchRepeats')}
               />
             </Show>
           </div>

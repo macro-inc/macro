@@ -415,7 +415,7 @@ test.describe('a click on empty grid time with a composer menu open', () => {
       popup: (page: Page) =>
         page.getByRole('dialog', { name: 'Choose date range' }),
       open: (composer: Locator) =>
-        composer.getByRole('button', { name: 'Edit Event start date' }).click(),
+        composer.getByRole('button', { name: 'Edit event start date' }).click(),
     },
     {
       name: 'the start time list',
@@ -684,7 +684,7 @@ test.describe('the keyboard in the composer', () => {
     await composer.getByRole('button', { name: /^Thu, Jan 3, / }).focus();
     await page.keyboard.press('Enter');
     await expect(
-      composer.getByRole('button', { name: 'Edit Event start date' })
+      composer.getByRole('button', { name: 'Edit event start date' })
     ).toBeFocused();
 
     await composer.getByRole('button', { name: /^Add guests/ }).focus();

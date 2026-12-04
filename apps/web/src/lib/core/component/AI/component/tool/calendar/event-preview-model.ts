@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type {
   EventEditorCalendarOption,
   EventEditorInitialValues,
@@ -70,7 +71,7 @@ export function buildCalendarToolPreviewEvent(
     calendarId: input.calendar?.id ?? input.values.calendarId,
     eventType: input.values.eventType,
     sourceCalendarIds: [],
-    title: input.values.title.trim() || 'New event',
+    title: input.values.title.trim() || t('calendar.newEvent'),
     calendar,
     visibleCalendars: [calendar],
     location: input.values.location || undefined,
