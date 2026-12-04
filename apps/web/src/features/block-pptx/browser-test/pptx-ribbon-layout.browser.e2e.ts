@@ -103,6 +103,17 @@ function rowProblems(page: Page) {
   });
 }
 
+/**
+ * Presses Escape until the selection's contextual tab has gone (a table cell
+ * needs two: the cell, then the table), so the next step lists only its own.
+ */
+async function leave(page: Page, tab: string) {
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(tab)).toBeHidden({ timeout: 1_000 });
+  }).toPass();
+}
+
 /** Checks every tab the ribbon shows now, at every width. */
 async function checkEveryTab(page: Page): Promise<Problem[]> {
   const found: Problem[] = [];
@@ -112,6 +123,8 @@ async function checkEveryTab(page: Page): Promise<Problem[]> {
   );
   for (const id of ids) {
     await page.setViewportSize({ width: WIDTHS[0], height: 900 });
+    // A contextual tab can leave as the selection settles.
+    if ((await page.getByTestId(id).count()) === 0) continue;
     await page.getByTestId(id).click();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
@@ -140,11 +153,11 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await select(page, TITLE);
   await expect(page.getByTestId('pptx-tab-shape-format')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
-  await page.keyboard.press('Escape');
+  await leave(page, 'pptx-tab-shape-format');
   await select(page, LOGO);
   await expect(page.getByTestId('pptx-tab-picture-format')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
-  await page.keyboard.press('Escape');
+  await leave(page, 'pptx-tab-picture-format');
 
   await page.setViewportSize({ width: WIDTHS[0], height: 900 });
   const tableSlide = (await outline(page)).slides.findIndex((s) =>
@@ -158,7 +171,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await select(page, { x: table.x + 4, y: table.y + 4 });
   await expect(page.getByTestId('pptx-tab-table-layout')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
-  await page.keyboard.press('Escape');
+  await leave(page, 'pptx-tab-table-layout');
   await page.getByTestId('pptx-thumbnail').nth(0).click();
 
   await page.setViewportSize({ width: WIDTHS[0], height: 900 });
@@ -168,7 +181,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-chart-apply').click();
   await expect(page.getByTestId('pptx-tab-chart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
-  await page.keyboard.press('Escape');
+  await leave(page, 'pptx-tab-chart-design');
 
   await page.setViewportSize({ width: WIDTHS[0], height: 900 });
   await page.getByTestId('pptx-tab-insert').click();
@@ -176,7 +189,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-equation-prebuilt-quadratic-formula').click();
   await expect(page.getByTestId('pptx-tab-equation')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
-  await page.keyboard.press('Escape');
+  await leave(page, 'pptx-tab-equation');
 
   await page.setViewportSize({ width: WIDTHS[0], height: 900 });
   await page.getByTestId('pptx-tab-insert').click();
@@ -186,7 +199,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-smartart-ok').click();
   await expect(page.getByTestId('pptx-tab-smartart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
-  await page.keyboard.press('Escape');
+  await leave(page, 'pptx-tab-smartart-design');
 
   await page.setViewportSize({ width: WIDTHS[0], height: 900 });
   await page.getByTestId('pptx-tab-view').click();
