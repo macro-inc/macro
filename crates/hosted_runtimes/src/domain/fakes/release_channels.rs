@@ -178,6 +178,7 @@ impl ReleaseChannels for FakeReleaseChannels {
     async fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
@@ -192,6 +193,9 @@ impl ReleaseChannels for FakeReleaseChannels {
                 major: channel.major,
                 version: version.clone(),
             });
+        }
+        if channel.target.as_ref() != expected {
+            return Err(ReleaseChannelError::Changed(name.clone()));
         }
         channel.target = Some(version.clone());
         channel.candidate = None;

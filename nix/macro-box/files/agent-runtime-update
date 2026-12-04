@@ -18,12 +18,16 @@ image_marker=$bundles/image-system
 : "${runtime_bucket_record:=/var/lib/macrod/runtime-bucket-url}"
 deployed_runtime_bucket=https://macro-nix-cache.s3.us-east-1.amazonaws.com
 
-fail() { echo "agent runtime update: $*" >&2; exit 1; }
+# Why the update ends without applying, also on stdout for the controller's
+# trace (`macro-agent-runtime-reason=`). Reasons are fixed text or a revision:
+# never a path or anything the agent wrote.
+reason() { printf 'macro-agent-runtime-reason=%s\n' "$*" || true; }
+fail() { reason "$*"; echo "agent runtime update: $*" >&2; exit 1; }
 # Refusals before the swap that a later attempt can get past: the agent is
 # working, landing or restarting. The rollout retries these later.
-busy() { echo "agent runtime update: $*" >&2; exit 5; }
+busy() { reason "$*"; echo "agent runtime update: $*" >&2; exit 5; }
 # The repository's behavior cannot run on this bundle; retrying cannot help.
-incompatible() { echo "agent runtime update: $*" >&2; exit 6; }
+incompatible() { reason "$*"; echo "agent runtime update: $*" >&2; exit 6; }
 # The controller opens a trace span per phase from these stdout lines. A phase
 # that never ends (a failure) closes when the next one starts or output ends.
 phase() { printf 'macro-agent-runtime-phase=%s:%s\n' "$1" "$2" || true; }
