@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { disk, shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
 import type { TestLine } from '../../jobs/tests.ts';
@@ -395,6 +396,7 @@ const ownCheck = (
     },
     tested: async () => undefined,
     now: () => '2026-12-01T10:00:00.000Z',
+    trace: passthrough,
   });
 
 test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and leaves a restart pending', async () => {
@@ -508,6 +510,20 @@ test('a package.json change that leaves its dependencies alone is checked and la
 test('a new capability with nothing tested beside it is refused before the check runs; a test, or a No-Test reason, lets it run, and each check is told to Activity', async () => {
   const { box, worktree } = await setup();
   const lines: TestLine[] = [];
+  const spans: Record<string, string | number | boolean>[] = [];
+  const trace: Trace = (name, run) => {
+    const attributes: Record<string, string | number | boolean> = { name };
+    spans.push(attributes);
+    return run({
+      set: (key, value) => {
+        attributes[key] = value;
+      },
+      traceparent: () => undefined,
+      fail: (category) => {
+        attributes.failed = category;
+      },
+    });
+  };
   const ci = worktreeCheck({
     repository: box.repository(),
     checkouts: {
@@ -530,6 +546,7 @@ test('a new capability with nothing tested beside it is refused before the check
       lines.push(line);
     },
     now: () => '2026-12-01T10:00:00.000Z',
+    trace,
   });
   const commit = async (message: string) => {
     await box.git(worktree, 'add', '-A');
@@ -564,6 +581,16 @@ test('a new capability with nothing tested beside it is refused before the check
     failing: ['it breaks'],
     at: '2026-12-01T10:00:00.000Z',
   });
+  expect(spans.at(-1)).toEqual({
+    name: 'agent.brain.tests',
+    'tests.sha': expect.any(String),
+    'tests.outcome': 'failed',
+    'tests.count': 4,
+    'tests.passed': 3,
+    'tests.failed': 1,
+    'tests.skipped': 0,
+    failed: 'failed',
+  });
 
   // A reason waives the rule.
   await box.write(
@@ -575,4 +602,17 @@ test('a new capability with nothing tested beside it is refused before the check
   );
   expect(await ci(waived)).toBe('red');
   expect(lines.at(-1)?.outcome).toBe('failed');
+
+  // The waiver is the tip's: a later commit without one is refused again.
+  await box.write(
+    `${worktree}/behavior/capabilities/other/index.ts`,
+    'export const y = 2;\n'
+  );
+  expect(await ci(await commit('fix: other'))).toBe('red');
+  expect(lines.at(-1)).toMatchObject({
+    outcome: 'untested',
+    reason: expect.stringContaining(
+      'behavior/capabilities/other/index.ts is new and nothing under behavior/capabilities/other/ is tested'
+    ),
+  });
 });

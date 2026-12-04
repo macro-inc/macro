@@ -17,6 +17,7 @@
  * nothing is lost.
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import type { Trace } from '../../agent/trace.ts';
 import type { Ran } from '../../context/shell.ts';
 import type { TestLine } from '../jobs/tests.ts';
 import { commitLocked, syncMain } from './commit.ts';
@@ -251,6 +252,7 @@ export const worktreeCheck =
     failed,
     tested,
     now,
+    trace,
   }: {
     readonly repository: Pick<Repository, 'git' | 'main'>;
     readonly checkouts: LandDeps['scratch'];
@@ -271,6 +273,8 @@ export const worktreeCheck =
     readonly tested: (line: TestLine) => Promise<void>;
     /** The time of a line. */
     readonly now: () => string;
+    /** Spans the check: `agent.brain.tests`, whose duration is the check's, with its counts. */
+    readonly trace: Trace;
   }) =>
   async (sha: string): Promise<CiState> => {
     const checkout = await checkouts.make();
@@ -302,50 +306,66 @@ export const worktreeCheck =
         await failed(sha, needsImage);
         return 'dependencies';
       }
-      const tip = (await git(['log', '-1', '--format=%B', sha])).stdout;
-      const untested = untestedProblems(
-        changesOf((await git(['diff', '--name-status', main, sha])).stdout),
-        tip
-      );
-      if (untested.length > 0) {
-        await failed(sha, untested.join('\n'));
-        await tested({
+      return await trace('agent.brain.tests', async (span) => {
+        span.set('tests.sha', sha);
+        // Every outcome reaches Activity, and its counts the span.
+        const report = async (line: TestLine): Promise<void> => {
+          span.set('tests.outcome', line.outcome);
+          span.set('tests.count', line.pass + line.fail + line.skip);
+          span.set('tests.passed', line.pass);
+          span.set('tests.failed', line.fail);
+          span.set('tests.skipped', line.skip);
+          if (line.outcome !== 'passed') span.fail?.(line.outcome);
+          await tested(line);
+        };
+
+        const tip = (await git(['log', '-1', '--format=%B', sha])).stdout;
+        const untested = untestedProblems(
+          changesOf((await git(['diff', '--name-status', main, sha])).stdout),
+          tip,
+          (await git(['ls-tree', '-r', '--name-only', sha])).stdout.split('\n')
+        );
+        if (untested.length > 0) {
+          await failed(sha, untested.join('\n'));
+          await report({
+            sha,
+            outcome: 'untested',
+            pass: 0,
+            fail: 0,
+            skip: 0,
+            failing: [],
+            reason: untested.join(' '),
+            at: now(),
+          });
+          return 'red';
+        }
+        const unpatched = await prepare(checkout);
+        if (unpatched !== undefined) {
+          span.fail?.('unpatched');
+          await failed(sha, unpatched);
+          return 'red';
+        }
+        const checked = await run(check, { cwd: checkout });
+        const output = `${checked.stdout}\n${checked.stderr}`;
+        const summary = summaryOf(output);
+        await report({
           sha,
-          outcome: 'untested',
-          pass: 0,
-          fail: 0,
-          skip: 0,
-          failing: [],
-          reason: untested.join(' '),
+          outcome: checked.code === 0 ? 'passed' : 'failed',
+          ...(summary === undefined
+            ? {
+                pass: 0,
+                fail: 0,
+                skip: 0,
+                failing: [],
+                reason: `no test summary: ${output.trim().split('\n').slice(-3).join(' ')}`,
+              }
+            : { ...summary, failing: summary.failing.slice(0, 20) }),
           at: now(),
         });
+        if (checked.code === 0) return 'green';
+        await failed(sha, output);
         return 'red';
-      }
-      const unpatched = await prepare(checkout);
-      if (unpatched !== undefined) {
-        await failed(sha, unpatched);
-        return 'red';
-      }
-      const checked = await run(check, { cwd: checkout });
-      const output = `${checked.stdout}\n${checked.stderr}`;
-      const summary = summaryOf(output);
-      await tested({
-        sha,
-        outcome: checked.code === 0 ? 'passed' : 'failed',
-        ...(summary === undefined
-          ? {
-              pass: 0,
-              fail: 0,
-              skip: 0,
-              failing: [],
-              reason: `no test summary: ${output.trim().split('\n').slice(-3).join(' ')}`,
-            }
-          : { ...summary, failing: summary.failing.slice(0, 20) }),
-        at: now(),
       });
-      if (checked.code === 0) return 'green';
-      await failed(sha, output);
-      return 'red';
     } finally {
       await git(['worktree', 'remove', '--force', checkout]);
       await checkouts.remove(checkout);
