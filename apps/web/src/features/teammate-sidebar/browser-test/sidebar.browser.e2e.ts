@@ -119,26 +119,55 @@ test('Mail lists the mailbox and opens a message read-only', async ({
 });
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`Mail opens a designed message in the ${theme} theme`, async ({
+  test(`Mail renders a designed message in the ${theme} theme, its remote image blocked and its quote folded`, async ({
     page,
   }) => {
+    // Agent mail is untrusted: a request for its remote image is a failure.
+    const remoteImageRequests: string[] = [];
+    await page.route('https://images.newsletter-cdn.test/**', (route) => {
+      remoteImageRequests.push(route.request().url());
+      return route.abort();
+    });
     const { errors, sidebar } = await open(
       page,
       `pane=mail${theme === 'dark' ? '&dark' : ''}`
     );
-    await sidebar
-      .getByText('Your weekly cost digest', { exact: true })
-      .click();
+    await sidebar.getByText('Your weekly cost digest', { exact: true }).click();
+    const body = sidebar.locator('[data-teammate-mail-body]');
+    // The locator pierces the renderer's open shadow root.
+    await expect(body.getByText('Spend is')).toBeVisible();
     await expect(
-      sidebar.locator('[data-teammate-mail-message] h3')
-    ).toHaveText('Your weekly cost digest');
+      body.getByRole('cell', { name: 'NAT Gateway', exact: true })
+    ).toBeVisible();
+    expect(
+      await body.evaluate(
+        (element) =>
+          element.firstElementChild?.shadowRoot?.textContent?.includes(
+            'Spend is'
+          ) ?? false
+      )
+    ).toBe(true);
+    await expect(body.locator('img[src]')).toHaveCount(0);
+    // The quote and the signature fold behind one button.
+    await expect(body.getByText('Can you add NAT Gateway')).toHaveCount(0);
+    await expect(body.getByText('The Cost Digest team')).toHaveCount(0);
     await shot(page, `mail-html-${theme}`);
+    await body.getByRole('button', { name: 'Show quoted text' }).click();
+    await expect(body.getByText('Can you add NAT Gateway')).toBeVisible();
+    await expect(body.getByText('The Cost Digest team')).toBeVisible();
+    await expect(body.locator('img[src]')).toHaveCount(0);
+    await shot(page, `mail-html-quoted-${theme}`);
+
+    // A message without HTML shows its plain text, outside any shadow root.
     await sidebar.getByRole('button', { name: 'Back to mail' }).click();
     await sidebar.getByText('Re: Who owns export-nightly?').click();
     await expect(
-      sidebar.getByText('export-nightly is ours', { exact: false })
+      sidebar
+        .locator('p[data-teammate-mail-body]')
+        .getByText('export-nightly is ours', { exact: false })
     ).toBeVisible();
     await shot(page, `mail-text-${theme}`);
+    expect(remoteImageRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
 }

@@ -266,10 +266,7 @@ const newsletterHtml = `<style>
   <blockquote>Can you add NAT Gateway to the weekly digest?</blockquote>
 </div>`;
 
-const mail: (TeamAgentMail & {
-  htmlBody?: string;
-  replylessHtmlBody?: string;
-})[] = [
+const mail: TeamAgentMail[] = [
   {
     id: 'mail-4',
     threadId: 't3',
