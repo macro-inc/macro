@@ -1070,6 +1070,31 @@ export default {
     subscriptionCalendar: 'Abonnierter Kalender',
     syncFailed: 'Synchronisierung fehlgeschlagen: {{error}}',
     connectAccount: 'Kalenderkonto verbinden',
+    setupConnectTitle: 'Verbinden Sie Ihren Kalender',
+    setupConnectDescription:
+      'Verbinden Sie ein Google- oder Microsoft-Konto, um Ihre Kalendertermine anzuzeigen.',
+    setupConnectAction: 'Kalender verbinden',
+    setupPermissionTitle: 'Kalender aktivieren',
+    setupPermissionDescription:
+      'Erlauben Sie den Kalenderzugriff, um Ihre Termine in Macro anzuzeigen.',
+    setupPermissionAction: 'Zugriff erlauben',
+    setupDisabledTitle: 'Kalender ist ausgeschaltet',
+    setupDisabledDescription:
+      'Erlauben Sie den Kalenderzugriff erneut, um Ihre Termine in Macro anzuzeigen.',
+    setupDisabledAction: 'Einschalten',
+    setupReauthTitle: 'Kalender erneut verbinden',
+    setupReauthDescription:
+      'Verbinden Sie Ihr Konto erneut, um die Kalendersynchronisierung fortzusetzen.',
+    setupReconnect: 'Erneut verbinden',
+    setupStoppedTitle: 'Kalender synchronisiert nicht mehr',
+    setupStoppedTitleFor: 'Kalender für {{address}} synchronisiert nicht mehr',
+    setupStoppedDescription:
+      'Verbinden Sie ihn erneut, um seine Termine wieder in Macro anzuzeigen.',
+    syncingTitle: 'Ihr Kalender wird synchronisiert…',
+    syncingDescription:
+      'Termine werden importiert. Das kann eine Weile dauern. Sie können Macro währenddessen wie gewohnt verwenden.',
+    rangeUnavailable:
+      'Für diesen Zeitraum sind keine Kalendertermine verfügbar.',
     team: 'Team',
     options: 'Kalenderoptionen',
     color: 'Kalenderfarbe',

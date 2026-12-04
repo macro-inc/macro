@@ -481,6 +481,10 @@ export function createInputActions(
           attendees: resolveRecipients(f.guests, person, true).recipients.map(
             (p) => ({ email: p.email! })
           ),
+          onRefused: (error) =>
+            toast.failure('Failed to create event', {
+              subtext: error.message,
+            }),
         });
         return {
           message: 'Event created',

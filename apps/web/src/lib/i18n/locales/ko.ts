@@ -1026,6 +1026,29 @@ export default {
     subscriptionCalendar: '구독 캘린더',
     syncFailed: '동기화 실패: {{error}}',
     connectAccount: '캘린더 계정 연결',
+    setupConnectTitle: '캘린더를 연결하세요',
+    setupConnectDescription:
+      'Google 또는 Microsoft 계정을 연결하면 캘린더 일정이 표시됩니다.',
+    setupConnectAction: '캘린더 연결',
+    setupPermissionTitle: '캘린더 사용 설정',
+    setupPermissionDescription:
+      '캘린더 접근 권한을 허용하면 Macro에 일정이 표시됩니다.',
+    setupPermissionAction: '접근 허용',
+    setupDisabledTitle: '캘린더가 꺼져 있음',
+    setupDisabledDescription:
+      '캘린더 접근 권한을 다시 허용하면 Macro에 일정이 표시됩니다.',
+    setupDisabledAction: '켜기',
+    setupReauthTitle: '캘린더 다시 연결',
+    setupReauthDescription: '계정을 다시 연결하면 캘린더 동기화가 재개됩니다.',
+    setupReconnect: '다시 연결',
+    setupStoppedTitle: '캘린더 동기화가 중지됨',
+    setupStoppedTitleFor: '{{address}} 캘린더 동기화가 중지됨',
+    setupStoppedDescription:
+      '다시 연결하면 이 캘린더의 일정이 Macro에 다시 표시됩니다.',
+    syncingTitle: '캘린더를 동기화하는 중…',
+    syncingDescription:
+      '일정을 가져오는 중입니다. 시간이 걸릴 수 있으며, 그동안에도 Macro를 평소처럼 사용할 수 있습니다.',
+    rangeUnavailable: '이 기간의 캘린더 일정은 볼 수 없습니다.',
     team: '팀',
     options: '캘린더 옵션',
     color: '캘린더 색상',

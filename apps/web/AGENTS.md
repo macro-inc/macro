@@ -348,8 +348,15 @@ suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
-fixture's `extract-fail` stands in for the failure) are in the same suite's
-`command-drafts.browser.e2e.ts`.
+fixture's `extract-fail` stands in for the failure), and a draft closed with
+Escape coming back selected, an edited **Search for** included, until a result
+uses it (a replacing edit, paste or input method composition starting it over,
+and closing during that composition keeping none of the replaced text),
+are in the same suite's `command-drafts.browser.e2e.ts`; its input method tests
+set a Firefox user agent so Lexical composes the way Firefox and Safari do.
+`composer.browser.e2e.ts` drives a real Chromium composition over CDP
+(`Input.imeSetComposition`) to check that committing it asks for no extra
+prediction.
 Command K's list (the top hit selected only when its name holds the typed
 words, `#name` finding channels, reopening on All, typing going on in the
 field after a category is clicked, the selected one too, arrow keys on a
@@ -950,7 +957,12 @@ search. The Tasks list's rows and its empty and failed states are checked in
 translated yet (the header's view names, the desktop Booking links, the
 composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German.
+`colors.browser.e2e.ts` checks in German. The banners above the grid and in
+Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
+`SyncStatus` and `RangeUnavailableBanner` over the inbox and calendar
+queries): each setup state (connect, grant access, turned off, reconnect, a
+calendar that stopped syncing), the first sync, dates the calendar doesn't
+hold, and German messages that arrive after the banner draws.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

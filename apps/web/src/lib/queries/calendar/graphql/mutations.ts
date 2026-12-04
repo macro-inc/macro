@@ -136,8 +136,32 @@ export type CalendarDeleteOutcome =
       answer: Promise<QueuedCalendarDeleteAnswer>;
     };
 
-type CalendarDeleteHost = CalendarMutationHost &
-  Pick<CacheHost, 'onMutationSettled' | 'onCacheGenerationChanged'>;
+type QueueAnswerHost = Pick<
+  CacheHost,
+  'onMutationSettled' | 'onCacheGenerationChanged'
+>;
+
+type CalendarDeleteHost = CalendarMutationHost & QueueAnswerHost;
+
+/** Where a create reads where it landed, and hears a queued one's answer. */
+type CalendarCreateHost = Pick<CacheHost, 'readRecordsByKeys'> &
+  Partial<QueueAnswerHost>;
+
+/** A create the queue holds carries the server's later answer. */
+export type CalendarCreateResult = {
+  outcome: CalendarMutationOutcome;
+  event?: CalendarEvent;
+  answer?: Promise<QueuedCalendarAnswer>;
+};
+
+function tellsSettlements(
+  host: CalendarCreateHost | undefined
+): host is CalendarCreateHost & QueueAnswerHost {
+  return (
+    host?.onMutationSettled !== undefined &&
+    host.onCacheGenerationChanged !== undefined
+  );
+}
 
 const SERVER_ERROR_CODES = new Set<string>(
   Object.values(CalendarMutationErrorCode)
@@ -596,7 +620,7 @@ function answerOf(settlement: MutationSettlement): QueuedCalendarAnswer {
  * before the write is sent: a fast replay can settle before the call returns.
  * An answer that lands after the account changed is not this person's.
  */
-function observeQueuedAnswer(host: CalendarDeleteHost, uuid: string) {
+function observeQueuedAnswer(host: QueueAnswerHost, uuid: string) {
   const session = queryAccountSession();
   let finish!: (answer: QueuedCalendarAnswer) => void;
   const answer = new Promise<QueuedCalendarAnswer>((resolve) => {
@@ -1110,8 +1134,8 @@ async function targetCalendar(
 export async function executeGraphqlCreate(
   args: CreateCalendarEventArgs,
   client: Client = getGraphqlSoupClient(),
-  host?: Pick<CacheHost, 'readRecordsByKeys'>
-): Promise<{ outcome: CalendarMutationOutcome; event?: CalendarEvent }> {
+  host?: CalendarCreateHost
+): Promise<CalendarCreateResult> {
   const clientId = args.idempotencyKey ?? uuidv4();
   answeringCreates.add(clientId);
   try {
@@ -1128,10 +1152,15 @@ export async function executeGraphqlCreate(
 }
 
 async function createThroughQueue(
-  { onAccepted, calendar: knownCalendar, ...args }: CreateCalendarEventArgs,
+  {
+    onAccepted,
+    onRefused: _refused,
+    calendar: knownCalendar,
+    ...args
+  }: CreateCalendarEventArgs,
   client: Client,
-  host: Pick<CacheHost, 'readRecordsByKeys'> | undefined
-): Promise<{ outcome: CalendarMutationOutcome; event?: CalendarEvent }> {
+  host: CalendarCreateHost | undefined
+): Promise<CalendarCreateResult> {
   const clientId = args.idempotencyKey ?? uuidv4();
   const calendar = await targetCalendar(client, {
     calendarId: args.calendarId ?? undefined,
@@ -1240,6 +1269,10 @@ async function createThroughQueue(
     overrideAttendees: null,
     event,
   };
+  const cache = host ?? getGraphqlSoupCacheHost();
+  const queued = tellsSettlements(cache)
+    ? observeQueuedAnswer(cache, clientId)
+    : undefined;
   const result = await executeOptimisticMutation(
     client,
     CreateCalendarEventDocument,
@@ -1324,16 +1357,21 @@ async function createThroughQueue(
   try {
     outcome = await settleCreate(result);
   } catch (error) {
+    queued?.stop();
     forgetCreate(clientId);
     throw error;
   }
   if (outcome.kind === 'queued') {
-    return { outcome, event: mapCalendarEvent(event) };
+    return {
+      outcome,
+      event: mapCalendarEvent(event),
+      ...(queued ? { answer: queued.answer } : {}),
+    };
   }
+  queued?.stop();
   if (!outcome.payload?.event) {
     // Settlement preserves the local-to-server alias even when its response
     // content is retired. Navigation and later edits must use that server ID.
-    const cache = host ?? getGraphqlSoupCacheHost();
     // It lands once a host that serves tells its server id.
     const unread = () => {
       if (pendingCreates.has(clientId)) unreadCreates.add(clientId);

@@ -1100,6 +1100,31 @@ export default {
     subscriptionCalendar: 'Agenda par abonnement',
     syncFailed: 'Échec de la synchronisation : {{error}}',
     connectAccount: 'Connecter un compte d’agenda',
+    setupConnectTitle: 'Connectez votre agenda',
+    setupConnectDescription:
+      'Connectez un compte Google ou Microsoft pour afficher les événements de votre agenda.',
+    setupConnectAction: 'Connecter un agenda',
+    setupPermissionTitle: 'Activer l’agenda',
+    setupPermissionDescription:
+      'Autorisez l’accès à l’agenda pour afficher vos événements dans Macro.',
+    setupPermissionAction: 'Autoriser l’accès',
+    setupDisabledTitle: 'L’agenda est désactivé',
+    setupDisabledDescription:
+      'Autorisez à nouveau l’accès à l’agenda pour afficher vos événements dans Macro.',
+    setupDisabledAction: 'Activer',
+    setupReauthTitle: 'Reconnecter l’agenda',
+    setupReauthDescription:
+      'Reconnectez votre compte pour reprendre la synchronisation de l’agenda.',
+    setupReconnect: 'Reconnecter',
+    setupStoppedTitle: 'L’agenda ne se synchronise plus',
+    setupStoppedTitleFor: 'L’agenda de {{address}} ne se synchronise plus',
+    setupStoppedDescription:
+      'Reconnectez-le pour afficher à nouveau ses événements dans Macro.',
+    syncingTitle: 'Synchronisation de votre agenda…',
+    syncingDescription:
+      'Import des événements en cours. Cela peut prendre un moment. Vous pouvez continuer à utiliser Macro normalement.',
+    rangeUnavailable:
+      'Les événements de l’agenda ne sont pas disponibles pour cette période.',
     team: 'Équipe',
     options: 'Options de l’agenda',
     color: 'Couleur de l’agenda',
