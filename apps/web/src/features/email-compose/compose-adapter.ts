@@ -70,6 +70,7 @@ import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { useQueuedEmailSends } from '@queries/email/queued-sends';
 import {
   cancelEmailSendAndConfirm,
+  emailSendListed,
   emailSendLocked,
   emailSendMatchesDraft,
   sendEmailQueued,
@@ -445,16 +446,10 @@ export function createEmailComposeContext(): EmailComposeContext {
     delivery: {
       queueActive: () => true,
       outgoing: () =>
-        sends.intents().flatMap((intent) => {
+        [...sends.intents(), ...sends.departing()].flatMap((intent) => {
+          if (!emailSendListed(intent)) return [];
           const attempt = settledSendAttempt(intent);
           const { draft, input } = intent.metadata.payload;
-          if (
-            !emailSendLocked(intent) ||
-            intent.phase === 'failed' ||
-            attempt?.status === 'FAILED' ||
-            input.message.sendTime
-          )
-            return [];
           const contacts = (list: typeof draft.to) =>
             (list ?? []).map((contact) => ({
               email: contact.email,

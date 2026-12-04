@@ -162,6 +162,49 @@ impl AgentMailboxReader for Mailbox {
             .push(format!("message {agent} {message_id}"));
         Ok((message_id == "msg-1").then(ada_mail))
     }
+    async fn index(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&TeamAgentMailCursor>,
+    ) -> Result<TeamAgentMailIndexPage, TeamAgentError> {
+        self.reads.lock().unwrap().push(match after {
+            None => format!("index {agent}"),
+            Some(after) => format!("index {agent} after {}", after.message_id),
+        });
+        Ok(TeamAgentMailIndexPage {
+            messages: vec![ada_entry()],
+            next: None,
+        })
+    }
+    async fn index_entry(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message_id: &str,
+    ) -> Result<Option<TeamAgentMailEntry>, TeamAgentError> {
+        self.reads
+            .lock()
+            .unwrap()
+            .push(format!("index entry {agent} {message_id}"));
+        Ok((message_id == "msg-1").then(ada_entry))
+    }
+}
+
+fn ada_entry() -> TeamAgentMailEntry {
+    TeamAgentMailEntry {
+        message_id: "msg-1".to_owned(),
+        thread_id: Some("thread-1".to_owned()),
+        direction: TeamAgentMailDirection::Inbound,
+        from: "vendor@example.com".to_owned(),
+        to: vec!["ada@example.net".to_owned()],
+        cc: vec![],
+        subject: "Invoice".to_owned(),
+        preview: "Hello Ada,".to_owned(),
+        text_body: Some("Hello Ada,\n\nthe invoice is attached.\n".to_owned()),
+        at: Utc.with_ymd_and_hms(2026, 11, 30, 9, 0, 0).unwrap(),
+        injection_risk: InjectionRisk::Low,
+        send_state: None,
+        send_at: None,
+    }
 }
 
 /// Two days of usage in November 2026, and every range asked for.
@@ -253,6 +296,12 @@ async fn another_teams_admin_reads_nothing() {
     let other_team_costs = oversight
         .costs(receipt(OTHER_TEAM), &user(AGENT), None)
         .await;
+    let other_team_index = oversight
+        .mail_index(receipt(OTHER_TEAM), &user(AGENT), None)
+        .await;
+    let other_team_entry = oversight
+        .mail_entry(receipt(OTHER_TEAM), &user(AGENT), "msg-1")
+        .await;
     let a_person = oversight
         .mailbox(receipt(TEAM), &user("macro|person@example.com"))
         .await;
@@ -261,6 +310,8 @@ async fn another_teams_admin_reads_nothing() {
     assert!(matches!(other_team_mail, Err(TeamAgentError::NotFound)));
     assert!(matches!(other_team_message, Err(TeamAgentError::NotFound)));
     assert!(matches!(other_team_costs, Err(TeamAgentError::NotFound)));
+    assert!(matches!(other_team_index, Err(TeamAgentError::NotFound)));
+    assert!(matches!(other_team_entry, Err(TeamAgentError::NotFound)));
     assert!(matches!(a_person, Err(TeamAgentError::NotFound)));
     assert!(oversight.mailboxes.reads.lock().unwrap().is_empty());
     assert!(oversight.costs.ranges.lock().unwrap().is_empty());
@@ -360,4 +411,36 @@ fn a_long_body_previews_as_its_first_characters() {
     assert!(preview.ends_with('…'));
     assert_eq!(super::preview(Some(" \n\t ")), None);
     assert_eq!(super::preview(None), None);
+}
+
+#[tokio::test]
+async fn an_admin_reads_their_agents_mailbox_index_and_one_entry() {
+    let oversight = oversight(true);
+    let agent = user(AGENT);
+    let after = TeamAgentMailCursor {
+        at: Utc.with_ymd_and_hms(2026, 11, 30, 10, 0, 0).unwrap(),
+        message_id: "msg-9".to_owned(),
+    };
+
+    let page = oversight
+        .mail_index(receipt(TEAM), &agent, Some(after))
+        .await
+        .unwrap();
+    let entry = oversight
+        .mail_entry(receipt(TEAM), &agent, "msg-1")
+        .await
+        .unwrap();
+    let missing = oversight.mail_entry(receipt(TEAM), &agent, "msg-2").await;
+
+    assert_eq!(page.messages, vec![ada_entry()]);
+    assert_eq!(entry, ada_entry());
+    assert!(matches!(missing, Err(TeamAgentError::MessageNotFound)));
+    assert_eq!(
+        *oversight.mailboxes.reads.lock().unwrap(),
+        vec![
+            format!("index {AGENT} after msg-9"),
+            format!("index entry {AGENT} msg-1"),
+            format!("index entry {AGENT} msg-2"),
+        ]
+    );
 }

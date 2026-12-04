@@ -37,11 +37,14 @@ export type ScreenDriver = { name: string | null; isYou: boolean };
  * What the agent is doing, in one short present-tense line the server
  * composed ("Solving the CAPTCHA…"): plain text, shown as-is. `idle` when no
  * wake runs (then "Idle" or what is next). `at`: when it was written, RFC 3339.
+ * `listeningUntil`: the end of the listening session running now (RFC 3339);
+ * absent when none runs, and from older harnesses.
  */
 export type ScreenActivity = {
   line: string;
   kind: 'working' | 'idle';
   at: string;
+  listeningUntil?: string | null;
 };
 
 /** The `state` message: who drives, whether the agent is held, what is shown. */

@@ -769,6 +769,76 @@ test('a person without a calendar sees the same prompt on Availability and Booki
   ).toBeVisible();
 });
 
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820, touch: false },
+  { name: 'phone', width: 390, height: 844, touch: true },
+]) {
+  test.describe(viewport.name, () => {
+    test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
+
+    test(`a person without a calendar gets no search over the prompt (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${fixture}?calendar=none`);
+      const prompt = page.getByRole('heading', {
+        name: 'Connect your calendar',
+      });
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search booking links')).toHaveCount(0);
+      await capture(page, `connect-calendar-no-search-${viewport.name}`);
+
+      await page
+        .getByRole(viewport.touch ? 'group' : 'navigation', {
+          name: viewport.touch ? 'Scheduling views' : 'Booking tabs',
+        })
+        .getByRole('button', { name: 'Availability' })
+        .click();
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search schedules')).toHaveCount(0);
+      await capture(
+        page,
+        `connect-calendar-availability-no-search-${viewport.name}`
+      );
+    });
+  });
+}
+
+test('a search typed for a team neither hides the personal prompt nor gets the search shortcut', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?calendar=none`);
+  const prompt = page.getByRole('heading', { name: 'Connect your calendar' });
+  await expect(prompt).toBeVisible();
+  const shortcut = page.getByRole('button', { name: 'Search shortcut' });
+  const status = page.getByRole('status');
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  const owners = page.getByRole('navigation', {
+    name: 'Booking calendar owner',
+  });
+  await owners.getByRole('button', { name: 'Design team' }).click();
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut focused the search');
+  await page.keyboard.type('zzz');
+  await expect(page.getByText('No matching event types')).toBeVisible();
+
+  await owners.getByRole('button', { name: 'Personal' }).click();
+  await expect(prompt).toBeVisible();
+  await expect(page.getByText('No matching event types')).toHaveCount(0);
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  await page
+    .getByRole('navigation', { name: 'Booking tabs' })
+    .getByRole('button', { name: 'Bookings' })
+    .click();
+  await shortcut.click();
+  await expect(page.getByLabel('Search bookings')).toBeFocused();
+});
+
 test.describe('a German browser', () => {
   test.use({ locale: 'de-DE' });
 
@@ -859,7 +929,8 @@ async function expectTapSize(controls: Locator[], touch: boolean) {
 for (const viewport of [
   { name: 'desktop', width: 1280, height: 820, touch: false },
   // The fixture's frame does not scroll, so the phone gets a tall window.
-  { name: 'phone', width: 390, height: 1600, touch: true },
+  // The narrowest common phone: the days have the least room there.
+  { name: 'phone', width: 360, height: 1600, touch: true },
 ]) {
   test.describe(viewport.name, () => {
     test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
@@ -888,6 +959,19 @@ for (const viewport of [
         ],
         viewport.touch
       );
+      // On desktop the days are wide already; on a phone they are the month's
+      // columns, so the whole square is checked.
+      if (viewport.touch) {
+        const days = page.locator(
+          '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+        );
+        await expect(days.first()).toBeVisible();
+        for (const day of await days.all()) {
+          const box = await day.boundingBox();
+          expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+          expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+        }
+      }
       await capture(page, `tap-size-times-${viewport.name}`);
 
       await page.getByRole('button', { name: /^2:00\sPM$/ }).click();

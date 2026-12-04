@@ -40,11 +40,20 @@ none of it: its idle pane is the composer alone.
   is that message; `queries/draft-origin.ts` reads the feed's own entry and
   never polls. Its **Drafted by Macro** opens For you with that suggestion
   shown first, on Done once it is done (`openSuggestion`, the
-  `forYou.suggestion` search), the bar
+  `forYou.suggestion` search). When another split already shows For you
+  (`paneShowing`, leaving out the split the open starts in, as next-soup
+  does), it opens from the thread's split without `preferNewSplit`,
+  so the router's claim yields to that split, and `focusShownPane` gives it the
+  keyboard, as search results do (`docs/agent-guide/search.md`); asking for a
+  new split would update For you without bringing it up. On touch, stacked
+  panes keep opening For you as before. The split focus browser test checks
+  it with and without room for another column. The bar
   links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request
-  typed, unsent. A send time takes the card's footer instead, and a draft
-  whose suggestion has left the feed (done over a day ago) has none.
+  typed, unsent, and first calls the thread's `onRewrite`, so the reply reads
+  its draft again when the session sent from that composer finishes a turn.
+  A send time takes the card's footer instead, and a draft whose suggestion
+  has left the feed (done over a day ago) has none.
 - The first generation starts in onboarding, not here: connecting an inbox
   calls `/suggestions/generate` once when either the person's suggestions or
   routine suggestions are on (`features/onboarding`,
@@ -124,7 +133,9 @@ none of it: its idle pane is the composer alone.
   default) under its name and the date (`views/for-you-view.tsx`,
   `components/for-you-sidebar.tsx`). Every change of list, from the sidebar
   or from history, and choosing the list already shown, opens the list at its top, unless a link names a
-  suggestion to scroll to. `core/lists.ts` says which suggestions
+  suggestion to scroll to. Its row also takes the keyboard (`data-suggestion-press`), as a list opened
+  on an item focuses it, once For you's split is active and the row is shown, unless the person put
+  focus inside the split meanwhile; the split itself holding it doesn't count. `core/lists.ts` says which suggestions
   each list holds: Today all that wait or run, To do entity suggestions,
   Suggestions prompts and routines, Done what the server lists as done. Each
   list's count is the server's (`counts`), so a row that settles here stops

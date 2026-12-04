@@ -449,6 +449,13 @@ sanitization/color helpers delegate to the package through `@core/email`.
    target owns a new composer lifetime, including on mobile. That lifetime binds
    its target, draft seed, form, and thread identity before disposal can observe
    the next target. Flushing an old editor must never retarget its body.
+   A draft save pushes nothing to open threads, so a reply editor nobody has
+   edited reads its thread again when the person comes back to it (tab shown
+   or split activated, at most once per return) and when an agent session
+   started from the draft's Rewrite finishes a turn
+   (`primitives/draft-refresh.ts`); a newer version remounts it. A working
+   copy with unsent edits stays the thread's draft through those reads.
+   `thread-draft-refresh.app.e2e.ts` checks both with the real editor.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and
    an older owner's cleanup cannot unregister a newer owner. Recovery history is
@@ -728,7 +735,10 @@ document-scoped journal snapshot (`queries/email/queued-sends.ts`). The outbox
 session reads it at sign-in and clears it on account change, the first mounted
 observer starts its watcher and poll, and Send refreshes it before the thread
 opens, so that thread mounts with the send already projected instead of its
-draft.
+draft. The journal drops a send once it is delivered, which can happen between
+two reads of the snapshot; a send the outbox listed that leaves before it was
+read delivered stays listed until one status check says how it ended, and a
+delivered one is listed once more as delivered under the server's message id.
 
 Deploy schema/migrations and all generation-aware backend writers before
 releasing this frontend, including before applying `ios-update`: that workflow

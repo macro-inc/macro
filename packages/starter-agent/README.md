@@ -155,7 +155,7 @@ the same messages.
 
 The image's launcher clones this repository into `AGENT_WORKSPACE`, places
 `@macro-inc/teammate`, `@macro-inc/muppet`, `@macro-inc/sdk`,
-`@macro-inc/observability` and the packages the teammate package's
+`@macro-inc/observability`, `@macro-inc/agent-portrait` and the packages the teammate package's
 `bun.lock` locks in `node_modules`, and runs `bun cli.ts run` as the
 agent's service.
 

@@ -36,7 +36,7 @@ Every non-call wake is one Pi session in the teammate's process
 | 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
 | 5 | The charter, in layers (`prompt/charter.ts`): `# From Macro, who made you` (the packaged base: `charter/*.md` and each area's `guidance.md`, ending with `charter/base-wins.md`), then the teammate's `PRINCIPLES.md` (or the starter set), then `# From your owner` and `AGENT.md` | `commands.ts` (`charter({ principles, standing })`) | base: this package; principles and `AGENT.md`: the teammate's repo | 2,300 + layers |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
-| 6b | `## What you are`: a Macro teammate of its owner (and team), its name, role and persona its own, and what it can do now (its computer only when its browser answers, its email address once known, its behavior settings and their values with `setMySetting` to change them); `aboutMe` for the full live picture | `events/handlers/about.ts` → `capabilities/about/prompt.ts` (`section.md`) | template code; owner, team and address asked once per process, settings read each wake (`config/behavior.json`) | 180 |
+| 6b | `## What you are`: a Macro teammate of its owner (and team), its name, role and persona its own, and what it can do now (its computer only when its browser answers, its email address once known, changing its own face, name, role and call voice, naming its current voice, its behavior settings and their values with `setMySetting` to change them); `aboutMe` for the full live picture | `events/handlers/about.ts` → `capabilities/about/prompt.ts` (`section.md`) | template code; owner, team and address asked once per process, the voice (`config/voice.json`) and settings (`config/behavior.json`) read each wake | 200 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
@@ -116,14 +116,15 @@ a wake. Its system prompt (`systemAppend`, `brain.ts:138`) replaces Pi's own:
 
 | # | Piece | Source |
 |---|---|---|
-| 1 | Call rules: "You are {name}, an AI agent, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `calls/rules.md`, `brain.ts:134` |
+| 1 | Call rules: "You are {name}, an AI agent, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off and its jobs, hang_up, place_call, other agents, changing voice (~800 tokens) | `calls/rules.md`, `brain.ts:134` |
 | 2 | Who you are: the wake's known/unknown identity text | `brain.ts:145`, `identity/prompt.ts` |
 | 3 | The composed charter, with its `# From Macro, who made you` and `# From your owner` headings | `brain.ts:150` |
 | — | The packaged skills, listed by Pi; nothing else is discovered (`noContextFiles`) | `context/pi.ts` |
-| user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:222,96` |
+| user | First message: briefing (from a `bin/agent` command) + this call (+ `uninvited.md`, `rejoined.md` when they apply); then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:222,96` |
 
-Tools: the call tools (`hang_up`, `hand_off`, `place_call`, `post_chat`,
-`share_screen`, `stop_share`) and Pi's `bash`, `read`, `write`, `edit`, under
+Tools: the call tools (`hang_up`, `hand_off`, `steer_job`, `stop_job`,
+`job_status`, `place_call`, `list_voices`, `voice_samples`, `change_voice`,
+`post_chat`, `share_screen`, `stop_share`) and Pi's `bash`, `read`, `write`, `edit`, under
 the wake's guards. No muppet framework, no catalog, no tasks-in-flight, no
 `RunCapabilityScript`: capabilities are reached through `bin/agent` in the
 shell.
@@ -142,7 +143,7 @@ Paths under `behavior/capabilities/`.
 | Summarize a finished call | `calls/summarize.md`, `calls/capabilities/record.ts` (only for a call Macro didn't record) | one model call (`context/side.ts`), the `quick` role, no system prompt | 60 + transcript (≤ 40,000 chars) | Two or three sentences: what it was about, what was decided, who agreed to do what |
 | Leave this call for an ask? | `calls/switch.md`, `calls/asks.ts` | same | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Sounds in a listening window | `listening/sounds.md`, `listening/sounds.ts` | one `generateContent` call with the window inline as WAV, the `listen` role (Gemini), through the brain gateway (`listening/context.ts`) | 170 | Name the music and non-speech sounds; say whether what the agent listens for is in it, as JSON |
-| Call brain tools | `calls/brain.ts:488–600`, `calls/share.ts:53` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
+| Call brain tools | `calls/brain.ts:488–600`, `calls/share.ts:53` | call session | 10–75 each | `hang_up`, `hand_off`, `steer_job`, `stop_job`, `job_status`, `place_call`, `list_voices`, `voice_samples`, `change_voice`, `post_chat`, `share_screen` |
 | Skill subgoal step | `skills/subgoal.md`, question `skills/subgoal.ts` `question` | `quick` through Pi, no tools (`skills/config.ts`) | 230 | Pick one action on an element that is on the page as JSON, or say done or hand back; never type a password or code |
 | Skill field finder | `skills/locate.md` | same | 75 | Which ref fits "the password field", as JSON |
 | Skill routing | `skills/routing.ts` `questionOf` (one per skill that is on, against the wake's request) | Macro `ai.decide`, 1 s deadline, yes ≥ 0.8, at most 2 | 10 + the skill's "use when" | Would this skill help do what the request asks? |

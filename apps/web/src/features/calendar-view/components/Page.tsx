@@ -665,7 +665,10 @@ function CalendarPageHost(props: {
     if (!props.focusInOverlay && !props.grid.api()) return;
     const dateInfo = props.grid.dateInfo();
     if (!dateInfo) return;
-    if (target.date < dateInfo.start || target.date >= dateInfo.end) {
+    if (
+      !target.inPlace &&
+      (target.date < dateInfo.start || target.date >= dateInfo.end)
+    ) {
       // Navigate once per request; the effect re-runs as the destination
       // page's chips mount, and by then the date is inside the view.
       if (navigatedFor !== target.requestId) {

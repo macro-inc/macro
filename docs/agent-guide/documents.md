@@ -3063,8 +3063,20 @@ On touch the thread is a drawer over the whole page rather than a margin card,
 so a row tap opens the document itself: no drawer, with the comment's highlight
 still in the text. Verify this from Home, Inbox, and Files with a comment
 notification that has already been read — the drawer must not reappear on every
-open. Tapping the highlighted text still offers `Show comment`, and opening the
-notification itself still opens the thread.
+open. Tapping the highlighted text still offers `Show comment`.
+
+Opening the notification itself on touch (its row in Notifications, one of its
+unfolded notifications), tapping a comment link's chip in a message, or opening
+a comment link such as `/app/task/<id>?comment_id=<comment-id>` opens the comment: a task's Discussion
+sheet scrolled to it, a document's Discussion at it, an anchored comment's
+thread at its highlight, and a project's Discussion at its message. Back closes
+the sheet or thread first, then leaves the page. A touch page mounts the
+document as a full block that can mount twice while it opens, so the comment
+travels in the pane's `markdown-detail` route search (`commentId`), which every
+mount reads, rather than through the block's handle. The route keeps it, so
+coming back to the page through history opens the comment again, as a desktop
+page lands on it again. Check a task, a document with an unanchored comment, an
+anchored comment and a project at 390px touch.
 
 When checking desktop margin placement, scroll a long document while an embed
 or image above the highlighted text changes height. Scroll anchoring may keep
@@ -3194,6 +3206,12 @@ updates live and shows each collaborator's caret with their name
   A first-open sync `/exists` 404 is expected: the editor seeds collaboration
   from the stored upload. The export endpoint returns 409 while parts are
   missing and never publishes an empty archive.
+- A request of the open that gets no response at all (a dropped connection):
+  the original export, its download, or the sync `/exists` check is tried
+  twice more, a second apart, before the view says **Unable to open this
+  document.** Any other error answer, such as a 500, fails the open at once.
+  The `docx.original.wait` span counts dropped attempts
+  (`docx.export.dropped_count`) and `docx.sync.exists` its retries.
 - Once a DOCX's content is `failed` with a reason (a password-protected or
   damaged upload), the editor no longer opens it: the `write` block's load
   reads the location fresh, past its caches, beside its open context and

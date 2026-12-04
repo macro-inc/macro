@@ -242,10 +242,10 @@ per-entity-type search plus a unified search across them — mounted into
   candidates since an unnamed group matches by one member's name) to
   channels and calls. Where the request reaches channels, calls or calendar
   events and the other operators leave them, `from:` reads; `in:` reads only
-  where they leave channels or calls. With no `type:` and no email left for
-  Mail's operators, both read even where the others leave none of their
-  kinds (`reads_beside_other_kinds`), and the search matches nothing
-  (`from:me assignee:me`). There, `in:<name>` without a `#` (not one of Mail's
+  where they leave channels or calls. With no email left for Mail's
+  operators, both read even where the others or a `type:` leave none of
+  their kinds (`reads_beside_other_kinds`), and the search matches nothing
+  (`from:me assignee:me`, `type:task from:me`). There, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
   label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
   or a name names who sent it: channel senders, call speakers, and mail
@@ -299,10 +299,13 @@ per-entity-type search plus a unified search across them — mounted into
   `apply_names`, assignees as a property filter it returns. `OR` (in any case) between two of the same
   operator joins their values, and every other `OR` is dropped from the
   terms unless no other word is left to find (`OR -draft`): `tea OR coffee`
-  searches both words, so no row marks "or". Chat and company names match
+  searches both words, so no row marks "or". An `OR` typed in quotes is a
+  word: `split_operator_terms` keeps its quotes for the reader, which
+  searches it without them (`as_searched`). Chat and company names match
   their words as one phrase, so `name_search_term` puts back an `OR` between
-  two words; channel names match word by word and drop it
-  (`channel_name_search_term`). Repeated without it, each must hold, and kinds that
+  two words; channel names match word by word and drop it, from the terms as
+  typed so a quoted one stays (`channel_name_search_term`), in `/search` and
+  in the agents' `/search/channel/name`. Repeated without it, each must hold, and kinds that
   cannot meet them all are left out, except `type:`, `status:` and
   `priority:` (`takes_one_value`), which an item has one of: their repeated
   values join the group of their name as alternatives. Mail's operators never

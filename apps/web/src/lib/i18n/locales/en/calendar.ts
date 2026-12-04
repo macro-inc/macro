@@ -39,6 +39,8 @@ export default {
   views: 'Calendar views',
   calendars: 'Calendars',
   subscriptionCalendar: 'Subscription calendar',
+  // Settings → Calendar isn't translated yet; the phone calendar menu is.
+  settingsSubscriptionCalendar: 'Subscription calendar',
   syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
   connectCalendar: 'Connect calendar',
@@ -50,7 +52,44 @@ export default {
   color: 'Calendar color',
   namedColor: '{{name}} color',
   colorFor: 'Color for {{name}} ({{address}})',
+  colorPickerClose: 'Close color picker',
+  colorPickerField: 'Saturation and brightness',
+  colorPickerFieldValue:
+    '{{saturation}}% saturation, {{brightness}}% brightness',
+  colorPickerHue: 'Hue',
+  colorPickerHex: 'Hex color',
+  colorPickerSuggested: 'Suggested colors',
+  colorPickerReset: 'Reset to default',
+  colorPickerResetLabel: 'Reset {{label}}',
+  swatchRose: 'Rose',
+  swatchTangerine: 'Tangerine',
+  swatchHoney: 'Honey',
+  swatchSage: 'Sage',
+  swatchSeafoam: 'Seafoam',
+  swatchSky: 'Sky',
+  swatchBlue: 'Blue',
+  swatchIris: 'Iris',
+  swatchOrchid: 'Orchid',
+  swatchBlush: 'Blush',
+  swatchClay: 'Clay',
+  swatchSlate: 'Slate',
   showOnly: 'Show only this calendar',
+  // The phone calendar menu is translated; the calendar header (view names),
+  // the desktop Booking links section, the composer (Out of office) and the
+  // other screens that say Back aren't yet.
+  menuViewAgenda: 'Agenda',
+  menuViewDay: 'Day',
+  menuViewThreeDays: '3 days',
+  menuViewWeek: 'Week',
+  menuViewMonth: 'Month',
+  menuOutOfOffice: 'Out of office',
+  menuBookingLinks: 'Booking links',
+  menuNewBookingLink: 'New booking link',
+  menuLoadingBookingLinks: 'Loading booking links…',
+  menuRetryBookingLinks: 'Retry booking links',
+  menuConnectCalendar: 'Connect calendar',
+  menuNoBookingLinks: 'No booking links',
+  menuBack: 'Back',
   settingsTitle: 'Calendar settings',
   busyCalendars: 'Busy calendars',
   busyCalendarsTitle: 'Which calendars make you busy',
@@ -94,6 +133,8 @@ export default {
   searchOutsideRange: "Outside the calendar's navigable range",
   searchLoading: 'Searching events…',
   searchUntitled: 'Untitled event',
+  // Calendar search isn't translated yet, while allDay is (Agenda).
+  searchAllDay: 'All day',
   searchFind: 'Find an event',
   searchHint: "Type part of an event's title.",
   searchEmpty: 'No matching events',
@@ -142,10 +183,12 @@ export default {
   agendaEvents: 'Agenda events',
   agendaStarting: 'Agenda starting {{date}}',
   agendaSignIn: 'Sign in to view events.',
-  agendaLoading: 'Loading events…',
   agendaLoadError: 'Events could not be loaded.',
   agendaNoEvents: 'No events',
   agendaUntitled: '(Untitled)',
+  // Agenda and phone Month are translated; untitledTask's other surfaces (the
+  // composer, grid chips, session details) aren't yet.
+  agendaUntitledTask: 'Untitled task',
   agendaOutOfRange: 'This date is outside the available calendar range.',
   viewLabel: 'Calendar view',
   viewDay: 'Day',
@@ -157,6 +200,11 @@ export default {
   replyNo: 'No',
   retry: 'Retry',
   allDay: 'All day',
+  // When an event happens: "Wed, Dec 9 · All day", "Wed, Dec 9 @ 3pm – 4pm".
+  scheduleAllDay: '{{date}} · All day',
+  scheduleAt: '{{date}} @ {{time}}',
+  scheduleNoDuration: '{{date}} @ {{time}} · No duration',
+  scheduleRange: '{{start}} – {{end}}',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
   showMoreEvents: {
     one: 'Show {{count}} more event',
@@ -178,12 +226,24 @@ export default {
   fewerOptions: 'Fewer options',
   applyChangesTo: 'Apply changes to',
   composerTitle: 'Title',
+  // The composer isn't translated yet, while newEvent is (the grid's new-event
+  // block): this stays English until the composer's other messages are
+  // translated with it.
+  composerNewEvent: 'New event',
   newEvent: 'New event',
   eventKind: 'Event type',
   eventKindEvent: 'Event',
   eventKindOutOfOffice: 'Out of office',
+  eventKindTask: 'Task',
+  searchTasksToPlan: 'Search tasks',
+  tasksToPlan: 'Tasks to plan',
+  noTasksMatch: 'No open tasks match',
+  planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
+  // The composer isn't translated yet, while allDay is (Agenda): this stays
+  // English until the composer's other messages are translated with it.
+  composerAllDay: 'All day',
   composerRepeats: 'Repeats',
   customRepeat: 'Custom repeat',
   done: 'Done',
@@ -274,6 +334,11 @@ export default {
   noOpenTasks: 'No open tasks',
   retryTasks: 'Couldn’t load tasks. Try again',
   moreTasks: 'More tasks',
+  // The Tasks list is translated; the composer's Task tab, grid chips and
+  // session details, which say these too, aren't yet.
+  taskListNoOpenTasks: 'No open tasks',
+  taskListRetry: 'Couldn’t load tasks. Try again',
+  taskListUntitledTask: 'Untitled task',
   untitledTask: 'Untitled task',
   completeTask: 'Complete {{title}}',
   taskCompleted: '{{title}}, completed',
@@ -297,9 +362,139 @@ export default {
   configureTeam: 'Configure',
   configureTeamCalendars: 'Configure team calendars',
   searchTeammates: 'Search teammates',
+  noTeammatesFound: 'No teammates found',
   teamUpcoming: 'Upcoming events',
   noSharedTimeOff: 'No shared time off in the next 90 days',
   timeOffLoadFailed: "Couldn't load time off",
   selectAll: 'Select all',
   reset: 'Reset',
+  // How an event repeats ("Weekly on Monday · 3 occurrences"), built from the
+  // messages below. {{base}} is one of the frequencies; {{days}} is a list of
+  // weekday names, of the weekday positions further down, or of days of the
+  // month; {{months}} is a list of month names.
+  recurrenceEverySecond: 'Every second',
+  recurrenceEverySeconds: {
+    one: 'Every {{count}} second',
+    other: 'Every {{count}} seconds',
+  },
+  recurrenceEveryMinute: 'Every minute',
+  recurrenceEveryMinutes: {
+    one: 'Every {{count}} minute',
+    other: 'Every {{count}} minutes',
+  },
+  recurrenceHourly: 'Hourly',
+  recurrenceEveryHours: {
+    one: 'Every {{count}} hour',
+    other: 'Every {{count}} hours',
+  },
+  recurrenceDaily: 'Daily',
+  recurrenceEveryDays: {
+    one: 'Every {{count}} day',
+    other: 'Every {{count}} days',
+  },
+  recurrenceWeekly: 'Weekly',
+  recurrenceEveryWeeks: {
+    one: 'Every {{count}} week',
+    other: 'Every {{count}} weeks',
+  },
+  recurrenceMonthly: 'Monthly',
+  recurrenceEveryMonths: {
+    one: 'Every {{count}} month',
+    other: 'Every {{count}} months',
+  },
+  recurrenceYearly: 'Yearly',
+  recurrenceEveryYears: {
+    one: 'Every {{count}} year',
+    other: 'Every {{count}} years',
+  },
+  recurrenceEveryWeekday: 'Every weekday',
+  // {{days}} names weekdays, as the weekday names alone ("Monday and Friday").
+  recurrenceOnDays: '{{base}} on {{days}}',
+  // {{days}} lists weekday positions ("first Monday and last Friday").
+  recurrenceOnNthDays: '{{base}} on the {{days}}',
+  // {{days}} lists days of the month ("1st and 15th", "last day").
+  recurrenceOnMonthDays: '{{base}} on the {{days}}',
+  // {{date}} is a month and day ("January 1").
+  recurrenceOnDate: '{{base}} on {{date}}',
+  recurrenceOnLastDayOf: '{{base}} on the last day of {{months}}',
+  recurrenceOnDayIn: '{{base}} on day {{day}} in {{months}}',
+  recurrenceOnDaysIn: '{{base}} on {{days}} in {{months}}',
+  recurrenceOnNthDaysIn: '{{base}} on the {{days}} in {{months}}',
+  recurrenceInMonths: '{{base}} in {{months}}',
+  // A weekday counted in its month or year, for "Monthly on the first Monday".
+  recurrenceFirstMonday: 'first Monday',
+  recurrenceSecondMonday: 'second Monday',
+  recurrenceThirdMonday: 'third Monday',
+  recurrenceFourthMonday: 'fourth Monday',
+  recurrenceLastMonday: 'last Monday',
+  recurrenceFirstTuesday: 'first Tuesday',
+  recurrenceSecondTuesday: 'second Tuesday',
+  recurrenceThirdTuesday: 'third Tuesday',
+  recurrenceFourthTuesday: 'fourth Tuesday',
+  recurrenceLastTuesday: 'last Tuesday',
+  recurrenceFirstWednesday: 'first Wednesday',
+  recurrenceSecondWednesday: 'second Wednesday',
+  recurrenceThirdWednesday: 'third Wednesday',
+  recurrenceFourthWednesday: 'fourth Wednesday',
+  recurrenceLastWednesday: 'last Wednesday',
+  recurrenceFirstThursday: 'first Thursday',
+  recurrenceSecondThursday: 'second Thursday',
+  recurrenceThirdThursday: 'third Thursday',
+  recurrenceFourthThursday: 'fourth Thursday',
+  recurrenceLastThursday: 'last Thursday',
+  recurrenceFirstFriday: 'first Friday',
+  recurrenceSecondFriday: 'second Friday',
+  recurrenceThirdFriday: 'third Friday',
+  recurrenceFourthFriday: 'fourth Friday',
+  recurrenceLastFriday: 'last Friday',
+  recurrenceFirstSaturday: 'first Saturday',
+  recurrenceSecondSaturday: 'second Saturday',
+  recurrenceThirdSaturday: 'third Saturday',
+  recurrenceFourthSaturday: 'fourth Saturday',
+  recurrenceLastSaturday: 'last Saturday',
+  recurrenceFirstSunday: 'first Sunday',
+  recurrenceSecondSunday: 'second Sunday',
+  recurrenceThirdSunday: 'third Sunday',
+  recurrenceFourthSunday: 'fourth Sunday',
+  recurrenceLastSunday: 'last Sunday',
+  // Other counts: {{ordinal}} is recurrenceFifth, a "…ToLast" message, or a
+  // number ("6th"), and {{weekday}} the weekday's name.
+  recurrenceNthWeekday: '{{ordinal}} {{weekday}}',
+  recurrenceFifth: 'fifth',
+  recurrenceSecondToLast: 'second-to-last',
+  recurrenceThirdToLast: 'third-to-last',
+  recurrenceFourthToLast: 'fourth-to-last',
+  recurrenceFifthToLast: 'fifth-to-last',
+  // {{ordinal}} is a numbered day ("6th").
+  recurrenceNthToLast: '{{ordinal}}-to-last',
+  // A numbered day of the month, by the language's ordinal plural category
+  // (Intl.PluralRules with type 'ordinal'): English 1st, 2nd, 3rd, 4th.
+  recurrenceMonthDayOne: '{{day}}st',
+  recurrenceMonthDayTwo: '{{day}}nd',
+  recurrenceMonthDayFew: '{{day}}rd',
+  recurrenceMonthDayOther: '{{day}}th',
+  recurrenceLastDay: 'last day',
+  // {{ordinal}} is a "…ToLast" message ("second-to-last day").
+  recurrenceDayFromLast: '{{ordinal}} day',
+  // A rule worded in the event's own time zone, which {{zone}} names
+  // ("Eastern Time"), beside dates in the reader's.
+  recurrenceInZone: '{{rule}} ({{zone}})',
+  recurrenceOnlyAdditionalDates: {
+    one: 'Repeats on {{count}} additional date',
+    other: 'Repeats on {{count}} additional dates',
+  },
+  recurrenceRecurring: 'Recurring event',
+  recurrenceOccurrenceCount: {
+    one: '{{count}} occurrence',
+    other: '{{count}} occurrences',
+  },
+  recurrenceUntil: 'until {{date}}',
+  recurrenceAdditionalDates: {
+    one: '{{count}} additional date',
+    other: '{{count}} additional dates',
+  },
+  recurrenceExceptions: {
+    one: '{{count}} exception',
+    other: '{{count}} exceptions',
+  },
 };

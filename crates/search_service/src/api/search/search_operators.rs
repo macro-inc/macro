@@ -51,7 +51,7 @@ use uuid::Uuid;
 use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};
 
 use super::email_operators::{name_and_value, names_mail_view, reads_as_email_operator};
-use super::terms::{left_out, names_something};
+use super::terms::{as_searched, left_out, names_something};
 use crate::api::search::simple::SearchError;
 use crate::domain::operator_names::{NamedIds, TypedNames};
 
@@ -696,13 +696,16 @@ pub(in crate::api::search) struct SearchOperators {
 /// can reach. `from:` names senders and organizers only while the other
 /// operators leave channels, calls or calendar events to search too, and
 /// `in:` names channels only while they leave channels or calls; otherwise
-/// they are Mail's, which the email operators read, or, with no `type:` and
-/// no email left, still read, leaving nothing to find. A `from:` of `me` and
+/// they are Mail's, which the email operators read, or, with no email left,
+/// still read, leaving nothing to find. A `from:` of `me` and
 /// addresses, or a `-from:`, joined by `OR` is read beside email alone too,
 /// which Mail's operators can't join, unless the request reaches only
 /// email, as Mail's own field asks. No `OR` is left among the terms while
 /// an operator, Mail's among them, or another word to find (not one a minus
-/// leaves out) is.
+/// leaves out) is; an `OR` typed in quotes, as [`split_operator_terms`]
+/// keeps it, is a word to find and joins nothing.
+///
+/// [`split_operator_terms`]: super::terms::split_operator_terms
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -747,7 +750,7 @@ pub(in crate::api::search) fn read_search_operators(
             Entry::Operator(group)
                 if readable(&group, reached)
                     || reads_mail_senders(&group, reached, reachable)
-                    || reads_beside_other_kinds(&group, reached, reachable, types) =>
+                    || reads_beside_other_kinds(&group, reached, reachable) =>
             {
                 read.operators += group.typed;
                 read.groups.push(group);
@@ -760,6 +763,7 @@ pub(in crate::api::search) fn read_search_operators(
     if read.operators > 0 || read.terms.iter().any(finds_a_word) {
         read.terms.retain(|term| !is_or(term));
     }
+    read.terms = read.terms.into_iter().map(as_searched).collect();
     read
 }
 
@@ -813,22 +817,17 @@ fn reads_mail_senders(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
 }
 
 /// Whether `group`, a `from:` or an `in:` beside operators that leave none of
-/// the kinds it names, still reads where no `type:` is typed and no email is
-/// left for Mail's operators to read it: as a word it would only search for
-/// its own text. The search then matches nothing, as no item meets both
-/// `from:me` and `assignee:me`.
-fn reads_beside_other_kinds(
-    group: &Group,
-    reached: Kinds,
-    reachable: Kinds,
-    types: Option<Kinds>,
-) -> bool {
+/// the kinds it names, still reads where no email is left for Mail's
+/// operators to read it: as a word it would only search for its own text.
+/// The search then matches nothing, as no item meets both `from:me` and
+/// `assignee:me`, or `type:task` and `from:me`.
+fn reads_beside_other_kinds(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
     let named = match group.name {
         Name::From => Kinds::WITH_SENDERS,
         Name::Channel => Kinds::IN_CHANNELS,
         _ => return false,
     };
-    types.is_none() && !reached.has(Kinds::EMAIL) && reachable.has(named)
+    !reached.has(Kinds::EMAIL) && reachable.has(named)
 }
 
 /// The senders of one `from:` joined by `OR`, any of whom mail meets it
@@ -1100,7 +1099,7 @@ pub(in crate::api::search) fn apply_search_operators(
     let mut conditions = TypedConditions::default();
     if !matches!(match_type, MatchType::Exact | MatchType::Partial) {
         let read = SearchOperators {
-            terms,
+            terms: terms.into_iter().map(as_searched).collect(),
             ..SearchOperators::default()
         };
         return Ok((read, conditions));

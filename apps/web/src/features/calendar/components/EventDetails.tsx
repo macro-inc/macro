@@ -61,14 +61,14 @@ import {
   resolveReminderOverrides,
 } from '../utils/event-reminders';
 import {
-  formatEventSchedule,
+  formatEventScheduleInEnglish,
   parseCalendarDate,
 } from '../utils/event-schedule';
 import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
-import { eventRecurrenceDescription } from '../utils/recurrence';
+import { eventRecurrenceDescriptionInEnglish } from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
 
 const ATTENDEE_RESPONSE = {
@@ -515,7 +515,7 @@ export function EventDetails(props: {
     openExternalUrl(anchor.href);
   });
   const recurrenceDescription = createMemo(() =>
-    eventRecurrenceDescription(props.event)
+    eventRecurrenceDescriptionInEnglish(props.event)
   );
 
   return (
@@ -540,7 +540,7 @@ export function EventDetails(props: {
           {props.event.title}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
-          {formatEventSchedule(props.event, props.timeFormat)}
+          {formatEventScheduleInEnglish(props.event, props.timeFormat)}
         </div>
         <Show when={props.event.eventType === 'out_of_office'}>
           <div class="select-text text-sm text-ink-extra-muted sm:text-xs">

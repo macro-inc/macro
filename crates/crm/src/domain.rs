@@ -41,7 +41,7 @@ pub mod company_metadata_resolver;
 /// The CRM service trait and implementation
 #[cfg(feature = "ports")]
 pub mod service;
-/// Team deal stages: the role-gated write path over the team's stage definition
+/// The team's default stages for new pipelines, behind `edit_stages_role` for writes.
 #[cfg(feature = "ports")]
 pub mod stages;
 

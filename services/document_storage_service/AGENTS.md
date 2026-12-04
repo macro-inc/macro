@@ -121,6 +121,10 @@ threads, pins, recents, notifications, folders, activity.
   changed bot's current profile to the people who see it (see
   `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
   which releases the planned sessions of a task set to Completed or Canceled.
+- `src/server.rs` runs one ungrouped `macro.agent_mail` consumer per process
+  (`agent_mail_realtime`, from the latest offset, restarted on the consumer
+  tracker, never failing startup) and puts its fan-out in GraphQL request
+  data as `TeamAgentMailHints`, for `teamAgentMailUpdates`.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope
@@ -276,6 +280,17 @@ Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, th
 vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
 human creator or, once it is deleted, the team owner; live computer), read from
 the primary pool on every call.
+`src/outbound/passwords_vault_changes.rs` is the vault's `VaultChangeSink`: it
+publishes committed metadata changes to `macro.password_vault` (key = vault id,
+ids only, at most 500 per event) without awaiting delivery; a failed publish is
+logged and dropped, never failing the change.
+GraphQL serves the vault's metadata through `graphql_passwords` with the same
+domain services (`ApiContext::graphql_passwords_context`).
+`api/graphql_soup.rs` `passwords_viewer` gives HTTP and websocket requests a
+vault actor only for a person's own session (`CredentialOrigin::Session`, the
+`User` variant), so API keys, programs, bots and internal callers read no vault.
+`password_realtime`'s consumer runs on `consumer_tracker` with a restart loop and
+feeds `passwordVaultUpdates` (`ApiContext::graphql_password_vault_hints`).
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

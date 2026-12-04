@@ -107,7 +107,7 @@ export function DesktopWhen() {
                 <ToggleSwitch
                   class="flex h-8 w-full flex-row-reverse justify-between px-2"
                   size="compact"
-                  label={t('calendar.allDay')}
+                  label={t('calendar.composerAllDay')}
                   labelClass="text-sm text-ink-muted"
                   checked={model.state().allDay}
                   disabled={model.fieldIsDisabled('allDay')}

@@ -188,4 +188,12 @@ If viewer-scoped hydration finds no item, the backend logs and omits that update
 it does not imply deletion. Only explicit `GraphqlCacheDeletion` events remove records.
 A deletion also removes the item from cached server search results, which are
 kept per query outside the normalized cache (`dropDeletedSearchResults`), without
-cancelling a search in flight as the app's own delete does.
+cancelling a search in flight as the app's own delete does. A restore pushes
+nothing those results keep, so an email Trash's Undo puts its threads back
+where they were in them (`searchEntityRestorePoint`). Each search page records
+the cache's read state of its threads as it arrives (`readStatesAtFetch`); a
+thread whose cached state changes after that, as opening it or marking it
+unread changes it, shows the cache's state in every search, read again when the
+cache's `email` bucket changes (`followSearchReadStates`). The page's record of
+that thread is then dropped (`forgetMovedReadStates`), so the cache's state
+stays the row's even when it returns to the one recorded.

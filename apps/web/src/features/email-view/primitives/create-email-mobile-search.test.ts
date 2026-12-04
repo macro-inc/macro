@@ -36,6 +36,53 @@ it('opens on its results when the view is restored with a search', () => {
   dispose();
 });
 
+it('keeps the search it is left with by Back, for the next opening only', () => {
+  const { page, search, setSearch, dispose } = setup();
+  page.open();
+  setSearch('from:ana budget');
+
+  page.leave();
+  expect(page.searching()).toBe(false);
+  expect(search()).toBe('');
+
+  page.open();
+  expect(page.searching()).toBe(true);
+  expect(search()).toBe('from:ana budget');
+  expect(page.restored()).toBe(true);
+
+  page.close();
+  page.open();
+  expect(search()).toBe('');
+  expect(page.restored()).toBe(false);
+  dispose();
+});
+
+it('keeps what Back kept through a tab change that ends the search', () => {
+  const { page, search, setSearch, dispose } = setup();
+  page.open();
+  setSearch('budget');
+  page.leave();
+
+  // A tab change ends the view's search through the page's close.
+  page.close();
+  page.open();
+  expect(search()).toBe('budget');
+  expect(page.restored()).toBe(true);
+  dispose();
+});
+
+it('keeps nothing from a page left empty', () => {
+  const { page, search, setSearch, dispose } = setup();
+  page.open();
+  setSearch('  ');
+
+  page.leave();
+  page.open();
+  expect(search()).toBe('');
+  expect(page.restored()).toBe(false);
+  dispose();
+});
+
 it('ends its search when it goes away without Cancel', () => {
   const { page, search, setSearch, setAvailable, dispose } = setup();
   page.open();

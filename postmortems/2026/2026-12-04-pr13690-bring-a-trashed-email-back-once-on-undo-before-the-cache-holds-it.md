@@ -106,3 +106,4 @@ the whole path for Gmail and Outlook.
 - [#13519](https://github.com/macro-inc/macro/pull/13519): introduced the second cause; shows an unqueued Trash's threads at Undo.
 - [#13026](https://github.com/macro-inc/macro/pull/13026): made the restore point keep its generation and stamp the prediction with it; an earlier fix of a restored email dropping out of the list after Undo.
 - [#13074](https://github.com/macro-inc/macro/pull/13074): an earlier fix of the same symptom.
+- [#13682](https://github.com/macro-inc/macro/pull/13682): keeps a thread an Undo brings back to the inbox reading as not done while its Trash's late prediction lands. That covers a row still in the cache's lists, not one the cache's lists leave out; with it on `main` and without this fix, the Undo test still failed 26 of 30 runs. This fix keeps its inbox projection on every restore hold and decides only which threads Undo shows at once and predicts back.

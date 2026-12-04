@@ -104,6 +104,16 @@ export function emailTrashRestorePoint(): EmailTrashRestorePoint {
   return { threads: new Map(), listed: new Set(), trashes: [] };
 }
 
+/** The threads a restore brings back to the inbox, as their Trash found them. */
+function restoredToInbox(
+  restorePoint: EmailTrashRestorePoint | undefined,
+  threadIds: readonly (string | number)[]
+): (string | number)[] {
+  return threadIds.filter(
+    (id) => restorePoint?.threads.get(String(id))?.inboxVisible === true
+  );
+}
+
 /** At Undo, before its restore can be queued: a thread a list showed from
  * the cache, whose Trash the cache has not queued yet, is still in the
  * cache's lists, so it shows again now, and a restore hold keeps it shown
@@ -121,7 +131,11 @@ export function showEmailUndo(
   restorePoint: EmailTrashRestorePoint,
   threadIds: readonly string[]
 ): () => void {
-  const { release } = holdEmailRestore(emailFolderWrite(), threadIds);
+  const { release } = holdEmailRestore(
+    emailFolderWrite(),
+    threadIds,
+    restoredToInbox(restorePoint, threadIds)
+  );
   const predictions = predictableThreads(restorePoint);
   const unqueued = restorePoint.trashes
     .filter(({ write }) => write.transactionId() === undefined)
@@ -338,7 +352,11 @@ async function setEmailMailboxFolderState(
     write &&
     (trashing
       ? holdEmailTrash(write, input.threadIds)
-      : holdEmailRestore(write, input.threadIds));
+      : holdEmailRestore(
+          write,
+          input.threadIds,
+          restoredToInbox(restorePoint, input.threadIds)
+        ));
   // Listen before sending: a fast replay can settle before "queued" returns.
   const refusal =
     restoring && write && host && onRestoreRefused

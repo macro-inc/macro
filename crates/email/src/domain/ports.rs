@@ -13,7 +13,7 @@ use crate::domain::models::{
 use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_pagination::{PaginatedCursor, SimpleSortMethod};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -341,6 +341,13 @@ pub trait EmailRepo: Send + Sync + 'static {
         message_id: Uuid,
         link_ids: &[Uuid],
     ) -> impl Future<Output = Result<Option<SimpleMessageInfo>, Self::Err>> + Send;
+
+    /// Those of `message_ids` that are unsent drafts in one of `link_ids`.
+    fn unsent_draft_ids(
+        &self,
+        message_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashSet<Uuid>, Self::Err>> + Send;
 
     /// Resolve a client draft handle to its server-minted message ID through
     /// the mapping table, scoped to the caller's inboxes — identical handles

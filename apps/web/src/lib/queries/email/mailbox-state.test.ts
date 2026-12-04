@@ -47,6 +47,7 @@ import {
 import {
   EMAIL_TRASH_HOLD_MS,
   emailFolderWrite,
+  emailRestoresKeptInInbox,
   emailTrashHoldsOf,
   holdEmailTrash,
   pendingEmailTrashKeys,
@@ -635,6 +636,7 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     await trashThenUndo();
     expect(held('one')).toBe(false);
     expect(held('two')).toBe(true);
+    expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
 
     settle({
       mutationUuid: uuid(1),
@@ -642,6 +644,7 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
       status: 'committed',
     });
     expect(held('two')).toBe(false);
+    expect(emailRestoresKeptInInbox()).toEqual(new Set());
   });
 
   it('keeps hiding the thread it predicts until that prediction is in the queue', async () => {
@@ -784,6 +787,30 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
       expect(held('one') || held('two')).toBe(false);
     }
   );
+
+  it('counts a thread as in the inbox until its restore is answered when its Trash is queued after the Undo', async () => {
+    mocks.enqueues.length = 0;
+    mocks.answers.true = 'queued-later';
+    const restorePoint = emailTrashRestorePoint();
+    const trashed = setEmailMailboxFolderStates(
+      ['one', 'two'],
+      'TRASHED',
+      true,
+      { restorePoint }
+    );
+    await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+
+    const stopShowing = showEmailUndo(restorePoint, ['one', 'two']);
+    // Only 'one' was read before the Trash, from the inbox; nothing says
+    // where 'two' goes back to.
+    expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
+    // The Trash is queued now, and its prediction says the thread left.
+    mocks.enqueues[0]();
+    await trashed;
+    expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
+    stopShowing();
+    expect(emailRestoresKeptInInbox()).toEqual(new Set());
+  });
 
   it('keeps hiding at Undo a thread whose Trash the cache queued', async () => {
     mocks.answers.true = 'queued';
