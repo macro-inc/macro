@@ -118,6 +118,9 @@ pub struct DocumentServiceImpl<
     /// Who can see a document, read around a sharing change to name the users
     /// it left out; without it, `updated` events name no one.
     pub audience: Option<std::sync::Arc<dyn crate::domain::ports::DocumentAudience>>,
+    /// Whether Word documents are read from their rooms; without it, from
+    /// their uploads.
+    pub docx_live: Option<std::sync::Arc<dyn crate::domain::ports::DocxLiveFlag>>,
 }
 
 /// Blank native spreadsheets have no object upload; importing workbook bytes is
@@ -377,6 +380,67 @@ impl<
             foreign_entity_service,
             macro_event_broker,
             audience: None,
+            docx_live: None,
+        }
+    }
+
+    /// Read Word documents' rooms where [`crate::domain::ports::DocxLiveFlag`] says so: copies
+    /// copy the room and text is the room's.
+    #[must_use]
+    pub fn with_docx_live(
+        mut self,
+        flag: std::sync::Arc<dyn crate::domain::ports::DocxLiveFlag>,
+    ) -> Self {
+        self.docx_live = Some(flag);
+        self
+    }
+
+    /// A Word document's text as edited in Macro, or `None` when its upload
+    /// is the document.
+    #[tracing::instrument(name = "docx.live_text", skip(self), fields(chars), err)]
+    async fn live_word_text(&self, document_id: &str) -> Result<Option<String>, DocumentError> {
+        let Some(snapshot) = self.live_word_state(document_id).await? else {
+            return Ok(None);
+        };
+        let text =
+            tokio::task::spawn_blocking(move || crate::domain::docx_live::room_text(&snapshot))
+                .await
+                .map_err(|e| DocumentError::Internal(e.into()))?
+                .map_err(DocumentError::Internal)?;
+        if let Some(text) = &text {
+            tracing::Span::current().record("chars", text.chars().count());
+        }
+        Ok(text)
+    }
+
+    /// The room's state of a Word document read from its room, or `None`
+    /// when its upload is the document: not a Word document, the flag is off
+    /// for its owner, or nobody has opened it.
+    async fn live_word_state(&self, document_id: &str) -> Result<Option<Vec<u8>>, DocumentError> {
+        if self.docx_live.is_none() {
+            return Ok(None);
+        }
+        let document = self
+            .repo
+            .get_basic_document(document_id)
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
+        if document.file_type.as_deref() != Some(FileType::Docx.as_str())
+            || !self.reads_live_word(&document.owner).await
+        {
+            return Ok(None);
+        }
+        self.sync_service_client
+            .current_state(document_id)
+            .await
+            .map_err(DocumentError::Internal)
+    }
+
+    /// Whether Word documents `owner` owns are read from their rooms.
+    async fn reads_live_word(&self, owner: &Owner) -> bool {
+        match &self.docx_live {
+            Some(flag) => flag.enabled(owner).await,
+            None => false,
         }
     }
 
@@ -1620,8 +1684,12 @@ impl<
         &self,
         entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<String, DocumentError> {
+        let document_id = &entity_access_receipt.entity().entity_id;
+        if let Some(text) = self.live_word_text(document_id).await? {
+            return Ok(text);
+        }
         self.repo
-            .get_document_text(&entity_access_receipt.entity().entity_id)
+            .get_document_text(document_id)
             .await
             .map_err(|e| DocumentError::Internal(e.into()))
     }
@@ -2305,9 +2373,37 @@ impl<
                 );
                 let dest_key =
                     build_docx_to_pdf_converted_document_key(new_owner, &new_document_id);
-                self.upload_url_service
+                let copied_pdf = self
+                    .upload_url_service
                     .copy_object(&source_key, &dest_key)
-                    .await
+                    .await;
+                if copied_pdf.is_err() || !self.reads_live_word(&original_metadata.owner).await {
+                    copied_pdf
+                } else {
+                    // Edits made in Macro live only in the room. Without it
+                    // the copy would open as the upload. A document nobody
+                    // opened has no room: its parts are all there is.
+                    match self
+                        .sync_service_client
+                        .exists(&original_metadata.document_id)
+                        .await
+                    {
+                        Ok(true) => {
+                            // A failed response can follow a committed room
+                            // copy; clean up the destination either way.
+                            canvas_room = true;
+                            self.sync_service_client
+                                .copy_document(
+                                    &original_metadata.document_id,
+                                    &new_document_id,
+                                    sync_version_id,
+                                )
+                                .await
+                        }
+                        Ok(false) => Ok(()),
+                        Err(error) => Err(error),
+                    }
+                }
             }
             Some(FileType::Canvas) if native_canvas => {
                 canvas_room = true;

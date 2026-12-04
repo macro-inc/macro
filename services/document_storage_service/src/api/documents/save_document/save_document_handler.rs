@@ -25,6 +25,7 @@ use model::{
 use models_permissions::share_permission::access_level::EditAccessLevel;
 
 use super::save::save_document;
+use documents_hex::domain::ports::DocxLiveFlag;
 
 #[derive(serde::Deserialize)]
 pub struct Params {
@@ -45,6 +46,7 @@ pub struct Params {
             (status = 304, body=GenericErrorResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
+            (status = 409, description = "New parts for a Word document edited in Macro: change it through the Word document tools.", body=GenericErrorResponse),
             (status = 500, body=GenericErrorResponse),
         )
     )]
@@ -72,6 +74,30 @@ pub async fn save_document_handler(
             }),
         )
             .into_response();
+    }
+
+    // A Word document opened in Macro lives in its room, which new parts
+    // would never reach: refuse them rather than drop them silently.
+    if document_context.file_type.as_deref() == Some(FileType::Docx.as_str())
+        && req.new_bom.is_some()
+        && ctx.docx_live.flag.enabled(&document_context.owner).await
+    {
+        match ctx.sync_service_client.exists(&document_id).await {
+            Ok(false) => {}
+            Ok(true) => {
+                return GenericResponse::builder()
+                    .message("this Word document is edited in Macro; use the Word document tools to change it")
+                    .is_error(true)
+                    .send(StatusCode::CONFLICT);
+            }
+            Err(error) => {
+                tracing::error!(error = ?error, "unable to check for the document's room");
+                return GenericResponse::builder()
+                    .message("unable to save document")
+                    .is_error(true)
+                    .send(StatusCode::INTERNAL_SERVER_ERROR);
+            }
+        }
     }
 
     // Ensure we have a valid file type

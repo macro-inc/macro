@@ -54,8 +54,10 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/docx_live.rs`: a Word document's room read on the server, as a
   `.docx` (`room_docx`) or text (`room_text`). With the owner's
   `docx-live-export` flag on (`DocxLiveFlag`, `outbound/docx_live_flag.rs`),
-  `/export` (`docx_export.rs`, `DocxLiveCopy`) reads the room; without a room
-  or with the flag off it reads the upload.
+  `/export` (`docx_export.rs`, `DocxLiveCopy`), copies (the room is copied)
+  and `get_document_text` (`/text-content`, chat attachments, `ReadContent`)
+  read the room; without a room or with the flag off they read the upload.
+  Search still indexes the upload's PDF.
 - `src/inbound/toolset.rs`: one submodule per AI document tool (`create_document`,
   `edit_document`, `word_document`, `spreadsheet`, `presentation`, ...).
 - `src/inbound/axum_router.rs`: the HTTP surface; `axum_router/get_text.rs`

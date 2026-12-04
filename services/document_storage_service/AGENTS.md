@@ -105,6 +105,7 @@ threads, pins, recents, notifications, folders, activity.
   `spawn_blocking` (at most 4 builds per task, 20 s wait, then 409) and store it
   at `temp_files/{id}-live-{hash(id, version, DOCX_EXPORT_REVISION)}.docx`;
   bump `DOCX_EXPORT_REVISION` when the engine saves the same state differently.
+  `save_document` refuses `newBom` on a Word document with a room (409).
   Location and export URLs share signing helpers in `src/service/cloudfront.rs`.
 - The `refresh_calendar` nudge for a new request to join a calendar event,
   which this service hosts while answers belong to `calendar_service`, is
