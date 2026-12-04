@@ -78,5 +78,10 @@ export function DesktopEditorLayout(props: EditorLayoutProps) {
   );
 }
 
+/** A layout, and whether a deck opens in it to view (Edit turns editing on). */
+export type EditorLayout = Component<EditorLayoutProps> & {
+  opensToView?: boolean;
+};
+
 export const EditorLayoutContext =
-  createContext<Component<EditorLayoutProps>>(DesktopEditorLayout);
+  createContext<EditorLayout>(DesktopEditorLayout);

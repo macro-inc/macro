@@ -1,17 +1,22 @@
 /**
  * Reordering slides by touch, as PowerPoint and Google Slides do on phones
  * and tablets: a finger held still on a thumbnail picks the slide up, and
- * moving it shows where it will drop; lifting it moves the slide there. A
- * finger that moves first scrolls the list instead. (HTML drag and drop,
- * which the mouse uses, never starts from touch.)
+ * moving it shows where it will drop, scrolling the list near its ends;
+ * lifting it moves the slide there. A finger that moves first scrolls the
+ * list instead. The list's HTML drag and drop is for the mouse: browsers
+ * that start it from a long press (iPadOS) are told not to for touch.
  */
 
+import { hapticImpact } from '@core/mobile/haptics';
 import { onCleanup, onMount } from 'solid-js';
 
 /** A still finger held this long (ms) picks the slide up. */
 const HOLD_MS = 400;
 /** A finger that moves this far (CSS px) before then is scrolling. */
 const SLOP = 10;
+/** A carried slide this close (CSS px) to the list's end scrolls it. */
+const EDGE = 40;
+const EDGE_STEP = 12;
 
 export function createTouchReorder(options: {
   /** The element holding the thumbnails (`[data-slide-index]` items). */
@@ -36,6 +41,8 @@ export function createTouchReorder(options: {
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
   let carrying = false;
+  /** The last press on the list was a finger (its HTML drag is refused). */
+  let touchPress = false;
   /** Events this primitive dispatched, which its listeners let through. */
   const own = new WeakSet<Event>();
 
@@ -63,7 +70,9 @@ export function createTouchReorder(options: {
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if (own.has(e) || e.pointerType !== 'touch' || !options.enabled()) return;
+    if (own.has(e)) return;
+    touchPress = e.pointerType === 'touch';
+    if (!touchPress || !options.enabled()) return;
     const item = (e.target as HTMLElement).closest<HTMLElement>(
       '[data-slide-index]'
     );
@@ -78,6 +87,7 @@ export function createTouchReorder(options: {
       timer: setTimeout(() => {
         if (!held) return;
         carrying = true;
+        hapticImpact('medium');
         options.start(Number(item.dataset.slideIndex));
         options.over(dropAt(held.x, held.y));
         // The list's long-press menu is for a finger that stays put without
@@ -101,7 +111,17 @@ export function createTouchReorder(options: {
     }
     held.x = e.clientX;
     held.y = e.clientY;
-    options.over(dropAt(e.clientX, e.clientY));
+    // Near either end, the list scrolls so far slides can be reached.
+    const list = options.list();
+    const box = list.getBoundingClientRect();
+    if (options.across()) {
+      if (e.clientX < box.left + EDGE) list.scrollBy(-EDGE_STEP, 0);
+      else if (e.clientX > box.right - EDGE) list.scrollBy(EDGE_STEP, 0);
+    } else if (e.clientY < box.top + EDGE) list.scrollBy(0, -EDGE_STEP);
+    else if (e.clientY > box.bottom - EDGE) list.scrollBy(0, EDGE_STEP);
+    // Between thumbnails the last place shown stands.
+    const at = dropAt(e.clientX, e.clientY);
+    if (at !== null) options.over(at);
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -118,14 +138,23 @@ export function createTouchReorder(options: {
 
   const onPointerCancel = (e: PointerEvent) => {
     if (own.has(e)) return;
-    // A cancel while carrying is the browser giving up the touch; the
-    // touchmove guard below keeps it from scrolling, so only drop the hold.
-    if (!carrying) release();
+    // The browser took the touch: nothing more comes from this finger.
+    release();
   };
 
   // While a slide is carried the finger must not scroll the list.
   const onTouchMove = (e: TouchEvent) => {
     if (carrying) e.preventDefault();
+  };
+  // Android raises the native menu on a long press: not while held here.
+  const onContextMenu = (e: Event) => {
+    if (!held && !carrying) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  // A press by a finger reorders here, not by the list's HTML drag.
+  const onDragStart = (e: DragEvent) => {
+    if (touchPress) e.preventDefault();
   };
 
   onMount(() => {
@@ -135,6 +164,8 @@ export function createTouchReorder(options: {
     list.addEventListener('pointerup', onPointerUp);
     list.addEventListener('pointercancel', onPointerCancel);
     list.addEventListener('touchmove', onTouchMove, { passive: false });
+    list.addEventListener('contextmenu', onContextMenu, { capture: true });
+    list.addEventListener('dragstart', onDragStart, { capture: true });
     onCleanup(() => {
       release();
       list.removeEventListener('pointerdown', onPointerDown);
@@ -142,6 +173,8 @@ export function createTouchReorder(options: {
       list.removeEventListener('pointerup', onPointerUp);
       list.removeEventListener('pointercancel', onPointerCancel);
       list.removeEventListener('touchmove', onTouchMove);
+      list.removeEventListener('contextmenu', onContextMenu, { capture: true });
+      list.removeEventListener('dragstart', onDragStart, { capture: true });
     });
   });
 }
