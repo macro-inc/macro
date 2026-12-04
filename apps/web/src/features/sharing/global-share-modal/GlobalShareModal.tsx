@@ -35,7 +35,7 @@ export const openGlobalShareModal = async (props: {
   if (entity.type === 'project' && entity.initiativeId) {
     return openShareModal({
       id: entity.initiativeId,
-      blockAlias: 'project',
+      blockAlias: 'initiative',
       itemType: 'initiative',
       name: entity.name,
       userPermissions: Permissions.OWNER,
