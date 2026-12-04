@@ -1,6 +1,6 @@
 //! `repository checks` — `checks/run.py`, the repository rules written as
 //! Python scripts in `checks/checks/` (see `checks/README.md`), generated into
-//! `code_check_repository.yml`. `PR CI` calls it on every request, with no path
+//! `code_check_repository.yml`. `PR CI` calls it on every run, with no path
 //! filter, and `CI gate` reads the call's result.
 //!
 //! The job also hands `run.py` the pull request, for the checks that read it

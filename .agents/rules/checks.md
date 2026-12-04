@@ -34,7 +34,7 @@ ast-grep patterns now catch.
   check.
 - A check that must block merging runs in a job `CI gate` waits for, since that
   is the status `main` requires (`pr_ci.rs`). Every `checks/` script runs on
-  every pull request in `repository checks`; an ast-grep rule with
+  every `PR CI` run in `repository checks`; an ast-grep rule with
   `severity: error` blocks merging once a pull request changes a path
   Conventions watches.
 

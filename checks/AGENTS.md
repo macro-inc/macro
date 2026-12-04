@@ -16,7 +16,7 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
 
 - Standard library only, Python 3.11 or newer: CI runs `python3` on a bare
   runner, with no Nix shell or packages.
-- CI runs `run.py` on every pull request, with no path filter, in the
+- Every `PR CI` run calls `run.py`, with no path filter, in the
   `repository checks` workflow (`code_check_repository.rs`), which `CI gate`
   waits for. Keep it fast: it is on every PR's critical path.
 - Checks run from the repository root; use relative paths. Tests change into a
