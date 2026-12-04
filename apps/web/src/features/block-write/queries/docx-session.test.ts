@@ -1,6 +1,7 @@
 import { noopChatter } from '@macro-inc/collaboration/collab/chatter';
 import type { SnapshotStore } from '@macro-inc/collaboration/collab/snapshot-store';
 import { InMemoryWALStore } from '@macro-inc/collaboration/collab/wal';
+import { zipSync } from 'fflate';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDocxSession, type DocxSessionState } from './docx-session';
@@ -19,7 +20,12 @@ class MemorySnapshots implements SnapshotStore<Uint8Array> {
 }
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const WORD_PACKAGE = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+const officePackage = (part: string) =>
+  zipSync({
+    '[Content_Types].xml': encode('<Types/>'),
+    [part]: encode('<document/>'),
+  });
+const WORD_PACKAGE = officePackage('word/document.xml');
 
 let dispose: (() => void) | undefined;
 afterEach(() => dispose?.());
@@ -60,6 +66,7 @@ describe('createDocxSession', () => {
   it.each([
     ['a legacy .doc', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1])],
     ['a PDF', encode('%PDF-1.7\n')],
+    ['a spreadsheet', officePackage('xl/workbook.xml')],
   ])(
     'leaves %s named .docx to its preview without seeding it',
     async (_name, original) => {

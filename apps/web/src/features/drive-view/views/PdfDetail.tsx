@@ -203,6 +203,8 @@ export function PdfDetailDocument(props: {
 
 export function PdfDetail(props: {
   documentId: string;
+  /** Off where the host already counted the open, as a block showing it does. */
+  recordsOpen?: boolean;
   children?: (context: PdfDetailContext) => JSX.Element;
 }) {
   return (
@@ -212,6 +214,7 @@ export function PdfDetail(props: {
       entityType="pdf"
       label="PDF"
       load={loadPdfDocument}
+      recordsOpen={props.recordsOpen}
       discard={(data) =>
         fireAndForget(data.documentProxy.destroy(), 'drive-pdf-discard')
       }

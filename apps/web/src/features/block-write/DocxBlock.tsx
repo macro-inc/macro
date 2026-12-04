@@ -160,7 +160,7 @@ export default function DocxBlock(props: { share?: string }) {
                 <Match when={state().t === 'not-word'}>
                   <div class="relative min-h-0 flex-1">
                     <Suspense>
-                      <PdfDetail documentId={documentId} />
+                      <PdfDetail documentId={documentId} recordsOpen={false} />
                     </Suspense>
                   </div>
                 </Match>

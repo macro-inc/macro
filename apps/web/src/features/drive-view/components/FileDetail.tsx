@@ -140,6 +140,8 @@ export function FileDetailLoadGate<
   dispose?: (data: T) => void;
   /** Releases a result that never reached its viewer; shown viewers own it. */
   discard?: (data: T) => void;
+  /** Whether a load counts as an open; off where the host already counted it. */
+  recordsOpen?: boolean;
   children: (data: T) => JSX.Element;
 }) {
   const analytics = useAnalytics();
@@ -229,7 +231,7 @@ export function FileDetailLoadGate<
   // revoked access is ready without a document and is not an open.
   let trackedDocumentId: string | undefined;
   createEffect(() => {
-    if (document.state !== 'ready') return;
+    if (document.state !== 'ready' || props.recordsOpen === false) return;
     const publication = document.latest;
     if (publication === undefined) return;
     if (
