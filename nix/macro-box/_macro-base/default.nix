@@ -45,7 +45,9 @@ in
       if [[ ! -v DRY_RUN ]]; then
         macroNames() {
           [[ -n $1 && -e $1/home-path ]] || return 0
-          ${pkgs.nix}/bin/nix-store --query --references "$1/home-path" | ${pkgs.coreutils}/bin/cut -c45- | ${pkgs.coreutils}/bin/sort -u
+          # home-path is a link in the generation to the package set's own store path.
+          ${pkgs.nix}/bin/nix-store --query --references "$(${pkgs.coreutils}/bin/readlink -f "$1/home-path")" \
+            | ${pkgs.coreutils}/bin/cut -c45- | ${pkgs.coreutils}/bin/sort -u
         }
         macroState="''${XDG_STATE_HOME:-$HOME/.local/state}/macro-home"
         ${pkgs.coreutils}/bin/mkdir -p "$macroState"
