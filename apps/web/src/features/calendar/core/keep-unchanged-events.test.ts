@@ -148,13 +148,13 @@ describe('composer preview projection', () => {
   });
 });
 
-it('claims each preview range once across hosts and distinguishes new composer owners', () => {
+it('claims each preview start once across hosts and distinguishes new composer owners', () => {
   const claim = createComposerPreviewNavigation();
   const owner = Symbol('preview');
-  const range = '2026-12-04T14:00/2026-12-04T15:00';
-  expect(claim(owner, range)).toBe(true);
-  expect(claim(owner, range)).toBe(false);
-  expect(claim(owner, '2026-12-05T14:00/2026-12-05T15:00')).toBe(true);
-  expect(claim(owner, range)).toBe(true);
-  expect(claim(Symbol('preview'), range)).toBe(true);
+  const start = '2026-12-04T14:00';
+  expect(claim(owner, start)).toBe(true);
+  expect(claim(owner, start)).toBe(false);
+  expect(claim(owner, '2026-12-05T14:00')).toBe(true);
+  expect(claim(owner, start)).toBe(true);
+  expect(claim(Symbol('preview'), start)).toBe(true);
 });

@@ -16,12 +16,12 @@ export interface CalendarComposerPreview {
   color: string;
 }
 
-/** One draft range can request navigation once across grid/Agenda host remounts. */
+/** One draft start can request navigation once across grid/Agenda host remounts. */
 export function createComposerPreviewNavigation() {
-  let followed: { owner: symbol; range: string } | undefined;
-  return (owner: symbol, range: string) => {
-    if (followed?.owner === owner && followed.range === range) return false;
-    followed = { owner, range };
+  let followed: { owner: symbol; start: string } | undefined;
+  return (owner: symbol, start: string) => {
+    if (followed?.owner === owner && followed.start === start) return false;
+    followed = { owner, start };
     return true;
   };
 }
