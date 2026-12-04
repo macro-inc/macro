@@ -14,6 +14,7 @@ paths:
   - "apps/web/src/features/command/state.ts"
   - "apps/web/src/features/universal-input/browser-test/command-drafts.browser.e2e.ts"
   - "apps/web/src/features/universal-input/browser-test/command-input.browser.e2e.ts"
+  - "apps/web/src/features/universal-input/browser-test/composer.browser.e2e.ts"
   - "apps/web/src/features/universal-input/browser-test/fixture.tsx"
   - "apps/web/src/features/universal-input/components/draft-editor.tsx"
   - "apps/web/src/features/universal-input/context/input-session.ts"
@@ -38,7 +39,7 @@ Every close went through the same path. `onMenuClose` emptied the query, the com
 
 ## Fix
 
-`dismiss` keeps the typed text and the composer's draft. `close`, used after acting, uses them up. The menu decides as it opens whether to show the kept draft: only an opening of its own (All, no command scope, no entity actions) does, with the text selected so typing replaces it. A composer draft starts afresh when its first edit replaces all of its selected text, which the editor reports from its selection before the edit, and only the first composer of an opening takes the kept draft. Closing while the composer sends keeps nothing. Because the draft now comes back selected, an input method's first keystroke on Firefox or Safari starts a composition over a full selection, which Lexical replaces with a no-break space. The composer reports that it is composing, Command K keeps it open until the composition ends, and the editor keeps its document while composing; this rests on Lexical's source, not a real IME.
+`dismiss` keeps the typed text and the composer's draft. `close`, used after acting, uses them up. The menu decides as it opens whether to show the kept draft: only an opening of its own (All, no command scope, no entity actions) does, with the text selected so typing replaces it. A composer draft starts afresh when its first edit replaces all of its selected text, which the editor reports from its selection before the edit, and only the first composer of an opening takes the kept draft. Closing while the composer sends keeps nothing. Because the draft now comes back selected, an input method's first keystroke on Firefox or Safari starts a composition over a full selection, which Lexical replaces with a no-break space. The composer reports that it is composing, Command K keeps it open until the composition ends while its search follows the composer, and the editor keeps its document while composing; this rests on Lexical's source, not a real IME. The composer also reports a composition's end when the text stays the same, and the draft skips text it already has, so that report starts no new prediction.
 
 ## How it was found
 
@@ -46,7 +47,7 @@ Mapped while checking what Escape does in every search field for the Search view
 
 ## Prevention
 
-`state.test.ts` follows a kept draft through dismissals, openings for a category or for entity actions that act on a row, the open effect running again mid-opening, a draft emptied by hand, and a close while sending. `command-drafts.browser.e2e.ts` reopens the real menu: a search comes back selected and typing replaces it, an edited Search for comes back after Escape closed its suggestions and then the menu, typing or pasting over a restored draft reads it afresh, however alike the new text, while an edit that leaves the rest of the text, or only formats it, keeps its fields, a restored composer cleared and given the same text again opens afresh, a composition starting over the restored text under a Firefox user agent keeps the composer open and one ending with nothing typed closes it, and a search that was acted on is gone. The new tests fail against the old menu. An independent review of the first version found four ways the draft could be lost or come back stale; each one has a test.
+`state.test.ts` follows a kept draft through dismissals, openings for a category or for entity actions that act on a row, the open effect running again mid-opening, a draft emptied by hand, and a close while sending. `command-drafts.browser.e2e.ts` reopens the real menu: a search comes back selected and typing replaces it, an edited Search for comes back after Escape closed its suggestions and then the menu, typing or pasting over a restored draft reads it afresh, however alike the new text, while an edit that leaves the rest of the text, or only formats it, keeps its fields, a restored composer cleared and given the same text again opens afresh, a composition starting over the restored text under a Firefox user agent keeps the composer open, one ending with nothing typed closes it, and closing Command K during one keeps none of the replaced text, and a search that was acted on is gone. `composer.browser.e2e.ts` commits a real Chromium composition over CDP and checks that it asks for no extra prediction. The new tests fail against the old menu. Independent reviews of the earlier versions found four ways the draft could be lost or come back stale, and two flaws in the input method handling (a stale search after closing mid-composition, an extra prediction on commit); each one has a test.
 
 ## Prior art
 
