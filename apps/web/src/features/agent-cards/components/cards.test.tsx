@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   runNow: vi.fn(),
   runOptions: undefined as { onError?: (error: unknown) => void } | undefined,
   alert: vi.fn(),
-  /** When the artifact's routines last ran, as the Access tab reads it. */
+  /** When the artifact's routines last ran, as its side panel reads it. */
   lastRunAt: undefined as string | undefined,
 }));
 const [preview, setPreview] = createSignal<Record<string, unknown>>({

@@ -157,27 +157,36 @@ to an artifact the person can no longer open is not shown.
   public page's URL, and approving a shared read starts on Freeze.
 - A visitor's token names nobody and is always for the current version: when
   a renewal brings a newer version, the public page reloads the frame on it.
-- Shared reads: the share dialog has an Access card (a tab of the drawer on
-  phones): "Uses your access", "Its own data" (with Open its database when
-  it keeps one; Drive leaves that database out of its lists, so this is
-  where it opens from), and "Shared by <owner>" with
-  each read in plain words, when it was updated or that it is frozen, and how
-  many people see it. When the artifact has its own database, "Its own data"
-  has **Open database**, which opens it beside the artifact. The owner gets Approve (or Review, for a changed read),
-  Refresh now and Revoke; everyone else sees "Waiting for <owner>". Approve
-  opens a dialog with a preview of the rows, today's count, Keep up to date or
-  Freeze, and how many people can't open the database today. While reads
-  wait, the owner sees a bar under the header with Review and a count on
-  Share. A database's share dialog lists the artifacts sharing it.
-- Team gallery: the owner of an artifact, on a team, sees **Team gallery** in
-  the Access card with a **List in your team’s gallery** switch. Listing
+- What the page uses lives in the artifact's Details side panel (the header's
+  side panel toggle on desktop, closed by default; the Info button's details
+  sheet on touch), in one-line rows with their actions under them:
+  - **Your access**, for every viewer: "Acts as you" with **Turn off**, or
+    "Doesn’t act as you" with **Allow**, which asks the consent question again.
+  - **Data**, when the artifact has its own database or shared reads: "Its
+    database" with **Open database** (opens it beside the artifact; Drive
+    leaves that database out of its lists, so this is where it opens from),
+    then each
+    shared read in plain words, when it was updated or that it is frozen, and
+    how many people see it. The owner gets Approve (or Review, for a changed
+    read), Refresh now and Revoke; everyone else sees what waits for the
+    owner, and, once it shares data, that only the owner can share it with new
+    people.
+  - **Routines**, when the version declares `refresh` (below).
+
+  Approve opens a dialog with a preview of the rows, today's count, Keep up to
+  date or Freeze, and how many people can't open the database today. While
+  reads or routines wait, the owner sees a bar under the header whose
+  **Review** opens the side panel on Data and Routines, and a count on the
+  side panel toggle. A database's share dialog lists the artifacts sharing it.
+- Team gallery: the owner of an artifact, on a team, sees a **Team gallery**
+  card in the share dialog (a tab of the drawer on phones) with a **List in
+  your team’s gallery** switch. Listing
   shares the artifact with the team at Can view when the team had no share of
   it (the text says the team then also sees its data, when it has any);
   unlisting takes that share back unless the owner changed it. An owner on no
-  team sees **Team gallery** with no switch, saying a gallery is shared within
-  a team and to share the artifact with people directly.
-- Refreshes: a version that declares `refresh` shows "Routines the page can
-  run" in the Access card, each with its routine, gap and last run. The owner
+  team gets no Team gallery card.
+- Refreshes: a version that declares `refresh` shows **Routines** in the
+  side panel, each with its routine, gap and last run. The owner
   gets Open routine, Approve (Review once the page or the routine changed) and Revoke;
   Approve opens a dialog naming the routine, its apps, whether it costs a
   model call per run, and the gap. A page calling `macro.refresh(name)` runs

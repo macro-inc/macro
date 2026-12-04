@@ -1,5 +1,5 @@
 /**
- * An artifact's shared reads for its Access tab, the owner's preview,
+ * An artifact's shared reads for its side panel, the owner's preview,
  * approval, revocation and refresh, and the artifacts sharing a database,
  * over the document storage service's `/artifacts` routes.
  */
@@ -14,7 +14,7 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { artifactKeys } from './keys';
 
-/** Every read the artifact declares or shares, as the Access tab loads them. */
+/** Every read the artifact declares or shares, as its side panel loads them. */
 export function sharedReadsQueryOptions(documentId: string) {
   return queryOptions({
     queryKey: artifactKeys.sharedReads(documentId).queryKey,

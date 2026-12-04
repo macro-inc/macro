@@ -111,7 +111,6 @@ export default {
   refusalAppsNotConnected:
     'This page’s data can’t refresh: an app its routine uses isn’t connected.',
   refusalUnavailable: 'Macro couldn’t complete this request.',
-  shareWithCount: 'Share ({{count}})',
   remix: 'Remix',
   present: 'Present',
   remixed: 'Remixed into {{name}}',

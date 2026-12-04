@@ -63,7 +63,7 @@ export type ArtifactSession = {
   ensureConsent: (host: 'page' | 'embed') => Promise<boolean>;
   /** Open the consent dialog again, as Review does. */
   review: () => Promise<boolean>;
-  /** Forget a withdrawn consent, after the Access tab withdraws it. */
+  /** Forget a withdrawn consent, after the side panel withdraws it. */
   withdrawn: () => void;
 };
 

@@ -257,7 +257,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         { method: 'POST', body: JSON.stringify(request) }
       );
     },
-    /** Every read the artifact declares or shares, for its Access tab. */
+    /** Every read the artifact declares or shares, for its side panel. */
     async sharedReads(documentId: string) {
       return await fetch<SharedReadsResponse>(`${base(documentId)}/shared`);
     },
@@ -299,7 +299,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         }
       );
     },
-    /** Every routine the artifact's pages may run, for its Access tab. */
+    /** Every routine the artifact's pages may run, for its side panel. */
     async refreshes(documentId: string) {
       return await fetch<RefreshesResponse>(`${base(documentId)}/refresh`);
     },

@@ -140,7 +140,7 @@ import {
  * refresh it, as a form stands for its database. When you present what you
  * built, present one card, the artifact's (`{ type: 'document', id }`);
  * never cards for its database or those routines: its card already says when
- * its data was last refreshed, and they open from its Access tab. Keep
+ * its data was last refreshed, and they open from its side panel. Keep
  * addressing them by id as usual.
  *
  * Before writing a page from scratch, look in the team gallery
