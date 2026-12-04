@@ -28,7 +28,6 @@ export function TurnOffCalendarDialog(props: {
   const say = (read: () => string) => inEnglishWhen(props.english, read);
   const disableCalendar = useDisableCalendarMutation({
     onSuccess: () => {
-      toast.success(say(() => t('calendar.turnOffDone')));
       props.onClose();
     },
     onError: () => toast.failure(say(() => t('calendar.turnOffFailed'))),

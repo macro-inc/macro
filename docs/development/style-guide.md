@@ -33,17 +33,17 @@ ID; deletions leave gaps and new rules take the next free number. A rule line re
 | [`rust/code.md`](../../.agents/rules/rust/code.md) | CS | Rust |
 | [`rust/libraries.md`](../../.agents/rules/rust/libraries.md) | CS 56–67 | Rust and `Cargo.toml` |
 | [`rust/security.md`](../../.agents/rules/rust/security.md) | CS | Rust |
-| [`web/data.md`](../../.agents/rules/web/data.md) | FE | `apps/web`, `packages` |
+| [`web/data.md`](../../.agents/rules/web/data.md) | FE | `apps/web` queries, cache, and service clients |
 | [`web/solid.md`](../../.agents/rules/web/solid.md) | FE | `apps/web`, `packages` |
 | [`web/architecture.md`](../../.agents/rules/web/architecture.md) | FE | `apps/web`, `packages` |
-| [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46, 79 | `apps/web`, `packages` |
-| [`web/ui.md`](../../.agents/rules/web/ui.md) | FE | `.tsx` |
+| [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46, 76, 79 | `apps/web`, `packages` |
+| [`web/ui.md`](../../.agents/rules/web/ui.md) | FE | `apps/web` UI components and views (`.tsx`) |
 | [`web/testing.md`](../../.agents/rules/web/testing.md) | FE 55, 76–78 | `apps/web` and `packages` `.test.ts` / `.test.tsx` |
-| [`web/design-system.md`](../../.agents/rules/web/design-system.md) | FE 60–68 | `apps/web` `.tsx`: control roles, header layout, selected state, overlay surfaces, loading skeletons |
-| [`web/mobile.md`](../../.agents/rules/web/mobile.md) | FE 70 | `apps/web` UI and CSS on touch and phones, separate desktop and mobile views |
+| [`web/design-system.md`](../../.agents/rules/web/design-system.md) | FE 60–68 | `apps/web` UI components and views: control roles, header layout, selected state, overlay surfaces, loading skeletons |
+| [`web/mobile.md`](../../.agents/rules/web/mobile.md) | FE 70 | `apps/web` mobile, touch, drawer, and sheet UI |
 | [`web/ui-primitives.md`](../../.agents/rules/web/ui-primitives.md) | | `apps/web/src/components/ui` |
-| [`web/startup-bundle.md`](../../.agents/rules/web/startup-bundle.md) | | `apps/web/src` |
-| [`web/i18n.md`](../../.agents/rules/web/i18n.md) | | `apps/web/src` user-visible text in new UI, menus, and navigation |
+| [`web/startup-bundle.md`](../../.agents/rules/web/startup-bundle.md) | | `apps/web` startup hubs, entrypoints, routes, and Vite config |
+| [`web/i18n.md`](../../.agents/rules/web/i18n.md) | | `apps/web` `lib/i18n` and UI components/views (`.tsx`) |
 | [`web/lexical-nodes.md`](../../.agents/rules/web/lexical-nodes.md) | | Lexical nodes and decorators |
 | [`infra/pulumi.md`](../../.agents/rules/infra/pulumi.md) | | `infra/`, deploy config |
 

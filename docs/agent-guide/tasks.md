@@ -478,8 +478,8 @@ this date the next full hour on its day; a due date on the day of a start with a
 time gets the hour after the start, as an event's end does. The other date keeps
 its own time, or stays a whole day. A date with a time opens to its clock times
 instead (**Set start time…** / **Set due time…**; typed times such as `3p`
-work); due times on a timed start's day show the length each gives (`1h`,
-`1h 30min`). A new start time moves a timed due date with it, keeping the
+work); due times on a timed start's day show the length each gives in the
+interface language (`1h`, `1h 30min` in English). A new start time moves a timed due date with it, keeping the
 length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
 moves the date to another day at the same time, **Remove time** makes it a whole
 day again, and **Clear date** clears it. A due date without a time on a timed
@@ -645,6 +645,18 @@ planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
+
+On desktop, dragging a task from the calendar's Tasks section onto a time opens
+the slot popover with **Plan time** selected each time. Enter plans an hour;
+left/right arrows choose **Due date** instead, which saves that date and time
+and previews its flag in the all-day row. Any old due date is struck through.
+An already planned task gets another session. A passed span opens on Due date
+with Plan time disabled. Escape, Cancel, Close or a press outside before saving
+changes nothing. Dropping on the all-day row or a day in Month immediately sets
+a whole-day due date. These drops share `useCalendarSessionsFlag`; the existing
+task date picker owns date adjustments and property saves, and `usePlanSpan`
+owns planning refusals and writes. See the calendar walkthrough for the paths
+and browser coverage.
 
 ### Time on a project
 
@@ -1638,12 +1650,13 @@ then lists the project (see the CRM guide). Everyone else sees neither row,
 set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, the page keeps showing the project, with the dialog's Delete
-pending, until the server answers; then it toasts `Deleted` at once and its
-pane goes back to what was open before the project (the Projects list when
-nothing was, which no longer lists it), and the app's Back and Forward no
-longer reach it in any split;
-the browser's own Back can still reach a section visited before the delete,
-which shows `Project unavailable`.
+pending, until the server answers; then, with no toast, its pane goes back
+at once to what was open before the project (the Projects list when
+nothing was, which no longer lists it), and neither the app's Back and Forward
+nor, on the web, the browser's reach it again in any split, after a reload
+too, except a browser entry the pane's own Back had already left behind, which
+a reload lets through. In the desktop and mobile apps a webview's own Back
+(such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

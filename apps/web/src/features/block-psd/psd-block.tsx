@@ -166,7 +166,7 @@ function PsdHost(props: {
                   download: (blob, name) =>
                     fireAndForget(downloadFile(blob, name), 'psd-editor'),
                   notifyError: (message) => toast.failure(message),
-                  notifyInfo: (message) => toast.success(message),
+                  notifyHint: (message) => toast.alert(message),
                   canEdit,
                   save: (bytes) => savePsdFile(props.documentId, bytes),
                   collaboration: props.collaboration,

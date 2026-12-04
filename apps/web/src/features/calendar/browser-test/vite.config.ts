@@ -55,9 +55,6 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
   ],
-  [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
-    'CalendarSettingsDropdown',
-  ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
   ],
@@ -120,6 +117,7 @@ export default defineConfig({
       'agenda.html',
       'setup.html',
       'busy-calendars.html',
+      'settings.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

@@ -888,8 +888,8 @@ export const organise = {
       surface: 'SL-25',
       fn: ['F-079'],
       state:
-        'toast "Muted notifications" / "Unmuted notifications" / "Failed to mute notifications"',
-      trigger: 'Mute / Unmute notifications',
+        'toast "Failed to mute notifications" / "Failed to unmute notifications"',
+      trigger: 'Mute / Unmute notifications fails',
       source: ['src/features/next-soup/actions/make-mute-action.ts'],
       needs: 'the notification service',
     },
@@ -1001,7 +1001,7 @@ export const organise = {
       surface: 'SL-31',
       fn: ['F-075', 'F-083'],
       state:
-        'toast "Moved to Trash" + Undo; Undo shows "Restored from Trash" or "Failed to restore from Trash"',
+        'toast "Moved to Trash" + Undo; Undo brings the thread back to the list beside it, or says "Restored from Trash" where none is (a thread opened on its own); "Failed to restore from Trash"',
       trigger: 'Delete from title menu',
       source: ['src/features/block-email/component/useEmailThreadTools.tsx'],
       toasts: [
