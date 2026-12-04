@@ -1,22 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM team_agents WHERE user_id = $1) AS \"agent!\"",
+  "query": "SELECT EXISTS(SELECT 1 FROM calls WHERE id = $1) AS \"live!\"",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "agent!",
+        "name": "live!",
         "type_info": "Bool"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "8010e4f893f3ed9f1f560ea8ef9221405076f075c8dfe40748034f3068a2010d"
+  "hash": "3a77742302179f09a8c03e179be3549a6011cf8334daced0ebd7b7fd64337aad"
 }

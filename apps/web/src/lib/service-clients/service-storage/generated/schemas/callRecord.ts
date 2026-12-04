@@ -62,9 +62,11 @@ on standalone meeting calls, never on channel calls. */
 transcript or AI summary was made. Imported calls are always true. */
   recordingEnabled: boolean;
   /** The recorded stretches of a call whose owner stopped and resumed its
-recording, in order, each with its own file; what was said between
-them was not recorded. Empty for a call never stopped: its one
-recording is `recording_url`, which is also part 0's file. */
+recording, or of a scheduled meeting that emptied and was rejoined
+before its end (one or more per session), in order, each with its own
+file; what was said between them was not recorded. Empty for a call
+never stopped or resumed: its one recording is `recording_url`, which
+is also part 0's file. */
   recordingParts: CallRecordingPart[];
   /** Presigned URL for the call recording preview image, if available. */
   recordingPreviewUrl?: CallRecordRecordingPreviewUrl;

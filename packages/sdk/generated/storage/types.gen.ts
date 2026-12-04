@@ -2838,9 +2838,11 @@ export type CallRecord = {
     recordingEnabled: boolean;
     /**
      * The recorded stretches of a call whose owner stopped and resumed its
-     * recording, in order, each with its own file; what was said between
-     * them was not recorded. Empty for a call never stopped: its one
-     * recording is `recording_url`, which is also part 0's file.
+     * recording, or of a scheduled meeting that emptied and was rejoined
+     * before its end (one or more per session), in order, each with its own
+     * file; what was said between them was not recorded. Empty for a call
+     * never stopped or resumed: its one recording is `recording_url`, which
+     * is also part 0's file.
      */
     recordingParts: Array<CallRecordingPart>;
     /**
@@ -3038,8 +3040,9 @@ export type CallRecordTranscriptSegment = {
 
 /**
  * One recorded stretch of a call whose owner stopped and resumed its
- * recording: from the call's start or a resume, until a stop or the call's
- * end. Each part has its own file.
+ * recording, or of a scheduled meeting rejoined before its end: from the
+ * call's start, a resume or a later session's start, until a stop or the
+ * session's end. Each part has its own file.
  */
 export type CallRecordingPart = {
     /**
@@ -29282,9 +29285,10 @@ export type GetCallRecordingData = {
     };
     query?: {
         /**
-         * The part of a recording its owner stopped and resumed
-         * (`recordingParts[].index`); the first part when left out, which is a
-         * call's only recording when it was never stopped.
+         * The part of a recording its owner stopped and resumed, or of a
+         * scheduled meeting rejoined before its end (`recordingParts[].index`);
+         * the first part when left out, which is a call's only recording when
+         * it was never stopped or resumed.
          */
         part?: number;
     };

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, share_permission_id, share_with_team, meeting_id,\n                   (SELECT title FROM call_meetings WHERE id = calls.meeting_id) AS meeting_title\n            FROM calls\n            WHERE id = $1\n            FOR UPDATE\n            ",
+  "query": "\n            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, share_permission_id, share_with_team, meeting_id,\n                   (SELECT title FROM call_meetings WHERE id = calls.meeting_id) AS meeting_title\n            FROM calls\n            WHERE id = $1 AND room_name = $2\n            FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -81,7 +81,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -102,5 +103,5 @@
       null
     ]
   },
-  "hash": "9d154f037effdd65659a93cae6c99e565e782c32883491f7822c90c0b284aa05"
+  "hash": "ac22060d4ef3696d58d61594781fa8f7fa95bda181c7ee55980dfd1804bcefd1"
 }
