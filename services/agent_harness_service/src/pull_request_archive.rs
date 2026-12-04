@@ -1,8 +1,9 @@
 //! Archives sessions whose pull requests merged, from the pull request topic.
 //!
 //! Every stored pull request change is published after it commits, so the status this reads is
-//! at least as new as the event. Offsets are committed after each event; a lookup that keeps
-//! failing is logged and skipped so one pull request never stalls its partition.
+//! at least as new as the event. Each event is marked handled after it is handled, and the client
+//! commits the marks every second; a lookup that keeps failing is logged and skipped so one pull
+//! request never stalls its partition.
 
 use std::time::Duration;
 
@@ -104,4 +105,3 @@ async fn archive_finished_sessions(auto_archive: &impl AutoArchive, github_key: 
         })
         .ok();
 }
-
