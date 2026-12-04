@@ -419,6 +419,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Stopping a call's recording captures less; the route refuses every
         // program anyway.
         "storage.stopCallRecording",
+        // Resuming one is the owner's decision in the call; the route refuses
+        // every program.
+        "storage.resumeCallRecording",
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",
