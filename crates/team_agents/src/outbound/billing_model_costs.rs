@@ -1,13 +1,13 @@
 //! Agent teammates' model cost per day, from AI billing's usage reader, so
 //! an agent's costs are priced exactly as billing prices usage.
 
-use ai_billing::domain::{BillingPeriod, DailyUsageCostReader};
-use chrono::{DateTime, Utc};
-use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::{
+use crate::domain::{
     models::TeamAgentError,
     oversight::{AgentModelCosts, DailyModelCost},
 };
+use ai_billing::domain::{BillingPeriod, DailyUsageCostReader};
+use chrono::{DateTime, Utc};
+use macro_user_id::user_id::MacroUserIdStr;
 
 /// [`AgentModelCosts`] over AI billing's [`DailyUsageCostReader`].
 pub struct BillingAgentModelCosts<Reader>(pub Reader);

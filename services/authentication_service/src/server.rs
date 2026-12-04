@@ -815,8 +815,12 @@ async fn run_server() -> anyhow::Result<()> {
     let team_agent_oversight = Arc::new(team_agents::domain::oversight::AgentOversight::new(
         team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         feature_flags.clone(),
-        agent_mailboxes.clone(),
-        crate::outbound::agent_model_costs::BillingAgentModelCosts(
+        team_agents::outbound::email_service_mail::EmailServiceMailReader::new(
+            &macro_service_urls::EmailServiceUrl::new()?,
+            internal_key.clone(),
+        )
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+        team_agents::outbound::billing_model_costs::BillingAgentModelCosts(
             ai_billing::outbound::PgUsageReader::new(db.clone()),
         ),
     ));

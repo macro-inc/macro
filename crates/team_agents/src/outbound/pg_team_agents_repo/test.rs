@@ -406,6 +406,7 @@ async fn an_edit_changes_the_seed_and_the_names_and_picture_macro_shows(pool: Pg
             portrait: None,
         }),
         job_description: None,
+        voice: None,
     };
     assert!(
         repo.update_profile(&account.user_id, TEAM, &renamed)
@@ -438,6 +439,7 @@ async fn an_edit_changes_the_seed_and_the_names_and_picture_macro_shows(pool: Pg
             portrait: None,
         }),
         job_description: Some("Runs payroll.".to_owned()),
+        voice: None,
     };
     assert!(
         repo.update_profile(&account.user_id, TEAM, &rejobbed)
@@ -475,6 +477,7 @@ async fn a_generated_picture_stores_its_portrait_until_the_picture_changes(pool:
             portrait: Some(teal_dunes),
         }),
         job_description: None,
+        voice: None,
     };
     assert!(
         repo.update_profile(&account.user_id, TEAM, &drawn)
@@ -490,6 +493,7 @@ async fn a_generated_picture_stores_its_portrait_until_the_picture_changes(pool:
         name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
         picture: None,
         job_description: None,
+        voice: None,
     };
     repo.update_profile(&account.user_id, TEAM, &renamed)
         .await
@@ -509,6 +513,7 @@ async fn a_generated_picture_stores_its_portrait_until_the_picture_changes(pool:
             portrait: None,
         }),
         job_description: None,
+        voice: None,
     };
     repo.update_profile(&account.user_id, TEAM, &uploaded)
         .await
@@ -562,6 +567,7 @@ async fn an_edit_of_another_teams_or_a_removed_agent_changes_nothing(pool: PgPoo
         name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
         picture: None,
         job_description: None,
+        voice: None,
     };
 
     assert!(
@@ -622,4 +628,37 @@ async fn an_agent_is_managed_by_its_inviter_only_while_they_are_on_its_team(pool
         repo.manager(&sam().user_id).await.unwrap(),
         TeamAgentManager::Unmanaged
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_voice_edit_replaces_the_seeds_voice_only(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = sam();
+    repo.create_account(&account).await.unwrap();
+
+    let revoiced = TeamAgentProfileChange {
+        name: None,
+        picture: None,
+        job_description: None,
+        voice: Some(VoiceModel::parse("aura-2-orion-en").unwrap()),
+    };
+    assert!(
+        repo.update_profile(&account.user_id, TEAM, &revoiced)
+            .await
+            .unwrap()
+    );
+
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(
+        seed.voice,
+        Some(VoiceModel::parse("aura-2-orion-en").unwrap())
+    );
+    assert_eq!(seed.name, "Sam Rivera");
+    assert_eq!(seed.job_description, "Runs vendor relations.");
 }
