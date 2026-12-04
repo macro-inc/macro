@@ -1,0 +1,68 @@
+---
+pr: 13655
+title: "fix(agent_session): open a session without MCP servers its agent refuses"
+date: 2026-12-04
+area: "agent_session"
+crates:
+  - "agent_session"
+  - "agent_inmem"
+paths:
+  - "crates/agent_inmem/src/domain/agent.rs"
+  - "crates/agent_session/AGENTS.md"
+  - "crates/agent_session/src/domain/connection/test.rs"
+  - "crates/agent_session/src/domain/service/test.rs"
+  - "crates/agent_session/src/domain/session/actors.rs"
+  - "crates/agent_session/src/domain/session/session.rs"
+  - "crates/agent_session/src/domain/session/tests.rs"
+  - "crates/agent_session/src/domain/session/types.rs"
+severity: user-facing
+source: written
+---
+
+# fix(agent_session): open a session without MCP servers its agent refuses
+
+[#13655](https://github.com/macro-inc/macro/pull/13655), merged YYYY-MM-DD.
+
+## Symptom
+
+Every session with an agent run through OpenClaw's ACP bridge on a customer's
+own computer showed "Session disconnected" as it was created, and its first
+prompt stayed queued.
+
+## Root cause
+
+The bridge refuses `session/new` with any MCP servers (`-32603`, "ACP bridge
+mode does not support per-session MCP servers"), and advertises
+`mcpCapabilities.http: false`. The session machine sent Macro's MCP servers
+regardless and treated any error to the opening request as the session being
+refused, so it stopped the session about 30 ms in.
+
+## Fix
+
+An opening request that carried MCP servers, refused with an error naming MCP
+by an agent that did not offer HTTP MCP, is sent once more without them. The
+session runs without Macro's servers until its next opening, which offers them
+again. Any other refusal still stops the session.
+
+## How it was found
+
+Reports of agents on customers' computers that never answered, traced in
+production to `session/new` refused with the bridge's error.
+
+## Prevention
+
+`session/tests.rs` drives the machine with the bridge's exact error through
+new, resume and load openings, a second refusal, a refusal that does not name
+MCP, an agent that offers HTTP MCP, and a reload that offers the servers again.
+The `crates/agent_session/AGENTS.md` note records the retry.
+
+## Prior art
+
+- [#7871](https://github.com/macro-inc/macro/pull/7871): hands live sessions
+  newly connected MCP servers via `session/resume`, the refresh this skips
+  while servers are refused.
+- [#6431](https://github.com/macro-inc/macro/pull/6431): added the Codex
+  cloud adapter, which refuses MCP servers the same way (`-32602`) without
+  advertising HTTP MCP.
+- [#5903](https://github.com/macro-inc/macro/pull/5903): fails a stalled
+  handshake fast; a refused opening fails the same way.
