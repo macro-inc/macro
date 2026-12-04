@@ -36,8 +36,6 @@ Design: [passwords](../../docs/design/passwords.md).
   only over https to a pinned `use` host, redirects off.
 - A 401/403 on a cached token re-runs the whole operation once: every
   `with_session` closure must be safe to re-run.
-- Every OpenBao login JWT is ES256 from the one `LoginSigner` (`outbound/openbao/signer.rs`)
-  over KMS (`KmsJwtSigner`, digest signing); no private key in config, no fallback signer.
 - `OpenBaoVaultSetup` mirrors `infra/openbao`'s `provision_team` and
   `render_provisioner_policy` (change together). Missing namespace with values
   is `vault_needs_recovery`, never recreated.
