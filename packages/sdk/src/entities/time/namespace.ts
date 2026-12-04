@@ -47,9 +47,17 @@ import { Timer } from './timer';
  * at 10,000 entries: offer a shorter period.
  * Plan time (`task.planTime`) when the user sets time aside for work still
  * ahead ("block 2 to 4 tomorrow for the report"); log time (`task.logTime`)
- * for work already done. A planned session is private to the user, is not
- * logged time (Time logged, summaries and exports leave it out), never
- * changes the task's Start or Due date, and may overlap anything. A time of
+ * for work already done. When the user blocks or sets aside time "for"
+ * something without calling it a meeting or naming anyone to invite, search
+ * their tasks for that name first (`macro.tasks.search`): with one clear
+ * match, plan a session on that task; with none, draft a calendar event as
+ * you would otherwise; with several matches or only a weak one, ask which
+ * task they mean, or whether they want an event. `planTime` returns the
+ * session: `remove()` on it undoes the plan, and `task.plannedSessions()`
+ * (or `macro.time.plannedSessions` over a span) finds it later. A planned
+ * session is private to the user, is not logged time (Time logged,
+ * summaries and exports leave it out), never changes the task's Start or
+ * Due date, and may overlap anything. A time of
  * day the user gives is in their time zone unless they name another: build
  * the `Date` with that zone's UTC offset on that date. When the user did the
  * planned work, `session.log({ timeZone })` with their IANA zone turns a

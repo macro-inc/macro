@@ -25,7 +25,7 @@ export function CalendarTimeZoneSettingsGroup() {
                 size="sm"
                 onClick={() => timeZone.retry()}
               >
-                {t('common.retry')}
+                {t('calendar.retry')}
               </Button>
             </CalendarSettingsRow>
           </Match>

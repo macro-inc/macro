@@ -6,6 +6,7 @@ import {
 import {
   isUnfinishedSearchOperator,
   readsAsSearchOperator,
+  splitOperatorTerms,
   splitSearchTerms,
 } from '@app/features/next-soup/core/search-operators';
 import { foldName } from '@core/util/name-match-score';
@@ -16,7 +17,7 @@ type CommandRow = { kind: string; searchText: string };
 /** Whether the text holds a search operator, whole or still being typed: it
  * says how to search, so it asks for the search, not for a row. */
 function asksForSearch(query: string) {
-  return splitSearchTerms(query).some(
+  return splitOperatorTerms(query).some(
     (term) =>
       readsAsSearchOperator(term) ||
       isUnfinishedSearchOperator(term) ||

@@ -440,4 +440,9 @@ describe('searchNeedsWord', () => {
     expect(searchNeedsWord('type:channel -from:me')).toBe(false);
     expect(searchNeedsWord('type:task assignee:me')).toBe(false);
   });
+
+  it('takes operators that share no kind of item without a word', () => {
+    expect(searchNeedsWord('type:task from:me')).toBe(false);
+    expect(searchNeedsWord('from:me assignee:me')).toBe(false);
+  });
 });

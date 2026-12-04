@@ -550,7 +550,7 @@ const recordLaunch = ({ started, steps, ended }: LaunchTimings): void => {
 /** Times one step of the agent's start as a child span of it. */
 export type StartPhase = <Value>(
   name: string,
-  run: () => Promise<Value>
+  run: (span: Span) => Promise<Value>
 ) => Promise<Value>;
 
 /** Runs `run`, marking `span` failed when it throws, so a failed start exports as one. */
@@ -605,7 +605,9 @@ export const traceStart = <Value>(
             startTime: step.start ?? processStart,
           }).end(step.end);
         return failing(span, () =>
-          run((name, step) => span.span(name, (child) => failing(child, step)))
+          run((name, step) =>
+            span.span(name, (child) => failing(child, () => step(child)))
+          )
         );
       }
     );

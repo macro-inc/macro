@@ -317,6 +317,8 @@ Check that the load function does not return a preload source when the intent is
           return 'PENDING';
         } else if (result.error.some((error) => error.code === 'FAILED')) {
           return 'FAILED';
+        } else if (result.error.some((error) => error.code === 'UNREADABLE')) {
+          return 'UNREADABLE';
         }
         return 'INVALID';
       });

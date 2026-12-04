@@ -354,7 +354,7 @@ vi.mock('@app/features/calendar/context/calendar-navigation-context', () => ({
   }),
 }));
 vi.mock('../calendar-focus-target', () => ({
-  useCalendarFocus: () => ({ focusOccurrence }),
+  useCalendarFocus: () => ({ focusOccurrence, pendingTarget: () => undefined }),
 }));
 vi.mock('@app/components/view-shell', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

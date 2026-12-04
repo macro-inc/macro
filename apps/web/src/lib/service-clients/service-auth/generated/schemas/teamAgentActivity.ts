@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TeamAgentActivityKind } from './teamAgentActivityKind';
+import type { TeamAgentActivityListeningUntil } from './teamAgentActivityListeningUntil';
 
 /**
  * The agent's last status line.
@@ -16,4 +17,8 @@ export interface TeamAgentActivity {
   kind: TeamAgentActivityKind;
   /** What the agent is doing, in at most eight words. */
   line: string;
+  /** Until when the agent listens to its computer's sound, while a
+listening session runs: every viewer shows it listening until then.
+An agent that stops reporting stops showing as listening on its own. */
+  listeningUntil?: TeamAgentActivityListeningUntil;
 }
