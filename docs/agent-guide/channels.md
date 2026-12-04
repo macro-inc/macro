@@ -53,13 +53,21 @@ calls keep their Join and Decline actions.
 
 Every way of opening a conversation follows one rule
 (`arrivalFocusesComposer` in `features/channel/composer-arrival-focus.ts`):
-a click, Enter or Cmd+K focuses its composer, whether it opens from the Chat
-sidebar, Home, the Notifications list, search, a link or mention, a
-notification, or in a new split. Arrow keys and `j` / `k` preview conversations
-and keep focus in the list. Back/Forward, switching to a view that restores its
-last conversation (the sidebar or a `g` shortcut), and taps leave focus where
-it is, so the on-screen keyboard stays down. A click or Enter on the
-conversation already open focuses its composer again.
+Enter or Cmd+K focuses its composer, whether it opens from the Chat sidebar,
+Home, the Notifications list, search, or in a new split. A click (a row, a link
+or mention, a search result) only shows the conversation and leaves the
+keyboard where it was, so the list's keys keep working: in Notifications `e`
+marks the row done, and Enter on the row then focuses the composer. An Enter
+counts only while the keyboard is the last input, so a click after an earlier
+Enter doesn't focus. Arrow keys and `j` / `k` preview conversations and keep
+focus in the list. Back/Forward, switching to a view that restores its last
+conversation (the sidebar or a `g` shortcut), and taps leave focus where it
+is, so the on-screen keyboard stays down. Enter on the conversation already
+open focuses its composer again. Each list asks for focus from its activation
+`reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
+DM's first message opens the conversation as a creation (`referredFrom:
+'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
+DMs are separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -82,8 +90,9 @@ drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
-then click another conversation and type. Repeat from Home and from the
-Notifications list.
+then click another conversation (focus stays on its row) and press Enter (the
+composer takes focus). Repeat from Home and from the Notifications list, where
+`e` after a click marks the row done.
 
 ## Message links
 
@@ -2439,7 +2448,7 @@ seconds after start, while you leave the app alone, the 40 newest unread and 20 
 recently viewed channels are fetched ahead; channels unopened for 30 days are
 dropped. Verify a change both ways: flag off must behave as REST always has. The
 code and its gotchas are in
-`apps/web/src/lib/queries/messages/local/AGENTS.md`; the end-to-end suite is
+`apps/web/docs/channel-local-sync.md`; the end-to-end suite is
 `apps/web/tests/channels-e2e/README.md`.
 
 ## Pending message drafts

@@ -1,0 +1,16 @@
+id: ts-no-eager-web-worker
+snapshots:
+  ? |
+    const worker = new Worker(new URL('./w.ts', import.meta.url), { type: 'module' });
+  : labels:
+    - source: 'new Worker(new URL(''./w.ts'', import.meta.url), { type: ''module'' })'
+      style: primary
+      start: 15
+      end: 81
+  ? |
+    export const shared = new SharedWorker(new URL('./shared.ts', import.meta.url));
+  : labels:
+    - source: new SharedWorker(new URL('./shared.ts', import.meta.url))
+      style: primary
+      start: 22
+      end: 79
