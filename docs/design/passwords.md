@@ -196,8 +196,19 @@ list and rejects secret-like names on any `Password*` type; an ast-grep rule
 keeps secret-bearing types out of `graphql_passwords`.
 
 Committed metadata changes publish id-only hints to `macro.password_vault`,
-keyed by vault, after commit and best effort (`VaultChangeSink`). Private
-favorites publish nothing.
+keyed by vault, after commit and best effort (`VaultChangeSink`). Each DSS
+process fans them out to subscribers (`crates/password_realtime`), and
+`passwordVaultUpdates` re-reads every id as its subscriber: an entity it can
+see, or a cache deletion when it no longer can, so a revoked grant removes the
+item live. Losing the vault ends the stream. Hints are not replayed, so a
+client re-reads the vault after the subscription's first (empty) payload,
+which says it is listening, and again after every resubscribe. Private favorites
+publish nothing.
+
+Rollout: `macro.password_vault` must exist in each cluster before a DSS that
+consumes it deploys. A missing topic only turns live updates off: DSS starts,
+reads and writes work, its consumer retries with backoff (5 s doubling to
+5 min, one error log then warnings), and clients still re-read on subscribe.
 
 ## Logos
 

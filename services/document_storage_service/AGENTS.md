@@ -60,13 +60,15 @@ activity), plus mounts for search, calls, CRM, time tracking and Passwords.
   `enable-crm-thread-exclusions` on writes); a local stack turns time tracking
   and Passwords on without PostHog. The stream kill switch
   `disable-soup-sync-stream` fails open.
-- Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
-  `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
-  values stay in OpenBao, account/membership deletion never erases items, and
+- Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER`, and
+  `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup); values
+  stay in OpenBao, account/membership deletion never erases items, and
   `src/outbound/passwords_vault_changes.rs` publishes committed metadata ids
-  (≤ 500) to `macro.password_vault` fire-and-forget. `passwords_viewer` in
-  `src/api/graphql_soup.rs` injects a vault actor only for a human session
-  (`CredentialOrigin::Session`), so API keys/programs/bots read no vault.
+  (≤ 500) to `macro.password_vault` fire-and-forget. `password_realtime` runs on
+  `consumer_tracker` to feed `passwordVaultUpdates`
+  (`ApiContext::graphql_password_vault_hints`); `passwords_viewer` in
+  `src/api/graphql_soup.rs` injects a vault actor only for human sessions
+  (`CredentialOrigin::Session`).
 - The `x-macro-crm-access` hint (`src/api/middleware/crm_access.rs`) is a
   cache hint only; it never authorizes a record.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than

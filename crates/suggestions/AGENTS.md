@@ -62,8 +62,11 @@ OpenAPI merges into the scheduler's spec.
 - Deleting a kind's row deletes its suggestion by trigger; reads skip and log
   rows that don't decode instead of failing the feed.
 - Texts go through `crates/shown_text`: name items by target, never copy them
-  into words. Reply drafts attach only from the person's own inbox, never a
-  delegated one (`is_own_inbox`).
+  into words. Reply drafts attach only from the person's own inbox
+  (`is_own_inbox`); deleting a draft emits no event so its link stays for the
+  next session, while the feed marks each card's draft `unsent` via
+  `SuggestionDrafts::unsent_email_drafts` (omitted on read failure, logged as
+  `suggestions.drafts_unread`).
 - Section topic keys are `area:<area>`; the web groups by that prefix alone.
 
 ## Related
