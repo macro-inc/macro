@@ -550,6 +550,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/remote_env_var",
@@ -719,6 +720,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/roles_and_permissions",
@@ -976,6 +978,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/roles_and_permissions",
@@ -1196,6 +1199,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/remote_env_var",
@@ -1419,6 +1423,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/remote_env_var",
@@ -2438,6 +2443,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/remote_env_var",
@@ -2842,6 +2848,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/referral",
@@ -4123,6 +4130,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/remote_env_var",
@@ -4374,7 +4382,11 @@
     "code_execution": [
       "crates/code_execution",
       "crates/code_mode_assets",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_service_urls",
       "crates/macro_tower_layers",
+      "crates/public_address",
       "crates/secret_masking",
       "crates/workspace-hack"
     ],
@@ -5439,6 +5451,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -6667,6 +6680,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/readonly_pool",
       "crates/reminders",
@@ -9130,6 +9144,7 @@
       "crates/pg_conflict_retry",
       "crates/prompt",
       "crates/properties",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/share_permission_db_utils",
@@ -12254,6 +12269,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/roles_and_permissions",
@@ -12317,6 +12333,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12359,6 +12376,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12401,6 +12419,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12443,6 +12462,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12485,6 +12505,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12527,6 +12548,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12569,6 +12591,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12611,6 +12634,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -12652,6 +12676,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -14808,6 +14833,7 @@
       "crates/non_empty",
       "crates/onboarding",
       "crates/prompt",
+      "crates/public_address",
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
@@ -15374,6 +15400,12 @@
     "psd_engine": [
       "crates/fig_engine",
       "crates/psd_engine"
+    ],
+    "public_address": [
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/public_address",
+      "crates/workspace-hack"
     ],
     "rate_limit": [
       "crates/rate_limit",
@@ -17012,6 +17044,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/roles_and_permissions",
@@ -17156,6 +17189,7 @@
       "crates/prompt",
       "crates/properties",
       "crates/psd_engine",
+      "crates/public_address",
       "crates/rate_limit",
       "crates/remote_env_var",
       "crates/roles_and_permissions",

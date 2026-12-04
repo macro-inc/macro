@@ -41,6 +41,8 @@ SDK bundles and declarations → `crates/code_mode_assets`.
   warning that started calls may have taken effect.
 - `code_execution.process` spans record exit, wall/CPU time and peak RSS
   (`src/outbound/deno/exit.rs`).
+- A module's worker (README) has only `net` to its run's proxy; a run without
+  one is unchanged. Keep secrets out of scratch: module imports can read it.
 
 ## Related
 

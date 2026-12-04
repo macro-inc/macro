@@ -416,6 +416,7 @@ async fn every_documented_example_type_checks() {
                     ExecuteRequest {
                         source: source.into(),
                         timeout_ms: 30_000,
+                        module: None,
                     },
                     // Examples may use the session and the execution.
                     RunEnvironment {

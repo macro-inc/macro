@@ -5020,9 +5020,11 @@ dependencies = [
  "axum",
  "code_mode_assets",
  "futures",
+ "macro_service_urls",
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
+ "public_address",
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
@@ -5652,6 +5654,7 @@ dependencies = [
  "model_user",
  "oauth2",
  "proptest",
+ "public_address",
  "redis",
  "reqwest 0.13.4",
  "rmcp",
@@ -17618,6 +17621,14 @@ name = "psl-types"
 version = "2.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
+name = "public_address"
+version = "0.1.0"
+dependencies = [
+ "macro_env",
+ "workspace-hack",
+]
 
 [[package]]
 name = "pulldown-cmark"
