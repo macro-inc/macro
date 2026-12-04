@@ -1,0 +1,19 @@
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_43ab34a2e1da95::t_f71eb1c047f039 108-114,116-132,135-163,165-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aad1b8b106972e8b5157bc5ca6989fca67a2948c",
+  "prompts": {},
+  "sessions": {
+    "s_43ab34a2e1da95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "821dd7ba-4044-463c-bf2f-7b1c4804bfb0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
