@@ -192,6 +192,7 @@ fn values(username: &str, password: &str) -> SecretValues {
                 value: SecretString("2".into()),
             },
         ],
+        card_expiry: None,
     }
 }
 

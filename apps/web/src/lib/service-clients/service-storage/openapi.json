@@ -62015,6 +62015,28 @@
           }
         }
       },
+      "PasswordCardExpiry": {
+        "type": "object",
+        "description": "Card expiry: the last month the card can be used.",
+        "required": ["year", "month"],
+        "properties": {
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Month of the year, 1 for January.",
+            "maximum": 12,
+            "minimum": 1
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Four-digit year.",
+            "maximum": 2099,
+            "minimum": 2000
+          }
+        },
+        "additionalProperties": false
+      },
       "PasswordCreateFolderBody": {
         "type": "object",
         "description": "New folder, at the top level or inside another folder of the team.",
@@ -62726,6 +62748,17 @@
         "description": "Secret payload; never persisted in the metadata database or traced.",
         "required": ["username", "password", "notes", "fields"],
         "properties": {
+          "cardExpiry": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCardExpiry",
+                "description": "Card items only: a write of any other kind with it is invalid. Absent on\ncards saved before it; a metadata-only kind change leaves it stored, unread."
+              }
+            ]
+          },
           "fields": {
             "type": "array",
             "items": {

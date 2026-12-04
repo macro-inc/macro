@@ -50,6 +50,7 @@ impl Fixture {
                         password: SecretString("synthetic".into()),
                         notes: SecretString(String::new()),
                         fields: vec![],
+                        card_expiry: None,
                     },
                 },
             )
@@ -140,6 +141,7 @@ async fn maintenance_reconciles_accepted_values_without_flag_evaluation() {
                         password: SecretString("synthetic".into()),
                         notes: SecretString(String::new()),
                         fields: vec![],
+                        card_expiry: None,
                     },
                 },
             )

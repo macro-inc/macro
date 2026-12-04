@@ -88056,6 +88056,11 @@ export const passwordsImportBatchHeader = zod.object({
   'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
 });
 
+export const passwordsImportBatchBodyItemsItemValuesCardExpiryMonthMax = 12;
+
+export const passwordsImportBatchBodyItemsItemValuesCardExpiryYearMin = 2000;
+export const passwordsImportBatchBodyItemsItemValuesCardExpiryYearMax = 2099;
+
 export const passwordsImportBatchBody = zod
   .object({
     folders: zod
@@ -88154,6 +88159,33 @@ export const passwordsImportBatchBody = zod
               .optional(),
             values: zod
               .object({
+                cardExpiry: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        month: zod
+                          .number()
+                          .min(1)
+                          .max(
+                            passwordsImportBatchBodyItemsItemValuesCardExpiryMonthMax
+                          )
+                          .describe('Month of the year, 1 for January.'),
+                        year: zod
+                          .number()
+                          .min(
+                            passwordsImportBatchBodyItemsItemValuesCardExpiryYearMin
+                          )
+                          .max(
+                            passwordsImportBatchBodyItemsItemValuesCardExpiryYearMax
+                          )
+                          .describe('Four-digit year.'),
+                      })
+                      .describe(
+                        'Card expiry: the last month the card can be used.'
+                      ),
+                  ])
+                  .optional(),
                 fields: zod
                   .array(
                     zod
@@ -88450,6 +88482,11 @@ export const passwordsCreateHeader = zod.object({
   'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
 });
 
+export const passwordsCreateBodyValuesCardExpiryMonthMax = 12;
+
+export const passwordsCreateBodyValuesCardExpiryYearMin = 2000;
+export const passwordsCreateBodyValuesCardExpiryYearMax = 2099;
+
 export const passwordsCreateBody = zod
   .object({
     expectedVersion: zod
@@ -88496,6 +88533,25 @@ export const passwordsCreateBody = zod
       .optional(),
     values: zod
       .object({
+        cardExpiry: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                month: zod
+                  .number()
+                  .min(1)
+                  .max(passwordsCreateBodyValuesCardExpiryMonthMax)
+                  .describe('Month of the year, 1 for January.'),
+                year: zod
+                  .number()
+                  .min(passwordsCreateBodyValuesCardExpiryYearMin)
+                  .max(passwordsCreateBodyValuesCardExpiryYearMax)
+                  .describe('Four-digit year.'),
+              })
+              .describe('Card expiry: the last month the card can be used.'),
+          ])
+          .optional(),
         fields: zod
           .array(
             zod
@@ -88944,6 +89000,11 @@ export const passwordsUpdateHeader = zod.object({
   'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
 });
 
+export const passwordsUpdateBodyValuesCardExpiryMonthMax = 12;
+
+export const passwordsUpdateBodyValuesCardExpiryYearMin = 2000;
+export const passwordsUpdateBodyValuesCardExpiryYearMax = 2099;
+
 export const passwordsUpdateBody = zod
   .object({
     expectedVersion: zod
@@ -88990,6 +89051,25 @@ export const passwordsUpdateBody = zod
       .optional(),
     values: zod
       .object({
+        cardExpiry: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                month: zod
+                  .number()
+                  .min(1)
+                  .max(passwordsUpdateBodyValuesCardExpiryMonthMax)
+                  .describe('Month of the year, 1 for January.'),
+                year: zod
+                  .number()
+                  .min(passwordsUpdateBodyValuesCardExpiryYearMin)
+                  .max(passwordsUpdateBodyValuesCardExpiryYearMax)
+                  .describe('Four-digit year.'),
+              })
+              .describe('Card expiry: the last month the card can be used.'),
+          ])
+          .optional(),
         fields: zod
           .array(
             zod
@@ -89543,10 +89623,34 @@ export const passwordsCopyBody = zod
   })
   .describe('Explicit historical version selection for protected disclosure.');
 
+export const passwordsCopyResponseValuesCardExpiryMonthMax = 12;
+
+export const passwordsCopyResponseValuesCardExpiryYearMin = 2000;
+export const passwordsCopyResponseValuesCardExpiryYearMax = 2099;
+
 export const passwordsCopyResponse = zod
   .object({
     values: zod
       .object({
+        cardExpiry: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                month: zod
+                  .number()
+                  .min(1)
+                  .max(passwordsCopyResponseValuesCardExpiryMonthMax)
+                  .describe('Month of the year, 1 for January.'),
+                year: zod
+                  .number()
+                  .min(passwordsCopyResponseValuesCardExpiryYearMin)
+                  .max(passwordsCopyResponseValuesCardExpiryYearMax)
+                  .describe('Four-digit year.'),
+              })
+              .describe('Card expiry: the last month the card can be used.'),
+          ])
+          .optional(),
         fields: zod
           .array(
             zod
@@ -89664,10 +89768,34 @@ export const passwordsRevealBody = zod
   })
   .describe('Explicit historical version selection for protected disclosure.');
 
+export const passwordsRevealResponseValuesCardExpiryMonthMax = 12;
+
+export const passwordsRevealResponseValuesCardExpiryYearMin = 2000;
+export const passwordsRevealResponseValuesCardExpiryYearMax = 2099;
+
 export const passwordsRevealResponse = zod
   .object({
     values: zod
       .object({
+        cardExpiry: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                month: zod
+                  .number()
+                  .min(1)
+                  .max(passwordsRevealResponseValuesCardExpiryMonthMax)
+                  .describe('Month of the year, 1 for January.'),
+                year: zod
+                  .number()
+                  .min(passwordsRevealResponseValuesCardExpiryYearMin)
+                  .max(passwordsRevealResponseValuesCardExpiryYearMax)
+                  .describe('Four-digit year.'),
+              })
+              .describe('Card expiry: the last month the card can be used.'),
+          ])
+          .optional(),
         fields: zod
           .array(
             zod

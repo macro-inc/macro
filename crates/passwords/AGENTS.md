@@ -75,6 +75,11 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   or shared Activity entry. Initial create/import seeds only the creator's star;
   later credential saves never seed again. Item soft deletion clears preferences;
   physical item deletion and member removal cascade through foreign keys.
+- A Card's expiry is `values.cardExpiry` (`{year, month}`, `domain/models/card.rs`),
+  stored with its other values in OpenBao, never in metadata. `SecretValues` is
+  `deny_unknown_fields`, so a binary without the field cannot read a card that
+  has it: every reader must deploy, and be the rollback target, before any
+  client writes it.
 - Mutations require `X-Macro-Passwords: 1`; responses use `private, no-store`.
 - Missing provider username slots resolve as empty strings; malformed values still
   fail. Username spans record `empty`, `present` or `failed`; HTTP failures warn

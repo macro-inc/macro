@@ -197,6 +197,7 @@ fn login(operation_id: Uuid) -> WriteItem {
             password: SecretString("sensitive-test-marker".into()),
             notes: SecretString(String::new()),
             fields: vec![],
+            card_expiry: None,
         },
     }
 }

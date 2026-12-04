@@ -415,6 +415,7 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
                     label: "protected-label-marker".into(),
                     value: SecretString("protected-field-marker".into()),
                 }],
+                card_expiry: None,
             },
         )
         .await

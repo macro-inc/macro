@@ -363,6 +363,7 @@ impl SecretProvider for OpenBaoProvider {
                         password: SecretString(String::new()),
                         notes: SecretString(String::new()),
                         fields: vec![],
+                        card_expiry: None,
                     },
                 };
                 let cas = metadata
