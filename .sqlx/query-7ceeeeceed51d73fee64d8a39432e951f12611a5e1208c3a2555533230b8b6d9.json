@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH taken AS (\n                SELECT call_id, part_index\n                  FROM call_recording_parts\n                 WHERE discarded_at IS NOT NULL AND files_deleted_at IS NULL\n                 ORDER BY files_attempted_at NULLS FIRST, discarded_at\n                 LIMIT $1\n                   FOR UPDATE SKIP LOCKED\n            )\n            UPDATE call_recording_parts p\n               SET files_attempted_at = clock_timestamp()\n              FROM taken\n             WHERE p.call_id = taken.call_id AND p.part_index = taken.part_index\n            RETURNING p.call_id, p.part_index, p.recording_key, p.preview_key\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "call_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "part_index",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 2,
+        "name": "recording_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "preview_key",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "7ceeeeceed51d73fee64d8a39432e951f12611a5e1208c3a2555533230b8b6d9"
+}
