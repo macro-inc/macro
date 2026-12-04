@@ -900,6 +900,7 @@ async fn closing_a_task_releases_everyones_sessions_not_yet_started_and_tells_ea
     let editors = planned_by(&h.repo, 4, EDITOR, TASK, today(14, 0), today(15, 0)).await;
     let elsewhere = planned_by(&h.repo, 5, AUTHOR, OTHER_TASK, today(14, 0), today(15, 0)).await;
     h.repo.put_entry(&entry(9, AUTHOR, TASK, 19));
+    h.repo.close(TASK, noon());
 
     let people = h.service.release_task_sessions(TASK, noon()).await.unwrap();
 
@@ -923,4 +924,18 @@ async fn closing_a_task_releases_everyones_sessions_not_yet_started_and_tells_ea
         h.service.release_task_sessions(TASK, noon()).await.unwrap(),
         0
     );
+}
+
+#[tokio::test]
+async fn a_task_open_again_keeps_its_sessions_and_nobody_is_told() {
+    let h = harness();
+    let session = planned_by(&h.repo, 1, AUTHOR, TASK, today(14, 0), today(15, 0)).await;
+
+    assert_eq!(
+        h.service.release_task_sessions(TASK, noon()).await.unwrap(),
+        0
+    );
+
+    assert_eq!(h.repo.stored_session(session.id), Some(session));
+    assert_eq!(h.updates.sent(), vec![]);
 }

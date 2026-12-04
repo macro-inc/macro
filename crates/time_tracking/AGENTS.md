@@ -148,7 +148,13 @@ for the web app through `crates/graphql_time_tracking`.
   timeout, and hints each planner. It locks the task's timers first: a stop
   locks its timer, then deletes its session, while the delete locks sessions,
   then clears their timers' links, so without that lock the two deadlock
-  (`a_release_waits_for_a_stop_replacing_one_of_its_sessions`). Started
+  (`a_release_waits_for_a_stop_replacing_one_of_its_sessions`). Then it
+  reads the task's Status row `FOR SHARE` and releases nothing unless that
+  row is still Completed or Canceled, counting from the later of the event's
+  time and the row's `updated_at`: a close read late (the consumer behind, or
+  restarted from an older commit) can't take sessions planned after a reopen,
+  nor ones under way when the task closed again
+  (`an_old_close_spares_sessions_planned_after_the_task_reopened`). Started
   sessions and logged time stay;
   reopening the task restores nothing. A release that keeps failing stops
   the consumer, which DSS restarts from the last commit.

@@ -619,6 +619,28 @@ async fn a_discarded_timer_leaves_its_session_planned(pool: PgPool) -> anyhow::R
     Ok(())
 }
 
+/// Saves the task's Status as `option` at `at`, as the properties service does.
+async fn set_status(pool: &PgPool, task_id: &str, option: Uuid, at: DateTime<Utc>) {
+    sqlx::query!(
+        r#"
+        INSERT INTO entity_properties
+            (id, entity_id, entity_type, property_definition_id, values, updated_at)
+        VALUES ($1, $2, 'TASK', $3,
+                jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($4::text)), $5)
+        ON CONFLICT (entity_id, entity_type, property_definition_id)
+        DO UPDATE SET values = EXCLUDED.values, updated_at = EXCLUDED.updated_at
+        "#,
+        Uuid::now_v7(),
+        task_id,
+        SystemPropertyKey::STATUS_UUID,
+        option.to_string(),
+        at,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("time_tracking"))
@@ -634,6 +656,7 @@ async fn a_release_takes_everyones_sessions_not_started_on_that_task_only(
     let elsewhere = planned(&repo, 5, AUTHOR, OTHER_TASK, at(21, 9, 0), at(21, 10, 0)).await;
     let logged = planned(&repo, 6, AUTHOR, TASK, at(19, 9, 0), at(19, 10, 0)).await;
     repo.log_session(&logged, &entry_row(&logged)).await?;
+    set_status(&pool, TASK, StatusOption::COMPLETED_UUID, at(20, 9, 30)).await;
 
     let mut people = repo.release_sessions(TASK, at(20, 9, 30)).await?;
     people.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
@@ -661,6 +684,7 @@ async fn a_release_waits_for_a_stop_replacing_one_of_its_sessions(
     let later = planned(&repo, 2, EDITOR, TASK, at(22, 9, 0), at(22, 10, 0)).await;
     let timer = timer_from(0x71, TASK, Some(&session));
     repo.start_timer(&user(AUTHOR), &timer, None).await?;
+    set_status(&pool, TASK, StatusOption::COMPLETED_UUID, at(20, 12, 0)).await;
 
     // A stop's statements in its order, held open: the timer, then its session.
     let mut stop = pool.begin().await?;
@@ -688,6 +712,35 @@ async fn a_release_waits_for_a_stop_replacing_one_of_its_sessions(
 
     let people = release.await??;
     assert_eq!(people, vec![user(EDITOR)]);
+    assert_eq!(repo.session(later.id).await?, None);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn an_old_close_spares_sessions_planned_after_the_task_reopened(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    set_status(&pool, TASK, StatusOption::COMPLETED_UUID, at(20, 9, 0)).await;
+    set_status(&pool, TASK, StatusOption::IN_PROGRESS_UUID, at(20, 10, 0)).await;
+    let replanned = planned(&repo, 1, AUTHOR, TASK, at(21, 9, 0), at(21, 10, 0)).await;
+
+    assert_eq!(repo.release_sessions(TASK, at(20, 9, 0)).await?, vec![]);
+    assert_eq!(repo.session(replanned.id).await?, Some(replanned.clone()));
+
+    // Closed again once the replanned session was under way: the old close
+    // takes only what the new one does.
+    let later = planned(&repo, 2, EDITOR, TASK, at(22, 9, 0), at(22, 10, 0)).await;
+    set_status(&pool, TASK, StatusOption::CANCELED_UUID, at(21, 9, 30)).await;
+
+    assert_eq!(
+        repo.release_sessions(TASK, at(20, 9, 0)).await?,
+        vec![user(EDITOR)]
+    );
+    assert_eq!(repo.session(replanned.id).await?, Some(replanned));
     assert_eq!(repo.session(later.id).await?, None);
     Ok(())
 }
