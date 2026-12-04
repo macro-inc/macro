@@ -2,13 +2,15 @@
 //! team's admins see it beside the agent's DM: the mailbox, the messages of
 //! its index with their send state, and each message's bodies, read lazily.
 //! Every read goes through `team_agents`' oversight, so admission (rollout,
-//! team admin, the agent's own team) matches the REST routes. Mail content is
-//! untrusted and never recorded in a span.
+//! team admin, the agent's own team) matches the REST routes. A subscription
+//! keeps the view live from id-only hints, re-reading each message as the
+//! subscriber. Mail content is untrusted and never recorded in a span.
 #![deny(missing_docs)]
 
 mod context;
 mod objects;
 mod query;
+mod subscription;
 
 #[cfg(test)]
 mod test;
@@ -20,6 +22,9 @@ pub use objects::{
     GraphqlTeamAgentMailboxFailure, GraphqlTeamAgentMailboxSetupState,
 };
 pub use query::{resolve_team_agent_mail_message, resolve_team_agent_mailbox};
+pub use subscription::{
+    GraphqlTeamAgentMailUpdate, TeamAgentMailHints, TeamAgentMailSubscriptionRoot,
+};
 
 use async_graphql::ErrorExtensions;
 use team_agents_core::models::TeamAgentError;

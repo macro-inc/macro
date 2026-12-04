@@ -1,10 +1,13 @@
 //! Reuses calendar writes, sync projections, and current team membership.
+use calendar_events_core::ports::CalendarEventDetailsReader;
+use calendar_events_core::ports::CalendarUpdateScope;
 use calendar_scheduling_core::{
     booking_link_models::BookingAccount,
     models::*,
     ports::{BookingAccounts, Calendars, Directory},
 };
 use chrono::{DateTime, Duration, Utc};
+use manage_link::{manage_line, manage_url, relabel};
 use std::sync::Arc;
 use sync_health::HostCalendars;
 use teams_core::model::TeamError;
@@ -150,10 +153,38 @@ where
         Ok((created.event.id, url))
     }
 }
+impl<O, M: CalendarEventDetailsReader, L> MacroCalendars<O, M, L> {
+    /// The event's description with its management line relabeled in the
+    /// booking's language, or `None` to leave the description as it is. The
+    /// line only helps the guest, so a failed read moves the booking without
+    /// touching it.
+    async fn relabeled_description(
+        &self,
+        host: &str,
+        event_id: Uuid,
+        record: &BookingRecord,
+    ) -> Option<String> {
+        let language = record.language?;
+        let url = manage_url(
+            self.management_origin.as_deref()?,
+            record.booking.id,
+            record.token,
+        );
+        let stored = self
+            .mutations
+            .details_for_update(host, event_id, None, &CalendarUpdateScope::All)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(error = ?error, "failed to read a booking's calendar event description");
+            })
+            .ok()?;
+        relabel(stored.description.as_deref()?, &url, language)
+    }
+}
 impl<O, M, L> Calendars for MacroCalendars<O, M, L>
 where
     O: CalendarOccurrenceService + CalendarSyncHealthReader,
-    M: CalendarCreationRecoveryService,
+    M: CalendarCreationRecoveryService + CalendarEventDetailsReader,
     L: MeetingLinkProvider,
 {
     #[tracing::instrument(
@@ -341,12 +372,8 @@ where
             .management_origin
             .as_ref()
             .map(|origin| {
-                format!(
-                    "\n\nManage this booking: {}/app/booking/{}#{}",
-                    origin.trim_end_matches('/'),
-                    record.booking.id,
-                    record.token
-                )
+                let url = manage_url(origin, record.booking.id, record.token);
+                format!("\n\n{}", manage_line(record.language, &url))
             })
             .unwrap_or_default();
         let draft = CalendarEventDraft {
@@ -447,13 +474,15 @@ where
     }
     async fn reschedule(&self, record: &BookingRecord) -> Result<(), Error> {
         if let Some(id) = record.calendar_event_id {
+            let host = record
+                .booking
+                .hosts
+                .first()
+                .ok_or(Error::CalendarUnavailable)?;
+            let description = self.relabeled_description(host, id, record).await;
             self.mutations
                 .update_event(
-                    record
-                        .booking
-                        .hosts
-                        .first()
-                        .ok_or(Error::CalendarUnavailable)?,
+                    host,
                     id,
                     None,
                     calendar_events_core::models::CalendarEventPatch {
@@ -462,9 +491,10 @@ where
                             ends_at: record.booking.ends_at,
                             time_zone: Some(record.booking.time_zone.to_string()),
                         }),
+                        description,
                         ..Default::default()
                     },
-                    calendar_events_core::ports::CalendarUpdateScope::All,
+                    CalendarUpdateScope::All,
                 )
                 .await
                 .map_err(|error| calendar_failure(&error))?;
@@ -639,6 +669,7 @@ fn carries_url(location: Option<&str>, description: Option<&str>, url: &str) -> 
         || description.is_some_and(|value| value.contains(url))
 }
 
+mod manage_link;
 mod sync_health;
 #[cfg(test)]
 mod test;

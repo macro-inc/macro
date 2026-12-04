@@ -39,6 +39,7 @@ pub(crate) type AgentMailboxSvc = AgentMailboxService<
     DeadSimple,
     PgAgentDirectory,
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
+    BrokerMailEvents<EmailEventBroker>,
 >;
 
 pub(crate) type MailArrivalsSvc = MailArrivals<
@@ -46,6 +47,7 @@ pub(crate) type MailArrivalsSvc = MailArrivals<
     DeadSimple,
     BrokerMailEvents<EmailEventBroker>,
     ComputerWakes,
+    BrokerMailEvents<EmailEventBroker>,
 >;
 
 /// How often a webhook check startup could not finish is tried again.
@@ -64,11 +66,13 @@ const WALKS_PER_ROUND: u8 = 10;
 
 /// The agent mailbox service over the configured provider key. An agent's
 /// mailbox follows `enable-agent-teammates` for its creator; without a
-/// PostHog key (`flags` is `None`) every agent's mailbox is off.
+/// PostHog key (`flags` is `None`) every agent's mailbox is off. Index
+/// changes are published as `mail.changed` hints through `broker`.
 pub(crate) fn agent_mailboxes(
     config: &Config,
     db: sqlx::PgPool,
     flags: Option<PostHogFeatureFlags>,
+    broker: EmailEventBroker,
 ) -> anyhow::Result<AgentMailboxSvc> {
     let api_key = ApiKey::new(config.deadsimple_api_key.as_ref().to_owned());
 
@@ -90,6 +94,7 @@ pub(crate) fn agent_mailboxes(
         provider,
         PgAgentDirectory::new(db.clone()),
         CreatorRollout::new(PgAgentCreators::new(db), flags),
+        BrokerMailEvents::new(broker),
         vendor_mode,
     ))
 }
@@ -199,8 +204,8 @@ pub(crate) fn spawn_webhook_retry(
     });
 }
 
-/// Mail arrivals: the provider's webhook records mail, the relay publishes
-/// `mail.received` and wakes the agent's computer.
+/// Mail arrivals: the provider's webhook records mail (a `mail.changed`
+/// hint), the relay publishes `mail.received` and wakes the agent's computer.
 pub(crate) fn mail_arrivals(
     config: &Config,
     db: sqlx::PgPool,
@@ -221,8 +226,9 @@ pub(crate) fn mail_arrivals(
     Ok(MailArrivals::new(
         PgAgentMailboxRepository::new(db),
         provider,
-        BrokerMailEvents::new(broker),
+        BrokerMailEvents::new(broker.clone()),
         ComputerWakes::new(wakes),
+        BrokerMailEvents::new(broker),
     ))
 }
 

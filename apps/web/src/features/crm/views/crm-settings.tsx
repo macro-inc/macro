@@ -87,17 +87,15 @@ function StageList(props: { ids: string[]; children: JSX.Element }) {
   );
 }
 
-/** Same colored icon the CRM list groups and filters show for a stage. */
-function StageIcon(props: { id: string; index: number }) {
-  return (
-    <CrmStageIcon optionId={props.id} index={props.index} class="size-3.5" />
-  );
+/** Same colored icon pipelines show for a stage. */
+function StageIcon(props: { index: number }) {
+  return <CrmStageIcon index={props.index} class="size-3.5" />;
 }
 
 function StageRow(props: { id: string; label: string; index: number }) {
   return (
     <div class="flex min-h-12 items-center gap-3 px-4 py-3">
-      <StageIcon id={props.id} index={props.index} />
+      <StageIcon index={props.index} />
       <span class="min-w-0 truncate text-sm text-ink">{props.label}</span>
     </div>
   );
@@ -161,7 +159,7 @@ function StageEditorRow(props: {
     reorderMode === 'drag'
       ? createSortable(props.id, {
           dragType: 'stage',
-          overlayIcon: () => <StageIcon id={props.id} index={props.index} />,
+          overlayIcon: () => <StageIcon index={props.index} />,
           get name() {
             return props.label;
           },
@@ -202,7 +200,7 @@ function StageEditorRow(props: {
           </Button>
         </Tooltip>
       </Show>
-      <StageIcon id={props.id} index={props.index} />
+      <StageIcon index={props.index} />
       <InlineStageInput
         value={value()}
         label={`Rename ${props.label}`}

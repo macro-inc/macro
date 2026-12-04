@@ -103,18 +103,21 @@ pub fn password_stream_candidate(
     })
 }
 
-/// An agent mailbox fact streams only to the agent it is addressed to.
+/// An agent mailbox fact streams only to the agent it is addressed to; a
+/// `mail.changed` hint streams to no one.
 pub fn agent_mail_stream_candidate(
     event: &Event<AgentMailTopicEvent>,
-) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
-    let (normalized, recipient) = normalized_agent_mail_event(event)?;
-    Ok(StreamCandidateEvent {
+) -> Result<Option<StreamCandidateEvent>, WebhookEventIngestionError> {
+    let Some((normalized, recipient)) = normalized_agent_mail_event(event)? else {
+        return Ok(None);
+    };
+    Ok(Some(StreamCandidateEvent {
         audience: StreamAudience::User {
             user_id: recipient.as_ref().to_string(),
         },
         event: normalized,
         trace_context: None,
-    })
+    }))
 }
 
 /// Build the user stream candidate using shared normalization and audience policy.

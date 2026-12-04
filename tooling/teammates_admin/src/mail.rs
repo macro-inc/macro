@@ -7,6 +7,7 @@
 
 use agent_credentials::rollout::PgAgentCreators;
 use agent_mailbox_core::service::AgentMailboxService;
+use agent_mailbox_outbound::broker::NoMailChanges;
 use agent_mailbox_outbound::rollout::CreatorRollout;
 use clap::Subcommand;
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
@@ -114,6 +115,7 @@ type Mailboxes = AgentMailboxService<
     DeadSimple,
     PgAgentDirectory,
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
+    NoMailChanges,
 >;
 
 /// The mailbox service, for its release. Release is never gated by the
@@ -124,6 +126,7 @@ fn mailboxes(pool: PgPool, provider: DeadSimple, vendor_mode: VendorMode) -> Mai
         provider,
         PgAgentDirectory::new(pool.clone()),
         CreatorRollout::new(PgAgentCreators::new(pool), None),
+        NoMailChanges,
         vendor_mode,
     )
 }

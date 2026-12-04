@@ -1,7 +1,11 @@
 use super::*;
+use calendar_events_core::models::EventDetails;
 use calendar_scheduling_core::ports::AttachmentReadiness;
 use chrono::TimeZone;
 use rootcause::Report;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use {
     calendar_events_core::ics::CalendarEventIcs,
     calendar_events_core::join_requests::CalendarJoinRequest,
@@ -266,8 +270,18 @@ impl CalendarOccurrenceService for FakeOccurrences {
 
 /// The calendar service's listing, which only booking creation and form
 /// attachment read: busy time must never read it (see `busy`), so `None`
-/// fails a test that does.
-struct FakeMutations(Option<Vec<VisibleCalendar>>);
+/// fails a test that does. The events a booking creates and the changes it
+/// writes to them are kept in `created` and `updated`; `stored` is the
+/// description a read of the booking's event finds, `None` for an event the
+/// host's calendar no longer has, and `reads` counts those reads.
+#[derive(Default)]
+struct FakeMutations {
+    calendars: Option<Vec<VisibleCalendar>>,
+    created: Mutex<Vec<CalendarEventDraft>>,
+    updated: Mutex<Vec<CalendarEventPatch>>,
+    stored: Option<String>,
+    reads: AtomicUsize,
+}
 
 impl calendar_events_core::ports::CalendarMutationService for FakeMutations {
     async fn create_event(
@@ -275,9 +289,10 @@ impl calendar_events_core::ports::CalendarMutationService for FakeMutations {
         _requester_id: &str,
         _email_link_id: Option<Uuid>,
         _calendar_id: Option<Uuid>,
-        _draft: CalendarEventDraft,
+        draft: CalendarEventDraft,
     ) -> Result<CalendarEvent, CalendarMutationError> {
-        unreachable!("busy time writes nothing")
+        self.created.lock().unwrap().push(draft);
+        Ok(listing(PRIMARY).event)
     }
 
     async fn list_visible_calendars(
@@ -285,7 +300,7 @@ impl calendar_events_core::ports::CalendarMutationService for FakeMutations {
         _requester_id: &str,
     ) -> Result<Vec<VisibleCalendar>, CalendarMutationError> {
         Ok(self
-            .0
+            .calendars
             .clone()
             .expect("busy time reads calendars in process"))
     }
@@ -304,10 +319,11 @@ impl calendar_events_core::ports::CalendarMutationService for FakeMutations {
         _requester_id: &str,
         _event_id: Uuid,
         _calendar_id: Option<Uuid>,
-        _patch: CalendarEventPatch,
+        patch: CalendarEventPatch,
         _scope: CalendarUpdateScope,
     ) -> Result<CalendarEvent, CalendarMutationError> {
-        unreachable!("busy time writes nothing")
+        self.updated.lock().unwrap().push(patch);
+        Ok(listing(PRIMARY).event)
     }
 
     async fn delete_event(
@@ -370,6 +386,28 @@ impl calendar_events_core::ports::CalendarMutationService for FakeMutations {
     }
 }
 
+impl CalendarEventDetailsReader for FakeMutations {
+    async fn details_for_update(
+        &self,
+        _requester_id: &str,
+        _event_id: Uuid,
+        _calendar_id: Option<Uuid>,
+        _scope: &CalendarUpdateScope,
+    ) -> Result<EventDetails, CalendarMutationError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let description = self.stored.clone().ok_or(CalendarMutationError::NotFound)?;
+        Ok(EventDetails {
+            title: "Intro — Guest".to_owned(),
+            description: Some(description),
+            location: None,
+            visibility: EventVisibility::Default,
+            time: None,
+            recurrence_lines: Vec::new(),
+            has_conference: false,
+        })
+    }
+}
+
 impl CalendarCreationRecoveryService for FakeMutations {
     async fn delete_created_event(
         &self,
@@ -397,7 +435,7 @@ async fn busy_with(coworker_counts: bool, listing: OccurrenceListing) -> Vec<Bus
                 unlisted_inboxes: Vec::new(),
             },
         }),
-        Arc::new(FakeMutations(None)),
+        Arc::new(FakeMutations::default()),
         None,
     );
     calendars
@@ -545,7 +583,10 @@ fn host(
             status,
             health,
         }),
-        Arc::new(FakeMutations(Some(calendars))),
+        Arc::new(FakeMutations {
+            calendars: Some(calendars),
+            ..Default::default()
+        }),
         None,
     )
 }
@@ -911,3 +952,5 @@ async fn a_link_whose_inbox_was_removed_offers_no_time() {
         Err(Error::CalendarUnavailable)
     ));
 }
+
+mod booking_event;

@@ -804,4 +804,13 @@ pub trait CrmParentReader: Send + Sync + 'static {
                 + '_,
         >,
     >;
+
+    /// The users in the Owner field of the company's entries in its team's
+    /// live company pipelines: the people who own its deals.
+    fn company_deal_owners(
+        &self,
+        company_id: Uuid,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Vec<String>, rootcause::Report>> + Send + '_>,
+    >;
 }

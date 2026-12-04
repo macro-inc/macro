@@ -14,10 +14,12 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 calendar_scheduling_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }
 macro_user_id = { workspace = true, optional = true }
+model_user = { workspace = true }
 reqwest = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false, optional = true}

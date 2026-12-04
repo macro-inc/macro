@@ -2,6 +2,8 @@
 //! relay sends it once both caps fit, under the provider key it was queued
 //! with, so the provider never sends it twice.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Duration, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
@@ -12,7 +14,8 @@ use crate::models::{
     SendFailure, SendReservation,
 };
 use crate::ports::{
-    AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
+    AgentDirectory, AgentMailboxRepository, MailChanges, MailProvider, ProviderError,
+    TeammatesRollout,
 };
 
 /// How many queued sends one relay round takes.
@@ -49,13 +52,14 @@ fn retry_delay(attempts: u32) -> Duration {
     Duration::seconds(seconds)
 }
 
-impl<Repository, Provider, Directory, Rollout>
-    AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes>
+    AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     /// One relay round: send the queued sends that are due. Each is sent in
     /// its own span; a round with nothing due records no span of its own.
@@ -66,6 +70,20 @@ where
             .claim_due_sends(SEND_BATCH, SEND_LEASE)
             .await
             .map_err(internal)?;
+
+        // Each claimed send is `sending` now: one hint per agent.
+        let mut claimed_by_agent: HashMap<&MacroUserIdStr<'static>, Vec<ProviderMessageId>> =
+            HashMap::new();
+        for due in &claimed {
+            claimed_by_agent
+                .entry(&due.agent)
+                .or_default()
+                .push(due.id.clone());
+        }
+        for (agent, ids) in &claimed_by_agent {
+            self.changes.changed(agent, ids);
+        }
+
         let mut sent = 0;
         for due in &claimed {
             if self.send_queued(due).await == QueuedSendOutcome::Sent {
@@ -144,7 +162,11 @@ where
                     .mark_queued_sent(due, &sent, Utc::now())
                     .await
                     .map_err(internal)?;
-                if !recorded {
+                if recorded {
+                    // The queued entry is gone; the sent one takes its place.
+                    self.changes
+                        .changed(&due.agent, &[due.id.clone(), sent.id.clone()]);
+                } else {
                     // Another relay took it after this one's lease ran out
                     // and recorded it; the provider sent the key once.
                     tracing::warn!("a queued send was recorded by another relay");
@@ -166,6 +188,8 @@ where
                     .reschedule_queued(due, now + retry_delay(attempts), attempts)
                     .await
                     .map_err(internal)?;
+                self.changes
+                    .changed(&due.agent, std::slice::from_ref(&due.id));
                 Ok(QueuedSendOutcome::Retried)
             }
         }
@@ -181,6 +205,8 @@ where
             .reschedule_queued(due, send_at, attempts)
             .await
             .map_err(internal)?;
+        self.changes
+            .changed(&due.agent, std::slice::from_ref(&due.id));
         Ok(QueuedSendOutcome::Limited)
     }
 
@@ -194,6 +220,8 @@ where
             .fail_queued(due, failure)
             .await
             .map_err(internal)?;
+        self.changes
+            .changed(&due.agent, std::slice::from_ref(&due.id));
         Ok(QueuedSendOutcome::Failed)
     }
 
@@ -213,7 +241,10 @@ where
             .await
             .map_err(internal)?;
         match cancelled {
-            CancelQueued::Cancelled => Ok(()),
+            CancelQueued::Cancelled => {
+                self.changes.changed(agent, std::slice::from_ref(queued));
+                Ok(())
+            }
             CancelQueued::InProgress => Err(AgentMailboxError::SendInProgress),
             CancelQueued::NotQueued => Err(AgentMailboxError::NotFound),
         }

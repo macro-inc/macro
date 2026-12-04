@@ -17,6 +17,12 @@ a log.
   `resolve_team_agent_mail_message`, composed as
   `GraphqlUser.teamAgentMailbox(agentId)` and
   `GraphqlUser.teamAgentMailMessage(id)` in `complete_graph`.
+- `src/subscription.rs`: `TeamAgentMailSubscriptionRoot`
+  (`teamAgentMailUpdates(agentId)`, merged into `CompleteSubscriptionRoot`):
+  admission through the mailbox read, then each `agent_mail_realtime` hint's
+  ids re-read as the viewer into `TeamAgentMailUpdate`s (the message, or a
+  `GraphqlCacheDeletion` for one gone). One `team_agent_mail.realtime.deliver`
+  span per hint, with the masked agent id and counts.
 - `src/objects.rs`: `TeamAgentMailbox` (entity keyed by the agent's user id)
   with its embedded setup and `messages(after)` pages from the mailbox index,
   and `TeamAgentMailMessage` (entity keyed by an opaque agent-and-message
@@ -25,15 +31,17 @@ a log.
 
 ## Scope
 
-- Owns: GraphQL types and the viewer reads.
+- Owns: GraphQL types, the viewer reads and the live updates.
 - Not here: admission and the mailbox reads → `crates/agents/team_agents`
   (`domain/oversight.rs`, `outbound/email_service_mail.rs`); the index and
   the provider → `crates/agents/agent_mailbox`.
 
 ## Boundaries
 
-- Depends on: `team_agents` (domain), `entity_access` (receipts).
-- Used by: `complete_graph`, `document_storage_service` (request data).
+- Depends on: `team_agents` (domain), `entity_access` (receipts),
+  `agent_mail_realtime` (`MailHints`, without Kafka).
+- Used by: `complete_graph`, `document_storage_service` (request data:
+  the context and `TeamAgentMailHints`, for HTTP and websocket alike).
 
 ## Checks
 
@@ -47,4 +55,9 @@ a log.
   that is gone all read `null`, never an error.
 - A queued, sending or failed send has no provider message: its HTML is
   `null` without a read.
-- A queued send's id changes when it goes out: it is a new message.
+- A queued send's id changes when it goes out: it is a new message, and the
+  subscription answers the queued one with a deletion.
+- Hints are not replayed: a client subscribes, then reads the mailbox, and
+  reads it again after every resubscribe. A subscriber who can no longer see
+  the mailbox gets `NOT_FOUND` (not retryable) and the stream ends; a failed
+  read or a subscriber that fell behind gets a retryable `UNAVAILABLE`.

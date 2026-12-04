@@ -100,8 +100,8 @@ impl<N: NotificationIngress> DiscussionNotifier for MessageNotificationSender<N>
         }
         let owner = Owner::from_principal_str(
             n.context
-                .owner
-                .as_deref()
+                .owners
+                .first()
                 .ok_or_else(|| rootcause::report!("discussion parent has no owner"))?,
         )?;
         if matches!(n.event.parent, MessageParent::Initiative(_)) {

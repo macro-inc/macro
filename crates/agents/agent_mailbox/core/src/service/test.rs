@@ -822,7 +822,28 @@ impl TeammatesRollout for FakeRollout {
     }
 }
 
-type Service = AgentMailboxService<FakeRepository, FakeProvider, FakeDirectory, FakeRollout>;
+/// Every change hint, as the agent and its message ids.
+#[derive(Default)]
+struct FakeChanges(Mutex<Vec<(String, Vec<String>)>>);
+
+impl MailChanges for FakeChanges {
+    fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]) {
+        self.0.lock().unwrap().push((
+            agent.as_ref().to_owned(),
+            messages.iter().map(|message| message.0.clone()).collect(),
+        ));
+    }
+}
+
+impl FakeChanges {
+    /// The hints so far, forgotten once read.
+    fn take(&self) -> Vec<(String, Vec<String>)> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+type Service =
+    AgentMailboxService<FakeRepository, FakeProvider, FakeDirectory, FakeRollout, FakeChanges>;
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
@@ -851,6 +872,7 @@ fn service_with(rollout: FakeRollout) -> Service {
             ),
         ])),
         rollout,
+        FakeChanges::default(),
         VendorMode::Fake,
     )
 }
@@ -1133,6 +1155,15 @@ async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
     let page = service.indexed_messages(&ada, None).await.unwrap();
     let opened = service.indexed_message(&ada, &sent.id).await.unwrap();
 
+    assert_eq!(
+        service.changes.take(),
+        vec![
+            (ada.as_ref().to_owned(), vec![sent.id.0.clone()]),
+            (ada.as_ref().to_owned(), vec![replied.id.0.clone()]),
+        ],
+        "each send is one hint; opening a message with its body is none"
+    );
+
     let listed: Vec<_> = page
         .messages
         .iter()
@@ -1236,6 +1267,11 @@ async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
         }]
     );
     assert!(matches!(stray, Err(AgentMailboxError::NotFound)));
+    assert_eq!(
+        service.changes.take(),
+        vec![(ada.as_ref().to_owned(), vec!["old-1".to_owned()])],
+        "a page of the walk is one hint, without the stray"
+    );
     assert_eq!(walked, WalkRound::Walked(WalkOutcome::Walked));
     assert_eq!(
         again,

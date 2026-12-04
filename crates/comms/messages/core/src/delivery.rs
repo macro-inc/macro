@@ -9,8 +9,9 @@ mod test;
 pub struct DiscussionContext {
     /// Parent display name.
     pub name: String,
-    /// Authenticated parent owner; a CRM record may have none.
-    pub owner: Option<String>,
+    /// Who owns the parent: a document's or project's owner, or the owners
+    /// of a CRM record's deals, of which there may be none.
+    pub owners: Vec<String>,
     /// Optional document extension.
     pub file_type: Option<String>,
     /// Whether the document is a task.
@@ -212,7 +213,7 @@ impl<
                     .collect(),
                 participants: context.participants.clone(),
                 assignees: context.assignees.clone(),
-                owners: context.owner.iter().cloned().collect(),
+                owners: context.owners.clone(),
                 ..Default::default()
             };
             // Only document link sharing confers explicit visibility on mention.

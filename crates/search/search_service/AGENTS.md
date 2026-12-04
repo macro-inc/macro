@@ -249,10 +249,10 @@ per-entity-type search plus a unified search across them — mounted into
   candidates since an unnamed group matches by one member's name) to
   channels and calls. Where the request reaches channels, calls or calendar
   events and the other operators leave them, `from:` reads; `in:` reads only
-  where they leave channels or calls. With no `type:` and no email left for
-  Mail's operators, both read even where the others leave none of their
-  kinds (`reads_beside_other_kinds`), and the search matches nothing
-  (`from:me assignee:me`). There, `in:<name>` without a `#` (not one of Mail's
+  where they leave channels or calls. With no email left for Mail's
+  operators, both read even where the others or a `type:` leave none of
+  their kinds (`reads_beside_other_kinds`), and the search matches nothing
+  (`from:me assignee:me`, `type:task from:me`). There, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
   label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
   or a name names who sent it: channel senders, call speakers, and mail

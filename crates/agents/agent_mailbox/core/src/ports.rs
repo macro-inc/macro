@@ -386,6 +386,16 @@ pub trait MailEvents: Send + Sync + 'static {
     fn received(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
+/// Tells live views of an agent's mailbox (its team admins', in the web app)
+/// which index entries changed. A hint with ids only: it is not retried, and
+/// readers read the mailbox again whenever they resubscribe.
+pub trait MailChanges: Send + Sync + 'static {
+    /// The index entries `messages` of `agent`'s mailbox were created,
+    /// changed or removed. Never fails or delays the change it follows;
+    /// an adapter logs what it could not publish.
+    fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]);
+}
+
 /// Wakes an agent teammate's computer if it is hibernated. Never waits for
 /// the agent to connect.
 pub trait AgentWakes: Send + Sync + 'static {

@@ -450,8 +450,9 @@ export const MAX_PERSON_NAMES = 5;
 /**
  * The names of people `text` gives after `from:`, `assignee:` or `author:`,
  * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
- * only for operators alone that list through the client's feed. Beside a
- * word, or for a sender alone, the search service resolves them itself.
+ * only for operators alone that list through the client's feed and leave it
+ * some kind of item. Beside a word, or for a sender alone, the search service
+ * resolves them itself.
  * `known` names the tags and
  * channels read whole when typed across words, as the filters read them.
  */
@@ -460,7 +461,8 @@ export function searchOperatorPersonNames(
   known?: SearchOperatorKnownNames
 ): string[] {
   const { read, serviceText } = searchQueryParts(text, [], undefined, known);
-  return read.terms.length > 0 || serviceText ? [] : personNamesOf(read);
+  if (read.terms.length > 0 || serviceText) return [];
+  return searchOperatorIndexes(read).length > 0 ? personNamesOf(read) : [];
 }
 
 /**
@@ -863,11 +865,11 @@ export function readSearchOperators(
     typeKinds.length > 0 || scoped !== undefined
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
-  // With no `type:` and no email left for Mail's operators, a `from:` or an
-  // `in:` the others leave none of its kinds for still reads, and the search
-  // matches nothing: as a word it would only search for its own text.
+  // With no email left for Mail's operators, a `from:` or an `in:` the
+  // others or a `type:` leave none of its kinds for still reads, and the
+  // search matches nothing: as a word it would only search for its own text.
   const besideOtherKinds = (reached: number) =>
-    types === undefined && reachesSenders && (reached & KINDS.email) === 0;
+    reachesSenders && (reached & KINDS.email) === 0;
   const readable = (group: SearchOperatorGroup, reached: number) => {
     if (!inScope(group)) return false;
     if (group.name === 'from')
@@ -944,9 +946,11 @@ export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
 }
 
 /**
- * Two operators of `read`, as typed, that apply to no kind of item in common
- * (`from:me` and `assignee:me`) when they leave the search nothing to find,
- * or undefined while it finds some kind.
+ * Operators of `read`, as typed, that apply to no kind of item in common
+ * when they leave the search nothing to find, or undefined while it finds
+ * some kind: two of them (`from:me` and `assignee:me`), or, when every two
+ * share a kind, the first that leaves none beside the ones before it that
+ * leave it none (`status:open OR status:missed from:me` and `author:me`).
  */
 export function searchOperatorsApart(
   read: SearchOperators
@@ -956,14 +960,24 @@ export function searchOperatorsApart(
   const kinds = read.groups.map((group) =>
     group.name === 'type' ? applies(group) : narrowedBy(group, implied)
   );
+  const typed = read.groups.map((group) => group.terms.join(' '));
   for (const [first, firstKinds] of kinds.entries()) {
     for (const [second, secondKinds] of kinds.entries()) {
-      const left = read.groups[first];
-      const right = read.groups[second];
-      if (second <= first || !left || !right) continue;
+      if (second <= first) continue;
       if ((firstKinds & secondKinds) === 0)
-        return [left.terms.join(' '), right.terms.join(' ')];
+        return [typed[first] ?? '', typed[second] ?? ''];
     }
+  }
+  const meet = (indexes: readonly number[]) =>
+    indexes.reduce((left, index) => left & (kinds[index] ?? 0), ALL_KINDS);
+  for (const [index, groupKinds] of kinds.entries()) {
+    const before = [...Array(index).keys()];
+    if (index === 0 || (meet(before) & groupKinds) !== 0) continue;
+    const needed = before.reduce((kept, earlier) => {
+      const without = kept.filter((other) => other !== earlier);
+      return (meet(without) & groupKinds) === 0 ? without : kept;
+    }, before);
+    return [needed.map((other) => typed[other]).join(' '), typed[index] ?? ''];
   }
   return undefined;
 }

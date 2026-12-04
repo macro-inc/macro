@@ -87,7 +87,6 @@ export function useFilterRefinements() {
   const user = useUserContext();
   const currentUserId = useUserId();
   const tagFilter = useTagFilter();
-  const selectFilters = useSoupView().extensions?.selectFilters ?? [];
 
   const getPresetContext = (): PresetContext => ({
     userId: user.userId(),
@@ -140,9 +139,7 @@ export function useFilterRefinements() {
       ) ||
       currentFilterData.emailView !== presetFilters.emailView;
 
-    const hasSubFilters =
-      assigneeFilter().length > 0 ||
-      selectFilters.some((filter) => filter.values().length > 0);
+    const hasSubFilters = assigneeFilter().length > 0;
 
     return hasClientFilterDiff || hasQueryFilterDiff || hasSubFilters;
   });
@@ -651,45 +648,8 @@ export function useFilterRefinements() {
       );
     };
 
-    const pushSelectFilterChips = () => {
-      for (const filter of selectFilters) {
-        const key = filter.id;
-        const popupOpen =
-          consolidatedChipCache.get(key)?.isPopupOpen?.() ?? false;
-        if (filter.values().length === 0 && !popupOpen) continue;
-        seenKeys.add(key);
-        filters.push(
-          getOrCreateConsolidatedChip(key, () => {
-            const [isPopupOpen, _setPopupOpen] = createSignal(false);
-            const setPopupOpen = (v: boolean) => {
-              if (!v)
-                queueMicrotask(() =>
-                  panel.panelRef()?.focus({ preventScroll: true })
-                );
-              _setPopupOpen(v);
-            };
-            return {
-              key,
-              categoryLabel: filter.label,
-              values: filter.chipValues,
-              searchableOptions: filter.chipOptions,
-              createSource: filter.createChipSource,
-              activeSearchableIds: filter.values,
-              onSearchableChange: filter.changeChip,
-              searchPlaceholder: filter.placeholder,
-              preserveOptionOrder: filter.preserveOrder,
-              isPopupOpen,
-              setPopupOpen,
-              onRemoveAll: () => filter.changeChip([]),
-            };
-          })
-        );
-      }
-    };
-
     pushAssigneeConsolidatedChip();
     pushCreatedByConsolidatedChip();
-    pushSelectFilterChips();
     pushTagsConsolidatedChip();
 
     // Evict stale chips
@@ -805,7 +765,6 @@ export function useFilterRefinements() {
       soup.predicates.set(preset.clientFilters);
       queryFilters.replace(preset.filters ?? null);
       setAssigneeFilter([]);
-      for (const filter of selectFilters) filter.clear();
     });
   };
 

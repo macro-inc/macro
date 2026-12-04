@@ -2495,6 +2495,43 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Every process hears every agent mail hint published after it starts and
+    // fans it out to that agent's mailbox subscribers here. Live updates are
+    // best effort: a consumer that cannot be built is retried here and never
+    // fails startup; subscribers read the mailbox again whenever they
+    // resubscribe.
+    let agent_mail_realtime = Arc::new(agent_mail_realtime_core::AgentMailRealtime::default());
+    consumer_tracker.spawn({
+        let service = Arc::clone(&agent_mail_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            loop {
+                let result = match agent_mail_realtime_inbound::AgentMailTopicConsumer::from_env(
+                    &brokers,
+                ) {
+                    Ok(consumer) => tokio::select! {
+                        biased;
+                        _ = cancellation_token.cancelled() => break,
+                        result = service.run(&consumer) => result,
+                    },
+                    Err(error) => Err(error),
+                };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                let _ = result.inspect_err(|error| {
+                    tracing::error!(error = ?error, "agent mail hint consumer stopped");
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
     let soup_realtime_service = Arc::new(SoupRealtimeConsumerService::new(
         SoupTopicConsumer::from_env(config.kafka_brokers.as_ref()).map_err(|error| {
             anyhow::anyhow!("failed to create realtime Soup topic consumer: {error:?}")
@@ -3095,6 +3132,9 @@ async fn run_server() -> anyhow::Result<()> {
                 )),
                 entity_access_service.clone(),
             ),
+        graphql_team_agent_mail_hints: graphql_team_agent_mail::TeamAgentMailHints(
+            agent_mail_realtime,
+        ),
         graphql_scheduled_action_context: ScheduledActionGraphqlContext::new(
             scheduled_action_read_service,
         ),

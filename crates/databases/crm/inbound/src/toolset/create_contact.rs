@@ -75,7 +75,7 @@ where
         let email = self.email.as_deref();
         let contact = match self.company_id {
             Some(company_id) => {
-                let (company, _) = company_receipt::<ViewAccessLevel, _>(
+                let company = company_receipt::<ViewAccessLevel, _>(
                     &*service_context.entity_access_service,
                     &request_context,
                     company_id,

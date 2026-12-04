@@ -421,7 +421,7 @@ pub struct TeamStage {
 /// (excluding the retired `crm_enabled` flag owned by the teams crate).
 #[derive(Debug, Clone)]
 pub struct CrmTeamSettings {
-    /// Who can change the deal stage set in CRM settings.
+    /// Who can change the default stages for new pipelines.
     pub edit_stages_role: CrmPermissionRole,
     /// Who can move deals out of a closed stage.
     pub move_closed_deals_role: CrmPermissionRole,

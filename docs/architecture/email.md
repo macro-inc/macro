@@ -735,7 +735,10 @@ document-scoped journal snapshot (`queries/email/queued-sends.ts`). The outbox
 session reads it at sign-in and clears it on account change, the first mounted
 observer starts its watcher and poll, and Send refreshes it before the thread
 opens, so that thread mounts with the send already projected instead of its
-draft.
+draft. The journal drops a send once it is delivered, which can happen between
+two reads of the snapshot; a send the outbox listed that leaves before it was
+read delivered stays listed until one status check says how it ended, and a
+delivered one is listed once more as delivered under the server's message id.
 
 Deploy schema/migrations and all generation-aware backend writers before
 releasing this frontend, including before applying `ios-update`: that workflow

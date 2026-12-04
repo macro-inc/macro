@@ -33,6 +33,12 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `core/src/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
 - `inbound/src/webhook.rs`: the provider's signed webhook
+- `MailChanges` (`core/src/ports.rs`, adapter `outbound/broker.rs`): after
+  every index change a team admin sees (a send, a queued send claimed, sent,
+  put off, failed or cancelled, a received message of any disposition, a
+  walk's page, a body fetched on first open), the services publish a
+  `mail.changed` hint with the message ids, for DSS's live view
+  (`agent_mail_realtime`).
   (`/email/agent-mailbox/webhooks/deadsimple`).
 - `cli/src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
   (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers.
@@ -110,6 +116,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
   `send_by_key` before counting or sending. The queue is capped
   (`MAX_QUEUED_SENDS`, `send_queue_full`).
 - Provider content (headers, injection scores, webhooks) never authorizes anything.
+- `mail.changed` is a hint, not an outbox: published after the write, never
+  retried, never failing it; readers re-read on resubscribe. A queued send
+  that goes out is hinted under both ids, since its id changes.
 - A `401`/`402`/`403` from the provider is `KeyRefused` (a deployment fault, answered 500); the adapter never pays. A `409`
   on create is `AddressTaken` only for a code in `ADDRESS_TAKEN_CODES`
   (`address_taken`, the fake's); the provider documents none, so add one only

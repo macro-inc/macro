@@ -483,9 +483,9 @@ fn parse_folder_id(project_id: Option<String>) -> Result<Option<uuid::Uuid>, sql
 /// Fetches properties and attaches them to raw Soup items.
 ///
 /// This helper collects entity references from items that support properties
-/// and performs one bulk lookup. System properties are always included, plus
-/// the caller's own and team tag properties and the team's CRM stage
-/// definition. Tasks use `EntityType::Task` while regular documents use
+/// and performs one bulk lookup. System properties are always included,
+/// except a company's own Stage, Owner and Revenue (deals live on pipeline
+/// entries), plus the caller's own and team tag properties. Tasks use `EntityType::Task` while regular documents use
 /// `EntityType::Document`.
 #[tracing::instrument(err, skip(db, items))]
 pub(crate) async fn populate_properties(
@@ -511,12 +511,16 @@ pub(crate) async fn populate_properties(
     let (row_refs, entity_refs): (Vec<_>, Vec<_>) = entity_refs
         .into_iter()
         .partition(|reference| reference.entity_type == properties_types::EntityType::DatabaseRow);
-    let property_ids = SystemPropertyKey::all_system_property_keys();
+    let property_ids: Vec<_> = SystemPropertyKey::all_system_property_keys()
+        .iter()
+        .filter(|id| !SystemPropertyKey::COMPANY_DEAL_FIELD_UUIDS.contains(id))
+        .copied()
+        .collect();
     let mut properties_map =
         properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             db,
             &entity_refs,
-            property_ids,
+            &property_ids,
             Some(&user_id),
         )
         .await

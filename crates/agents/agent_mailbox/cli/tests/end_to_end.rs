@@ -8,6 +8,7 @@ use agent_mailbox_core::models::VendorMode;
 use agent_mailbox_core::ports::TeammatesRollout;
 use agent_mailbox_core::service::AgentMailboxService;
 use agent_mailbox_fake_vendor::FakeVendor;
+use agent_mailbox_outbound::broker::NoMailChanges;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -158,6 +159,7 @@ async fn stack(pool: PgPool) -> Stack {
         .unwrap(),
         PgAgentDirectory::new(pool),
         RolloutOn,
+        NoMailChanges,
         VendorMode::Fake,
     );
     let state = AgentMailboxRouterState {

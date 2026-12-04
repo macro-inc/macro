@@ -169,6 +169,11 @@ pub struct ReplacementQuery {
 struct RescheduleRequest {
     starts_at: chrono::DateTime<chrono::Utc>,
     token: Uuid,
+    #[serde(
+        default,
+        deserialize_with = "calendar_scheduling_core::models::known_language"
+    )]
+    language: Option<model_user::Language>,
 }
 #[derive(Deserialize)]
 struct Token {
@@ -435,8 +440,12 @@ async fn reschedule<R: Repository, C: Calendars, D: Directory, A: MacroAuthoriza
     Path(id): Path<Uuid>,
     Json(q): Json<RescheduleRequest>,
 ) -> Result<Json<ReceiptResponse>, ApiError> {
-    let r =
-        to_completion(async move { s.service.reschedule(id, q.token, q.starts_at).await }).await?;
+    let r = to_completion(async move {
+        s.service
+            .reschedule(id, q.token, q.starts_at, q.language)
+            .await
+    })
+    .await?;
     Ok(Json(ReceiptResponse {
         booking: for_booker(r.booking),
         token: r.token,

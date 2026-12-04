@@ -48,7 +48,6 @@ export default defineConfig({
         find,
         replacement: `${directory}/preview-adapters.ts`,
       })),
-      { find: /^@entity$/, replacement: `${directory}/entity-preview.ts` },
       {
         find: /^@app\/components\/view-shell$/,
         replacement: `${webDirectory}/src/components/view-shell/SearchBar.tsx`,

@@ -56,6 +56,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/agents/agent_fold": "no_outbound",
     "crates/agents/agent_fold_wasm": "wasm",
     "crates/agents/agent_mail_events": "not_hexagonal",
+    "crates/agents/agent_mail_realtime": "no_outbound",
     "crates/agents/agent_prompts": "not_hexagonal",
     "crates/agents/agent_runtime_protocol": "no_inbound",
     "crates/agents/agent_session_realtime": "no_inbound",

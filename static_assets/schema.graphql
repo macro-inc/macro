@@ -851,7 +851,7 @@ type CompleteMutationRoot {
 
 """
 Root subscription object combining realtime Soup, notification,
-activity, work feed and notification inbox adapters.
+activity, work feed, notification inbox and agent mailbox adapters.
 """
 type CompleteSubscriptionRoot {
 	"""
@@ -913,6 +913,18 @@ type CompleteSubscriptionRoot {
 	resubscribe in a loop.
 	"""
 	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]! @deprecated(reason: "Registered work was removed; this never sends. Remove after 2027-01-05.")
+	"""
+	Changes to the mailbox of the agent teammate `agentId` as the
+	authenticated person sees it; only its team's admins and owner may
+	subscribe. Each payload is the messages whose index entries were
+	created or changed, re-read as them, and deletions of those gone.
+	Changes made while not subscribed are not replayed: subscribe before
+	reading the mailbox, and read it again after every (re)subscribe. The
+	stream ends with `NOT_FOUND` when the person can no longer see the
+	mailbox, and with a retryable error when a read fails or it falls
+	behind.
+	"""
+	teamAgentMailUpdates(agentId: ID!): [TeamAgentMailUpdate!]!
 }
 
 """
@@ -16364,6 +16376,12 @@ enum TeamAgentMailSendState {
 	"""
 	FAILED
 }
+
+"""
+One change in an agent's mailbox: a message as the subscriber now sees
+it, or a deletion of one that is gone.
+"""
+union TeamAgentMailUpdate = TeamAgentMailMessage | GraphqlCacheDeletion
 
 """
 An agent teammate's mailbox, as its team's admins see it.

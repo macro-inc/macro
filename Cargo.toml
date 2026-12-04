@@ -72,6 +72,8 @@ members = [
   "crates/agents/agent_inmem/inbound",
   "crates/agents/agent_inmem/outbound",
   "crates/agents/agent_mail_events",
+  "crates/agents/agent_mail_realtime/core",
+  "crates/agents/agent_mail_realtime/inbound",
   "crates/agents/agent_mailbox/cli",
   "crates/agents/agent_mailbox/core",
   "crates/agents/agent_mailbox/inbound",
@@ -988,6 +990,8 @@ agent_inmem_inbound = { path = "crates/agents/agent_inmem/inbound", default-feat
 agent_inmem_outbound = { path = "crates/agents/agent_inmem/outbound", default-features = false }
 agent_loop = { path = "crates/ai/agent_loop" }
 agent_mail_events = { path = "crates/agents/agent_mail_events" }
+agent_mail_realtime_core = { path = "crates/agents/agent_mail_realtime/core", default-features = false }
+agent_mail_realtime_inbound = { path = "crates/agents/agent_mail_realtime/inbound", default-features = false }
 agent_mailbox_core = { path = "crates/agents/agent_mailbox/core", default-features = false }
 agent_mailbox_fake_vendor = { path = "crates/testing/agent_mailbox_fake_vendor" }
 agent_mailbox_inbound = { path = "crates/agents/agent_mailbox/inbound", default-features = false }

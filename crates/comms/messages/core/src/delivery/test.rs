@@ -57,7 +57,7 @@ impl DiscussionContextReader for Context {
     ) -> Result<DiscussionContext, rootcause::Report> {
         Ok(DiscussionContext {
             name: "Document".into(),
-            owner: Some("owner".into()),
+            owners: vec!["owner".into()],
             file_type: None,
             is_task: false,
             participants: vec!["revoked".into(), "viewer".into()],
@@ -270,7 +270,7 @@ impl DiscussionContextReader for OwnerlessContext {
         root: Uuid,
     ) -> Result<DiscussionContext, rootcause::Report> {
         let mut context = Context.context(parent, root).await?;
-        context.owner = None;
+        context.owners.clear();
         context.link_share_access = None;
         Ok(context)
     }

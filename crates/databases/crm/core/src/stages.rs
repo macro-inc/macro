@@ -16,9 +16,10 @@ use crate::{
 #[cfg(test)]
 mod test;
 
-/// Name of the team-scoped definition that customized teams' companies hold
-/// their own Stage on; `Stage` is reserved by a trigger. Nothing writes its
-/// options since the stage list moved to the team's default stages.
+/// Name of the team-scoped definition that customized teams' companies held
+/// their own Stage on; `Stage` is reserved by a trigger. Nothing reads or
+/// writes it since deals moved to pipeline entries; it stays, frozen, until
+/// the cleanup release drops it.
 pub use system_properties_core::CRM_TEAM_STAGE_DEFINITION_NAME;
 
 /// Maximum stages in one pipeline.

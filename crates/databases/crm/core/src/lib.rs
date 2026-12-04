@@ -46,7 +46,7 @@ pub mod companies_repo;
 pub mod company_metadata_resolver;
 /// The CRM service trait and implementation
 pub mod service;
-/// Team deal stages: the role-gated write path over the team's stage definition
+/// The team's default stages for new pipelines, behind `edit_stages_role` for writes.
 pub mod stages;
 
 /// Operator-run filing of manual contacts under their email domain's company

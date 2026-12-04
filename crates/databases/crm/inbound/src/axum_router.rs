@@ -79,7 +79,7 @@ pub mod email_policy;
 /// Individual email consent and domain blocklists.
 pub mod email_privacy;
 
-/// The team's deal stage set, gated on `edit_stages_role`.
+/// The team's default stages for new pipelines, gated on `edit_stages_role`.
 pub mod stages;
 
 use std::sync::Arc;
@@ -105,7 +105,7 @@ use crm_core::{model::CrmError, service::CrmService, stages::CrmStageService};
 pub struct CrmRouterState<C, St, Eas, Auth> {
     /// CRM service.
     pub service: Arc<C>,
-    /// Team deal stage service.
+    /// The team's default stages for new pipelines.
     pub stage_service: Arc<St>,
     /// Entity access service used by the team-scoped extractors.
     pub entity_access_service: Arc<Eas>,

@@ -19,10 +19,7 @@ use crm_core::{
     model::CrmCompanyForSoup, service::CrmService,
 };
 
-use super::{
-    CrmToolContext, ToolCompanyStage, caller_team_receipt, company_view_receipts, crm_error,
-    extract_company_crm_props, load_stage_option_catalog,
-};
+use super::{CrmToolContext, caller_team_receipt, crm_error};
 
 /// Default number of companies returned when `limit` is omitted.
 const DEFAULT_LIMIT: u16 = 50;
@@ -48,16 +45,6 @@ pub struct CompanyListItem {
     pub hidden: bool,
     /// Most recent known email interaction with this company.
     pub last_interaction: DateTime<Utc>,
-    /// The company's own Stage property, if set; separate from any
-    /// pipeline entry's stage.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stage: Option<ToolCompanyStage>,
-    /// Macro user id of the company's owner, if set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub owner_user_id: Option<String>,
-    /// The company's revenue (dollars), if set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub revenue: Option<f64>,
 }
 
 /// Response from the [`ListCompanies`] tool.
@@ -74,7 +61,7 @@ pub struct ListCompaniesResponse {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[schemars(
     title = "ListCompanies",
-    description = "List the CRM companies tracked by the authenticated user's team, sorted by most recent interaction. Each row includes the company id, name, domains, last interaction time, and the company's own Stage / Owner / Revenue properties when set (not a pipeline deal's). Use the filters to narrow results: `search` for name/domain text, `stage` for the company's own Stage property, `owner_user_id` for companies owned by a user. Use GetCompany for one company's full details (contacts + all properties), and SetEntityProperty with entity_type=company to change the company's own Stage / Owner / Revenue or custom properties. Deals in a pipeline have their own stage and fields, separate from these: use FindPipelineEntries and UpdatePipelineEntries for them. Where GetCompany, SetEntityProperty or the pipeline tools are absent, do the same through ExecuteCode: macro.crm.companyById(), the company's properties() and setProperty(), and the macro.crm.pipelines handles."
+    description = "List the CRM companies tracked by the authenticated user's team, sorted by most recent interaction. Each row includes the company id, name, domains and last interaction time. Narrow results with `search` (name/domain text). Use GetCompany for one company's full details (contacts + custom properties), and SetEntityProperty with entity_type=company to change a custom property. A company's deals (stage, owner, revenue) live on its pipeline entries: use FindPipelineEntries and UpdatePipelineEntries for them. Where GetCompany, SetEntityProperty or the pipeline tools are absent, do the same through ExecuteCode: macro.crm.companyById(), the company's properties() and setProperty(), and the macro.crm.pipelines handles."
 )]
 pub struct ListCompanies {
     /// Case-insensitive substring matched against company names and domains.
@@ -83,20 +70,6 @@ pub struct ListCompanies {
     )]
     #[serde(default)]
     pub search: Option<String>,
-
-    /// Filter to companies whose own Stage property is this (label or option id).
-    #[schemars(
-        description = "Filter to companies whose own Stage property (not a pipeline deal's stage) is this. Accepts a stage label matched case-insensitively (e.g. \"lead\", \"Customer\" — teams may have custom stage names) or a stage option UUID."
-    )]
-    #[serde(default)]
-    pub stage: Option<String>,
-
-    /// Filter to companies owned by this Macro user id.
-    #[schemars(
-        description = "Filter to companies whose Owner property is this Macro user id (e.g. \"macro|user@example.com\"). Use ListTeamMembers to find user ids."
-    )]
-    #[serde(default)]
-    pub owner_user_id: Option<String>,
 
     /// Also include hidden companies (team admin/owner only).
     #[schemars(
@@ -186,109 +159,20 @@ where
             });
         }
 
-        // Text filter first so the property fetch only covers candidates.
         retain_search(&mut companies, self.search.as_deref());
 
-        let stage_catalog =
-            load_stage_option_catalog(&*service_context.properties, team_receipt.receipt()).await?;
-
-        // Resolve the stage filter to option ids up front so an unknown
-        // stage fails with an actionable error instead of an empty list.
-        let stage_option_ids = match self
-            .stage
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(stage) => {
-                let ids = stage_catalog.matching_option_ids(stage);
-                if ids.is_empty() {
-                    return Err(ToolCallError {
-                        description: format!(
-                            "unknown stage '{stage}'. Known stages for this team: {}",
-                            stage_catalog.known_labels().join(", ")
-                        ),
-                        internal_error: anyhow::anyhow!("unknown stage filter"),
-                    });
-                }
-                Some(ids)
-            }
-            None => None,
-        };
-
-        // Attach Stage / Owner / Revenue for the remaining candidates.
-        // Teams with customized pipelines store stage values under a
-        // team-scoped "Stage" definition rather than the system one, so
-        // include those definition ids in the fetch filter too.
-        // Access to these companies is proven by the caller's team receipt:
-        // the list is the caller's own team's CRM listing.
-        let company_access = company_view_receipts(
-            &request_context.user_id,
-            companies.iter().map(|c| c.company.id),
-        );
-        let mut property_ids = vec![
-            SystemPropertyKey::STAGE_UUID,
-            SystemPropertyKey::COMPANY_OWNER_UUID,
-            SystemPropertyKey::REVENUE_UUID,
-        ];
-        property_ids.extend_from_slice(stage_catalog.team_stage_definition_ids());
-        let properties_map = service_context
-            .properties
-            .get_bulk_entity_properties(&company_access, property_ids)
-            .await
-            .map_err(|e| ToolCallError {
-                description: "failed to load company properties".to_string(),
-                internal_error: e.into(),
-            })?;
-
-        let mut items: Vec<CompanyListItem> = Vec::new();
-        let mut total_matching = 0usize;
-        for company in companies {
-            let props_key = PropertyTargetKey {
-                entity_id: company.company.id.to_string(),
-                entity_type: EntityType::CrmCompany,
-            };
-            let props = properties_map
-                .get(&props_key)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            let crm_props = extract_company_crm_props(props, &stage_catalog);
-
-            if let Some(stage_ids) = &stage_option_ids {
-                let matches_stage = crm_props
-                    .stage
-                    .as_ref()
-                    .is_some_and(|stage| stage_ids.contains(&stage.option_id));
-                if !matches_stage {
-                    continue;
-                }
-            }
-            if let Some(owner_filter) = self
-                .owner_user_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                let matches_owner = crm_props
-                    .owner_user_id
-                    .as_deref()
-                    .is_some_and(|owner| owner.eq_ignore_ascii_case(owner_filter));
-                if !matches_owner {
-                    continue;
-                }
-            }
-
-            total_matching += 1;
-            if items.len() < limit {
-                items.push(to_list_item(company, crm_props));
-            }
-        }
+        let total_matching = companies.len();
+        let items: Vec<CompanyListItem> = companies
+            .into_iter()
+            .take(limit)
+            .map(to_list_item)
+            .collect();
 
         let summary = if items.is_empty() {
             "No CRM companies match the given filters.".to_string()
         } else if total_matching > items.len() {
             format!(
-                "Showing {} of {} matching CRM companies (sorted by most recent interaction). Narrow with search/stage/owner filters or raise limit.",
+                "Showing {} of {} matching CRM companies (sorted by most recent interaction). Narrow with search or raise limit.",
                 items.len(),
                 total_matching
             )
@@ -332,7 +216,7 @@ fn matches_search(company: &CrmCompanyForSoup, needle: &str) -> bool {
         .any(|d| d.domain.to_lowercase().contains(needle))
 }
 
-fn to_list_item(company: CrmCompanyForSoup, props: super::CompanyCrmProps) -> CompanyListItem {
+fn to_list_item(company: CrmCompanyForSoup) -> CompanyListItem {
     CompanyListItem {
         id: company.company.id,
         name: company.name,
@@ -347,8 +231,5 @@ fn to_list_item(company: CrmCompanyForSoup, props: super::CompanyCrmProps) -> Co
         // `crm_companies.last_interaction`, so this really is the latest
         // email interaction, not a row-lifecycle timestamp.
         last_interaction: company.company.updated_at,
-        stage: props.stage,
-        owner_user_id: props.owner_user_id,
-        revenue: props.revenue,
     }
 }

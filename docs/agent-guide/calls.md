@@ -12,8 +12,8 @@ a `Channels` section listing channels seen in loaded calls, and `Tags`. Choosing
 a type, channel, or tag shows only that one; choosing it again clears it. These
 refinements carry across the three views. The desktop header uses one row:
 title, an outlined filter group, a view-options group, `New`, and an expandable
-Search icon. Command-F expands and focuses search; Close or Escape clears it
-and restores the icon. Touch keeps pill tabs and the header search. Above 720px on touch, the Calls
+Search icon. Command-F expands and focuses search; Escape leaves it with the
+query kept, and Close clears it and restores the icon. Touch keeps pill tabs and the header search. Above 720px on touch, the Calls
 list stays left of an empty or selected call preview, and Show sidebar opens
 view/filter navigation in a sheet. Ordinary selections remain in the preview.
 `New call` opens a menu with `Start an instant

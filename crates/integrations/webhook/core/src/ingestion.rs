@@ -481,16 +481,21 @@ pub(crate) fn normalized_password_event(
 /// Normalize one agent mailbox fact addressed to a single agent and remove its
 /// private routing field. The entity is the mailbox message; the agent is the
 /// only audience. The `traceparent` stays, so the agent's handling joins the
-/// delivery's trace.
+/// delivery's trace. `None` for a `mail.changed` hint, which is for the web
+/// app's live mailbox view and reaches no webhook or stream.
 pub(crate) fn normalized_agent_mail_event(
     event: &Event<AgentMailTopicEvent>,
-) -> Result<(NormalizedWebhookEvent, MacroUserIdStr<'static>), WebhookEventIngestionError> {
+) -> Result<Option<(NormalizedWebhookEvent, MacroUserIdStr<'static>)>, WebhookEventIngestionError> {
     let (event_name, recipient, message_id) = match &event.event {
         AgentMailTopicEvent::Received(metadata) => (
             "mail.received",
             metadata.recipient_user_id.clone(),
             metadata.message_id.as_str(),
         ),
+        AgentMailTopicEvent::Changed(_) => {
+            tracing::debug!(event_id = %event.event_id, "skipping a mail.changed hint");
+            return Ok(None);
+        }
     };
     let mut broker_envelope = serde_json::to_value(event)?;
     if let Some(metadata) = broker_envelope
@@ -499,7 +504,7 @@ pub(crate) fn normalized_agent_mail_event(
     {
         metadata.remove("recipientUserId");
     }
-    Ok((
+    Ok(Some((
         normalized_event(
             event.event_id,
             event.schema_version,
@@ -509,7 +514,7 @@ pub(crate) fn normalized_agent_mail_event(
             broker_envelope,
         ),
         recipient,
-    ))
+    )))
 }
 
 /// Normalize one message fact.
@@ -940,7 +945,9 @@ where
         &self,
         event: Event<AgentMailTopicEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
-        let (normalized, recipient) = normalized_agent_mail_event(&event)?;
+        let Some((normalized, recipient)) = normalized_agent_mail_event(&event)? else {
+            return Ok(());
+        };
         // Only the addressed agent's personal workspace receives it.
         self.match_and_enqueue(normalized, vec![recipient.as_ref().to_string()])
             .await

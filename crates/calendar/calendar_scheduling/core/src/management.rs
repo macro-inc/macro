@@ -42,7 +42,10 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             }
             BookingChange::Reschedule { starts_at } => {
                 let record = self.manage(user, id).await?;
-                Ok(self.reschedule(id, record.token, starts_at).await?.booking)
+                Ok(self
+                    .reschedule(id, record.token, starts_at, None)
+                    .await?
+                    .booking)
             }
         }
     }

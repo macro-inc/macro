@@ -232,7 +232,7 @@ async fn candidate_from<R: WebhookWorkspaceResolver>(
             password_stream_candidate(event.event()).map(Some)
         }
         DeclaredMacroEvent::AgentMailMacroEvent(event) => {
-            agent_mail_stream_candidate(event.event()).map(Some)
+            agent_mail_stream_candidate(event.event())
         }
     }
 }

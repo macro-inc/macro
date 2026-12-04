@@ -225,6 +225,7 @@ async fn pending_booking_can_be_approved_after_link_is_removed() {
             booking.booking.id,
             booking.token,
             booking.booking.starts_at + Duration::hours(1),
+            None,
         )
         .await
         .unwrap();
@@ -246,7 +247,7 @@ async fn reschedule_keeps_identity_and_releases_the_old_slot() {
         Err(Error::Forbidden)
     ));
     let b = service
-        .reschedule(a.booking.id, a.token, next)
+        .reschedule(a.booking.id, a.token, next, None)
         .await
         .unwrap();
     assert_eq!(b.booking.id, a.booking.id);
@@ -256,7 +257,7 @@ async fn reschedule_keeps_identity_and_releases_the_old_slot() {
     assert_eq!(b.booking.reschedule_count, 1);
     assert!(b.booking.rescheduled_at.is_some());
     let unchanged = service
-        .reschedule(b.booking.id, b.token, next)
+        .reschedule(b.booking.id, b.token, next, None)
         .await
         .unwrap();
     assert_eq!(unchanged.booking.reschedule_count, 1);
@@ -268,6 +269,45 @@ async fn reschedule_keeps_identity_and_releases_the_old_slot() {
             .await
             .is_ok()
     );
+}
+
+#[tokio::test]
+async fn a_booking_keeps_the_language_its_guest_last_used() {
+    let service = TestService::new(
+        Arc::new(Memory::default()),
+        Arc::new(Calendar::default()),
+        Members,
+    );
+    let p = service.save("admin", None, profile(None)).await.unwrap();
+    let booked = service
+        .book(
+            p.id,
+            p.event_types[0].id,
+            BookingRequest {
+                language: Some(Language::French),
+                ..request()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(booked.language, Some(Language::French));
+    let next = booked.booking.starts_at + Duration::hours(1);
+    let kept = service
+        .reschedule(booked.booking.id, booked.token, next, None)
+        .await
+        .unwrap();
+    assert_eq!(kept.language, Some(Language::French));
+    let later = next + Duration::hours(1);
+    let moved = service
+        .reschedule(
+            booked.booking.id,
+            booked.token,
+            later,
+            Some(Language::German),
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved.language, Some(Language::German));
 }
 
 #[tokio::test]
@@ -867,7 +907,7 @@ async fn a_refused_move_keeps_the_booking_at_its_original_time() {
     calendars.reject_moves.store(true, Ordering::SeqCst);
     let next = r.booking.starts_at + Duration::hours(1);
     assert!(matches!(
-        service.reschedule(r.booking.id, r.token, next).await,
+        service.reschedule(r.booking.id, r.token, next, None).await,
         Err(Error::CalendarRejected)
     ));
     let kept = service.receipt(r.booking.id, r.token).await.unwrap();
@@ -882,7 +922,7 @@ async fn a_refused_move_keeps_the_booking_at_its_original_time() {
     // Once the calendar accepts, the booking moves as usual.
     calendars.reject_moves.store(false, Ordering::SeqCst);
     let moved = service
-        .reschedule(r.booking.id, r.token, next)
+        .reschedule(r.booking.id, r.token, next, None)
         .await
         .unwrap();
     assert_eq!(moved.booking.starts_at, next);
@@ -977,7 +1017,8 @@ async fn reschedule_offers_no_times_on_a_day_already_at_its_limit() {
             .reschedule(
                 moving.booking.id,
                 moving.token,
-                full.booking.starts_at + Duration::hours(1)
+                full.booking.starts_at + Duration::hours(1),
+                None,
             )
             .await,
         Err(Error::Conflict)
@@ -1007,7 +1048,7 @@ async fn a_move_refused_after_an_uncertain_attempt_is_not_reverted() {
     calendars.lose_move_response.store(true, Ordering::SeqCst);
     let next = r.booking.starts_at + Duration::hours(1);
     let failed = service
-        .reschedule(r.booking.id, r.token, next)
+        .reschedule(r.booking.id, r.token, next, None)
         .await
         .unwrap();
     assert_eq!(failed.booking.status, BookingStatus::Failed);
@@ -1041,7 +1082,7 @@ async fn a_refused_move_whose_revert_is_not_saved_returns_the_receipt() {
     store.fail_completion.store(true, Ordering::SeqCst);
     let next = r.booking.starts_at + Duration::hours(1);
     let receipt = service
-        .reschedule(r.booking.id, r.token, next)
+        .reschedule(r.booking.id, r.token, next, None)
         .await
         .unwrap();
     assert_eq!(receipt.booking.status, BookingStatus::Processing);
@@ -1112,7 +1153,7 @@ async fn recovery_finishes_move_once_and_cancel_releases_the_slot() {
     let next = r.booking.starts_at + Duration::hours(1);
     assert_eq!(
         service
-            .reschedule(r.booking.id, r.token, next)
+            .reschedule(r.booking.id, r.token, next, None)
             .await
             .unwrap()
             .booking

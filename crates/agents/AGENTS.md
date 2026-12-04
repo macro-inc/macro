@@ -44,6 +44,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_inmem/inbound`](agent_inmem/inbound/AGENTS.md) (package `agent_inmem_inbound`) | Part of `agent_inmem`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`agent_inmem/outbound`](agent_inmem/outbound/AGENTS.md) (package `agent_inmem_outbound`) | Part of `agent_inmem`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_mail_events`](agent_mail_events/AGENTS.md) | Kafka event models for the `macro.agent_mail` topic: facts about an agent teammate's own mailbox. |
+| [`agent_mail_realtime`](agent_mail_realtime/AGENTS.md) | Live fan-out of `macro.agent_mail` hints to this process's GraphQL subscribers, keyed by agent. |
+| [`agent_mail_realtime/core`](agent_mail_realtime/core/AGENTS.md) (package `agent_mail_realtime_core`) | Part of `agent_mail_realtime`: the domain: models, ports and services. No I/O. |
+| [`agent_mail_realtime/inbound`](agent_mail_realtime/inbound/AGENTS.md) (package `agent_mail_realtime_inbound`) | Part of `agent_mail_realtime`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`agent_preview`](agent_preview/AGENTS.md) | Part of agent sessions: lets an agent session's dev server be viewed live by other people. |
 | [`agent_preview/core`](agent_preview/core/AGENTS.md) (package `agent_preview_core`) | Part of `agent_preview`: the domain: models, ports and services. No I/O. |
 | [`agent_preview/inbound`](agent_preview/inbound/AGENTS.md) (package `agent_preview_inbound`) | Part of `agent_preview`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

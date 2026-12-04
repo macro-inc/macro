@@ -137,6 +137,7 @@ async fn run_server() -> anyhow::Result<()> {
             &config,
             db.clone(),
             crate::outlook_flags::posthog(&config)?,
+            macro_event_broker.clone(),
         )?);
     let pending_webhook_check =
         crate::composition::agent_mailboxes::ensure_webhook(&config).await?;
