@@ -21,6 +21,7 @@ import TextAa from '@icon/system/regular/text-aa.svg';
 import { Tabs } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { boxOf } from '../core/geometry';
+import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
@@ -43,7 +44,7 @@ import {
 } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
 
-export type PaneSection = 'shape' | 'effects' | 'size' | 'picture' | 'text';
+export type { PaneSection };
 
 /** The value every selected shape shares, else `undefined`. */
 function shared<T>(shapes: ShapeOutline[], read: (s: ShapeOutline) => T) {

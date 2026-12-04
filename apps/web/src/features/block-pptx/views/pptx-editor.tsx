@@ -180,6 +180,7 @@ import { createMediaUrls } from '../primitives/create-media-urls';
 import { createPictureImages } from '../primitives/create-picture-images';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
+import { createRightPane } from '../primitives/create-right-pane';
 import { createSlideEditor } from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
@@ -683,7 +684,7 @@ export function PptxEditor() {
     painter.cancel();
     setSorterRaw(false);
     setFind(null);
-    setAnimationPane(false);
+    rightPane.close('animations');
     setPreviewing(false);
     setCellEdit(null);
     setTableRange(null);
@@ -1574,7 +1575,13 @@ export function PptxEditor() {
   // ---- panes, find, slide show -----------------------------------------------
 
   const [notesVisible, setNotesVisible] = createSignal(true);
-  const [pane, setPane] = createSignal<PaneSection | null>(null);
+  /** The one pane right of the slide: Format, Animation, Selection, Comments or Spelling. */
+  const rightPane = createRightPane();
+  const pane = rightPane.format;
+  const setPane = (section: PaneSection | null) =>
+    section === null
+      ? rightPane.close('format')
+      : rightPane.show({ kind: 'format', section });
   const [backgroundDialog, setBackgroundDialog] = createSignal(false);
   /** Opens a Format pane tab, or the Format Background dialog. */
   const openFormatPane = (section?: PaneSection | 'background') => {
@@ -1585,8 +1592,8 @@ export function PptxEditor() {
   // ---- animations -----------------------------------------------------------
 
   const [ribbonTab, setRibbonTab] = createSignal('home');
-  const [animationPane, setAnimationPane] = createSignal(false);
-  const [selectionPane, setSelectionPane] = createSignal(false);
+  const animationPane = () => rightPane.is('animations');
+  const selectionPane = () => rightPane.is('selection');
   // ---- video and audio ------------------------------------------------------
   const mediaUrls = createMediaUrls(engine);
   /** The media shape playing over the stage. */
@@ -1596,14 +1603,7 @@ export function PptxEditor() {
     const shape = editor.selectedShape();
     return shape?.media && !editor.editing() ? shape : undefined;
   };
-  function toggleSelectionPane() {
-    const next = !selectionPane();
-    if (next) {
-      setAnimationPane(false);
-      setPane(null);
-    }
-    setSelectionPane(next);
-  }
+  const toggleSelectionPane = () => rightPane.toggle('selection');
   const [previewing, setPreviewing] = createSignal(false);
   /** The animation picked in the pane, on its slide. */
   const [pickedAnimation, setPickedAnimation] = createSignal<{
@@ -1633,7 +1633,7 @@ export function PptxEditor() {
   };
   const animationEnv = {
     pane: animationPane,
-    togglePane: () => setAnimationPane((v) => !v),
+    togglePane: () => rightPane.toggle('animations'),
     picked,
     pick: (index?: number) => {
       const slide = session.currentSlide();
@@ -1733,21 +1733,12 @@ export function PptxEditor() {
 
   // ---- review: comments and spelling ------------------------------------
 
-  /** Opening the Comments or Spelling pane closes the other task panes. */
-  const makeWayForReview = () => {
-    setPane(null);
-    setAnimationPane(false);
-    setSelectionPane(false);
-  };
   const comments = createComments({
     session,
     editor,
     canEdit: context.canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
-    onShowPane: () => {
-      makeWayForReview();
-      spellingPane.close();
-    },
+    pane: rightPane.slot('comments'),
   });
   const spell = createSpellCheck({
     engine,
@@ -1758,6 +1749,7 @@ export function PptxEditor() {
       context.canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
+    pane: rightPane.slot('spelling'),
     session,
     spell,
     showWord: async (m) => {
@@ -1778,8 +1770,10 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
+    // A pane opened while the dictionary loads keeps the slot.
+    const before = rightPane.pane();
     try {
-      await spellingPane.start();
+      await spellingPane.start(() => rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.
@@ -1790,8 +1784,6 @@ export function PptxEditor() {
   /** Review ▸ Spelling (F7). */
   const openSpelling = () => {
     if (readonly()) return;
-    makeWayForReview();
-    comments.setPaneOpen(false);
     fireAndForget(startSpelling(), 'pptx-spelling');
   };
   /** The misspelled word right-clicked, for the menu's corrections. */
@@ -3090,14 +3082,7 @@ export function PptxEditor() {
                 </Show>
               </div>
             </div>
-            <Show
-              when={
-                spellingPane.open() &&
-                !selectionPane() &&
-                !animationPane() &&
-                !pane()
-              }
-            >
+            <Show when={spellingPane.open()}>
               <SpellingPane
                 pane={spellingPane}
                 readonly={readonly()}
@@ -3107,16 +3092,7 @@ export function PptxEditor() {
                 }}
               />
             </Show>
-            <Show
-              when={
-                comments.paneOpen() &&
-                !spellingPane.open() &&
-                !selectionPane() &&
-                !animationPane() &&
-                !pane() &&
-                session.currentSlide()
-              }
-            >
+            <Show when={comments.paneOpen() && session.currentSlide()}>
               {(slide) => (
                 <CommentsPane
                   comments={comments}
@@ -3129,14 +3105,7 @@ export function PptxEditor() {
                 />
               )}
             </Show>
-            <Show
-              when={
-                selectionPane() &&
-                !animationPane() &&
-                !pane() &&
-                session.currentSlide()
-              }
-            >
+            <Show when={selectionPane() && session.currentSlide()}>
               {(slide) => (
                 <SelectionPane
                   slide={slide()}
@@ -3161,13 +3130,13 @@ export function PptxEditor() {
                     )
                   }
                   onClose={() => {
-                    setSelectionPane(false);
+                    rightPane.close('selection');
                     refocus();
                   }}
                 />
               )}
             </Show>
-            <Show when={animationPane() && !pane()}>
+            <Show when={animationPane()}>
               <AnimationPane
                 env={env}
                 onSelectShape={(id) => {
@@ -3181,7 +3150,7 @@ export function PptxEditor() {
                   if (top) editor.select(top.id);
                 }}
                 onClose={() => {
-                  setAnimationPane(false);
+                  rightPane.close('animations');
                   refocus();
                 }}
               />

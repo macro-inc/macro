@@ -1413,7 +1413,9 @@ Layout and test hooks:
   `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings.
   Effect and picture sliders apply while dragged, one undo step per drag;
   fill transparency applies when the drag ends. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell; on phones every
+  Comments and Spelling panes share the same 320px shell and one slot:
+  opening one replaces whichever is open, and closing it leaves the slot
+  empty (`pptx-panes.browser.e2e.ts`); on phones every
   pane opens as a bottom sheet (the fixture's `?phone`).
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
