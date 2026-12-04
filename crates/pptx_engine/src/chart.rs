@@ -14,6 +14,7 @@
 mod axes;
 mod axis;
 mod canvas;
+mod chartex;
 mod date;
 mod depth;
 pub(crate) mod dlabel;
@@ -74,7 +75,8 @@ pub(crate) struct ChartPart<'a> {
 pub(crate) const THEME_OVERRIDE_REL: &str = "/themeOverride";
 
 /// The nodes of a chart filling `bbox` (frame-local) under `world`,
-/// unclipped; `None` when the part is not a chart.
+/// unclipped; `None` when the part is not a chart, or is an Office 2016
+/// chart of a kind the engine doesn't draw (its fallback picture shows).
 pub(crate) fn draw_chart(
     part: &ChartPart<'_>,
     fonts: &FontDb,
@@ -82,7 +84,7 @@ pub(crate) fn draw_chart(
     bbox: Rect,
     world: &Affine,
 ) -> Option<Vec<Node>> {
-    let m = parse::parse(part)?;
+    let m = parse::parse(part).or_else(|| chartex::parse(part))?;
     let mut cv = Canvas {
         fonts,
         images,
