@@ -428,13 +428,15 @@ fn cache_shutdown_stops_the_run_and_still_closes_storage() {
         ],
     ));
     let state = Arc::new(crate::CacheState {
-        cache: std::sync::Mutex::new(Some(crate::InitializedCache {
-            scope: "scope-1".to_owned(),
-            handle,
-            webview_clients: Default::default(),
+        cache: std::sync::Mutex::new(crate::CacheSlot {
+            initialized: Some(crate::InitializedCache {
+                scope: "scope-1".to_owned(),
+                handle,
+                webview_clients: Default::default(),
+                any_untracked_client: false,
+            }),
             retired_clients: Default::default(),
-            any_untracked_client: false,
-        })),
+        }),
         sync: runs_with(&opener),
     });
     let plan = args();

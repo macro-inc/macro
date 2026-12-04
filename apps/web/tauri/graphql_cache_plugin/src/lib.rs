@@ -104,21 +104,27 @@ struct MutationSettledEvent {
 #[cfg(test)]
 mod test;
 
-/// Bound on remembered torn-down client ids in `InitializedCache` so a timed-out
+/// Bound on remembered torn-down client ids in `CacheSlot` so a timed-out
 /// `graphql_cache_init_with_schema` that finishes after `graphql_cache_teardown_client`
-/// never inserts a disposed client into `webview_clients`.
+/// (even on a cold start before `InitializedCache` is published) never inserts
+/// a disposed client into `webview_clients`.
 const MAX_RETIRED_WEBVIEW_CLIENTS: usize = 64;
 
 struct InitializedCache {
     scope: String,
     handle: EngineHandle,
     webview_clients: HashMap<String, HashSet<String>>,
-    retired_clients: std::collections::VecDeque<String>,
     /// Set when an older OTA bundle calls `graphql_cache_init` without a `client_id`.
     any_untracked_client: bool,
 }
 
-impl InitializedCache {
+#[derive(Default)]
+struct CacheSlot {
+    initialized: Option<InitializedCache>,
+    retired_clients: std::collections::VecDeque<String>,
+}
+
+impl CacheSlot {
     fn mark_client_retired(&mut self, client_id: &str) {
         if !self.retired_clients.iter().any(|id| id == client_id) {
             if self.retired_clients.len() >= MAX_RETIRED_WEBVIEW_CLIENTS {
@@ -138,7 +144,7 @@ impl InitializedCache {
 /// app builder.
 #[derive(Default)]
 pub struct CacheState {
-    cache: Mutex<Option<InitializedCache>>,
+    cache: Mutex<CacheSlot>,
     sync: sync::SyncRuns,
 }
 
@@ -147,7 +153,10 @@ impl CacheState {
     #[cfg(test)]
     pub(crate) fn with_cache(cache: InitializedCache) -> Self {
         Self {
-            cache: Mutex::new(Some(cache)),
+            cache: Mutex::new(CacheSlot {
+                initialized: Some(cache),
+                retired_clients: Default::default(),
+            }),
             sync: sync::SyncRuns::default(),
         }
     }
@@ -173,6 +182,7 @@ impl CacheState {
             .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?
+            .initialized
             .take();
         cache.map_or(Ok(()), |cache| cache.handle.shutdown())
     }
@@ -186,7 +196,7 @@ impl CacheState {
             .cache
             .lock()
             .ok()
-            .and_then(|guard| guard.as_ref().map(|cache| cache.handle.clone()));
+            .and_then(|guard| guard.initialized.as_ref().map(|cache| cache.handle.clone()));
         async move {
             if let Some(handle) = handle {
                 handle.shrink_memory().await;
@@ -211,21 +221,23 @@ impl CacheState {
         single_webview_fallback: bool,
     ) -> impl std::future::Future<Output = usize> + Send + 'static + use<> {
         let taken = self.cache.lock().ok().and_then(|mut guard| {
-            let cache = guard.as_mut()?;
+            let slot = &mut *guard;
+            let cache = slot.initialized.as_mut()?;
             let clients = cache
                 .webview_clients
                 .remove(webview_label)
                 .unwrap_or_default();
-            for client_id in &clients {
-                cache.mark_client_retired(client_id);
-            }
             let fallback_all =
                 clients.is_empty() && single_webview_fallback && cache.any_untracked_client;
             let fallback_watermark = fallback_all.then(|| {
                 cache.any_untracked_client = false;
                 cache.handle.op_watermark()
             });
-            Some((cache.handle.clone(), clients, fallback_watermark))
+            let handle = cache.handle.clone();
+            for client_id in &clients {
+                slot.mark_client_retired(client_id);
+            }
+            Some((handle, clients, fallback_watermark))
         });
         async move {
             let Some((handle, clients, fallback_watermark)) = taken else {

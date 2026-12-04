@@ -69,6 +69,7 @@ fn engine_handle(state: &State<'_, CacheState>) -> Result<EngineHandle, String> 
         .cache
         .lock()
         .map_err(|_| "graphql cache state poisoned".to_string())?
+        .initialized
         .as_ref()
         .map(|cache| cache.handle.clone())
         .ok_or_else(|| "graphql cache not initialized (call graphql_cache_init first)".to_string())
@@ -99,6 +100,7 @@ pub async fn graphql_cache_abandon(
         .cache
         .lock()
         .map_err(|_| "graphql cache state poisoned".to_string())?
+        .initialized
         .as_ref()
         .ok_or_else(|| "graphql cache not initialized (call graphql_cache_init first)".to_string())?
         .handle
@@ -170,7 +172,7 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
             .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?;
-        if let Some(existing) = guard.as_ref() {
+        if let Some(existing) = guard.initialized.as_ref() {
             if existing.scope != scope {
                 return Err("graphql cache scope mismatch".into());
             }
@@ -187,11 +189,10 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
                         authority,
                     );
                 });
-            *guard = Some(InitializedCache {
+            guard.initialized = Some(InitializedCache {
                 scope,
                 handle: handle.clone(),
                 webview_clients: std::collections::HashMap::new(),
-                retired_clients: std::collections::VecDeque::new(),
                 any_untracked_client: false,
             });
             (handle, Some(report))
@@ -200,25 +201,37 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
     handle.install_schema(&incoming).await?;
     // Register the webview's client only after schema installation succeeds,
     // and skip if `graphql_cache_teardown_client` already retired this client
-    // after a frontend init timeout.
-    {
+    // (including on a cold start before `InitializedCache` was published).
+    let retired_client = {
         let mut guard = state
             .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?;
-        if let Some(cache) = guard.as_mut() {
+        let retired = client_id
+            .as_deref()
+            .is_some_and(|id| guard.is_client_retired(id));
+        if let Some(cache) = guard.initialized.as_mut() {
             if let Some(client_id) = client_id {
-                if !cache.is_client_retired(&client_id) {
+                if retired {
+                    Some(client_id)
+                } else {
                     cache
                         .webview_clients
                         .entry(webview_label)
                         .or_default()
                         .insert(client_id);
+                    None
                 }
             } else {
                 cache.any_untracked_client = true;
+                None
             }
+        } else {
+            None
         }
+    };
+    if let Some(client_id) = retired_client {
+        let _ = handle.teardown_client(&client_id).await;
     }
     Ok(report)
 }
@@ -1446,10 +1459,12 @@ pub async fn graphql_cache_teardown_client(
             .cache
             .lock()
             .map_err(|_| "graphql cache state poisoned".to_string())?;
-        let Some(cache) = guard.as_mut() else {
+        // Record retirement even before `InitializedCache` exists so a cold-start
+        // init that completes after teardown cannot register this disposed client.
+        guard.mark_client_retired(&client_id);
+        let Some(cache) = guard.initialized.as_mut() else {
             return Ok(0);
         };
-        cache.mark_client_retired(&client_id);
         for clients in cache.webview_clients.values_mut() {
             clients.remove(&client_id);
         }
