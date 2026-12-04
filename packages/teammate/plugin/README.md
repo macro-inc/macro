@@ -9,3 +9,4 @@ discovered.
 | Skill | Use it for | Never for |
 |---|---|---|
 | `humanizer` (vendored, MIT) | Prose a person will read: chat messages, emails, docs, status updates, once drafted | Code, scripts, data, JSON, commit messages, tool arguments, anything quoted back to a person |
+| `home-manager` | Your computer's environment: installing tools, setting them up, trying, rolling back (`home/` in the brain, Home Manager) | The brain's own JavaScript packages |

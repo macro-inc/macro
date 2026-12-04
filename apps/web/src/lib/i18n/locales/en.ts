@@ -53,6 +53,7 @@ import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
 import searchResults from './en/search-results';
+import settingsAgents from './en/settings-agents';
 import settingsBilling from './en/settings-billing';
 import settingsDownloads from './en/settings-downloads';
 import settingsEmail from './en/settings-email';
@@ -132,6 +133,7 @@ export default {
   routineSuggestions,
   planRaise,
   routinesList,
+  settingsAgents,
   settingsBilling,
   settingsEmail,
   runtimeSharing,

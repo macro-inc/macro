@@ -1,82 +1,38 @@
 # graphql_properties
 
-## What it is
+GraphQL adapter for custom entity properties (CRM, Initiatives): values,
+definitions, options, tag sets, filter inputs and the DataLoader-backed
+entity property edge. Storage and catalog rules live in `crates/properties`;
+depend on its service trait and models, never its adapters.
 
-Shared infrastructure for features that attach custom properties to entities
-(CRM, Initiatives): the GraphQL inbound adapter exposing property object
-types, definitions, filter inputs, and the DataLoader-backed entity property
-edge.
+## Gotchas
 
-## Start here
-
-- `src/objects.rs`: `GraphqlProperty`, per-data-type value types
-  (`GraphqlStringPropertyValue`, `GraphqlNumberPropertyValue`, ...), and
-  `load_entity_properties` — the edge embedded by other object types.
-- `src/definitions.rs`: `GraphqlPropertyDefinition`, option values — the schema
-  side (what properties exist), as opposed to `objects.rs` (values set on an
-  entity). A failed definition listing or tag-set read is logged and answered
-  with `catalog_read_error` (generic, coded `INTERNAL`), never the report text.
-- `src/tags.rs`: `GraphqlTagSet` and `load_tag_sets` — the viewer's personal
-  and team tag sets (TAG-typed definitions whose options are labels); the team
-  set is listed whenever the viewer is on a team, with a null definition until
-  it is provisioned.
-- `src/mutations.rs`: `PropertiesMutationRoot` — setting/clearing a property
-  value on an entity. The composed Soup mutation uses the same option-delta
-  writer and selects the entire parent through the Soup edge.
-  `setEntityProperty.timeZone`, the writer's IANA zone, reaches only the
-  start-on-or-before-due rule (`SetPropertyValue::Date.time_zone`); REST
-  takes none.
-- `src/catalog.rs`: `PropertyCatalogMutationRoot` — creating and deleting
-  definitions, adding/updating/deleting their options, and provisioning,
-  promoting and merging tags. Each mutation makes the same properties-service
-  call as its REST route, with the same team receipt and managed-definition
-  guard (`properties::ManagedTeamDefinitions`); refusals carry
-  `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`, `FORBIDDEN`,
-  `INTERNAL`), and a promotion name conflict is a
-  `GraphqlTagPromotionConflict` result, not an error. Deletes answer
-  `GraphqlCacheDeletion`, also when the target is already gone, so a queued
-  delete sent again after a lost reply settles; an option that lives on under
-  another definition the caller can read (its own, its team's or a built-in
-  one; a promoted tag keeps its id) is refused `NOT_FOUND` instead, and one
-  under a definition it cannot read answers as gone. A conflict names what it collided with in `extensions.reason`
-  (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`); `addPropertyOption`
-  sent again with its id answers with the option it made.
-- `src/loaders.rs`: `EntityPropertiesLoader` batching. The loader's cache is
-  off unless the request turns it on (stream pages).
-
-## Scope
-
-- Owns: GraphQL types/resolvers for property definitions, options, tag sets
-  and values, and the GraphQL writes to each.
-- Not here: property storage, the catalog rules themselves, and filter
-  evaluation → `crates/properties`, `crates/models_properties`.
-
-## Boundaries
-
-- Depends on: `properties` (its service trait and domain models, never its
-  adapters), `models_properties`, `entity_access`,
-  `graphql_common` (re-exports its filter-expr types).
-- Used by: `complete_graph`, `graphql_initiative`, `graphql_crm`.
-
-## Recipes
-
-- Add a property data type's GraphQL value: `src/objects.rs` (value type) →
-  `src/definitions.rs` (option/definition shape if selectable) →
-  `src/mutations.rs` (`GraphqlSetPropertyValue` variant).
-- Add a field to property definitions: `src/definitions.rs` →
-  `load_property_definitions`.
-- Add a catalog write: a `PropertyCatalogWriter` method with a refusing
-  default → its `PropertiesEntityPropertyWriter` impl calling the same service
-  method as the REST handler (with its guard) → a field on
-  `PropertyCatalogMutationRoot` → `src/catalog/test.rs`.
+- Catalog mutations (`src/catalog.rs`) make the same properties-service call
+  as their REST route, with the same team receipt and managed-definition
+  guard (`properties::ManagedTeamDefinitions`). A new catalog write is a
+  `PropertyCatalogWriter` method with a refusing default.
+- Refusals carry `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`,
+  `FORBIDDEN`, `INTERNAL`); a conflict names what it hit in
+  `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
+  A promotion name conflict is a `GraphqlTagPromotionConflict` result, not
+  an error.
+- Deletes answer `GraphqlCacheDeletion` even when the target is already gone,
+  so a queued delete resent after a lost reply settles. An option that lives
+  on under another definition the caller can read (a promoted tag keeps its
+  id) is refused `NOT_FOUND`; one under a definition it can't read answers as
+  gone.
+- `addPropertyOption` resent with its id answers with the option it made.
+- A failed definition listing or tag-set read is logged and answered with
+  `catalog_read_error` (coded `INTERNAL`), never the report text.
+- The team tag set is listed whenever the viewer is on a team, with a null
+  definition until it is provisioned.
+- `setEntityProperty.timeZone` reaches only the start-on-or-before-due rule
+  (`SetPropertyValue::Date.time_zone`); REST takes none.
+- `EntityPropertiesLoader`'s cache is off unless the request turns it on
+  (stream pages).
 
 ## Checks
 
-- `cargo test -p graphql_properties` (`SQLX_OFFLINE` unset).
 - `cargo test -p complete_graph` for the SDL contract after a schema change
-  (needs a live database: `DATABASE_URL` set, `SQLX_OFFLINE` unset), then
-  regenerate `static_assets/schema.graphql`.
-
-## Related
-
-- Rules: `.agents/rules/rust/architecture.md`
+  (`DATABASE_URL` set, `SQLX_OFFLINE` unset), then regenerate
+  `static_assets/schema.graphql`.
