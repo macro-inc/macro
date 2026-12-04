@@ -1211,6 +1211,10 @@ export default {
     providerDeclinesWarning:
       'Macro kiểm tra lịch trùng trong nền khi lịch này còn được kết nối. Thay đổi sự kiện này không thể hoàn tác các phản hồi đã gửi.',
     declineReply: 'Phản hồi từ chối tự động: “{{message}}”',
+    discardTitle: 'Bạn vẫn còn thay đổi chưa lưu',
+    discardBody: 'Đóng sự kiện này sẽ hủy các thay đổi của bạn.',
+    discard: 'Hủy thay đổi',
+    keepEditing: 'Tiếp tục chỉnh sửa',
     composerBack: 'Quay lại',
     composerEditStartDate: 'Sửa ngày bắt đầu sự kiện',
     composerEditEndDate: 'Sửa ngày kết thúc sự kiện',

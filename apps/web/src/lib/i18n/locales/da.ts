@@ -1258,6 +1258,10 @@ export default {
     providerDeclinesWarning:
       'Macro tjekker for konflikter i baggrunden, mens denne kalender er tilknyttet. Svar, der allerede er sendt, kan ikke fortrydes ved at ændre denne begivenhed.',
     declineReply: 'Svar ved automatisk afvisning: »{{message}}«',
+    discardTitle: 'Du har ændringer, der ikke er gemt',
+    discardBody: 'Hvis du lukker denne begivenhed, kasseres dine ændringer.',
+    discard: 'Kassér',
+    keepEditing: 'Fortsæt med at redigere',
     composerBack: 'Tilbage',
     composerEditStartDate: 'Rediger begivenhedens startdato',
     composerEditEndDate: 'Rediger begivenhedens slutdato',

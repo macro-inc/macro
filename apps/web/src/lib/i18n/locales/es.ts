@@ -1304,6 +1304,10 @@ export default {
     providerDeclinesWarning:
       'Macro comprueba los conflictos en segundo plano mientras este calendario esté conectado. Cambiar este evento no deshace las respuestas ya enviadas.',
     declineReply: 'Respuesta de rechazo automático: «{{message}}»',
+    discardTitle: 'Tienes cambios sin guardar',
+    discardBody: 'Si cierras este evento, se descartarán tus cambios.',
+    discard: 'Descartar',
+    keepEditing: 'Seguir editando',
     composerBack: 'Atrás',
     composerEditStartDate: 'Editar fecha de inicio del evento',
     composerEditEndDate: 'Editar fecha de fin del evento',

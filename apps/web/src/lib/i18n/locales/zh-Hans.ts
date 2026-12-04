@@ -1173,6 +1173,10 @@ export default {
     providerDeclinesWarning:
       '连接此日历期间，Macro 会在后台检查时间冲突。已发送的回复无法通过更改此日程撤销。',
     declineReply: '自动拒绝回复：“{{message}}”',
+    discardTitle: '你还有未保存的更改',
+    discardBody: '关闭此日程将放弃你的更改。',
+    discard: '放弃',
+    keepEditing: '继续编辑',
     composerBack: '返回',
     composerEditStartDate: '编辑日程开始日期',
     composerEditEndDate: '编辑日程结束日期',

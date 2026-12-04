@@ -1241,6 +1241,10 @@ export default {
     providerDeclinesWarning:
       'जब तक यह कैलेंडर कनेक्ट है, Macro बैकग्राउंड में टकराव जांचता है। पहले भेजे जा चुके जवाब इस इवेंट को बदलकर वापस नहीं लिए जा सकते।',
     declineReply: 'अपने-आप अस्वीकार करने का जवाब: “{{message}}”',
+    discardTitle: 'आपके कुछ बदलाव अभी सहेजे नहीं गए हैं',
+    discardBody: 'इस इवेंट को बंद करने पर आपके बदलाव हट जाएँगे।',
+    discard: 'हटाएँ',
+    keepEditing: 'संपादन जारी रखें',
     composerBack: 'वापस जाएं',
     composerEditStartDate: 'इवेंट के शुरू होने की तारीख बदलें',
     composerEditEndDate: 'इवेंट के खत्म होने की तारीख बदलें',

@@ -1258,6 +1258,10 @@ export default {
     providerDeclinesWarning:
       'Macro ser etter konflikter i bakgrunnen mens denne kalenderen er tilkoblet. Svar som allerede er sendt, kan ikke angres ved å endre denne hendelsen.',
     declineReply: 'Svar ved automatisk avslag: «{{message}}»',
+    discardTitle: 'Du har endringer som ikke er lagret',
+    discardBody: 'Hvis du lukker denne hendelsen, forkastes endringene dine.',
+    discard: 'Forkast',
+    keepEditing: 'Fortsett å redigere',
     composerBack: 'Tilbake',
     composerEditStartDate: 'Rediger hendelsens startdato',
     composerEditEndDate: 'Rediger hendelsens sluttdato',

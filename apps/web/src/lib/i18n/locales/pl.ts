@@ -1344,6 +1344,10 @@ export default {
     providerDeclinesWarning:
       'Macro sprawdza konflikty w tle, dopóki ten kalendarz jest połączony. Zmiana tego wydarzenia nie cofnie już wysłanych odpowiedzi.',
     declineReply: 'Automatyczna odpowiedź z odmową: „{{message}}”',
+    discardTitle: 'Masz niezapisane zmiany',
+    discardBody: 'Zamknięcie tego wydarzenia odrzuci Twoje zmiany.',
+    discard: 'Odrzuć',
+    keepEditing: 'Kontynuuj edycję',
     composerBack: 'Wstecz',
     composerEditStartDate: 'Edytuj datę rozpoczęcia wydarzenia',
     composerEditEndDate: 'Edytuj datę zakończenia wydarzenia',

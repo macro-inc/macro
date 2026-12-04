@@ -1309,6 +1309,10 @@ export default {
     providerDeclinesWarning:
       'Macro controlla i conflitti in background finché questo calendario è collegato. Modificare questo evento non annulla le risposte già inviate.',
     declineReply: 'Risposta di rifiuto automatico: «{{message}}»',
+    discardTitle: 'Hai ancora modifiche non salvate',
+    discardBody: 'Chiudendo questo evento, le modifiche andranno perse.',
+    discard: 'Scarta',
+    keepEditing: 'Continua a modificare',
     composerBack: 'Indietro',
     composerEditStartDate: 'Modifica data di inizio dell’evento',
     composerEditEndDate: 'Modifica data di fine dell’evento',

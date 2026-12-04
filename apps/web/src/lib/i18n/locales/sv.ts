@@ -1259,6 +1259,10 @@ export default {
     providerDeclinesWarning:
       'Macro söker efter krockar i bakgrunden medan den här kalendern är ansluten. Svar som redan har skickats kan inte ångras genom att ändra den här händelsen.',
     declineReply: 'Svar vid automatiskt avböjande: ”{{message}}”',
+    discardTitle: 'Du har ändringar som inte har sparats',
+    discardBody: 'Om du stänger händelsen tas dina ändringar bort.',
+    discard: 'Ta bort',
+    keepEditing: 'Fortsätt redigera',
     composerBack: 'Tillbaka',
     composerEditStartDate: 'Redigera händelsens startdatum',
     composerEditEndDate: 'Redigera händelsens slutdatum',

@@ -1258,6 +1258,10 @@ export default {
     providerDeclinesWarning:
       'Macro tarkistaa päällekkäisyydet taustalla, kun tämä kalenteri on yhdistetty. Jo lähetettyjä vastauksia ei voi perua muuttamalla tätä tapahtumaa.',
     declineReply: 'Automaattisen hylkäyksen vastaus: ”{{message}}”',
+    discardTitle: 'Sinulla on tallentamattomia muutoksia',
+    discardBody: 'Jos suljet tämän tapahtuman, muutoksesi hylätään.',
+    discard: 'Hylkää',
+    keepEditing: 'Jatka muokkausta',
     composerBack: 'Takaisin',
     composerEditStartDate: 'Muokkaa tapahtuman alkamispäivää',
     composerEditEndDate: 'Muokkaa tapahtuman päättymispäivää',

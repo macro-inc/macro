@@ -1210,6 +1210,10 @@ export default {
     providerDeclinesWarning:
       'このカレンダーが接続されている間、Macroはバックグラウンドで予定の重複を確認します。送信済みの返信は、この予定を変更しても取り消せません。',
     declineReply: '自動辞退の返信：「{{message}}」',
+    discardTitle: '保存していない変更があります',
+    discardBody: 'この予定を閉じると、変更は破棄されます。',
+    discard: '破棄',
+    keepEditing: '編集を続ける',
     composerBack: '戻る',
     composerEditStartDate: '予定の開始日を編集',
     composerEditEndDate: '予定の終了日を編集',

@@ -1260,6 +1260,10 @@ export default {
     providerDeclinesWarning:
       'Macro controleert op de achtergrond op conflicten zolang deze agenda gekoppeld is. Al verstuurde antwoorden kun je niet ongedaan maken door deze afspraak te wijzigen.',
     declineReply: 'Automatisch antwoord bij weigering: “{{message}}”',
+    discardTitle: 'Je hebt nog niet-opgeslagen wijzigingen',
+    discardBody: 'Als je deze afspraak sluit, worden je wijzigingen verwijderd.',
+    discard: 'Verwijderen',
+    keepEditing: 'Verder bewerken',
     composerBack: 'Terug',
     composerEditStartDate: 'Begindatum van de afspraak bewerken',
     composerEditEndDate: 'Einddatum van de afspraak bewerken',

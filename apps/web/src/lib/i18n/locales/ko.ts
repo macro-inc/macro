@@ -1205,6 +1205,10 @@ export default {
     providerDeclinesWarning:
       '이 캘린더가 연결되어 있는 동안 Macro가 백그라운드에서 시간 충돌을 확인합니다. 이미 보낸 응답은 이 일정을 변경해도 취소되지 않습니다.',
     declineReply: '자동 거절 답장: “{{message}}”',
+    discardTitle: '저장하지 않은 변경 사항이 있습니다',
+    discardBody: '이 일정을 닫으면 변경 사항이 삭제됩니다.',
+    discard: '삭제',
+    keepEditing: '계속 편집',
     composerBack: '뒤로',
     composerEditStartDate: '일정 시작 날짜 수정',
     composerEditEndDate: '일정 종료 날짜 수정',

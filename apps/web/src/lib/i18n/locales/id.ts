@@ -1218,6 +1218,10 @@ export default {
     providerDeclinesWarning:
       'Macro memeriksa jadwal yang bentrok di latar belakang selama kalender ini terhubung. Balasan yang sudah terkirim tidak dapat dibatalkan dengan mengubah acara ini.',
     declineReply: 'Balasan tolak otomatis: “{{message}}”',
+    discardTitle: 'Anda masih punya perubahan yang belum disimpan',
+    discardBody: 'Menutup acara ini akan membuang perubahan Anda.',
+    discard: 'Buang',
+    keepEditing: 'Lanjutkan mengedit',
     composerBack: 'Kembali',
     composerEditStartDate: 'Edit tanggal mulai acara',
     composerEditEndDate: 'Edit tanggal selesai acara',

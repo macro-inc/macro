@@ -1181,6 +1181,10 @@ export default {
     providerDeclinesWarning:
       '連結這個行事曆期間，Macro 會在背景檢查時間衝突。已傳送的回覆無法透過變更這個活動撤銷。',
     declineReply: '自動拒絕回覆：「{{message}}」',
+    discardTitle: '你還有未儲存的變更',
+    discardBody: '關閉此活動將捨棄你的變更。',
+    discard: '捨棄',
+    keepEditing: '繼續編輯',
     composerBack: '返回',
     composerEditStartDate: '編輯活動開始日期',
     composerEditEndDate: '編輯活動結束日期',

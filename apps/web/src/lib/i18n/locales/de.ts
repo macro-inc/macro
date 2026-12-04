@@ -1269,6 +1269,10 @@ export default {
     providerDeclinesWarning:
       'Macro prüft im Hintergrund auf Überschneidungen, solange dieser Kalender verbunden ist. Bereits gesendete Antworten lassen sich durch Ändern dieses Termins nicht rückgängig machen.',
     declineReply: 'Antwort bei automatischer Ablehnung: „{{message}}“',
+    discardTitle: 'Sie haben noch ungespeicherte Änderungen',
+    discardBody: 'Wenn Sie diesen Termin schließen, werden Ihre Änderungen verworfen.',
+    discard: 'Verwerfen',
+    keepEditing: 'Weiter bearbeiten',
     composerBack: 'Zurück',
     composerEditStartDate: 'Startdatum des Termins bearbeiten',
     composerEditEndDate: 'Enddatum des Termins bearbeiten',
