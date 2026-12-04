@@ -77,6 +77,19 @@ describe('forgotten entries', () => {
     expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
     expect(forgotten.shows(at('/a', 'e2'))).toBe(false);
   });
+
+  it('stops forgetting what it was told to, after a reload too', () => {
+    const forgotten = createForgottenEntries(window.sessionStorage);
+    const remember = forgotten.add(['e1', 'e2']);
+    forgotten.add(['e3']);
+
+    remember();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(false);
+    expect(forgotten.shows(at('/a', 'e3'))).toBe(true);
+    const reloaded = createForgottenEntries(window.sessionStorage);
+    expect(reloaded.shows(at('/a', 'e2'))).toBe(false);
+    expect(reloaded.shows(at('/a', 'e3'))).toBe(true);
+  });
 });
 
 describe('memory history', () => {

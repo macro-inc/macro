@@ -20,6 +20,12 @@ export type Url = ReturnType<typeof createUrl>;
 /** The most removals whose entries Back and Forward pass over; the oldest are dropped first. */
 const REMOVALS_LIMIT = 500;
 
+type Removal = {
+  showed: (entry: Entry) => boolean;
+  /** Stops passing over the entry ids the removal dropped. */
+  remember: (() => void)[];
+};
+
 /** Writes the panes to the URL, and remembers the URL they were last known to show. */
 export function createUrl(options: {
   routes: SplitRoutesManifest;
@@ -28,7 +34,9 @@ export function createUrl(options: {
 }) {
   const { routes, history, panes } = options;
   let lastKnown: ExternalLocation = history.read();
-  let removals: ((entry: Entry) => boolean)[] = [];
+  let removals: Removal[] = [];
+  // A removal released before its navigation commits forgets nothing then.
+  const released = new WeakSet<(entry: Entry) => boolean>();
 
   /** Entry ids in some pane's history, open or parked. */
   const heldIds = () =>
@@ -76,11 +84,16 @@ export function createUrl(options: {
       lastKnown = next;
     },
 
-    /** Entries dropped from the panes' histories, which Back and Forward pass over. */
-    forget(entryIds: readonly string[]) {
-      if (entryIds.length === 0) return;
+    /** Entries `showed`'s removal dropped from the panes' histories, which Back and Forward pass over. */
+    forget(entryIds: readonly string[], showed: (entry: Entry) => boolean) {
+      if (entryIds.length === 0 || released.has(showed)) return;
 
-      history.forget?.(entryIds);
+      const remember = history.forget?.(entryIds);
+      if (!remember) return;
+
+      removals
+        .find((removal) => removal.showed === showed)
+        ?.remember.push(remember);
     },
 
     /**
@@ -89,9 +102,23 @@ export function createUrl(options: {
      * router's own Back rewrote, one from before a reload, or one of a closed pane.
      */
     passOverShowing(showed: (entry: Entry) => boolean) {
-      if (removals.includes(showed)) return;
+      released.delete(showed);
+      if (removals.some((removal) => removal.showed === showed)) return;
 
-      removals = [...removals, showed].slice(-REMOVALS_LIMIT);
+      removals = [...removals, { showed, remember: [] }].slice(-REMOVALS_LIMIT);
+    },
+
+    /**
+     * What `showed`'s removal hid is back (an Undo): Back and Forward stop
+     * passing over the entries it dropped and the host entries showing it.
+     */
+    release(showed: (entry: Entry) => boolean) {
+      released.add(showed);
+      const removal = removals.find((each) => each.showed === showed);
+      if (!removal) return;
+
+      removals = removals.filter((each) => each !== removal);
+      for (const remember of removal.remember) remember();
     },
 
     /** Whether `location` shows something removed under an id no pane holds. */
@@ -102,7 +129,8 @@ export function createUrl(options: {
 
       return decodePanes(routes, location).panes.some(
         ({ entry }) =>
-          !held.has(entry.id) && removals.some((showed) => showed(entry))
+          !held.has(entry.id) &&
+          removals.some((removal) => removal.showed(entry))
       );
     },
 

@@ -10,6 +10,12 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   restoreFocus: vi.fn(),
   trashEmails: vi.fn(),
+  undoTrash: vi.fn<
+    (
+      handle: unknown,
+      notice: { restored: () => void; failed: () => void }
+    ) => Promise<void>
+  >(async () => {}),
 }));
 
 // The action pulls in the bulk-edit modal, split manager and toast at module
@@ -33,7 +39,7 @@ vi.mock('@entity', () => ({
 vi.mock('../utils', () => ({
   restoreSoupFocus: mocks.restoreFocus,
   trashEmails: mocks.trashEmails,
-  undoTrashWithNotice: vi.fn(async () => {}),
+  undoTrashWithNotice: mocks.undoTrash,
 }));
 
 vi.mock('@app/features/next-soup/filters/configs/', () => ({
@@ -135,6 +141,29 @@ describe('makeDeleteAction.execute', () => {
         expect.anything()
       );
       expect(onDeleted).toHaveBeenCalledWith([email]);
+    });
+
+    it('lets Back reach the threads again once Undo restores them, not when it fails', async () => {
+      mocks.splitManager = {};
+      const releaseHistory = vi.fn();
+      mocks.removeHistory.mockReturnValue(releaseHistory);
+      const pressUndo = async (outcome: 'restored' | 'failed') => {
+        mocks.undoTrash.mockImplementationOnce(async (_handle, notice) =>
+          notice[outcome]()
+        );
+        await execute([email]);
+        (
+          mocks.success.mock.calls.at(-1)![1] as {
+            actions: { onClick: () => void }[];
+          }
+        ).actions[0].onClick();
+        await Promise.resolve();
+      };
+
+      await pressUndo('failed');
+      expect(releaseHistory).not.toHaveBeenCalled();
+      await pressUndo('restored');
+      expect(releaseHistory).toHaveBeenCalledOnce();
     });
 
     it('drops trashed threads from split history', async () => {

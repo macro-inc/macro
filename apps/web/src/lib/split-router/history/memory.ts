@@ -5,7 +5,7 @@ import type { ExternalChange, HistoryAdapter, InterceptHandler } from './types';
 
 export type MemoryHistory = HistoryAdapter & {
   intercept(handler: InterceptHandler): () => void;
-  forget(entryIds: readonly string[]): void;
+  forget(entryIds: readonly string[]): () => void;
   skip(test: (location: ExternalLocation) => boolean): () => void;
   entries(): readonly ExternalLocation[];
   index(): number;
