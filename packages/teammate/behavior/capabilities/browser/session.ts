@@ -19,6 +19,7 @@ import {
   type Page,
   chromium as playwright,
 } from 'playwright-core';
+import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
@@ -38,10 +39,13 @@ import {
 } from './browse.ts';
 import {
   type Activation,
+  type Clearance,
   type Control,
   ControlSchema,
+  type Danger,
   DangerousAction,
   dangerOf,
+  verdictOf,
 } from './danger.ts';
 import type { BrowserEvent } from './events.ts';
 import {
@@ -99,6 +103,12 @@ export type SessionPorts = {
   readonly captureScreen: () => Promise<Uint8Array>;
   /** The milliseconds between keys when typing key by key: the agent's `typingKeyDelayMs` setting, read at each typing. */
   readonly keyDelayMs: () => Promise<number>;
+  /**
+   * Uses up an approval people gave (`confirmWithPeople`) for one action of
+   * `danger`: true only when it was approved for that danger, unexpired and
+   * unused. Absent, no approval is usable, so every dangerous step refuses.
+   */
+  readonly useApproval?: (approval: string, danger: Danger) => Promise<boolean>;
 };
 
 /** A code split over one box per character moves focus on each key: never type it faster than this. */
@@ -269,6 +279,19 @@ const controlOf = async (
     )
   );
 
+/** A page's host name, without its port, for a mandate's site. */
+const hostnameOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+};
+
+/** `seen`, with the dangerous control the step was let activate, for its span. */
+const withCleared = (cleared: Seen['cleared'], seen: Seen): Seen =>
+  cleared === undefined ? seen : { ...seen, cleared };
+
 /** Keys that activate the focused control. */
 const activatingKeys: Readonly<Record<string, Activation>> = {
   Enter: 'enter',
@@ -289,6 +312,7 @@ export const browserSession = ({
   places,
   captureScreen,
   keyDelayMs,
+  useApproval,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
 
@@ -592,19 +616,50 @@ export const browserSession = ({
     );
   };
 
-  /** Refuses a step that would activate a dangerous control, before it does. */
+  /**
+   * Lets a dangerous control by only with the step's clearance (`danger.ts`):
+   * a mandate that covers it here, or an approval used up for it now.
+   * Otherwise refuses, before anything is activated.
+   */
+  const clear = async (
+    live: Live,
+    danger: Danger | undefined,
+    clearance: Clearance
+  ): Promise<Seen['cleared']> => {
+    const verdict = verdictOf(danger, clearance, hostnameOf(live.page.url()));
+    return match(verdict)
+      .with({ kind: 'safe' }, () => undefined)
+      .with({ kind: 'mandated' }, ({ danger: mandated }) => ({
+        danger: mandated,
+        by: 'mandated' as const,
+      }))
+      .with({ kind: 'needs_approval' }, async ({ danger: asked, approval }) => {
+        const used =
+          useApproval === undefined
+            ? false
+            : await useApproval(approval, asked);
+        if (!used) throw new DangerousAction(asked, 'approval_unusable');
+        return { danger: asked, by: 'approved' as const };
+      })
+      .with({ kind: 'refused' }, ({ danger: refused }) => {
+        throw new DangerousAction(refused);
+      })
+      .exhaustive();
+  };
+
+  /** Reads the control a step would activate and clears it (`clear`). */
   const guard = async (
     live: Live,
     field: Locator,
-    activation: Activation
-  ): Promise<void> => {
+    activation: Activation,
+    clearance: Clearance
+  ): Promise<Seen['cleared']> => {
     const control = await controlOf(field, activation).catch(
       async (error: unknown) => {
         throw await failed(live, error);
       }
     );
-    const danger = dangerOf(control, activation);
-    if (danger !== undefined) throw new DangerousAction(danger);
+    return clear(live, dangerOf(control, activation), clearance);
   };
 
   const refuseWhileDialog = async (live: Live) => {
@@ -808,7 +863,11 @@ export const browserSession = ({
    * something else; Playwright's own checks refuse a hidden, disabled or
    * covered one. Then the next observation.
    */
-  const fastAct = async (live: Live, act: FastAct): Promise<Seen> => {
+  const fastAct = async (
+    live: Live,
+    act: FastAct,
+    clearance: Clearance
+  ): Promise<Seen> => {
     let typed: number | undefined;
     await refuseWhileDialog(live);
     const page = live.page;
@@ -829,8 +888,10 @@ export const browserSession = ({
       if (same === 0)
         throw new Error(`${staleMark} the element changed since the decision`);
     }
-    if (act.operation === 'CLICK' && node !== undefined)
-      await guard(live, node, 'click');
+    const cleared =
+      act.operation === 'CLICK' && node !== undefined
+        ? await guard(live, node, 'click', clearance)
+        : undefined;
     const opens = dialogOpens(live);
     const run = async (): Promise<void> => {
       const target = () => {
@@ -886,15 +947,19 @@ export const browserSession = ({
     }
     opens.done();
     const keys = typed === undefined ? {} : { keyDelayMs: typed };
-    if (live.dialog !== undefined) return seen(live, keys, { snapshot: false });
+    if (live.dialog !== undefined)
+      return withCleared(cleared, await seen(live, keys, { snapshot: false }));
     await settleQuickly(
       live.page,
       act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
     );
-    return seen(
-      live,
-      { ...keys, observed: await observed(live) },
-      { snapshot: false }
+    return withCleared(
+      cleared,
+      await seen(
+        live,
+        { ...keys, observed: await observed(live) },
+        { snapshot: false }
+      )
     );
   };
 
@@ -1000,14 +1065,25 @@ export const browserSession = ({
         );
       case 'snapshot':
         return seen(live, {}, { hidden: action.hidden ?? [] });
-      case 'click':
+      case 'click': {
         await refuseWhileDialog(live);
-        await guard(live, locate(live.page, action.target), 'click');
-        return act(live, (page) =>
-          action.double === true
-            ? locate(page, action.target).dblclick({ timeout: actionTimeoutMs })
-            : locate(page, action.target).click({ timeout: actionTimeoutMs })
+        const cleared = await guard(
+          live,
+          locate(live.page, action.target),
+          'click',
+          action
         );
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            action.double === true
+              ? locate(page, action.target).dblclick({
+                  timeout: actionTimeoutMs,
+                })
+              : locate(page, action.target).click({ timeout: actionTimeoutMs })
+          )
+        );
+      }
       case 'fill':
         return act(live, (page) =>
           locate(page, action.target).fill(action.text, {
@@ -1037,15 +1113,20 @@ export const browserSession = ({
             timeout: actionTimeoutMs,
           })
         );
-      case 'check':
+      case 'check': {
         await refuseWhileDialog(live);
-        if (action.checked)
-          await guard(live, locate(live.page, action.target), 'check');
-        return act(live, (page) =>
-          locate(page, action.target).setChecked(action.checked, {
-            timeout: actionTimeoutMs,
-          })
+        const cleared = action.checked
+          ? await guard(live, locate(live.page, action.target), 'check', action)
+          : undefined;
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            locate(page, action.target).setChecked(action.checked, {
+              timeout: actionTimeoutMs,
+            })
+          )
         );
+      }
       case 'hover':
         return act(live, (page) =>
           locate(page, action.target).hover({ timeout: actionTimeoutMs })
@@ -1053,6 +1134,7 @@ export const browserSession = ({
       case 'press': {
         const { key, target } = action;
         const activation = activatingKeys[key];
+        let cleared: Seen['cleared'];
         if (activation !== undefined) {
           await refuseWhileDialog(live);
           const focused =
@@ -1061,12 +1143,15 @@ export const browserSession = ({
               : locate(live.page, target);
           // Nothing focused: the key goes to the page itself.
           if (target !== undefined || (await focused.count()) > 0)
-            await guard(live, focused, activation);
+            cleared = await guard(live, focused, activation, action);
         }
-        return act(live, (page) =>
-          target === undefined
-            ? page.keyboard.press(key)
-            : locate(page, target).press(key, { timeout: actionTimeoutMs })
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            target === undefined
+              ? page.keyboard.press(key)
+              : locate(page, target).press(key, { timeout: actionTimeoutMs })
+          )
         );
       }
       case 'upload':
@@ -1156,16 +1241,24 @@ export const browserSession = ({
           { snapshot: false }
         );
       case 'act':
-        return fastAct(live, action.act);
+        return fastAct(live, action.act, action);
       case 'page': {
         const page = live.page;
-        // A script's raw page passes no guard: none on a page that takes payment.
-        if ((await page.locator(cardFields.join(', ')).count()) > 0)
-          throw new DangerousAction('payment');
-        return seen(
+        // A script's raw page passes no guard: a page that takes payment needs an approval for it.
+        const takesPayment =
+          (await page.locator(cardFields.join(', ')).count()) > 0;
+        const cleared = await clear(
           live,
-          { attach: { endpoint, targetId: await targetOf(page) } },
-          { snapshot: false, from: page }
+          takesPayment ? 'payment' : undefined,
+          action
+        );
+        return withCleared(
+          cleared,
+          await seen(
+            live,
+            { attach: { endpoint, targetId: await targetOf(page) } },
+            { snapshot: false, from: page }
+          )
         );
       }
     }

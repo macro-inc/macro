@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { type Control, dangerOf } from '../danger.ts';
+import { type Control, dangerOf, dangers, verdictOf } from '../danger.ts';
+import { underMandate, withMandate } from '../mandate.ts';
 
 const button = (name: string, more: Partial<Control> = {}): Control => ({
   tag: 'button',
@@ -78,4 +79,45 @@ test("submitting a form that takes a card is a payment whatever its button says;
   expect(
     dangerOf(button('Continue', { submits: true }), 'click')
   ).toBeUndefined();
+});
+
+test('a sign-up run on a site lets that site and its subdomains accept terms without asking, and nothing else: a payment there, terms elsewhere, or no mandate still need a yes', () => {
+  const mandate = { kind: 'sign_up', host: 'fastmail.com' } as const;
+  expect(verdictOf('accept_terms', { mandate }, 'fastmail.com')).toEqual({
+    kind: 'mandated',
+    danger: 'accept_terms',
+  });
+  expect(verdictOf('accept_terms', { mandate }, 'app.fastmail.com').kind).toBe(
+    'mandated'
+  );
+  expect(verdictOf('accept_terms', { mandate }, 'notfastmail.com')).toEqual({
+    kind: 'refused',
+    danger: 'accept_terms',
+  });
+  for (const danger of dangers.filter((each) => each !== 'accept_terms'))
+    expect(verdictOf(danger, { mandate }, 'fastmail.com')).toEqual({
+      kind: 'refused',
+      danger,
+    });
+  expect(verdictOf('accept_terms', {}, 'fastmail.com').kind).toBe('refused');
+});
+
+test('with an approval, a dangerous step is let by only once the approval is used up for its danger; a safe step needs nothing', () => {
+  expect(verdictOf('payment', { approval: 'r1' }, 'shop.example')).toEqual({
+    kind: 'needs_approval',
+    danger: 'payment',
+    approval: 'r1',
+  });
+  expect(verdictOf(undefined, {}, 'shop.example')).toEqual({ kind: 'safe' });
+});
+
+test('a mandate rides on the steps of the run it was set for, only those that can activate a control, and not past it', async () => {
+  const mandate = { kind: 'sign_up', host: 'fastmail.com' } as const;
+  const click = { kind: 'click', target: { ref: 'e1' } } as const;
+  const inside = await underMandate(mandate, async () => [
+    withMandate(click),
+    withMandate({ kind: 'snapshot' }),
+  ]);
+  expect(inside).toEqual([{ ...click, mandate }, { kind: 'snapshot' }]);
+  expect(withMandate(click)).toEqual(click);
 });

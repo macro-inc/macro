@@ -115,14 +115,100 @@ export const dangerWords = (danger: Danger): string =>
     .with('accept_terms', () => 'accepting terms')
     .exhaustive();
 
+/**
+ * Work the runtime itself knows was asked for, which lets some dangers by
+ * without a person's approval. Only a sign-up run (the `macro/sign-up`
+ * skill) on a site lets that site's terms be accepted: signing up is
+ * accepting them. Anything else it meets (a payment, a deletion) still asks.
+ */
+export type Mandate = { readonly kind: 'sign_up'; readonly host: string };
+
+/** The dangers each mandate covers. */
+const mandateCovers = (mandate: Mandate): readonly Danger[] =>
+  match(mandate)
+    .with({ kind: 'sign_up' }, () => ['accept_terms'] as const)
+    .exhaustive();
+
+/** Whether `host` is the mandate's site or one of its subdomains. */
+const onSite = (mandate: Mandate, host: string): boolean =>
+  host === mandate.host || host.endsWith(`.${mandate.host}`);
+
+/** What a step brings that may let a dangerous control be activated. */
+export type Clearance = {
+  /** A request people approved (`confirmWithPeople`), used up by this step. */
+  readonly approval?: string;
+  readonly mandate?: Mandate;
+};
+
+/** What the guard decides for a step that would activate a control on `host`. */
+export type Verdict =
+  | { readonly kind: 'safe' }
+  /** Dangerous, and the step's mandate covers it here. */
+  | { readonly kind: 'mandated'; readonly danger: Danger }
+  /** Dangerous: it runs only if the approval can be used for this danger. */
+  | {
+      readonly kind: 'needs_approval';
+      readonly danger: Danger;
+      readonly approval: string;
+    }
+  | { readonly kind: 'refused'; readonly danger: Danger };
+
+export const verdictOf = (
+  danger: Danger | undefined,
+  clearance: Clearance,
+  host: string
+): Verdict => {
+  if (danger === undefined) return { kind: 'safe' };
+  const { mandate, approval } = clearance;
+  if (
+    mandate !== undefined &&
+    mandateCovers(mandate).includes(danger) &&
+    onSite(mandate, host)
+  )
+    return { kind: 'mandated', danger };
+  if (approval !== undefined)
+    return { kind: 'needs_approval', danger, approval };
+  return { kind: 'refused', danger };
+};
+
+/** How a dangerous step was let by, for its span. */
+export type Cleared = 'mandated' | 'approved';
+
 /** How a refused dangerous step's error starts. */
 export const dangerMark = 'dangerous_action:';
 
+/** Why a dangerous step was refused. */
+export type Refusal =
+  /** It brought no approval. */
+  | 'unapproved'
+  /** Its approval wasn't approved, was for another danger, expired or was used. */
+  | 'approval_unusable';
+
+/** Whether a step's error, possibly from another process, says it was refused as dangerous. */
+export const isDangerous = (error: unknown): boolean =>
+  error instanceof Error && error.message.startsWith(dangerMark);
+
 /** A step refused for its danger: the browser span reads the danger off it. */
 export class DangerousAction extends Error {
-  constructor(readonly danger: Danger) {
+  constructor(
+    readonly danger: Danger,
+    readonly refusal: Refusal = 'unapproved'
+  ) {
     super(
-      `${dangerMark} this is ${dangerWords(danger)} (${danger}), which you never do yourself. Nothing was clicked. Take a screenshot of what you would do (screenshot with its element or the page) and send it to the person you work for (dmOwner, or the thread you were asked in, with screenshots: [shot]), asking them to do it. Don't try it another way.`
+      `${dangerMark} this is ${dangerWords(danger)} (${danger}), which you never do without a person's yes. Nothing was clicked. ${match(
+        refusal
+      )
+        .with(
+          'unapproved',
+          () =>
+            "Take a screenshot of what you would do (screenshot with its element), then ask with confirmWithPeople({ question, screenshot, danger }). When they approve, do this same step again with approval: the request's id."
+        )
+        .with(
+          'approval_unusable',
+          () =>
+            'The approval you gave is not usable for it: not approved (yet), for another danger, expired, or already used for one action. Ask again with confirmWithPeople if you still need to.'
+        )
+        .exhaustive()} Don't try it another way.`
     );
     this.name = 'DangerousAction';
   }

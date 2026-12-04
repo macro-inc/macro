@@ -22,7 +22,7 @@ const mostPasswordFields = 2;
 
 export const signUp = skill({
   name: 'sign-up',
-  version: 2,
+  version: 3,
   useWhen:
     'Use when you must make a new account on a website for yourself, with your own email address, and confirm that email.',
   input: z.object({
@@ -33,6 +33,11 @@ export const signUp = skill({
   output: z.object({ item: VaultItem }),
   needs: { browser: true, secrets: ['copy', 'write'], mailbox: ['read'] },
   guidance,
+  // Signing up is accepting the site's terms; a payment on it still asks.
+  mandate: ({ site }) => ({
+    kind: 'sign_up',
+    host: new URL(site).hostname.replace(/^www\./, ''),
+  }),
   run: async (s, { site, plan }) => {
     const host = hostOf(site);
     const address = await s.mailbox.address();

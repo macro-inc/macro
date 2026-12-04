@@ -38,6 +38,7 @@ import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
 import { type BrowserExit, exitReader } from './exit.ts';
 import { writeField } from './fast/platform.ts';
+import { withMandate } from './mandate.ts';
 import { browserSession } from './session.ts';
 import { screenArgv } from './shot.ts';
 
@@ -230,7 +231,7 @@ const makePorts = (base: Base): BrowserPorts => {
       step: (action) =>
         base.trace('browser.request', async (span) => {
           span.set('browser.step', action.kind);
-          return send(action, span.traceparent());
+          return send(withMandate(action), span.traceparent());
         }),
       save: (input) =>
         base.trace('browser.request', async (span) => {
@@ -323,7 +324,7 @@ const makePorts = (base: Base): BrowserPorts => {
       parent
     );
   base.side.serve(routeName, bridgeHandler(guarded, save));
-  return { ...shared, step: (action) => guarded(action), save };
+  return { ...shared, step: (action) => guarded(withMandate(action)), save };
 };
 
 /** One set of ports per context: the agent's process keeps one session, and serves only it. */

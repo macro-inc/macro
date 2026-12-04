@@ -322,6 +322,55 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  'an approval lets one payment by: used up for its danger before the click, never for another danger or a second time',
+  async () => {
+    const used: string[] = [];
+    const approving = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      useApproval: async (approval, danger) => {
+        const fresh = approval === 'yes-to-pay' && danger === 'payment';
+        if (!fresh || used.includes(approval)) return false;
+        used.push(approval);
+        return true;
+      },
+    });
+    const approved = (action: Step) =>
+      step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: approving.step,
+          trace: passthrough,
+        },
+        action
+      );
+    await approved({ kind: 'open', url: at('/checkout') });
+    const pay = {
+      kind: 'click',
+      target: { role: 'button', name: 'Continue' },
+      approval: 'yes-to-pay',
+    } satisfies Step;
+    await expect(
+      approved({
+        kind: 'click',
+        target: { role: 'button', name: 'Delete my account' },
+        approval: 'yes-to-pay',
+      })
+    ).rejects.toThrow(dangerMark);
+    await approved(pay);
+    expect(
+      (await approved({ kind: 'read', target: { selector: '#out' } })).text
+    ).toContain('paid');
+    await expect(approved(pay)).rejects.toThrow(dangerMark);
+    expect(used).toEqual(['yes-to-pay']);
+    await approving.close();
+  }
+);
+
+test.skipIf(!available)(
   'a screenshot blacks out a card field and a field a vault value was pasted into, and nothing else',
   async () => {
     await run({ kind: 'open', url: at('/pay') });

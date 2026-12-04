@@ -55,6 +55,8 @@ export type SubgoalReason =
   | 'unanswered'
   | 'dialog'
   | 'failing'
+  /** A step was refused as dangerous: ask people (`confirmWithPeople`), then do it with the approval. */
+  | 'dangerous'
   /** The engine waited for a code in the agent's own mailbox and none came: ask for a new one, or retry. */
   | 'no_code';
 
