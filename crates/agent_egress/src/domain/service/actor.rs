@@ -38,8 +38,27 @@ where
     Forward: Forwarder + 'static,
     Approvals: OwnerApprovals,
 {
-    #[tracing::instrument(skip_all, err, fields(session_id = %grant.session, ?destination))]
+    // No `err`: a refusal (a server the owner removed, a closed session) is
+    // answered and logged by the proxy, so this span is marked only for a
+    // fault.
+    #[tracing::instrument(skip_all, fields(
+        session_id = %grant.session,
+        ?destination,
+        otel.status_code = tracing::field::Empty,
+    ))]
     pub(super) async fn actor_exchange(
+        &self,
+        token: &SessionToken,
+        grant: &SessionGrant,
+        destination: &McpDestination,
+        request: Value,
+    ) -> Result<ProxyResponse, EgressError> {
+        self.exchange_for_actor(token, grant, destination, request)
+            .await
+            .inspect_err(mark_fault)
+    }
+
+    async fn exchange_for_actor(
         &self,
         token: &SessionToken,
         grant: &SessionGrant,

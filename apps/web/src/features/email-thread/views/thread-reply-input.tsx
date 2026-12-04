@@ -183,10 +183,11 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                   clear: ctx.replyRequest.clear,
                 },
                 exitToThread: (target) => {
+                  // With no message selected, the one it answers.
                   const id =
                     target === 'last'
                       ? ctx.messages.list().at(-1)?.db_id
-                      : ctx.messages.focusedId();
+                      : (ctx.messages.focusedId() ?? props.replyingTo()?.db_id);
                   if (!id) return false;
                   return focusMessage(id);
                 },

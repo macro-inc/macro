@@ -17,6 +17,13 @@ import type { Disk } from '../../context/disk.ts';
 import { ringMs } from './arbiter.ts';
 import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';
 import { type CallsPaths, placePrefix } from './config.ts';
+import {
+  chatPollMs,
+  liveLine,
+  recentMs,
+  recentSection,
+  unseen,
+} from './conversation.ts';
 import { type EventLog, type TrackRecorder, watchLoop } from './events.ts';
 import type { IdList } from './ledger.ts';
 import {
@@ -26,6 +33,8 @@ import {
   refusal,
   refusalExits,
 } from './macro.ts';
+import { agentCallMs } from './peer.ts';
+import { defaultPreferences, parsePreferences } from './preferences.ts';
 import { type RetryOptions, retry, roomConnect, tokenRetry } from './retry.ts';
 import {
   agentVoice,
@@ -53,6 +62,8 @@ import {
   type Speaker,
 } from './types.ts';
 
+/** Said when a call with only agents on it reaches its cap. */
+export const agentCapLine = "We're out of time, so I'll hang up here. Bye.";
 /** What the agent says as it comes in, so people know it's there. */
 export const greeting = (name: string): string => `Hi, it's ${name}.`;
 /** On a call it chose to join: one line saying who it is, then its name only. */
@@ -125,6 +136,10 @@ export type CallSession = Speech & {
   readonly hear: (who: string, name: string, frame: Int16Array) => void;
   /** Someone left: their listener goes. */
   readonly gone: (who: string) => void;
+  /** Whether everyone else on the call is another AI agent. */
+  readonly agentsOnly: () => boolean;
+  /** The agent is leaving: another agent on the call hears it is done, and doesn't answer. */
+  readonly bye: () => void;
   readonly close: () => Promise<void>;
 };
 
@@ -136,6 +151,8 @@ export type SessionNeeds = {
   /** Milliseconds since the join started. */
   readonly now: () => number;
   readonly card: (who: string, alone: boolean) => Promise<string>;
+  /** Another agent on the call said it is done: leave without answering. */
+  readonly peerDone: () => void;
 };
 
 /** The people area, as much as a call uses: what the agent knows of whoever is speaking. Never throws. */
@@ -185,7 +202,10 @@ export type JoinPorts = {
   readonly trace: Trace;
   /** The agent's name: how it greets, and what it answers to. */
   readonly name: string;
-  readonly api: Pick<CallApi, 'join' | 'publishScreen'>;
+  readonly api: Pick<
+    CallApi,
+    'join' | 'publishScreen' | 'me' | 'messagesSince'
+  >;
   /** Makes Macro ready (its key decrypted), so the token request's deadline is spent on the request. */
   readonly secrets: () => Promise<void>;
   readonly outbound: Outbound;
@@ -197,6 +217,10 @@ export type JoinPorts = {
   readonly hungUp: Pick<IdList, 'add'>;
   readonly makeShare?: MakeShare;
   readonly people: CallPeople;
+  /** Another agent called: a call from an agent never leads to a call to another (`chain` in the arbiter). */
+  readonly calledByAgent: () => Promise<void>;
+  /** The agent's call preferences file (`config/calls.json`), undefined when there is none. */
+  readonly preferences: () => Promise<string | undefined>;
   /** Macro's `ai.decide`, for whether a line on a group call is for the agent. Without it, only the rule: its name, or a follow-up. */
   readonly screen?: CallScreen;
   /** Hands a finished call to the people area, in a process that outlives this one. */
@@ -204,6 +228,8 @@ export type JoinPorts = {
   readonly clock: Clock;
   /** Monotonic milliseconds. */
   readonly monotonic: () => number;
+  /** How often the call reads its conversation for new messages; `chatPollMs` unless a test says. */
+  readonly chatPollMs?: number;
   readonly paths: CallsPaths;
   readonly disk: Pick<Disk, 'read' | 'write' | 'remove'>;
   readonly proc: Proc;
@@ -428,6 +454,8 @@ export const joinCall = async (
   const leaving = async (why: string): Promise<void> => {
     emit('call.leave', { why });
     clearInterval(aloneCheck);
+    clearInterval(chatWatch);
+    clearTimeout(agentCap);
     stopLoopWatch();
     if (placed !== undefined) {
       await outbound
@@ -462,6 +490,19 @@ export const joinCall = async (
     });
     if (why !== undefined) void finish(why);
   }, aloneCheckMs);
+  // Two agents never talk forever: a call with only agents on it ends at the cap.
+  const agentCap = setTimeout(() => {
+    const speech = session;
+    if (speech === undefined || !speech.agentsOnly()) return;
+    emit('call.agent_cap', { ms: agentCallMs });
+    void (async () => {
+      speech.bye();
+      await speech
+        .say(agentCapLine, { allowInterruptions: false })
+        .catch(ignore);
+      await leaveAfterGoodbye('agent call time cap');
+    })();
+  }, agentCallMs);
 
   // Every limit on what sharing shows is the share part's; a call only hands it the room and the voice.
   const share = ports.makeShare?.({
@@ -478,18 +519,69 @@ export const joinCall = async (
     emit,
   });
 
-  const leaveAfterGoodbye = async () => {
+  const leaveAfterGoodbye = async (why = 'hang_up tool') => {
+    session?.bye();
     await hungUp.add(callId).catch(ignore);
     const until = monotonic() + goodbyeMostMs;
     await clock.sleep(goodbyeStartMs);
     while (monotonic() < until && session?.busy() === true)
       await clock.sleep(goodbyePollMs);
-    await finish('hang_up tool');
+    await finish(why);
   };
+  /** The other agent said it's done: no answer, just out once anything in flight has played. */
+  const leaveAfterPeer = async () => {
+    emit('call.peer_done');
+    await leaveAfterGoodbye('the other agent hung up');
+  };
+
+  // The conversation the call belongs to: its recent messages for the brain's
+  // first message, and every new one, as it comes, for its next turn.
+  const conversationId = kind === 'channel' ? id : undefined;
+  const seenMessages = new Set<string>();
+  const joinedAt = clock.now();
+  const me = api.me().catch(() => '');
+  const recent =
+    conversationId === undefined
+      ? undefined
+      : async () => {
+          const messages = await api.messagesSince(
+            conversationId,
+            joinedAt.subtract({ milliseconds: recentMs })
+          );
+          unseen(messages, seenMessages);
+          emit('chat.recent', { messages: messages.length });
+          return recentSection(messages, await me);
+        };
+  const addressed = addressing({
+    name: ports.name,
+    nameOnly: uninvited,
+    screen: ports.screen,
+  });
+  let reading = false;
+  const chatWatch = setInterval(() => {
+    if (conversationId === undefined || reading || finished) return;
+    reading = true;
+    void (async () => {
+      try {
+        const fresh = unseen(
+          await api.messagesSince(conversationId, joinedAt),
+          seenMessages
+        );
+        const mine = await me;
+        for (const message of fresh) addressed.noted(liveLine(message, mine));
+        if (fresh.length > 0) emit('chat.live', { messages: fresh.length });
+      } catch (error) {
+        emit('chat.read_failed', { error: message(error) });
+      } finally {
+        reading = false;
+      }
+    })();
+  }, ports.chatPollMs ?? chatPollMs);
 
   const brain = ports.brain({
     callId,
     channel: kind === 'channel' ? id : undefined,
+    recent,
     placed:
       placed === undefined
         ? undefined
@@ -530,6 +622,16 @@ export const joinCall = async (
       () => void speech.say(ports.openingLine(placed.reason)).catch(ignore),
       openDelayMs
     );
+  };
+
+  /** Whether its preferences have it say hello as it joins. */
+  const greets = async (): Promise<boolean> => {
+    const read = parsePreferences(
+      await ports.preferences().catch(() => undefined)
+    );
+    if (read.ok) return read.preferences.greetOnJoin;
+    emit('call.preferences_invalid', { why: read.why });
+    return defaultPreferences.greetOnJoin;
   };
 
   /** Display names, for the transcript the screen reads. */
@@ -588,6 +690,8 @@ export const joinCall = async (
   const abandon = async (stage: string, error: unknown): Promise<Outcome> => {
     finished = true;
     clearInterval(aloneCheck);
+    clearInterval(chatWatch);
+    clearTimeout(agentCap);
     stopLoopWatch();
     await session?.close().catch(ignore);
     await room?.leave();
@@ -606,14 +710,11 @@ export const joinCall = async (
         humans: () => room?.humans().length ?? 0,
         current: () => room?.lastSpeaker() ?? nobody,
       },
-      addressing: addressing({
-        name: ports.name,
-        nameOnly: uninvited,
-        screen: ports.screen,
-      }),
+      addressing: addressed,
       emit,
       now: log.now,
       card: (who, alone) => ports.people.cards([who], 'call', { alone }),
+      peerDone: () => void leaveAfterPeer(),
     });
   } catch (error) {
     return abandon('voice', error);
@@ -648,10 +749,14 @@ export const joinCall = async (
   started = true;
   if (finished) return over.promise;
   if (placed !== undefined) open();
-  else
-    void voice
-      .say(uninvited ? uninvitedGreeting(ports.name) : greeting(ports.name))
-      .catch(ignore);
+  else if (uninvited)
+    void voice.say(uninvitedGreeting(ports.name)).catch(ignore);
+  // Called by another agent: it opens with why it called, so no greeting over it.
+  else if (voice.agentsOnly()) {
+    emit('call.greeting_skipped');
+    await ports.calledByAgent().catch(ignore);
+  } else if (await greets()) void voice.say(greeting(ports.name)).catch(ignore);
+  else emit('call.greeting_off');
   await warm;
   return over.promise;
 };

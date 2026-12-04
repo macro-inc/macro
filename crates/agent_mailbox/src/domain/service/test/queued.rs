@@ -282,6 +282,7 @@ async fn a_queued_reply_the_provider_rejects_fails_for_good() {
         cc: vec![],
         subject: "Lunch?".to_owned(),
         text_body: Some("Lunch?".to_owned()),
+        html_body: None,
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),

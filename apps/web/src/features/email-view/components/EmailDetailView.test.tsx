@@ -1,4 +1,5 @@
 import type { EmailThreadHost } from '@app/features/email-thread/context/email-thread-context';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import {
   attachGlobalDOMScope,
   useHotKeyRoot,
@@ -17,6 +18,8 @@ type KeyboardHandlers = Parameters<
 const state = vi.hoisted(() => ({
   splitScope: '',
   closeThread: vi.fn(),
+  previous: null as SplitContent | null,
+  goBack: vi.fn(),
   loadFailed: false,
   cancel: vi.fn(() => false),
 }));
@@ -34,6 +37,7 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     splitHotkeyScope: state.splitScope,
     isPanelActive: () => true,
+    handle: { previousContent: () => state.previous, goBack: state.goBack },
   }),
   useCanAutofocusSplitContent: () => false,
   useSplitDisplayName: () => {},
@@ -110,6 +114,8 @@ vi.mock('../views/email-detail', () => ({
 
 beforeEach(() => {
   state.closeThread.mockReset();
+  state.previous = null;
+  state.goBack.mockReset();
   state.cancel.mockReset().mockReturnValue(false);
 });
 afterEach(() => {
@@ -161,4 +167,15 @@ it('unwinds thread state on Escape before going back to the list', () => {
 
   press('Escape');
   expect(state.closeThread).toHaveBeenCalledOnce();
+});
+
+it('goes back to Search on Escape when the thread was opened from it', () => {
+  state.previous = { type: 'component', id: 'search' };
+  const view = renderThread(false);
+  expect(view.getByText('Thread content')).toBeTruthy();
+
+  press('Escape');
+
+  expect(state.goBack).toHaveBeenCalledOnce();
+  expect(state.closeThread).not.toHaveBeenCalled();
 });

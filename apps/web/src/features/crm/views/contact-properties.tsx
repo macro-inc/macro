@@ -8,6 +8,10 @@ import {
   ContactEmailList,
   ContactEmailPill,
 } from '../components/contact-email-property';
+import {
+  ContactLinkedinChip,
+  ContactLinkedinList,
+} from '../components/contact-linkedin-property';
 import { useCrmContext } from '../context/crm-context';
 import {
   type CrmContact,
@@ -72,6 +76,44 @@ export function ContactEmailField(props: {
             });
           }}
         />
+      )}
+    </Show>
+  );
+}
+
+/**
+ * The person's LinkedIn profile: a chip in the header when one is set, and
+ * the editable row in Record details. Servers that predate the field omit it
+ * (`undefined`), and the field then shows nowhere.
+ */
+export function ContactLinkedinField(props: {
+  contact: CrmContact;
+  surface: ContactPropertySurface;
+}) {
+  const mutation = useCrmContext().editContactLinkedin();
+  return (
+    <Show when={props.contact.id} keyed>
+      {(contactId) => (
+        <Show
+          when={props.surface === 'details'}
+          fallback={
+            <Show when={props.contact.linkedinUrl}>
+              {(url) => <ContactLinkedinChip url={url()} />}
+            </Show>
+          }
+        >
+          <ContactLinkedinList
+            url={props.contact.linkedinUrl ?? null}
+            errorMessage={(error) =>
+              thrownResultErrorHasCode(error, 'BAD_REQUEST')
+                ? t('crm.linkedinInvalid')
+                : editError(error)
+            }
+            save={async (url) => {
+              await mutation.mutateAsync({ contactId, url });
+            }}
+          />
+        </Show>
       )}
     </Show>
   );

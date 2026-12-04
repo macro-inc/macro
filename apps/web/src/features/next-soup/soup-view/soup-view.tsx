@@ -677,7 +677,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     searchText,
     featuredIds,
     moreChatCount,
+    shownChatIds,
     showMoreChats,
+    hideMoreChats,
     isSearchServiceLoading,
     isLocalSearchSettling,
     isKeptSearchRow,
@@ -713,6 +715,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   });
   // Where Search says the next results are loading: above the rows it keeps.
   const searchingAtTop = () => currentView() === 'search' && !isTouchDevice();
+  // Keyboard focus moves to the best match the chats fold under, where the
+  // row that lists them again sits.
+  const foldChats = () => {
+    const shown = shownChatIds();
+    const under = featuredIds()
+      .filter((id) => !shown.includes(id))
+      .at(-1);
+    hideMoreChats();
+    const target = under ? soup.navigate.toId(under) : undefined;
+    if (target)
+      virtualizerHandle()?.scrollToIndex(target.index, { align: 'nearest' });
+    panel.panelRef()?.focus({ preventScroll: true });
+  };
 
   const narrowLayout = createMemo<NarrowLayoutVariant>(() => {
     const view = currentView();
@@ -855,6 +870,11 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       failed: (groupKey) => Boolean(groupPageError(groupKey)),
     },
     bringKeyboardIn,
+    search: {
+      active: () => currentView() === 'search',
+      shownChatIds,
+      foldChats,
+    },
   });
 
   // Register entity action hotkeys
@@ -1683,13 +1703,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                 <Show
                                   when={
                                     i() === featuredCount() - 1 &&
-                                    moreChatCount() > 0
+                                    (moreChatCount() > 0 ||
+                                      shownChatIds().length > 0)
                                   }
                                 >
                                   <SearchMoreChats
                                     count={moreChatCount()}
+                                    expanded={shownChatIds().length > 0}
                                     rowFamily={rowEntry().family}
-                                    onShow={() => {
+                                    onToggle={() => {
+                                      if (shownChatIds().length > 0) {
+                                        foldChats();
+                                        return;
+                                      }
                                       // Keyboard focus moves to the first chat
                                       // shown, where this row was.
                                       const index = i() + 1;

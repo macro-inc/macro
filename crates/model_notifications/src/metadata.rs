@@ -552,8 +552,9 @@ pub struct ChannelMessageSendMetadata {
     /// The message id
     #[serde(alias = "message_id")]
     pub message_id: String,
-    /// Whether the message includes attachments.
-    #[serde(skip)]
+    /// Whether the message includes attachments. Stored with the notification
+    /// so a message that is only an attachment still has a preview.
+    #[serde(default)]
     pub has_attachments: bool,
     #[serde(flatten)]
     pub common: CommonChannelMetadata,
@@ -617,8 +618,9 @@ pub struct ChannelMentionMetadata {
     /// The message content
     #[serde(alias = "message_content")]
     pub message_content: String,
-    /// Whether the message includes attachments.
-    #[serde(skip)]
+    /// Whether the message includes attachments. Stored with the notification
+    /// so a message that is only an attachment still has a preview.
+    #[serde(default)]
     pub has_attachments: bool,
     /// the id of the thread
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -653,8 +655,9 @@ pub struct ChannelReplyMetadata {
     /// The message content
     #[serde(alias = "message_content")]
     pub message_content: String,
-    /// Whether the message includes attachments.
-    #[serde(skip)]
+    /// Whether the message includes attachments. Stored with the notification
+    /// so a message that is only an attachment still has a preview.
+    #[serde(default)]
     pub has_attachments: bool,
     /// The user who sent the root message of the thread
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1118,24 +1121,36 @@ pub struct TaskAssignedMetadata {
     pub sender_profile_picture_url: Option<String>,
 }
 
-/// Helper to parse XML message content to plain text, returning None on failure.
+/// The preview of a message that has attachments and no text.
+const ATTACHMENT_ONLY_PREVIEW: &str = "Sent an attachment";
+
+/// Helper to parse XML message content to plain text. Markup the formatter
+/// drops, such as a reply's quoted target, leaves blank lines behind, so the
+/// text is trimmed.
 fn parse_message_plain_text(content: &str) -> Result<String, Report> {
     let parsed = ParsedXmlText::parse(content)?;
-    Ok(PlainTextFormatter::format_xml_text(parsed).0)
+    Ok(PlainTextFormatter::format_xml_text(parsed)
+        .0
+        .trim()
+        .to_string())
 }
 
+/// A channel message as written, without the quotes of the messages it
+/// replies to; `None` when nothing else is left.
+pub fn channel_message_without_reply_quotes(content: &str) -> Option<String> {
+    let text = mention_utils::parse::without_leading_reply_targets(content).trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// A channel message's preview: its text, or [`ATTACHMENT_ONLY_PREVIEW`] when
+/// the message is only an attachment.
 fn parse_message_plain_text_or_attachment(
     content: &str,
     has_attachments: bool,
 ) -> Result<String, Report> {
-    let mut text = parse_message_plain_text(content)?;
-    let attached_items = "[attached items]";
-    if has_attachments && text.trim().is_empty() {
-        return Ok(attached_items.to_string());
-    }
-    if has_attachments {
-        text.push('\n');
-        text.push_str(attached_items);
+    let text = parse_message_plain_text(content)?;
+    if text.is_empty() && has_attachments {
+        return Ok(ATTACHMENT_ONLY_PREVIEW.to_string());
     }
     Ok(text)
 }

@@ -383,6 +383,10 @@ const DELETE_SCOPE_OPTIONS = [
   label: string;
 }[];
 
+function reportDeleteFailure(error: Error) {
+  toast.failure('Failed to delete event', { subtext: error.message });
+}
+
 function DeleteEventDialog(
   props: ManagedDialogProps & {
     event: CalendarEvent;
@@ -395,13 +399,12 @@ function DeleteEventDialog(
   const [scope, setScope] = createSignal<CalendarDeletionScope>('this_event');
   const deleteEvent = useDeleteCalendarEventMutation({
     onSuccess: () => props.onDeleted(),
-    onError: (error) => {
-      toast.failure('Failed to delete event', { subtext: error.message });
-    },
+    onError: reportDeleteFailure,
   });
   const confirm = () => {
     const effectiveScope = isRecurring() ? scope() : 'all';
     deleteEvent.mutate({
+      onRefused: reportDeleteFailure,
       eventId: props.event.eventId,
       calendarId: props.event.calendarId,
       scope: effectiveScope,

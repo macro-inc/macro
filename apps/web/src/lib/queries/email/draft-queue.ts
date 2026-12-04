@@ -1,3 +1,7 @@
+import type {
+  DraftAttempt,
+  LocalDraft,
+} from '@app/features/email-compose/core/local-draft';
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -436,49 +440,72 @@ function refreshAfterCommittedSave() {
   queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
 }
 
-/** Deletes over the queue; a commit mirrors useDeleteDraftMutation's cache effects. */
-export async function deleteEmailDraftQueued(input: {
+/**
+ * Records a discard beside the working copy before the composer waits for
+ * its saves: a save not yet queued yields to it, the delete reuses it, and
+ * the next tab finishes it if this one closes first.
+ */
+export async function requestEmailDraftDiscard(draftId: string): Promise<void> {
+  // A blocked queue refuses the delete, which would leave the request behind.
+  if (graphqlDraftQueueBlocked()) return;
+  const local = await readLocalDraft(draftId);
+  if (local) await beginDraftAttempt(local, 'delete');
+}
+
+type DraftDeleteInput = {
   draftGeneration?: number;
   draftId: string;
   threadId: string;
   completingThread?: boolean;
-}): Promise<QueuedDraftDelete> {
+};
+
+/** Deletes over the queue; a commit mirrors useDeleteDraftMutation's cache effects. */
+export async function deleteEmailDraftQueued(
+  input: DraftDeleteInput
+): Promise<QueuedDraftDelete> {
   getGraphqlSoupClient();
   assertEmailDraftQueueAvailable();
   heldSaves.delete(input.draftId);
   const local = await readLocalDraft(input.draftId);
   const attempt = local ? await beginDraftAttempt(local, 'delete') : undefined;
+  return await queueDraftDelete(input, local, attempt);
+}
+
+/** `resuming` replays a closed tab's discard: failing to queue it says nothing. */
+async function queueDraftDelete(
+  input: DraftDeleteInput,
+  local: LocalDraft | undefined,
+  attempt: DraftAttempt | undefined,
+  resuming = false
+): Promise<QueuedDraftDelete> {
   const abandon = async () => {
     if (attempt) await abandonDraftDelete(attempt).catch(reportError);
   };
-  let outcome: Awaited<ReturnType<typeof executeGraphqlDeleteEmailDraft>>;
-  try {
-    const cached = await readCachedDraftAndThread(
-      input.draftId,
-      input.threadId
-    );
-    const client = getGraphqlSoupClient();
-    assertEmailDraftQueueAvailable();
-    outcome = await executeGraphqlDeleteEmailDraft(client, {
-      existingDraft: cached.existingDraft,
-      existingThread: cached.existingThread,
-      authorizationEpoch: cached.authorizationEpoch,
-      mutationUuid: cached.mutationUuid ?? local?.key ?? input.draftId,
-      draftId: local?.draftId ?? String(cached.draftId),
-      clientMetadata: attempt,
-      draftGeneration:
-        input.draftGeneration ??
-        local?.content.draft_generation ??
-        cached.existingDraft?.draftGeneration ??
-        0,
-      threadDbId: cached.threadDbId,
-    });
-  } catch (error) {
-    await abandon();
-    throw error;
-  }
+  // A delete that never reaches the queue, as when a stalled cache does not
+  // answer, leaves the request for the next start to queue.
+  const cached = await readCachedDraftAndThread(input.draftId, input.threadId);
+  const client = getGraphqlSoupClient();
+  assertEmailDraftQueueAvailable();
+  const outcome = await executeGraphqlDeleteEmailDraft(client, {
+    existingDraft: cached.existingDraft,
+    existingThread: cached.existingThread,
+    authorizationEpoch: cached.authorizationEpoch,
+    mutationUuid: cached.mutationUuid ?? local?.key ?? input.draftId,
+    draftId: local?.draftId ?? String(cached.draftId),
+    clientMetadata: attempt,
+    draftGeneration:
+      input.draftGeneration ??
+      local?.content.draft_generation ??
+      cached.existingDraft?.draftGeneration ??
+      0,
+    threadDbId: cached.threadDbId,
+  });
   if (outcome.kind === 'failed') {
-    await abandon();
+    // Only the server's refusal ends the request. One the cache did not take
+    // this time stays, and the next start tries again.
+    if (outcome.code === 'NETWORK' && resuming)
+      throw new Error('Interrupted draft discard was not queued');
+    if (outcome.code !== 'NETWORK') await abandon();
     return {
       kind: 'rejected',
       code: rejection(outcome.code, 'Failed to delete draft', input.threadId),
@@ -503,4 +530,39 @@ export async function deleteEmailDraftQueued(input: {
     reportError(error);
   }
   return { kind: 'committed' };
+}
+
+/**
+ * Queues the delete of a working copy whose discard a closed tab requested
+ * but never queued, under the attempt that tab recorded.
+ */
+export async function finishInterruptedDraftDiscard(
+  draft: LocalDraft
+): Promise<void> {
+  const threadId = draft.serverThreadId ?? draft.threadId;
+  const requested = draft.deleteAttemptId;
+  if (!threadId || !requested) return;
+  await Telemetry.span('email.draft_discard.resume', async (span) => {
+    span.setAttr('email.draft_id', draft.draftId);
+    getGraphqlSoupClient();
+    assertEmailDraftQueueAvailable();
+    const current = await readLocalDraft(draft.draftId);
+    const attempt =
+      current && (await beginDraftAttempt(current, 'delete', requested));
+    if (!current || !attempt) {
+      span.setAttr('email.draft_discard.outcome', 'superseded');
+      return;
+    }
+    const outcome = await queueDraftDelete(
+      {
+        draftId: draft.draftId,
+        threadId,
+        draftGeneration: current.content.draft_generation,
+      },
+      current,
+      attempt,
+      true
+    );
+    span.setAttr('email.draft_discard.outcome', outcome.kind);
+  });
 }
