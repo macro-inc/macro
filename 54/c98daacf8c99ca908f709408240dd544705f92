@@ -1,0 +1,45 @@
+crates/scheduled_action/src/domain/ports.rs
+  s_b0d06207907ff6::t_db41cdf32afb4e 887-888,894
+crates/scheduled_action/src/domain/templates.rs
+  s_b0d06207907ff6::t_db41cdf32afb4e 437,446-454,470,476
+packages/sdk/src/entities/routines/routine.ts
+  s_b0d06207907ff6::t_74b02562a2d025 463-466,470-473,479,711-712,717
+crates/scheduled_action/src/inbound/template_router.rs
+  s_b0d06207907ff6::t_db41cdf32afb4e 3,17,203-213,219-222,237,258
+crates/scheduled_action/src/domain/templates/test.rs
+  s_b0d06207907ff6::t_d5acbe4fded050 859-919
+  s_b0d06207907ff6::t_db41cdf32afb4e 291,402,459,484,562,632,653
+  s_b0d06207907ff6::t_a1fea6df5cd060 858
+packages/sdk/generated/scheduled-action/types.gen.ts
+  s_b0d06207907ff6::t_4d3207441dd08e 3398-3405
+packages/sdk/specs/scheduled-action.json
+  s_b0d06207907ff6::t_4d3207441dd08e 2134-2143
+apps/web/src/lib/service-clients/service-scheduled-action/generated/client.ts
+  s_b0d06207907ff6::t_da949f88a6cfd6 13,2261-2277,2283,2286
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/activateScheduledActionTemplateParams.ts
+  s_b0d06207907ff6::t_598c7c42003db5 1-16
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/index.ts
+  s_b0d06207907ff6::t_92f903f19661f0 30
+apps/web/src/lib/service-clients/service-scheduled-action/openapi.json
+  s_b0d06207907ff6::t_b1330525a4a109 2134-2143
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_b0d06207907ff6::t_8dfd3f9a33c24b 103
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_b0d06207907ff6::t_16634f4b131b22 815
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "54c98daacf8c99ca908f709408240dd544705f92",
+  "prompts": {},
+  "sessions": {
+    "s_b0d06207907ff6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0a1ed93d-646c-4d2d-a698-c3888b576887",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
