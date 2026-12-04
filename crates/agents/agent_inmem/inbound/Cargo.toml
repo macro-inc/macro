@@ -14,6 +14,7 @@ ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
+bot_id = { workspace = true }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
 macro_user_id = { workspace = true }
