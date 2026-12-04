@@ -1,8 +1,9 @@
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, type ButtonProps, cn } from '@ui';
-import { Show, splitProps } from 'solid-js';
+import { createSignal, Show, splitProps } from 'solid-js';
 import { ViewSidebar } from './ViewSidebar';
 
 /**
@@ -28,10 +29,28 @@ export function ViewCreateButton(
   ]);
   const sidebar = () => local.presentation === 'sidebar';
   const label = () => local['aria-label'] ?? t('create.new');
+  const [labelElement, setLabelElement] = createSignal<HTMLSpanElement>();
+  const labelSize = createElementSize(labelElement);
   // A plain accessor: a conditional written in the JSX prop compiles to a
   // memo, which Tooltip's event handlers would create outside any root.
-  const tooltip = () =>
-    sidebar() ? local.tooltip : (local.tooltip ?? label());
+  const tooltip = () => {
+    if (sidebar() || typeof local.tooltip === 'object') return local.tooltip;
+    if (local.tooltip && local.tooltip !== t('create.new')) {
+      return local.tooltip;
+    }
+    return {
+      content: local.tooltip ?? label(),
+      get disabled() {
+        const element = labelElement();
+        return (
+          !local.iconOnly &&
+          (labelSize.width ?? 0) > 0 &&
+          !!element &&
+          element.scrollWidth <= element.clientWidth
+        );
+      },
+    };
+  };
 
   return (
     <Button
@@ -58,6 +77,7 @@ export function ViewCreateButton(
       </Show>
       <Show when={!local.iconOnly}>
         <span
+          ref={setLabelElement}
           class={cn(
             'truncate',
             !sidebar() &&

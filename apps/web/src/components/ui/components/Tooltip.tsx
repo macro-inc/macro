@@ -201,6 +201,7 @@ type TooltipProps = ParentProps<{
   tabIndex?: number;
   disabled?: boolean;
   open?: boolean;
+  measureTarget?: TooltipRootProps['measureTarget'];
 }>;
 
 /** Assembled tooltip; use the compound parts to keep a control as the trigger. */
@@ -221,6 +222,7 @@ function TooltipComponent(props: TooltipProps) {
       disabled={props.disabled}
       open={props.open}
       placement={props.placement}
+      measureTarget={props.measureTarget}
     >
       <TooltipTrigger
         class={cn('inline-flex items-center', props.class)}

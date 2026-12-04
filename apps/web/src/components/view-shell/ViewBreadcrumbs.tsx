@@ -1,4 +1,5 @@
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
+import { mergeRefs } from '@solid-primitives/refs';
 import { cn, Tooltip } from '@ui';
 import {
   type Accessor,
@@ -116,11 +117,18 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
     'isActive',
     'tooltip',
     'type',
+    'ref',
   ]);
+  let target: HTMLButtonElement | undefined;
+  // Detail crumbs truncate a text span beside their icon; return crumbs can
+  // contain plain text. Measure the text, not the surrounding flex wrapper.
+  const measureTarget = () =>
+    target?.querySelector<HTMLElement>('.truncate') ?? target;
 
   const button = () => (
     <button
       {...rest}
+      ref={mergeRefs((element) => (target = element), local.ref)}
       type={local.type ?? 'button'}
       aria-current={local.isActive ? 'page' : undefined}
       class={cn(
@@ -145,6 +153,7 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
           <Tooltip
             class={cn('min-w-0', local.isActive && 'shrink', local.class)}
             label={tooltip()}
+            measureTarget={measureTarget}
           >
             {button()}
           </Tooltip>

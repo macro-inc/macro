@@ -239,7 +239,9 @@ field narrows, down to its 96px minimum, before the header's other actions
 would push its end out of view, and keeps its full width when there is room.
 Inside an `@container/split-header` 600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
 its icon, its caret when it opens a menu, its name and its tooltip, as header
-actions do. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
+actions do. Suppress the default label-only hint while New is fully visible;
+retain explicit contextual hints and shortcuts. Breadcrumb hints measure the
+inner `truncate` text span (or the button for plain text) and open only on overflow. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
 as a second split across 720px: the list docks beside the empty preview above it
 and fills the split below it, never leaving an empty preview behind Show
 navigation. `view-tabs.browser.e2e.ts` holds the Tab rule over the real hotkey engine,
