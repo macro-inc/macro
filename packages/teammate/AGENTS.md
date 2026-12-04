@@ -53,7 +53,7 @@ From this directory, after the root `bun install` and `bun run build` in
 - Owner-configurable behaviors (booleans or bounded ints: greeting, typing
   indicator/speed, fixed DM) belong in `behavior/capabilities/settings/registry.ts`
   (`config/behavior.json`, read via `readBehavior`) so the agent can list
-  (`mySettings`) and update them (`setMySetting`).
+  (`mySettings`) and update them (`setMySetting`, which commits `config/behavior.json` alone so migrations never see a dirty brain).
 - `capabilities/profile` edits the agent's face (`@macro-inc/agent-portrait`),
   name, role, and voice (`PATCH /team_agents/me`); `change_voice` rejoins an
   active call immediately.

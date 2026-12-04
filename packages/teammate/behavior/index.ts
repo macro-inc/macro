@@ -458,7 +458,6 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
-    .use(settingsCapabilities)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -477,6 +476,8 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    // Its changes commit through the agent's own git, so after the heartbeat.
+    .use(settingsCapabilities)
     .use(self)
     .use(patchesCapabilities)
     .use(patchesHandlers(booted))
