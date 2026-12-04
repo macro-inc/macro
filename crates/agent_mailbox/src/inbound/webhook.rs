@@ -213,8 +213,7 @@ pub fn notice(body: &serde_json::Value) -> Result<Option<MailNotice>, MalformedN
     };
     let mailbox = field("inbox_id").ok_or(MalformedNotice::MissingMailbox)?;
     let message = field("message_id").ok_or(MalformedNotice::MissingMessage)?;
-    let message =
-        ProviderMessageId::parse(message).map_err(|_| MalformedNotice::InvalidMessage)?;
+    let message = ProviderMessageId::parse(message).map_err(|_| MalformedNotice::InvalidMessage)?;
     Ok(Some(MailNotice {
         mailbox: ProviderMailboxId(mailbox.to_owned()),
         message,
