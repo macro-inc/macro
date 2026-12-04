@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13666-show-an-ask-macro-composer-over-the-agents-page-without-a-second-entry.md
+  s_eb14d7003d9f13::t_84a1f3f39e5fa4 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6fd3e262b0bdc1b728aab25820fe3d0a466ae631",
+  "prompts": {},
+  "sessions": {
+    "s_eb14d7003d9f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3bb3b75e-8d68-490b-8a60-719d446ec2cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
