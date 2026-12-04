@@ -64,13 +64,15 @@ const showGrid = params.has('grid');
 
 // `?plan` gives a new event's popover its Task tab, recording what it plans;
 // `?plan=refuse` refuses every plan, as the server does without edit access,
-// and `?plan=too-long` refuses every slot before it is sent.
+// `?plan=too-long` refuses every slot before it is sent, and `?plan=hold`
+// never answers.
 const planMode = params.get('plan');
 const planTask: PlanTaskSlot | undefined =
   planMode === null
     ? undefined
     : {
         plan: (taskId, slot) => {
+          if (planMode === 'hold') return new Promise(() => {});
           if (planMode === 'refuse')
             return Promise.resolve(
               'You need edit access to plan time on this task'

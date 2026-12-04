@@ -690,4 +690,14 @@ test.describe("a new event's Task tab", () => {
     );
     await expect(search(composer)).toBeFocused();
   });
+
+  test('keeps the keyboard in the search while a plan is out', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan=hold');
+    await chooseKind(composer, 'Task');
+    await search(composer).press('Enter');
+    await expect(composer.getByRole('button', { name: 'Plan' })).toBeDisabled();
+    await expect(search(composer)).toBeFocused();
+  });
 });

@@ -117,7 +117,9 @@ export function ComposerTaskTab(props: {
                 props.onQueryChange(value);
                 list.setSelectedIndex(0);
               }}
-              disabled={pending()}
+              // Read-only, not disabled: Enter here keeps the keyboard here
+              // while the plan is out.
+              readOnly={pending()}
             >
               <TextField.TextArea
                 ref={field}
