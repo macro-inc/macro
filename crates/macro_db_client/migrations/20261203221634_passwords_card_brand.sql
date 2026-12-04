@@ -5,7 +5,8 @@ SET LOCAL lock_timeout = '2s';
 -- Readers show it only while that version is current. Not secret: it says at
 -- most what the number's first digits do. Columns, not metadata JSON: deployed
 -- binaries reject unknown metadata fields, and they leave these alone when
--- they save. The CHECK is validated by the next migration without blocking
+-- they save. A NULL brand passes the CHECK: NULL IN (...) is unknown, not
+-- false, and the first clause pairs it with a NULL version. The CHECK is validated by the next migration without blocking
 -- writes.
 ALTER TABLE password_item_entities
     ADD COLUMN card_brand TEXT,

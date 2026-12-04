@@ -49,27 +49,38 @@ impl PasswordService {
         }
     }
     /// Store the brand of a card's number at `version`, when the number has
-    /// one. True when it changed what readers show.
+    /// one. True when it changed what readers show. A brand is optional
+    /// decoration, so failing to store it never fails the save or reveal that
+    /// already committed; the next reveal tries again.
     async fn remember_card_brand(
         &self,
         record: &mut Record,
         version: i32,
         values: &SecretValues,
-    ) -> Result<bool, Error> {
+    ) -> bool {
         if !matches!(record.metadata.kind, ItemKind::Card) {
-            return Ok(false);
+            return false;
         }
         let Some(brand) = CardBrand::detect(&values.password) else {
-            return Ok(false);
+            return false;
         };
 
         let derived = DerivedCardBrand { brand, version };
-        let changed = self
+        match self
             .repository
             .set_card_brand(record.metadata.team_id, record.metadata.id, derived)
-            .await?;
-        record.card_brand = Some(derived);
-        Ok(changed)
+            .await
+        {
+            Ok(true) => {
+                record.card_brand = Some(derived);
+                true
+            }
+            Ok(false) => false,
+            Err(error) => {
+                tracing::warn!(?error, "card brand not stored");
+                false
+            }
+        }
     }
     async fn metadata(&self, actor: &Actor, record: Record) -> Result<ItemView, Error> {
         let admin = self
@@ -485,7 +496,7 @@ impl PasswordService {
         self.reconcile(team, id).await?;
         let version = record.metadata.version;
         self.remember_card_brand(&mut record, version, &command.values)
-            .await?;
+            .await;
         self.repository
             .audit(team, id, actor, Action::Create, command.operation_id)
             .await?;
@@ -543,7 +554,7 @@ impl PasswordService {
         self.reconcile(team, item).await?;
         let version = record.metadata.version;
         self.remember_card_brand(&mut record, version, &command.values)
-            .await?;
+            .await;
         self.repository
             .audit(team, item, actor, Action::Update, command.operation_id)
             .await?;
@@ -670,7 +681,7 @@ impl PasswordService {
         if version == record.metadata.version && !brand_current {
             let filled = self
                 .remember_card_brand(&mut record, version, &values)
-                .await?;
+                .await;
             tracing::Span::current().record("card_brand_filled", filled);
         }
         Ok(Revealed { values, version })

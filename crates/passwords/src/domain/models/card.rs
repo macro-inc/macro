@@ -196,7 +196,10 @@ impl CardBrand {
             return None;
         }
 
-        let mut digits: String = number.chars().filter(char::is_ascii_digit).collect();
+        // Sized up front so the copy never reallocates and leaves an
+        // unzeroed buffer behind.
+        let mut digits = String::with_capacity(number.len());
+        digits.extend(number.chars().filter(char::is_ascii_digit));
         let card_type = card_validate::Validate::evaluate_type(&digits);
         digits.zeroize();
 
