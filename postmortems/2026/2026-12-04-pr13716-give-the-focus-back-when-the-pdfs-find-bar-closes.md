@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13716
 title: "fix(pdf): give the focus back when the PDF's find bar closes"
 date: 2026-12-04
 area: "pdf"
@@ -21,7 +21,7 @@ source: written
 
 # fix(pdf): give the focus back when the PDF's find bar closes
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#13716](https://github.com/macro-inc/macro/pull/13716).
 
 ## Symptom
 
