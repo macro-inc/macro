@@ -914,12 +914,12 @@ describe('timelineDates', () => {
   const created = at(20, 9);
 
   it('starts a bar without a Start Date at its creation, or at a due date that came first', () => {
-    expect(timelineDates({ start: undefined, due: at(27, 0), created })).toEqual(
-      { start: created, end: at(27, 0) }
-    );
-    expect(timelineDates({ start: undefined, due: at(20, 8), created })).toEqual(
-      { start: at(20, 8), end: at(20, 8) }
-    );
+    expect(
+      timelineDates({ start: undefined, due: at(27, 0), created })
+    ).toEqual({ start: created, end: at(27, 0) });
+    expect(
+      timelineDates({ start: undefined, due: at(20, 8), created })
+    ).toEqual({ start: at(20, 8), end: at(20, 8) });
     expect(timelineDates({ start: undefined, due: null, created })).toEqual({
       start: created,
       end: null,
@@ -933,9 +933,9 @@ describe('timelineDates', () => {
   });
 
   it('keeps a Start Date, even after the due date', () => {
-    expect(timelineDates({ start: at(23, 0), due: at(18, 0), created })).toEqual(
-      { start: at(23, 0), end: at(18, 0) }
-    );
+    expect(
+      timelineDates({ start: at(23, 0), due: at(18, 0), created })
+    ).toEqual({ start: at(23, 0), end: at(18, 0) });
     expect(startsAtDue({ start: at(23, 0), due: at(18, 0), created })).toBe(
       false
     );

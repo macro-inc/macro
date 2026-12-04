@@ -13,7 +13,7 @@ import {
 import type { Project } from '../core/project';
 
 type ProjectTimelineRow = {
-  project: Project;
+  project: Pick<Project, 'createdAt'>;
   properties: readonly Property[];
 };
 

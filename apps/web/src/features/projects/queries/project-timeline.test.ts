@@ -7,7 +7,6 @@ import { ganttTimedBarGeometry } from '@app/components/gantt/gantt-time';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { describe, expect, it } from 'vitest';
-import type { Project } from '../core/project';
 import {
   projectTimelineDates,
   projectTimelineRescheduledEnds,
@@ -33,7 +32,7 @@ function row(dates: {
       ...(end.hasTime ? { hasTime: true } : {}),
     }) as Property;
   return {
-    project: { createdAt: CREATED } as unknown as Project,
+    project: { createdAt: CREATED },
     properties: [
       ...(dates.start
         ? [property(SYSTEM_PROPERTY_IDS.START_DATE, dates.start)]
