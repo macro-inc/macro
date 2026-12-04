@@ -681,6 +681,19 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
+    name: 'Link copied',
+    category: 'Clipboard',
+    source: 'features/next-soup/actions/make-copy-link-action.ts',
+    trigger:
+      'A link is copied by a keyboard shortcut or from the command menu.',
+    behavior:
+      '4.5 seconds · copy buttons that stay on screen turn their icon into a check instead; copy items in menus close with no toast',
+    create: () => ({
+      toastType: ToastType.SUCCESS,
+      message: t('entityActions.toastLinkCopied'),
+    }),
+  },
+  {
     name: 'Routine started',
     category: 'Routine feedback',
     source: 'features/agent-cards/components/routine-card.tsx',
@@ -865,15 +878,16 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
-    name: 'Attachment download failed',
+    name: 'Unable to download file',
     category: 'File transfer',
-    source: 'features/email-message/attachment-action-adapter.ts',
-    trigger: 'The attachment download request fails.',
+    source: 'lib/core/util/createFileDownload.ts',
+    trigger:
+      'A file or email attachment download fails to load its bytes or its address.',
     behavior: '4.5 seconds',
     create: () => ({
       toastType: ToastType.FAILURE,
-      message: 'Download failed',
-      subtext: 'Please try again',
+      message: 'Unable to download file',
+      subtext: 'Try again. The file may no longer be available.',
     }),
   },
   {

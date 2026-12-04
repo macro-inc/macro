@@ -104,33 +104,42 @@ function FixtureLayout(parts: InputLayoutParts) {
 
 /**
  * The Search field with operators inside a header that clips what overflows
- * it, as a split header does, over a result its suggestion rows must cover.
+ * it, as a split header does, listing its suggestion rows above the results
+ * as the Search view does.
  */
 function OperatorSearchbarFixture() {
   const [query, setQuery] = createSignal('');
-  const [opened, setOpened] = createSignal(0);
+  const [opened, setOpened] = createSignal<string[]>([]);
+  const [host, setHost] = createSignal<HTMLElement>();
+  const result = (name: string) => (
+    <button
+      type="button"
+      class="block h-8 w-full text-left"
+      onClick={() => setOpened((names) => [...names, name])}
+    >
+      {name}
+    </button>
+  );
   return (
     <div>
       <div class="relative isolate h-12 overflow-clip border-b border-edge">
         <div class="flex h-full items-center px-2">
           <SearchbarInput
             operators
-            floatingSuggestions
+            suggestionsHost={host}
             label="Operator search"
             value={query()}
             onChange={setQuery}
           />
         </div>
       </div>
-      <button
-        type="button"
-        class="block h-60 w-full text-left"
-        onClick={() => setOpened((count) => count + 1)}
-      >
-        First result
-      </button>
+      <div ref={setHost} />
+      {result('First result')}
+      {result('Second result')}
+      <div class="h-60" />
       <output data-testid="operator-query">{query()}</output>
-      <output data-testid="opened-results">{opened()}</output>
+      <output data-testid="opened-results">{opened().length}</output>
+      <output data-testid="opened-names">{opened().join(',')}</output>
     </div>
   );
 }
@@ -385,6 +394,11 @@ export function UniversalInputFixture(
   const cacheSearch = new URLSearchParams(window.location.search).has(
     'cache-search'
   );
+  // `stalled-cache` stands for a cache that is starting or changing owner: a
+  // typed search stays pending and lists nothing.
+  const stalledCache = new URLSearchParams(window.location.search).has(
+    'stalled-cache'
+  );
   if (cacheSearch)
     records.push({
       id: 'long-chat',
@@ -438,8 +452,10 @@ export function UniversalInputFixture(
       conversation: () => undefined,
       excluded: () => false,
     });
+    const stalled = () =>
+      stalledCache && Boolean(options?.searchTerm?.().trim());
     const items = () =>
-      enabled()
+      enabled() && !stalled()
         ? [
             ...records.filter(
               (record) =>
@@ -459,6 +475,7 @@ export function UniversalInputFixture(
       totalCount: () => items().length,
       hasMore: people.hasMore,
       isLoading: people.isLoading,
+      isSearching: () => enabled() && stalled(),
       isLoadingMore: people.isLoadingMore,
       error: people.error,
       loadMore: people.loadMore,

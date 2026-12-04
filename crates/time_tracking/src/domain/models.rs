@@ -41,8 +41,8 @@ fn stored(instant: DateTime<Utc>) -> DateTime<Utc> {
     instant.trunc_subsecs(STORED_PRECISION)
 }
 
-/// How far ahead of today an entry may be dated.
-const LATEST_ENTRY_MONTHS_AHEAD: Months = Months::new(12);
+/// How far ahead of today an entry may be dated, and a session may start.
+pub(crate) const LATEST_ENTRY_MONTHS_AHEAD: Months = Months::new(12);
 
 /// The earliest day an entry may be dated.
 pub fn earliest_entry_date() -> NaiveDate {
@@ -371,6 +371,9 @@ pub struct RunningTimer {
     pub task_id: String,
     /// When it started, by the server's clock.
     pub started_at: DateTime<Utc>,
+    /// The caller's planned session it was started from, while that session
+    /// exists; stopping the timer replaces the session with the entry.
+    pub planned_session_id: Option<Uuid>,
 }
 
 /// The caller's timer, if any, and the server's clock to count it from.
@@ -393,6 +396,9 @@ pub struct StartTimer {
     pub time_zone: Option<Tz>,
     /// An earlier start, within [`STARTED_AT_LOOKBACK`]; only Undo sends it.
     pub started_at: Option<DateTime<Utc>>,
+    /// The caller's session on the task to work from, which the entry the
+    /// timer saves replaces.
+    pub planned_session_id: Option<Uuid>,
 }
 
 /// A started timer, and the entry saved for the timer it replaced.
@@ -404,6 +410,9 @@ pub struct StartedTimer {
     pub timer: RunningTimer,
     /// The previous timer's saved entry, when starting stopped one that ran half a minute or more.
     pub stopped: Option<LoggedTime>,
+    /// The planned session that saved entry replaced, when the previous timer
+    /// was started from one.
+    pub stopped_replaced_session_id: Option<Uuid>,
 }
 
 /// What a stopped timer logs.
@@ -453,6 +462,10 @@ pub struct StopTimer {
 pub struct StoppedTimer {
     /// The saved entry and its task's Time logged.
     pub logged: Option<LoggedTime>,
+    /// The planned session the entry replaced, when the timer was started
+    /// from one. A stop sent again after the first saved the entry leaves it
+    /// out.
+    pub replaced_session_id: Option<Uuid>,
 }
 
 /// Read an IANA zone name; absent or empty means UTC.
@@ -563,6 +576,9 @@ pub enum TimeTrackingError {
     /// The caller can see the entry but did not log it.
     #[error("only the person who logged this time can change or delete it")]
     NotAuthor,
+    /// The caller can see the task but this needs more access to it.
+    #[error("you do not have the access this needs on the task")]
+    Forbidden,
     /// The request breaks an entry or timer rule.
     #[error("{0}")]
     InvalidInput(String),

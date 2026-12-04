@@ -56,7 +56,7 @@ it('passes the gateway traceparent to the participant handler', () => {
 });
 
 // The connection gateway always sends `data` as a JSON string — see
-// `services/connection_gateway/src/model/message.rs`.
+// `services/connection_gateway_service/src/model/message.rs`.
 const wire = (payload: unknown) => JSON.stringify(payload);
 
 describe('isCallEventType', () => {

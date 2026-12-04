@@ -1,3 +1,4 @@
+import type { ListFocusOptions, ListKey } from '@app/components/list';
 import type { OpenEntity } from '../next-soup/actions/entity-action-context';
 
 /** An entity Home can preview, with the key of the preview it opens. */
@@ -12,8 +13,14 @@ type HomeOpenRowOptions = {
   focusedEntity: () => PreviewedEntity | undefined;
   /** The entity the list's rows open as `previewKey`, if exactly one does. */
   entityShowing: (previewKey: string) => PreviewedEntity | undefined;
-  /** Focuses the row showing an entity, without scrolling the list. */
-  focusEntityRow: (entityId: string) => void;
+  /** The list row showing an entity, while the list shows one. */
+  rowIdOf: (entityId: string) => string | undefined;
+  list: {
+    focus: { set: (key: ListKey, options?: ListFocusOptions) => unknown };
+    selection: { setAnchor: (key: ListKey) => void };
+  };
+  /** Gives the list the keyboard without scrolling it. */
+  focusList: () => void;
 };
 
 /**
@@ -59,7 +66,19 @@ export function createHomeOpenRow(options: HomeOpenRowOptions) {
     openEntity: (): OpenEntity | undefined => {
       const open = current();
       if (!open) return;
-      return { id: open.id, refocus: () => options.focusEntityRow(open.id) };
+      return {
+        id: open.id,
+        refocus: () => {
+          const rowId = options.rowIdOf(open.id);
+          if (rowId === undefined) return;
+          options.list.focus.set(rowId, {
+            reason: 'programmatic',
+            force: true,
+          });
+          options.list.selection.setAnchor(rowId);
+          options.focusList();
+        },
+      };
     },
   };
 }

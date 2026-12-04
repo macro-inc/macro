@@ -3,6 +3,7 @@ import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { TraceContext } from '@macro-inc/observability';
 import { hashKey } from '@tanstack/solid-query';
 import { type Client, createRequest } from '@urql/core';
+import type { SoupLiveRecord } from './create-soup-live-query';
 import { type FEED_SORT_METHODS, soupInputSortsBy } from './input-readers';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
@@ -37,6 +38,9 @@ export type ActiveGraphqlSoupQuery = {
   cacheMaintained?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The record a Mail list renders for the row with this key; other lists
+   * have none. */
+  shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes inserted rows under, while it takes them. */
   insertTarget?: () => string | undefined;
   /** Whether the list could show an inserted row with this key. */
@@ -144,6 +148,9 @@ export function getActiveGraphqlSoupRevalidations(
   options: {
     unmaintainedOnly?: boolean | ((query: QueryRevalidation) => boolean);
     where?: (filters: unknown) => boolean;
+    /** Leaves out sources whose filters match; one that declares no filters
+     * stays, since nothing says what it lists. */
+    skipWhere?: (filters: unknown) => boolean;
   } = {}
 ): QueryRevalidation[] {
   // Asked for by a write: lists that mount after it read the server again.
@@ -154,6 +161,12 @@ export function getActiveGraphqlSoupRevalidations(
     const maintained = options.unmaintainedOnly && source.cacheMaintained?.();
     if (maintained && options.unmaintainedOnly === true) continue;
     if (options.where && (!source.filters || !options.where(source.filters())))
+      continue;
+    if (
+      options.skipWhere &&
+      source.filters &&
+      options.skipWhere(source.filters())
+    )
       continue;
     for (const query of source.queries()) {
       if (
@@ -289,6 +302,18 @@ export async function refreshActiveGraphqlSoupFirstPages(
   return { read: read + failed, failed };
 }
 
+/** The record a mounted, enabled Mail list renders for the row with `key`. */
+export function shownGraphqlSoupRecord(
+  key: string
+): SoupLiveRecord | undefined {
+  for (const query of activeQueries) {
+    if (!query.isEnabled()) continue;
+    const record = query.shownRecord?.(key);
+    if (record) return record;
+  }
+  return undefined;
+}
+
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */
 export function registerActiveGraphqlSoupQuery(
   query: ActiveGraphqlSoupQuery
@@ -305,8 +330,9 @@ export function registerActiveGraphqlSoupQuery(
 export async function refreshActiveGraphqlSoupQueries(
   options: {
     throwOnError?: boolean;
-    /** Only refresh list readers whose GraphQL input (`{ initial }`) matches. */
-    where?: (input: unknown) => boolean;
+    /** Only refresh list readers whose GraphQL input (`{ initial }`) matches;
+     * the reader is passed too, for what it shows. */
+    where?: (input: unknown, query: ActiveGraphqlSoupQuery) => boolean;
     /** Skip lists the cache keeps current: the write already updated them. */
     unmaintainedOnly?: boolean;
     /** Successful readers from earlier attempts of the same recovery. */
@@ -319,7 +345,7 @@ export async function refreshActiveGraphqlSoupQueries(
   const applicable = (query: ActiveGraphqlSoupQuery) => {
     if (!query.isEnabled()) return false;
     if (options.unmaintainedOnly && query.cacheMaintained?.()) return false;
-    return !options.where || options.where(query.input?.());
+    return !options.where || options.where(query.input?.(), query);
   };
   const refreshed =
     options.refreshed ?? new WeakMap<ActiveGraphqlSoupQuery, string>();

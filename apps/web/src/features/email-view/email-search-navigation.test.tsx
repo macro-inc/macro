@@ -36,6 +36,9 @@ import { EmailMobileTabs } from './views/mobile/email-tabs';
 
 const mocks = vi.hoisted(() => ({ touch: false }));
 
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));

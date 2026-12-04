@@ -1,6 +1,6 @@
 # Drives an agent teammate's desktop as the agent would: through the
 # computer-use-linux MCP server it is configured with, started under the
-# same bubblewrap prefix Claude Code runs in on a computer. The server's
+# same bubblewrap prefix the agent's tools run in on a computer. The server's
 # doctor must find the desktop ready; then it uses the browser's own address
 # bar and the system file picker for an upload, and checks each result
 # through Chromium's DevTools, not through the tool that acted. Last, it
@@ -51,7 +51,6 @@ pkgs.testers.runNixOSTest {
   testScript =
     { nodes, ... }:
     let
-      signIn = "${nodes.agent.macro.box.harnessd.stateDirectory}/claude";
       server = nodes.agent.macro.box.agent.mcpServers.computer-use-linux;
       serverEnv = lib.concatStringsSep " " (
         lib.mapAttrsToList (name: value: "${name}=${lib.escapeShellArg value}") server.env
@@ -67,12 +66,12 @@ pkgs.testers.runNixOSTest {
 
       # The agent's view: its desktop units' mount namespace (only :1 in
       # /tmp), macro's uid with the agent's group, its desktop environment,
-      # and the bubblewrap prefix Claude Code and its MCP servers run under
+      # and the bubblewrap prefix the agent's tools and MCP servers run under
       # (the runtime's behavior/context/startup.ts `hiding`, which hides only
       # the unit's own credentials directory; this hides all of them).
       display_pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()
       sandboxed = "setpriv --reuid=macro --regid=macro-agent --clear-groups env HOME=/home/macro/agent DISPLAY=:1 XDG_RUNTIME_DIR=/run/macro-agent DBUS_SESSION_BUS_ADDRESS=unix:path=/run/macro-agent/bus PULSE_SERVER=unix:/run/macro-agent/pulse/native"
-      bwrap = "${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --tmpfs /run/credentials --ro-bind ${signIn} ${signIn} --"
+      bwrap = "${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --tmpfs /run/credentials --"
       as_agent = f"nsenter -t {display_pid} -m -- {sandboxed} {bwrap}"
 
       agent.wait_until_succeeds(f"{as_agent} ${pkgs.systemd}/bin/busctl --user get-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled | grep -Fx 'b true'")

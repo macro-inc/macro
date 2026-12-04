@@ -359,6 +359,7 @@ async fn successful_join_resolves_only_the_answering_users_meeting_ring() {
         call.channel_id = None;
         meeting.call_id = Some(call.id);
         let mut repo = MockCallRepository::new();
+        allow_default_recording(&mut repo);
         repo.expect_get_meeting()
             .return_once(move |_| Box::pin(async move { Ok(Some(meeting)) }));
         repo.expect_get_call_by_id()

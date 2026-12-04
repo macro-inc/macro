@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
@@ -26,6 +27,7 @@ import {
 } from './graphql/flag';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './graphql/map';
 import { fetchUncached } from './graphql/network';
+import { CALENDAR_CACHE_CHANGES } from './graphql/range';
 import {
   calendarCacheAnswered,
   recordCalendarDirectAnswer,
@@ -331,6 +333,22 @@ function cacheChangeCanShow(
   return calendarSyncSource(host).willBeCaughtUp();
 }
 
+/**
+ * The answer `queryKey` already holds when a read finds the same occurrences.
+ * Every cache commit reads each shown week again, and a poll reads it on a
+ * timer; solid-query shares no structure between answers, so a new but equal
+ * one would map every event, and rebuild every event chip, again.
+ */
+async function keepUnchangedOccurrences(
+  client: QueryClient,
+  queryKey: QueryKey,
+  read: Promise<CalendarOccurrencesData>
+): Promise<CalendarOccurrencesData> {
+  const answer = await read;
+  const held = client.getQueryData<CalendarOccurrencesData>(queryKey);
+  return held !== undefined && deepEqual(held, answer) ? held : answer;
+}
+
 // Cached callbacks close over the resolved host, range and flags only.
 function calendarOccurrencesQueryOptions(
   host: CacheHost | undefined,
@@ -366,7 +384,11 @@ function calendarOccurrencesQueryOptions(
         if (!range) {
           throw new Error('Calendar occurrence range is unavailable');
         }
-        return readOnHost(client, host, queryKey, range, signal);
+        return keepUnchangedOccurrences(
+          client,
+          queryKey,
+          readOnHost(client, host, queryKey, range, signal)
+        );
       },
       enabled,
       staleTime,
@@ -393,12 +415,16 @@ function calendarOccurrencesQueryOptions(
     CalendarOccurrencesQueryKey
   >({
     queryKey: keys.queryKey,
-    queryFn: ({ signal }) => {
+    queryFn: ({ client, signal, queryKey }) => {
       if (!range) {
         throw new Error('Calendar occurrence range is unavailable');
       }
 
-      return fetchDirectViewport(range, signal);
+      return keepUnchangedOccurrences(
+        client,
+        queryKey,
+        fetchDirectViewport(range, signal)
+      );
     },
     enabled,
     staleTime,
@@ -626,8 +652,11 @@ export function useCalendarOccurrencesQuery(
     const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, (refreshAgain) =>
-        refreshViewport(activeQueryClient, host, queryKey, refreshAgain)
+      subscribeToVisibleCacheChanges(
+        host,
+        (refreshAgain) =>
+          refreshViewport(activeQueryClient, host, queryKey, refreshAgain),
+        CALENDAR_CACHE_CHANGES
       )
     );
   });

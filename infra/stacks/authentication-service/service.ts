@@ -18,6 +18,7 @@ import {
   getGatewayAlb,
   GatewayService,
   getKafkaClusterPolicy,
+  grafanaTelemetryEnabled,
   stack,
 } from '../../packages/shared';
 
@@ -64,7 +65,8 @@ type Args = {
   microsoftTokenKmsDeletionWindowInDays: number;
   /** Deletion window for the Cursor API key CMK. */
   cursorApiKeyKmsDeletionWindowInDays: number;
-  /** Role ARNs allowed to decrypt Cursor API keys — the agent harness. */
+  /** The agent harness role ARNs: they decrypt Cursor API keys, and use the
+   * Codex OAuth and agent browser proxy keys. */
   cursorApiKeyReaderRoleArns: pulumi.Input<string>[];
 };
 
@@ -420,7 +422,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
     );
     this.codexOauthKmsKeyArn = codexOauthKmsKey.arn;
 
-    this.createAgentBrowserProxyKmsKey(accountRootArn);
+    this.createAgentBrowserProxyKmsKey(
+      accountRootArn,
+      cursorApiKeyReaderRoleArns
+    );
 
     // ecr image
     const image = new EcrImage(
@@ -518,6 +523,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
           },
         ],
         taskDefinitionArgs: {
+          // The size Fargate picks from reservations, set here because the
+          // memory scaling target depends on it.
+          cpu: '512',
+          memory: grafanaTelemetryEnabled ? '2048' : '1024',
           taskRole: {
             roleArn: this.role.arn,
           },
@@ -626,7 +635,12 @@ export class AuthenticationService extends pulumi.ComponentResource {
   // Encrypts the credentials of the residential proxies agent teammates'
   // browsers egress through. The service encrypts on import and decrypts per
   // request, only under the `agent-browser-proxy` encryption context.
-  private createAgentBrowserProxyKmsKey(accountRootArn: pulumi.Output<string>) {
+  // The agent harness runs the pool: it encrypts on import and decrypts per
+  // request, under the same encryption context.
+  private createAgentBrowserProxyKmsKey(
+    accountRootArn: pulumi.Output<string>,
+    agentHarnessRoleArns: pulumi.Input<string>[]
+  ) {
     const key = new aws.kms.Key(
       `${BASE_NAME}-agent-browser-proxy-key`,
       {
@@ -660,7 +674,12 @@ export class AuthenticationService extends pulumi.ComponentResource {
             {
               sid: 'AllowAgentBrowserProxyCredentialEncryption',
               effect: 'Allow',
-              principals: [{ type: 'AWS', identifiers: [this.role.arn] }],
+              principals: [
+                {
+                  type: 'AWS',
+                  identifiers: [this.role.arn, ...agentHarnessRoleArns],
+                },
+              ],
               actions: AGENT_BROWSER_PROXY_KMS_ACTIONS,
               resources: ['*'],
               conditions: [
@@ -888,7 +907,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
         scalableDimension: serviceScalableTarget.scalableDimension,
         serviceNamespace: serviceScalableTarget.serviceNamespace,
         targetTrackingScalingPolicyConfiguration: {
-          targetValue: 70.0,
+          // A share of task memory: half of 70% in the 2 GB task keeps scaling
+          // out at the 717 MiB it did at 1 GB, before the service's 718 MiB
+          // limit.
+          targetValue: grafanaTelemetryEnabled ? 35.0 : 70.0,
           predefinedMetricSpecification: {
             predefinedMetricType: 'ECSServiceAverageMemoryUtilization',
           },

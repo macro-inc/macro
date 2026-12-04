@@ -89,6 +89,7 @@ import {
   TRACE_PARENT_CONTEXT_KEY,
 } from '../../urql-solid/trace-parent-exchange';
 import { CacheWriteSupersededError } from '../host/errors';
+import { isCacheNavigationCancellation } from '../host/navigation-error';
 import type { CacheHost } from '../host/types';
 import {
   type CacheReadPriority,
@@ -444,12 +445,14 @@ export interface NormalizedCacheExchangeOptions {
   ) => Promise<void>;
   /** Domain-specific deletions inferred from a successful server response. */
   deletedRecordKeys?: (result: OperationResult) => string[];
-  /** Return true to transfer a committed query refresh to an active reader's queue.
-   * Persisted descriptors without an owner retain the normal network fallback. */
+  /** Return true to transfer a committed query refresh to an active reader's
+   * queue, or to a later write that reads it again. Persisted descriptors
+   * without an owner retain the normal network fallback. */
   delegateRevalidation?: (
     client: Client,
     query: QueryRevalidation,
-    trace?: TraceContext
+    trace?: TraceContext,
+    mutation?: Operation
   ) => boolean;
   /** Recover membership dependencies for imperative or durably replayed queries. */
   externalWriteTypes?: (operation: Operation) => readonly string[] | undefined;
@@ -1075,7 +1078,8 @@ export function normalizedCacheExchange(
               options.delegateRevalidation?.(
                 client,
                 query,
-                refetchAll ? parent : undefined
+                refetchAll ? parent : undefined,
+                mutation
               ) === true;
             return [{ revalidation, ...query, delegated }];
           } catch (error) {
@@ -1386,7 +1390,9 @@ export function normalizedCacheExchange(
             { cause: error }
           );
           console.warn(`[graphql-cache] ${degraded.message}`, error);
-          options.onCacheError?.(degraded, op);
+          // A page leaving refused the patches, not the cache: nothing degraded.
+          if (!isCacheNavigationCancellation(error))
+            options.onCacheError?.(degraded, op);
           try {
             enqueue = await host.enqueueOptimisticMutation(
               {

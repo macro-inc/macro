@@ -1,4 +1,5 @@
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   createScrollIntentTracker,
   type ScrollDirection,
@@ -852,6 +853,10 @@ export function ThreadList(props: ThreadListProps) {
   createEffect(
     on(insets, (current, previous) => {
       if (!previous || !lifecycle.isReady()) return;
+      // Callers may pass an equal new object on every render; publishing for
+      // it would feed their next render.
+      if (current.start === previous.start && current.end === previous.end)
+        return;
       const delta = current.start + current.end - previous.start - previous.end;
       const previousDistance =
         virtualizer.getTotalSize() -
@@ -976,6 +981,9 @@ export function ThreadList(props: ThreadListProps) {
       <CustomScrollbar
         scrollContainer={scrollEl}
         watchContent
+        // On touch the insets are chrome floating over the list, and the bar
+        // runs between it. Desktop insets are padding the bar spans.
+        insets={isTouchDevice() ? insets() : undefined}
         onScrollIntent={(delta) => {
           scrollCompensation?.finish();
           scrollIntent.markUserIntent(delta > 0 ? 'down' : 'up');

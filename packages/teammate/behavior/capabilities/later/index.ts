@@ -14,14 +14,17 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { AlreadyAnswered } from '../chat/receipts.ts';
 import type { Committer } from '../heartbeat/committer.ts';
 import {
   acknowledged,
+  type CancelReason,
   created,
   type Delivery,
   type Digest,
   finalOf,
   finished,
+  type Priority,
   queuePosition,
   type Report,
   reported,
@@ -31,10 +34,12 @@ import {
 import { shouldPost } from '../jobs/reports.ts';
 import type { JobStore } from '../jobs/store.ts';
 import type { JobTasks } from '../jobs/tasks.ts';
+import { type CancelJob, type CancelStatus, checkedReason } from './cancel.ts';
 import noReport from './no-report.md' with { type: 'text' };
 import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
 import taskText from './task.md' with { type: 'text' };
+import { taskBody, taskTitle } from './task-text.ts';
 
 /** Posts a line where a job reports: its thread, or the conversation. Resolves to the posted message's id. */
 export type Post = (
@@ -49,6 +54,8 @@ export type LaterContext = {
   readonly clock: Clock;
   /** The running agent's boot id, from its boot record; undefined when there is none to read. */
   readonly agentBoot: () => Promise<string | undefined>;
+  /** Calls a job off: in the agent's process itself, from any other over the relay (`cancel.ts`). */
+  readonly cancels: CancelJob;
 };
 
 /** The span of a job's hand-over; the run that does it is `agent.task`, its child. */
@@ -70,7 +77,9 @@ export const deliver = async (
       text
     );
     return { status: 'posted', messageId };
-  } catch {
+  } catch (error) {
+    // A reply run that already answered there: that answer was the one.
+    if (error instanceof AlreadyAnswered) return { status: 'none' };
     return { status: 'failed' };
   }
 };
@@ -126,7 +135,7 @@ export const later = ({
       const traceparent = span.traceparent();
       const digest = created({
         id: jobId,
-        label: asked.label,
+        label: taskTitle(asked.label),
         request: request(asked, jobId),
         ...(asked.channelId === undefined
           ? {}
@@ -138,6 +147,8 @@ export const later = ({
             }),
         now: clock.now(),
         ...(traceparent === undefined ? {} : { traceparent }),
+        ...(asked.priority === undefined ? {} : { priority: asked.priority }),
+        ...(asked.computer === undefined ? {} : { computer: asked.computer }),
       });
       // Saved first: only then may anyone be told the agent is on it.
       await jobs.change(jobId, () => digest);
@@ -160,7 +171,10 @@ export const later = ({
       // task that can't be made leaves the job as it is, said on the span.
       if (tasks !== undefined && asked.channelId !== undefined)
         try {
-          const taskId = await tasks.create(asked.label, asked.task);
+          const taskId = await tasks.create(
+            taskTitle(asked.label),
+            taskBody(asked.task)
+          );
           await jobs.change(jobId, (now) =>
             now === undefined
               ? undefined
@@ -198,19 +212,29 @@ export const later = ({
 
 /**
  * Hands yourself a task to do in a run of its own, and returns its id at
- * once. You work on one task at a time: a task handed over while another
- * runs waits its turn, and `listLater` says where it is in line.
+ * once. A few tasks run at once, the most urgent first, and only one of
+ * them on the computer: a task handed over when that is full waits its
+ * turn, and `listLater` says where it is in line and why it waits.
  *
- * Use it for anything longer than a lookup, and for anything on your
- * computer (the browser, a CAPTCHA, the desktop): a reply run or a call only
- * talks, and is ended after a few minutes. `task` must stand alone (what
- * was asked, by whom, the facts you found, what done looks like), because
- * the run that does it won't remember this one. `label` is a few words
- * naming it. With `channelId`, and `root` for a thread, the run reports back
+ * Use it for anything longer than a few quick reads, first, before looking
+ * anything up, and for anything on your computer (the browser, a CAPTCHA,
+ * the desktop): a reply run or a call only talks, and is ended after a few
+ * minutes. `task` must stand alone (what was asked, by whom, the facts you
+ * already have, what done looks like), because the run that does it won't
+ * remember this one. `label` is the task's title: a short imperative about
+ * the work, naming people by first name ("Ask Bo about leaving calls when
+ * alone"). With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
- * once the task is saved. Don't post your own. `ack` in the result says
- * whether it got there.
+ * once the task is saved. Don't post your own: a reply run answers once, so
+ * a post of yours after it is refused, and an ack after yours is not posted.
+ * `ack` in the result says whether it got there ('none' when you had
+ * already answered there). Handing over several tasks in one place, name
+ * them all in the first one's `ack`: only that one is posted.
+ * `priority` is urgent, high, normal (the default) or low; urgent goes
+ * first but never stops a running task. Set `computer: true` for anything
+ * on your computer (the browser, a CAPTCHA, the desktop): only one such
+ * task runs at a time.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
@@ -220,6 +244,8 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
+    readonly priority?: Priority;
+    readonly computer?: boolean;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');
@@ -265,11 +291,14 @@ const report = async (
     if (digest === undefined) throw new Error(`taskId: no task ${taskId}`);
     if (finalOf(digest) !== undefined || finished(digest))
       throw new Error(`${taskId} is already finished`);
-    // A blocker after an answer is news, even word for word: compare with
-    // what was said since the last answer only.
+    // A milestone after an answer is news: compare with what was said since
+    // the last answer only. A blocker said again word for word is not, even
+    // after one: the message that resumed the job wasn't an answer to it
+    // (any message in its conversation resumes it), so it is kept back and
+    // the job waits on the post it repeats.
     const since = digest.answers.at(-1)?.at;
     const earlier =
-      since === undefined
+      since === undefined || kind === 'blocker'
         ? digest.reports
         : digest.reports.filter(
             ({ at: when }) =>
@@ -400,12 +429,45 @@ export const resumeJob = async (
   return { place: queuePosition(digests, taskId) ?? 1 };
 };
 
+/**
+ * Calls off one of your tasks for good (`taskId`, as `doLater` returned it
+ * or `listLater` shows it): one waiting its turn or on a person never runs,
+ * and a running one is stopped where it is. `reason.by` is who called it
+ * off: "owner" for your owner, or whoever asked for the task, telling you
+ * to stop it; "agent" when you decide to yourself; "call" when someone on a
+ * call asks, with `reason.note` their name as they are called (never an
+ * id). Otherwise `note` is why, in a few words, if you have one. It posts
+ * nothing: say what you need to where it belongs yourself, before you call
+ * it. Your Macro task for it is canceled, and your work log says who
+ * stopped it.
+ *
+ * `status`: "cancelled" (its run stopped), "stopping" (told to stop, still
+ * ending), "notRunning" (nothing was running it; now it never will), or
+ * "alreadyFinished" (it had ended; nothing changed). Calling off the task
+ * you are doing yourself ends your run as it returns ("stopping"): do it
+ * last.
+ */
+export const cancelJob = async (
+  { cancels }: Pick<LaterContext, 'cancels'>,
+  { taskId, reason }: { readonly taskId: string; readonly reason: CancelReason }
+): Promise<{ readonly status: CancelStatus }> => {
+  if (taskId.trim() === '') throw new Error('taskId: empty');
+  return cancels({ taskId, reason: checkedReason(reason) });
+};
+
 export const laterModule = module({
   name: 'later',
   summary:
     'Hand yourself a task to do in a run of its own, so talking and working never share a run; report on it while you do it. One task runs at a time.',
   file: import.meta.path,
-  functions: { doLater, listLater, reportProgress, finishTask, resumeJob },
+  functions: {
+    doLater,
+    listLater,
+    reportProgress,
+    finishTask,
+    resumeJob,
+    cancelJob,
+  },
 });
 
 export const laterCapabilities =

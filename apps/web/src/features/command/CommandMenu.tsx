@@ -66,6 +66,7 @@ import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
 import { createCommandResultOpener } from './open-command-result';
+import { useCommandServiceSearch } from './queries/service-search';
 import { trackCommandUsage } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter } from './types';
@@ -445,6 +446,8 @@ function CommandSearchMenu(
 ) {
   const [commandMenuRef, setCommandMenuRef] = createSignal<HTMLDivElement>();
   let searchInput: HTMLTextAreaElement | undefined;
+  /** The last category interaction began with a pointer, not a key. */
+  let categoryPointer = false;
 
   const analytics = useAnalytics();
   const categories = () => CATEGORIES;
@@ -468,6 +471,7 @@ function CommandSearchMenu(
     : useCommandItems(query, categoryFilter, {
         searchActive: CommandState.isOpen,
         contactDiscovery: useCrmContactDiscovery,
+        serviceSearch: useCommandServiceSearch,
       });
   const filteredItems = props.items ?? defaultCommandItems!.items;
   const pagination = defaultCommandItems?.pagination;
@@ -963,13 +967,30 @@ function CommandSearchMenu(
           <Show
             when={isEntityActionMode()}
             fallback={
-              <Tabs
-                aria-label="Result categories"
-                size="sm"
-                options={categoryTabs()}
-                value={categoryFilter()}
-                onChange={CommandState.setCategoryFilter}
-              />
+              // The categories are radios: a click focuses the one clicked,
+              // picked already or not, so a pointer's clicks hand focus back
+              // to the field and typing goes on there. Arrow keys on a focused
+              // category keep moving between categories.
+              <div
+                class="contents"
+                onPointerDown={() => {
+                  categoryPointer = true;
+                }}
+                onKeyDown={() => {
+                  categoryPointer = false;
+                }}
+                onClick={() => {
+                  if (categoryPointer) searchInput?.focus();
+                }}
+              >
+                <Tabs
+                  aria-label="Result categories"
+                  size="sm"
+                  options={categoryTabs()}
+                  value={categoryFilter()}
+                  onChange={CommandState.setCategoryFilter}
+                />
+              </div>
             }
           >
             <EntityActionPreview
@@ -992,8 +1013,10 @@ function CommandSearchMenu(
         />
       </CommandMenuShell.Body>
 
-      <CommandMenuShell.Footer class="bg-transparent">
-        <span class="flex items-center gap-1">
+      {/* Narrow windows leave out secondary hints, and a hint that still does
+          not fit wraps onto a hidden second row instead of being cut off. */}
+      <CommandMenuShell.Footer class="bg-transparent h-10 py-0 flex-wrap content-start gap-y-0">
+        <span class="flex items-center gap-1 shrink-0 whitespace-nowrap h-full">
           <div class="flex gap-1">
             <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
               <Hotkey shortcut={navUpHotkey.hotkey()} class="space-x-1" />
@@ -1014,6 +1037,7 @@ function CommandSearchMenu(
             <HotkeyHint
               command={backspaceHotkey}
               label={t('commandMenu.hintBack')}
+              class="hidden sm:flex"
             />
           </Match>
           <Match when={selectedIsCommand() || isEntityActionMode()}>
@@ -1031,6 +1055,7 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.hintSearchInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1049,12 +1074,14 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.openInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
             <Show when={canOpenInNewTab() && selectedOpensInSplit()}>
               <HotkeyHint
                 command={confirmTabHotkey}
                 label={t('commandMenu.openInNewTab')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1064,6 +1091,7 @@ function CommandSearchMenu(
           <HotkeyHint
             command={tabHotkey}
             label={t('commandMenu.hintCategory')}
+            class="hidden sm:flex"
           />
         </Show>
         <Show
@@ -1104,11 +1132,16 @@ function EntityActionPreview(props: { entities: EntityData[] }) {
   );
 }
 
-function HotkeyHint(props: { command: RegisterHotkeyReturn; label: string }) {
+function HotkeyHint(props: {
+  command: RegisterHotkeyReturn;
+  label: string;
+  class?: string;
+}) {
   return (
     <CommandMenuHotkeyHint
       hotkey={<Hotkey shortcut={props.command.hotkey()} class="space-x-1" />}
       label={props.label}
+      class={props.class}
     />
   );
 }

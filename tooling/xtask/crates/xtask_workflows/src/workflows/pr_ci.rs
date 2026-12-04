@@ -35,15 +35,15 @@ use crate::workflows::actions::{
     CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckDeployNixSources,
     CallCheckGenerated, CallCheckNodeModulesNix, CallCheckTauriLockfiles,
     CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage,
-    CallCodeCheckConventions, CallCodeCheckInfra, CallDesktopCheck, CallDesktopWindows,
+    CallCodeCheckConventions, CallCodeCheckInfra, CallCodeCheckTranscription, CallDesktopCheck,
     CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage, CallSdkCheck,
     CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
 };
 use crate::workflows::{
     cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
     check_node_modules_nix, check_tauri_lockfiles, check_teammate_runtime_version,
-    code_check_analytics_proxy, code_check_conventions, code_check_infra, desktop_check,
-    desktop_windows, observability_aws, observability_cluster, observability_image, runners,
+    code_check_analytics_proxy, code_check_conventions, code_check_infra, code_check_transcription,
+    desktop_check, observability_aws, observability_cluster, observability_image, runners,
     sdk_check, steps, test_macrod_update,
 };
 
@@ -112,6 +112,13 @@ const CALLS: &[Call] = &[
         name: "Analytics Proxy",
         workflow: || CallCodeCheckAnalyticsProxy::new().job(),
         paths: Some(code_check_analytics_proxy::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "transcription",
+        name: "Transcription agent",
+        workflow: || CallCodeCheckTranscription::new().job(),
+        paths: Some(code_check_transcription::PATHS),
         gating: true,
     },
     Call {
@@ -222,15 +229,6 @@ const CALLS: &[Call] = &[
         workflow: || CallTestMacrodUpdate::new().job().inherit_secrets(),
         paths: Some(test_macrod_update::PATHS),
         gating: true,
-    },
-    // Outside the gate until the Windows runner has a track record: a cold
-    // build takes most of an hour.
-    Call {
-        id: "desktop-windows",
-        name: "Desktop Windows",
-        workflow: || CallDesktopWindows::new().job().inherit_secrets(),
-        paths: Some(desktop_windows::PATHS),
-        gating: false,
     },
 ];
 

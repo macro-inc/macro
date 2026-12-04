@@ -96,6 +96,7 @@ const postReads = new Set([
   'auth.getUserNames',
   'auth.getUserNamesWithEmail',
   'cognition.decisions',
+  'cognition.decisionsBatch',
   'cognition.getBatchPreview',
   'cognition.getChatHistoryBatchMessagesHandler',
   'cognition.getUsageHandler',
@@ -125,6 +126,7 @@ const postReads = new Set([
 ]);
 const labels: Record<string, string> = {
   'cognition.decisions': 'Classify content',
+  'cognition.decisionsBatch': 'Classify content',
   'cognition.structuredCompletion': 'Generate structured content',
   'scheduled-action.checkScheduledAction': 'Check routine',
   'storage.postItemsSoupAst': 'Browse workspace',

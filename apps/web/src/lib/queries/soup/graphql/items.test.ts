@@ -119,9 +119,11 @@ import {
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailFolderWrite,
+  emailTrashHoldsOf,
+  holdEmailRestore,
   holdEmailTrash,
   pendingEmailTrashKeys,
-  releaseEmailTrashHolds,
 } from '../../email/trash-visibility';
 import {
   getActiveGraphqlSoupRevalidations,
@@ -436,7 +438,7 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   });
 
-  it('retains CRM dependency scope on opaque continuation pages', async () => {
+  it('retains CRM and PR dependencies on opaque continuation pages', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
@@ -455,6 +457,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
       expect(fake.executions[0].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[0].next(
         graphqlSoupPage({ items: [], next_cursor: 'page-2' })
@@ -466,6 +469,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       });
       expect(fake.executions[1].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[1].next(
         graphqlSoupPage({ items: [], next_cursor: null })
@@ -479,6 +483,7 @@ describe('createGraphqlSoupItemsQuery', () => {
   it.each([
     { entityType: 'CHANNEL', typename: 'GraphqlSoupChannel' },
     { entityType: 'DOCUMENT', typename: 'GraphqlSoupDocument' },
+    { entityType: 'FOREIGN_ENTITY', typename: 'GraphqlSoupForeignEntity' },
   ] as const)(
     'resolves an all-cached $entityType lookup without a network request',
     async ({ entityType, typename }) => {
@@ -590,6 +595,116 @@ describe('createGraphqlSoupItemsQuery', () => {
         });
         for (const changed of changes) changed(REVISION_2);
         await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it.each([100, 200])(
+    'shares PR records between a list and detail at %s cached records',
+    async (size) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const callbacks = new Set<(revision: string) => void>();
+      let revision = REVISION_0;
+      const records = new Map(
+        Array.from({ length: size }, (_, index) => [
+          `pr-${index}`,
+          {
+            __typename: 'GraphqlSoupForeignEntity' as const,
+            id: `pr-${index}`,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            sourceMetadata: { status: 'open' },
+          },
+        ])
+      );
+      const requested: string[][] = [];
+      entityFilterMock.mockImplementation(async (args) => {
+        if (args.liveQuery?.release) return { kind: 'unsupported' };
+        const id = args.filters.foreignEntityFilter?.literal?.id;
+        const ids = id ? [id] : ['pr-0', 'pr-1'];
+        requested.push(ids);
+        const selected = ids.flatMap((key) => {
+          const record = records.get(key);
+          return record
+            ? [{ recordKey: `GraphqlSoupForeignEntity:${key}`, record }]
+            : [];
+        });
+        return {
+          kind: 'live-query',
+          revision: parseCacheRevision(revision),
+          reset: true,
+          keys: selected.map(({ recordKey }) => recordKey),
+          upserts: selected,
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        };
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => revision,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (value: string) => void) => {
+          callbacks.add(callback);
+          return () => callbacks.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const { list, detail, dispose } = createRoot((dispose) => ({
+        list: createSoupLiveQuery(
+          () => ({ sortMethod: 'UPDATED_AT', limit: 2 }),
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-0' },
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-1' },
+            ],
+            showSupportedForeignEntities: true,
+          })
+        ),
+        detail: createSoupLiveQuery(
+          () => ({
+            sortMethod: 'UPDATED_AT',
+            limit: 1,
+            filters: { foreignEntityFilter: { literal: { id: 'pr-0' } } },
+          }),
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-0' },
+            ],
+            showSupportedForeignEntities: true,
+          })
+        ),
+        dispose,
+      }));
+      try {
+        await vi.waitFor(() => expect(detail.data()).toHaveLength(1));
+        await vi.waitFor(() => expect(list.data()).toHaveLength(2));
+        expect(fake.executions).toHaveLength(0);
+        const unrelated = list.data()?.[1];
+        records.set('pr-0', {
+          ...records.get('pr-0')!,
+          sourceMetadata: { status: 'closed' },
+        });
+        revision = REVISION_1;
+        for (const callback of callbacks) callback(revision);
+        await vi.waitFor(() =>
+          expect(detail.data()?.[0]).toMatchObject({
+            sourceMetadata: { status: 'closed' },
+          })
+        );
+        await vi.waitFor(() =>
+          expect(list.data()?.[0]).toMatchObject({
+            sourceMetadata: { status: 'closed' },
+          })
+        );
+        expect(list.data()?.[1]).toEqual(unrelated);
+        expect(fake.executions).toHaveLength(0);
+        expect(Math.max(...requested.map((ids) => ids.length))).toBe(2);
+        expect(requested.flat()).not.toContain(`pr-${size - 1}`);
       } finally {
         dispose();
       }
@@ -7721,6 +7836,13 @@ describe('email trash holds', () => {
     };
   }
 
+  /** A Trash the queue took, as transaction `uuid`. */
+  const queuedWrite = (uuid: string) => {
+    const write = emailFolderWrite(uuid);
+    write.enqueued(uuid);
+    return write;
+  };
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -7731,7 +7853,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('bulk-trash', ['one']);
+      holdEmailTrash(queuedWrite('bulk-trash'), ['one']);
       expect(f.ids()).toEqual(['two']);
 
       // A revalidation issued before the write committed answers after it.
@@ -7758,19 +7880,19 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('failed', ['one']);
+      holdEmailTrash(queuedWrite('failed'), ['one']);
       expect(f.ids()).toEqual(['two']);
       f.failed('failed');
       expect(f.ids()).toEqual(['one', 'two']);
 
       // The host settles the whole batch; the answer refuses one thread.
-      const hold = holdEmailTrash('partial', ['one', 'two']);
+      const hold = holdEmailTrash(queuedWrite('partial'), ['one', 'two']);
       expect(f.ids()).toEqual([]);
       f.committed('partial');
       hold.settle(['one']);
       expect(f.ids()).toEqual(['two']);
 
-      releaseEmailTrashHolds(['one']);
+      emailTrashHoldsOf(['one'])(['one']);
       expect(f.ids()).toEqual(['one', 'two']);
       expect(pendingEmailTrashKeys().size).toBe(0);
     } finally {
@@ -7783,7 +7905,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('queued', ['one', 'two']);
+      holdEmailTrash(queuedWrite('queued'), ['one', 'two']);
       // A replay settles the whole write, then its answer accepts one thread.
       f.committed('queued');
       expect(f.ids()).toEqual([]);
@@ -7794,8 +7916,386 @@ describe('email trash holds', () => {
       expect(f.ids()).toEqual(['two']);
       expect(pendingEmailTrashKeys()).toEqual(new Set([THREAD_ONE]));
     } finally {
-      releaseEmailTrashHolds(['one']);
+      emailTrashHoldsOf(['one'])(['one']);
       f.dispose();
+    }
+  });
+});
+
+describe('email restore holds', () => {
+  type Hold = 'none' | 'other thread' | 'restored thread';
+  const threadKey = (id: string) => `GraphqlSoupEmailThread:${id}`;
+
+  function fixture() {
+    queryClient.clear();
+    vi.clearAllMocks();
+    graphqlSoupEntityMock.mockImplementation((record) => record);
+    graphqlSoupRecordListedMock.mockImplementation(() => true);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    getGraphqlCacheHostMock.mockReturnValue({
+      onMutationSettled: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+    });
+    let revision = REVISION_0;
+    let cached: string[] = [];
+    let notify: (revision: string) => void = () => {};
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: typeof notify) => {
+        notify = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    entityFilterMock.mockImplementation(async () => ({
+      kind: 'mail-page',
+      revision,
+      keys: cached.map(threadKey),
+      retainedKeys: [],
+      sortTimestamps: cached.map(() => '2026-01-01T00:00:00Z'),
+      nextCursor: null,
+      optimistic: false,
+    }));
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, keys: string[]) => ({
+        revision,
+        records: keys.map((recordKey) => ({
+          recordKey,
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: recordKey.split(':')[1],
+            inboxVisible: true,
+            isSignal: false,
+            mailAllPreview: {
+              id: `${recordKey}-preview`,
+              subject: recordKey,
+              snippet: 'canonical',
+              isDraft: false,
+              senderEmail: null,
+              senderName: null,
+              senderPhotoUrl: null,
+            },
+            mailDraftPreview: null,
+            mailSentPreview: null,
+          },
+        })),
+      })
+    );
+    const root = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 20,
+      })),
+    }));
+    let execution = fake.executions[0];
+    return {
+      ...root,
+      ids: () => root.source.data()?.map((record) => record.id),
+      /** The cache moves to `next`; its evaluation of the inbox lists `ids`. */
+      cache: async (next: string, ...ids: string[]) => {
+        cached = ids;
+        revision = next;
+        notify(next);
+        await localRowsPublishedAt(next);
+      },
+      /** Start an inbox read now. */
+      read: () => {
+        fireAndForget(root.source.refresh(), 'test');
+        execution = fake.executions.at(-1)!;
+      },
+      /** The read lands listing `ids`; its cache write ends with `write`. */
+      serve: (ids: string[], write?: Promise<string | undefined>) =>
+        execution.next(
+          graphqlSoupPage({
+            items: ids.map((id) => ({
+              __typename: 'GraphqlSoupEmailThread',
+              id,
+              inboxVisible: true,
+            })),
+            next_cursor: null,
+          }),
+          write
+            ? { source: 'live-network', persistence: write }
+            : { source: 'live-network', revision }
+        ),
+    };
+  }
+
+  /** A restore the cache queued, or with `unqueued` one an Undo started
+   * before it could queue it. */
+  function hold(kind: Hold, { unqueued = false } = {}) {
+    if (kind === 'none') return { release: () => {} };
+    const write = emailFolderWrite();
+    if (!unqueued) write.enqueued('restore');
+    return holdEmailRestore(write, [
+      kind === 'restored thread' ? 'one' : 'three',
+    ]);
+  }
+
+  /** Undo brought 'one' back; a server page read between the Trash and the
+   * restore leaves it out. What the list shows while that page's cache write
+   * is pending, after it, and after the next evaluation of the inbox. */
+  async function staleServerPage(kind: Hold) {
+    const f = fixture();
+    const restore = hold(kind);
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      expect(f.ids()).toEqual(['one', 'two']);
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['two'], write.promise);
+      const pending = f.ids();
+      write.resolve('3');
+      await Promise.resolve();
+      const written = f.ids();
+      await f.cache('4', 'one', 'two');
+      return [pending, written, f.ids()];
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  }
+
+  /** A server page lists the restored 'one' before the cache's evaluation
+   * does; the cache then answers an evaluation made before the restore
+   * committed. What the list shows from that page, after the old evaluation,
+   * and after the next one. */
+  async function staleEvaluation(kind: Hold) {
+    const f = fixture();
+    const restore = hold(kind);
+    try {
+      f.serve(['two']);
+      await f.cache('2', 'two');
+      expect(f.ids()).toEqual(['two']);
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['one', 'two'], write.promise);
+      const page = f.ids();
+      write.resolve('3');
+      await f.cache('4', 'two');
+      const old = f.ids();
+      await f.cache('5', 'one', 'two');
+      return [page, old, f.ids()];
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  }
+
+  it('leaves a list with no restored thread in it as it was', async () => {
+    const lost = [['two'], ['two'], ['one', 'two']];
+    expect(await staleServerPage('none')).toEqual(lost);
+    expect(await staleServerPage('other thread')).toEqual(lost);
+    const late = [['one', 'two'], ['two'], ['one', 'two']];
+    expect(await staleEvaluation('none')).toEqual(late);
+    expect(await staleEvaluation('other thread')).toEqual(late);
+  });
+
+  it('keeps a restored thread when a server page read before the restore lands', async () => {
+    expect(await staleServerPage('restored thread')).toEqual([
+      ['one', 'two'],
+      ['one', 'two'],
+      ['one', 'two'],
+    ]);
+  });
+
+  it('keeps a restored thread when a server page read before the restore also leaves out another thread', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    try {
+      f.serve(['one', 'two', 'three']);
+      await f.cache('2', 'one', 'two', 'three');
+      expect(f.ids()).toEqual(['one', 'two', 'three']);
+      // 'three' left the inbox elsewhere; the page was read before the
+      // restore of 'one' was sent.
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['two'], write.promise);
+      const pending = f.ids();
+      write.resolve('3');
+      await Promise.resolve();
+      const written = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([pending, written, f.ids()]).toEqual([
+        ['one', 'two', 'three'],
+        ['one', 'two', 'three'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  });
+
+  it("keeps the cache's evaluation when an older server page still lists a restored thread", async () => {
+    const f = fixture();
+    try {
+      f.serve(['archived', 'one', 'two']);
+      await f.cache('2', 'two');
+      const before = f.ids();
+      const restore = hold('restored thread');
+      const held = f.ids();
+      restore.release();
+      expect({ before, held }).toEqual({ before: ['two'], held: ['two'] });
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('opens a list while a restore still holds a thread', async () => {
+    const restore = hold('restored thread');
+    try {
+      const f = fixture();
+      try {
+        f.serve(['one', 'two']);
+        await f.cache('2', 'one', 'two');
+        expect(f.ids()).toEqual(['one', 'two']);
+      } finally {
+        f.dispose();
+      }
+    } finally {
+      restore.release();
+    }
+  });
+
+  it("keeps showing a thread an Undo restores while the cache's lists leave it out before its restore is queued", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      // The Trash's prediction lands in the cache before the restore's.
+      await f.cache('3', 'two');
+      const trashed = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([trashed, f.ids()]).toEqual([
+        ['one', 'two'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      undo.release();
+      f.dispose();
+    }
+  });
+
+  it("lets a thread an Undo restores go once its hold ends without the restore in the cache's lists", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      await f.cache('3', 'two');
+      expect(f.ids()).toEqual(['one', 'two']);
+      undo.release();
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('lets a restored thread go when neither the server nor the cache lists it', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      f.read();
+      f.serve(['two']);
+      await f.cache('3', 'two');
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  });
+});
+
+describe('the record a list renders for a row', () => {
+  const threadKey = (id: string) => `GraphqlSoupEmailThread:${id}`;
+
+  async function list(emailView: SoupInitialInput['emailView']) {
+    queryClient.clear();
+    vi.clearAllMocks();
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      userId: 'viewer',
+      authenticated: true,
+    });
+    graphqlSoupEntityMock.mockImplementation((record) => ({
+      ...record,
+      type: 'email',
+    }));
+    graphqlSoupRecordListedMock.mockImplementation(
+      (record) => (record as { id: string }).id !== 'unlisted'
+    );
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    getGraphqlCacheHostMock.mockReturnValue(undefined);
+    getGraphqlSoupCacheHostMock.mockReturnValue(undefined);
+    const root = createRoot((dispose) => ({
+      dispose,
+      query: createGraphqlSoupItemsQuery(
+        () => ({ emailView, sortMethod: 'UPDATED_AT', limit: 20 }),
+        () => ({ enabled: true })
+      ),
+    }));
+    fake.executions[0].next(
+      graphqlSoupPage({
+        items: ['one', 'unlisted'].map((id) => ({
+          __typename: 'GraphqlSoupEmailThread',
+          id,
+          inboxVisible: true,
+        })),
+        next_cursor: null,
+      }),
+      { source: 'live-network', revision: REVISION_0 }
+    );
+    await vi.waitFor(() =>
+      expect(root.query.holds?.(threadKey('one'))).toBe(true)
+    );
+    return root;
+  }
+
+  it('is the row a Mail list renders, and nothing for a row it leaves out', async () => {
+    const { query, dispose } = await list('INBOX');
+    try {
+      expect(query.shownRecord?.(threadKey('one'))).toMatchObject({
+        __typename: 'GraphqlSoupEmailThread',
+        id: 'one',
+        inboxVisible: true,
+      });
+      expect(query.shownRecord?.(threadKey('unlisted'))).toBeUndefined();
+      expect(query.shownRecord?.(threadKey('missing'))).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+
+  it('is nothing for a row a pending Done hides', async () => {
+    const { query, dispose } = await list('INBOX');
+    const done = hideGraphqlSoupEntitiesAsDone({
+      entityIds: ['one'],
+      notificationIds: [],
+    });
+    try {
+      await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      expect(query.shownRecord?.(threadKey('one'))).toBeUndefined();
+    } finally {
+      done.release();
+      dispose();
+    }
+  });
+
+  it('is nothing for a list outside Mail', async () => {
+    const { query, dispose } = await list(undefined);
+    try {
+      expect(query.shownRecord?.(threadKey('one'))).toBeUndefined();
+    } finally {
+      dispose();
     }
   });
 });

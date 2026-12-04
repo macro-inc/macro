@@ -1,19 +1,36 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
+import type { Source } from '@macro-inc/muppet/core/event';
+import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import { match } from 'ts-pattern';
 import type { Wakes } from '../../agent/wakes.ts';
 import type { ChatContext } from '../../capabilities/chat/context.ts';
-import type {
-  Conversation,
-  Incoming,
-  Queued,
+import {
+  type Conversation,
+  type Incoming,
+  type Queued,
+  sampled,
 } from '../../capabilities/chat/entry.ts';
 import { judge, screenAttributes } from '../../capabilities/chat/listen.ts';
-import { replyPrompt, threadOf } from '../../capabilities/chat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  threadOf,
+} from '../../capabilities/chat/prompt.ts';
 import { deliveryIn } from '../../capabilities/chat/receipts.ts';
+import {
+  FallbackCheck,
+  fallbackAfter,
+  fallbackPrefix,
+  spans,
+} from '../../capabilities/steer/config.ts';
+import type { SteerPorts } from '../../capabilities/steer/context.ts';
+import type { Job } from '../../capabilities/steer/running.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { chatSources } from '../sources/chat.ts';
 import { millisecondsSince, recordOutcome } from './outcome.ts';
+import { type Paused, replyPaused } from './paused.ts';
 
 const listenLog = 'listen';
 const screenSpan = 'chat.screen';
@@ -29,51 +46,190 @@ export type Listening = {
   readonly chat: Pick<ChatContext['chat'], 'me' | 'decide'>;
   readonly history: Pick<
     ChatContext['history'],
-    'recorded' | 'recent' | 'record' | 'wait'
+    'recorded' | 'recent' | 'record' | 'wait' | 'answered' | 'waiting'
   >;
   readonly waiting: Pick<ChatContext['waiting'], 'push'>;
   readonly log: Pick<ChatContext['log'], 'event'>;
   readonly relevanceScreen: ChatContext['relevanceScreen'];
   readonly config: { readonly identity: { readonly name: string } };
   readonly trace: ChatContext['trace'];
+  /** Running tasks, and the notes they are left. */
+  readonly steer: {
+    readonly running: Pick<SteerPorts['running'], 'all'>;
+    readonly notes: Pick<SteerPorts['notes'], 'add' | 'status' | 'claimOrphan'>;
+  };
+  readonly clock: Pick<ChatContext['clock'], 'now'>;
+  /** The check on a message passed on to a task (`fallBack`). */
+  readonly schedules: Pick<Schedules, 'set' | 'remove'>;
+};
+
+/** The running task whose thread a message was posted in, if any: a reply in a thread, never a DM or a new root. */
+const taskOfThread = async (
+  message: Queued,
+  steer: Listening['steer']
+): Promise<{ readonly wakeId: string; readonly job: Job } | undefined> => {
+  if (message.dm || message.thread === null) return undefined;
+  const root = threadOf(message);
+  for (const { wakeId, job } of await steer.running.all())
+    if (
+      job !== undefined &&
+      job.channelId === message.channel_id &&
+      job.root !== undefined &&
+      job.root === root
+    )
+      return { wakeId, job };
+  return undefined;
+};
+
+/**
+ * Leaves a message for the running task whose thread it was posted in. The
+ * message also waits in the chat queue, so a restart answers it, and a
+ * one-shot schedule checks on it after `fallbackAfter` (a schedule, so a
+ * restart keeps it too): see `fallBack`.
+ */
+const passOn = async (
+  message: Queued,
+  { wakeId, job }: { readonly wakeId: string; readonly job: Job },
+  { steer, trace, clock, history, schedules }: Listening
+): Promise<void> => {
+  await trace(
+    spans.add,
+    async (span) => {
+      span.set('chat.channel_id', message.channel_id);
+      span.set('chat.message_id', message.id);
+      span.set('agent.task_id', job.taskId);
+      span.set('agent.wake_id', wakeId);
+      span.set('agent.note.kind', 'message');
+      span.set('agent.note.via', 'thread');
+      // Waiting already: a replay of one passed on before. The task has it.
+      const fresh = await history.wait(message);
+      span.set('agent.note.replayed', !fresh);
+      if (!fresh) return;
+      const traceparent = span.traceparent();
+      const note = await steer.notes.add(job.taskId, {
+        kind: 'message',
+        text: passedOnNote(message),
+        ...(traceparent === undefined ? {} : { traceparent }),
+      });
+      span.set('agent.note.id', note.id);
+      const check: FallbackCheck = {
+        jobId: job.taskId,
+        noteId: note.id,
+        channelId: message.channel_id,
+        messageId: message.id,
+      };
+      const set = await schedules.set(`${fallbackPrefix}${note.id}`, {
+        at: isoText(clock.now().add(fallbackAfter)),
+        internal: true,
+        why: `whether task ${job.taskId} read message ${message.id}`,
+        data: check,
+      });
+      if (set.kind === 'invalid') throw new Error(set.error);
+    },
+    message.traceparent
+  );
+};
+
+/**
+ * A message passed on to a task, `fallbackAfter` later: read by the task (or
+ * by the run that answers what it left), it leaves the queue; the task
+ * finished without it, a reply run answers it, and nobody else; still
+ * unread (the task is inside one long step), a reply run answers too, the
+ * message marked `passed_to`. A message no longer waiting was answered
+ * already.
+ */
+export const fallBack = async (
+  fired: Fired,
+  {
+    steer,
+    trace,
+    history,
+    waiting,
+    schedules,
+  }: Pick<Listening, 'steer' | 'trace' | 'history' | 'waiting' | 'schedules'>
+): Promise<void> => {
+  if (!fired.name.startsWith(fallbackPrefix)) return;
+  await schedules.remove(fired.name);
+  const check = FallbackCheck.safeParse(fired.data);
+  if (!check.success) throw new Error(`${fired.name}: unreadable data`);
+  const { jobId, noteId, channelId, messageId } = check.data;
+  const message = (await history.waiting()).find(
+    ({ id, channel_id }) => id === messageId && channel_id === channelId
+  );
+  await trace(
+    spans.fallback,
+    async (span) => {
+      span.set('chat.channel_id', channelId);
+      span.set('chat.message_id', messageId);
+      span.set('agent.task_id', jobId);
+      span.set('agent.note.id', noteId);
+      span.set('agent.note.queued', message !== undefined);
+      if (message === undefined) return;
+      const status = await steer.notes.status(jobId, noteId);
+      span.set('agent.note.status', status);
+      await match(status)
+        .with('taken', () => history.answered(channelId, [messageId]))
+        .with('orphaned', async () => {
+          if (!(await steer.notes.claimOrphan(jobId, noteId)))
+            return history.answered(channelId, [messageId]);
+          waiting.push(channelId, message);
+        })
+        .with('waiting', async () => {
+          waiting.push(channelId, { ...message, passed_to: jobId });
+        })
+        .exhaustive();
+    },
+    message?.traceparent
+  );
 };
 
 /** The listener: records every message, and queues the ones that are for the agent. */
 export const listen = async (
   incoming: Incoming,
-  { chat, history, waiting, log, relevanceScreen, config, trace }: Listening
+  context: Listening
 ): Promise<void> => {
-  const { channelId, channel, entry } = incoming;
+  const { chat, history, waiting, log, relevanceScreen, config, trace, steer } =
+    context;
+  const { channelId, channel, entry, traceparent } = incoming;
+  // An unsampled trace was never recorded: a child of it would point at a
+  // parent no one has, so the screen starts its own.
+  const parent =
+    traceparent !== undefined && sampled(traceparent) ? traceparent : undefined;
   // A replayed or caught-up message the agent already judged.
   if (await history.recorded(channelId, entry.id)) return;
-  // One span per message: how long the screen took and what it decided.
-  // The screen's span: a message it queues is answered in this trace.
+  // One span per message: how long the screen took and what it decided,
+  // continuing the trace of the request that posted it when the stream
+  // handed a sampled one on. A message it queues is answered in this trace.
   let screened: string | undefined;
-  const verdict = await trace(screenSpan, async (span) => {
-    screened = span.traceparent();
-    span.set('chat.channel_id', channelId);
-    span.set('chat.message_id', entry.id);
-    const recent = await history.recent(channelId, screenHistory);
-    span.set('chat.screen.history', recent.length);
-    const judged = await judge(incoming, {
-      me: await chat.me(),
-      name: config.identity.name,
-      history: recent,
-      screen: relevanceScreen,
-      decide: chat.decide,
-      failed: (error) => {
-        span.set('chat.screen.retried', true);
-        return log.event(listenLog, {
-          channel,
-          message_id: entry.id,
-          decide_error: String(error),
-        });
-      },
-    });
-    for (const [key, value] of Object.entries(screenAttributes(judged)))
-      span.set(key, value);
-    return judged;
-  });
+  const verdict = await trace(
+    screenSpan,
+    async (span) => {
+      screened = span.traceparent();
+      span.set('chat.channel_id', channelId);
+      span.set('chat.message_id', entry.id);
+      const recent = await history.recent(channelId, screenHistory);
+      span.set('chat.screen.history', recent.length);
+      const judged = await judge(incoming, {
+        me: await chat.me(),
+        name: config.identity.name,
+        history: recent,
+        screen: relevanceScreen,
+        decide: chat.decide,
+        failed: (error) => {
+          span.set('chat.screen.retried', true);
+          return log.event(listenLog, {
+            channel,
+            message_id: entry.id,
+            decide_error: String(error),
+          });
+        },
+      });
+      for (const [key, value] of Object.entries(screenAttributes(judged)))
+        span.set(key, value);
+      return judged;
+    },
+    parent
+  );
   // Recorded, so a restart from here needn't judge it again. A message
   // for the agent is queued first: recorded but not queued, it would
   // never be answered.
@@ -94,6 +250,12 @@ export const listen = async (
     p: { ...verdict.p },
     ...(screened === undefined ? {} : { traceparent: screened }),
   };
+  // Posted in a running task's thread: the task is told, and answers itself.
+  const task = await taskOfThread(message, steer);
+  if (task !== undefined) {
+    await passOn(message, task, context);
+    return done();
+  }
   // Already waiting when a restart restored it from the queue.
   const queued = await history.wait(message);
   await done();
@@ -111,6 +273,8 @@ export type Replying = {
   readonly clock: ChatContext['clock'];
   readonly trace: ChatContext['trace'];
   readonly wake: (request: string) => Promise<Woke>;
+  /** The paused line, for a reply run that ended out of AI credits. */
+  readonly paused: Paused;
 };
 
 /**
@@ -169,6 +333,7 @@ export const replyTurn = (
       const wakeId = wakes.of(conversation);
       const sent = wakeId === undefined ? [] : await receipts.of(wakeId);
       const delivery = deliveryIn(sent, channelId);
+      await replyPaused(conversation, woke, delivery, context.paused, span);
       const first = sent.find((receipt) => receipt.channelId === channelId);
       span.set('chat.turn.answered', delivery !== 'none');
       // Whether anything reached the conversation: what a person sees.
@@ -229,9 +394,24 @@ export const replyTurn = (
   );
 };
 
-export const chatHandlers = (sources: ReturnType<typeof chatSources>) =>
-  behavior<ChatContext & { readonly wakes: Wakes }>()
+export const chatHandlers = (
+  sources: ReturnType<typeof chatSources>,
+  clock: { readonly sources: { readonly schedules: Source<Fired> } }
+) =>
+  behavior<
+    ChatContext & {
+      readonly wakes: Wakes;
+      readonly steer: SteerPorts;
+      readonly schedules: Pick<Schedules, 'set' | 'remove'>;
+      readonly paused: Paused;
+      /** Summaries of a conversation's calls in the last day. */
+      readonly callNotes: (channelId: string) => Promise<readonly string[]>;
+    }
+  >()
     .use(sources)
+    .source({ schedules: clock.sources.schedules })
+    // A message passed on to a running task, checked on once its wait is up.
+    .on((sources) => sources.schedules, fallBack)
     // The listener: records every message, and queues the ones that are for the agent.
     .on(
       (sources) => sources.messages,
@@ -258,7 +438,8 @@ export const chatHandlers = (sources: ReturnType<typeof chatSources>) =>
         context.typing.start(conversation.channelId, threadOf(last));
         const request = replyPrompt(
           conversation,
-          await context.history.recent(conversation.channelId, promptHistory)
+          await context.history.recent(conversation.channelId, promptHistory),
+          await context.callNotes(conversation.channelId).catch(() => [])
         );
         void trackMaintenanceTask(() =>
           replyTurn(conversation, request, context)

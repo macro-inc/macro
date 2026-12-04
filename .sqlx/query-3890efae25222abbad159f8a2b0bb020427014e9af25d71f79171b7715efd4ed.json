@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,\n                      company_count, contact_count\n               FROM crm_record_removals\n               WHERE team_id = $1 AND ($2::text IS NULL OR removed_by = $2)\n                 AND purge_after > now()\n               ORDER BY removed_at DESC, id DESC\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "mailbox",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "mailbox_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "removed_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "removed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "purge_after",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "company_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "contact_count",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3890efae25222abbad159f8a2b0bb020427014e9af25d71f79171b7715efd4ed"
+}

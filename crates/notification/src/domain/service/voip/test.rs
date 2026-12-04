@@ -139,6 +139,20 @@ impl NotificationRepository for MockRepo {
     > {
         unimplemented!()
     }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        _: uuid::Uuid,
+        _: &[macro_user_id::user_id::MacroUserIdStr<'a>],
+    ) -> Result<
+        std::collections::HashMap<
+            macro_user_id::user_id::MacroUserIdStr<'static>,
+            crate::domain::agent_session_settings::AgentSessionNotificationSettings,
+        >,
+        rootcause::Report,
+    > {
+        Ok(std::collections::HashMap::new())
+    }
     async fn get_channel_section_settings<'a>(
         &self,
         _: &[macro_user_id::user_id::MacroUserIdStr<'a>],

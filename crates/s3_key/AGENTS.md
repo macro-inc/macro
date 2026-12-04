@@ -8,8 +8,9 @@ uploads, Slack imports, and static files.
 
 ## Start here
 
-- `src/document_key.rs` (425 lines, the largest): `DocumentKey`, conversion
-  and upgrade key builders, and the sync-service snapshot prefix — read this
+- `src/document_key.rs` (473 lines, the largest): `DocumentKey`, conversion,
+  upgrade and kept-original (`original.docx`) key builders, and the
+  sync-service snapshot prefix — read this
   one first, the others follow its pattern.
 - `src/bulk_upload_key.rs`, `src/slack_import_key.rs`, `src/static_file_key.rs`:
   one key type per bucket/use case, each with its own parse/build pair.

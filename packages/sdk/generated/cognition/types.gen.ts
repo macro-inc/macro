@@ -176,6 +176,42 @@ export type AttachmentMetadata = {
 export type AttachmentType = 'document' | 'image' | 'channel' | 'email' | 'project' | 'skill';
 
 /**
+ * Up to 256 named yes/no questions about one JSON input, asked as parallel
+ * requests of at most 32 under one deadline.
+ */
+export type BatchDecisionRequest = {
+    /**
+     * Data to classify, sent with every request of the batch: the input and
+     * any 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB.
+     */
+    input: unknown;
+    /**
+     * One to 256 questions, each at most 500 characters. Keys must be nonblank
+     * and at most 80 UTF-8 bytes; they are preserved in the response.
+     */
+    questions: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * The probability of yes for every question that was answered in time, and
+ * the keys of those that were not.
+ */
+export type BatchDecisionResponse = {
+    /**
+     * Probabilities between zero and one, inclusive, under their original keys.
+     */
+    probabilities: {
+        [key: string]: number;
+    };
+    /**
+     * Keys whose request failed or missed the deadline.
+     */
+    unanswered: Array<string>;
+};
+
+/**
  * Request body for executing a pending tool call.
  */
 export type CallToolRequest = {
@@ -667,20 +703,6 @@ export type CreateChatRequest = {
 };
 
 /**
- * A sync to create, under an id its client minted so a retry finds it.
- */
-export type CreateDatabaseSyncRequest = {
-    /**
-     * Its id, minted by the client (UUIDv7).
-     */
-    id: string;
-    /**
-     * What it mirrors.
-     */
-    source: DatabaseSyncSource;
-};
-
-/**
  * Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
  * counted on the review card and in the final report. The serialized names
  * are stored on ledger rows: never rename one.
@@ -806,211 +828,6 @@ export type DatabaseQueryRequest = {
     prompt: string;
     schema: unknown;
     sql: string;
-};
-
-/**
- * A table of a database kept in sync with a source.
- */
-export type DatabaseSync = {
-    /**
-     * The columns it writes.
-     */
-    columns: Array<DatabaseSyncColumn>;
-    /**
-     * Creation time.
-     */
-    createdAt: string;
-    /**
-     * Who created it; its writes act with their access and read the source
-     * through their connection.
-     */
-    createdBy: string;
-    /**
-     * The database.
-     */
-    databaseId: string;
-    /**
-     * The columns it stopped writing.
-     */
-    detachedColumns: Array<DatabaseSyncDetachedColumn>;
-    /**
-     * Identifier.
-     */
-    id: string;
-    /**
-     * When a run last succeeded.
-     */
-    lastSyncedAt: string | null;
-    /**
-     * What it mirrors.
-     */
-    source: DatabaseSyncSource;
-    /**
-     * How its last run went.
-     */
-    status: DatabaseSyncStatus;
-    /**
-     * The table the sync writes.
-     */
-    tableId: string;
-};
-
-/**
- * A column the sync writes, and the field it holds.
- */
-export type DatabaseSyncColumn = {
-    /**
-     * The column.
-     */
-    column: string;
-    /**
-     * The source field.
-     */
-    field: DatabaseSyncField;
-};
-
-/**
- * Why a column stopped syncing.
- */
-export type DatabaseSyncDetachReason = 'deleted' | 'type_changed';
-
-/**
- * A column that no longer syncs. Its cells stay as they are, and the sync
- * never adds its field back.
- */
-export type DatabaseSyncDetachedColumn = {
-    /**
-     * The column.
-     */
-    column: string;
-    /**
-     * The source field it held.
-     */
-    field: DatabaseSyncField;
-    /**
-     * Why it stopped.
-     */
-    reason: DatabaseSyncDetachReason;
-};
-
-/**
- * Why a sync's last run failed.
- */
-export type DatabaseSyncFailure = 'source_disconnected' | 'source_not_found' | 'source_unavailable' | 'creator_lost_access' | 'database_unavailable' | 'internal';
-
-/**
- * A source field a column of a synced table holds.
- */
-export type DatabaseSyncField = {
-    /**
-     * Which one.
-     */
-    field: DatabaseSyncGranolaField;
-    source: 'granola';
-} | {
-    /**
-     * The property's id, which survives renames.
-     */
-    propertyId: string;
-    source: 'notion';
-};
-
-/**
- * One field of a Granola meeting a synced table keeps.
- */
-export type DatabaseSyncGranolaField = 'title' | 'date' | 'attendees' | 'summary' | 'link' | 'call';
-
-/**
- * Whether the user has connected Granola.
- */
-export type DatabaseSyncGranolaSource = {
-    /**
-     * Whether a Granola connection syncs meetings into Macro.
-     */
-    connected: boolean;
-};
-
-/**
- * A Notion data source the creator's connection can read.
- */
-export type DatabaseSyncNotionDataSource = {
-    /**
-     * The data source.
-     */
-    id: string;
-    /**
-     * Its title.
-     */
-    title: string;
-};
-
-/**
- * Whether the user has connected Notion, and what it can read.
- */
-export type DatabaseSyncNotionSource = {
-    /**
-     * Whether Notion is connected.
-     */
-    connected: boolean;
-    /**
-     * The data sources the connection can read, most recently edited
-     * first; empty when not connected.
-     */
-    dataSources: Array<DatabaseSyncNotionDataSource>;
-};
-
-/**
- * What a synced table mirrors.
- */
-export type DatabaseSyncSource = {
-    kind: 'granola_meetings';
-} | {
-    /**
-     * The data source.
-     */
-    dataSourceId: string;
-    kind: 'notion_data_source';
-};
-
-/**
- * What a user can sync a table from.
- */
-export type DatabaseSyncSources = {
-    /**
-     * Granola meetings.
-     */
-    granola: DatabaseSyncGranolaSource;
-    /**
-     * Notion data sources.
-     */
-    notion: DatabaseSyncNotionSource;
-};
-
-/**
- * How a sync stands.
- */
-export type DatabaseSyncStatus = {
-    state: 'pending';
-} | {
-    state: 'synced';
-} | {
-    /**
-     * Whether the run read the whole source. When it did not, rows
-     * past where it stopped wait for later runs, and no row was
-     * deleted.
-     */
-    readComplete: boolean;
-    /**
-     * The source rows the table does not hold as the source has them.
-     */
-    skippedRows: number;
-    state: 'partial';
-} | {
-    /**
-     * Why.
-     */
-    failure: DatabaseSyncFailure;
-    state: 'failed';
 };
 
 /**
@@ -1601,16 +1418,6 @@ export type LinearIssueMeta = {
  * Defines who can access an item through its share link.
  */
 export type LinkShare = 'PUBLIC' | 'TEAM';
-
-/**
- * A database's syncs.
- */
-export type ListDatabaseSyncsResponse = {
-    /**
-     * Oldest first.
-     */
-    syncs: Array<DatabaseSync>;
-};
 
 export type MacroUserIdStr = string;
 
@@ -3812,6 +3619,10 @@ export type AddConnectorServerData = {
 export type AddConnectorServerErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -3875,6 +3686,10 @@ export type RemoveConnectorData = {
 export type RemoveConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3906,6 +3721,10 @@ export type UpdateConnectorData = {
 export type UpdateConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3937,6 +3756,10 @@ export type CompleteConnectorConnectData = {
 export type CompleteConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     /**
      * Not connected yet; poll again while the connect page is open
      */
@@ -3971,6 +3794,10 @@ export type StartConnectorConnectData = {
 export type StartConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -4009,189 +3836,6 @@ export type GenerateDatabaseQueryResponses = {
 };
 
 export type GenerateDatabaseQueryResponse = GenerateDatabaseQueryResponses[keyof GenerateDatabaseQueryResponses];
-
-export type ListDatabaseSyncSourcesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/databases/syncs/sources';
-};
-
-export type ListDatabaseSyncSourcesErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: ErrorResponse;
-    /**
-     * Notion is rate limiting the connection; retry after `Retry-After`
-     */
-    429: ErrorResponse;
-    500: ErrorResponse;
-    /**
-     * Notion could not be read
-     */
-    502: ErrorResponse;
-};
-
-export type ListDatabaseSyncSourcesError = ListDatabaseSyncSourcesErrors[keyof ListDatabaseSyncSourcesErrors];
-
-export type ListDatabaseSyncSourcesResponses = {
-    200: DatabaseSyncSources;
-};
-
-export type ListDatabaseSyncSourcesResponse = ListDatabaseSyncSourcesResponses[keyof ListDatabaseSyncSourcesResponses];
-
-export type ListDatabaseSyncsData = {
-    body?: never;
-    path: {
-        /**
-         * Database id
-         */
-        id: string;
-    };
-    query?: never;
-    url: '/databases/{id}/syncs';
-};
-
-export type ListDatabaseSyncsErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: ErrorResponse;
-    /**
-     * No edit access to the database
-     */
-    403: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type ListDatabaseSyncsError = ListDatabaseSyncsErrors[keyof ListDatabaseSyncsErrors];
-
-export type ListDatabaseSyncsResponses = {
-    200: ListDatabaseSyncsResponse;
-};
-
-export type ListDatabaseSyncsResponse2 = ListDatabaseSyncsResponses[keyof ListDatabaseSyncsResponses];
-
-export type CreateDatabaseSyncData = {
-    body: CreateDatabaseSyncRequest;
-    path: {
-        /**
-         * Database id
-         */
-        id: string;
-    };
-    query?: never;
-    url: '/databases/{id}/syncs';
-};
-
-export type CreateDatabaseSyncErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: ErrorResponse;
-    /**
-     * No edit access to the database
-     */
-    403: ErrorResponse;
-    /**
-     * The source was not found, or the connection may not read it
-     */
-    404: ErrorResponse;
-    /**
-     * The source is not connected, the id names another sync, or the database changed while the table was made
-     */
-    409: ErrorResponse;
-    /**
-     * The source is rate limiting the connection; retry after `Retry-After`
-     */
-    429: ErrorResponse;
-    500: ErrorResponse;
-    /**
-     * The source could not be read
-     */
-    502: ErrorResponse;
-};
-
-export type CreateDatabaseSyncError = CreateDatabaseSyncErrors[keyof CreateDatabaseSyncErrors];
-
-export type CreateDatabaseSyncResponses = {
-    201: DatabaseSync;
-};
-
-export type CreateDatabaseSyncResponse = CreateDatabaseSyncResponses[keyof CreateDatabaseSyncResponses];
-
-export type DeleteDatabaseSyncData = {
-    body?: never;
-    path: {
-        /**
-         * Database id
-         */
-        id: string;
-        /**
-         * Sync id
-         */
-        sync_id: string;
-    };
-    query?: never;
-    url: '/databases/{id}/syncs/{sync_id}';
-};
-
-export type DeleteDatabaseSyncErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: ErrorResponse;
-    /**
-     * No edit access to the database
-     */
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type DeleteDatabaseSyncError = DeleteDatabaseSyncErrors[keyof DeleteDatabaseSyncErrors];
-
-export type DeleteDatabaseSyncResponses = {
-    204: void;
-};
-
-export type DeleteDatabaseSyncResponse = DeleteDatabaseSyncResponses[keyof DeleteDatabaseSyncResponses];
-
-export type RunDatabaseSyncData = {
-    body?: never;
-    path: {
-        /**
-         * Database id
-         */
-        id: string;
-        /**
-         * Sync id
-         */
-        sync_id: string;
-    };
-    query?: never;
-    url: '/databases/{id}/syncs/{sync_id}/run';
-};
-
-export type RunDatabaseSyncErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: ErrorResponse;
-    /**
-     * No edit access to the database
-     */
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type RunDatabaseSyncError = RunDatabaseSyncErrors[keyof RunDatabaseSyncErrors];
-
-export type RunDatabaseSyncResponses = {
-    202: unknown;
-};
 
 export type DecisionsData = {
     body: DecisionRequest;
@@ -4245,6 +3889,59 @@ export type DecisionsResponses = {
 };
 
 export type DecisionsResponse = DecisionsResponses[keyof DecisionsResponses];
+
+export type DecisionsBatchData = {
+    body: BatchDecisionRequest;
+    path?: never;
+    query?: never;
+    url: '/decisions/batch';
+};
+
+export type DecisionsBatchErrors = {
+    /**
+     * Invalid or oversized compact request
+     */
+    400: DecisionErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: DecisionErrorBody;
+    /**
+     * HTTP body exceeds 384 KiB
+     */
+    413: unknown;
+    /**
+     * Every decision of the batch failed in its task
+     */
+    500: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: the classifier could not produce a valid result
+     */
+    502: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: decision capacity, provider, or usage validation unavailable
+     */
+    503: DecisionErrorBody;
+    /**
+     * No decision of the batch answered by the deadline
+     */
+    504: DecisionErrorBody;
+};
+
+export type DecisionsBatchError = DecisionsBatchErrors[keyof DecisionsBatchErrors];
+
+export type DecisionsBatchResponses = {
+    /**
+     * Probability of yes for each question answered in time, and the keys of the rest
+     */
+    200: BatchDecisionResponse;
+};
+
+export type DecisionsBatchResponse = DecisionsBatchResponses[keyof DecisionsBatchResponses];
 
 export type SendConfirmedEmailData = {
     /**
@@ -5147,6 +4844,226 @@ export type StructuredCompletionResponses = {
 };
 
 export type StructuredCompletionResponse2 = StructuredCompletionResponses[keyof StructuredCompletionResponses];
+
+export type ListManagedConnectorsData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type ListManagedConnectorsErrors = {
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListManagedConnectorsError = ListManagedConnectorsErrors[keyof ListManagedConnectorsErrors];
+
+export type ListManagedConnectorsResponses = {
+    200: Array<Connector>;
+};
+
+export type ListManagedConnectorsResponse = ListManagedConnectorsResponses[keyof ListManagedConnectorsResponses];
+
+export type AddManagedConnectorServerData = {
+    body: AddServerRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type AddManagedConnectorServerErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AddManagedConnectorServerError = AddManagedConnectorServerErrors[keyof AddManagedConnectorServerErrors];
+
+export type AddManagedConnectorServerResponses = {
+    201: Connector;
+};
+
+export type AddManagedConnectorServerResponse = AddManagedConnectorServerResponses[keyof AddManagedConnectorServerResponses];
+
+export type RemoveManagedConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type RemoveManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
+
+export type RemoveManagedConnectorResponses = {
+    204: void;
+};
+
+export type RemoveManagedConnectorResponse = RemoveManagedConnectorResponses[keyof RemoveManagedConnectorResponses];
+
+export type UpdateManagedConnectorData = {
+    body: UpdateConnectorRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type UpdateManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateManagedConnectorError = UpdateManagedConnectorErrors[keyof UpdateManagedConnectorErrors];
+
+export type UpdateManagedConnectorResponses = {
+    204: void;
+};
+
+export type UpdateManagedConnectorResponse = UpdateManagedConnectorResponses[keyof UpdateManagedConnectorResponses];
+
+export type CompleteManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/complete';
+};
+
+export type CompleteManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    /**
+     * Not connected yet; poll again while the connect page is open
+     */
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CompleteManagedConnectorConnectError = CompleteManagedConnectorConnectErrors[keyof CompleteManagedConnectorConnectErrors];
+
+export type CompleteManagedConnectorConnectResponses = {
+    200: Connector;
+};
+
+export type CompleteManagedConnectorConnectResponse = CompleteManagedConnectorConnectResponses[keyof CompleteManagedConnectorConnectResponses];
+
+export type StartManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/connect';
+};
+
+export type StartManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type StartManagedConnectorConnectError = StartManagedConnectorConnectErrors[keyof StartManagedConnectorConnectErrors];
+
+export type StartManagedConnectorConnectResponses = {
+    200: ConnectStep;
+};
+
+export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

@@ -15,6 +15,7 @@ use crate::domain::{
     },
     models::{Actor, ItemId, TeamId},
 };
+use agent_wake::WAKE_HEADER;
 use axum::{
     Json, Router,
     body::Bytes,
@@ -33,8 +34,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// Untrusted wake correlation header.
-pub const WAKE_HEADER: &str = "x-macro-agent-session-id";
 /// Untrusted run correlation header, read only by the credential fetch.
 pub const RUN_HEADER: &str = "x-macro-agent-run-id";
 /// Marks a credential fetch as the runtime's own. The runtime's script relay
@@ -175,6 +174,12 @@ pub enum AgentFailureCode {
     VaultUnavailable,
     /// The team's vault has not been set up; retrying cannot help.
     VaultNotProvisioned,
+    /// Automatic setup of the team's vault is in progress; retry shortly.
+    VaultSettingUp,
+    /// The team's vault exists with a configuration setup must not change.
+    VaultSetupFailed,
+    /// The team's vault existed and is now missing; an operator must recover it.
+    VaultNeedsRecovery,
     /// A credential fetch needs a pinned use: supply `use` (first bind).
     CredentialUseRequired,
 }
@@ -250,6 +255,9 @@ impl IntoResponse for AgentApiError {
                 None,
             ),
             AgentError::NotProvisioned => (StatusCode::CONFLICT, Code::VaultNotProvisioned, None),
+            AgentError::SettingUp => (StatusCode::CONFLICT, Code::VaultSettingUp, None),
+            AgentError::SetupFailed => (StatusCode::CONFLICT, Code::VaultSetupFailed, None),
+            AgentError::NeedsRecovery => (StatusCode::CONFLICT, Code::VaultNeedsRecovery, None),
             AgentError::CredentialUseRequired => {
                 (StatusCode::CONFLICT, Code::CredentialUseRequired, None)
             }
@@ -324,6 +332,10 @@ pub struct SearchParams {
 pub struct ReviewParams {
     /// Managed item: list every agent's access to it instead of the pending queue.
     pub item_id: Option<String>,
+    /// Agent account: list its pending requests and current access on every
+    /// item the caller may manage instead of the pending queue. Not with
+    /// `itemId`; the cursor is then an item id.
+    pub agent_account_id: Option<String>,
     /// Page size, 1 to 100; default 50.
     pub limit: Option<String>,
     /// Cursor from the previous page.
@@ -500,7 +512,12 @@ pub async fn pending<A: MacroAuthorizationService>(
     Query(params): Query<ReviewParams>,
 ) -> Result<Json<AgentAccessRequestPage>, AgentApiError> {
     let actor = human(user)?;
-    let query = ReviewQuery::parse(params.item_id, params.limit, params.cursor);
+    let query = ReviewQuery::parse(
+        params.item_id,
+        params.agent_account_id,
+        params.limit,
+        params.cursor,
+    );
     Ok(Json(
         state
             .service

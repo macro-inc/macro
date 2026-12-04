@@ -14,6 +14,7 @@ import {
 } from 'solid-js';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
 import { contactEmails } from '../core/contact';
@@ -26,6 +27,7 @@ import {
 import { ContactDiscussionSection } from './contact-discussion-section';
 import { ContactEmailsSection } from './contact-emails-section';
 import { ContactHeader } from './contact-header';
+import { ContactRecentEmails } from './recent-emails';
 import {
   RecordCallsSection,
   RecordFilesSection,
@@ -46,6 +48,7 @@ type ContactProps = {
   headerToggle?: boolean;
   onOpenCompany?: (companyId: string) => boolean;
   onOpenPipeline?: (pipelineId: string) => void;
+  onShowEmails?: () => void;
   /** Shows the contact `contactId` was merged into, under its own id. */
   onMerged?: (survivorId: string) => void;
 };
@@ -123,11 +126,7 @@ function ContactContent(props: ContactProps) {
   );
 
   return (
-    <SidePanel.Layout
-      headerToggle={props.headerToggle}
-      floating
-      defaultOpen={false}
-    >
+    <RecordLayout headerToggle={props.headerToggle}>
       <div class="flex size-full min-h-0 min-w-0 flex-col">
         <div class="min-h-0 min-w-0 flex-1">
           <Switch>
@@ -140,6 +139,10 @@ function ContactContent(props: ContactProps) {
                 <context.PipelineEntries
                   record={{ type: 'contact', id: props.contactId }}
                   onOpenPipeline={props.onOpenPipeline}
+                />
+                <ContactRecentEmails
+                  contact={contact()}
+                  onViewAll={props.onShowEmails}
                 />
                 <ContactDiscussionSection
                   contactId={props.contactId}
@@ -198,6 +201,12 @@ function ContactContent(props: ContactProps) {
           />
         )}
       />
+      <Suspense>
+        <context.RecordActivity
+          record={{ type: 'contact', id: props.contactId }}
+          order={RECORD_PANEL_ORDER.activity}
+        />
+      </Suspense>
       <SidePanel.Section
         id="contact-references"
         title="References"
@@ -205,6 +214,6 @@ function ContactContent(props: ContactProps) {
       >
         <RecordReferencesSection scope={scope()} />
       </SidePanel.Section>
-    </SidePanel.Layout>
+    </RecordLayout>
   );
 }
