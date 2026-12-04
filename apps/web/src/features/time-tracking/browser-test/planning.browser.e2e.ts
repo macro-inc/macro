@@ -1,4 +1,10 @@
-import { type CDPSession, expect, type Page, test } from '@playwright/test';
+import {
+  type CDPSession,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from '@playwright/test';
 import type { PlanningWrite } from './planning-adapter';
 
 // Wednesday, November 4, 2026, 10am in New York. The fixture plans one
@@ -31,6 +37,20 @@ function pill(page: Page) {
   return page.getByRole('button', {
     name: /^(Time logged|Next planned|Log time)/,
   });
+}
+
+// The Enter an input method sends to accept what it composed, not to submit.
+async function composingEnter(field: Locator) {
+  await field.evaluate((element) =>
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  );
 }
 
 async function openPanel(page: Page) {
@@ -124,6 +144,21 @@ test.describe('desktop pill and panel', () => {
     ]);
   });
 
+  test("a viewer who can't edit the task removes a planned session but can't log it", async ({
+    page,
+  }) => {
+    await open(page, 'surface=desktop&planning=1&viewer');
+    const panel = await openPanel(page);
+    const actions = panel.getByRole('button', {
+      name: 'Planned session actions',
+    });
+    await expect(actions).toHaveCount(2);
+
+    await actions.nth(0).click();
+    await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Log it' })).toHaveCount(0);
+  });
+
   test('the panel field plans a typed time, and says why a day alone does not', async ({
     page,
   }) => {
@@ -144,6 +179,9 @@ test.describe('desktop pill and panel', () => {
       panel.getByRole('button', { name: /^Plan Tue/ })
     ).toBeVisible();
     await snap(page, 'desktop-panel-typed-plan');
+    await composingEnter(field);
+    await expect(field).toHaveValue('tue 2pm 1h');
+    expect(await writes(page)).toEqual([]);
     await field.press('Enter');
     await expect(field).toHaveValue('');
     expect(await writes(page)).toEqual([TUESDAY_2PM]);
@@ -181,6 +219,9 @@ test.describe("B's typed line", () => {
     await input.fill('tue 2pm 1h');
     await expect(page.getByRole('option', { name: /Tue/ })).toBeVisible();
     await snap(page, 'b-dialog-typed');
+    await composingEnter(input);
+    await expect(input).toHaveValue('tue 2pm 1h');
+    expect(await writes(page)).toEqual([]);
     await input.press('Enter');
     await expect.poll(() => writes(page)).toEqual([TUESDAY_2PM]);
   });
@@ -282,6 +323,32 @@ test.describe('phone Time sheet', () => {
     expect(await writes(page)).toEqual([TUESDAY_2PM]);
   });
 
+  test('Plan time… fills the fields in once the reader loads after the typing', async ({
+    page,
+  }) => {
+    let release = () => {};
+    const reader = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/natural_time_bg.*\.wasm/, async (route) => {
+      await reader;
+      await route.continue();
+    });
+    const sheet = await openSheet(page, 'planning=1');
+    await sheet.getByRole('button', { name: 'Plan time…' }).click();
+    const day = sheet.getByLabel('Day');
+    await sheet
+      .getByRole('textbox', { name: 'When to work on it' })
+      .fill('tue 2pm 1h');
+    await expect(day).toHaveValue('2026-11-04');
+
+    release();
+    await expect(day).toHaveValue('2026-11-10');
+    await expect(sheet.getByLabel('Start')).toHaveValue('14:00');
+    await sheet.getByRole('button', { name: 'Plan', exact: true }).click();
+    expect(await writes(page)).toEqual([TUESDAY_2PM]);
+  });
+
   test('the day, start and length fields plan without typing, and refuse a passed time', async ({
     page,
   }) => {
@@ -315,6 +382,29 @@ test.describe('phone Time sheet', () => {
       sheet.getByRole('button', { name: 'Plan time…' })
     ).toBeVisible();
     expect(await writes(page)).toEqual([]);
+  });
+
+  test("a planned session's menu removes it, and logs it once started", async ({
+    page,
+  }) => {
+    const sheet = await openSheet(page, 'planning=1');
+    const actions = sheet.getByRole('button', {
+      name: 'Planned session actions',
+    });
+    await expect(actions).toHaveCount(2);
+
+    await actions.nth(1).click();
+    await expect(page.getByRole('menuitem', { name: 'Log it' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
+    await expect(actions).toHaveCount(1);
+
+    await actions.nth(0).click();
+    await page.getByRole('menuitem', { name: 'Log it' }).click();
+    await expect(actions).toHaveCount(0);
+    expect(await writes(page)).toEqual([
+      { kind: 'remove', id: 'friday' },
+      { kind: 'log', id: 'morning' },
+    ]);
   });
 
   test('a planned session swipes left to remove, and right to log once started', async ({

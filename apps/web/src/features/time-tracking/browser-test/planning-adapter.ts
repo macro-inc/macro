@@ -66,7 +66,7 @@ export function createTaskPlanning(taskId: Accessor<string | undefined>) {
       const minutes = (span.end.getTime() - span.start.getTime()) / 60_000;
       setSessions((current) => [
         ...current,
-        session(`planned-${current.length}`, span.start, minutes),
+        session(`planned-${crypto.randomUUID()}`, span.start, minutes),
       ]);
       return Promise.resolve(QUEUED);
     },
