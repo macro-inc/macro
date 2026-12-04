@@ -237,7 +237,11 @@ function failure(
   return createToast(message, ToastType.FAILURE, options);
 }
 
-/** Work still under way: a spinner instead of a check, until `replace` turns it into its outcome. */
+/**
+ * Work still under way: a spinner instead of a check. It expires like any
+ * toast unless `persistent` holds it until `replace` turns it into its
+ * outcome.
+ */
 function loading(
   message: string,
   options?: ToastActionOptions
