@@ -13,6 +13,7 @@ fn input(property_values: Vec<InitialPropertyValueInput>) -> CreateInitiativeInp
         member_ids: None,
         share_with_team: Some(false),
         property_values: Some(property_values),
+        parent_folder_id: None,
     }
 }
 
@@ -69,4 +70,54 @@ fn malformed_initial_values_fail_before_the_service_is_called() {
     ] {
         assert!(CreateInitiativeRequest::try_from(input(vec![value])).is_err());
     }
+}
+
+#[test]
+fn parent_folder_id_converts_losslessly_on_create_and_update() {
+    use super::UpdateInitiativeInput;
+    use async_graphql::MaybeUndefined;
+    use initiative::domain::models::UpdateInitiativeRequest;
+
+    let folder = Uuid::from_u128(0x42);
+    let mut create = input(vec![]);
+    create.parent_folder_id = Some(ID(folder.to_string()));
+    let create_req = CreateInitiativeRequest::try_from(create).expect("valid parent folder");
+    assert_eq!(create_req.parent_folder_id, Some(folder));
+
+    let omit = UpdateInitiativeRequest::try_from(UpdateInitiativeInput {
+        name: None,
+        member_ids: None,
+        share_permission: None,
+        parent_folder_id: MaybeUndefined::Undefined,
+    })
+    .unwrap();
+    assert_eq!(omit.parent_folder_id, None);
+
+    let clear = UpdateInitiativeRequest::try_from(UpdateInitiativeInput {
+        name: None,
+        member_ids: None,
+        share_permission: None,
+        parent_folder_id: MaybeUndefined::Null,
+    })
+    .unwrap();
+    assert_eq!(clear.parent_folder_id, Some(None));
+
+    let set = UpdateInitiativeRequest::try_from(UpdateInitiativeInput {
+        name: None,
+        member_ids: None,
+        share_permission: None,
+        parent_folder_id: MaybeUndefined::Value(ID(folder.to_string())),
+    })
+    .unwrap();
+    assert_eq!(set.parent_folder_id, Some(Some(folder)));
+
+    assert!(
+        UpdateInitiativeRequest::try_from(UpdateInitiativeInput {
+            name: None,
+            member_ids: None,
+            share_permission: None,
+            parent_folder_id: MaybeUndefined::Value(ID("not-a-uuid".into())),
+        })
+        .is_err()
+    );
 }
