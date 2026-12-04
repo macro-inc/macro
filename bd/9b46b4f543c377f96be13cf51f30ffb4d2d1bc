@@ -1,0 +1,31 @@
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_96b33a328544cb 14,83-86,98,156,163,235,243-244,252-253,257-264,327-328,333-336,338-353,369-388,454-460,480
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_c8cd1a478013ea::t_96b33a328544cb 95-98,111-114,116
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_c8cd1a478013ea::t_ccd27cbcba06e8 113
+docs/agent-guide/channels.md
+  s_c8cd1a478013ea::t_eed4fe34dc3040 1190-1209
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_c8cd1a478013ea::t_96b33a328544cb 147
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_c8cd1a478013ea::t_cf85de3c805c3a 78
+apps/web/src/lib/core/component/find-highlights.ts
+  s_c8cd1a478013ea::t_96b33a328544cb 11-12,177-198,204-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bd9b46b4f543c377f96be13cf51f30ffb4d2d1bc",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
