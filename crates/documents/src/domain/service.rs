@@ -1717,6 +1717,10 @@ impl<
             return Ok(None);
         };
         let document_id = &entity_access_receipt.entity().entity_id;
+        let _read = LIVE_WORD_READS
+            .acquire()
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
         let Some(snapshot) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
