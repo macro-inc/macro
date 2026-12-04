@@ -16,6 +16,7 @@ import { ContextMenu } from '@kobalte/core/context-menu';
 import { Button } from '@ui/components/Button';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { PresentationPeer } from '../context/pptx-editor-context';
+import { createTouchReorder } from '../primitives/create-touch-reorder';
 import { BitmapCanvas } from './bitmap-canvas';
 import { SlidePeers } from './peer-presence';
 
@@ -83,6 +84,29 @@ export function SlideRail(props: SlideRailProps) {
   const [menuSection, setMenuSection] = createSignal<string>();
   const [dropAt, setDropAt] = createSignal<number | null>(null);
   const isSelected = (id: number) => props.selectedIds.includes(id);
+
+  createTouchReorder({
+    list: () => list,
+    across: () => !!props.grid || !!props.strip,
+    enabled: () => !props.readonly,
+    start: (index) => {
+      const slide = props.slides[index];
+      if (!slide) return;
+      setDragging(isSelected(slide.id) ? props.selectedIds : [slide.id]);
+    },
+    over: setDropAt,
+    drop: () => {
+      const ids = dragging();
+      const at = dropAt();
+      setDragging(null);
+      setDropAt(null);
+      if (ids !== null && at !== null) props.onMove(ids, at);
+    },
+    cancel: () => {
+      setDragging(null);
+      setDropAt(null);
+    },
+  });
 
   /** Thumbnails per row (1 in the rail). */
   const columns = () => {
@@ -242,13 +266,18 @@ export function SlideRail(props: SlideRailProps) {
                   <div
                     class="absolute rounded bg-accent"
                     classList={{
-                      '-top-1.5 right-0 left-5 h-0.5': !props.grid,
+                      '-top-1.5 right-0 left-5 h-0.5':
+                        !props.grid && !props.strip,
                       '-left-3.5 top-0 bottom-6 w-0.5': !!props.grid,
+                      '-left-1.5 top-0 bottom-0 w-0.5': !!props.strip,
                     }}
                   />
                 </Show>
                 <Show when={dropAt() === i() + 1 && props.grid}>
                   <div class="absolute top-0 bottom-6 -right-3.5 w-0.5 rounded bg-accent" />
+                </Show>
+                <Show when={dropAt() === i() + 1 && props.strip}>
+                  <div class="absolute top-0 bottom-0 -right-1.5 w-0.5 rounded bg-accent" />
                 </Show>
                 <Show when={!props.grid && !props.strip}>
                   <span class="flex w-4 shrink-0 flex-col items-end gap-1 pt-0.5 text-ink-muted text-xs tabular-nums">
@@ -265,6 +294,7 @@ export function SlideRail(props: SlideRailProps) {
                   class="relative min-w-0 flex-1 overflow-hidden rounded-sm border-2 bg-page outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
                   classList={{
                     'h-14 flex-none': !!props.strip,
+                    'opacity-40 scale-95': !!dragging()?.includes(slide.id),
                     'border-accent': i() === props.current,
                     'border-accent/50':
                       i() !== props.current && isSelected(slide.id),

@@ -90,3 +90,46 @@ test('viewers get no edit toolbar on a phone', async ({ page }) => {
   await expect(page.getByTestId('pptx-phone-toolbar')).toHaveCount(0);
   expect(await onScreen(page, 'pptx-present')).toBe(true);
 });
+
+test('a held finger on a filmstrip slide moves it', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const cdp = await context.newCDPSession(page);
+  const ids = async () =>
+    page.evaluate(async () =>
+      (await window.pptxFixture.engine()!.outline()).slides.map((s) => s.id)
+    );
+  const before = await ids();
+  const thumbs = page.getByTestId('pptx-thumbnail');
+  const from = (await thumbs.nth(0).boundingBox())!;
+  const to = (await thumbs.nth(2).boundingBox())!;
+  const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+  const end = { x: to.x + to.width * 0.8, y: to.y + to.height / 2 };
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [start],
+  });
+  // Past the list's own long-press menu (700ms): the pick-up cancels it.
+  await page.waitForTimeout(900);
+  for (let i = 1; i <= 10; i++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        {
+          x: start.x + ((end.x - start.x) * i) / 10,
+          y: start.y,
+        },
+      ],
+    });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await expect
+    .poll(ids)
+    .toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+  // No menu opened for the held finger.
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
