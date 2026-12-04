@@ -1,0 +1,86 @@
+---
+pr: 13781
+title: "fix(projects): pass over a deleted project's entries on the browser's Back and Forward"
+date: 2026-12-04
+area: "projects"
+crates:
+  - "docs"
+  - "web"
+paths:
+  - "apps/web/src/components/app/split-layout/layoutManager.ts"
+  - "apps/web/src/lib/split-router/README.md"
+  - "apps/web/src/lib/split-router/history/browser.ts"
+  - "apps/web/src/lib/split-router/history/memory.ts"
+  - "apps/web/src/lib/split-router/history/shared.ts"
+  - "apps/web/src/lib/split-router/history/solid-router.ts"
+  - "apps/web/src/lib/split-router/history/types.ts"
+  - "apps/web/src/lib/split-router/router/pane-navigation.ts"
+  - "apps/web/src/lib/split-router/router/url-navigation.ts"
+  - "apps/web/src/lib/split-router/router/url.ts"
+  - "apps/web/src/lib/split-router/tests/fake-solid-router.ts"
+  - "apps/web/src/lib/split-router/tests/history.test.ts"
+  - "apps/web/src/lib/split-router/tests/router.test.ts"
+  - "docs/agent-guide/tasks.md"
+  - "postmortems/2026/2026-12-04-pr13781-pass-over-a-deleted-project-s-entries-on-the-browser-s-back.md"
+severity: user-facing
+source: written
+---
+
+# fix(projects): pass over a deleted project's entries on the browser's Back and Forward
+
+[#13781](https://github.com/macro-inc/macro/pull/13781), not yet merged.
+
+## Symptom
+
+After deleting a project from its title menu, the browser's Back (and Forward
+after it) could still open the project as "Project unavailable", although the
+app's own Back no longer reached it.
+
+## Root cause
+
+Deleting a project removes its entries from every pane's history, but browser
+history entries keep their own copy of each pane's entry id and location. On
+Back or Forward the router decoded the landed entry, found no pane holding
+that id, and created a fresh entry for the deleted project. Nothing told the
+history adapters which entries had been removed.
+
+## Fix
+
+Removals now tell the history adapter which entry ids they dropped, kept per
+tab in `sessionStorage`. The browser, Solid Router and memory adapters pass
+over a landed entry that shows one, in the same direction the pane's own Back
+goes. For the session, a removal's rule also catches entries that no pane
+holds any more. If Back finds nothing before a removed first entry, that
+entry shows where Back started from. Under `HashRouter`, the adapter reads the
+landed state from the window, recognises Forward by the landed entry's index,
+and checks the entry Back reached when it moved onto the same hash without an
+event. The split layout passes one predicate per removal across splits, so
+email triage doesn't push a deleted project's rule out of the cap.
+
+## How it was found
+
+Reproduced on dev from the task report with a throwaway project: Overview, then
+Tasks, delete from the title menu, then browser Back opened the project as
+unavailable. An independent review of the fix found the stranded first entry,
+hash-mode Forward and same-hash Back, rules that were never registered or got
+pushed out, and a check that read a lagging location, all before merge.
+
+## Prevention
+
+Split router tests cover the browser, Solid Router (path and hash mode) and
+memory adapters passing over forgotten entries on Back and Forward, after a
+reload, past the first entry, at a first entry with nothing before it, and
+through the whole router, including entries no pane holds. Each fails without
+its change. The layout's one predicate per removal isn't unit tested: the
+rule count only shows after hundreds of removals through a mocked layout. The
+README's "Removed entries" section states the contract.
+
+## Prior art
+
+- #13759: leaves a deleted project's page and removes its entries from every
+  pane's history; this makes the browser's Back and Forward honour that
+  removal too.
+- #322: filters deleted items out of split histories on delete; the removal
+  now reaches browser history as well.
+- #4371: keeps history items reactive so entry state survives; entry ids in
+  browser state are what this change matches on.
