@@ -4,15 +4,17 @@ import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import type { ComposeTaskProps } from '@app/features/task-composer/core/types';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { useNavigate } from '@app/lib/split-router';
+import { useNavigate, useSplitRouter } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
-import { projectDetailRoute, tasksSplitRoute } from '@app/routes/routes';
+import { projectDetailRoute, tasksProjectsRoute } from '@app/routes/routes';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { paneOf } from '@components/app/split-layout/layoutManager';
 import {
   useSplitDisplayName,
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
+import { leaveDeletedProject } from '@components/app/split-layout/project-back-navigation';
 import { enableTimeTracking } from '@core/constant/featureFlags';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { isMobile } from '@core/mobile/isMobile';
@@ -22,6 +24,7 @@ import {
   type Accessor,
   createSignal,
   Match,
+  onCleanup,
   Show,
   Suspense,
   Switch,
@@ -67,7 +70,7 @@ export type ProjectDetailHeaderProps = {
   section: ProjectSection;
   onSectionChange(section: ProjectSection): void;
   onShare(): void;
-  onDelete(): void;
+  onDelete(projectId: string): void;
   hotkeyScope: string;
 };
 
@@ -117,6 +120,11 @@ function ProjectDetailHost(props: ProjectDetailProps) {
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const navigate = useNavigate();
+  const router = useSplitRouter();
+  let mounted = true;
+  onCleanup(() => {
+    mounted = false;
+  });
   const timeFlag = useFeatureFlag(enableTimeTracking);
   // The project whose mounted description has laid out, so its discussion
   // scrolls to a linked message only once the text above it stops moving.
@@ -172,9 +180,19 @@ function ProjectDetailHost(props: ProjectDetailProps) {
     },
     onSectionChange: section,
     onShare: openShare,
-    onDelete:
-      props.onDelete ??
-      (() => navigate({ route: tasksSplitRoute, params: {} })),
+    onDelete: (projectId) => {
+      if (!mounted || props.route.id !== projectId) return;
+      if (props.onDelete) return props.onDelete();
+      fireAndForget(
+        leaveDeletedProject(router, paneOf(panel.handle.id), projectId, () =>
+          navigate(
+            { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },
+            { replace: true }
+          )
+        ),
+        'projects'
+      );
+    },
     hotkeyScope: panel.splitHotkeyScope,
   };
   return (

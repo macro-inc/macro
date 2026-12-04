@@ -1,8 +1,16 @@
 import { isProjectSection } from '@app/features/projects/core/project';
 import { parseProjectRoute } from '@app/features/projects/core/route';
-import { isRecord } from '@app/lib/split-router';
+import { type Entry, isRecord, type PaneId } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent, SplitHandle } from './layoutManager';
+
+type PaneHistory = Record<
+  'goBackTo' | 'removeEntries',
+  (
+    pane: PaneId,
+    predicate: (entry: Entry) => boolean
+  ) => boolean | Promise<boolean>
+>;
 
 function projectDetails(match: unknown) {
   if (!isRecord(match) || match.id !== 'tasks-project') return;
@@ -26,9 +34,12 @@ export function projectLocation(content: SplitContent | null) {
     }
   }
 
-  const metadata = content?.entryMetadata;
-  if (!isRecord(metadata) || !isRecord(metadata.route)) return;
-  const matches = metadata.route.matches;
+  return routedProjectLocation(content?.entryMetadata);
+}
+
+function routedProjectLocation(location: unknown) {
+  if (!isRecord(location) || !isRecord(location.route)) return;
+  const matches = location.route.matches;
   if (!Array.isArray(matches)) return;
   const leaf: unknown = matches.at(-1);
   if (!isRecord(leaf)) return;
@@ -100,4 +111,24 @@ export function runProjectBack(
   if (navigated) return;
   const next = projectBackFallback(handle.content());
   if (next) handle.replace({ next, mergeHistory: true });
+}
+
+/**
+ * Leaves a project deleted from its own page the way its Back does, or for the
+ * Projects list when nothing came before it, then drops the project's entries
+ * so neither Back nor Forward reopens it.
+ */
+export async function leaveDeletedProject(
+  router: PaneHistory,
+  pane: PaneId,
+  projectId: string,
+  openProjects: () => unknown
+) {
+  const showsProject = (entry: Entry) => {
+    const location = routedProjectLocation(entry.location);
+    return location?.kind !== 'list' && location?.projectId === projectId;
+  };
+  const returned = await router.goBackTo(pane, (entry) => !showsProject(entry));
+  if (!returned) await openProjects();
+  await router.removeEntries(pane, showsProject);
 }
