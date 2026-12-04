@@ -111,7 +111,8 @@ test('a held finger on a filmstrip slide moves it', async ({
     type: 'touchStart',
     touchPoints: [start],
   });
-  await page.waitForTimeout(600);
+  // Past the list's own long-press menu (700ms): the pick-up cancels it.
+  await page.waitForTimeout(900);
   for (let i = 1; i <= 10; i++)
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
