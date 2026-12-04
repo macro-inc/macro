@@ -89,16 +89,8 @@ describe('sidebar customization drag sorting', () => {
     }
     fireEvent.mouseUp(document, { button: 0, clientX: 120, clientY: 200 });
     expect(
-      screen
-        .getAllByRole('button', { name: /^Reorder / })
-        .slice(0, 4)
-        .map((button) => button.getAttribute('aria-label'))
-    ).toEqual([
-      'Reorder Home',
-      'Reorder Email',
-      'Reorder Chat',
-      'Reorder Drive',
-    ]);
+      JSON.parse(localStorage.getItem('macro:sidebar:prefs')!).order.slice(0, 4)
+    ).toEqual(['home', 'mail', 'channels', 'documents']);
     expect(appCollision).not.toHaveBeenCalled();
     expect(appDragEnd).not.toHaveBeenCalled();
   });
