@@ -101,11 +101,12 @@ export function createReplyComposerFocus(options: {
         options.footer()?.scrollIntoView({ block: 'nearest' });
       });
     },
-    editor(onFocused: () => void) {
+    editor(onFocused: () => void, stillWanted: () => boolean = () => true) {
       const editor = options.editor();
       if (!editor) return;
       const frame = requestAnimationFrame(() => {
         frames.delete(frame);
+        if (!stillWanted()) return;
         editor.focus();
         onFocused();
       });

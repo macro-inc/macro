@@ -6,7 +6,7 @@ export function useViewShell() {
 }
 export const CollapsibleSection = {};
 // The calendar list's rows: a plain disclosure button and its branch; the
-// phone Booking links' and the Tasks list's plain rows, and a row's icon slot.
+// phone Booking links' and the Tasks list's plain rows, and their icons.
 export const ViewSidebar = {
   Control: (props: ComponentProps<'button'>) => (
     <button type="button" {...props} />
@@ -14,7 +14,9 @@ export const ViewSidebar = {
   Item: (props: ComponentProps<'button'>) => (
     <button type="button" {...props} />
   ),
-  Icon: () => <span class="size-4" />,
+  Icon: (props: ComponentProps<'span'>) => (
+    <span aria-hidden="true" {...props} />
+  ),
   Branch: (props: { open: boolean; children: JSX.Element }) => (
     <Show when={props.open}>{props.children}</Show>
   ),

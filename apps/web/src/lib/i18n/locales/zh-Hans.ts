@@ -976,4 +976,12 @@ export default {
     confirmNewTime: '确认新时间',
     keepCurrentTime: '保留当前时间',
   },
+  calendar: {
+    moreEvents: {
+      other: '另外 {{count}} 项',
+    },
+    showMoreEvents: {
+      other: '显示其余 {{count}} 个日程',
+    },
+  },
 } satisfies PartialDictionary;
