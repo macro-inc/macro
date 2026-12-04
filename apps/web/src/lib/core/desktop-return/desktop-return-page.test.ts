@@ -72,6 +72,7 @@ describe('desktop return page', () => {
     'settings',
     '//evil.example/path',
     '/\\evil.example',
+    '/..//evil.example',
     'https://evil.example/',
     'javascript:alert(1)',
   ])('opens the app as it is for %j, which is no app route', (to) => {

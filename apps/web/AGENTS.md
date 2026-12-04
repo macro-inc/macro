@@ -2307,7 +2307,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   route>)` (`@core/desktop-return/browser-return-url`), which on desktop
   returns through `/app/desktop-return.html` (another Vite entry) and opens
   `macro:///<route>` with the route's query, and elsewhere is
-  `<web origin>/app/<route>`; never `window.location.origin`. Settings → Integrations refetches connection status on window
+  `<web origin>/app/<route>`; never `window.location.origin`. The app is
+  usually still on the page that started checkout, so its handler reacts to
+  the query changing, not only at mount (`createPlanConfirmation`).
+  Settings → Integrations refetches connection status on window
   `focus`, because returning from the browser does not change page visibility.
   A route the split router takes a navigation over for (a deep link, or any
   in-app navigation into it) mounts before Solid Router's location shows it,

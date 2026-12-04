@@ -22,13 +22,13 @@ export function desktopReturnPageUrl(appPath: string, webOrigin: string) {
  * only a path inside the app is honoured; anything else opens the app as is.
  */
 export function desktopDeepLink(appPath: string | null): string {
-  if (!appPath?.startsWith('/') || /^\/[/\\]/.test(appPath)) {
-    return DESKTOP_APP;
-  }
+  if (!appPath?.startsWith('/') || appPath.includes('\\')) return DESKTOP_APP;
   const link = new URL(`${DESKTOP_APP}${appPath.slice(1)}`);
-  return link.protocol === 'macro:' && link.host === ''
-    ? link.href
-    : DESKTOP_APP;
+  const inApp =
+    link.protocol === 'macro:' &&
+    link.host === '' &&
+    !link.pathname.startsWith('//');
+  return inApp ? link.href : DESKTOP_APP;
 }
 
 /**
@@ -45,7 +45,7 @@ export function mountDesktopReturn(
   const params = new URLSearchParams(window.location.search);
   history.replaceState(null, '', window.location.pathname);
   const href = desktopDeepLink(params.get(TO_KEY));
-  root.textContent = 'All done here. Return to Macro to continue.';
+  root.textContent = 'Return to Macro to continue.';
   const link = document.createElement('a');
   link.href = href;
   link.textContent = 'Return to Macro';

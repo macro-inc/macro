@@ -1,6 +1,6 @@
 import type { PaidPlanTier } from '@app/features/paywall/plans';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createSignal, onCleanup } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup } from 'solid-js';
 import type { OnboardingContext } from '../context/onboarding-context';
 import type { CheckoutReturn } from '../core/checkout';
 
@@ -18,31 +18,39 @@ export type PlanState =
 /**
  * Stripe owns payment details. A success URL alone is not proof of payment:
  * the flow finishes only once the server reports an active or trialing license.
+ * `checkoutReturn` is read reactively: the desktop app keeps the plan step
+ * mounted while checkout runs in the system browser, and the success leg
+ * arrives later as a `macro://` navigation that only changes the query.
  */
 export function createPlanConfirmation(
   context: Pick<OnboardingContext, 'viewer' | 'refreshViewer' | 'track'>,
   options: {
-    checkoutReturn: CheckoutReturn | undefined;
+    checkoutReturn: () => CheckoutReturn | undefined;
     onConfirmed: (tier: PaidPlanTier) => Promise<void>;
   }
 ) {
-  const returned = options.checkoutReturn?.t === 'success';
-  const tier: PaidPlanTier =
-    options.checkoutReturn?.t === 'success'
-      ? options.checkoutReturn.tier
-      : 'premium';
+  const returnedTier = (): PaidPlanTier | undefined => {
+    const checkoutReturn = options.checkoutReturn();
+    return checkoutReturn?.t === 'success' ? checkoutReturn.tier : undefined;
+  };
+  const initialTier = returnedTier();
+  let tier: PaidPlanTier = initialTier ?? 'premium';
+  let handledReturn = false;
   const licensed = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' && viewer.viewer.licensed;
   };
-  const [confirming, setConfirming] = createSignal(returned);
+  const [confirming, setConfirming] = createSignal(initialTier !== undefined);
   const [stillWaiting, setStillWaiting] = createSignal(false);
   let disposed = false;
+  let polling = false;
   onCleanup(() => {
     disposed = true;
   });
 
   const confirm = async () => {
+    if (polling) return;
+    polling = true;
     setConfirming(true);
     setStillWaiting(false);
     try {
@@ -60,16 +68,35 @@ export function createPlanConfirmation(
     } catch {
       setStillWaiting(true);
     } finally {
+      polling = false;
       if (!disposed) setConfirming(false);
     }
   };
 
-  if (returned) context.track('subscription_success', { type: tier });
-  if (returned || licensed()) fireAndForget(confirm(), 'onboarding');
+  /** Counts and confirms a checkout success once, whenever it arrives. */
+  const handleReturn = (returned: PaidPlanTier) => {
+    if (handledReturn) return;
+    handledReturn = true;
+    tier = returned;
+    context.track('subscription_success', { type: returned });
+    fireAndForget(confirm(), 'onboarding');
+  };
+
+  if (initialTier !== undefined) handleReturn(initialTier);
+  else if (licensed()) fireAndForget(confirm(), 'onboarding');
+  createEffect(
+    on(
+      returnedTier,
+      (returned) => {
+        if (returned !== undefined) handleReturn(returned);
+      },
+      { defer: true }
+    )
+  );
 
   const state = (): PlanState => {
     if (confirming()) return { t: 'confirming' };
-    if (returned || licensed())
+    if (returnedTier() !== undefined || licensed())
       return { t: 'continue', stillWaiting: stillWaiting() };
     return { t: 'offer' };
   };
