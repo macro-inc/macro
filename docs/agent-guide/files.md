@@ -552,7 +552,10 @@ existing workspace intact when the flag is off.
   trails with an overflow menu and keep **Search** and **Filters** available
   inside folders, with a **Search all of Drive** escape hatch (it widens the
   search to **All files**, every owner's files) and dismissible active filter
-  chips.
+  chips. Right-clicking a List row or a Grid card opens the item's actions
+  menu (the same Soup entity menu in both layouts); right-clicking the empty
+  space around them, outside Trash and Starred, opens the **New** menu's
+  choices, creating in the open folder.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then the **Type**, **People**, **Modified**, **Source** and, when

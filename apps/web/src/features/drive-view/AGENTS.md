@@ -79,6 +79,11 @@ legacy workspace intact when the flag is off.
   and never holds a copy.
 - `SoupEntityContextMenu` sets `h-full` on its trigger by default; pass
   `as="div" class="h-auto"` when wrapping stacked list rows inside a scroller.
+  Grid cards pass `class="grid min-w-0"` instead so a card still fills its
+  row. A trigger stops `contextmenu`, so the empty-space create menu
+  (`DriveCreateContextMenu`) opens only where no row or card claims the click.
+- Item menus (`SoupEntityActionsMenu`) need `GlobalAppStateProvider` and
+  `MutationUndoProvider`; the browser fixture stubs both.
 - `<Tooltip>` renders an `inline-flex` trigger (`min-width: auto`); pass
   `class="min-w-0 max-w-full"` or `class="min-w-0 flex-1"` around truncated text
   so long filenames ellipsize cleanly instead of overflowing sibling columns.

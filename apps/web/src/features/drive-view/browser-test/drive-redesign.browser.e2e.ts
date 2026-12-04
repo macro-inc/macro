@@ -65,6 +65,99 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
   await expect(page.getByRole('button', { name: 'Columns' })).toHaveCount(0);
 });
 
+test('desktop right-click opens item actions on Grid cards and the create menu on empty space', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // List: empty space below the rows opens the create menu, and its
+  // choices create in place.
+  const listViewport = page.locator('[data-drive-create-menu-area]');
+  const listBox = await listViewport.boundingBox();
+  if (!listBox) throw new Error('Drive content area has no box');
+  await page.mouse.click(
+    listBox.x + listBox.width / 2,
+    listBox.y + listBox.height - 24,
+    { button: 'right' }
+  );
+  const createMenu = page.getByRole('menu');
+  await expect(
+    createMenu.getByRole('menuitem', { name: /New folder/ }).first()
+  ).toBeVisible();
+  await expect(
+    createMenu.getByRole('menuitem', { name: /Upload files/ })
+  ).toBeVisible();
+  await createMenu
+    .getByRole('menuitem', { name: /New folder/ })
+    .first()
+    .click();
+  await expect(page.getByLabel('New folder name')).toBeFocused();
+  await page.getByLabel('New folder name').press('Escape');
+
+  // A row keeps its own item menu.
+  await page
+    .getByRole('row', { name: /Q3 Operating Plan\.md/ })
+    .click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /New folder/ })).toHaveCount(
+    0
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // Grid: a card right-click opens the same item actions as a List row,
+  // for files and folders.
+  await page.getByRole('button', { name: 'Grid' }).click();
+  for (const id of ['doc-plan', 'folder-product']) {
+    await page
+      .locator(`[data-drive-card-id="${id}"]`)
+      .click({ button: 'right' });
+    await expect(
+      page.getByRole('menuitem', { name: 'Duplicate' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: /New folder/ })
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+
+  // Grid: a card's rename field keeps the browser's own menu.
+  const planCard = page.locator('[data-drive-card-id="doc-plan"]');
+  await planCard.hover();
+  await planCard.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const renameField = page.getByLabel('Rename Q3 Operating Plan.md');
+  await expect(renameField).toBeFocused();
+  await renameField.click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await renameField.press('Escape');
+
+  // Grid: empty space below the cards opens the create menu.
+  const gridBox = await listViewport.boundingBox();
+  if (!gridBox) throw new Error('Drive content area has no box');
+  await page.mouse.click(
+    gridBox.x + gridBox.width / 2,
+    gridBox.y + gridBox.height - 24,
+    { button: 'right' }
+  );
+  await expect(
+    page.getByRole('menuitem', { name: /New folder/ }).first()
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Starred rows have no item menu, and the create menu stays off there.
+  await page.getByRole('button', { name: 'Starred' }).click();
+  const starred = page.getByRole('main').getByText(/Note/).first();
+  await expect(starred).toBeVisible();
+  await starred.click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
 test('desktop keyboard navigation, extension-preserving inline rename, trash, undo, and Trash restore', async ({
   page,
 }) => {
