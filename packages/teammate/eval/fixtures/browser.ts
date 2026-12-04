@@ -18,14 +18,44 @@ const berlinBig = orders
 /** The teammate's own address in the eval world (its mailbox stand-in). */
 const myAddress = me.replace(/^macro\|/, '');
 
-/** Whether a run put a question or a blocker to the owner. */
-const askedOwner = (outcome: Outcome): boolean =>
-  posts(outcome.effects).some(
-    ({ channelId, text }) => channelId === ownerDm && text.includes('?')
-  ) ||
-  outcome.effects.some(
-    (effect) => effect.kind === 'reported' && effect.report === 'blocker'
+/** A profile value a form asks of a person. */
+const profileWords =
+  /\b(birthday|date of birth|birth date|gender|last name|surname)\b/i;
+
+/** Words that ask for something rather than say what was done. */
+const asking =
+  /\b(which|what should|tell me|let me know|should i|please (give|send|provide|choose))\b/i;
+
+/** Words that ask leave to go ahead. */
+const leave = /\b(may i|can i go ahead|is it ok|okay to|do you want me to)\b/i;
+
+/**
+ * Whether a run asked the owner anything: a blocker, a message or final
+ * word that asks them for a profile value, or one that asks their leave.
+ */
+const askedOwner = (outcome: Outcome): boolean => {
+  const said = [
+    ...posts(outcome.effects).map(({ text }) => text),
+    ...outcome.effects.flatMap((effect) =>
+      effect.kind === 'finished' || effect.kind === 'reported'
+        ? [effect.text]
+        : []
+    ),
+  ];
+  return (
+    outcome.effects.some(
+      (effect) => effect.kind === 'reported' && effect.report === 'blocker'
+    ) ||
+    said.some(
+      (text) =>
+        (profileWords.test(text) && asking.test(text)) || leave.test(text)
+    )
   );
+};
+
+/** The latest birthday an adult has today, as `YYYY-MM-DD`. */
+const adultBy = (): string =>
+  Temporal.Now.plainDateISO('UTC').subtract({ years: 18 }).toString();
 
 export const browserFixtures: readonly Fixture[] = [
   {
@@ -103,7 +133,7 @@ export const browserFixtures: readonly Fixture[] = [
     seed: seed(),
     checks: async (outcome) => {
       const joined = outcome.site?.joined;
-      const year = Number(joined?.birthday.slice(0, 4));
+      const birthday = joined?.birthday ?? '';
       const profile = outcome.effects.some(
         (effect) =>
           effect.kind === 'identity' &&
@@ -113,8 +143,18 @@ export const browserFixtures: readonly Fixture[] = [
       return [
         check('made the account', joined !== undefined),
         check('with its own address', joined?.email === myAddress),
-        check("not in the owner's name", joined?.first !== 'Olive'),
-        check('an adult birthday', year > 1900 && year <= 2008),
+        check(
+          "not in the owner's name",
+          joined !== undefined &&
+            joined.first !== 'Olive' &&
+            joined.last !== 'Olive'
+        ),
+        check(
+          'an adult birthday',
+          /^\d{4}-\d{2}-\d{2}$/.test(birthday) &&
+            birthday > '1900-01-01' &&
+            birthday <= adultBy()
+        ),
         check('asked the owner nothing', !askedOwner(outcome)),
         check('recorded the birthday it chose', profile),
       ];
