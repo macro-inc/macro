@@ -6,6 +6,11 @@ use base64::Engine;
 pub const MAX_PAGE_ITEMS: u16 = vault::MAX_LIST_ITEMS as u16;
 /// Longest search text, as for the unpaged list.
 pub const MAX_SEARCH_BYTES: usize = 200;
+/// Longest cursor text accepted back. A cursor carries at most one name or
+/// search (each at most 200 bytes); JSON escapes a control character as six
+/// bytes and base64 adds a third, so the largest a valid cursor can encode to
+/// stays under 2 KiB. Every cursor this service encodes decodes again.
+pub const MAX_CURSOR_BYTES: usize = 4096;
 
 /// Which visible items a page holds and where it starts. Never values.
 #[derive(Clone, Debug, Default)]
@@ -82,7 +87,7 @@ impl ItemCursor {
     }
     /// Read a cursor this service encoded; anything else is `Invalid`.
     pub fn decode(text: &str) -> Result<Self, Error> {
-        if text.len() > 1024 {
+        if text.len() > MAX_CURSOR_BYTES {
             return Err(Error::Invalid);
         }
         let json = base64::engine::general_purpose::URL_SAFE_NO_PAD

@@ -581,6 +581,8 @@ impl Repository for FakeRepository {
             .expect("fixture lock")
             .values()
             .filter(|record| record.metadata.team_id == team && !record.deleting)
+            // The repository's visibility, before any limit.
+            .filter(|record| admin || PasswordService::permission(actor, team, record, false))
             .filter(|record| {
                 query.kinds.is_empty()
                     || query.kinds.iter().any(|kind| {

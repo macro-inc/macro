@@ -235,3 +235,128 @@ async fn pages_walk_the_vault_by_name_and_refuse_a_cursor_from_another_search() 
         Err(Error::Invalid)
     ));
 }
+
+#[tokio::test]
+async fn a_change_that_commits_publishes_even_when_a_later_step_fails() {
+    let repository = Arc::new(FakeRepository::new());
+    let provider = Arc::new(FakeProvider::new());
+    let changes = Arc::new(RecordedChanges::default());
+    let service = PasswordService {
+        repository: repository.clone(),
+        provider: provider.clone(),
+        availability: Arc::new(FakeAvailability),
+        setup: Arc::new(NoSetup),
+        changes: changes.clone(),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+    let item = service
+        .create(&owner, team, write("Work login"))
+        .await
+        .expect("create")
+        .metadata
+        .id;
+    changes.take();
+
+    // The deletion tombstone commits; erasing the values then fails.
+    provider.fail_delete.store(true, Ordering::SeqCst);
+    assert!(service.delete(&owner, team, item).await.is_err());
+    assert_eq!(changes.take(), [VaultChange::item(team, item)]);
+}
+
+#[tokio::test]
+async fn a_page_holds_only_visible_items_before_its_limit() {
+    let repository = Arc::new(FakeRepository::new());
+    let service = PasswordService {
+        repository: repository.clone(),
+        provider: Arc::new(FakeProvider::new()),
+        availability: Arc::new(FakeAvailability),
+        setup: Arc::new(NoSetup),
+        changes: Arc::new(crate::domain::ports::NoVaultChanges),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let member = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|member@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    for actor in [&owner, &member] {
+        repository
+            .memberships
+            .lock()
+            .expect("fixture lock")
+            .insert(actor.user_id.to_string(), vec![team]);
+    }
+    // The owner's private Alpha sorts first but is hidden from the member.
+    service
+        .create(
+            &owner,
+            team,
+            WriteItem {
+                private: true,
+                ..write("Alpha")
+            },
+        )
+        .await
+        .expect("private");
+    service
+        .create(&member, team, write("Bravo"))
+        .await
+        .expect("member's own");
+
+    let page = service
+        .list_page(
+            &member,
+            team,
+            ItemQuery {
+                limit: 1,
+                ..ItemQuery::default()
+            },
+        )
+        .await
+        .expect("page");
+    let names: Vec<_> = page
+        .items
+        .iter()
+        .map(|item| item.view.metadata.name.as_str())
+        .collect();
+    assert_eq!(names, ["Bravo"]);
+    assert!(page.next_cursor.is_none());
+}
+
+#[test]
+fn the_largest_cursors_still_decode() {
+    // Control characters are the costliest JSON escapes (six bytes each).
+    let worst: String = std::iter::repeat_n('\u{1}', 200).collect();
+    for cursor in [
+        ItemCursor::Name {
+            name: worst.clone(),
+            id: Uuid::max(),
+        },
+        ItemCursor::Search {
+            search: worst.clone(),
+            contains: true,
+            likeness: 0.123_456_79,
+            closeness: 0.987_654_3,
+            id: Uuid::max(),
+        },
+    ] {
+        let text = cursor.encode();
+        assert!(text.len() <= MAX_CURSOR_BYTES, "{} bytes", text.len());
+        assert_eq!(ItemCursor::decode(&text).expect("decodes"), cursor);
+    }
+}

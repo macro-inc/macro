@@ -93,7 +93,11 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   `Invalid`. `vault_item` and pages return each item's `creator_id`.
 - Every committed metadata change calls `VaultChangeSink::publish` with ids only
   (`VaultChange`): item writes, deletes, shares, credential-use clears, TOTP,
-  disclosures (they move `lastUsedAt`), folders, imports and agent access. Private
+  disclosures (they move `lastUsedAt`), folders, imports and agent access. Publish
+  right after the step that commits (a save, `save_reconciled`, TOTP activation),
+  before any later step that can fail (audit, provider erase or read), so a change
+  that committed is never left unannounced. A staged intent is not visible
+  metadata and publishes nothing; whoever reconciles it publishes. Private
   favorites publish nothing. Publishing never fails or waits for the change.
 - `create_folder` takes an optional client-minted UUIDv7 id; resending it returns
   the folder already there. `delete_folder` returns the deleted subtree and the
