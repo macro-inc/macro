@@ -452,8 +452,11 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
     }
 }
 
-/// What `packages/teammate/people-view.ts` printed for invented records:
-/// the guest's real answers parse into the wire types.
+/// What `packages/teammate/people-view.ts` prints for invented records: the
+/// guest's real answers parse into the wire types. `packages/teammate`'s
+/// `test/people-view.test.ts` fails when the fixtures drift from the script;
+/// regenerate them there with
+/// `UPDATE_PEOPLE_FIXTURES=1 bun test test/people-view.test.ts`.
 #[tokio::test]
 async fn the_guests_own_answers_parse() {
     let people = GuestPeople::new(FakeExec::new(prints(include_str!("fixtures/list.json"), 0)));
@@ -470,4 +473,19 @@ async fn the_guests_own_answers_parse() {
     assert_eq!(person.interactions[0].summary, "");
     assert!(person.interactions[0].private);
     assert_eq!(person.series.len(), 91);
+
+    // Instants Temporal reads but RFC 3339 doesn't, and a fractional count,
+    // as the script normalizes them.
+    let people = GuestPeople::new(FakeExec::new(prints(
+        include_str!("fixtures/card-normalized.json"),
+        0,
+    )));
+    let card = people.card(COMPUTER, &key(), now()).await.unwrap();
+    let person = card.person.unwrap();
+    assert_eq!(person.row.name, "Invented Person Two");
+    assert_eq!(person.interaction_count, None);
+    assert_eq!(
+        person.row.last_contact,
+        Some("2026-12-04T10:00:00Z".parse().unwrap())
+    );
 }

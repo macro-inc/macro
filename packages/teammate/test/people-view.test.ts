@@ -212,3 +212,122 @@ test('a record opened through a directory that is a link is skipped', async () =
   expect(await readRecord(join(people, name))).toBeDefined();
   expect(await readRecord(join(linked, name))).toBeUndefined();
 });
+
+/**
+ * The answers agent_harness_service's contract test parses
+ * (`services/agent_harness_service/src/teammates/people/fixtures`), made
+ * here from invented records at a fixed moment, so the two sides can't
+ * drift: this test fails until the fixtures match what the script prints.
+ * Timings are measured, so they are zeroed on both sides. Regenerate with
+ * `UPDATE_PEOPLE_FIXTURES=1 bun test test/people-view.test.ts`.
+ */
+const fixtures = join(
+  import.meta.dir,
+  '../../../services/agent_harness_service/src/teammates/people/fixtures'
+);
+const fixtureNow = '2026-12-04T10:00:00.000Z';
+const one = 'macro|fake.one@example.com';
+const two = 'macro|fake.two@example.com';
+
+const fixtureRecords = async (): Promise<string> => {
+  const people = join(await scratch(), 'people');
+  await mkdir(people);
+  await writeFile(
+    join(people, `${encodeURIComponent(one)}.json`),
+    JSON.stringify({
+      id: one,
+      name: 'Invented Person One',
+      events: [
+        {
+          at: '2026-11-20T10:00:00Z',
+          channel: 'chat',
+          act: 'helped',
+          importance: 2,
+          note: 'Invented: fixed the build for the agent.',
+          private: false,
+          source: 'msg-invented-1',
+        },
+        {
+          at: '2026-11-28T15:30:00Z',
+          act: 'kept_word',
+          importance: 3,
+          note: 'Invented: private promise kept.',
+          private: true,
+          source: 'msg-invented-2',
+        },
+      ],
+      details: [],
+      seen: {
+        first: '2026-11-01T09:00:00Z',
+        last: '2026-12-03T09:00:00Z',
+        count: 7,
+      },
+    })
+  );
+  // Instants Temporal reads but RFC 3339 doesn't, and a count that is no
+  // whole number: the answer normalizes them.
+  await writeFile(
+    join(people, `${encodeURIComponent(two)}.json`),
+    JSON.stringify({
+      id: two,
+      name: 'Invented Person Two',
+      events: [
+        {
+          at: '2026-12-04T10:00:00Z[UTC]',
+          channel: 'call',
+          act: 'broke_word',
+          importance: 1,
+          note: 'Invented: missed the agreed call.',
+          private: false,
+          source: 'call-invented-1',
+        },
+      ],
+      details: [],
+      seen: {
+        first: '2026-11-30T08:00+00:00',
+        last: '2026-12-04T10:00:00Z[UTC]',
+        count: 2.5,
+      },
+    })
+  );
+  await writeFile(join(people, 'broken.json'), 'not json');
+  return people;
+};
+
+const zeroTimings = (line: string): string => {
+  const answer = JSON.parse(line);
+  answer.timings = { ...answer.timings, readMs: 0, computeMs: 0 };
+  return `${JSON.stringify(answer)}\n`;
+};
+
+test('the answers agent_harness_service parses are what the script prints', async () => {
+  const people = await fixtureRecords();
+  const answers = {
+    'list.json': { v: 1, op: 'list', now: fixtureNow },
+    'card.json': { v: 1, op: 'card', key: personKey(one), now: fixtureNow },
+    'card-normalized.json': {
+      v: 1,
+      op: 'card',
+      key: personKey(two),
+      now: fixtureNow,
+    },
+  };
+  for (const [file, request] of Object.entries(answers)) {
+    const { code, out } = await run(people, JSON.stringify(request));
+    expect(code).toBe(0);
+    const printed = zeroTimings(out);
+    const path = join(fixtures, file);
+    if (process.env.UPDATE_PEOPLE_FIXTURES === '1')
+      await writeFile(path, printed);
+    expect(printed).toBe(await Bun.file(path).text());
+  }
+  const normalized = JSON.parse(
+    await Bun.file(join(fixtures, 'card-normalized.json')).text()
+  );
+  expect(normalized.person).toMatchObject({
+    lastContact: '2026-12-04T10:00:00Z',
+    firstMet: '2026-11-30T08:00:00Z',
+    interactionCount: null,
+  });
+  expect(normalized.person.interactions[0].at).toBe('2026-12-04T10:00:00Z');
+});
