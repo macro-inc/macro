@@ -8,6 +8,7 @@
 
 import type { EditOp, EditResult } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import {
   type Accessor,
   createEffect,
@@ -17,6 +18,7 @@ import {
   onCleanup,
 } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
+import { createLatestSender } from './create-latest-sender';
 import {
   type EquationRef,
   type InsertionPoint,
@@ -48,9 +50,6 @@ export interface EquationEditorOptions {
   /** Gives focus back to what was edited before the editor took it. */
   onClose: () => void;
 }
-
-/** Quiet period before typed text is rendered and reaches the slide. */
-const LIVE_DELAY = 200;
 
 const PREVIEW_SIZE = 24;
 const THUMBNAIL_SIZE = 16;
@@ -88,7 +87,6 @@ export function createEquationEditor(options: EquationEditorOptions) {
   let input: HTMLTextAreaElement | undefined;
   /** The linear text's selection when it lost focus (to a gallery). */
   let lastSelection: [number, number] | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   /** What was last put on the slide per equation (`text|display`). */
   const pushed = new Map<string, string>();
   let renderToken = 0;
@@ -216,22 +214,17 @@ export function createEquationEditor(options: EquationEditorOptions) {
     );
   }
 
-  /** Renders (and applies) once typing pauses. */
-  function schedule(delay = LIVE_DELAY) {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      fireAndForget(sync(), 'pptx-editor');
-    }, delay);
-  }
+  /**
+   * Renders (and applies) what is shown at once; changes made while that
+   * runs collapse into one more sync of the latest text.
+   */
+  const syncs = createLatestSender(sync, (error) =>
+    Telemetry.error(error, { surface: 'pptx-editor' })
+  );
+  const schedule = () => syncs.push(undefined);
 
-  /** Runs a change still waiting for its quiet period. */
-  async function flush() {
-    if (!timer) return;
-    clearTimeout(timer);
-    timer = undefined;
-    await sync();
-  }
+  /** Resolves once every change so far is rendered and applied. */
+  const flush = () => syncs.flush();
 
   // The preview follows what is shown: rendering it is the worker's job.
   const shown = createMemo(() => {
@@ -243,19 +236,16 @@ export function createEquationEditor(options: EquationEditorOptions) {
       shown,
       (now, before) => {
         if (!now) {
-          if (timer) clearTimeout(timer);
-          timer = undefined;
           renderToken++;
           replacePreview(undefined);
           setError(undefined);
           return;
         }
-        // A newly shown equation renders at once; typing waits for a pause.
         const sameTarget =
           before &&
           now.split('|', 2).join('|') === before.split('|', 2).join('|');
         if (!sameTarget) lastSelection = undefined;
-        schedule(sameTarget ? LIVE_DELAY : 0);
+        schedule();
       },
       { defer: false }
     )
@@ -392,7 +382,7 @@ export function createEquationEditor(options: EquationEditorOptions) {
   function setInk(hex: string) {
     if (hex === ink()) return;
     setInkRaw(hex);
-    if (target()) schedule(0);
+    if (target()) schedule();
   }
 
   /** A gallery picture of linear text (cached), or `undefined`. */
@@ -407,7 +397,6 @@ export function createEquationEditor(options: EquationEditorOptions) {
   }
 
   onCleanup(() => {
-    if (timer) clearTimeout(timer);
     const picture = preview();
     if (picture) URL.revokeObjectURL(picture.url);
     for (const p of thumbnails.values())

@@ -179,6 +179,10 @@ import { createMediaUrls } from '../primitives/create-media-urls';
 import { createPictureImages } from '../primitives/create-picture-images';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
+import {
+  createLatestSender,
+  type LatestSender,
+} from '../primitives/create-latest-sender';
 import { createSlideEditor } from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
@@ -1573,6 +1577,38 @@ export function PptxEditor() {
   // ---- panes, find, slide show -----------------------------------------------
 
   const [notesVisible, setNotesVisible] = createSignal(true);
+  /**
+   * Speaker notes typing: each keystroke is applied at once (the latest
+   * value while one is in flight), one undo step per burst.
+   */
+  const notesSenders = new Map<number, LatestSender<string>>();
+  const notesTyping = {
+    type: (slideId: number, text: string) => {
+      let sender = notesSenders.get(slideId);
+      if (!sender) {
+        sender = createLatestSender(
+          async (value: string) => {
+            const current = session
+              .outline()
+              ?.slides.find((s) => s.id === slideId);
+            if ((current?.notes ?? '') === value) return;
+            await session.apply(
+              [{ op: 'setNotes', slide: slideId, text: value }],
+              `notes:${slideId}`
+            );
+          },
+          (error) => Telemetry.error(error, { surface: 'pptx-notes' })
+        );
+        notesSenders.set(slideId, sender);
+      }
+      sender.push(text);
+    },
+    done: async () => {
+      await Promise.all([...notesSenders.values()].map((s) => s.flush()));
+      notesSenders.clear();
+      session.breakGroup();
+    },
+  };
   const [pane, setPane] = createSignal<PaneSection | null>(null);
   const [find, setFind] = createSignal<{ replace: boolean } | null>(null);
   // ---- animations -----------------------------------------------------------
@@ -3207,16 +3243,8 @@ export function PptxEditor() {
                 slideId={slide().id}
                 notes={slide().notes ?? ''}
                 readonly={readonly()}
-                onCommit={(slideId, text) => {
-                  const current = session
-                    .outline()
-                    ?.slides.find((s) => s.id === slideId);
-                  if ((current?.notes ?? '') !== text)
-                    fireAndForget(
-                      session.apply([{ op: 'setNotes', slide: slideId, text }]),
-                      'pptx-editor'
-                    );
-                }}
+                onType={notesTyping.type}
+                onDone={notesTyping.done}
               />
             )}
           </Show>

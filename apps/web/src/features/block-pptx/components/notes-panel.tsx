@@ -1,8 +1,10 @@
 /**
- * Speaker notes for the current slide. Edits are committed when typing
- * pauses and when the field loses focus.
+ * Speaker notes for the current slide. Every keystroke goes to the engine
+ * at once (`onType`); `onDone` ends the typing burst (one undo step) and
+ * resolves once what was typed has been applied.
  */
 
+import { fireAndForget } from '@core/util/fireAndForget';
 import { createSignal, onCleanup } from 'solid-js';
 
 export function NotesPanel(props: {
@@ -10,33 +12,31 @@ export function NotesPanel(props: {
   slideId: number;
   notes: string;
   readonly: boolean;
-  onCommit: (slideId: number, text: string) => void;
+  onType: (slideId: number, text: string) => void;
+  onDone: () => Promise<void>;
 }) {
+  /** What was typed, shown until the engine has applied all of it. */
   const [draft, setDraft] = createSignal<{
     slideId: number;
     text: string;
-    /** `props.notes` when this draft was committed; unset while typing. */
-    base?: string;
   } | null>(null);
-  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const commit = () => {
-    clearTimeout(timer);
+  const done = () => {
     const d = draft();
-    if (d && d.base === undefined) {
-      setDraft({ ...d, base: props.notes });
-      props.onCommit(d.slideId, d.text);
-    }
+    if (!d) return;
+    fireAndForget(
+      (async () => {
+        await props.onDone();
+        if (draft() === d) setDraft(null);
+      })(),
+      'pptx-editor'
+    );
   };
-  onCleanup(commit);
+  onCleanup(done);
 
   const value = () => {
     const d = draft();
-    if (!d || d.slideId !== props.slideId) return props.notes;
-    // A committed draft shows until the stored notes move on.
-    return d.base === undefined || d.base === props.notes
-      ? d.text
-      : props.notes;
+    return d && d.slideId === props.slideId ? d.text : props.notes;
   };
 
   return (
@@ -55,12 +55,12 @@ export function NotesPanel(props: {
         readOnly={props.readonly}
         value={value()}
         onInput={(e) => {
-          if (draft() && draft()!.slideId !== props.slideId) commit();
-          setDraft({ slideId: props.slideId, text: e.currentTarget.value });
-          clearTimeout(timer);
-          timer = setTimeout(commit, 800);
+          if (draft() && draft()!.slideId !== props.slideId) done();
+          const text = e.currentTarget.value;
+          setDraft({ slideId: props.slideId, text });
+          props.onType(props.slideId, text);
         }}
-        onBlur={commit}
+        onBlur={done}
         onKeyDown={(e) => e.stopPropagation()}
       />
     </div>
