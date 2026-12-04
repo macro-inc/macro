@@ -392,6 +392,8 @@ pub(crate) enum AppendScript {
     Refused,
     /// Open the gate and store the copy.
     Stored,
+    /// Open the gate; the connection fails before any APPEND byte is written.
+    NotSent,
 }
 #[async_trait::async_trait]
 impl MailTransport for UncertainTransport {
@@ -617,6 +619,7 @@ impl MailTransport for UncertainTransport {
             gate.open().await?;
             match script {
                 AppendScript::Refused => return Ok(SentCopy::AppendRefused),
+                AppendScript::NotSent => return Ok(SentCopy::AppendNotSent),
                 AppendScript::Stored => {
                     self.sent_found.lock().unwrap().insert(message_id.into());
                     return Ok(SentCopy::Copied);

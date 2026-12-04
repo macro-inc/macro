@@ -50,6 +50,7 @@ fn input(bytes: Vec<u8>) -> Stream {
         line: Vec::new(),
         literal: 0,
         meter: ReadMeter::default(),
+        written: 0,
         wrote_cr: false,
     }
 }
@@ -123,4 +124,18 @@ fn sync_transfer_budget_survives_reconnects() {
         error.get_ref().unwrap().downcast_ref::<ReadLimitError>(),
         Some(ReadLimitError::Sync)
     ));
+}
+
+#[tokio::test]
+async fn a_stream_counts_only_bytes_its_peer_accepted() {
+    use tokio::io::AsyncWriteExt;
+    let (client, server) = tokio::io::duplex(64);
+    let mut stream = Stream::test_duplex(client);
+    assert_eq!(stream.written_bytes(), 0);
+    stream.write_all(b"A1 NOOP\r\n").await.unwrap();
+    assert_eq!(stream.written_bytes(), 9);
+    // A closed peer accepts nothing more, so the count stays put.
+    drop(server);
+    assert!(stream.write_all(b"A2 APPEND Sent {5}\r\n").await.is_err());
+    assert_eq!(stream.written_bytes(), 9);
 }

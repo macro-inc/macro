@@ -372,6 +372,7 @@ impl Connector {
             line: Vec::new(),
             literal: 0,
             meter,
+            written: 0,
             #[cfg(test)]
             wrote_cr: false,
         })
@@ -388,6 +389,9 @@ pub struct Stream {
     line: Vec<u8>,
     literal: usize,
     meter: ReadMeter,
+    /// Bytes handed to the connection, so a failed command can tell whether
+    /// any of it may have reached the peer.
+    written: usize,
     /// The last byte written was a CR, so a LF opening the next write ends a line.
     #[cfg(test)]
     wrote_cr: bool,
@@ -402,6 +406,7 @@ impl Stream {
             line: Vec::new(),
             literal: 0,
             meter: ReadMeter::default(),
+            written: 0,
             #[cfg(test)]
             wrote_cr: false,
         }
@@ -423,6 +428,10 @@ impl Stream {
     pub(crate) fn lifetime_bytes(&self) -> usize {
         self.meter.lifetime
     }
+    /// Bytes this connection has handed to the peer's socket so far.
+    pub(crate) fn written_bytes(&self) -> usize {
+        self.written
+    }
 
     /// Wrap a pre-TLS stream with the same line and literal limits.
     fn plain(
@@ -437,6 +446,7 @@ impl Stream {
             line: Vec::new(),
             literal: 0,
             meter: ReadMeter::default(),
+            written: 0,
             #[cfg(test)]
             wrote_cr: false,
         }
@@ -528,6 +538,9 @@ impl AsyncWrite for Stream {
         b: &[u8],
     ) -> Poll<io::Result<usize>> {
         let written = Pin::new(&mut self.inner).poll_write(cx, b);
+        if let Poll::Ready(Ok(n)) = &written {
+            self.written = self.written.saturating_add(*n);
+        }
         #[cfg(test)]
         if let Poll::Ready(Ok(n)) = &written {
             let sent = &b[..*n];

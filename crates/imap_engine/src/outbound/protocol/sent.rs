@@ -119,6 +119,7 @@ impl ProtocolTransport {
                 // point and leave the copy retryable. The attempt is committed
                 // only now, with the APPEND the next command.
                 gate.open().await?;
+                let before = session.get_mut().written_bytes();
                 return match session
                     .limit_response(ResponseLimit::Metadata)
                     .append(&path, Some("(\\Seen)"), None, mime)
@@ -128,6 +129,10 @@ impl ProtocolTransport {
                     // A tagged NO or BAD completes APPEND without storing it.
                     Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_)) => {
                         Ok(SentCopy::AppendRefused)
+                    }
+                    // Not one byte of the command left: the server has nothing.
+                    Err(_) if session.get_mut().written_bytes() == before => {
+                        Ok(SentCopy::AppendNotSent)
                     }
                     Err(error) => Err(imap_error(error, false)),
                 };

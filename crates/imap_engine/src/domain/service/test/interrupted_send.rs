@@ -448,3 +448,20 @@ async fn a_refused_append_is_retried_and_an_uncertain_one_only_searched() {
     assert!(draft.sent_copy_pending);
     assert!(draft.sent_copy_attempted);
 }
+
+#[tokio::test]
+async fn an_append_never_written_clears_its_gate_and_is_attempted_again() {
+    let (fixture, engine) = accepted_send_with_copy_pending(AppendScript::NotSent).await;
+    let mut account = fixture.account().await;
+    engine.reconcile_sent(&mut account).await.unwrap();
+    let draft = fixture.stored_draft();
+    assert!(draft.sent_copy_pending);
+    assert!(!draft.sent_copy_attempted);
+
+    *fixture.transport.append.lock().unwrap() = AppendScript::Stored;
+    let mut account = fixture.account().await;
+    engine.reconcile_sent(&mut account).await.unwrap();
+    let draft = fixture.stored_draft();
+    assert!(!draft.sent_copy_pending);
+    assert!(!draft.sent_copy_attempted);
+}

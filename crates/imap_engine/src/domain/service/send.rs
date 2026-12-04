@@ -153,15 +153,20 @@ impl Engine {
                     self.repository.save(a).await?;
                     "saved"
                 }
-                Ok(SentCopy::AppendRefused) => {
-                    // A tagged NO or BAD stored nothing, so the next round may
-                    // APPEND again.
+                Ok(outcome @ (SentCopy::AppendRefused | SentCopy::AppendNotSent)) => {
+                    // A tagged NO or BAD, or a command never written, stored
+                    // nothing, so the next round may APPEND again.
                     if let Some(draft) = a.state.drafts.get_mut(&id) {
                         draft.sent_copy_attempted = false;
                     }
                     self.repository.save(a).await?;
-                    tracing::warn!("IMAP server refused the Sent copy; it will be retried");
-                    "refused"
+                    if outcome == SentCopy::AppendRefused {
+                        tracing::warn!("IMAP server refused the Sent copy; it will be retried");
+                        "refused"
+                    } else {
+                        tracing::warn!("IMAP Sent copy was never sent; it will be retried");
+                        "not_sent"
+                    }
                 }
                 Ok(SentCopy::NotFound) if unresolved => "unresolved",
                 Ok(SentCopy::NotFound) => "pending",

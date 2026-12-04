@@ -37,6 +37,9 @@ pub enum SentCopy {
     NoSentFolder,
     /// The server refused APPEND with a tagged NO or BAD, so it stored nothing.
     AppendRefused,
+    /// The connection failed before any byte of the APPEND command was
+    /// written, so the server cannot have stored it.
+    AppendNotSent,
 }
 
 /// The durable fences an SMTP submission crosses. The transport calls them in
