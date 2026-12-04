@@ -4,7 +4,7 @@ import { Button, cn } from '@ui';
 import { createEffect, createSignal, Match, on, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { formatGuestDateTime } from '../components/booking-page-text';
-import { keyboardAdrift } from '../components/keyboard-adrift';
+import { keyboardAdrift, returnKeyboard } from '../components/keyboard-adrift';
 import { RescheduleForm } from '../components/reschedule-form';
 import type { ChangeStatus } from '../core/booking-change';
 import type { LinkFailure } from '../core/booking-error';
@@ -109,13 +109,22 @@ export function BookingReceiptView(props: {
   const [confirm, setConfirm] = createSignal(false);
   const [rescheduling, setRescheduling] = createSignal(false);
   let receiptHeading: HTMLHeadingElement | undefined;
+  let rescheduleButton: HTMLButtonElement | undefined;
+  let cancelButton: HTMLButtonElement | undefined;
   // A booking just made arrives here with the keyboard on the page, since
-  // sending disabled the button that sent it: start it on the confirmation.
+  // sending disabled the button that sent it, and a cancel or a new time
+  // removes the buttons that made it: the heading, which says what happened,
+  // takes the keyboard.
   createEffect(
     on(
-      () => props.receipt !== undefined,
-      (shown) => {
-        if (shown && keyboardAdrift()) receiptHeading?.focus();
+      () => [
+        props.receipt !== undefined,
+        props.receipt?.booking.status,
+        props.receipt?.booking.startsAt,
+        changing(),
+      ],
+      () => {
+        if (props.receipt && keyboardAdrift()) receiptHeading?.focus();
       }
     )
   );
@@ -130,6 +139,7 @@ export function BookingReceiptView(props: {
       : undefined);
   const cancel = async () => {
     if (busy()) return;
+    const sentFrom = document.activeElement;
     setError(undefined);
     setBusy(true);
     try {
@@ -143,6 +153,8 @@ export function BookingReceiptView(props: {
     } finally {
       setBusy(false);
     }
+    // A refused cancel keeps its buttons, under the alert.
+    returnKeyboard(sentFrom, receiptHeading);
   };
   return (
     <main
@@ -223,6 +235,7 @@ export function BookingReceiptView(props: {
                 <div class="mt-6 flex flex-wrap gap-2 border-t border-edge-muted pt-6">
                   <Show when={r().booking.status !== 'failed'}>
                     <Button
+                      ref={rescheduleButton}
                       variant="secondary"
                       disabled={busy()}
                       onClick={() => {
@@ -234,6 +247,7 @@ export function BookingReceiptView(props: {
                     </Button>
                   </Show>
                   <Button
+                    ref={cancelButton}
                     variant="secondary"
                     disabled={busy()}
                     onClick={() => {
@@ -256,7 +270,10 @@ export function BookingReceiptView(props: {
                     <Button
                       variant="ghost"
                       disabled={busy()}
-                      onClick={() => setConfirm(false)}
+                      onClick={() => {
+                        setConfirm(false);
+                        cancelButton?.focus();
+                      }}
                     >
                       {t('bookingPage.keepBooking')}
                     </Button>
@@ -281,8 +298,13 @@ export function BookingReceiptView(props: {
                     } finally {
                       setBusy(false);
                     }
+                    if (!rescheduling() && keyboardAdrift())
+                      receiptHeading?.focus();
                   }}
-                  onCancel={() => setRescheduling(false)}
+                  onCancel={() => {
+                    setRescheduling(false);
+                    rescheduleButton?.focus();
+                  }}
                 />
               </Show>
               <Show when={r().booking.status !== 'cancelled' && alert()}>

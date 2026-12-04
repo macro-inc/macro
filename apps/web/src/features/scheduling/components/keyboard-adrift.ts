@@ -15,3 +15,23 @@ export function keyboardAdrift(holder?: Element) {
     active.matches(':disabled')
   );
 }
+
+/**
+ * After a send the visitor started from `sentFrom` (a field or button that
+ * sending disabled), give the keyboard back to it, or to `fallback` when it is
+ * gone or was never focused (a click in Safari focuses nothing).
+ */
+export function returnKeyboard(
+  sentFrom: Element | null,
+  fallback?: HTMLElement,
+  holder?: Element
+) {
+  if (!keyboardAdrift(holder)) return;
+  if (
+    sentFrom instanceof HTMLElement &&
+    sentFrom !== document.body &&
+    sentFrom.isConnected
+  )
+    sentFrom.focus();
+  else fallback?.focus();
+}

@@ -597,6 +597,69 @@ test('a cancellation whose answer was lost follows the booking', async ({
   await capture(page, 'cancelled');
 });
 
+test('the keyboard stays on the receipt through Cancel and Keep booking', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  const cancel = page.getByRole('button', { name: 'Cancel booking' });
+  await cancel.press('Enter');
+  await page.getByRole('button', { name: 'Keep booking' }).press('Enter');
+  await expect(cancel).toBeFocused();
+
+  await cancel.press('Enter');
+  await page
+    .getByRole('button', { name: 'Confirm cancellation' })
+    .press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Booking cancelled' })
+  ).toBeFocused();
+});
+
+test('the keyboard waits on the heading while a cancel finishes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Lose the cancel answer' }).click();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.getByLabel('Email address').press('Enter');
+  await page.getByRole('button', { name: 'Cancel booking' }).press('Enter');
+  await page
+    .getByRole('button', { name: 'Confirm cancellation' })
+    .press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Cancelling your booking' })
+  ).toBeFocused();
+  await page.clock.runFor(2000);
+  await expect(
+    page.getByRole('heading', { name: 'Booking cancelled' })
+  ).toBeFocused();
+});
+
+test('the keyboard stays on the receipt through a new time', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  const reschedule = page.getByRole('button', { name: 'Reschedule' });
+  await reschedule.press('Enter');
+  await page.getByRole('button', { name: 'Keep current time' }).press('Enter');
+  await expect(reschedule).toBeFocused();
+
+  await reschedule.press('Enter');
+  await page.getByRole('button', { name: 'Date', exact: true }).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Time Time / })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm new time' }).press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
 test('a receipt link that names no booking says it is not valid', async ({
   page,
 }) => {

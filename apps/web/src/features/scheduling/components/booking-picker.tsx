@@ -30,7 +30,7 @@ import {
   guestWeekdays,
 } from './booking-page-text';
 import { Field, TextArea, TextInput, TimeZoneInput } from './fields';
-import { keyboardAdrift } from './keyboard-adrift';
+import { keyboardAdrift, returnKeyboard } from './keyboard-adrift';
 
 // The app's phone touch target; desktop keeps the compact sizes.
 const phoneTapSize = 'touch:min-h-11';
@@ -216,16 +216,9 @@ export function BookingPicker(props: {
     const receipt = flow.receipt();
     if (receipt) props.onReceipt(receipt);
     if (!flow.finishing()) setHeld(undefined);
-    if (receipt || flow.finishing() || !keyboardAdrift(finishStatus)) return;
-    // A refused booking keeps the details, with its alert above them. A click
-    // in Safari focuses nothing, so the details' heading takes the keyboard.
-    if (
-      sentFrom instanceof HTMLElement &&
-      sentFrom !== document.body &&
-      sentFrom.isConnected
-    )
-      sentFrom.focus();
-    else detailsHeading?.focus();
+    // A refused booking keeps the details, with its alert above them.
+    if (!receipt && !flow.finishing())
+      returnKeyboard(sentFrom, detailsHeading, finishStatus);
   };
   return (
     <section class="@container overflow-hidden rounded-2xl border border-edge-muted bg-surface-1 text-ink">
