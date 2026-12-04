@@ -99,6 +99,8 @@ struct FakeFleet {
     runtime_progress: Vec<crate::runtime_update::RuntimeUpdateProgress>,
     /// When set, a runtime update waits for it after its progress.
     runtime_release: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// How guest runtime updates end; applied when unset.
+    runtime_outcome: Option<crate::runtime_update::RuntimeUpdateOutcome>,
 }
 
 impl crate::runtime_update::GuestRuntimeUpdate for FakeFleet {
@@ -128,7 +130,9 @@ impl crate::runtime_update::GuestRuntimeUpdate for FakeFleet {
             release.await.unwrap();
         }
         Ok(crate::runtime_update::GuestRuntimeUpdateReport {
-            outcome: crate::runtime_update::RuntimeUpdateOutcome::Applied,
+            outcome: self
+                .runtime_outcome
+                .unwrap_or(crate::runtime_update::RuntimeUpdateOutcome::Applied),
             from_version,
         })
     }

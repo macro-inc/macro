@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { IS_MAC } from '@core/constant/isMac';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -42,8 +43,11 @@ function ComposerFooter(props: {
 }) {
   const s = props.state;
   const action = () => {
-    if (s.sending() && !s.savingEmailDraft()) return 'Working…';
     const intent = s.draft().intent;
+    // The event draft speaks the interface language; the other drafts don't yet.
+    if (s.sending() && !s.savingEmailDraft())
+      return intent === 'calendar' ? t('calendar.draftCreating') : 'Working…';
+    if (intent === 'calendar') return t('calendar.createEvent');
     return intent ? actionLabels[intent] : 'Continue';
   };
   return (

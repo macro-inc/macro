@@ -134,7 +134,6 @@ export function AvailabilityPhoneTime(props: {
               if (withinAvailabilityClockBounds(props.edge, value))
                 props.onChange(value);
             }}
-            english
           />
         </div>
       </Show>

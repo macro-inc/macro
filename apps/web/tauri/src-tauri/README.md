@@ -236,6 +236,15 @@ The frontend's window close needs `core:window:allow-close` in
 menu; Linux and Windows have no app menu and no desktop tabs. The menu is a
 native change: it ships with the next desktop release.
 
+Closing a startup window on macOS, by any of these, hides Macro (as Cmd+H
+does) instead of closing it, so the app keeps running as macOS apps do
+(`hide_instead_of_closing` in `src/desktop/main_window.rs`). Clicking the Dock
+icon, switching to Macro or launching it again brings the window back
+(`RunEvent::Reopen` and the single-instance callback both call `reveal`).
+Quitting (Cmd+Q, the Dock's Quit, an update restart) closes windows without
+asking them, so it still quits and still installs a ready update. Other
+windows, Windows and Linux close as before.
+
 ## Desktop app icons
 
 Only desktop icons carry the ALPHA badge; iOS and Android icons are unbadged.

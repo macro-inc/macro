@@ -1,7 +1,7 @@
 use super::*;
+use agent_code_mode_core::ProgramRequest;
 use agent_session_core::model::AgentSession;
 use async_trait::async_trait;
-use code_execution_core::ExecuteRequest;
 use opentelemetry::trace::{SpanContext, TraceContextExt as _};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use {
@@ -27,7 +27,7 @@ impl SessionCodeMode for SpanRecordingCodeMode {
         _: ExecutionId,
         _: ai_toolset::actor::ToolActor,
         _: macro_uuid::Uuid,
-        _: ExecuteRequest,
+        _: ProgramRequest,
         _: tokio_util::sync::CancellationToken,
     ) -> Result<ExecutionReceipt, CodeModeError> {
         let context = tracing::Span::current().context();

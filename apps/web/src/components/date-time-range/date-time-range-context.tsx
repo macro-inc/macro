@@ -1,6 +1,16 @@
 import { createContext, type JSX, useContext } from 'solid-js';
 import type { ClockDisplayFormat } from './clock-format';
 
+/** The fields' names on a host that speaks the interface language. */
+export interface DateTimeRangeLabels {
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  /** Between the start and the end. */
+  to: string;
+}
+
 export interface DateTimeRangeProps {
   /** What the range belongs to, named in the fields' labels: `event`, a column's name. */
   subject: string;
@@ -18,6 +28,10 @@ export interface DateTimeRangeProps {
   endDisabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  /** Without them, each name is built from `subject` in English. */
+  labels?: DateTimeRangeLabels;
+  /** The locale dates are written in; the browser's when omitted. */
+  locale?: string;
 }
 
 const DateTimeRangeContext = createContext<DateTimeRangeProps>();

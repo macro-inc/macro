@@ -16,6 +16,7 @@ export default defineConfig(async (environment) => {
       entries: [
         'src/features/drive-view/browser-test/drive-redesign.html',
         'src/features/drive-view/browser-test/list-enter.html',
+        'src/features/drive-view/browser-test/pdf-detail-frame.html',
         'src/features/drive-view/browser-test/unavailable-file-menu.html',
       ],
       include: [

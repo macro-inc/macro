@@ -4,8 +4,8 @@ import {
   ActivityTimelineRow as ActivityTimelineRowView,
 } from '../components/activity-timeline-row';
 import {
+  changeWithValues,
   PropertyChangeValues,
-  severalOptionsChange,
 } from '../components/property-change';
 import {
   type OpenEntityTarget,
@@ -18,15 +18,15 @@ import { createEntityOpener } from '../primitives/entity-opener';
 /**
  * Feed and tool row: presentational chrome plus the entity mention. Pass
  * `onOpen` to make the row click-to-open; leave it out for inert rows.
- * `severalOptionsBelow` lists a change to several options under the line,
- * for a line too narrow to hold them.
+ * `valuesBelow` lists a property change's values under the line, for a
+ * line too narrow to hold them and the record.
  */
 export function ActivityTimelineRow(props: {
   entry: FeedEntry;
   actorName?: string;
   showActor?: boolean;
   rail?: RailEnds;
-  severalOptionsBelow?: boolean;
+  valuesBelow?: boolean;
   onOpen?: (target: OpenEntityTarget) => void;
 }) {
   const context = useActivityContext();
@@ -42,9 +42,9 @@ export function ActivityTimelineRow(props: {
     return action.kind === 'property-changed' ? action.property : undefined;
   });
 
-  const severalOptions = () =>
-    props.severalOptionsBelow
-      ? severalOptionsChange(entryAction(props.entry), definition())
+  const valuesBelow = () =>
+    props.valuesBelow
+      ? changeWithValues(entryAction(props.entry), definition())
       : undefined;
 
   return (
@@ -57,9 +57,9 @@ export function ActivityTimelineRow(props: {
         display={opener()?.display}
         rowProps={opener()?.handlers}
         propertyDefinition={definition()}
-        propertyValuesBelow={severalOptions() !== undefined}
+        propertyValuesBelow={valuesBelow() !== undefined}
       />
-      <Show when={severalOptions()}>
+      <Show when={valuesBelow()}>
         {(change) => (
           <ActivityRowDetail
             railBelow={props.rail?.below ?? false}

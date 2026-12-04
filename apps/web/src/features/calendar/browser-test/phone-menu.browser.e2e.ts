@@ -62,7 +62,7 @@ const WORDINGS = [
     team: 'チーム',
     outOfOffice: '不在',
     configureTeam: 'チームカレンダーを設定',
-    configure: '設定',
+    configure: 'メンバーを選択',
     bookingLinks: '予約リンク',
     newBookingLink: '新しい予約リンク',
     retryBookingLinks: '予約リンクを再読み込み',
@@ -163,6 +163,10 @@ test.describe('the phone calendar menu speaks the interface language', () => {
         ).toBeVisible();
         const configure = button(team, words.configureTeam);
         await expect(configure).toContainText(words.configure);
+        // Configure never reads like the menu's own Settings.
+        await expect(
+          menu.getByText(words.settings, { exact: true })
+        ).toHaveCount(1);
 
         const bookingLinks = menu.getByRole('region', {
           name: words.bookingLinks,
@@ -229,6 +233,20 @@ test.describe('the phone calendar menu speaks the interface language', () => {
           words.reset,
         ])
           await expect(button(sheet, name)).toBeVisible();
+        // The title keeps clear of Cancel and Done, wrapping if it must.
+        const [cancelBox, titleBox, doneBox] = await Promise.all(
+          [
+            button(sheet, words.cancel),
+            sheet.getByRole('heading', { name: words.configureTeam }),
+            button(sheet, words.done),
+          ].map((control) => control.boundingBox())
+        );
+        expect(titleBox?.x).toBeGreaterThanOrEqual(
+          (cancelBox?.x ?? 0) + (cancelBox?.width ?? 0)
+        );
+        expect((titleBox?.x ?? 0) + (titleBox?.width ?? 0)).toBeLessThanOrEqual(
+          doneBox?.x ?? 0
+        );
         await sheet
           .getByRole('textbox', { name: words.searchTeammates, exact: true })
           .fill('zzz');

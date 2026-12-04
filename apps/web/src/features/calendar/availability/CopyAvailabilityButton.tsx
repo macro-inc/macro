@@ -1,4 +1,5 @@
 import { CALENDAR_TOUR } from '@app/features/calendar-view/tour';
+import { t } from '@app/lib/i18n';
 import CalendarCheckIcon from '@icon/system/regular/calendar-check.svg';
 import { Button, type ButtonSize, useImperativeDialog } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
@@ -21,8 +22,8 @@ export function CopyAvailabilityButton(props: {
   return (
     <Show when={connectedInboxes().length > 0}>
       <Button
-        aria-label={props.label ?? 'Copy availability'}
-        tooltip={props.label ?? 'Copy availability'}
+        aria-label={props.label ?? t('calendar.copyAvailability')}
+        tooltip={props.label ?? t('calendar.copyAvailability')}
         ref={tourTarget(CALENDAR_TOUR.availability)}
         variant="ghost"
         size={props.size ?? 'icon-sm'}

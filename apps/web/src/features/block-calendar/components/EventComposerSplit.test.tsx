@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   canForward: false,
   controllerEnabled: undefined as (() => boolean) | undefined,
   close: vi.fn(),
+  save: vi.fn((..._args: unknown[]) => Promise.resolve()),
   personalZone: undefined as
     | {
         setZone: (zone: string | undefined) => void;
@@ -79,6 +80,7 @@ vi.mock('@app/features/calendar/hooks/use-synced-calendar-event', () => ({
 vi.mock('@app/features/calendar/hooks/use-event-editor', () => ({
   useEventEditor: () => ({
     initialValues: () => undefined,
+    save: mocks.save,
     calendarOptions: () => [],
     guestOptions: () => [],
     pending: () => false,
@@ -128,6 +130,21 @@ vi.mock(
             >
               Use Paris time
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                controller.changeRecurrenceChoice('custom');
+                controller.setCustomConfig((config) => ({
+                  ...config,
+                  ends: { kind: 'on', date: '2030-01-20' },
+                }));
+              }}
+            >
+              Repeat until January 20
+            </button>
+            <button type="button" onClick={composer.submit}>
+              Save
+            </button>
             <button type="button" onClick={() => composer.when.open('when')}>
               Open the date picker
             </button>
@@ -161,6 +178,7 @@ afterEach(() => {
   setActiveScope('global');
   setPressedKeys(new Set<string>());
   mocks.close.mockClear();
+  mocks.save.mockClear();
 });
 
 it('defaults a new event to a Macro call', () => {
@@ -389,6 +407,31 @@ describe("a new event's zone, known only after it opened", () => {
       )
     );
     expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo');
+  });
+
+  // Class web-cal-rule-zone: when this fails, a repeating event drafted in
+  // the person's zone on a device in another one stops repeating on the end
+  // date as the device reads it, a day early or late.
+  it("ends a custom repeat at the end of its last day in the person's zone", async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    zoneArrives('America/New_York');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe(
+        'America/New_York'
+      )
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Repeat until January 20' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    const [values] = mocks.save.mock.calls[0] ?? [];
+    // 23:59:59 on January 20 in New York, not in London.
+    expect((values as EventEditorInitialValues).recurrenceLines?.[0]).toContain(
+      'UNTIL=20300121T045959Z'
+    );
   });
 
   it("stays in the device's zone when the person's zone could not be read", async () => {

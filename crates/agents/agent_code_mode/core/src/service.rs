@@ -21,7 +21,7 @@ pub trait SessionCodeMode: Send + Sync + 'static {
         execution: ExecutionId,
         acting_as: ai_toolset::actor::ToolActor,
         turn: macro_uuid::Uuid,
-        request: ExecuteRequest,
+        request: ProgramRequest,
         cancel: CancellationToken,
     ) -> Result<ExecutionReceipt, CodeModeError>;
     /// Read a record under the session capability minted by entity access.
@@ -95,6 +95,32 @@ impl CodeModeService {
                     ));
                     return;
                 }
+            }
+        }
+    }
+
+    /// The module a program names: its own source, or the module an earlier
+    /// execution of the same session ran with the revision's edits applied.
+    /// Another session's execution reads as missing.
+    async fn module(
+        &self,
+        session: AgentSessionId,
+        program: Program,
+    ) -> Result<String, CodeModeError> {
+        match program {
+            Program::Source(source) => Ok(source),
+            Program::Revision(revision) => {
+                let earlier = match self.0.store.get(session, revision.execution_id).await {
+                    Ok(record) => record,
+                    Err(CodeModeError::NotFound) => {
+                        return Err(CodeModeError::Invalid(format!(
+                            "This session has no execution {} to revise; nothing ran. Send the whole program as source.",
+                            revision.execution_id
+                        )));
+                    }
+                    Err(error) => return Err(error),
+                };
+                revision.apply(&earlier.source)
             }
         }
     }
@@ -490,7 +516,7 @@ impl SessionCodeMode for CodeModeService {
         execution: ExecutionId,
         acting_as: ai_toolset::actor::ToolActor,
         turn: macro_uuid::Uuid,
-        request: ExecuteRequest,
+        request: ProgramRequest,
         cancel: CancellationToken,
     ) -> Result<ExecutionReceipt, CodeModeError> {
         if self.0.executor.is_none() {
@@ -506,6 +532,14 @@ impl SessionCodeMode for CodeModeService {
             .owner_user()
             .map_err(|_| CodeModeError::Forbidden)?
             .clone();
+        let revision_of = match &request.program {
+            Program::Source(_) => None,
+            Program::Revision(revision) => Some(revision.execution_id),
+        };
+        let request = ExecuteRequest {
+            source: self.module(session.id, request.program).await?,
+            timeout_ms: request.timeout_ms,
+        };
         validate_request(&request)?;
         let permit = Arc::clone(&self.0.admission)
             .try_acquire_owned()
@@ -526,6 +560,7 @@ impl SessionCodeMode for CodeModeService {
             agent_session_id = %session.id,
             execution_id = %execution,
             assigned_execution_id = tracing::field::Empty,
+            revision_of = revision_of.map(tracing::field::display),
             source_bytes = request.source.len(),
             status = tracing::field::Empty,
             activity = tracing::field::Empty,

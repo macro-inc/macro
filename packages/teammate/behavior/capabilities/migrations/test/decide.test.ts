@@ -18,6 +18,7 @@ import {
   stageMigration,
 } from '../index.ts';
 import { readManifest } from '../manifest.ts';
+import { ownerTelling } from '../tell.ts';
 
 /** An apply that ran: one refused for uncommitted changes fails the test with its reason. */
 const applied = async (...input: Parameters<typeof applyMigration>) => {
@@ -36,7 +37,7 @@ afterEach(async () => {
 });
 
 /** A brain with a greeting to rename, a runtime carrying migration 01 (with `main` as its code), and the context over both. */
-const brain = async (main?: string) => {
+const brain = async (main?: string, manifest?: string) => {
   const box = await sandbox();
   opened.push(box);
   await box.theirs('config/greeting.json', '{\n  "hello": "Hi"\n}\n');
@@ -44,7 +45,7 @@ const brain = async (main?: string) => {
   const catalog = `${box.root}/runtime/.migrations`;
   await box.write(
     `${catalog}/01/MIGRATION.md`,
-    await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8')
+    manifest ?? (await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8'))
   );
   await box.write(
     `${catalog}/01/main.ts`,
@@ -68,6 +69,14 @@ const brain = async (main?: string) => {
         }),
       lockWaitMs: 1000,
       raise: () => undefined,
+      tell: ownerTelling({
+        dm: (text) => box.repository().dm(text),
+        trace: passthrough,
+        failed: async (error) => {
+          throw error;
+        },
+        afterMs: 60_000,
+      }),
     },
   };
   return { box, context, catalog };
@@ -340,4 +349,59 @@ test('a push that rebases the change records the commit the remote has', async (
     await box.git(box.remote, 'cat-file', '-e', `${change}:owner.md`)
   ).toBe('');
   expect((await remoteRecord(box)).commit).toBe(change);
+});
+
+/** Migration 01 as one the agent decides without asking, its owner message saying what it did. */
+const decidesItself = async () =>
+  (await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8'))
+    .replace(
+      /owner_message: >-\n(?:  .*\n)+/,
+      'owner_message: >-\n  I renamed "hello" to "greeting" in config/greeting.json, as the\n  runtime now reads it. The text is the same.\n'
+    )
+    .replace('reversible: true\n', 'reversible: true\nask_owner: false\n');
+
+test('what the agent applies itself reaches its owner as one DM when the wake ends', async () => {
+  const { box, context } = await brain(undefined, await decidesItself());
+  const before = box.sent.length;
+
+  await context.migrations.tell.during(async () => {
+    await applied(context, { number: 1 });
+    expect(box.sent.length).toBe(before);
+  });
+
+  expect(box.sent.slice(before)).toEqual([
+    'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
+  ]);
+});
+
+test('a decline the agent made itself reaches its owner with its reason', async () => {
+  const { box, context } = await brain(undefined, await decidesItself());
+  const before = box.sent.length;
+
+  await context.migrations.tell.during(() =>
+    declineMigration(context, {
+      number: 1,
+      reason: 'My owner asked me to keep "hello".',
+    })
+  );
+
+  expect(box.sent.slice(before)).toEqual([
+    'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I declined it. My owner asked me to keep "hello".',
+  ]);
+});
+
+test('what its owner decided, or was asked about, is not told back to them', async () => {
+  const decidedByOwner = await brain(undefined, await decidesItself());
+  const asked = await brain();
+  const before = [decidedByOwner.box.sent.length, asked.box.sent.length];
+
+  await decidedByOwner.context.migrations.tell.during(() =>
+    applied(decidedByOwner.context, { number: 1, decidedBy: owner })
+  );
+  await asked.context.migrations.tell.during(() =>
+    applied(asked.context, { number: 1 })
+  );
+
+  expect(decidedByOwner.box.sent.slice(before[0])).toEqual([]);
+  expect(asked.box.sent.slice(before[1])).toEqual([]);
 });

@@ -1,8 +1,8 @@
 use super::*;
+use agent_code_mode_core::ProgramRequest;
 use agent_session_core::model::AgentSession;
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;
-use code_execution_core::ExecuteRequest;
 use serde_json::json;
 use {
     agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionId,
@@ -27,7 +27,7 @@ impl SessionCodeMode for RecordingCodeMode {
         _: ExecutionId,
         acting_as: ToolActor,
         _: macro_uuid::Uuid,
-        _: ExecuteRequest,
+        _: ProgramRequest,
         _: tokio_util::sync::CancellationToken,
     ) -> Result<ExecutionReceipt, CodeModeError> {
         self.actors.lock().unwrap().push(acting_as);

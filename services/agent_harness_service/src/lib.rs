@@ -51,6 +51,7 @@ mod routine_code;
 mod routine_sessions;
 mod runtime_commands;
 mod runtime_gauges;
+mod runtime_operations;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
@@ -900,6 +901,7 @@ pub async fn run() -> anyhow::Result<()> {
                     endpoints: code_mode::sdk_endpoints()?,
                     scopes: Arc::clone(&session_scopes),
                 }),
+                Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
             )),
         }),
         None => None,
@@ -1865,6 +1867,7 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
+            computers::release_rollout(&config, &pool).await?,
             hosted_runtimes_outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
@@ -1995,6 +1998,14 @@ pub async fn run() -> anyhow::Result<()> {
         .with_notifications(Arc::new(
             agent_session_outbound::notifications::PgNotificationStore(pool.clone()),
         ))
+        .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
+            Arc::new(agent_code_mode_outbound::reviews::PgReviewStore(
+                pool.clone(),
+                Arc::new(agent_session_outbound::notifications::PgNotificationStore(
+                    pool.clone(),
+                )),
+            )),
+        )))
         .with_conversation_turns(conversation_turns)
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
@@ -2401,6 +2412,13 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
+    let runtime_operations = runtime_operations::router(
+        &config,
+        &pool,
+        computer_operator.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .await;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2661,6 +2679,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_capabilities(capabilities)
             .with_voices(voices)
             .with_browser_network(browser_network)
+            .with_runtime_operations(runtime_operations)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)

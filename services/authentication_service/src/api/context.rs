@@ -263,6 +263,16 @@ pub(crate) type TeamAgentOversightType = team_agents_core::oversight::AgentOvers
     >,
 >;
 
+/// An agent teammate's read of its own costs.
+pub(crate) type TeamAgentOwnCostsType = team_agents_core::own_costs::AgentOwnCosts<
+    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    agent_credentials::rollout::PgAgentCreators,
+    feature_flags_outbound::posthog::PostHogFeatureFlags,
+    team_agents_outbound::billing_model_costs::BillingAgentModelCosts<
+        ai_billing_outbound::PgUsageReader,
+    >,
+>;
+
 pub(crate) type FavoritesServiceType = favorites_core::service::FavoritesServiceImpl<
     favorites_outbound::pg_favorites_repo::PgFavoritesRepo,
 >;
@@ -365,6 +375,8 @@ pub(crate) struct ApiContext {
     pub team_agents_service: Arc<TeamAgentsServiceType>,
     /// Team admins' read-only view of an agent teammate's mail and costs.
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
+    /// An agent teammate's read of its own costs.
+    pub team_agent_own_costs: Arc<TeamAgentOwnCostsType>,
     /// The address shown beside each account's name: an agent teammate's
     /// mailbox address, never its placeholder.
     pub shown_emails: Arc<

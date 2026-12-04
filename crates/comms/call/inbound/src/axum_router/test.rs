@@ -838,6 +838,7 @@ mod scoped_edits {
             Ok(Some(CallChannelInfo {
                 channel_id: None,
                 share_permission_id: "share-permission".to_string(),
+                imported: false,
             }))
         }
 
@@ -960,6 +961,7 @@ mod call_record_urls {
             guests: Vec::new(),
             transcript: Vec::new(),
             source: None,
+            imported: false,
         }
     }
 

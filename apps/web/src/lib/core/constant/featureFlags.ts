@@ -1070,6 +1070,18 @@ export const enableAiEditor = defineFlag({
 });
 
 /**
+ * Slides (`block-canvas`): New deck in the create menus, a canvas's Slides
+ * view, and importing Claude decks. Off keeps a canvas on its board, as
+ * before, and refuses deck imports; Claude design canvases still import. On
+ * in dev; deployed environments follow PostHog.
+ */
+export const enableSlides = defineFlag({
+  key: 'enable-slides',
+  env: 'ENABLE_SLIDES',
+  default: onInDev,
+});
+
+/**
  * Automatic in-app feature tours on desktop views (`features/tours`). Follows
  * PostHog everywhere, including the local dev server; set
  * VITE_ENABLE_IN_APP_TOURS=true to turn tours on locally.

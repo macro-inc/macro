@@ -9,8 +9,6 @@ default = ["schema"]
 # Fakes and service fixtures the adapters' tests share.
 test-utils = []
 image-upgrade-cli = ["tokio/macros"]
-runtime-update-cli = ["tokio/macros"]
-release-channel-cli = ["tokio/macros"]
 schema = ["dep:utoipa"]
 
 [dependencies]

@@ -200,12 +200,12 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
         version,
     };
     let id = repo
-        .request_runtime_update(computer.id, &bundle)
+        .request_runtime_update(computer.id, &bundle, &[microvm.id])
         .await
         .unwrap()
         .unwrap();
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_none()
@@ -325,7 +325,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
         ));
     }
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_none()
@@ -337,7 +337,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
             .unwrap()
     );
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_none()
@@ -350,7 +350,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
     );
     assert!(!repo.held(computer.id).await.unwrap());
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_some()

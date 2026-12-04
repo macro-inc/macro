@@ -44,7 +44,6 @@ use embedding::embedding_provider::openai::TextEmbedding3Small;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use github_inbound::pull_request_index_router::PullRequestIndexRouterState;
-use github_outbound::code_review_stack::GithubCodeReviewStackClient;
 use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github_outbound::github_sync_client::GithubSyncClientImpl;
 use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
@@ -829,22 +828,10 @@ async fn run_server() -> anyhow::Result<()> {
     };
 
     let github_pull_request_state = GithubPullRequestRouterState::new(
-        Arc::new(
-            GithubPullRequestServiceImpl::new(
-                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
-                PgGithubPullRequestRepo::new(db.clone()),
-            )
-            .with_stack_provider(GithubCodeReviewStackClient::new(
-                InstallationTokenService::new(
-                    InstallationTokenConfig {
-                        client_id: config.github_sync_app_client_id.to_string(),
-                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
-                    },
-                    PgGithubSyncRepo::new(db.clone()),
-                    GithubSyncClientImpl::default(),
-                ),
-            )),
-        ),
+        Arc::new(GithubPullRequestServiceImpl::new(
+            ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+            PgGithubPullRequestRepo::new(db.clone()),
+        )),
         entity_access_service.clone(),
         authorization_state.clone(),
     );

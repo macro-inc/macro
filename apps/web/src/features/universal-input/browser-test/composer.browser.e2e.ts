@@ -598,10 +598,10 @@ test('keeps a manual weekly rule visible and submitted after moving the event st
   await page.getByRole('gridcell', { name: '11', exact: true }).click();
   await expect(repeats).toContainText('Custom');
   await expect(
-    page.getByRole('button', { name: 'SA', exact: true })
+    page.getByRole('button', { name: 'Saturday', exact: true })
   ).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    page.getByRole('button', { name: 'SU', exact: true })
+    page.getByRole('button', { name: 'Sunday', exact: true })
   ).toHaveAttribute('aria-pressed', 'false');
   await expect(create).toBeEnabled();
   await create.click();

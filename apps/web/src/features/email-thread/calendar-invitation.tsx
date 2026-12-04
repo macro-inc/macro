@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
@@ -121,7 +122,7 @@ function ConnectedInvitation(
   // A forwarded event the viewer does not hold yet is added as a snapshot,
   // like a channel-shared one; once it lands the card resolves to it.
   const copy = useCopyCalendarInvitationMutation({
-    onSuccess: () => toast.success('Added to your calendar'),
+    onSuccess: () => toast.success(t('calendar.addedToCalendar')),
     onError: toastAddToCalendarFailure,
   });
   const mayAdd = () =>
@@ -146,6 +147,7 @@ function ConnectedInvitation(
             <Match when={mayAdd() && state().kind === 'no_match'}>
               <AddToCalendarButton
                 size="md"
+                english
                 pending={copy.isPending}
                 onAdd={(calendarId) =>
                   copy.mutate({

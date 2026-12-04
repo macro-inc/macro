@@ -41,7 +41,9 @@ it nor its brain's tools can read the enrollment's secrets.
   call fetches the remote's main and reads the file there
   (`voice-file.ts`), so a new voice is used on the next call without a pull
   or restart; the checkout's copy is the fallback. A file that names no
-  Aura-2 voice fails the join.
+  Aura-2 voice fails the join. The agent lists and changes it as its
+  `voice` setting (`mySettings`, `setMySetting`), which goes through
+  `setVoice`.
 - **Changing voice on a call**: asked to, the brain offers voices
   (`list_voices`, and `voice_samples` posts playable samples in the call's
   chat), says it'll be right back, and calls `change_voice`, which saves

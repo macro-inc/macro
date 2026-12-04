@@ -152,6 +152,9 @@ struct AgentHarnessInner<
     conversation_turns: Option<Arc<dyn crate::conversation_turns::ConversationTurnStore>>,
     external_replies: Option<Arc<dyn crate::external_replies::ExternalReplyStore>>,
     notification_store: Option<Arc<dyn agent_session_core::notifications::NotificationStore>>,
+    /// Where reviews came from, so a wake the owner's review decision caused
+    /// can act for them; without it such wakes act for nobody.
+    review_origins: Option<Arc<dyn crate::owner_wakes::ReviewOrigins>>,
     /// Discovery advances past busy or unreachable sessions and wraps each cycle.
     notification_cursor: tokio::sync::Mutex<Option<AgentSessionId>>,
     notification_drains:
@@ -390,6 +393,7 @@ where
                 conversation_turns: None,
                 external_replies: None,
                 notification_store: None,
+                review_origins: None,
                 notification_cursor: tokio::sync::Mutex::new(None),
                 notification_drains: Default::default(),
                 notification_batches: DashMap::new(),
@@ -461,6 +465,18 @@ where
         Arc::get_mut(&mut self.inner)
             .expect("configure outbox before cloning harness")
             .notification_store = Some(store);
+        self
+    }
+
+    /// Configure where reviews came from before cloning the harness, so wakes
+    /// the owner's review decisions cause can act for them.
+    pub fn with_review_origins(
+        mut self,
+        origins: Arc<dyn crate::owner_wakes::ReviewOrigins>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure review origins before cloning harness")
+            .review_origins = Some(origins);
         self
     }
 

@@ -94,7 +94,7 @@ where
     }
 
     /// The home host, if any, and every host row this control plane drives.
-    pub(super) async fn driven_hosts(&self) -> Result<Vec<HostId>, ComputerError> {
+    pub async fn driven_hosts(&self) -> Result<Vec<HostId>, ComputerError> {
         let home = self.home_host().await?;
         let mut hosts: Vec<HostId> = self
             .repo

@@ -14,31 +14,11 @@ use super::models::{
     EnrichedGithubPullRequest, GithubPullRequestChangesError, GithubPullRequestChangeset,
     GithubPullRequestDiff, GithubPullRequestDiffError, GithubPullRequestError,
     GithubPullRequestFacets, GithubPullRequestRow, GithubPullRequestSortDirection,
-    GithubPullRequestWrite, GithubRepositoryIdentity, PullRequestIndexOutcome,
-    PullRequestIndexRecord, PullRequestIndexSummary, PullRequestRef, StoredGithubPullRequest,
-    UpsertGithubPullRequest, UpsertedGithubPullRequest,
+    GithubPullRequestStackUpdate, GithubPullRequestWrite, GithubRepositoryIdentity,
+    PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary, PullRequestRef,
+    StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
 };
 
-/// Reads an authoritative provider stack, or a bounded indexed derived stack.
-/// Providers own access to their external repositories; domain services own Macro source access.
-pub trait CodeReviewStackProvider: Send + Sync + 'static {
-    /// Read the complete stack as the current actor; `None` means a confirmed standalone review.
-    fn read_stack<'a>(
-        &'a self,
-        user: &'a MacroUserIdStr<'static>,
-        review: &'a super::models::CodeReviewReference,
-    ) -> std::pin::Pin<
-        Box<
-            dyn Future<
-                    Output = Result<
-                        Option<super::models::CodeReviewStack>,
-                        super::models::CodeReviewStackError,
-                    >,
-                > + Send
-                + 'a,
-        >,
-    >;
-}
 /// Stores GitHub pull requests as foreign entity records, one record per source.
 pub trait GithubPullRequestService: Send + Sync + 'static {
     /// Store a pull request's latest data on the record for
@@ -60,6 +40,40 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         &self,
         pull_request: &EnrichedGithubPullRequest,
     ) -> impl Future<Output = Result<Vec<ForeignEntity>, GithubPullRequestError>> + Send;
+
+    /// Serialize stack synchronization for a repository across external reads. Drop the guard
+    /// after saving the snapshot or when the provider read fails.
+    fn lock_stack_sync(
+        &self,
+        repository: &str,
+    ) -> impl Future<Output = Result<Box<dyn Send>, GithubPullRequestError>> + Send;
+
+    /// Read the stored canonical snapshot, or `None` if absent or confirmed standalone.
+    fn stored_stack(
+        &self,
+        github_key: &str,
+    ) -> impl Future<Output = Result<Option<super::models::CodeReviewStack>, GithubPullRequestError>>
+    + Send;
+
+    /// Read at most 1,000 snapshots by verified repository and PR number; return stored key spellings.
+    /// Absent rows and mismatched repository names are omitted.
+    fn stored_stacks(
+        &self,
+        repository_id: i64,
+        github_keys: &[String],
+    ) -> impl Future<
+        Output = Result<
+            std::collections::BTreeMap<String, Option<super::models::CodeReviewStack>>,
+            GithubPullRequestError,
+        >,
+    > + Send;
+
+    /// Atomically store snapshots for existing rows and refresh every supplied member's source records.
+    fn update_stacks(
+        &self,
+        repository_id: i64,
+        updates: &[GithubPullRequestStackUpdate],
+    ) -> impl Future<Output = Result<(), GithubPullRequestError>> + Send;
 
     /// The sources that have a record of the pull request stored under `github_key`.
     fn stored_sources(
@@ -120,6 +134,40 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         &self,
         github_key: &str,
     ) -> impl Future<Output = Result<Option<GithubPullRequestRow>, Self::Err>> + Send;
+
+    /// Hold a namespaced transaction-level lock across provider reads and snapshot writes.
+    fn lock_stack_sync(
+        &self,
+        repository: &str,
+    ) -> impl Future<Output = Result<Box<dyn Send>, Self::Err>> + Send;
+
+    /// The canonical stored snapshot, if any.
+    fn stored_stack(
+        &self,
+        github_key: &str,
+    ) -> impl Future<Output = Result<Option<super::models::CodeReviewStack>, Self::Err>> + Send;
+
+    /// Read at most 1,000 snapshots by verified repository and PR number in one indexed batch.
+    /// Return stored key spellings only when the requested repository name also matches.
+    fn stored_stacks(
+        &self,
+        repository_id: i64,
+        github_keys: &[String],
+    ) -> impl Future<
+        Output = Result<
+            std::collections::BTreeMap<String, Option<super::models::CodeReviewStack>>,
+            Self::Err,
+        >,
+    > + Send;
+
+    /// Write at most 2,000 existing rows atomically and return every supplied key's source IDs.
+    /// Unchanged members also refresh links when a source record was newly created.
+    fn update_stacks(
+        &self,
+        repository_id: i64,
+        updates: &[GithubPullRequestStackUpdate],
+    ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
+    + Send;
 
     /// Resolve the requested GitHub ids inside `source`, with viewer-first deterministic ties.
     /// Team sources return links only when `viewer` is also a member; personal sources link

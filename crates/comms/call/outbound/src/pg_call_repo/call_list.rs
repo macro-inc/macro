@@ -150,6 +150,7 @@ pub(super) async fn list_call_records(
                 guests,
                 transcript: Vec::new(),
                 source: None,
+                imported: row.is_imported,
             }
         })
         .collect())

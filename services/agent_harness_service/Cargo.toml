@@ -344,6 +344,7 @@ documents_core = {workspace = true, features = ["ai_tools", "schema", "document_
 documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "schema", "document_create", "document_create_adapters", "service"], default-features = true}
 documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "schema", "document_create", "document_create_adapters", "markdown_init", "service"], default-features = true}
 hosted_runtimes_core = {workspace = true,  default-features = false}
+hosted_runtimes_inbound = {workspace = true,  default-features = false}
 hosted_runtimes_outbound = {workspace = true,  default-features = false}
 stream_core = {workspace = true, default-features = false}
 stream_outbound = {workspace = true, default-features = false}

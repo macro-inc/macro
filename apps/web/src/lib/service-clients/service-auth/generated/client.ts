@@ -132,6 +132,7 @@ import type {
   TeamAgentMail,
   TeamAgentMailbox,
   TeamAgentMailPage,
+  TeamAgentOwnCosts,
   TeamAgents,
   TeamInviteLinkResponse,
   TeamInviteLinkTeam,
@@ -7038,6 +7039,79 @@ export const updateOwnTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as updateOwnTeamAgentResponse;
+};
+
+/**
+ * @summary What the calling agent cost today, over the last 7 and the last 30 UTC
+days, and on each of those days: all its model usage at provider cost,
+in cents, and the part counted against the AI allowance. With its own
+credential, and only its own record: 404 for an account that isn't an
+agent of its team.
+ */
+export type getOwnTeamAgentCostsResponse200 = {
+  data: TeamAgentOwnCosts;
+  status: 200;
+};
+
+export type getOwnTeamAgentCostsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getOwnTeamAgentCostsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getOwnTeamAgentCostsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getOwnTeamAgentCostsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getOwnTeamAgentCostsResponseSuccess =
+  getOwnTeamAgentCostsResponse200 & {
+    headers: Headers;
+  };
+export type getOwnTeamAgentCostsResponseError = (
+  | getOwnTeamAgentCostsResponse401
+  | getOwnTeamAgentCostsResponse403
+  | getOwnTeamAgentCostsResponse404
+  | getOwnTeamAgentCostsResponse500
+) & {
+  headers: Headers;
+};
+
+export type getOwnTeamAgentCostsResponse =
+  | getOwnTeamAgentCostsResponseSuccess
+  | getOwnTeamAgentCostsResponseError;
+
+export const getGetOwnTeamAgentCostsUrl = () => {
+  return `/team_agents/me/costs`;
+};
+
+export const getOwnTeamAgentCosts = async (
+  options?: RequestInit
+): Promise<getOwnTeamAgentCostsResponse> => {
+  const res = await fetch(getGetOwnTeamAgentCostsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOwnTeamAgentCostsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getOwnTeamAgentCostsResponse;
 };
 
 /**

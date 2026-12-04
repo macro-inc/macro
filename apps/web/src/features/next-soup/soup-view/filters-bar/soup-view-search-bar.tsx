@@ -115,7 +115,7 @@ type ClearSearchHotkey = Exclude<ValidHotkey, 'escape'>;
 
 // On a Mac, Cmd+Backspace clears the whole field, as it deletes back to the
 // line's start in any field. Elsewhere Ctrl+Backspace keeps deleting a word.
-const CLEAR_SEARCH_HOTKEY: ClearSearchHotkey | undefined = IS_MAC
+export const CLEAR_SEARCH_HOTKEY: ClearSearchHotkey | undefined = IS_MAC
   ? 'cmd+backspace'
   : undefined;
 
@@ -1076,7 +1076,16 @@ export function SearchbarInput(
               <XIcon class="size-4 mobile:size-6" />
             </Tooltip.Trigger>
             <Tooltip.Portal>
-              <Tooltip.Content>{t('common.clear')}</Tooltip.Content>
+              <Tooltip.Content>
+                <Show when={clearCommand?.hotkey} fallback={t('common.clear')}>
+                  <div class="flex items-center gap-2">
+                    <div class="text-xs">{t('common.clear')}</div>
+                    <div class="ml-auto flex items-center gap-1">
+                      <Hotkey token={TOKENS.soup.clearSearch} theme="subtle" />
+                    </div>
+                  </div>
+                </Show>
+              </Tooltip.Content>
             </Tooltip.Portal>
           </Tooltip.Root>
         </Show>

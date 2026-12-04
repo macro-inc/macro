@@ -427,7 +427,7 @@ test.describe('a New York series read in New York', () => {
 });
 
 // `?series=utc` keeps the series in UTC with its rule on Fridays, as Outlook
-// keeps a meeting it imported from another calendar's invitation.
+// keeps some meetings it imported from another calendar's invitation.
 test.describe('a series Outlook keeps in UTC, read in New York', () => {
   test.use({ timezoneId: 'America/New_York' });
 

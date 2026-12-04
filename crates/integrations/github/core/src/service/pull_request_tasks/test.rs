@@ -218,6 +218,14 @@ impl GithubSyncClient for FakeClient {
         "https://macro.com/app/task".to_string()
     }
 
+    async fn get_pull_request_stack(
+        &self,
+        _access_token: &str,
+        _review: &github_pull_requests_core::models::CodeReviewReference,
+    ) -> Result<Option<github_pull_requests_core::models::CodeReviewStack>, GithubError> {
+        Ok(None)
+    }
+
     async fn get_repository_installation(
         &self,
         _jwt: &AppJwt,
@@ -329,6 +337,42 @@ impl FakePullRequests {
 }
 
 impl GithubPullRequestService for FakePullRequests {
+    async fn lock_stack_sync(
+        &self,
+        _repository: &str,
+    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+        Ok(Box::new(()))
+    }
+
+    async fn stored_stack(
+        &self,
+        _key: &str,
+    ) -> Result<Option<github_pull_requests_core::models::CodeReviewStack>, GithubPullRequestError>
+    {
+        Ok(None)
+    }
+
+    async fn stored_stacks(
+        &self,
+        _repository_id: i64,
+        _keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<
+            String,
+            Option<github_pull_requests_core::models::CodeReviewStack>,
+        >,
+        GithubPullRequestError,
+    > {
+        Ok(Default::default())
+    }
+
+    async fn update_stacks(
+        &self,
+        _repository_id: i64,
+        _updates: &[github_pull_requests_core::models::GithubPullRequestStackUpdate],
+    ) -> Result<(), GithubPullRequestError> {
+        Ok(())
+    }
     async fn upsert_pull_request(
         &self,
         upsert: UpsertGithubPullRequest,

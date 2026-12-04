@@ -3,7 +3,10 @@ import type { UniversalInputController } from './universal-input';
 
 /** Applies the draft editor's changes to the draft, then tells the host. */
 export function followDraftEdits(
-  controller: Pick<UniversalInputController, 'draft' | 'sending' | 'setText'>,
+  controller: Pick<
+    UniversalInputController,
+    'draft' | 'sending' | 'setText' | 'reformat'
+  >,
   options: {
     /** The draft was given back with its text selected. */
     restored: boolean;
@@ -20,8 +23,12 @@ export function followDraftEdits(
       restored = false;
     }
     // A composition's end is reported even when it left the text as it was,
-    // and setting the same text would start inference over.
-    if (text !== controller.draft().text) controller.setText(text);
+    // and setting the same text would start inference over. Formatting alone
+    // leaves the words, so the controller decides what it changes.
+    if (text !== controller.draft().text) {
+      if (edit.sameWords) controller.reformat(text);
+      else controller.setText(text);
+    }
     options.onTextChange?.(text, { composing: edit.composing });
   };
 }

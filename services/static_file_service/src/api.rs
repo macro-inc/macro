@@ -13,6 +13,7 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use service_urls::StaticFilePublicUrl;
+use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tower_http::limit::RequestBodyLimitLayer;
 use utoipa::OpenApi;
@@ -21,6 +22,8 @@ use {
     macro_authorization_core::models::InternalAuthConfig,
     macro_authorization_inbound::MacroAuthorizationState,
     macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
 };
 
 static MAX_REQUEST_SIZE: usize = 4096;
@@ -49,6 +52,15 @@ pub async fn setup_and_serve(
         config.static_storage_bucket.as_ref().to_owned(),
     );
 
+    // MacroDB only answers who a user API key belongs to (an agent teammate
+    // uploading a screenshot); the files stay in DynamoDB and S3.
+    let db = PgPoolOptions::new()
+        .min_connections(1)
+        .max_connections(5)
+        .connect(&config.database_url)
+        .await
+        .context("could not connect to macrodb")?;
+
     let authorization_state = MacroAuthorizationState::new(Arc::new(AuthorizationService::new(
         MacroAuthJwtValidator::new(jwt_validation_args.clone()),
         InternalAuthConfig {
@@ -56,7 +68,7 @@ pub async fn setup_and_serve(
             default_user_id: Some(MACRO_INTERNAL_USER_ID.to_string()),
         },
         macro_authorization_core::ports::NoBotAuthorizer,
-        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db)),
     )));
 
     let state = AppState {

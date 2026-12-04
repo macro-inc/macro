@@ -1,10 +1,14 @@
 import type { ExternalLocation } from '../routes/types';
 import {
+  createForgottenEntries,
   createList,
+  createPassOver,
+  type HistorySlice,
   hostPath,
   normalizeBase,
   readSlice,
   revertChange,
+  sessionStorageOf,
   stateForWrite,
   toMountLocation,
 } from './shared';
@@ -26,6 +30,8 @@ export function createBrowserHistory(
   const win = options.window ?? window;
   const base = normalizeBase(options.base);
   const listeners = createList<(change: ExternalChange) => void>();
+  const forgotten = createForgottenEntries(sessionStorageOf(win));
+  const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
 
@@ -49,6 +55,8 @@ export function createBrowserHistory(
   });
 
   let last = position(readSlice(win.history.state)?.index ?? 0);
+  /** The highest index known to hold an entry; a push drops those after it. */
+  let furthest = last.index;
 
   const goAndWait = (delta: number) =>
     new Promise<void>((resolve) => {
@@ -61,9 +69,39 @@ export function createBrowserHistory(
     last = previous;
   };
 
+  /** Back found nothing before a forgotten entry: it shows `previous` from now on, keeping its own index. */
+  const standIn = (landed: HistorySlice, previous: Position) => {
+    const stillThere = readSlice(win.history.state)?.index === landed.index;
+    if (!stillThere) return;
+
+    const state = stateForWrite({
+      index: landed.index,
+      location: previous.location,
+      replace: true,
+      current: win.history.state,
+    });
+    win.history.replaceState(state, '', href(previous.location));
+    last = position(landed.index);
+  };
+
   const onPopState = () => {
+    passing.landed();
     const landed = readSlice(win.history.state);
     const previous = last;
+    if (landed) furthest = Math.max(furthest, landed.index);
+
+    if (landed && forgotten.shows(read())) {
+      passing.passOver(landed, previous.index, furthest, {
+        go: (delta) => win.history.go(delta),
+        replace: () => putBack(previous),
+        // Popstate reports every move, so only Back with nothing before it goes unheard.
+        unheard: (back) => {
+          if (back) standIn(landed, previous);
+        },
+      });
+      return;
+    }
+
     last = position(landed?.index ?? previous.index + 1);
 
     const change: ExternalChange = {
@@ -96,7 +134,11 @@ export function createBrowserHistory(
       else win.history.pushState(state, '', url);
 
       last = position(index);
+      furthest = replace ? Math.max(furthest, index) : index;
     },
+
+    forget: forgotten.add,
+    skip: forgotten.skip,
 
     subscribe(listener) {
       if (!hasListeners()) win.addEventListener('popstate', onPopState);

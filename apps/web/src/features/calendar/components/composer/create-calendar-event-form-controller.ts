@@ -131,6 +131,10 @@ export interface CreateCalendarEventFormControllerOptions {
   /** Scoped initial guest metadata; the open picker owns personal suggestions. */
   guestOptions: Accessor<EventEditorGuestOption[]>;
   recurrenceTimeZone?: string;
+  /** See `CreateEventEditorStateOptions.clockInRecurrenceTimeZone`. */
+  clockInRecurrenceTimeZone?: boolean;
+  /** See `CreateEventEditorStateOptions.clockTimeZone`. */
+  clockTimeZone?: Accessor<string | undefined>;
   onChange?: (value: EventEditorInitialValues) => void;
 }
 
@@ -190,6 +194,8 @@ export function createCalendarEventFormController(
     initialValues: options.initialValue,
     state,
     recurrenceTimeZone: options.recurrenceTimeZone,
+    clockInRecurrenceTimeZone: options.clockInRecurrenceTimeZone,
+    clockTimeZone: options.clockTimeZone,
     isEdit: options.isEdit,
   });
 
@@ -380,7 +386,9 @@ export function createCalendarEventFormController(
   const pastEventWarning = createMemo(() => {
     if (selectedGuests().length === 0) return undefined;
     if (!invitesNewGuests() && !timeChanged()) return undefined;
-    return eventHasEnded(state()) ? pastEventGuestsWarning() : undefined;
+    return eventHasEnded(state(), undefined, options.clockTimeZone?.())
+      ? pastEventGuestsWarning()
+      : undefined;
   });
 
   const notifyChange = () => options.onChange?.(value());

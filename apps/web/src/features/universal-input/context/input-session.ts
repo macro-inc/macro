@@ -6,6 +6,8 @@ import type { InputLayout } from './capabilities';
 export type DraftEdit = {
   /** The edit replaced a selection that held all of the text. */
   replacedAll: boolean;
+  /** The text reads the same: the edit changed only its formatting. */
+  sameWords: boolean;
   /** An input method is still composing, so the text can be its placeholder. */
   composing: boolean;
 };
@@ -24,6 +26,13 @@ export interface InputSession {
   /** `composing`: an input method is composing, so the text can be its placeholder. */
   onTextChange(text: string, edit?: { composing: boolean }): void;
   onSendingChange?(sending: boolean): void;
+  /**
+   * Gives the host the editor's Escape, which closes the editor's open menu
+   * (format bar, link menu, mention search) and says whether one closed.
+   */
+  registerEscape?(
+    closeMenu: ((event: KeyboardEvent) => boolean) | undefined
+  ): void;
   /** `takesKeyboard`: what the result opens takes the keyboard from the host. */
   onComplete(result?: { takesKeyboard?: boolean }): void;
   onNavigate(): void;

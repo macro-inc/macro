@@ -174,6 +174,14 @@ impl GithubSyncClient for FakeClient {
         "https://macro.com/app/task".to_string()
     }
 
+    async fn get_pull_request_stack(
+        &self,
+        _access_token: &str,
+        _review: &github_pull_requests_core::models::CodeReviewReference,
+    ) -> Result<Option<github_pull_requests_core::models::CodeReviewStack>, GithubError> {
+        Ok(None)
+    }
+
     async fn get_repository_installation(
         &self,
         _jwt: &AppJwt,

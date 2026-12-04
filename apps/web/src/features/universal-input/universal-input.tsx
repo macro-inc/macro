@@ -69,7 +69,8 @@ function InputContent(props: {
   const inference = createInferenceSource(
     actions.taskDefinitions,
     surface,
-    telemetry.parent
+    telemetry.parent,
+    actions.eventTimeZone
   );
   onCleanup(inference.dispose);
   const controller = createUniversalInput({
@@ -138,6 +139,7 @@ function InputContent(props: {
             disabled={controller.sending()}
             onChange={onDraftEdit}
             initialSelection={session.selection}
+            registerEscape={session.registerEscape}
             onSubmit={() =>
               fireAndForget(controller.submit(), 'universal-input')
             }

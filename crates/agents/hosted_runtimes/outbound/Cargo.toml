@@ -7,8 +7,6 @@ version = "0.1.0"
 [features]
 default = ["hosted_runtimes_core/default"]
 image-upgrade-cli = ["tokio/macros", "hosted_runtimes_core/image-upgrade-cli"]
-runtime-update-cli = ["tokio/macros", "hosted_runtimes_core/runtime-update-cli"]
-release-channel-cli = ["tokio/macros", "hosted_runtimes_core/release-channel-cli"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -38,6 +36,7 @@ harnesses_core = {workspace = true, default-features = false}
 harnesses_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+service_urls = { workspace = true }
 hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema", "test-utils"]}
 firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
 futures = { workspace = true }
