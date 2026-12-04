@@ -140,7 +140,7 @@ export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
       host?: string;
       /** Why, shown quoted to people; 1 to 500 characters. */
       purpose: string;
-      /** People to ask, each in the channel; default the agent's responsible human. */
+      /** People to ask, each in the channel (default the agent's responsible human); the announcement mentions them, and any participant who may manage an item can answer. */
       addressedTo?: User[];
     },
   ): Promise<CredentialRequest> {

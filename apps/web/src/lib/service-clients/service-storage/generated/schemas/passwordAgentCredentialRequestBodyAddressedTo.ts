@@ -6,6 +6,8 @@
  */
 
 /**
- * People to ask, each in the channel; default the agent's responsible human.
+ * People to ask, each in the channel; default the agent's responsible
+human. The announcement mentions them; it does not limit who may
+answer: any participant who may manage an item can.
  */
 export type PasswordAgentCredentialRequestBodyAddressedTo = string[] | null;

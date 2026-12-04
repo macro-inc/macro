@@ -86725,7 +86725,7 @@ export const passwordsAgentRequestCredentialBody = zod
       .array(zod.string())
       .nullish()
       .describe(
-        "People to ask, each in the channel; default the agent's responsible human."
+        "People to ask, each in the channel; default the agent's responsible\nhuman. The announcement mentions them; it does not limit who may\nanswer: any participant who may manage an item can."
       ),
     channelId: zod
       .uuid()
@@ -88039,7 +88039,9 @@ export const passwordsCredentialRequestResponse = zod
     answeredBy: zod.string().nullish().describe('Who answered or declined.'),
     canAnswer: zod
       .boolean()
-      .describe('Whether the viewer may answer or decline now.'),
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
     channelId: zod.uuid().describe('Channel it was asked in.'),
     expiresAt: zod.iso
       .datetime({})
@@ -88095,7 +88097,9 @@ export const passwordsAnswerCredentialRequestResponse = zod
     answeredBy: zod.string().nullish().describe('Who answered or declined.'),
     canAnswer: zod
       .boolean()
-      .describe('Whether the viewer may answer or decline now.'),
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
     channelId: zod.uuid().describe('Channel it was asked in.'),
     expiresAt: zod.iso
       .datetime({})
@@ -88145,7 +88149,9 @@ export const passwordsDeclineCredentialRequestResponse = zod
     answeredBy: zod.string().nullish().describe('Who answered or declined.'),
     canAnswer: zod
       .boolean()
-      .describe('Whether the viewer may answer or decline now.'),
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
     channelId: zod.uuid().describe('Channel it was asked in.'),
     expiresAt: zod.iso
       .datetime({})

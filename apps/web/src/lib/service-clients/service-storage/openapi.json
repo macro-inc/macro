@@ -62093,7 +62093,7 @@
             "items": {
               "type": "string"
             },
-            "description": "People to ask, each in the channel; default the agent's responsible human."
+            "description": "People to ask, each in the channel; default the agent's responsible\nhuman. The announcement mentions them; it does not limit who may\nanswer: any participant who may manage an item can."
           },
           "channelId": {
             "type": "string",
@@ -62781,7 +62781,7 @@
           },
           "canAnswer": {
             "type": "boolean",
-            "description": "Whether the viewer may answer or decline now."
+            "description": "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
           },
           "channelId": {
             "type": "string",

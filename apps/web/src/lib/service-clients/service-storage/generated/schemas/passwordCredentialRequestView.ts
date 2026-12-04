@@ -23,7 +23,9 @@ export interface PasswordCredentialRequestView {
   answeredAt?: PasswordCredentialRequestViewAnsweredAt;
   /** Who answered or declined. */
   answeredBy?: PasswordCredentialRequestViewAnsweredBy;
-  /** Whether the viewer may answer or decline now. */
+  /** Whether the viewer could answer it now: it is open, and they administer
+the team, are the agent's responsible human, or created an item to
+answer with. */
   canAnswer: boolean;
   /** Channel it was asked in. */
   channelId: string;

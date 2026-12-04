@@ -17319,7 +17319,9 @@ export type PasswordAgentCredentialFetch = {
  */
 export type PasswordAgentCredentialRequestBody = {
     /**
-     * People to ask, each in the channel; default the agent's responsible human.
+     * People to ask, each in the channel; default the agent's responsible
+     * human. The announcement mentions them; it does not limit who may
+     * answer: any participant who may manage an item can.
      */
     addressedTo?: Array<string> | null;
     /**
@@ -17765,7 +17767,9 @@ export type PasswordCredentialRequestView = {
      */
     answeredBy?: string | null;
     /**
-     * Whether the viewer may answer or decline now.
+     * Whether the viewer could answer it now: it is open, and they administer
+     * the team, are the agent's responsible human, or created an item to
+     * answer with.
      */
     canAnswer: boolean;
     /**
