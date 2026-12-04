@@ -237,11 +237,12 @@ date/range/zone feedback, missing-title feedback, or the calendar/conference rea
 other rendering failures show preview unavailable.
 
 Date/time edits update one transient grid block for the current composer, without
-saving or mutating cached occurrences. A date outside the displayed period moves the
-calendar to that period. The floating composer follows the new chip with a short
-position transition; reduced motion and direct header dragging skip it. View changes
-remeasure the replacement chip without remounting the editor. Closing discards the
-projection; saving keeps the existing queued-create/update path.
+saving or mutating cached occurrences. Editing a date outside the displayed period
+moves the calendar to that period; later manual paging keeps the chosen period.
+The floating composer follows the new chip even after a settled manual drag, with
+a short position transition; reduced motion and active header dragging skip it.
+View changes remeasure the replacement chip without remounting the editor.
+Closing discards the projection; saving keeps the existing queued-create/update path.
 
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
 intact. Desktop start changes preserve duration until an end is chosen; crossing
@@ -254,6 +255,8 @@ default in this browser's persisted calendar preferences. Existing event choices
 and explicitly supplied draft choices win. An unavailable generated default falls back
 to Macro call when the selected calendar's capabilities arrive, without changing the
 saved preference or other draft edits. Explicit choices keep existing capability validation.
+That reconciliation runs once when initial capabilities arrive. Later calendar
+changes keep the conference selected for the new calendar.
 Selecting “current conferencing” on an imported event does not replace the saved default.
 
 ## Phone composer

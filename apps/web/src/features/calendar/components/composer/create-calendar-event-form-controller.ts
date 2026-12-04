@@ -416,6 +416,8 @@ export function createCalendarEventFormController(
   ) => {
     if (field === 'conference') acceptsConferenceDefault = false;
     const current = state();
+    if (field === 'calendarId' && next !== current.calendarId)
+      acceptsConferenceDefault = false;
     const value = { ...current, [field]: next };
     if (field === 'calendarId') {
       const capabilities = calendarOptionFor(value.calendarId)?.capabilities;
@@ -676,6 +678,7 @@ export function createCalendarEventFormController(
     >['conferenceProvider']
   ) => {
     if (!acceptsConferenceDefault) return;
+    acceptsConferenceDefault = false;
     const unavailable =
       (preferred === 'google_meet' || preferred === 'microsoft_teams') &&
       preferred !== provider;

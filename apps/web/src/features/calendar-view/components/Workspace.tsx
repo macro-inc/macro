@@ -232,15 +232,29 @@ function WorkspaceContent(props: {
   const composerHost = useCalendarComposerHost();
   const composerPinned = () => composerHost?.leftPanelPinned() ?? false;
   const navigation = useCalendarNavigation();
-  createEffect(() => {
-    const preview = composerHost?.preview();
-    const range = navigation.displayRange();
-    if (!preview || !range) return;
-    const date = new Date(
-      preview.start.length === 10 ? `${preview.start}T00:00` : preview.start
-    );
-    if (date < range.start || date >= range.end) navigation.gotoDate(date);
-  });
+  const rangeReady = createMemo(() => Boolean(navigation.displayRange()));
+  createEffect(
+    on(
+      () =>
+        [
+          composerHost?.preview()?.start,
+          composerHost?.preview()?.end,
+          rangeReady(),
+        ] as const,
+      ([start, end, ready], previous) => {
+        if (
+          !start ||
+          !ready ||
+          (previous?.[0] === start && previous[1] === end && previous[2])
+        )
+          return;
+        const range = navigation.displayRange();
+        if (!range) return;
+        const date = new Date(start.length === 10 ? `${start}T00:00` : start);
+        if (date < range.start || date >= range.end) navigation.gotoDate(date);
+      }
+    )
+  );
 
   // An inline preview keeps its host's name.
   useSplitDisplayName(() => (panel.isInlinePreview ? undefined : 'Calendar'));

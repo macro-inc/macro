@@ -7,6 +7,7 @@ import {
   createComposerGuestPermissions,
   GUEST_PERMISSIONS,
 } from '../../../primitives/create-composer-guest-permissions';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 
 export interface ComposerGuestPermissionsProps {
   value: GuestPolicy;
@@ -42,6 +43,7 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
         <Dropdown.Content
           portalScope="local"
           class="min-w-64 max-w-[calc(100vw-2rem)]"
+          onPointerDownOutside={closeMenuWithoutCreatingEvent}
         >
           <Dropdown.Group>
             <For each={GUEST_PERMISSIONS}>

@@ -59,6 +59,47 @@ describe('late calendar conference capabilities', () => {
     });
   });
 
+  it.each([true, false])(
+    'keeps the selected calendar conference after initial capabilities resolve (%s)',
+    (resolved) => {
+      createRoot((dispose) => {
+        const controller = createCalendarEventFormController({
+          initialValue: {
+            ...defaultEditorInitialValues(new Date('2026-12-04T14:00'), true),
+            calendarId: 'google',
+            conference: 'google_meet',
+          },
+          conferenceIsDefault: true,
+          calendarOptions: () => [
+            { id: 'google', label: 'Google', color: '#000000' },
+            {
+              id: 'teams',
+              label: 'Teams',
+              color: '#000000',
+              capabilities: {
+                conferenceProvider: 'microsoft_teams',
+                autoDecline: true,
+                customRecurrence: true,
+                emailReminders: true,
+                guestPolicy: true,
+                removeConference: true,
+                resetRsvp: true,
+              },
+            },
+          ],
+          guestOptions: () => [],
+        });
+        if (resolved)
+          controller.seedConferenceDefault('google_meet', 'google_meet');
+        controller.setField('calendarId', 'teams');
+        expect(controller.state().conference).toBe('microsoft_teams');
+        controller.seedConferenceDefault('google_meet', 'microsoft_teams');
+        expect(controller.state().conference).toBe('microsoft_teams');
+        dispose();
+      });
+    }
+  );
+
   it('does not normalize explicit drafts or existing events', () => {
     createRoot((dispose) => {
       const initialValue = {
