@@ -348,6 +348,16 @@ export const storageExcluded = [
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',
+  // The artifact runtime's own routes: the frame's page credential, a
+  // person's consent to a page, and their sidebar rail. Each refuses every
+  // SDK credential and program, so a page can't grant itself anything.
+  'getArtifactConsent',
+  'grantArtifactConsent',
+  'issueArtifactPageCredential',
+  'listArtifactRailPins',
+  'pinArtifactToRail',
+  'revokeArtifactConsent',
+  'unpinArtifactFromRail',
   // Sharing a read is the artifact owner's decision in person, in Macro's
   // own dialog; the routes refuse any program. The preview feeds that
   // dialog, and the database's share dialog lists the artifacts sharing it.

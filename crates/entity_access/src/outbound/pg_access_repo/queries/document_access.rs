@@ -400,6 +400,38 @@ async fn explain_document_email_attachments(
         .collect())
 }
 
+/// The highest level `source_ids` hold on a document from grants alone: to
+/// the person, a channel or a team they are in, or passed down by a folder.
+/// A link-share policy counts for nothing here, so someone who can open the
+/// document only by its link has `None`.
+#[tracing::instrument(err, skip(pool, source_ids))]
+pub async fn get_document_grant_access(
+    pool: &PgPool,
+    document_id: &uuid::Uuid,
+    source_ids: &SourceIds,
+) -> Result<Option<AccessLevel>, sqlx::Error> {
+    if source_ids.0.is_empty() {
+        return Ok(None);
+    }
+    let levels: Vec<String> = sqlx::query_scalar!(
+        r#"
+        SELECT access_level::text AS "access_level!"
+        FROM entity_access
+        WHERE entity_id = $1
+          AND entity_type = 'document'
+          AND source_id = ANY($2)
+        "#,
+        document_id,
+        &source_ids.0,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(levels
+        .iter()
+        .filter_map(|level| AccessLevel::from_str(level).ok())
+        .max())
+}
+
 /// Historical document ids are not UUIDs and cannot occur in `entity_access`
 /// rows. Their ownership, link grants, channel grants, and project grants still
 /// live in the ordinary document and share tables.

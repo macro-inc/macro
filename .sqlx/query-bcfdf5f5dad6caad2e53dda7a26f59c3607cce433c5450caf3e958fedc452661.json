@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT p.document_id, d.name, p.pinned_at\n            FROM artifact_rail_pins p\n            JOIN \"Document\" d ON d.id = p.document_id\n            WHERE p.user_id = $1\n              AND d.\"fileType\" = 'artifact'\n              AND d.\"deletedAt\" IS NULL\n            ORDER BY p.pinned_at, p.document_id\n            LIMIT 64\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "pinned_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bcfdf5f5dad6caad2e53dda7a26f59c3607cce433c5450caf3e958fedc452661"
+}

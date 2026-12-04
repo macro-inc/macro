@@ -14,10 +14,43 @@ says artifacts aren't available.
 There is no New menu entry: artifacts are created by agents through the SDK
 (`macro.artifacts.create`).
 
+## In a document
+
+A Markdown document embeds an artifact as a document card whose body is the
+live page.
+
+- **Insert:** `/artifact` in the slash menu (Markdown documents only, flag on)
+  holds the place with "Choosing an artifact…" and opens **Embed an
+  artifact**, a search of documents narrowed to artifacts. Pasting an artifact
+  link inserts the embed directly, and an artifact mention's **Convert to
+  Embed** turns it into one. If the artifact declares props, each path ends
+  with **Properties of <name>**: text, number, an On switch, or the entity
+  picker for an entity prop. Cancel leaves the embed without props.
+- **Card menu** (editors): **Scene** (a submenu with Main page and the
+  version's scenes), **Properties**, **Show title** (off hides the header; the
+  menu button then shows on hover, or always on touch), and **Fit height to
+  page** after a resize by hand.
+- **Height:** the body fits the height the page reports, 320px until it does,
+  between 48px and 1600px. Dragging the resize grip fixes the height; Fit
+  height to page goes back to fitting.
+- **Phone and tablet:** the page shows live but takes no input; tapping it
+  opens `/app/artifact/<id>` full screen.
+- **No access:** the card says "You don’t have access to this item".
+- The settings live in the card's `blockParams` (`scene`, `props` as JSON,
+  `title: hidden`); nothing is stored on the server.
+
+## On a canvas
+
+An artifact placed as a reference card on a canvas: the inspector offers
+**Show live page**, then **Scene** and **Properties** (**Edit properties**
+opens the same dialog). The live page takes input only after **Interact** or a
+double-click. The node keeps the scene in `subpath` and the props in `props`.
+
 ## What the block shows
 
-- The standard document header: title menu (Versions, Scene, Rename, Move,
-  Delete; no Copy or Download), the permissions badge and Share.
+- The standard document header: title menu (Versions, Scene, Pin to sidebar
+  or Unpin from sidebar, Rename, Move, Delete; no Copy or Download), the
+  permissions badge and Share.
 - On desktop, a version picker (when there are several versions) and a scene
   picker (when the current version has scenes). On touch they are rows of the
   title menu.
@@ -26,6 +59,22 @@ There is no New menu entry: artifacts are created by agents through the SDK
   `allow-scripts allow-same-origin`), which holds the page on
   `<document id>.<content host>`. Locally the content host is
   `artifacts.localhost:8086`, served by DSS.
+- A page on runtime 2 (the default) calls the SDK as the viewer. The first
+  time it asks for Macro data beyond its own database and shared reads, the
+  block opens a dialog, "Let this page act as you?", with Allow and Not now;
+  an embed shows a bar with Review instead. After Not now the bar stays, with
+  Review. Allow is remembered per artifact on the server.
+- A page's `openUrl` and Request access open Macro's own confirmation dialog
+  before anything happens.
+
+## Sidebar rail
+
+Anyone who can open an artifact can pin it from its title menu (Pin to
+sidebar). Pins are kept on the server per person. On desktop they are buttons
+on the rail under Macro's apps, below More, showing the artifact's first
+letter with its name in the tooltip; on touch they are rows of the dock's More
+drawer, after the hidden views. Either opens the artifact full screen. A pin
+to an artifact the person can no longer open is not shown.
 
 ## Driving it
 
@@ -35,6 +84,11 @@ There is no New menu entry: artifacts are created by agents through the SDK
   do nothing. That is the sandbox working, not a bug.
 - The content token in the page URL lasts five minutes and the app renews it
   in place, without reloading the page.
+- A page's changes need a click or key press inside the page: a change a page
+  makes on a timer is refused with `gesture_required`.
+- The page's requests go from the app, not the frame: in the network panel
+  they are the app's requests to the gateway with a bearer token, and no
+  cookie.
 - Share: the link options for an artifact are Off and Team members, and a link
   grants View only. People and channels can get Can view, Can use or Can edit
   ("Can use" is the stored Comment level).

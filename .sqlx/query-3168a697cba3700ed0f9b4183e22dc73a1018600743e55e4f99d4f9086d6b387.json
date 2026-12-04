@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO artifact_rail_pins (user_id, document_id, pinned_at)\n            SELECT $1, $2, $3\n            -- The rows a person keeps, shown or not, stay within what the\n            -- list reads (`LIMIT 64`), so every pin can be found to unpin.\n            WHERE (SELECT count(*) FROM artifact_rail_pins WHERE user_id = $1) < 64\n            ON CONFLICT (user_id, document_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3168a697cba3700ed0f9b4183e22dc73a1018600743e55e4f99d4f9086d6b387"
+}

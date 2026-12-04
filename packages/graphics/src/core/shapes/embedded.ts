@@ -16,12 +16,33 @@ export type DocumentGeometry = BoxGeometry &
     fileType: string;
     /** Host-owned entity kind for references that are not stored documents. */
     entityType?: string;
-    /** Opaque host navigation state retained from imported references. */
+    /**
+     * Opaque host navigation state retained from imported references, such
+     * as the scene an embedded artifact opens.
+     */
     subpath?: string;
+    /** Opaque values the host passes to the embed, such as an artifact's props. */
+    props?: Readonly<Record<string, DocumentPropValue>>;
     display?: 'preview' | 'embed';
   }>;
+export type DocumentPropValue = string | number | boolean;
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object';
+/** An optional field: absent, `undefined`, or valid. */
+const optional = (
+  v: Record<string, unknown>,
+  key: string,
+  valid: (value: unknown) => boolean
+) => !(key in v) || v[key] === undefined || valid(v[key]);
+const validDocumentProps = (v: unknown) =>
+  record(v) &&
+  !Array.isArray(v) &&
+  Object.values(v).every(
+    (value) =>
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+  );
 export const validMediaSource = (v: unknown): v is MediaSource =>
   record(v) &&
   (((v.type === 'document' || v.type === 'static') &&
@@ -52,6 +73,9 @@ export function boxShapeDefinition<
       Object.freeze({
         ...g,
         ...('source' in g ? { source: Object.freeze({ ...g.source }) } : {}),
+        ...('props' in g && g.props
+          ? { props: Object.freeze({ ...g.props }) }
+          : {}),
       }) as ShapeGeometryMap[K],
     bounds,
     sameGeometry: (a, b) =>
@@ -92,16 +116,18 @@ export const documentDefinition = boxShapeDefinition(
     'fileType' in v &&
     typeof v.fileType === 'string' &&
     !!v.fileType.trim() &&
-    (!('entityType' in v) ||
-      v.entityType === undefined ||
-      (typeof v.entityType === 'string' && !!v.entityType.trim())) &&
-    (!('subpath' in v) ||
-      v.subpath === undefined ||
-      typeof v.subpath === 'string') &&
-    (!('display' in v) ||
-      v.display === undefined ||
-      v.display === 'preview' ||
-      v.display === 'embed') &&
+    optional(
+      v,
+      'entityType',
+      (value) => typeof value === 'string' && !!value.trim()
+    ) &&
+    optional(v, 'subpath', (value) => typeof value === 'string') &&
+    optional(v, 'props', validDocumentProps) &&
+    optional(
+      v,
+      'display',
+      (value) => value === 'preview' || value === 'embed'
+    ) &&
     'name' in v &&
     typeof v.name === 'string'
 );

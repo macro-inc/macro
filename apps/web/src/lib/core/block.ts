@@ -1,3 +1,4 @@
+import type { ArtifactBlockProps } from '@app/features/block-artifact/artifact-block';
 import type { CalendarBlockProps } from '@block-calendar/types';
 import type { BlockCanvasProps } from '@block-canvas/component/Block';
 import type { BlockChannelProps } from '@block-channel/component/NewChannelBlockAdapter';
@@ -100,6 +101,8 @@ type BlockCombinationRules = {
 
 export type PreviewState = {
   onChangePreviewHeight?: (height: string) => void;
+  /** The embedded content's own height in pixels, for a card that fits it. */
+  onContentHeight?: (height: number) => void;
   showDraftSelectorButton?: boolean;
 };
 
@@ -161,7 +164,9 @@ export const ValidNestingCombinations: BlockCombinationRules = {
   pptx: new Set([]),
   psd: new Set([]),
   fig: new Set([]),
-  artifact: new Set([]),
+  // A document embeds an artifact's page; the card hides it while
+  // `enable-artifacts` is off.
+  artifact: new Set(['md']),
   ai: new Set([]),
   database: new Set([]),
   // A form card fills in place inside messages and documents (RFC 03 §1).
@@ -337,6 +342,7 @@ export type ExtractLoadType<T extends LoadFunction<any, any>> =
   ExtractSuccessType<Awaited<ReturnType<T>>>;
 
 export interface BlockComponentProps extends Record<BlockName, ObjectLike> {
+  artifact: ArtifactBlockProps;
   calendar: CalendarBlockProps;
   canvas: BlockCanvasProps;
   channel: BlockChannelProps;

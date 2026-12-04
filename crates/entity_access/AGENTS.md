@@ -86,6 +86,9 @@ the entity-access domain service.
   (classified as `AccessError` is), and the service refuses them with that
   variant; keep that, and never answer a failed thread from the statements
   that ran.
+- `PgAccessRepository::get_document_grant_access` is a document's level from
+  grants alone (person, channel, team, folder), leaving out link shares; the
+  artifact runtime uses it to tell a grant from a link.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.
   Checks record how many source ids they bound as `source_id_count`, through
   `user_source_ids` in the Postgres adapter and `domain::telemetry`; a caller

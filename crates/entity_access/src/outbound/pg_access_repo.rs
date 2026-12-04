@@ -45,6 +45,29 @@ impl PgAccessRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// The highest level `user_id` holds on `document_id` from grants alone
+    /// (to them, a channel or a team they are in, or passed down by a
+    /// folder), leaving out link-share policies: `None` for someone who can
+    /// open the document only by its link. A non-UUID (historical) id holds
+    /// no grants here.
+    #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
+    pub async fn get_document_grant_access(
+        &self,
+        document_id: &str,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<Option<AccessLevel>, AccessError> {
+        let Ok(document_uuid) = document_id.parse::<Uuid>() else {
+            return Ok(None);
+        };
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        Ok(queries::document_access::get_document_grant_access(
+            &self.pool,
+            &document_uuid,
+            &source_ids,
+        )
+        .await?)
+    }
 }
 
 fn foreign_entity_source_pairs(

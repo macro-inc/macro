@@ -110,6 +110,10 @@ before and after clicking inside the frame. For an agent, `ReadCanvas` returns
 `artifactGuide` when the flag is on for the user, and artifact SDK operations in
 `ApplyCanvasEdits` fail without changing anything when it is off.
 
+An artifact *document* placed as a reference card is different: the inspector
+can show its page live and set its scene and props; see
+[Artifacts](artifacts.md#on-a-canvas).
+
 ## Multiplayer canvas
 
 Open the same canvas as two editors and a viewer. Create/move a shape in one

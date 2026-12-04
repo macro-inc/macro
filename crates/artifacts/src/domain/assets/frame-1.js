@@ -63,10 +63,17 @@
       if (event.origin !== appOrigin || !data || typeof data.type !== 'string') return;
       if (data.type === 'macro:frame:token') toPage({ type: 'macro:token', token: data.token });
       if (data.type === 'macro:frame:theme') toPage({ type: 'macro:theme', theme: data.theme });
+      // Runtime 2: the app's answers and the viewer's details for the page.
+      if (data.type === 'macro:frame:relay') toPage(data.message);
       return;
     }
     if (event.source === frame.contentWindow && event.origin === pageOrigin) {
-      toApp({ type: 'macro:frame:page', message: data });
+      // A click or key press in the page also activates this document (user
+      // activation reaches every ancestor), and nothing in the app does: so
+      // whether this document is active now says whether the person, not
+      // the page's own timer, started the request. The page cannot set it.
+      const gesture = navigator.userActivation?.isActive === true;
+      toApp({ type: 'macro:frame:page', message: data, gesture });
     }
   });
 })();

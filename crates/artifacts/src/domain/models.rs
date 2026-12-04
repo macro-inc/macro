@@ -22,9 +22,13 @@ pub type VersionNumber = u32;
 pub enum RuntimeVersion {
     /// The first contract: `window.macro` with the theme and the frame's
     /// message channel.
-    #[default]
     #[serde(rename = "1")]
     V1,
+    /// The SDK: `window.macro` is the SDK client over a transport to the
+    /// frame, with the viewer, props, shared reads and links.
+    #[default]
+    #[serde(rename = "2")]
+    V2,
 }
 
 impl RuntimeVersion {
@@ -32,6 +36,7 @@ impl RuntimeVersion {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::V1 => "1",
+            Self::V2 => "2",
         }
     }
 
@@ -39,6 +44,7 @@ impl RuntimeVersion {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "1" => Some(Self::V1),
+            "2" => Some(Self::V2),
             _ => None,
         }
     }
@@ -102,6 +108,9 @@ pub enum PropDeclaration {
     /// A Macro entity, such as a project, chosen by whoever embeds it.
     Entity {
         /// The entity type, as Macro names it (`project`, `document`, …).
+        // Named again here because the OpenAPI schema ignores
+        // `rename_all_fields`, and generated clients must match the wire.
+        #[serde(rename = "entityType")]
         entity_type: String,
     },
 }

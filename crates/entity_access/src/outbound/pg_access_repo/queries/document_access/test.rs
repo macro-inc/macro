@@ -300,6 +300,40 @@ async fn another_sources_owner_grant_is_ignored(pool: PgPool) -> anyhow::Result<
     Ok(())
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn grant_access_leaves_out_link_shares(pool: PgPool) -> anyhow::Result<()> {
+    const REQUESTER: &str = "macro|requester@team.test";
+
+    insert_user(&pool, OWNER_WITHOUT_TEAM).await?;
+    let document_id =
+        insert_link_shared_document(&pool, OWNER_WITHOUT_TEAM, Some("PUBLIC"), Some("view"))
+            .await?;
+    let source_ids = SourceIds(vec![REQUESTER.to_string()]);
+
+    // The public link opens it, but grants nothing.
+    assert_eq!(
+        get_document_access(&pool, &document_id, &source_ids, None).await?,
+        Some(AccessLevel::View)
+    );
+    assert_eq!(
+        get_document_grant_access(&pool, &document_id, &source_ids).await?,
+        None
+    );
+
+    insert_document_entity_access(&pool, document_id, REQUESTER, AccessLevel::Comment).await?;
+    insert_document_entity_access(&pool, document_id, OWNER_WITHOUT_TEAM, AccessLevel::Owner)
+        .await?;
+    assert_eq!(
+        get_document_grant_access(&pool, &document_id, &source_ids).await?,
+        Some(AccessLevel::Comment)
+    );
+    assert_eq!(
+        get_document_grant_access(&pool, &document_id, &SourceIds(vec![])).await?,
+        None
+    );
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Email-attachment documents: access inherited from the linked thread
 // (inbox owner, macro_user_links delegation, or a thread-level grant)

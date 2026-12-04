@@ -2381,6 +2381,7 @@
       "crates/bot_token",
       "crates/broadcast",
       "crates/channel_sender",
+      "crates/code_mode_assets",
       "crates/connection_gateway_client",
       "crates/connection_gateway_models",
       "crates/cowlike",

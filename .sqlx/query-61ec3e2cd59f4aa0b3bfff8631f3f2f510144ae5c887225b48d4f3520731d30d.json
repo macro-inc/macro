@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE artifact_viewer_consents\n                SET revoked_at = GREATEST($3, granted_at)\n                WHERE document_id = $1 AND user_id = $2 AND revoked_at IS NULL\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61ec3e2cd59f4aa0b3bfff8631f3f2f510144ae5c887225b48d4f3520731d30d"
+}

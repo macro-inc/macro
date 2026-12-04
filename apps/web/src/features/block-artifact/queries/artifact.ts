@@ -40,6 +40,11 @@ export function useArtifact(documentId: Accessor<string>) {
   );
 }
 
+/** The artifact and the version it serves, from the cache when it has it. */
+export async function fetchArtifact(documentId: string) {
+  return await queryClient.fetchQuery(artifactQueryOptions(documentId));
+}
+
 /** The artifact's versions, newest first. */
 export function useArtifactVersions(documentId: Accessor<string>) {
   return useQuery(

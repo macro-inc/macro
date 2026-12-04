@@ -1,4 +1,9 @@
 import { ContentLoading } from '@app/components/app/ContentLoading';
+import {
+  RailArtifactIcon,
+  useOpenRailArtifact,
+  useRailArtifactPins,
+} from '@app/features/block-artifact/components/rail-pins';
 import { MobileSearchInput } from '@app/features/command/mobile/MobileSearchInput';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import { unreadLabel } from '@app/features/notifications-inbox/core/inbox-unread';
@@ -55,6 +60,10 @@ function MoreViewsDrawer(props: {
 }) {
   const { settingsOpen, toggleSettings } = useSettingsState();
   const [customizing, setCustomizing] = createSignal(false);
+  // Pinned artifacts follow the person from the desktop rail; on a phone
+  // they are rows here, after the views the dock hides.
+  const artifactPins = useRailArtifactPins();
+  const openArtifact = useOpenRailArtifact();
   let customizeButton: HTMLButtonElement | undefined;
 
   return (
@@ -161,6 +170,22 @@ function MoreViewsDrawer(props: {
                       </MobileDrawer.Close>
                     )}
                   </For>
+                  <Show when={artifactPins().length > 0}>
+                    <div class="-mx-1 h-px shrink-0 bg-edge" />
+                    <For each={artifactPins()}>
+                      {(pin) => (
+                        <MobileDrawer.Close
+                          as={MobileDrawer.Item}
+                          aria-label={pin.name}
+                          data-artifact-pin={pin.documentId}
+                          onClick={() => openArtifact(pin.documentId)}
+                        >
+                          <RailArtifactIcon class="size-4 shrink-0" />
+                          <span>{pin.name}</span>
+                        </MobileDrawer.Close>
+                      )}
+                    </For>
+                  </Show>
                   <div class="-mx-1 h-px shrink-0 bg-edge" />
                   <MobileDrawer.Close
                     aria-label={t('mobile.views')}

@@ -144,16 +144,3 @@ export function useArtifactsExposingDatabase(databaseId: Accessor<string>) {
     () => queryClient
   );
 }
-
-/**
- * The viewer's one-time consent to the page acting as them. The consent
- * table and its routes arrive with the runtime's frame; until they do, no
- * consent is recorded, so there is nothing to withdraw and the Access tab
- * shows no control for it.
- */
-export function useViewerConsent(_documentId: Accessor<string>) {
-  return {
-    granted: () => false,
-    withdraw: async () => {},
-  };
-}

@@ -145,6 +145,8 @@ export class MacroClient {
 
   private readonly traceContext: boolean;
 
+  private readonly transport?: typeof fetch;
+
   private selfBotRecord?: Promise<Bot>;
 
   private selfPrincipal?: Promise<string>;
@@ -165,6 +167,7 @@ export class MacroClient {
     this.authConfig = resolveAuth(opts);
     this.requestedAs = opts.requestedAs;
     this.traceContext = opts.traceContext === true;
+    this.transport = opts.fetch;
     if (this.requestedAs && this.authConfig.type !== 'bot') {
       throw new Error(
         'requestedAs() requires bot auth — a user token always acts as its own user',
@@ -292,7 +295,7 @@ export class MacroClient {
   }
 
   private makeClient(baseUrl: string) {
-    const c = createClient({ baseUrl });
+    const c = createClient({ baseUrl, fetch: this.transport });
     c.interceptors.request.use(async (request) => {
       throwOnUnfilledPath(request);
       const headers = await requestAuthHeaders(

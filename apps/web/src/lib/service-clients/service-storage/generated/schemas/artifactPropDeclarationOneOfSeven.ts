@@ -11,6 +11,6 @@ import type { ArtifactPropDeclarationOneOfSevenType } from './artifactPropDeclar
  */
 export type ArtifactPropDeclarationOneOfSeven = {
   /** The entity type, as Macro names it (`project`, `document`, …). */
-  entity_type: string;
+  entityType: string;
   type: ArtifactPropDeclarationOneOfSevenType;
 };

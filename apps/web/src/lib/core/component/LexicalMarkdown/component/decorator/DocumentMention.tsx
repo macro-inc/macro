@@ -2,6 +2,7 @@ import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-ta
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
@@ -27,7 +28,10 @@ import {
   resolveBlockAlias,
   verifyBlockName,
 } from '@core/constant/allBlocks';
-import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
+import {
+  ENABLE_BLOCK_IN_BLOCK,
+  enableArtifacts,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { canNestBlock } from '@core/orchestrator';
@@ -69,6 +73,7 @@ import {
   COMMAND_PRIORITY_NORMAL,
   type EditorThemeClasses,
   KEY_ENTER_COMMAND,
+  type NodeKey,
 } from 'lexical';
 import type { Accessor, JSX } from 'solid-js';
 import {
@@ -85,6 +90,7 @@ import {
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { useMarkdownHost } from '../../context/MarkdownHostContext';
 import { autoRegister, UPDATE_DOCUMENT_NAME_COMMAND } from '../../plugins';
+import { EMBED_ARTIFACT_COMMAND } from '../../plugins/artifact-embed';
 import { openDocument } from '../core/BlockLink';
 import { MentionTooltip } from './MentionTooltip';
 
@@ -1028,10 +1034,12 @@ function DocumentMentionInner(props: DocumentMentionProps) {
     return true;
   });
 
+  const artifactsFlag = useFeatureFlag(enableArtifacts);
   const isEmbeddable = createMemo(() => {
     if (!ENABLE_BLOCK_IN_BLOCK) return false;
-    const blockName = verifyBlockName(props.blockName);
-    return canNestBlock(resolveBlockAlias(blockName), currentBlockName);
+    const blockName = resolveBlockAlias(verifyBlockName(props.blockName));
+    if (blockName === 'artifact' && !artifactsFlag().enabled) return false;
+    return canNestBlock(blockName, currentBlockName);
   });
 
   const itemEntity = (): ItemEntity => {
@@ -1198,12 +1206,22 @@ function DocumentMentionInner(props: DocumentMentionProps) {
 
   const convertToCard = () => {
     if (!editor) return;
-    editor.update(() => {
-      const node = $getNodeByKey(props.key);
-      if (!$isDocumentMentionNode(node)) return false;
-      $convertMentionToCard(node);
-      return true;
-    });
+    let cardKey: NodeKey | undefined;
+    editor.update(
+      () => {
+        const node = $getNodeByKey(props.key);
+        if (!$isDocumentMentionNode(node)) return;
+        cardKey = $convertMentionToCard(node).getKey();
+      },
+      { discrete: true }
+    );
+    // An artifact's embed goes on to ask for the props it declares.
+    if (cardKey && verifyBlockName(props.blockName) === 'artifact') {
+      editor.dispatchCommand(EMBED_ARTIFACT_COMMAND, {
+        documentId: props.documentId,
+        cardKey,
+      });
+    }
   };
 
   // Native listeners: inside an editable editor (the agent and chat

@@ -2,6 +2,7 @@ import type { ComposeTaskSuccess } from '@app/features/task-composer/core/types'
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { toast } from '@core/component/Toast/Toast';
 import { trackMention } from '@core/signal/mention';
+import AppWindow from '@icon/system/regular/app-window.svg';
 import CheckSquare from '@icon/system/regular/check-square.svg';
 import CodeBlock from '@icon/system/regular/code-block.svg';
 import FileText from '@icon/system/regular/file-text.svg';
@@ -47,6 +48,7 @@ import { $getNodeByKey, $insertNodes } from 'lexical';
 import { nanoid } from 'nanoid';
 import { openDraftQuestionOnMount } from '../../component/decorator/draft-question-open';
 import { INSERT_HORIZONTAL_RULE_COMMAND } from '..';
+import { EMBED_ARTIFACT_COMMAND } from '../artifact-embed';
 import {
   INSERT_AWAIT_NODE_COMMAND,
   REPLACE_AWAIT_NODE_COMMAND,
@@ -391,6 +393,19 @@ export const ACTIONS: Action[] = [
           openDraftQuestionOnMount(editor, question.getKey());
         })
       );
+    },
+  },
+  {
+    id: 'artifact',
+    name: 'Artifact',
+    keywords: ['artifact', 'widget', 'embed', 'page', 'app'],
+    category: ActionCategory.MEDIA,
+    icon: AppWindow,
+    dependencies: [AwaitNode, DocumentMentionNode, DocumentCardNode],
+    action: (editor, context) => {
+      queueMicrotask(() => {
+        editor.dispatchCommand(EMBED_ARTIFACT_COMMAND, { context });
+      });
     },
   },
   {

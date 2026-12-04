@@ -3,6 +3,7 @@ import {
   copyFragment,
   createGraphicsEditor,
   createScene,
+  documentDefinition,
   imageDefinition,
   insertShapesCommand,
   nudgeCommand,
@@ -80,6 +81,25 @@ it('validates references and rejects transient URLs and executable sources', () 
     })
   ).toBe(true);
 });
+it('accepts a document embed with plain props and rejects anything else', () => {
+  const geometry = {
+    width: 320,
+    height: 240,
+    documentId: 'doc-id',
+    fileType: 'artifact',
+    name: 'Widget',
+  };
+  expect(
+    documentDefinition.validateGeometry({
+      ...geometry,
+      props: { account: 'proj-1', limit: 5, compact: true },
+    })
+  ).toBe(true);
+  for (const props of [{ nested: { a: 1 } }, ['a'], { n: Number.NaN }, 'a'])
+    expect(documentDefinition.validateGeometry({ ...geometry, props })).toBe(
+      false
+    );
+});
 it('replicates media and document cards through the existing Loro mapping', () => {
   const doc: ShapeItem<'document'> = {
     id: 'doc',
@@ -91,8 +111,10 @@ it('replicates media and document cards through the existing Loro mapping', () =
       width: 320,
       height: 240,
       documentId: 'doc-id',
-      fileType: 'md',
+      fileType: 'artifact',
       name: 'Document',
+      subpath: 'pipeline',
+      props: { account: 'proj-1', limit: 5, compact: true },
     },
   };
   const lab = createGraphicsPeerLab(

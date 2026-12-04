@@ -55,10 +55,27 @@ export function themeMessage(theme: FrameTheme) {
   return { type: 'macro:frame:theme', theme } as const;
 }
 
+/**
+ * A message for the page (runtime 2: answers, the viewer and props), which
+ * the frame passes on unchanged.
+ */
+export function relayMessage(message: object) {
+  return { type: 'macro:frame:relay', message } as const;
+}
+
 /** What the page said, relayed by the frame. */
 export type PageMessage =
   | { kind: 'ready'; runtime: string }
-  | { kind: 'other'; message: unknown };
+  | { kind: 'size'; height: number }
+  | {
+      kind: 'other';
+      message: unknown;
+      /**
+       * Whether the person had just clicked or typed in the page, as the
+       * frame document saw it; the page cannot set this.
+       */
+      gesture: boolean;
+    };
 
 /** The parts of a `MessageEvent` the app checks. */
 export type IncomingMessage = {
@@ -94,5 +111,13 @@ export function readFrameMessage(
   ) {
     return { kind: 'ready', runtime: message.runtime };
   }
-  return { kind: 'other', message };
+  if (
+    isRecord(message) &&
+    message.type === 'macro:size' &&
+    typeof message.height === 'number' &&
+    Number.isFinite(message.height)
+  ) {
+    return { kind: 'size', height: message.height };
+  }
+  return { kind: 'other', message, gesture: data.gesture === true };
 }

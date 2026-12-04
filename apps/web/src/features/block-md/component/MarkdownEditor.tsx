@@ -1,3 +1,4 @@
+import { artifactEmbedPlugin } from '@app/features/block-artifact/embed-in-markdown';
 import { usePending } from '@app/observability/flow';
 import { activeElement } from '@app/signal/focus';
 import { MessageCommentsProvider } from '@block-md/comments/MessageCommentsProvider';
@@ -76,6 +77,7 @@ import {
 } from '@core/component/LexicalMarkdown/utils';
 import { useUrlParams } from '@core/component/ParamsProvider';
 import { toast } from '@core/component/Toast/Toast';
+import { resolveBlockAlias } from '@core/constant/allBlocks';
 import {
   ENABLE_MARKDOWN_AI_GENERATE,
   ENABLE_MARKDOWN_COMMENTS,
@@ -85,6 +87,7 @@ import {
 import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fileFolderDrop } from '@core/directive/fileFolderDrop';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
+import { canNestBlock } from '@core/orchestrator';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { onElementConnect } from '@core/util/onElementConnect';
 import { bufToString } from '@core/util/string';
@@ -681,6 +684,12 @@ export function MarkdownEditor(props: {
   const [progressStats, setProgressStats] = createProgressStatsStore();
   plugins.use(progressPlugin({ setStore: setProgressStats }));
   setMdStore('progressStats', progressStats);
+
+  // `/artifact`, a pasted artifact link and an embedded mention, where this
+  // document can hold the card.
+  if (canNestBlock('artifact', resolveBlockAlias(sourceBlockName))) {
+    plugins.use(artifactEmbedPlugin());
+  }
 
   return (
     <LexicalWrapperContext.Provider value={lexicalWrapper}>

@@ -58,6 +58,12 @@ for the remaining editor and collaboration work.
 
 ## Artifacts
 
+A `document` node referencing an artifact document (`fileType: 'artifact'`)
+is a different thing: shown live, it renders the page through the artifact
+block's `ArtifactSurface` (`views/artifact-document-embed.tsx`), with the scene
+in `subpath` and the props in `props`, set from the inspector
+(`setArtifactEmbedCommand`).
+
 An `artifact` node runs a self-contained HTML
 document in `views/artifact-frame.tsx`. The frame's sandbox is `allow-scripts`
 only, so the document has an opaque origin with no access to Macro's cookies,
