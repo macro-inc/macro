@@ -118,6 +118,7 @@ import {
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
+  useCrmDefaultStages,
   useReplaceCrmStagesMutation,
   useResetCrmStagesMutation,
 } from './queries/stages';
@@ -418,6 +419,7 @@ export function createAppCrmContext(): CrmContext {
         patch: patchTeamCrmSettings,
         invalidateTeams: invalidateUserTeams,
       }),
+    createDefaultStages: () => useCrmDefaultStages(deps),
     createReplaceStages: () => useReplaceCrmStagesMutation(deps),
     createResetStages: () => useResetCrmStagesMutation(deps),
     exportCompanies: fetchCrmExportCompanies,

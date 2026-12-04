@@ -74,6 +74,9 @@ migration and the compile-time-checked queries for the tables listed in
 - `tests/coalesced_access_lookups.rs` covers the single-flight cached path; each
   test needs its own user ids.
 - Password credentials and TOTP seeds live in OpenBao, never in `password_*`.
+- `crm_company_deal_copies` (`crates/crm/SALES_BACKFILL.md`) cascades with the
+  company and must not gain foreign keys / `ON DELETE` actions to pipelines or
+  rows; drop it only with legacy company deal values in the cleanup release.
 
 ## Related
 

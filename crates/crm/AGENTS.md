@@ -73,6 +73,10 @@ them. Pipelines are a `databases` consumer.
 - The pipeline `edit` route refuses `sharing` from a scoped agent session
   (`agent_correlation::context::refuse_sharing`); new sharing fields join it.
 - The Sales migration is forward-only; revert reading code, never the data.
+  `team_crm_settings.default_stages` (`domain/stages.rs`) is template-only for
+  new pipelines; `crm_company_deal_copies` records copied Stage/Owner/Revenue
+  (`SALES_BACKFILL.md`) so cleanup only removes values matching `source_values`
+  / `stage_label`.
 - Keep duplicated SQL identical: name sort keys with `SoupItem::name`, the
   search predicate in both company list files, and the company-domain contact
   expression in reads and edits.
