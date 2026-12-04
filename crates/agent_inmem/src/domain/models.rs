@@ -3,19 +3,7 @@
 use agent::{GEMINI_4_CARBON, GEMINI_4_NEON};
 use chat::domain::models::CHAT_MODELS;
 
-/// Picker entry that lets Macro choose the model. Turns run on
-/// [`AUTO_TARGET`]; [`resolve`] maps it before routing.
-pub const AUTO_MODEL: &str = "auto";
-
-/// The model an [`AUTO_MODEL`] turn runs on.
-const AUTO_TARGET: &str = "google/gemini-4-hydrogen";
-
-/// The routable id a turn runs on: [`AUTO_MODEL`] becomes its target, every
-/// other id is already routable.
-#[must_use]
-pub fn resolve(id: &str) -> &str {
-    if id == AUTO_MODEL { AUTO_TARGET } else { id }
-}
+pub use agent::auto_model::{AUTO_MODEL, resolve};
 
 /// Models the in-memory agent offers beyond the closed chat catalog, paired
 /// with the house name the picker shows.
