@@ -25,6 +25,7 @@ const joinLogFile = 'join.log';
 const joinErrorsFile = 'join.err';
 const arbiterFile = 'arbiter.jsonl';
 const leaveDirectory = 'leave';
+const followUpDirectory = 'follow-up';
 const channelsFile = 'channels.json';
 const hungUpFile = 'hungup.json';
 const outboundFile = 'outbound.jsonl';
@@ -52,6 +53,9 @@ export type CallsPaths = {
   readonly arbiter: string;
   /** The line the watcher wants said before the join with this pid leaves. The join removes it once it's been heard. */
   readonly leave: (pid: number) => string;
+  /** Callers told the agent was busy, one file each (`{ callId, to }`): followed up once it's free, if their call ended first. */
+  readonly followUps: string;
+  readonly followUp: (callId: string) => string;
   /** Channels whose calls the agent always joins. */
   readonly channels: string;
   /** Calls the agent was told to leave, or left uninvited: never rejoined. */
@@ -95,6 +99,8 @@ export const callsPaths = ({
       join(call(id), `${fileName(who)}${recordingExtension}`),
     arbiter: join(log, arbiterFile),
     leave: (pid) => join(run, leaveDirectory, String(pid)),
+    followUps: join(run, followUpDirectory),
+    followUp: (id) => join(run, followUpDirectory, `${fileName(id)}.json`),
     channels: join(memory, channelsFile),
     hungUp: join(memory, hungUpFile),
     outbound: join(memory, outboundFile),

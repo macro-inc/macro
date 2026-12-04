@@ -61,6 +61,9 @@ const busyLineFor = (join: Join): string =>
     ? busyLine
     : `On another call, so "${join.title}" waits. I'll jump in when I'm out, if it's still going.`;
 export const comingLine = 'Coming.';
+/** Said, where it said it was busy, once it's free and their call has ended. */
+export const followUpLine =
+  "I'm off my other call now. Still need me? Call again, or tell me here.";
 export const stayLine =
   "Can't leave this one yet. I'll jump in when I'm out, if you're still on.";
 export const leaveLine = {
@@ -74,6 +77,29 @@ export const leaveLine = {
 
 /** Where a line can be posted: a channel, or a DM with a person. */
 export type Where = { readonly channel: string } | { readonly dm: string };
+
+/** A caller told the agent was busy, still owed a word once it's free. */
+export type FollowUp = { readonly callId: string; readonly to: Where };
+
+/**
+ * The callers told it was busy, once it's free. A call still live waits: the
+ * arbiter takes it ("I'll jump in when I'm out"), and the follow-up goes once
+ * it's on it. A call that ended first gets `followUpLine`, once.
+ */
+export const followUps = (
+  owed: readonly FollowUp[],
+  free: boolean,
+  live: ReadonlySet<string>,
+  on: ReadonlySet<string>
+): {
+  readonly say: readonly FollowUp[];
+  readonly drop: readonly FollowUp[];
+} => ({
+  say: free
+    ? owed.filter(({ callId }) => !live.has(callId) && !on.has(callId))
+    : [],
+  drop: owed.filter(({ callId }) => on.has(callId)),
+});
 export type Notice = {
   readonly callId: string;
   readonly to: Where;
