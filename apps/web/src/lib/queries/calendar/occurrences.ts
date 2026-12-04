@@ -12,6 +12,7 @@ import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/
 import {
   hashKey,
   matchQuery,
+  type Query,
   type QueryClient,
   type QueryKey,
   queryOptions,
@@ -505,9 +506,8 @@ async function refreshViewport(
 
 /**
  * Per occurrence query, when the answer it holds was fetched, as a count over
- * every occurrence query's answers. An optimistic patch leaves it as it was, a
- * seed takes the copied answer's, and a failed write's rollback puts back the
- * one its snapshot had (`snapshotOccurrenceViewports`).
+ * every occurrence query's answers. An optimistic patch and a failed write's
+ * undo leave it as it was, and a seed takes the copied answer's.
  */
 const fetchedAnswerOrder = new WeakMap<object, number>();
 const countingClients = new WeakSet<QueryClient>();
@@ -525,43 +525,6 @@ function countFetchedAnswers(client: QueryClient) {
     fetchedAnswers += 1;
     fetchedAnswerOrder.set(event.query, fetchedAnswers);
   });
-}
-
-/**
- * What every cached occurrence viewport holds, when that answer was fetched
- * and which path answered it, for a failed write to put back. A viewport that
- * fetched again while the write was out gets its older answer back with that
- * answer's order and path: kept at the newer fetch, the older answer would
- * count as newer than what the other transport fetched since, and be seeded
- * over it; kept as the server's, a cache answer would stop rereading on
- * changes. A viewport removed while the write was out stays removed, and one
- * created again under its key keeps what it fetched: neither held the write.
- * Writes made after the snapshot keep their patches on what it puts back.
- */
-export function snapshotOccurrenceViewports(client: QueryClient) {
-  const since = heldPatchCount;
-  const cache = client.getQueryCache();
-  const saved = cache
-    .findAll({ queryKey: calendarKeys.occurrences._def })
-    .map((query) => ({
-      query,
-      data: client.getQueryData<CalendarOccurrencesData>(query.queryKey),
-      order: fetchedAnswerOrder.get(query),
-      source: answerSources.get(query),
-    }));
-  return () => {
-    for (const { query, data, order, source } of saved) {
-      if (data === undefined) continue;
-      if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) {
-        continue;
-      }
-      client.setQueryData(query.queryKey, withPatchesSince(data, since));
-      if (order === undefined) fetchedAnswerOrder.delete(query);
-      else fetchedAnswerOrder.set(query, order);
-      if (source === undefined) answerSources.delete(query);
-      else answerSources.set(query, source);
-    }
-  };
 }
 
 type OccurrencePatch = (
@@ -590,41 +553,29 @@ let readTick = 0;
 
 /**
  * Drops released patches no read still out or write still out needs. A write
- * still out may fail and put back a snapshot from before every later write, so
- * those keep their patches until it settles.
+ * still out may fail and put its occurrences back as it recorded them, from
+ * before every later patch, which it then reapplies; those keep their patches
+ * until it settles.
  */
 function pruneReleasedPatches() {
   let oldestRead = Number.POSITIVE_INFINITY;
   for (const read of readsOut) {
     oldestRead = Math.min(oldestRead, read.startedAt);
   }
-  let oldestWrite = Number.POSITIVE_INFINITY;
-  for (const held of heldPatches) {
-    if (held.session === queryAccountSession() && held.releasedAt === undefined)
-      oldestWrite = Math.min(oldestWrite, held.order);
+  let oldestRecord = Number.POSITIVE_INFINITY;
+  for (const undo of undosOut) {
+    if (undo.session === queryAccountSession())
+      oldestRecord = Math.min(oldestRecord, undo.baseline);
   }
   for (const held of heldPatches) {
     if (
       held.session !== queryAccountSession() ||
       (held.releasedAt !== undefined &&
         held.releasedAt <= oldestRead &&
-        held.order < oldestWrite)
+        held.order < oldestRecord)
     )
       heldPatches.delete(held);
   }
-}
-
-/** `data` with the patches of writes held after the first `since`. */
-function withPatchesSince(
-  data: CalendarOccurrencesData,
-  since: number
-): CalendarOccurrencesData {
-  let items = data.items;
-  for (const held of heldPatches) {
-    if (held.session !== queryAccountSession() || held.order <= since) continue;
-    items = held.patch(items);
-  }
-  return items === data.items ? data : { ...data, items };
 }
 
 /**
@@ -653,6 +604,186 @@ export function holdOccurrencePatch(
       heldPatches.delete(held);
     },
   };
+}
+
+/**
+ * What a write's patch changed in one viewport: each occurrence it changed or
+ * removed, as it was before, which of them it removed, and the order the
+ * viewport listed them in then.
+ */
+type PatchedViewport = {
+  query: Query;
+  before: Map<string, CalendarOccurrenceItem>;
+  removed: Set<string>;
+  keys: string[];
+};
+
+/**
+ * A write that can still fail and take its patch back off the viewports.
+ * `baseline` is the oldest held patch its record of an occurrence can
+ * predate: a failed older write hands it its own record of what they share.
+ */
+type WriteUndo = {
+  order: number;
+  baseline: number;
+  session: number;
+  viewports: PatchedViewport[];
+};
+
+const undosOut = new Set<WriteUndo>();
+
+/**
+ * Patches every cached occurrence viewport with a write's change and holds the
+ * change over later answers (`holdOccurrencePatch`). `undo`, for a write that
+ * failed, takes only that change back off what each viewport shows by then:
+ * the occurrences it changed or removed return as they were, with the changes
+ * still held reapplied, and other occurrences stay as they are. One a read
+ * moved or brought while the write was out keeps the patch until the write's
+ * refresh reads the week again.
+ */
+export function patchOccurrenceViewports(
+  client: QueryClient,
+  patch: OccurrencePatch,
+  session = queryAccountSession()
+) {
+  const viewports: PatchedViewport[] = [];
+  for (const query of client
+    .getQueryCache()
+    .findAll({ queryKey: calendarKeys.occurrences._def })) {
+    const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
+    if (!data) continue;
+    const items = patch(data.items);
+    if (items === data.items) continue;
+    const after = new Map(
+      items.map((item) => [occurrenceIdentity(item), item])
+    );
+    const before = new Map<string, CalendarOccurrenceItem>();
+    const removed = new Set<string>();
+    for (const item of data.items) {
+      const key = occurrenceIdentity(item);
+      const patched = after.get(key);
+      if (patched === item) continue;
+      before.set(key, item);
+      if (!patched) removed.add(key);
+    }
+    viewports.push({
+      query,
+      before,
+      removed,
+      keys: data.items.map(occurrenceIdentity),
+    });
+    client.setQueryData(query.queryKey, { ...data, items });
+  }
+  const held = holdOccurrencePatch(patch, session);
+  const undo: WriteUndo = {
+    order: heldPatchCount,
+    baseline: heldPatchCount,
+    session,
+    viewports,
+  };
+  undosOut.add(undo);
+  return {
+    release: () => {
+      undosOut.delete(undo);
+      held.release();
+    },
+    drop: () => {
+      if (undosOut.delete(undo)) handRecordsBack(undo);
+      held.drop();
+    },
+    undo: () => {
+      held.drop();
+      if (!undosOut.delete(undo)) return;
+      handRecordsBack(undo);
+      undoPatch(client, undo);
+    },
+  };
+}
+
+/**
+ * Later writes recorded occurrences with this failed write's patch on them;
+ * they take its record of those occurrences instead.
+ */
+function handRecordsBack(failed: WriteUndo) {
+  for (const later of undosOut) {
+    if (later.order < failed.order) continue;
+    for (const viewport of later.viewports) {
+      const mine = failed.viewports.find((v) => v.query === viewport.query);
+      if (!mine) continue;
+      for (const key of viewport.before.keys()) {
+        const original = mine.before.get(key);
+        if (!original) continue;
+        viewport.before.set(key, original);
+        later.baseline = Math.min(later.baseline, failed.baseline);
+      }
+    }
+  }
+}
+
+function undoPatch(client: QueryClient, undo: WriteUndo) {
+  const cache = client.getQueryCache();
+  for (const { query, before, removed, keys } of undo.viewports) {
+    if (cache.find({ queryKey: query.queryKey, exact: true }) !== query)
+      continue;
+    const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
+    if (!data) continue;
+    const reverted = withOccurrencesBack(data.items, before, removed, keys);
+    const held = new Map(
+      withEveryHeldPatch(reverted).map((item) => [
+        occurrenceIdentity(item),
+        item,
+      ])
+    );
+    const items = reverted.flatMap((item) => {
+      const key = occurrenceIdentity(item);
+      if (!before.has(key)) return [item];
+      const patched = held.get(key);
+      return patched ? [patched] : [];
+    });
+    client.setQueryData(query.queryKey, { ...data, items });
+  }
+}
+
+/**
+ * `items` with each occurrence in `before` as it was, and each one the patch
+ * removed back in `keys`' order. One missing for another reason, such as a
+ * read that moved it, stays out.
+ */
+function withOccurrencesBack(
+  items: CalendarOccurrenceItem[],
+  before: Map<string, CalendarOccurrenceItem>,
+  removed: Set<string>,
+  keys: string[]
+) {
+  const present = new Set(items.map(occurrenceIdentity));
+  const result = items.map(
+    (item) => before.get(occurrenceIdentity(item)) ?? item
+  );
+  keys.forEach((key, index) => {
+    const item = before.get(key);
+    if (!item || !removed.has(key) || present.has(key)) return;
+    let at = 0;
+    for (let previous = index - 1; previous >= 0; previous -= 1) {
+      const found = result.findIndex(
+        (other) => occurrenceIdentity(other) === keys[previous]
+      );
+      if (found !== -1) {
+        at = found + 1;
+        break;
+      }
+    }
+    result.splice(at, 0, item);
+    present.add(key);
+  });
+  return result;
+}
+
+function withEveryHeldPatch(items: CalendarOccurrenceItem[]) {
+  let patched = items;
+  for (const held of heldPatches) {
+    if (held.session === queryAccountSession()) patched = held.patch(patched);
+  }
+  return patched;
 }
 
 /** A viewport read's answer with the held patches it could not see applied. */

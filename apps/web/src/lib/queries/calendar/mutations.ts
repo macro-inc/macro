@@ -47,7 +47,7 @@ import {
   type CalendarOccurrencesData,
   holdOccurrencePatch,
   invalidateCalendarOccurrences,
-  snapshotOccurrenceViewports,
+  patchOccurrenceViewports,
 } from './occurrences';
 
 export type {
@@ -73,9 +73,9 @@ let occurrenceWriteRevision = 0;
 
 /**
  * Optimistically rewrite every cached occurrence viewport (each visible
- * range is its own cache entry) and return a rollback that restores the
- * exact snapshots. Reads that answer before the write settles keep the patch
- * (`holdOccurrencePatch`); `release` once it settles.
+ * range is its own cache entry) and return a rollback that takes the patch
+ * back off them (`patchOccurrenceViewports`). Reads that answer before the
+ * write settles keep the patch; `release` once it settles.
  */
 async function patchOccurrenceCaches(
   update: (items: CalendarOccurrenceItem[]) => CalendarOccurrenceItem[]
@@ -85,16 +85,11 @@ async function patchOccurrenceCaches(
   await queryClient.cancelQueries({
     queryKey: calendarKeys.occurrences._def,
   });
-  const restore = snapshotOccurrenceViewports(queryClient);
-  patchOccurrenceQueries(update);
-  const held = holdOccurrencePatch(update, session);
+  const patched = patchOccurrenceViewports(queryClient, update, session);
   return {
-    rollback: () => {
-      held.drop();
-      restore();
-    },
-    release: held.release,
-    drop: held.drop,
+    rollback: patched.undo,
+    release: patched.release,
+    drop: patched.drop,
   };
 }
 
