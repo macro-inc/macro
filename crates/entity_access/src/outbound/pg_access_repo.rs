@@ -202,6 +202,25 @@ impl AccessRepository for PgAccessRepository {
         .map_err(AccessError::from)
     }
 
+    #[tracing::instrument(err, skip(self, viewer))]
+    async fn get_outside_team_people(
+        &self,
+        viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        queries::outside_team_people::get_outside_team_people(
+            &self.pool,
+            viewer,
+            entity_id,
+            entity_type,
+            limit,
+        )
+        .await
+        .map_err(AccessError::from)
+    }
+
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
     async fn get_chat_access(
         &self,
