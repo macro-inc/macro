@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE \"Document\" SET \"updatedAt\" = NOW()\n        WHERE id = $1\n        RETURNING owner\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "eb1e74572d0d9897f130e5fb7fdd14c9f1e4f2087b7ea5444362d453522f366f"
+}
