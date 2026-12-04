@@ -75,11 +75,15 @@ pub trait ReleaseChannels: Send + Sync {
 
     /// An operator's direct target: make `version` `name`'s target at once
     /// and drop its candidate (a channel's first target, or a rollback that
-    /// should not wait for a candidate's batches). The same refusals as
-    /// [`Self::set_candidate`], and callers check the catalog the same way.
+    /// should not wait for a candidate's batches), only while its target is
+    /// still `expected` (what the caller read):
+    /// [`ReleaseChannelError::Changed`] when another write set it since. The
+    /// same refusals as [`Self::set_candidate`], and callers check the
+    /// catalog the same way.
     fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;

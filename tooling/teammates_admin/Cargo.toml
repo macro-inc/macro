@@ -33,9 +33,11 @@ macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
+semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
+teammates_control_core = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }

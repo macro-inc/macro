@@ -1,13 +1,16 @@
-//! The operator's teammate runtime routes (`teammates_admin channels` and
-//! `teammates_admin runtime`): release channels over MacroDB and the release
-//! catalog in `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a
-//! fleet, one computer's runtime update. Internal callers only, so the
-//! operator needs neither database nor AWS access.
+//! The operator's teammate runtime routes: the teammates control plane's
+//! `POST /internal/admin` (`teammates_admin runtime`), and the release
+//! channel and runtime update routes it replaces (`teammates_admin
+//! channels`), over MacroDB and the release catalog in
+//! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
+//! computer operator. Internal callers only, so the operator needs neither
+//! database nor AWS access.
 
 use std::sync::Arc;
 
 use axum::Router;
 use hosted_runtimes_core::channel_admin::ChannelAdmin;
+use hosted_runtimes_core::runtime_admin::RuntimeAdmin;
 use hosted_runtimes_core::service::SystemClock;
 use hosted_runtimes_inbound::operator_router::{
     ReleaseChannelsRouterState, RuntimeUpdatesRouterState, release_channels_router,
@@ -18,12 +21,14 @@ use hosted_runtimes_outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_authorization_inbound::MacroAuthorizationState;
 use sqlx::PgPool;
+use teammates_control_core::ControlPlane;
+use teammates_control_inbound::admin_router::{self, AdminRouterState};
 
 use crate::computers::Operator;
 use crate::config::Config;
 
-/// `/internal/release-channels*`, and `/internal/runtime-updates*` when
-/// `operator` is present.
+/// `/internal/admin`, `/internal/release-channels*`, and
+/// `/internal/runtime-updates*` when `operator` is present.
 pub(crate) async fn router<Auth: MacroAuthorizationService>(
     config: &Config,
     pool: &PgPool,
@@ -34,6 +39,15 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
         macro_aws_config::s3_client().await,
         config.teammate_runtime_bucket.clone(),
     );
+    let control_plane = admin_router::router(AdminRouterState {
+        control_plane: Arc::new(ControlPlane::new(RuntimeAdmin::new(
+            PgReleaseChannels::new(pool.clone()),
+            catalog.clone(),
+            SystemClock,
+            operator.clone(),
+        ))),
+        authorization_state: authorization_state.clone(),
+    });
     let channels = release_channels_router(ReleaseChannelsRouterState {
         admin: Arc::new(ChannelAdmin::new(
             PgReleaseChannels::new(pool.clone()),
@@ -41,7 +55,8 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             SystemClock,
         )),
         authorization_state: authorization_state.clone(),
-    });
+    })
+    .merge(control_plane);
     match operator {
         Some(updates) => channels.merge(runtime_updates_router(RuntimeUpdatesRouterState {
             updates,

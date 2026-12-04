@@ -20,9 +20,11 @@ mod test;
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 
-/// The request and its presigned, short-lived download URL.
-#[derive(Clone, Deserialize, Serialize)]
+/// The request and its presigned, short-lived download URL. Its `Debug`
+/// leaves the URL out.
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct RuntimeBundle {
     /// The runtime version the bundle installs.
     pub version: String,
@@ -30,6 +32,15 @@ pub struct RuntimeBundle {
     pub digest: String,
     /// The presigned download URL.
     pub url: String,
+}
+
+impl std::fmt::Debug for RuntimeBundle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeBundle")
+            .field("version", &self.version)
+            .field("digest", &self.digest)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Where this deployment's runtime bundles download from: the bucket's
@@ -108,7 +119,9 @@ impl RuntimeBundle {
     }
 }
 
-/// Terminal outcome; guest diagnostics remain in its service journal.
+/// Terminal outcome; the guest's reason for not applying, when it gives
+/// one, is on the `computer.runtime_update.guest` span, and the rest of its
+/// diagnostics in its service journal.
 #[derive(
     Debug,
     Clone,
@@ -122,6 +135,7 @@ impl RuntimeBundle {
 )]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum RuntimeUpdateOutcome {
     /// The requested digest is running and chat is ready.
     Applied,

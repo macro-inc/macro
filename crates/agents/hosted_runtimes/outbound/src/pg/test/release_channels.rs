@@ -613,3 +613,39 @@ async fn an_edit_based_on_a_stale_read_is_refused_and_writes_nothing(pool: PgPoo
         follows
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_target_is_set_only_while_it_is_the_one_read(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(3).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let first = Version::parse("3.0.147").unwrap();
+    let second = Version::parse("3.0.148").unwrap();
+
+    let set = channels
+        .set_target(&stable, None, &first, now())
+        .await
+        .unwrap();
+    assert_eq!(set.target, Some(first.clone()));
+
+    // A writer that read the channel before `first` landed is refused.
+    assert!(matches!(
+        channels.set_target(&stable, None, &second, now()).await,
+        Err(ReleaseChannelError::Changed(_))
+    ));
+    let set = channels
+        .set_target(&stable, Some(&first), &second, now())
+        .await
+        .unwrap();
+    assert_eq!(set.target, Some(second));
+}

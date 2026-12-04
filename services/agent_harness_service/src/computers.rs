@@ -442,13 +442,6 @@ fn computer_reachable(url: service_urls::Url) -> Option<service_urls::Url> {
     (!loopback).then_some(url)
 }
 
-/// Whether image upgrades run in `environment`: development only, until a
-/// production rollout is approved. Runtime updates and release rollouts run
-/// everywhere: release channel rows decide what rolls where.
-fn image_upgrades_allowed(environment: macro_env::Environment) -> bool {
-    matches!(environment, macro_env::Environment::Develop)
-}
-
 /// The operator's periodic passes.
 #[derive(Debug, Clone, Copy, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
@@ -504,27 +497,24 @@ pub fn spawn_loops<Ingress: notification_core::service::NotificationIngress>(
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
     release_rollout: Rollout,
     effect_signals: PgEffectSignals,
-    environment: macro_env::Environment,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
     let release_rollout = Arc::new(release_rollout);
-    let mut passes = vec![
+    let passes = [
         Pass::Effects,
         Pass::Timers,
         Pass::Reconcile,
         Pass::Overcommit,
         Pass::Moves,
+        Pass::ImageUpgrade,
         Pass::Goldens,
         Pass::RuntimeUpdate,
         Pass::ReleaseRollout,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
     ];
-    if image_upgrades_allowed(environment) {
-        passes.push(Pass::ImageUpgrade);
-    }
     for pass in passes {
         tracker.spawn(run_pass(
             pass,

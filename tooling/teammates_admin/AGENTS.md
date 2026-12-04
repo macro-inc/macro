@@ -2,8 +2,9 @@
 
 The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
-(teammate runtime release channels) and `runtime` (one dev teammate's runtime
-update). Add provisioning and removal under `agents`. Feature `mail` (default)
+(teammate runtime release channels) and `runtime` (the desired runtime, and
+one computer's update, through the control plane's `POST /internal/admin`,
+`crates/teammates_control`). Add provisioning and removal under `agents`. Feature `mail` (default)
 links Kafka's C library; without it the binary builds musl-static, as the Agent
 runtime rollout workflow builds it.
 
@@ -28,8 +29,9 @@ runtime rollout workflow builds it.
   environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
 - Commands that change what computers run ask for the typed channel name or
   computer id; the harness refuses an `edit` from stale settings.
-  `runtime update` is dev only; its `{version, digest, url}` request file is
-  read and never printed
+  `runtime set-desired <version|newest>` sends the desired version it read
+  (`--expected`) and is refused if it changed; `runtime update`'s
+  `{version, digest, url}` request file is read and never printed
   ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
 
 ## Checks
