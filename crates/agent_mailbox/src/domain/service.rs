@@ -692,12 +692,7 @@ where
             .await
             .map_err(internal)?
             .ok_or(AgentMailboxError::NotFound)?;
-        // A blank body is fetched again: one stored before HTML-only mail got
-        // its HTML's text was stored empty.
-        let fetch = found
-            .text_body
-            .as_deref()
-            .is_none_or(|text| text.trim().is_empty());
+        let fetch = found.text_body.is_none();
         tracing::Span::current().record("agent_mailbox.body_fetched", fetch);
         if !fetch {
             return Ok(found);

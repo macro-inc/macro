@@ -1731,10 +1731,9 @@ async fn a_mail_with_a_text_part_reads_as_that_text() {
     assert_eq!(read.text_body.as_deref(), Some("Lunch at noon?"));
 }
 
-/// A walked HTML-only message opens with its HTML's text, and one whose body
-/// was stored blank is read again rather than kept empty.
+/// A walked HTML-only message opens with its HTML's text.
 #[tokio::test]
-async fn a_walked_html_only_message_opens_with_its_text_and_a_blank_one_is_read_again() {
+async fn a_walked_html_only_message_opens_with_its_text() {
     let service = service();
     let ada = user("macro|ada@agents.macro.invalid");
     service.address(&ada).await.unwrap();
@@ -1755,25 +1754,6 @@ async fn a_walked_html_only_message_opens_with_its_text_and_a_blank_one_is_read_
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();
-    let blank = IndexedMessage {
-        text_body: Some(String::new()),
-        ..service
-            .repository
-            .indexed_message(&ada, &ProviderMessageId("old-html".to_owned()))
-            .await
-            .unwrap()
-            .unwrap()
-    };
-    service
-        .repository
-        .index_message(
-            &ada,
-            &ProviderMailboxId("inbox-ada-lovelace".to_owned()),
-            &blank,
-            None,
-        )
-        .await
-        .unwrap();
     service.provider.lock().messages = vec![MailMessage {
         html_body: Some("<p>Your code is <b>771204</b></p>".to_owned()),
         ..listed
