@@ -156,7 +156,7 @@ function Header(props: {
   return (
     // The title keeps to the room Cancel and Done leave it and wraps there,
     // so a long one (German, Finnish) never runs under the buttons.
-    <div class="grid shrink-0 grid-cols-[1fr_minmax(0,max-content)_1fr] items-center gap-2 px-4 pt-4 pb-2">
+    <div class="grid shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] items-center gap-2 px-4 pt-4 pb-2">
       <Button
         variant="ghost"
         class="justify-self-start"
