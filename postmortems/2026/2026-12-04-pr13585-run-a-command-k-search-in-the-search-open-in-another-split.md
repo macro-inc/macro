@@ -8,6 +8,9 @@ crates:
   - "web"
 paths:
   - "apps/docs/product/search.mdx"
+  - "apps/web/src/components/app/split-layout/layoutManager.ts"
+  - "apps/web/src/components/app/split-layout/tests/fixtures.ts"
+  - "apps/web/src/components/app/split-layout/tests/split-placement.test.ts"
   - "apps/web/src/features/command/CommandMenu.tsx"
   - "apps/web/src/features/command/destination-takes-keyboard.test.ts"
   - "apps/web/src/features/command/destination-takes-keyboard.ts"
@@ -54,7 +57,9 @@ closes the menu the same way before it opens Search.
 
 The opener lets the open Search be reused and applies the search there. A
 Search whose view has not registered yet gets it as a new entry. Shift counts
-as a duplicate only when another split fits. `CommandState.close` takes
+as a duplicate only when another split fits where it opens: the router checks
+that after placing an Option+Shift click below its source
+(`duplicateWhenRoom`). `CommandState.close` takes
 `returnFocus: false`, which Command K passes for the rows that give the
 keyboard to where they lead, a search and Go to Search
 (`destinationTakesKeyboard`), and for an input submission whose result says it
@@ -67,8 +72,10 @@ splits, then the keyboard cases while verifying this PR and #13500 on dev.
 
 ## Prevention
 
-`open-search.test.ts` covers the reuse, the unregistered view, and Shift with
-and without room. `state.test.ts` covers closing without the focus return,
+`open-search.test.ts` covers the reuse, the unregistered view, and Shift
+asking for a second Search only where it fits; `split-placement.test.ts` covers
+the router opening it below on Option+Shift and reusing the open one without
+room. `state.test.ts` covers closing without the focus return,
 `destination-takes-keyboard.test.ts` covers which rows keep the keyboard where
 they lead, and `actions.test.ts` covers the search result taking the keyboard.
 Each fails without its change.

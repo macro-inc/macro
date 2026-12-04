@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   active: false,
   mounted: true,
-  room: true,
   replace: vi.fn(),
   openedSplitIds: [] as string[],
 }));
@@ -16,7 +15,6 @@ vi.mock('@components/app/split-layout/layout', () => ({
 }));
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => ({
-    canAppendSplit: () => mocks.room,
     activeSplit: () =>
       mocks.active
         ? {
@@ -43,7 +41,6 @@ beforeEach(() => {
   mocks.navigate.mockReturnValue({ status: 'opened', split: { id: 'new' } });
   mocks.active = false;
   mocks.mounted = true;
-  mocks.room = true;
   mocks.openedSplitIds = [];
 });
 describe('global Search navigation', () => {
@@ -100,19 +97,15 @@ describe('global Search navigation', () => {
       referredFrom: 'kommand-menu',
     });
   });
-  it('takes Search open in another split when a new split would not fit', () => {
-    mocks.room = false;
+  it('asks for a second Search only in a new split that fits where it opens', () => {
     createGlobalSearchOpener('kommand-menu')(search, true);
     expect(mocks.navigate).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'search' }),
-      expect.objectContaining({ allowDuplicate: false, preferNewSplit: true })
-    );
-  });
-  it('opens a second Search only when asked for a new split', () => {
-    createGlobalSearchOpener('kommand-menu')(search, true);
-    expect(mocks.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'search' }),
-      expect.objectContaining({ allowDuplicate: true, preferNewSplit: true })
+      expect.objectContaining({
+        allowDuplicate: false,
+        duplicateWhenRoom: true,
+        preferNewSplit: true,
+      })
     );
     expect(mocks.override).not.toHaveBeenCalled();
   });

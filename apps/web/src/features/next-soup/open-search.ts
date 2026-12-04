@@ -22,8 +22,7 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
     },
     newSplit = false
   ) => {
-    const manager = globalSplitManager();
-    const active = manager?.activeSplit();
+    const active = globalSplitManager()?.activeSplit();
     const content = active?.content();
     const activeShowsSearch =
       content?.type === 'component' && content.id === 'search';
@@ -50,10 +49,11 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
       referredFrom,
       preferNewSplit: newSplit,
       // A Search open in another split takes the search. Only a new split
-      // that fits, or the active Search before its view registers, gets an
-      // entry of its own: the router hands any other visit to the open one.
-      allowDuplicate:
-        activeShowsSearch || (newSplit && (manager?.canAppendSplit() ?? true)),
+      // that fits where it opens, or the active Search before its view
+      // registers, gets an entry of its own: the router hands any other visit
+      // to the open one.
+      allowDuplicate: activeShowsSearch,
+      duplicateWhenRoom: true,
     });
     if (result.status !== 'reused' || !result.split) return;
     const controller = getSearchSplit(result.split.id);
