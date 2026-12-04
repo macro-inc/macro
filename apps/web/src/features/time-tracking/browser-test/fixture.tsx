@@ -4,32 +4,38 @@ import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { ImperativeDialogHost } from '@ui';
 import type { Client } from '@urql/core';
-import { ok } from 'neverthrow';
-import { createSignal } from 'solid-js';
+import { err, ok } from 'neverthrow';
+import { createSignal, type JSX, Match, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
-import type { EntryPerson } from '../components/entry-list';
 import { TimeTrackingContextProvider } from '../context/time-tracking-context';
 import type { RunningTimerState } from '../primitives/running-timer';
 import type { RunningTimer } from '../queries/timer';
+import { TaskTimePill } from '../task-time-pill';
 import { TaskTimeSheet } from '../views/mobile/task-time-sheet';
+import { PlanTimeDialog } from '../views/plan-time-dialog';
+import { TaskTimeDesktop } from '../views/task-time-desktop';
+import { ENTRY_PERSON as PERSON, VIEWER } from './app-adapters';
+import type { PlanningWrite } from './planning-adapter';
 
 const params = new URLSearchParams(location.search);
 const light = params.get('theme') !== 'dark';
+/** `sheet` (the phone Time sheet), `desktop` (the pill and its panel), `pill` (the app's pill, planning as its flags decide) or `dialog` (B's typed line). */
+const surface = params.get('surface') ?? 'sheet';
+/** Whether planned sessions show and time can be planned, as the calendar sessions flag decides. */
+const planning = params.get('planning') === '1';
+const minutes = Number(params.get('minutes') ?? 70);
+// `?refuse` answers every plan from B's line with a refusal, after a moment.
+const refuse = params.has('refuse');
+// `?viewer` shows the task to someone who can't edit it.
+const canEdit = !params.has('viewer');
 const theme = light ? macroLightTheme : macroDarkTheme;
 for (const [token, value] of Object.entries(theme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
 }
 document.documentElement.dataset.themeLight = String(light);
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
-
-const VIEWER = 'macro|viewer@example.com';
-
-const PERSON: EntryPerson = {
-  avatar: () => <span class="block size-4 rounded-full bg-ink-muted" />,
-  name: (userId) => (userId === VIEWER ? 'Ada Example' : 'Ben Example'),
-};
 
 const committed = () =>
   Promise.resolve(ok({ kind: 'committed' as const, data: undefined }));
@@ -95,6 +101,67 @@ const TIMER: RunningTimerState = {
 
 const [open, setOpen] = createSignal(true);
 
+async function recordPlan(span: { start: Date; end: Date }) {
+  if (refuse) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return err({
+      kind: 'refused' as const,
+      code: 'FORBIDDEN',
+      message: 'Not allowed',
+    });
+  }
+  const write: PlanningWrite = {
+    kind: 'plan',
+    startsAt: span.start.toISOString(),
+    endsAt: span.end.toISOString(),
+  };
+  window.__planningWrites = [...(window.__planningWrites ?? []), write];
+  return ok({ kind: 'queued' as const });
+}
+
+function Surface(): JSX.Element {
+  return (
+    <Switch
+      fallback={
+        <TaskTimeSheet
+          taskId="task-1"
+          minutes={minutes}
+          canEdit={canEdit}
+          person={PERSON}
+          planning={planning}
+          open={open()}
+          onOpenChange={setOpen}
+        />
+      }
+    >
+      <Match when={surface === 'desktop'}>
+        <div class="p-6">
+          <TaskTimeDesktop
+            taskId="task-1"
+            minutes={minutes}
+            canEdit={canEdit}
+            person={PERSON}
+            planning={planning}
+          />
+        </div>
+      </Match>
+      <Match when={surface === 'pill'}>
+        <div class="p-6">
+          <TaskTimePill taskId="task-1" minutes={minutes} canEdit={canEdit} />
+        </div>
+      </Match>
+      <Match when={surface === 'dialog'}>
+        <PlanTimeDialog
+          open
+          onOpenChange={() => {}}
+          taskName="Write the brief"
+          plan={recordPlan}
+        />
+      </Match>
+    </Switch>
+  );
+}
+
 const root = document.getElementById('root');
 if (root) {
   render(
@@ -107,14 +174,7 @@ if (root) {
           runningTimer: TIMER,
         }}
       >
-        <TaskTimeSheet
-          taskId="task-1"
-          minutes={70}
-          canEdit
-          person={PERSON}
-          open={open()}
-          onOpenChange={setOpen}
-        />
+        <Surface />
         <ImperativeDialogHost />
         <ToastRegion />
       </TimeTrackingContextProvider>
