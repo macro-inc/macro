@@ -24,9 +24,19 @@ export const Reflection = z.object({
 });
 export type Reflection = z.infer<typeof Reflection>;
 
+/** When the agent has dealt with them: every interaction counts, notable or not. */
+export const Seen = z.object({
+  first: At,
+  last: At,
+  count: z.number(),
+});
+export type Seen = z.infer<typeof Seen>;
+
 export const Person = z.object({
   id: z.string(),
   name: z.string(),
+  /** Older records have none: they were made only by an event. */
+  seen: Seen.optional(),
   events: z.array(Event),
   details: z.array(Detail),
   reflection: Reflection.optional(),
@@ -39,6 +49,21 @@ export const blank = (id: string, name = ''): Person => ({
   events: [],
   details: [],
 });
+
+/** One more interaction with them at `at`: the record exists from their first one. Pure. */
+export const touched = (person: Person, at: string): Person => {
+  const { seen } = person;
+  if (seen === undefined)
+    return { ...person, seen: { first: at, last: at, count: 1 } };
+  return {
+    ...person,
+    seen: {
+      first: byTime({ at }, { at: seen.first }) < 0 ? at : seen.first,
+      last: byTime({ at }, { at: seen.last }) > 0 ? at : seen.last,
+      count: seen.count + 1,
+    },
+  };
+};
 
 /** Bounded: past the cap, the events worth least right now go first. */
 export const bounded = (person: Person, now: Temporal.Instant): Person => ({

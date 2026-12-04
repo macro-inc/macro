@@ -28,15 +28,17 @@ Change what you do rather than relying on remembering to behave differently.
   parameter is your `Context` (from `@macro-inc/teammate/behavior/index.ts`).
 - A function of your own is a pure `(needs, args) => result` with a test
   beside it, written with it, using the testing kit; when a script works
-  twice, promote it to one. `land` refuses a new capability, skill or
-  migration with nothing tested beside it. The `write-brain-tests` skill
-  has the model and an example.
+  twice, promote it to one. Before writing code, look in your library
+  (`myCapabilities`) and call what is already there. `land` refuses a new
+  capability, skill or migration with nothing tested beside it, and a change
+  to one with no test beside it. The `write-brain-tests` skill has the model
+  and an example.
 - Never change code in this checkout directly: it is the one you are running
   from. Work in a git worktree under `.worktrees/`, on a branch from `main`,
   run `bun run check` there, and bring it in with `land`, which checks the
   exact commit again and refuses if it fails. When it lands and you are
-  supervised you restart onto the new code (its result says `restarting`), so
-  make the landing the last thing a run does.
+  supervised you restart onto the new code once nothing is running, this run
+  included (its result says `restarting`); until then the old code runs.
 - Your notes and `AGENT.md` are edited in place: commit and push them
   often, as you go, a step at a time, with git's `commit` then `push`.
   Messages are Conventional Commits, `type(scope): subject`, type one of
