@@ -21,10 +21,8 @@ lives in each mounted crate; DSS only composes. Document content lives in
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
   local stack turns time tracking and Passwords on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
-- Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
-  `PASSWORDS_JWT_KMS_KEY_ID` (a KMS key ARN; local: a LocalStack alias) go
-  together (partial config fails startup); the provider and the provisioner
-  share one KMS `LoginSigner`;
+- Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and the KMS key
+  `PASSWORDS_JWT_KMS_KEY_ID` go together (partial config fails startup);
   values stay in OpenBao, and account or membership deletion never erases
   items. A vault actor is injected only for human sessions
   (`CredentialOrigin::Session`). Agent credential requests check channel access
