@@ -51,7 +51,7 @@ use uuid::Uuid;
 use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};
 
 use super::email_operators::{name_and_value, names_mail_view, reads_as_email_operator};
-use super::terms::{left_out, names_something};
+use super::terms::{as_searched, left_out, names_something};
 use crate::api::search::simple::SearchError;
 use crate::domain::operator_names::{NamedIds, TypedNames};
 
@@ -702,7 +702,10 @@ pub(in crate::api::search) struct SearchOperators {
 /// which Mail's operators can't join, unless the request reaches only
 /// email, as Mail's own field asks. No `OR` is left among the terms while
 /// an operator, Mail's among them, or another word to find (not one a minus
-/// leaves out) is.
+/// leaves out) is; an `OR` typed in quotes, as [`split_operator_terms`]
+/// keeps it, is a word to find and joins nothing.
+///
+/// [`split_operator_terms`]: super::terms::split_operator_terms
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -760,6 +763,7 @@ pub(in crate::api::search) fn read_search_operators(
     if read.operators > 0 || read.terms.iter().any(finds_a_word) {
         read.terms.retain(|term| !is_or(term));
     }
+    read.terms = read.terms.into_iter().map(as_searched).collect();
     read
 }
 
@@ -1095,7 +1099,7 @@ pub(in crate::api::search) fn apply_search_operators(
     let mut conditions = TypedConditions::default();
     if !matches!(match_type, MatchType::Exact | MatchType::Partial) {
         let read = SearchOperators {
-            terms,
+            terms: terms.into_iter().map(as_searched).collect(),
             ..SearchOperators::default()
         };
         return Ok((read, conditions));

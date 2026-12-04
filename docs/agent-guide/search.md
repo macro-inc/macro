@@ -48,7 +48,9 @@ and a repeated `type:`, `status:` or `priority:` joins as alternatives
 (`type:task type:doc`). Anywhere else `OR` is no search word (the service
 drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
-keep it inside the phrase they match (`more or less`). `type:` also takes plurals, the Search view's names
+keep it inside the phrase they match (`more or less`). Typed in quotes
+(`"OR"`, `“or”`) it is a word to find, joins nothing, and channel names keep
+it (`split_operator_terms`, `splitOperatorTerms`). `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,
@@ -456,7 +458,8 @@ search (`match_channel_names.sql`, one member probe per channel and address
 word, under a 5 s statement timeout only then), which Search, the SDK's
 `channels.search` and the agent's NameSearch use, with the query's phrase
 quotes left out (`simple_channel::search_names`), so a quoted phrase matches
-as its words; `in:#` names match whole
+as its words; Search and the agent's NameSearch (`/search/channel/name`) drop
+an `OR` between words, as no channel name needs it; `in:#` names match whole
 channel names only (`member_address: None`). The client
 applies the same rule to its local rows with `memberAddressMatch`
 (`core/util/member-address-match.ts`), through `createFreshSearch`'s
