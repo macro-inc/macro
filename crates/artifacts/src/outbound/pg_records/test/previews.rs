@@ -139,11 +139,19 @@ async fn a_shared_read_withdrawn_after_a_render_hides_the_picture_until_the_next
     );
     // A render finishing within its lease of the withdrawal may have read
     // the rows before it; one after that has not.
-    let again = records.claim_due(at(31), at(33), 5).await.unwrap().remove(0);
+    let again = records
+        .claim_due(at(31), at(33), 5)
+        .await
+        .unwrap()
+        .remove(0);
     records.rendered(&again, 1, at(31)).await.unwrap();
     assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), None);
     records.request(DOCUMENT, at(40)).await.unwrap();
-    let last = records.claim_due(at(40), at(42), 5).await.unwrap().remove(0);
+    let last = records
+        .claim_due(at(40), at(42), 5)
+        .await
+        .unwrap()
+        .remove(0);
     records.rendered(&last, 1, at(41)).await.unwrap();
     assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), Some(1));
 }
