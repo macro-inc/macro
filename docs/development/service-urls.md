@@ -1,0 +1,65 @@
+# Service URLs
+
+The [config rule](../../.agents/rules/config-and-service-urls.md) holds the
+invariants every session loads; this page holds the reference lists behind
+them. Adding a service URL end to end is in the
+[new service guide](../guides/new-service.md#5-service-discovery).
+
+## Typed third-party hosts
+
+A third-party host our code calls is typed in `crates/macro_service_urls`, like
+a service URL, when a test double exists for it: the provider's host in every
+environment, with `OVERRIDE_<SNAKE_NAME>` as the only way to point elsewhere.
+These types are not in the hand-copied table.
+
+| Types | Test double |
+| --- | --- |
+| `GmailApiUrl`, `GoogleCalendarApiUrl`, `GooglePeopleApiUrl` | `crates/gmail_emulator` |
+| `GoogleOauthCertsUrl`, `GoogleOauthAuthorizationUrl`, `GoogleOauthTokenUrl` | `crates/gmail_emulator` |
+| `GoogleOauthRevokeUrl`, `GoogleOauthTokenInfoUrl` | `crates/gmail_emulator` |
+| `MicrosoftGraphUrl` | `crates/outlook_emulator` |
+| `GoogleGenerativeAiApiUrl` | `crates/model_emulator` |
+| `CapsolverApiUrl` | `crates/capsolver_emulator` |
+| `DeadSimpleApiUrl` | `crates/agent_mailbox_fake_vendor` |
+| `TypesafeApiUrl` | the model stand-in of `crates/email_e2e` |
+
+A third-party host a browser also opens gets two types, because a container and
+a browser reach a local double at different addresses: `MicrosoftLoginUrl` for
+the calls a service makes and `MicrosoftLoginPageUrl` for the pages.
+
+## Teammate runtime bucket
+
+`TeammateRuntimeBucketUrl` is the S3 bucket Macro computers download teammate
+runtime bundles from. In dev and prod it is the bucket's virtual-hosted origin;
+locally it is LocalStack's, path-style, over the
+`OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL` that `xtask_local` sets. It is the only
+plain-http origin a computer accepts, and only locally. Only Rust reads it, so
+it is not in the hand-copied table.
+
+## Overrides
+
+`OVERRIDE_<SNAKE_NAME>` is read from the process environment, never from
+Doppler. Its name derives from the type name (`CalendarServiceUrl` →
+`OVERRIDE_CALENDAR_SERVICE_URL`), so renaming a type changes the override.
+`local` defaults are host ports and do not work inside Docker; in-network
+overrides live in `xtask_local`'s `local_env.rs`.
+
+## The hand-copied table
+
+A new or changed service URL updates every copy:
+
+- `crates/macro_service_urls/src/lib.rs`
+- `infra/packages/shared/src/service_urls.ts`
+- `apps/web/src/lib/core/constant/servers.ts`
+- `packages/sdk/src/config.ts`
+- the `[env.*.vars]` blocks of each Cloudflare worker that calls it
+
+Registered public OAuth identities (`McpPublicUrl`, `CognitionPublicUrl`) stay
+separate from internal gateway API routes; don't add unused ones to API
+transport maps.
+
+## Removing a Doppler URL field
+
+Keep a required Doppler URL field's value until the deployed rollback baseline
+no longer requires it, and migrate consumers to typed URLs before deleting
+compatibility resources.
