@@ -194,4 +194,6 @@ where they were in them (`searchEntityRestorePoint`). Each search page records
 the cache's read state of its threads as it arrives (`readStatesAtFetch`); a
 thread whose cached state changes after that, as opening it or marking it
 unread changes it, shows the cache's state in every search, read again when the
-cache's `email` bucket changes (`followSearchReadStates`).
+cache's `email` bucket changes (`followSearchReadStates`). The page's record of
+that thread is then dropped (`forgetMovedReadStates`), so the cache's state
+stays the row's even when it returns to the one recorded.

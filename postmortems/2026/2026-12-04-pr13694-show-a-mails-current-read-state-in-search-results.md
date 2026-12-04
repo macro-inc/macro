@@ -46,8 +46,11 @@ Each search page records the cache's read state of its threads as it arrives
 `followSearchReadStates` reads the threads a search
 lists again on each change to the cache's `email` bucket, and the query's
 `select` shows the cache's state for a thread whose state changed since its
-page arrived. The hook reads its data through `queryReadyGate` and follows the
-cache host reactively, clearing the overlay when the cache goes away.
+page arrived. Once that happens, `forgetMovedReadStates` drops the page's
+record of the thread, keeping the query's update time, so the cache's state
+stays the row's even when it returns to the recorded one. The hook reads its
+data through `queryReadyGate` and follows the cache host reactively, clearing
+the overlay when the cache goes away.
 
 ## How it was found
 
@@ -59,7 +62,9 @@ Found while verifying #13657 and #13663 on their previews.
 unchanged one, recording a page's states, following an open and a Mark
 unread, out-of-order reads, a slow cache not holding a search, keeping the
 states through a failed read, letting go of the cache, and the reads at 300
-and 600 listed threads. `search.test.tsx` checks the hook does not suspend the view
+and 600 listed threads. On a real query client it covers dropping a moved
+record without changing the search's update time, leaving an invalidated
+search alone, and dropping the record again from a page that lands after. `search.test.tsx` checks the hook does not suspend the view
 that shows it. Each fails without its part of the change. The `select` wiring
 itself is covered by the preview and dev checks.
 
