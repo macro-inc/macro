@@ -21,8 +21,10 @@ plane over WireGuard.
 - `Pulumi.dev.yaml`, `Pulumi.prod.yaml`: the two bare-metal hosts
   (`c3-highcpu-192-metal`; fallbacks `c3-standard-192-metal`,
   `c4-standard-288-metal`, or `nested` on n2 with a pd-ssd), Hyperdisk
-  Balanced pools. Dev allows the dev harness's egress on the agent port;
-  prod has no API source yet. Whether a host takes computers (its host row,
+  Balanced pools. Both allow the harness's egress (its VPC's NAT, shared by
+  dev and production) on the agent port; prod also reserves its internal
+  address (`internalAddress`), the `listenAddress` of
+  `nix/hosts/_nixos/firecracker-prod-1.nix`. Whether a host takes computers (its host row,
   `admitting`) is set in the control plane, not here.
 
 ## Checks
@@ -49,9 +51,17 @@ git checkout Pulumi.dev.yaml   # stack select writes an encryption salt into it
 - The durable disk is `protect`ed and the instance has deletion protection:
   removing either from the stack fails until protection is lifted on purpose.
   The disk outlives the instance; a replacement host imports its pool.
-- `controlPlaneSources` serves the agent API on the NIC (dev only, finding
-  S-17). Production hosts leave it empty, set `tunnelGatewaySources`, and run
-  the module's `tunnel`.
+- `controlPlaneSources` serves the agent API on the NIC to the harness's NAT
+  address. Security exception (finding S-17): the audit accepted that for dev
+  only; production does it too until the WireGuard gateway exists, with mTLS
+  pinning the production client certificate. The firewall cannot tell dev
+  from production (same NAT): only the certificate does. Once the gateway
+  exists, production empties it, sets `tunnelGatewaySources`, and runs the
+  module's `tunnel`.
+- `internalAddress` (optional) reserves the NIC's internal address in
+  `subnetCidr`, so the host file can name `listenAddress` before the
+  instance exists. Adding it to an existing instance replaces the instance
+  (blocked by deletion protection): set it only at creation.
 - The installer image is ignored after creation: nixos-anywhere replaces it.
 - The WireGuard gateway the tunnel peers with is not in this stack. The dev
   one (`computers-dev-gateway`, an EC2 instance routing the dev VPC to
