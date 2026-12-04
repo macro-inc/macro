@@ -1,5 +1,5 @@
 import { onElementConnect } from '@core/util/onElementConnect';
-import type { MachineDef } from '@macro-inc/machine';
+import type { MachineDef, Transition } from '@macro-inc/machine';
 import { createSolidMachine, solidScope } from '@macro-inc/machine/solid';
 import {
   type Accessor,
@@ -8,6 +8,7 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
+import { match, P } from 'ts-pattern';
 
 /** Where a section sits: its own viewport inside the rail's scroll root. */
 type SectionPlace = {
@@ -38,6 +39,8 @@ export type SectionRowsScrollEvent =
   /** Where the viewport starts in the rail; undefined once it left the document. */
   | { readonly t: 'read'; readonly start: number | undefined };
 
+type SectionRowsScrollTransition = Transition<SectionRowsScrollState, never>;
+
 /** Where the event places the section, when the rail scrolls its rows. */
 const placeOf = (
   e: Extract<SectionRowsScrollEvent, { t: 'layout' }>
@@ -59,44 +62,53 @@ export const SECTION_ROWS_SCROLL_DEF: MachineDef<
 > = {
   own: {
     on: (_s, e) =>
-      e.t === 'layout' ? { state: placing(placeOf(e)) } : undefined,
+      match(e)
+        .returnType<SectionRowsScrollTransition | undefined>()
+        .with({ t: 'layout' }, (e) => ({ state: placing(placeOf(e)) }))
+        .with({ t: 'read' }, () => undefined)
+        .exhaustive(),
   },
   placing: {
-    on: (s, e) => {
-      if (e.t === 'layout') {
-        const place = placeOf(e);
-        // The read still to come sees where the section ends up.
-        if (place && samePlace(s, place)) return undefined;
-        return { state: placing(place) };
-      }
-      // A viewport out of the document waits until it is back.
-      if (e.start === undefined) return { state: { ...s } };
-      const { viewport, railRoot } = s;
-      return {
-        state: {
-          t: 'placed',
-          viewport,
-          railRoot,
-          start: e.start,
-          stale: false,
-        },
-      };
-    },
+    on: (s, e) =>
+      match(e)
+        .returnType<SectionRowsScrollTransition | undefined>()
+        .with({ t: 'layout' }, (e) => {
+          const place = placeOf(e);
+          // The read still to come sees where the section ends up.
+          if (place && samePlace(s, place)) return undefined;
+          return { state: placing(place) };
+        })
+        // A viewport out of the document waits until it is back.
+        .with({ t: 'read', start: P.nullish }, () => ({ state: { ...s } }))
+        .with({ t: 'read', start: P.number }, ({ start }) => ({
+          state: {
+            t: 'placed',
+            viewport: s.viewport,
+            railRoot: s.railRoot,
+            start,
+            stale: false,
+          },
+        }))
+        .exhaustive(),
   },
   placed: {
-    on: (s, e) => {
-      if (e.t === 'layout') {
-        const place = placeOf(e);
-        if (place && samePlace(s, place))
-          return { state: { ...s, stale: true } };
-        return { state: placing(place) };
-      }
-      const { viewport, railRoot } = s;
-      if (e.start === undefined)
-        return { state: placing({ viewport, railRoot }) };
-      if (e.start === s.start && !s.stale) return undefined;
-      return { state: { ...s, start: e.start, stale: false } };
-    },
+    on: (s, e) =>
+      match(e)
+        .returnType<SectionRowsScrollTransition | undefined>()
+        .with({ t: 'layout' }, (e) => {
+          const place = placeOf(e);
+          if (place && samePlace(s, place))
+            return { state: { ...s, stale: true } };
+          return { state: placing(place) };
+        })
+        .with({ t: 'read', start: P.nullish }, () => ({
+          state: placing({ viewport: s.viewport, railRoot: s.railRoot }),
+        }))
+        .with({ t: 'read', start: P.number }, ({ start }) => {
+          if (start === s.start && !s.stale) return undefined;
+          return { state: { ...s, start, stale: false } };
+        })
+        .exhaustive(),
   },
 };
 
