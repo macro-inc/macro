@@ -1,5 +1,19 @@
 import { useOpenAgentDm } from '@app/features/agent-dms/open-agent-dm';
 import {
+  type AgentChoice,
+  type AgentPermissionsLink,
+  AgentPermissionsPanel,
+  applyNewAgentPolicy,
+  defaultNewAgentPermissions,
+  MACRO_IDS,
+  type NewAgentPermissions,
+  NewAgentPermissionsSection,
+  newAgentPolicyCall,
+  refreshAgentPolicies,
+  sameAgent as samePolicyAgent,
+  useAgentPermissionsSearchLink,
+} from '@app/features/agent-permissions';
+import {
   type AgentKind,
   isCoderHarness,
   isMacroHarness,
@@ -31,6 +45,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import MacroLogo from '@icon/macro-logo.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import ChatIcon from '@icon/system/regular/chat-circle.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -70,7 +85,7 @@ import type { AgentModelDto } from '@service-agent-harness/generated/schemas/age
 import type { AgentMcpServer } from '@service-storage/generated/schemas/agentMcpServer';
 import type { AgentMcpServers } from '@service-storage/generated/schemas/agentMcpServers';
 import { useSearchParams } from '@solidjs/router';
-import { ApiKeyInput, Avatar, Button, Dialog, Panel } from '@ui';
+import { ApiKeyInput, Avatar, Button, cn, Dialog, Panel } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
   createEffect,
@@ -118,6 +133,13 @@ import {
 import { RuntimePairingPage } from './RuntimePairingPage';
 
 type AgentShare = 'Private' | 'Team';
+
+/** What the Agents page needs to show agent permissions. */
+export type AgentPermissionsSettings = {
+  enabled: () => boolean;
+  /** "← Back to conversation" after a chat's "Edit permissions" link. */
+  backToConversation: (returnTo: string) => void;
+};
 type ChannelMode = 'all' | 'selected';
 
 type AgentSummary = {
@@ -173,6 +195,28 @@ function macroAgentSummary(): AgentSummary {
   };
 }
 
+/** Whether two ids name the same agent's permissions (Macro has two). */
+function sameAgent(a: string, b: string): boolean {
+  return samePolicyAgent(a, b, MACRO_IDS);
+}
+
+/** A row as the permissions settings show it (followable agents). */
+function agentChoice(agent: AgentSummary): AgentChoice {
+  return {
+    id: agent.id,
+    name: agent.name,
+    tag: agent.tag,
+    subtitle: [
+      shareLabel(agent.share),
+      agent.whereItRuns,
+      agent.defaultModel,
+      agent.channelSummary,
+    ].join(' · '),
+    ...(agent.avatarUrl ? { avatarUrl: agent.avatarUrl } : {}),
+    ...(agent.id === MACRO_AGENT_BOT_ID ? { macro: true } : {}),
+  };
+}
+
 function shareLabel(share: AgentShare): string {
   return share === 'Team'
     ? t('settingsAgents.shareTeam')
@@ -186,6 +230,11 @@ export function Agents(props: {
   onCursor: () => void;
   onSetUpRuntime: () => void;
   onManageRuntimes: () => void;
+  /**
+   * Agent permissions (`enable-agent-permissions`), wired by the settings
+   * surface; absent means off.
+   */
+  permissions?: AgentPermissionsSettings;
 }) {
   const agentDm = ENABLE_AGENT_DMS ? useOpenAgentDm() : undefined;
   const messageAgent = (id: string) =>
@@ -215,6 +264,35 @@ export function Agents(props: {
   };
   const [editingAgent, setEditingAgent] = createSignal<AgentWithHarnessId>();
   const [deletingAgent, setDeletingAgent] = createSignal<AgentWithHarnessId>();
+  const permissionsFlag = () => props.permissions?.enabled() ?? false;
+  // The agent whose permissions are expanded under its row, and the
+  // conversation a link came from ("← Back to conversation").
+  const [permissionsFor, setPermissionsFor] = createSignal<{
+    agentId: string;
+    /** Set when a link opened it, so the row scrolls into view. */
+    fromLink?: number;
+  }>();
+  const [returnTo, setReturnTo] = createSignal<string>();
+  const permissionsLink = useAgentPermissionsSearchLink();
+  let linkCount = 0;
+  const openPermissionsLink = (link: AgentPermissionsLink) => {
+    setCreating(false);
+    setEditingAgent(undefined);
+    setPermissionsFor({ agentId: link.agentId, fromLink: ++linkCount });
+    setReturnTo(link.returnTo);
+  };
+  const permissionsOpen = (agentId: string) => {
+    const open = permissionsFor();
+    return (
+      permissionsFlag() &&
+      open !== undefined &&
+      sameAgent(open.agentId, agentId)
+    );
+  };
+  const togglePermissions = (agentId: string) =>
+    setPermissionsFor((open) =>
+      open && sameAgent(open.agentId, agentId) ? undefined : { agentId }
+    );
   const channelDirectory = useChannelDirectory();
   const currentUserId = useUserId();
   const agentsQuery = useAgentsQuery();
@@ -343,6 +421,9 @@ export function Agents(props: {
   const privateAgents = createMemo(() =>
     agents().filter((agent) => agent.share === 'Private')
   );
+  const agentChoices = createMemo(() =>
+    [...teamAgents(), ...privateAgents()].map(agentChoice)
+  );
 
   createEffect(
     on(agentSettingsRequest, (request) => {
@@ -367,6 +448,22 @@ export function Agents(props: {
         setEditingAgent(agent.persistedAgent);
       }
       consumeAgentSettingsRequest(request.id);
+    })
+  );
+
+  // "Edit permissions" from a conversation: the settings URL on desktop,
+  // the request signal on the phone's settings sheet. Waits for the flag (a
+  // loading flag is not off).
+  createEffect(
+    on([permissionsLink, permissionsFlag], ([link, enabled]) => {
+      if (link && enabled) openPermissionsLink(link);
+    })
+  );
+  createEffect(
+    on([agentSettingsRequest, permissionsFlag], ([request, enabled]) => {
+      if (request?.type !== 'permissions' || !enabled) return;
+      consumeAgentSettingsRequest(request.id);
+      openPermissionsLink(request);
     })
   );
 
@@ -429,6 +526,13 @@ export function Agents(props: {
         <SettingsPage
           title={t('settingsAgents.title')}
           description={t('settingsAgents.description')}
+          {...(permissionsFlag() && returnTo()
+            ? {
+                onBack: () =>
+                  props.permissions?.backToConversation(returnTo() ?? ''),
+                backLabel: t('agentPermissions.backToConversation'),
+              }
+            : {})}
         >
           <AgentSetupStrips
             onCursor={props.onCursor}
@@ -460,6 +564,18 @@ export function Agents(props: {
                   {(agent) => (
                     <AgentRow
                       agent={agent}
+                      permissions={
+                        permissionsFlag() &&
+                        (agent.id === MACRO_AGENT_BOT_ID || agent.editable)
+                          ? {
+                              open: permissionsOpen(agent.id),
+                              fromLink: permissionsOpen(agent.id)
+                                ? permissionsFor()?.fromLink
+                                : undefined,
+                              onToggle: () => togglePermissions(agent.id),
+                            }
+                          : undefined
+                      }
                       onMessage={
                         agentDm
                           ? () =>
@@ -481,7 +597,12 @@ export function Agents(props: {
                           ? () => setDeletingAgent(agent.persistedAgent)
                           : undefined
                       }
-                    />
+                    >
+                      <AgentPermissionsPanel
+                        agent={agentChoice(agent)}
+                        candidates={agentChoices()}
+                      />
+                    </AgentRow>
                   )}
                 </For>
                 <RunOnComputerRow />
@@ -508,6 +629,7 @@ export function Agents(props: {
         <AgentEditorPage
           initialKind={props.createKind}
           initialHarnessId={createHarnessId()}
+          permissionCandidates={permissionsFlag() ? agentChoices() : undefined}
           connectedHarnesses={connectedHarnesses()}
           currentTeamId={currentTeamId()}
           canShareWithTeam={canShareWithTeam()}
@@ -614,77 +736,145 @@ function AgentRow(props: {
   onDelete?: () => void;
   onMessage?: () => void;
   messagePending?: boolean;
+  /** Behind `enable-agent-permissions`: the Permissions button. */
+  permissions?: {
+    open: boolean;
+    /** Changes each time a link opens this row, to bring it into view. */
+    fromLink?: number;
+    onToggle: () => void;
+  };
+  /** The expanded permissions, shown while `permissions.open`. */
+  children?: JSX.Element;
 }) {
+  let rowRef: HTMLDivElement | undefined;
+  createEffect(
+    on(
+      () => props.permissions?.fromLink,
+      (fromLink) => {
+        if (fromLink !== undefined) {
+          rowRef?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+      }
+    )
+  );
+  const panelId = () => `agent-permissions-${props.agent.id}`;
   return (
-    <div class="flex items-center gap-4 px-6 py-4 mobile:items-start touch:px-4">
-      <AgentAvatar agent={props.agent} />
-      <div class="min-w-0 flex-1">
-        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="truncate text-sm font-medium text-ink">
-            {props.agent.name}
-          </span>
-          <span class="truncate text-xs text-ink-extra-muted">
-            @{props.agent.tag}
-          </span>
-          <span class="shrink-0 rounded-full border border-edge-muted px-2 py-0.5 text-xxs font-medium uppercase text-ink-extra-muted">
-            {shareLabel(props.agent.share)}
-          </span>
+    <div ref={rowRef}>
+      <div
+        class={cn(
+          'flex items-center gap-4 px-6 py-4 mobile:items-start touch:px-4',
+          // Phones put the actions on their own line under the name.
+          props.permissions && 'mobile:flex-wrap'
+        )}
+      >
+        <AgentAvatar agent={props.agent} />
+        <div class="min-w-0 flex-1">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="truncate text-sm font-medium text-ink">
+              {props.agent.name}
+            </span>
+            <span class="truncate text-xs text-ink-extra-muted">
+              @{props.agent.tag}
+            </span>
+            <span class="shrink-0 rounded-full border border-edge-muted px-2 py-0.5 text-xxs font-medium uppercase text-ink-extra-muted">
+              {shareLabel(props.agent.share)}
+            </span>
+          </div>
+          <p class="mt-0.5 text-xs text-ink-extra-muted">
+            {props.agent.whereItRuns} · {props.agent.defaultModel} ·{' '}
+            {props.agent.channelSummary}
+          </p>
         </div>
-        <p class="mt-0.5 text-xs text-ink-extra-muted">
-          {props.agent.whereItRuns} · {props.agent.defaultModel} ·{' '}
-          {props.agent.channelSummary}
-        </p>
+        <div
+          class={cn(
+            'flex shrink-0 items-center gap-1',
+            props.permissions && 'mobile:basis-full mobile:pl-14'
+          )}
+        >
+          <Show when={props.onMessage}>
+            {(onMessage) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={props.messagePending}
+                aria-label={t('settingsAgents.messageAgent', {
+                  name: props.agent.name,
+                })}
+                onClick={onMessage()}
+              >
+                <ChatIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
+                {t('settingsAgents.message')}
+              </Button>
+            )}
+          </Show>
+          <Show when={props.permissions}>
+            {(permissions) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-expanded={permissions().open}
+                aria-controls={panelId()}
+                aria-label={
+                  permissions().open
+                    ? t('agentPermissions.hidePermissions', {
+                        name: props.agent.name,
+                      })
+                    : t('agentPermissions.showPermissions', {
+                        name: props.agent.name,
+                      })
+                }
+                onClick={() => permissions().onToggle()}
+              >
+                {t('agentPermissions.permissions')}
+                <CaretDownIcon
+                  class={cn(
+                    'size-3 touch:size-6 shrink-0 pointer-events-none transition-transform motion-reduce:transition-none',
+                    permissions().open && 'rotate-180'
+                  )}
+                />
+              </Button>
+            )}
+          </Show>
+          <Show when={props.onEdit}>
+            {(onEdit) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('settingsAgents.editAgentNamed', {
+                  name: props.agent.name,
+                })}
+                onClick={onEdit()}
+              >
+                <PencilIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+              </Button>
+            )}
+          </Show>
+          <Show when={props.onDelete}>
+            {(onDelete) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-negative"
+                aria-label={t('settingsAgents.deleteAgentNamed', {
+                  name: props.agent.name,
+                })}
+                onClick={onDelete()}
+              >
+                <TrashIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+              </Button>
+            )}
+          </Show>
+        </div>
       </div>
-      <div class="flex shrink-0 items-center gap-1">
-        <Show when={props.onMessage}>
-          {(onMessage) => (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={props.messagePending}
-              aria-label={t('settingsAgents.messageAgent', {
-                name: props.agent.name,
-              })}
-              onClick={onMessage()}
-            >
-              <ChatIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-              {t('settingsAgents.message')}
-            </Button>
-          )}
-        </Show>
-        <Show when={props.onEdit}>
-          {(onEdit) => (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('settingsAgents.editAgentNamed', {
-                name: props.agent.name,
-              })}
-              onClick={onEdit()}
-            >
-              <PencilIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-            </Button>
-          )}
-        </Show>
-        <Show when={props.onDelete}>
-          {(onDelete) => (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="text-negative"
-              aria-label={t('settingsAgents.deleteAgentNamed', {
-                name: props.agent.name,
-              })}
-              onClick={onDelete()}
-            >
-              <TrashIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-            </Button>
-          )}
-        </Show>
-      </div>
+      <Show when={props.permissions?.open}>
+        <div id={panelId()} class="px-6 pb-5 pl-20 touch:px-4">
+          {props.children}
+        </div>
+      </Show>
     </div>
   );
 }
@@ -773,6 +963,11 @@ function AgentEditorPage(props: {
   initialKind?: AgentKind;
   /** The machine a new agent starts on under Where it runs. */
   initialHarnessId?: string;
+  /**
+   * Agents a new one may take its permissions from; set only behind
+   * `enable-agent-permissions`, which also shows the Permissions section.
+   */
+  permissionCandidates?: readonly AgentChoice[];
   agent?: AgentWithHarnessId;
   connectedHarnesses: readonly ConnectedHarness[];
   currentTeamId?: string;
@@ -946,6 +1141,19 @@ function AgentEditorPage(props: {
 
   const [setup, setSetup] = createSignal<'cursor' | 'pairing'>();
   const [advancedOpen, setAdvancedOpen] = createSignal(false);
+  const [permissionsChoice, setPermissionsChoice] =
+    createSignal<NewAgentPermissions>(defaultNewAgentPermissions());
+  const permissionCandidates = () =>
+    props.agent ? undefined : props.permissionCandidates;
+  // Once the agent exists: follow the chosen agent, or fill its own policy.
+  const savePermissions = async (agentId: string) => {
+    if (!permissionCandidates()) return;
+    const call = newAgentPolicyCall(agentId, permissionsChoice(), MACRO_IDS);
+    if (!call) return;
+    const saved = await applyNewAgentPolicy(call);
+    if (!saved) toast.failure(t('agentPermissions.newAgentSaveFailed'));
+    await refreshAgentPolicies();
+  };
   const cursorHarness = () =>
     props.connectedHarnesses.find((harness) => harness.id === 'cursor');
   const macrodHarnesses = () =>
@@ -1311,6 +1519,7 @@ function AgentEditorPage(props: {
     });
     if (!saved) return;
     await saveApiKey(saved);
+    await savePermissions(saved);
     close();
   };
 
@@ -1648,6 +1857,22 @@ function AgentEditorPage(props: {
                   </p>
                 </Show>
               </AgentFormSection>
+
+              <Show when={permissionCandidates()}>
+                {(candidates) => (
+                  <AgentFormSection
+                    title={t('agentPermissions.permissions')}
+                    description=""
+                  >
+                    <NewAgentPermissionsSection
+                      candidates={candidates()}
+                      value={permissionsChoice()}
+                      disabled={busy()}
+                      onChange={setPermissionsChoice}
+                    />
+                  </AgentFormSection>
+                )}
+              </Show>
 
               <AgentFormSection
                 title={t('settingsAgents.advanced')}
