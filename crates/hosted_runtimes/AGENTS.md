@@ -37,8 +37,7 @@ channels, the release rollout and runtime updates.
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target.
-- `host_admin` (control plane `hosts`: list, register, edit) writes a host's
-  settings in one `UPDATE` guarded on every setting the operator read.
+- `host_admin`: the control plane's hosts area (list, register, guarded edit).
 - Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
   (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
   picks the major's newest release (`followed` span); `max_unavailable` is stored only.

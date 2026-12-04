@@ -1,14 +1,12 @@
 # teammates_admin
 
 The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
-(residential browser proxies), `hosts` (Firecracker hosts: list, register,
-edit), `computers` (Firecracker computers), `channels`
-(teammate runtime release channels) and `runtime` (the desired runtime, and one
-computer's update, via `src/control_plane.rs`: `POST /internal/admin`,
-`TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as actor). Add provisioning and
+(browser proxies), `hosts` and `computers` (Firecracker), `channels` (runtime
+release channels) and `runtime` (the desired runtime, one computer's update);
+`hosts` and `runtime` via `src/control_plane.rs`: `POST /internal/admin`,
+`TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as actor. Add provisioning and
 removal under `agents`. Feature `mail` (default) links Kafka's C library;
-without it the binary builds musl-static (the runtime rollout workflow's).
-
+without it the binary builds musl-static (the rollout workflow's).
 ## Recipes
 
 - A new subcommand's use case lives in the owning domain crate behind its
@@ -30,9 +28,6 @@ without it the binary builds musl-static (the runtime rollout workflow's).
   environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
 - Commands that change what computers run ask for the typed channel name or
   computer id; the harness refuses an `edit` from stale settings.
-  `hosts register` adds a host not admitting; `hosts edit` changes only the
-  flags given and asks for the host's name
-  ([overcommit](../../docs/runbooks/computer-overcommit.md)).
   `runtime set-desired <version|newest>` sends the desired version it read
   (`--expected`) and is refused if it changed; `runtime update`'s
   `{version, digest, url}` request file is read and never printed
