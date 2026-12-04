@@ -239,7 +239,9 @@ field narrows, down to its 96px minimum, before the header's other actions
 would push its end out of view, and keeps its full width when there is room.
 Inside an `@container/split-header` 600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
 its icon, its caret when it opens a menu, its name and its tooltip, as header
-actions do. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
+actions do. Suppress the default label-only hint while New is fully visible;
+retain explicit contextual hints and shortcuts. Breadcrumb hints measure the
+inner `truncate` text span (or the button for plain text) and open only on overflow. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
 as a second split across 720px: the list docks beside the empty preview above it
 and fills the split below it, never leaving an empty preview behind Show
 navigation. `view-tabs.browser.e2e.ts` holds the Tab rule over the real hotkey engine,
@@ -379,8 +381,9 @@ set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 prediction.
 Command K's event draft (`event-draft.browser.e2e.ts`) drafts an account in New
 York on a device far east of it (the fixture's `zone`) in New York, its repeats
-included; speaks German whole, down to its repeat menus, date picker, location
-field and the reason it can't be created; and creates the event on
+included; speaks German whole, down to its repeat menus, date picker, the
+lengths in its end time list, location field and the reason it can't be
+created; and creates the event on
 Ctrl/Cmd+Enter from its title, description, start time and location, while
 Shift+Enter in the description still adds a line.
 Command K's list (the top hit selected only when its name holds the typed
@@ -888,7 +891,9 @@ confirmation deleting the server's copy a created event's details landed on
 (`?follow=created`), and the
 phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
-hiding an hour label the current time would overlap:
+hiding an hour label the current time would overlap, and widening past its
+46px, with the days beside it, to fit a 12-hour label in Japanese or Korean
+on one line (`오전 10시`):
 `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
@@ -970,8 +975,9 @@ list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone. In German and Japanese it draws a new event,
 which the composer names as the grid's block does, and walks the composer on
 desktop and phone (its folded groups, repeat menu, custom repeat, out of
-office and time wheel), failing on any calendar or common message still in
-English (`language.ts`). It walks
+office, the lengths in its end time list and time wheel), failing on any
+calendar or common message still in English (`language.ts`, where a
+`{{count}}` stands for a number only). It walks
 the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
 description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
@@ -1022,6 +1028,9 @@ desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
 its own format.
+The week's 12-hour clock reads the interface language (an hour label, an
+event's time and the current time in English, German, Japanese and Korean;
+`clock.browser.e2e.ts`), as do Agenda's and the day sheet's times.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
@@ -1489,6 +1498,13 @@ Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
 no Display options.
+
+Its `row-menu.browser.e2e.ts` right-clicks a row, an unfolded notification
+and a condensed row and checks Home's choices in Home's order, that an
+unfolded notification's Mark Done and Copy Link act on it alone, that Escape
+gives the list the keyboard on that row, and that a phone's long press opens
+them in the action drawer without the split and tab choices, whose buttons
+stay mounted while the row updates under it.
 
 Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
