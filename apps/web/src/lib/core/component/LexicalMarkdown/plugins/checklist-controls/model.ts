@@ -14,6 +14,7 @@ import { differenceInCalendarDays } from 'date-fns';
 import type { NodeKey } from 'lexical';
 
 export type TaskStatusBucket =
+  | 'backlog'
   | 'not-started'
   | 'in-progress'
   | 'in-review'
@@ -67,7 +68,7 @@ export type EffectiveItem = {
   text: string;
   /** The checkbox state in the document, regardless of task status. */
   checked: boolean;
-  status: TaskStatusBucket | 'backlog' | 'no-status' | 'unknown';
+  status: TaskStatusBucket | 'no-status' | 'unknown';
   priority: TaskPriorityBucket | null;
   assignees: ChecklistAssignee[];
   due: string | null;
@@ -124,6 +125,7 @@ const PRIORITY_BY_OPTION_ID: Record<string, TaskPriorityBucket> = {
 };
 
 export const STATUS_OPTION_ID: Record<TaskStatusBucket, string> = {
+  backlog: PROPERTY_OPTION_IDS.STATUS.BACKLOG,
   'not-started': PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
   'in-progress': PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
   'in-review': PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
@@ -139,6 +141,7 @@ export const PRIORITY_OPTION_ID: Record<TaskPriorityBucket, string> = {
 };
 
 export const STATUS_LABELS: Record<TaskStatusBucket, string> = {
+  backlog: 'Backlog',
   'not-started': 'Not started',
   'in-progress': 'In progress',
   'in-review': 'In review',
@@ -163,6 +166,7 @@ export const DUE_LABELS: Record<TaskDueBucket | 'none', string> = {
 };
 
 export const STATUS_ORDER: TaskStatusBucket[] = [
+  'backlog',
   'not-started',
   'in-progress',
   'in-review',

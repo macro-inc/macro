@@ -2074,6 +2074,7 @@ Their board columns appear even when empty. `status:backlog` and
 excludes Duplicate. Duplicate belongs to the canceled category, not successful
 completion. The canceled-category default remains Canceled, and linking a
 Duplicate task to its original task is not available. Backlog uses a neutral muted icon.
+Checklist Status filters offer Backlog separately from Not started, so linked Backlog tasks can be isolated without changing their status.
 
 New tasks still default to Not started when Status is omitted, including API,
 agent, and import creation with other initial properties. Explicit supported
