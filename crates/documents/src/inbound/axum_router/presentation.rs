@@ -407,8 +407,16 @@ pub async fn render_presentation_handler<
     }))
 }
 
-/// A stored render never changes, so a viewer may keep it.
-const RENDER_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
+/// Every read of a render passes the view check: never served from a cache.
+const RENDER_CACHE_CONTROL: &str = "private, no-store";
+
+/// The bytes of a stored PNG render.
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = String, format = Binary)]
+pub struct PresentationRenderPng(
+    /// PNG bytes.
+    pub Vec<u8>,
+);
 
 /// Read a PNG rendered from this deck (by RenderPresentation, EditPresentation
 /// or the render route) with the caller's view access to the deck.
@@ -422,7 +430,7 @@ const RENDER_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
         ("file_id" = String, Path, description = "Static file id of the render")
     ),
     responses(
-        (status = 200, description = "The PNG", content_type = "image/png", body = Vec<u8>),
+        (status = 200, description = "The PNG", content_type = "image/png", body = PresentationRenderPng),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Document access denied"),
         (status = 404, description = "No such document, or no render of it with this id"),

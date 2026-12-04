@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - dev
+          - prod
         default: dev
       action:
         description: preview only, or preview then `pulumi up` once the openbao-<env> environment's reviewers approve. `up` runs only from main.

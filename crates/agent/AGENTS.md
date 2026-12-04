@@ -35,3 +35,12 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
 - Transient tool images (`ai_toolset::transient_media`) reach the model only
   in the live call; stored and streamed results keep `imagesShownOnce`, and a
   replayed result says the images are not kept (`src/convert.rs`).
+- Replayed history names every MCP call as the turn declares it,
+  `mcp__<service>__<tool>` (`types::mcp_tool_name`), never the bare tool name:
+  Gemini reading undeclared names in unsigned history writes its own calls as
+  reply text (`call:default_api:ExecuteCode{...}`) or calls tools that don't
+  exist.
+- A reply that calls nothing but writes a tool call as text is retried with
+  feedback, at most `MAX_TEXT_TOOL_CALL_RETRIES` times a run
+  (`src/text_tool_call.rs`); the stream holds such lines back. Gemini replay
+  counts prompts past the saved history (that feedback) as the current turn.

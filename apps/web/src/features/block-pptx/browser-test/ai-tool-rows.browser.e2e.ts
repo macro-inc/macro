@@ -82,6 +82,8 @@ test('presentation tool rows show the stored slide renders, loaded from the deck
       new RegExp(`/documents/${DOCUMENT}/presentation/renders/render-3456$`)
     ),
   ]);
+  // The fixture page does not scroll: show both expanded rows whole.
+  await page.setViewportSize({ width: 1440, height: 2000 });
   for (const [row, name] of [
     [renderRow, 'render-presentation-row.png'],
     [editRow, 'edit-presentation-row.png'],
