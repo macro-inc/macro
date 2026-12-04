@@ -15,7 +15,10 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
   area, each the owning crate's own command type (`runtime`:
   `hosted_runtimes::domain::runtime_admin`). Flat JSON: `area` next to the
   area's `command` (or `outcome`) tag and fields.
-- `src/domain/control_plane.rs`: `ControlPlane::run`, the exhaustive dispatch
+- `src/domain/control_plane.rs`: `ControlPlane::new(audit, runtime)`, each
+  other area `Unbuilt` (`notYet`) until `with_<area>` sets its handler, so
+  composing one area touches no other area's code or tests;
+  `ControlPlane::run`, the exhaustive dispatch
   and the `teammates.admin` span (`command_id`, `area`, `command`, `target`,
   `actor`, `github_run_id`, `outcome`). A command runs only once its
   `requested` audit row is written (`AdminAudit`, `outbound/pg_audit.rs`,
@@ -24,18 +27,21 @@ other services share. Design: [teammates control plane](../../docs/design/teamma
   `x-teammates-github-run`, or an operator; never a name) and `AuditRecord`.
 - `src/wire.rs`: the headers, shared with the CLI.
 - `src/domain/error.rs`: `AdminError`, the same refusals for every area.
-- `src/inbound/admin_router.rs`: the route, its status per `AdminError`, and
-  `AdminApi` (OpenAPI).
+- `src/inbound/admin_router.rs`: the route over any `AdminCommands` (the
+  control plane), its status per `AdminError`, and `AdminApi` (OpenAPI).
 - `src/outbound/`: one port impl per area over the owning crate's admin
   service, mapping its errors onto `AdminError`.
 
 ## Recipes
 
 - Add an area: its command, outcome and handler in the owning crate's
-  domain (tested there) → a port in `src/domain/ports.rs` → a variant in
-  `AdminCommand` and `AdminOutcome` → the impl in `src/outbound/` → the
-  example match in `inbound/admin_router/test.rs` → the composition in
-  agent_harness_service → a `teammates_admin` subcommand.
+  domain (tested there) → its types in `src/domain/areas/<area>.rs` (the
+  `<Area>Area` port in `src/domain/ports.rs`, its `AdminCommand` and
+  `AdminOutcome` variants and `Unbuilt`'s impl already exist) → the impl in
+  `src/outbound/` → the example match and a recorder in
+  `inbound/admin_router/test.rs` → `.with_<area>(...)` in
+  agent_harness_service's `runtime_operations.rs` → a `teammates_admin`
+  subcommand.
 
 ## Checks
 
