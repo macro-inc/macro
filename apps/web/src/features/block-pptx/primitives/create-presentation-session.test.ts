@@ -167,3 +167,32 @@ describe('presentation session reload', () => {
     expect(t.watcherCount()).toBe(0);
   });
 });
+
+describe('presentation session edits', () => {
+  it('asks for new pixels before the changed slide outline is read back', async () => {
+    const t = setup();
+    await t.session.refresh();
+    const before = t.session.slideVersion(256);
+    let releaseOutline: () => void = () => {};
+    const outlineRead = new Promise<void>((resolve) => {
+      releaseOutline = resolve;
+    });
+    const read = t.engine.slideOutline;
+    t.engine.slideOutline = async (index) => {
+      await outlineRead;
+      return read(index);
+    };
+
+    const applied = t.session.apply([
+      { op: 'setText', slide: 256, shape: 2, text: 'Now' },
+    ]);
+    await vi.waitFor(() =>
+      expect(t.session.slideVersion(256)).toBeGreaterThan(before)
+    );
+
+    releaseOutline();
+    await applied;
+    expect(t.session.slideVersion(256)).toBe(before + 1);
+    t.dispose();
+  });
+});

@@ -185,6 +185,9 @@ export function createPresentationSession(
     const changedPages = result.changedLayouts ?? [];
     if (result.changedSlides.length === 0 && changedPages.length === 0) return;
     if (inMaster && result.changedSlides.length > 0) slidesStale = true;
+    // Pixels first: the engine already holds the change, so renders can go
+    // out now, ahead of the outline reads below, instead of after them.
+    bump([...result.changedSlides, ...changedPages]);
     const shownPages = pages();
     const [updates, pageUpdates] = await Promise.all([
       inMaster
@@ -221,7 +224,6 @@ export function createPresentationSession(
           });
           return { ...d, slides };
         });
-      bump([...result.changedSlides, ...changedPages]);
     });
   }
 
