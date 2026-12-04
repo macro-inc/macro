@@ -21,7 +21,9 @@ const scrollPastPage = async (page: Page) => {
   const top = await scrollTop(page);
   const pageBottom = await page
     .locator('[data-page-number="2"]')
-    .evaluate((pdfPage) => pdfPage.offsetTop + pdfPage.offsetHeight);
+    .evaluate(
+      (pdfPage: HTMLElement) => pdfPage.offsetTop + pdfPage.offsetHeight
+    );
   expect(top).toBeGreaterThan(pageBottom);
   return top;
 };
