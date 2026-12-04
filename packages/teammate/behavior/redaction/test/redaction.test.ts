@@ -13,6 +13,7 @@ const crate = join(
   '..',
   '..',
   'crates',
+  'platform',
   'secret_masking'
 );
 
