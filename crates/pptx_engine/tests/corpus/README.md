@@ -20,6 +20,11 @@ Requirements: Python 3.11 with `python-pptx` 1.0.2, `lxml`, `Pillow`, `XlsxWrite
 24.2 **with Impress** (`libreoffice-impress`; `libreoffice-core` alone cannot open PPTX) and
 poppler (`pdftoppm`, `pdfinfo`) for rendering.
 
+On Nix, `nixpkgs/d98abf5cf5914e5e4e9d57205e3af55ca90ffc1d#libreoffice` is exactly 24.2.7.2 (with
+`#poppler_utils`). Run LibreOffice (`render_references.py`, `roundtrip --libreoffice`) outside
+`nix develop` or with `LD_LIBRARY_PATH` unset: the dev shell's newer glib makes `soffice.bin`
+fail to load (`GLIBC_ABI_GNU2_TLS not found`) and every deck fails.
+
 ## manifest.json
 
 ```jsonc
@@ -146,7 +151,10 @@ This writes `/tmp/pptx-refs/<stem>/slide-NNN.png` and `meta.json` (`slides`, `wi
 `height`, `libreoffice_version`, `source_sha256`, `pdf_pages`, `expected_slides`). Hidden slides
 are exported. A deck is skipped while its `meta.json` matches the source hash and width. Each
 worker uses a private LibreOffice profile. The script warns when the PDF page count differs from the
-slide count. Write renders outside the repository.
+slide count. Write renders outside the repository. The generated fontconfig still includes the
+host's `/etc/fonts/fonts.conf`, so glyphs the bundled fonts lack (CJK, symbols) fall back to
+whatever the host has installed: references from another machine can score a few slides
+differently with no engine change (`text-unicode`, some wild decks).
 
 LibreOffice is a *reference* renderer, not ground truth. Gaps seen in this corpus with 24.2:
 reflection, inner shadow, 3D bevel/extrusion, compound (`dbl`, `thickThin`…) and
