@@ -1121,7 +1121,10 @@ the event composer's calendar swatch and the agent's draft preview, all read thr
 `useCalendarSources`.
 The phone navigation drawer uses plain account captions and calendar rows rather
 than the old header-gear settings sheet. Visibility still writes the same
-browser-local calendar preferences. A long press on a calendar row opens its
+browser-local calendar preferences. Its Team section has the Out of office
+checkbox and Configure, which shows how many teammates are chosen and opens
+the teammate picker's phone sheet (`useTeamOooMemberChoice`, shared with the
+desktop sidebar). A long press on a calendar row opens its
 options, whose Color row is the same picker and saves the same account color as
 the sidebar's dot (Reset is offered once the account holds a color for it). The separate Settings page contains display
 preferences, account consent actions, availability hours and busy calendars, next

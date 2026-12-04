@@ -1039,7 +1039,9 @@ Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and go to the search service, which lists the sender's
 messages and the speaker's call segments: channel/call browsing cannot enforce
 those message-level filters, so no unfiltered browse results appear. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
-**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
+**Search for**) opens Global Search on the same text, including when the Search view is already open: a Search split, the focused one first, takes the text and the keyboard instead of a second Search opening
+(`createGlobalSearchOpener`; Command K closes without refocusing the split that
+had focus). Shift on Command K's **Search for “…”** row opens a second Search beside when another split fits there (below the active split with Option+Shift, `duplicateWhenRoom`), and otherwise also goes to the open one. If extraction fails
 or times out (or the client rejects its answer), **Search for** keeps the
 typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
 says automatic suggestions are unavailable; the person sees exactly what is
@@ -1411,7 +1413,34 @@ menu has **Keep as my routine**, which moves it to the main list and stops it
 pausing or being deleted with its creator. Switching a creator off pauses its
 sub-routines and switching it on resumes only those; deleting it deletes them,
 and the delete dialog says **The N routines it created will be deleted too.**
-In a run's details, **Created** lists the sub-routines that run created.
+In a run's details, **Created or spawned again** lists the sub-routines that
+run created or replaced by key.
+
+A routine with steps can define the sub-routines its runs start (its task's
+`sub_routines`; code starts one with `subRoutines.<id>.spawn(...)`). Its
+**Steps** section shows each definition indented under the first code step
+that starts it, as a group named **Sub-routine <name>**: its icon (a button
+that opens the icon picker when routine appearance is on), its name (edited in
+place), a pill for what starts it (**Once · dynamic time**, **Once · N min
+later**, **Repeats · <schedule>**), **Started with** and the inputs each spawn
+gives it, then its own step cards, whose knobs, Ask AI instructions, order and
+**Show code** work as the routine's own, with no **Add step**; its last step
+can't be deleted, and an Ask AI step can't be duplicated (here or in the
+routine). A step that starts a sibling with `macro.routines.spawn('<id>', ...)`
+places that definition too. Definitions no step starts follow the steps under
+**Sub-routines no step starts yet**. Edits save with the routine; removing the
+last definition sends `sub_routines: []`, and a spawned routine's `inputs` are
+sent back as stored. A drafted routine whose sub-routine code fails the type
+check shows the problems on that sub-routine's step and can't be saved until it
+is drafted again. A step whose code still creates a routine inline with
+`macro.routines.create({...})` shows that routine read-only under it (name,
+**Once** / **Repeats**, its prompt) with a note to ask AI to define it as a
+sub-routine.
+Adding sub-routines to a routine that doesn't define any yet needs the owner's
+`enable-routine-sub-routines` flag (on locally without it); without it the save
+is refused with a note to start follow-up routines with
+`macro.routines.create` instead. A routine that already defines sub-routines
+saves its edits either way.
 
 The list's top bar has **Routines** with **All** / **On** tabs (each with a
 count) on the left and **Create routine** and search on the right;
@@ -2222,7 +2251,8 @@ after opening another item, Back returns to that default view.
 Within one tab (or the whole layout when desktop tabs are off), entity content
 can be open in only one split or inline preview/detail view at a time. Desktop
 tabs each hold their own instance. Shell components may have duplicate splits
-when `allowDuplicate` is enabled. The split header's Duplicate split copies
+when `allowDuplicate` is enabled, or with `duplicateWhenRoom` when a new split
+fits where it opens. The split header's Duplicate split copies
 only shells: it is disabled while the split's route claims an entity, including
 one shown inside a shell (a Mail thread, a task, a CRM record).
 An Agents conversation route counts as the same entity as its agent or chat block.

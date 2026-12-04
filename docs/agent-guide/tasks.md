@@ -498,7 +498,8 @@ sends `tasks.create({ dueDate: '2026-12-05' })` as `2026-12-05T00:00:00Z`.
 With `enable-whole-day-dates` (on in dev and on a local stack), the server
 applies the rule for the acting user and the task's owner: SetEntityProperty
 stores a whole day at 00:00 UTC of the date as written, a Notion import stores
-a bare date that way, and **Task is due** fires at 9:00 on that date. Without
+a bare date that way, applying a project template writes the project's and its
+starter tasks' dates that way, and **Task is due** fires at 9:00 on that date. Without
 the flag, whole days are read and written as before. Verify across zones with
 `Emulation.setTimezoneOverride`.
 
@@ -576,7 +577,7 @@ start, planning the session that entry replaced again when the first timer was
 started from one, then delete the entry it saved; if that delete fails, the
 restarted timer is discarded and the restored session removed, so the entry
 stays the one record). Edit and Undo close
-their toast before they act, so it never covers the entry dialog or sheet. A timer past eight
+their toast before they act, so it never covers the entry dialog or sheet. On a phone the Time sheet closes when its Start timer or Stop and log is pressed, as the title menu does, so the toast that follows takes the first tap. A timer past eight
 hours is refused on stop, and on a start that would stop it: the dialog sets
 when you stopped, logs all of it (up to 24 hours) or discards it, and a start
 then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
