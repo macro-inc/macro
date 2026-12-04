@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const fixture =
+const FIXTURE =
   '/src/features/channels-view/components/rail/next/browser-test/section-rows.html';
 
 // The rows each section lists before its own: the row in view and the
@@ -25,7 +25,7 @@ async function frames(page: Page, count: number) {
 }
 
 async function openSidebar(page: Page) {
-  await page.goto(fixture);
+  await page.goto(FIXTURE);
   await page.getByRole('button', { name: 'Open sidebar' }).click();
   await expect(page.locator('[data-row="team-0"]')).toBeVisible({
     timeout: 30_000,
