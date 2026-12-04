@@ -83,6 +83,12 @@ export default {
   sharingBusy: 'Busy blocks',
   sharingDetails: 'Event details',
   sharingNothing: 'Nothing',
+  sharingBusyDescription:
+    "Teammates see when you're busy, and your time off without a title.",
+  sharingDetailsDescription:
+    'Teammates see your time off titles, and their agents can read your events, except private ones.',
+  sharingNothingDescription:
+    "Teammates don't see your availability or time off.",
   searchPageTitle: 'Calendar search',
   backToSearch: 'Back to search',
   searchOutsideRange: "Outside the calendar's navigable range",
@@ -275,4 +281,11 @@ export default {
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',
+  // A Tasks list row's mark: the task has time planned on the calendar.
+  taskPlanned: 'Planned',
+  // Takes a planned block off the calendar.
+  removeSession: 'Remove',
+  // Logs a missed block's planned length in one press, as `Log 1h`.
+  logSession: 'Log {{length}}',
+  sessionSaveFailed: 'Couldn’t change your planned time',
 };

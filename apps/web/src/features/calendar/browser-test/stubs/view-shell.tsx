@@ -5,11 +5,16 @@ export function useViewShell() {
   return { aside: { isOverlay: () => false, collapse: () => {} } };
 }
 export const CollapsibleSection = {};
-// The calendar list's rows: a plain disclosure button and its branch.
+// The calendar list's rows: a plain disclosure button and its branch; the
+// phone Booking links' and the Tasks list's plain rows, and a row's icon slot.
 export const ViewSidebar = {
   Control: (props: ComponentProps<'button'>) => (
     <button type="button" {...props} />
   ),
+  Item: (props: ComponentProps<'button'>) => (
+    <button type="button" {...props} />
+  ),
+  Icon: () => <span class="size-4" />,
   Branch: (props: { open: boolean; children: JSX.Element }) => (
     <Show when={props.open}>{props.children}</Show>
   ),

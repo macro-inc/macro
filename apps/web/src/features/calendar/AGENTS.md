@@ -67,6 +67,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
 - Reuse each slot's FullCalendar for dates within one view, remount only at view-type changes, and never overlay another grid.
 - Remeasure interactive grids when their host resizes without a window event.
+- Format FullCalendar headers through its date environment; Month weekday markers are UTC-based, not local dates, and all views share the Sunday-zero week-start preference.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar.
 - Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.
@@ -95,6 +96,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Filter cached team overlays by viewer/team member choices; use the shared people picker with stable open ordering and no upcoming area for zero choices.
 - Keep sidebar booking links in a persisted, five-row section; reuse SchedulingHost and existing dialogs for in-place details, editing, and creation.
 - Task due flags are all-day items whose ids start `task-due:` (`core/calendar-task.ts`): keep them out of event selection, colors and chip registration, sort them after events in a day's all-day row (`EVENT_ORDER` in `CalendarGrid.tsx`), read due days through `startDueOf` (never a calendar copy of the whole-day rule), and keep `data-calendar-task` on each task row's root so the row can become a drag source.
+- Planned and logged time blocks are timed items whose ids start `task-session:` and `task-logged:` (`core/calendar-session.ts`): keep them out of event selection, colors and chip registration as due flags are, and plan, move and remove them only through time tracking's planned-session writes (`createPlannedSessionWrites`), never a calendar copy.
 - Give each menu or popover in the calendar page's header, sidebar and search `onPointerDownOutside={closeMenuWithoutCreatingEvent}` (`utils/open-event-outside-press.ts`): the press that dismisses it otherwise reaches FullCalendar and opens a new event. A Kobalte popover handles an outside press only while it is the top layer, so one nested in event details or the composer needs its own.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.

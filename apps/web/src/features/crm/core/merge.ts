@@ -52,6 +52,15 @@ export type MergeConflict = {
   dropped: { recordId: string; value: unknown }[];
 };
 
+/**
+ * For a people merge, the LinkedIn profiles that differ: the survivor's, else
+ * the first merged person's, is kept.
+ */
+export type MergeLinkedinConflict = {
+  kept: string;
+  dropped: { recordId: string; url: string }[];
+};
+
 /** The review an admin confirms before merging companies or people. */
 export type MergeReview = {
   revision: string;
@@ -71,6 +80,8 @@ export type MergeReview = {
   /** Pipelines where the record that stays will have several entries. */
   sharedPipelines: { pipelineId: string; name: string; entriesAfter: number }[];
   conflicts: MergeConflict[];
+  /** Older servers omit it. */
+  linkedinConflict?: MergeLinkedinConflict | null;
   emailSync: { survivorSyncs: boolean; keptOut: string[] };
   /** How many teammates' email sharing names a merged record. */
   sharingRules?: { teammates: number; keepFits: boolean } | null;
@@ -114,6 +125,7 @@ export type MergePeopleReview = Pick<
   | 'moves'
   | 'sharedPipelines'
   | 'conflicts'
+  | 'linkedinConflict'
   | 'sharingRules'
 >;
 

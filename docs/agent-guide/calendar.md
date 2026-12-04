@@ -106,6 +106,10 @@ cache serves again; then it moves to the server's id.
 
 ## Month and Agenda
 
+Week starts on Sunday or Monday consistently in the mini calendar, main grids,
+and Agenda ranges. Weekday headers use the calendar's date formatter so local
+time zones do not shift the labels relative to the dates and event columns.
+
 Desktop Month budgets event rows per day, so a busy neighbor cannot force a
 more-link into a day whose events fit. Resizing the calendar pane and changing
 between five- and six-week months recompute capacity, including during paging.
@@ -644,6 +648,31 @@ refused plan shows its reason in the popover. Focus moves to the search when
 the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
 task (see Planned time in the tasks walkthrough).
 
+With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
+(not phone Month) and Agenda window mounts `CalendarSessions`
+(`calendar-view/views/calendar-sessions.tsx`) inside a `TimeTrackingProvider`. It
+reads the viewer's planned sessions and logged time on tasks through time
+tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
+blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
+`task-logged:<id>`): planned outlined, logged tinted, and a planned block that
+ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
+`Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
+snapped to 30 minutes, with no dialog; all-day and Month drops are refused
+(`selectAllow`, since a `create: false` drag never reaches `eventAllow`), and a
+page that can't plan refuses the row (`dropAccept`). A planned or missed block of
+an open task moves by drag (long press on touch), resizes by its edges, and
+Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
+block's circle completes its task, and a closed task's sessions that have not
+started are hidden. Clicking
+a block opens a popover (a sheet on a phone): the task title, which opens it as a
+due flag's does, its time, Start timer (or the running count with Stop), `Log
+<length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
+while one of its sessions in the next 28 days has not ended. Start timer starts
+the task's timer without linking the session until the API takes a planned
+session id, so a stopped timer leaves the planned block beside the logged one.
+A server without the planned-session fields fails the reads: no blocks, and rows
+don't drag.
+
 Desktop `Booking links` is a persisted collapsible section below the Tasks section,
 or the mini calendar without it.
 Up to five active links appear with leading link icons and separate hover copy/edit
@@ -833,7 +862,13 @@ after a change, including when the server's `team_sharing_changed` push arrives.
 These are Macro read permissions. They do not change Google Calendar ACLs,
 invite teammates to meetings, or let teammates edit, RSVP, or manage reminders.
 The sharing choice covers every currently authorized calendar synced to Macro.
-Private/confidential events only expose generic time blocks.
+Private/confidential events only expose generic time blocks. `Busy blocks`
+gives teammates busy time (team availability: the agent tool and the phone
+composer's People busy marks) and untitled blocks in `Team out of office`.
+`Event details` adds out-of-office titles there and non-private event details
+through `GET /calendar-events/team` (the SDK's `calendar.teamPage`), which no
+screen reads. `Nothing` leaves the user out of all of them. The option
+descriptions say this; keep them true when a level's reach changes.
 
 Which calendars count toward the user's availability is the **Busy** switch on
 each Connected calendars row (above); the team settings have no list of their
@@ -990,7 +1025,10 @@ requested calendar's account is gone) open it only to connect a new account,
 and go straight to the consent of the viewer's own inbox without working
 calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
 when its requested calendar's inbox lost access) goes straight to that inbox's
-consent. Every other
+consent. A draft whose viewer has no calendar to write to, no inbox holding
+the requested calendar and no inbox still discovering its first calendars
+reads `Connect a calendar to create this event.` beside `Connect calendar`
+rather than asking them to wait for a sync. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar

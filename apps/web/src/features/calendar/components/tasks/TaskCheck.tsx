@@ -4,7 +4,9 @@ import { cn } from '@ui/utils/classname';
 
 /**
  * A task's status glyph as its checkbox: pressing it completes the task.
- * Its press never reaches the row or chip around it, which open the task.
+ * Its press never reaches the row or chip around it, which open the task;
+ * nor do Enter and Space, which a grid chip's own key handler takes as a
+ * click and cancels before the button can act on them.
  */
 export function TaskCheck(props: {
   title: string;
@@ -34,6 +36,9 @@ export function TaskCheck(props: {
       )}
       on:pointerdown={stop}
       on:mousedown={stop}
+      on:keydown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') stop(event);
+      }}
       on:click={(event) => {
         event.stopPropagation();
         event.preventDefault();

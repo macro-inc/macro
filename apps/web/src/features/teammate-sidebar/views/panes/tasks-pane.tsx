@@ -8,8 +8,9 @@ import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { TagSetsQueryProvider } from '@property/tags/tag-sets-context';
+import { useTeamAgentTasksChanged } from '@queries/team-agents/activity';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { createEffect, on, onCleanup, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { PaneError, PaneLoading, PaneMessage } from './pane-states';
 
 /**
@@ -53,19 +54,14 @@ export function TasksPane(props: { agent: TeamAgent }) {
   );
 }
 
-/** The list is read again this often while the pane is shown. */
-const TASKS_POLL_MS = 60_000;
-
 function TasksPaneList(props: { agent: TeamAgent }) {
   const { source } = useTasksView();
-  // Nothing pushes a task the teammate makes to the viewer's list, so it is
-  // read again as the teammate's status changes (it works on the task) and
-  // every minute while shown.
-  const refresh = () =>
-    fireAndForget(source.refresh(), 'teammate-sidebar.tasks.refresh');
-  createEffect(on(() => props.agent.activity?.at, refresh, { defer: true }));
-  const timer = setInterval(refresh, TASKS_POLL_MS);
-  onCleanup(() => clearInterval(timer));
+  // The gateway says when a task assigned to the teammate is created,
+  // changed or deleted; the list is read again with the viewer's access.
+  useTeamAgentTasksChanged(
+    () => props.agent.userId,
+    () => fireAndForget(source.refresh(), 'teammate-sidebar.tasks.refresh')
+  );
 
   return (
     <div data-teammate-tasks class="flex min-h-0 flex-1 flex-col">
