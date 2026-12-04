@@ -358,9 +358,13 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   discovers its endpoints from its issuer, so its own authorize URL can't
   carry the prompt. That IdP's reconcile lambda
   (`infra/stacks/fusionauth-instance/templates/reconcile_microsoft_signin.js`)
-  refuses any sign-in whose verified id_token lacks `xms_edov: true` (the
-  email's domain verified by Microsoft), so FusionAuth creates or links no
-  user on an unverified address.
+  requires a signature-verified id_token with an email matching UserInfo.
+  Organizational accounts require a positive `xms_edov` value (the email's
+  domain verified by Microsoft). An absent claim is accepted only for the
+  exact Microsoft consumer tenant ID and issuer in the signed token; explicit
+  false or malformed values still fail. Consumer email is domain-owner
+  verified under Microsoft's MSA policy. A personal account acting as a guest
+  in an organizational tenant does not qualify for this exception.
 - A session code (`/session/login/{session_code}`, the native and dev-proxy
   SSO handoff) redeems once: `take_mobile_login_session` reads and deletes it
   in one Redis script, so concurrent redemptions yield one success. A failed
