@@ -2,49 +2,41 @@
 
 ## What it is
 
-Belongs to Search (Soup): typed filter DTOs for every entity type searchable
-in soup/search, plus the AST layer that expands them into a strict,
-logically-combinable query form.
+Part of Search (Soup): typed filter DTOs for every entity type searchable in
+Soup and search, plus the AST layer that expands them into a strict, logically
+combinable query form.
 
 ## Start here
 
-- `src/lib.rs`: the public filter structs (`DocumentFilters`, `EmailFilters`,
-  `ChannelFilters`, `CallFilters`, `EntityFilters`, ...) — one per entity type,
-  bundled together in `EntityFilters`.
-- `src/ast.rs` + `src/ast/<entity>.rs`: typed AST literals each filter struct
-  expands into, via `ExpandFrame`/`Expr` from `filter_ast`, for consumers that
-  need a logical (AND/OR/NOT) representation instead of a flat DTO.
-- `src/ast/tests.rs`: expansion test coverage per entity type.
+- `src/lib.rs`: the filter structs (`DocumentFilters`, `EmailFilters`,
+  `ChannelFilters`, `CallFilters`, ...), bundled in `EntityFilters`.
+- `src/ast.rs` + `src/ast/`: the typed AST literals each filter expands into,
+  via `filter_ast`'s `ExpandFrame` / `Expr`.
+- `src/ast/tests.rs`: expansion coverage per entity type.
 
 ## Scope
 
-- Owns: the filter DTO shape for every soup entity type, their `IsEmpty`
-  semantics (an empty filter must impose no constraint), and the AST expansion
-  used to turn a filter into a query.
-- Not here: the `fef:` filter-query-language parser (`filter_ast`), applying
-  filters to a search backend (OpenSearch/Postgres), or authorization checks
-  on filter values (e.g. CRM domain/address ownership) — those live in the
-  service that calls in (e.g. `email`, `crm`).
+- Owns: the filter shape for every Soup entity type, their `IsEmpty` semantics
+  (an empty filter imposes no constraint), and AST expansion.
+- Not here: the `fef:` query-language parser → `crates/filter_ast`; applying
+  filters to a backend and authorizing filter values (such as CRM ownership) →
+  the calling service (`email`, `crm`, `soup`, ...).
 
 ## Boundaries
 
 - Depends on: `filter_ast`, `document_sub_type`, `notification_state`,
   `model_file_type`, `model_owner`, `macro_user_id`.
-- Used by: crates building soup/search queries (`graphql_soup`,
-  `database_sql`/`databases_sql`, `email`, `channels`, `crm`, `call`,
-  `github_pull_requests`, `ai_tools`, `search_service`, `item_filter_index`);
-  a new field here needs each `IsEmpty` impl updated or filters silently stop
-  being "no-ops" when empty.
+- Used by: `graphql_soup`, `databases_sql`, `email`, `channels`, `crm`, `call`,
+  `ai_tools`, `search_service`, `item_filter_index` and others. It also builds
+  into the browser cache, so keep it wasm-safe.
 
 ## Recipes
 
-- Add a filter field to an existing entity (e.g. `EmailFilters`): add the
-  field in `src/lib.rs` → update that struct's `IsEmpty` impl (the destructure
-  forces you not to forget it) → add/extend the matching AST literal in
-  `src/ast/<entity>.rs` → extend `src/ast/tests.rs`.
-- Add a new filterable entity type: new struct + `IsEmpty` impl in
-  `src/lib.rs` → new `src/ast/<entity>.rs` module declared in `src/ast.rs` →
-  field on `EntityFilters` → the caller's expansion code.
+- Add a field: the struct in `src/lib.rs` → its `IsEmpty` impl (the destructure
+  forces it) → the AST literal under `src/ast/` → `src/ast/tests.rs`.
+- Add an entity type: struct + `IsEmpty` in `src/lib.rs` → a module under
+  `src/ast/` declared in `src/ast.rs` → a field on `EntityFilters` → the
+  caller's expansion code.
 
 ## Checks
 
@@ -52,26 +44,24 @@ logically-combinable query form.
 
 ## Gotchas
 
-- CRM associations serialize company/contact IDs or the unit string `activity`.
-  The CRM service resolves activity scope; clients do not enumerate record IDs.
-
-- Several entity types (initiatives, agent sessions, databases, forms) are opt-in: `include:
-  false` by default, and asking for specific ids/owners (or, for initiatives,
-  notification states) also implicitly opts in — don't assume an empty
-  `include` flag means "show everything".
 - `#![deny(missing_docs)]`: every new public field needs a doc comment.
-- `EmailFilters` fields that only search applies (`view`, `exclude_views`,
-  `text_matches`, `label_names`, `favorite`, `has_attachment`, `sent_after`,
-  `sent_before`) make expansion into a list filter an
-  `ExpandErr::SearchOnlyEmailFilter`; add a new one to `search_only_filter`.
-- `EmailLiteral::Subject` holds a `SubjectQuery`: trimmed, 1-200 characters;
-  deserialization rejects anything else. `Attachment` kinds serialize as
-  `pdf`, `image`, `document`.
-- Represent DATE presence as `DateRange` with both bounds open and absence as its negation; `start` is inclusive and `end` exclusive.
-- Export filter intervals as `PropertyDateFilterRange` in schemas to distinguish half-open optional bounds from stored, inclusive `models_properties::DateRange` values.
-- Keep DATE evaluation in Soup/OpenSearch; call, email, and frecency treat date literals as false and preserve ordinary boolean negation.
-- `DateRange.whole_days_in` and the initiative `DueBound.whole_days_in` are the viewer's zone, set by Soup from the request (`EntityFilterAst::with_whole_days_in`), not part of the filter language; `DueBound` skips it in serde, so a cursor holds the bare instant it always did. `WholeDayZone` checks the name's shape only: this crate builds into the browser cache, which has no tz database.
+- Initiatives, agent sessions, databases and forms are opt-in (`include: false`
+  by default); asking for specific ids or owners also opts in.
+- Email fields only search applies (`view`, `text_matches`, `sent_after`, ...)
+  fail list expansion with `ExpandErr::SearchOnlyEmailFilter`; add a new one to
+  `search_only_filter`.
+- CRM associations serialize company or contact ids or the unit string
+  `activity`; the CRM service resolves activity scope.
+- DATE presence is a `DateRange` with both bounds open, absence its negation;
+  `start` is inclusive and `end` exclusive. Export intervals as
+  `PropertyDateFilterRange`, distinct from stored `models_properties::DateRange`.
+- DATE evaluation stays in Soup and OpenSearch; call, email and frecency treat
+  date literals as false.
+- `whole_days_in` is the viewer's zone, set by Soup from the request, not part
+  of the filter language; `DueBound` skips it in serde so cursors are unchanged.
+  `WholeDayZone` checks only the name's shape: the browser build has no tz
+  database.
 
 ## Related
 
-- Rules: `.agents/rules/rust/code.md` (CS-54 missing-docs)
+- Rules: `.agents/rules/rust/code.md` (missing docs)

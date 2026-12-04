@@ -5,7 +5,7 @@
 Part of billing: the Stripe event inbox. The webhook stores each verified
 event; per-consumer cursors apply them in order per Stripe customer, with
 retries and dead-lettering; a daily audit compares Stripe with what Macro
-holds. Design: `docs/architecture/stripe-event-inbox.md`.
+holds.
 
 ## Start here
 
@@ -24,8 +24,8 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
 - Owns: `stripe_events`, `stripe_event_cursor`, `stripe_objects`,
   `stripe_customer_listing`, `stripe_audit_run`, `stripe_audit_mismatch`.
 - Not here: what an event means for a domain. Consumers implement
-  `EventConsumers` in the host (`services/authentication_service`
-  `src/outbound/stripe_consumers.rs`).
+  `EventConsumers` in the host
+  (`services/authentication_service/src/outbound/stripe_consumers.rs`).
 
 ## Boundaries
 
@@ -60,11 +60,15 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
   `PAYLOAD_RETENTION` never rewinds a cursor.
 - An event arriving behind a cursor rewinds it, so later events apply
   again; that is why consumers must be idempotent beyond crash replays.
-- Deploy only through `deploy_all_services.yml`, which migrates first;
-  rollback and resend steps: `docs/runbooks/stripe-event-inbox.md`.
+- Deploy only through `.github/workflows/deploy_all_services.yml`, which
+  migrates first; rollback and resend steps are in the runbook.
 - Same-second events order by event id, which is not Stripe's order; the
   projection keeps the later-received snapshot on a tie.
 - Log messages `stripe inbox cursor dead-lettered`, `stripe inbox dead
   cursors`, `stripe inbox backlog` and `stripe audit mismatch` are monitor
-  contracts
-  (`infra/stacks/monitoring/monitors/stripe-inbox.ts`).
+  contracts (`infra/stacks/monitoring/monitors/stripe-inbox.ts`).
+
+## Related
+
+- Docs: [design](../../docs/architecture/stripe-event-inbox.md),
+  [runbook](../../docs/runbooks/stripe-event-inbox.md)

@@ -2,35 +2,28 @@
 
 ## What it is
 
-Part of the Search feature. Postgres name search over channels and chats,
-used by `search_service`'s name-match path (unified `/search` in `name` and
-`name_content` mode, `/search/channel/name`) and by AI tools, plus match
-highlighting.
+Part of the Search feature: Postgres name search over channels and chats, plus
+match highlighting. Used by `search_service`'s name-match path (unified
+`/search` in `name` and `name_content` mode, `/search/channel/name`) and by AI
+tools.
 
 ## Start here
 
-- `src/channel.rs` + `src/channel/test.rs`: `search_channel_names`. Viewer-aware:
-  a DM is found by the other participant, an unnamed private channel by any
-  other member, a persona DM by its bot, and any channel by another active
-  member's address for a term holding `@` (in part, or whole when exact),
-  never by the viewer's own. The SQL match is
-  `channels::outbound::channel_name::match_channel_names`; this crate splits
-  the query into terms, builds the patterns (and the excluded ones, for the
-  words a minus leaves out, the same way), pages, resolves and highlights.
-- `src/chat.rs` + `src/chat/test.rs`: `search_chat_names`; a chat whose name
-  holds one of `excluded_terms` (a literal substring) is left out, and a
-  chat must meet every group of `tag_groups` by any one of its option ids.
-- `src/highlight.rs`: `highlight_name` — marks up matched substrings.
-- `fixtures/`: SQL seed fixtures (`channel.sql`, `channel_members.sql`,
-  `chat.sql`, `chat_tags.sql`) used by the tests.
+- `src/channel.rs` + `src/channel/test.rs`: `search_channel_names`. This crate
+  splits the query into terms, builds the match and excluded patterns, pages,
+  resolves and highlights; the SQL match is
+  `channels::outbound::channel_name::match_channel_names`.
+- `src/chat.rs` + `src/chat/test.rs`: `search_chat_names` and its SQL.
+- `src/highlight.rs`: `highlight_name` marks up matched substrings.
+- `fixtures/`: SQL seed fixtures for channels, members, chats and chat tags.
 
 ## Scope
 
-- Owns: name-search patterns, cursors and highlighting for channels/chats; the
-  chat name SQL.
-- Not here: the channel naming rule and its SQL → `channels`
-  (`src/outbound/channel_name.rs`); content/full-text search →
-  `models_search`, `search_service`; the OpenSearch-indexed entity types →
+- Owns: name-search patterns, cursors and highlighting for channels and chats;
+  the chat name SQL.
+- Not here: the channel naming rule and its SQL →
+  `crates/channels/src/outbound/channel_name.rs`; content and full-text search →
+  `models_search`, `search_service`; OpenSearch entity types →
   `models_opensearch`.
 
 ## Boundaries
@@ -41,10 +34,18 @@ highlighting.
 
 ## Checks
 
-- `cargo test -p name_search` (`SQLX_OFFLINE` unset; requires local MacroDB).
-- `nix develop --command just prepare_db` from the repo root if SQLx cache
-  metadata is stale.
+- `cargo test -p name_search` (`SQLX_OFFLINE` unset; needs a local MacroDB).
+
+## Gotchas
+
+- Channel name search is viewer-aware: a DM is found by the other participant,
+  an unnamed private channel by any other member, a persona DM by its bot, and a
+  term holding `@` matches another active member's address, never the viewer's
+  own.
+- Chat exclusions are literal substrings; a chat must meet every `tag_groups`
+  group by any one of its option ids.
 
 ## Related
 
 - Rules: `.agents/rules/rust/db.md`
+- Docs: `crates/channels/AGENTS.md`
