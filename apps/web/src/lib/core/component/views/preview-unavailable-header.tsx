@@ -1,7 +1,3 @@
-import {
-  type FileOperation,
-  SplitFileMenu,
-} from '@components/app/split-layout/components/SplitFileMenu';
 import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
 import {
   EntitySplitLabel,
@@ -12,12 +8,7 @@ import type { BlockAlias, BlockName } from '@core/block';
 import { Permissions } from '@core/component/SharePermissions';
 import { Show } from 'solid-js';
 import { usePreviewUnavailableHeader } from './shared/preview-unavailable-parts';
-
-const OPS: FileOperation[] = [
-  { op: 'rename' },
-  { op: 'moveToProject' },
-  { op: 'delete' },
-];
+import { UnavailableFileMenu } from './shared/unavailable-file-menu';
 
 /**
  * The split title of a file that can't be shown, yet or at all: its name and
@@ -55,14 +46,10 @@ export function DesktopPreviewUnavailableHeader(props: {
         />
       </SplitHeaderLeft>
       <SplitTitleFileMenu>
-        <SplitFileMenu
-          id={props.documentId}
-          itemType="document"
-          name={header.name()}
-          ops={OPS}
-          tools={[header.share]}
+        <UnavailableFileMenu
+          documentId={props.documentId}
           entityKind={props.entityKind}
-          permissions={header.permissions()}
+          withShare
           buttonClass="order-first"
         />
       </SplitTitleFileMenu>

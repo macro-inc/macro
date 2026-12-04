@@ -101,7 +101,7 @@ export function PhoneWhen(props: {
             <ToggleSwitch
               size="lg"
               class="min-h-11 w-full flex-row-reverse justify-between"
-              label={t('calendar.composerAllDay')}
+              label={t('calendar.allDay')}
               labelClass="text-base text-ink"
               checked={model.state().allDay}
               disabled={model.fieldIsDisabled('allDay')}

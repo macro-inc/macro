@@ -1,5 +1,6 @@
 import { globalSplitManager } from '@app/signal/splitLayout';
 import type { useSplitLayout } from '@components/app/split-layout/layout';
+import type { OpenSplitResult } from '@components/app/split-layout/layoutManager';
 import { Telemetry } from '@macro-inc/observability';
 import type { ProjectSection } from './core/project';
 import { projectHostedContent } from './project-content';
@@ -13,7 +14,7 @@ export function openProject(
     newSplit?: boolean;
     discussionId?: string;
   } = {}
-) {
+): OpenSplitResult {
   const section = options.discussionId
     ? 'overview'
     : (options.section ?? 'overview');
@@ -34,12 +35,13 @@ export function openProject(
       });
       existing.activate();
       span.setAttr('project.outcome', 'retargeted');
-      return;
+      return { status: 'navigating' };
     }
     const result = layout.openWithSplit(content, {
       preferNewSplit: options.newSplit,
     });
     span.setAttr('project.outcome', result?.status ?? 'unavailable');
+    return result;
   } finally {
     span.end();
   }

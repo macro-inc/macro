@@ -84,6 +84,7 @@ export function CalendarDraft(props: {
     initialValues: recurrenceValues(),
     state: recurrenceValues,
     recurrenceTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    english: true,
   });
   createEffect(
     on(

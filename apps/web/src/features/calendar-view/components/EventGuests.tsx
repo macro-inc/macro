@@ -25,7 +25,7 @@ import {
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useOpenEventEmail } from '@app/features/calendar-view/components/use-open-event-email';
 import { copyGuestEmails } from '@app/features/calendar-view/copy-guest-emails';
-import { inEnglishWhen, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { isMobile } from '@core/mobile/isMobile';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
@@ -186,9 +186,7 @@ function ForwardInvitationForm(props: {
   event: CalendarEvent;
   onSend: (forward: InvitationForward) => void;
   onClose: () => void;
-  english?: boolean;
 }) {
-  const say = (read: () => string) => inEnglishWhen(props.english, read);
   const { options, current } = createGuestOptions(() => props.event);
   const [added, setAdded] = createSignal<SelectedEventEditorGuest[]>([]);
   const send = () => {
@@ -212,15 +210,14 @@ function ForwardInvitationForm(props: {
         added={added()}
         onAddedChange={setAdded}
         onClose={props.onClose}
-        addedLabel={say(() => t('calendar.forwardTo'))}
-        english={props.english}
+        addedLabel={t('calendar.forwardTo')}
       />
       <div class="flex shrink-0 items-center gap-2 border-t border-edge-muted p-2">
         {/* Google says the same of its own forward. The server decides
             whether recipients get an invitation to answer or a file to add,
             so this says only what both share. */}
         <p class="min-w-0 flex-1 text-xs text-ink-muted">
-          {say(() => t('calendar.forwardNote'))}
+          {t('calendar.forwardNote')}
         </p>
         <Button
           variant="secondary"
@@ -229,7 +226,7 @@ function ForwardInvitationForm(props: {
           disabled={added().length === 0}
           onClick={send}
         >
-          {say(() => t('calendar.forward'))}
+          {t('calendar.forward')}
         </Button>
       </div>
     </div>
@@ -345,14 +342,10 @@ export function EventForwardInvitationAction(props: {
   invites: GuestInviteController;
   showLabel?: boolean;
   disabled?: boolean;
-  /** Shown in English, for the composer, which isn't translated yet. */
-  english?: boolean;
 }) {
   return (
     <GuestEditorAction
-      label={inEnglishWhen(props.english, () =>
-        t('calendar.forwardInvitation')
-      )}
+      label={t('calendar.forwardInvitation')}
       icon={<PaperPlaneTiltIcon class="size-4 shrink-0" />}
       open={props.invites.forwardEditorOpen()}
       onOpenChange={props.invites.setForwardEditorOpen}
@@ -363,7 +356,6 @@ export function EventForwardInvitationAction(props: {
         event={props.event}
         onSend={props.invites.forward}
         onClose={() => props.invites.setForwardEditorOpen(false)}
-        english={props.english}
       />
     </GuestEditorAction>
   );

@@ -765,3 +765,60 @@ async fn gmail_pushes_read_the_labels_only_for_a_label_macro_lacks() -> Result<(
     assert_eq!(label_reads(), reads + 1, "the new label is read once");
     stack.finish().await
 }
+
+/// A label write Gmail turns away twice still reaches Gmail within seconds:
+/// each retry waits a short, growing backoff, not the retry queue's
+/// minute-long visibility timeout.
+///
+/// When this fails: an archive, read or label change on a mailbox Gmail is
+/// pushing back on reaches Gmail a minute or more late for every refusal.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_label_write_turned_away_twice_reaches_gmail_within_seconds() -> Result<(), Report>
+{
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    let delivered = inbox.deliver(&Mail::new(
+        "Grace <grace@example.com>",
+        "Archive me soon",
+        "Done.",
+    ))?;
+    let thread_id = id_of(&inbox.wait_for_preview("inbox", "Archive me soon").await?);
+
+    // The first try and the first retry are turned away.
+    stack.gmail().inject_fault(Fault {
+        mailbox: Some(inbox.email().to_owned()),
+        route: Some(Route::MessagesModify),
+        error: Some(FaultError::Unavailable),
+        times: Some(2),
+        ..Default::default()
+    });
+    let archived = std::time::Instant::now();
+    inbox
+        .patch(
+            &format!("/email/threads/{thread_id}/archived"),
+            Some(&json!({ "value": true })),
+        )
+        .await?
+        .ok()?;
+    inbox
+        .wait_for_provider_message("the message to leave Gmail's inbox", |message| {
+            message.id == delivered.id && !message.in_inbox
+        })
+        .await?;
+    let took = archived.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(30),
+        "the archive reached Gmail after {took:?}"
+    );
+    assert!(
+        !inbox
+            .previews("inbox")
+            .await?
+            .iter()
+            .any(|preview| preview["id"] == thread_id.as_str()),
+        "the thread is archived in Macro too"
+    );
+
+    stack.finish().await
+}
