@@ -112,7 +112,9 @@ export function createArtifactRuntime(options: {
         consented: !lendsNothing && session().consent() === 'granted',
       },
       props: options.props(),
-      apps: options.apps(),
+      // A plain copy: the version's list is a store proxy, which
+      // `postMessage` cannot clone.
+      apps: [...options.apps()],
     });
   };
 
