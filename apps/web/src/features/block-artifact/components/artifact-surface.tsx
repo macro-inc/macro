@@ -34,6 +34,12 @@ import { ConsentNotice } from './consent-notice';
 /** Where an artifact's page shows. */
 export type ArtifactHost = 'page' | 'embed';
 
+/**
+ * Where a page stands: `loading` until the page says it is ready, `failed`
+ * when its view was refused or its frame could not start.
+ */
+export type ArtifactLoadState = 'loading' | 'ready' | 'failed';
+
 export type ArtifactSurfaceProps = {
   documentId: string;
   /** The version to show; the current one when `undefined`. */
@@ -52,6 +58,8 @@ export type ArtifactSurfaceProps = {
   onContentHeight?: (height: number) => void;
   /** The version the frame shows, once it is known. */
   onVersion?: (version: number) => void;
+  /** Where the page stands, each time that changes. */
+  onLoadState?: (state: ArtifactLoadState) => void;
   /**
    * A visitor on a public link: no credential, and the page gets only shared
    * reads; everything else answers "Sign in to see this".
@@ -170,6 +178,12 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
       { defer: true }
     )
   );
+
+  const loadState = (): ArtifactLoadState => {
+    if (frame.error() !== undefined) return 'failed';
+    return frame.ready() ? 'ready' : 'loading';
+  };
+  createEffect(on(loadState, (state) => props.onLoadState?.(state)));
 
   createEffect(
     on(frame.version, (version) => {

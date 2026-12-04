@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifact_home_widgets w\n            SET position = ordered.position\n            FROM (\n                SELECT stored.document_id,\n                       (row_number() OVER (\n                           ORDER BY named.ord NULLS LAST, stored.position,\n                                    stored.added_at, stored.document_id\n                       ) - 1)::integer AS position\n                FROM artifact_home_widgets stored\n                LEFT JOIN unnest($2::text[]) WITH ORDINALITY AS named (document_id, ord)\n                    ON named.document_id = stored.document_id\n                WHERE stored.user_id = $1\n            ) ordered\n            WHERE w.user_id = $1\n              AND w.document_id = ordered.document_id\n              AND w.position IS DISTINCT FROM ordered.position\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "81f56e6118e5348072b97746bb49a3e0521e695a535c4a3bdaa29d82ae739664"
+}

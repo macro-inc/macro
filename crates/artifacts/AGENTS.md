@@ -6,7 +6,7 @@ Artifacts: HTML pages an agent writes and saves as Macro documents (file type
 `artifact`). This crate owns their immutable versions, their files, the
 content token and the content domain that serves each page from an origin of
 its own inside Macro's frame document; the runtime's server side (a page's
-credential, viewer consent and rail pins); its own database (row changes at
+credential, viewer consent, rail pins and the person's Home widgets); its own database (row changes at
 "Can use"); shared reads; and public links (the visitor's view, the team
 switch, reports); and refreshes (a page asking a routine its owner approved
 to run now); remix (a new artifact from another's current version), the
@@ -44,7 +44,8 @@ block is
 - `src/inbound/content_router.rs`: every request on a content host.
 - `src/domain/runtime_service.rs` (`ArtifactRuntimeApi` in
   `runtime_api.rs`, ports in `runtime_ports.rs`): the page credential,
-  consent and rail pins; `src/inbound/runtime_router.rs` their routes.
+  consent, rail pins and Home widgets; `src/inbound/runtime_router.rs` their
+  routes, `src/outbound/pg_runtime.rs` their tables.
 - `src/domain/shared_reads/`: shared reads (declared, approved by the
   recorded owner, served from stored answers, refreshed as the approver);
   `src/outbound/pg_shared_reads.rs`, `src/inbound/shared_reads_router.rs` and,
@@ -59,7 +60,8 @@ block is
 
 - Owns: `artifact_versions`, `artifacts`, `team_artifact_settings`,
   `artifact_reports`, `artifact_grants`, `artifact_shared_results`,
-  `artifact_viewer_consents`, `artifact_rail_pins`, files and preview
+  `artifact_viewer_consents`, `artifact_rail_pins`,
+  `artifact_home_widgets`, files and preview
   images under `artifacts/<document_id>/` in the document bucket, `/artifacts` routes, the
   content domain, the `artifact-shared-reads` consumer group.
 - Not here: performing a page's requests → the web app's
@@ -124,8 +126,10 @@ block is
 - Never record a content token: spans carry the viewer hash. Never record or
   log a page credential (`IssuedCredential`'s `Debug` redacts it).
 - Every runtime route refuses scoped credentials, internal callers and
-  programs: a page must never get a credential, grant consent or pin for
-  itself. Keep `person_in_app` on any route added there.
+  programs: a page must never get a credential, grant consent, pin itself or
+  add itself to someone's Home. Keep `person_in_app` on any route added there.
+- A Home widget settings save (`PATCH`) only updates a stored widget, never
+  adds one: a late height save must not bring back a removed widget.
 - A new POST read in `agent_correlation::scope::POST_READS` also goes in the
   web bridge's `post-reads.json`; `domain/assets/test.rs` fails otherwise.
 - An artifact's database is chosen once. Never let a version move it to

@@ -74,6 +74,9 @@ pub enum ArtifactError {
     /// The person's rail is full.
     #[error("the rail holds at most {0} artifacts; unpin one first")]
     TooManyPins(usize),
+    /// The person's Home shows as many artifacts as it holds.
+    #[error("Home shows at most {0} artifacts; remove one first")]
+    TooManyHomeWidgets(usize),
     /// Only the artifact's recorded owner, a person signed in to the app,
     /// shares data through it.
     #[error("only the artifact's owner can share data through it")]

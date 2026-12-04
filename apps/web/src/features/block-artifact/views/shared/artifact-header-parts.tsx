@@ -7,6 +7,7 @@ import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton
 import IconShared from '@icon/share.svg';
 import ClockCounterClockwise from '@icon/system/regular/clock-counter-clockwise.svg';
 import GitFork from '@icon/system/regular/git-fork.svg';
+import House from '@icon/system/regular/house.svg';
 import PushPin from '@icon/system/regular/push-pin.svg';
 import PushPinSlash from '@icon/system/regular/push-pin-slash.svg';
 import Stack from '@icon/system/regular/stack.svg';
@@ -17,7 +18,13 @@ import type { ArtifactSelection } from '../../primitives/create-artifact-selecti
 import { useArtifactShare } from '../../primitives/use-artifact-share';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
 import { useRemixArtifact } from '../../queries/gallery';
+import {
+  useHomeWidgets,
+  useRemoveHomeWidget,
+} from '../../queries/home-widgets';
 import { useArtifactPins, useToggleArtifactPin } from '../../queries/pins';
+import { useAddToHome } from './add-to-home';
+import { useHomeWidgetsAvailable } from './home-widgets-available';
 
 export type ArtifactHeaderProps = { selection: ArtifactSelection };
 
@@ -56,6 +63,13 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
   const layout = useSplitLayout();
   const pinned = () =>
     pins.isSuccess && pins.data.some((pin) => pin.documentId === blockId);
+  const homeWidgetsAvailable = useHomeWidgetsAvailable();
+  const homeWidgets = useHomeWidgets(homeWidgetsAvailable);
+  const addToHome = useAddToHome();
+  const removeFromHome = useRemoveHomeWidget();
+  const onHome = () =>
+    homeWidgets.isSuccess &&
+    homeWidgets.data.some((widget) => widget.documentId === blockId);
 
   const openShare = useArtifactShare(blockId);
 
@@ -133,6 +147,28 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
       },
       action: () => togglePin.mutate({ documentId: blockId, pinned: pinned() }),
     });
+    // Anyone who can open it can show it live on their own Home, with the
+    // scene the block shows.
+    if (homeWidgetsAvailable()) {
+      rows.push({
+        group: 'file',
+        get label() {
+          return onHome() ? t('artifacts.homeRemove') : t('artifacts.homeAdd');
+        },
+        icon: House,
+        action: () => {
+          if (onHome()) {
+            removeFromHome.mutate(blockId);
+            return;
+          }
+          if (addToHome.pending()) return;
+          addToHome.add(blockId, {
+            source: 'menu',
+            scene: props.selection.scene(),
+          });
+        },
+      });
+    }
     // Anyone who can open it can remix it into their own: a copy of its
     // page with an empty copy of its database, opened in its place.
     rows.push({

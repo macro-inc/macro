@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   openWithSplit: vi.fn(),
   touch: false,
   flagEnabled: true,
+  addToHome: vi.fn(),
+  /** The artifacts on the person's Home. */
+  homeWidgets: [] as { documentId: string }[],
   /** The page's `macro:size` reporter, while a page is mounted. */
   reportHeight: undefined as ((height: number) => void) | undefined,
 }));
@@ -62,6 +65,20 @@ vi.mock('@components/app/split-layout/layout', () => ({
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
+}));
+vi.mock(
+  '@app/features/block-artifact/views/shared/home-widgets-available',
+  () => ({ useHomeWidgetsAvailable: () => () => mocks.flagEnabled })
+);
+vi.mock('@app/features/block-artifact/queries/home-widgets', () => ({
+  useHomeWidgets: () => ({ isSuccess: true, data: mocks.homeWidgets }),
+}));
+vi.mock('@app/features/block-artifact/views/shared/add-to-home', () => ({
+  useAddToHome: () => ({
+    pending: () => false,
+    add: mocks.addToHome,
+    pickAndAdd: vi.fn(),
+  }),
 }));
 
 import { ArtifactCardMemoryProvider } from '../primitives/artifact-card-memory';
@@ -133,6 +150,7 @@ afterEach(() => {
   setPreview({ loading: true });
   mocks.touch = false;
   mocks.flagEnabled = true;
+  mocks.homeWidgets = [];
   mocks.reportHeight = undefined;
 });
 
@@ -247,6 +265,26 @@ describe('an artifact presented in chat', () => {
       { type: 'artifact', id: 'art-1' },
       { preferNewSplit: true, activate: true }
     );
+  });
+
+  it("adds it to Home only on the person's click, and not once it is there", async () => {
+    setPreview(ARTIFACT);
+    const view = render(() => (
+      <ItemCard item={{ type: 'document', id: 'art-1' }} />
+    ));
+    await view.findByRole('button', { name: 'Hide page' });
+    expect(mocks.addToHome).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole('button', { name: 'Add to Home' }));
+    expect(mocks.addToHome).toHaveBeenCalledWith('art-1', { source: 'chat' });
+
+    cleanup();
+    mocks.homeWidgets = [{ documentId: 'art-1' }];
+    const again = render(() => (
+      <ItemCard item={{ type: 'document', id: 'art-1' }} />
+    ));
+    await again.findByRole('button', { name: 'Hide page' });
+    expect(again.queryByRole('button', { name: 'Add to Home' })).toBeNull();
   });
 
   it('on touch, takes no input and opens on a tap', async () => {

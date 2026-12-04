@@ -1,12 +1,13 @@
 /**
  * One artifact on the Artifacts page: a picture of its page, its name,
  * its owner, when it was last saved and, for one in the team's gallery, how
- * often it was remixed. Desktop shows a card, touch a row; both open it and
- * remix it. Also the page's empty state.
+ * often it was remixed. Desktop shows a card, touch a row; both open it,
+ * remix it and add it to Home. Also the page's empty state.
  */
 
 import { formatLocale, t } from '@app/lib/i18n';
 import GitFork from '@icon/system/regular/git-fork.svg';
+import House from '@icon/system/regular/house.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import { Button, Card } from '@ui';
 import { Show } from 'solid-js';
@@ -59,12 +60,33 @@ function RemixButton(props: {
   );
 }
 
+/** Add to Home, where the page offers it. */
+function AddToHomeButton(props: { onAddToHome?: () => void }) {
+  return (
+    <Show when={props.onAddToHome}>
+      {(add) => (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('artifacts.homeAdd')}
+          tooltip={{ content: t('artifacts.homeAdd') }}
+          onClick={() => add()()}
+        >
+          <House class="size-4" />
+        </Button>
+      )}
+    </Show>
+  );
+}
+
 /** An artifact as a card, for desktop: its preview over its details. */
 export function GalleryCard(props: {
   item: ArtifactItem;
   remixing: boolean;
   onOpen(shiftKey: boolean): void;
   onRemix(): void;
+  /** Add it to the person's Home; absent where Home widgets are off. */
+  onAddToHome?: () => void;
 }) {
   return (
     <Card variant="raised" role="article" aria-label={props.item.name}>
@@ -92,6 +114,7 @@ export function GalleryCard(props: {
           </Show>
         </Card.Metadata>
         <Card.Actions>
+          <AddToHomeButton onAddToHome={props.onAddToHome} />
           <RemixButton
             item={props.item}
             remixing={props.remixing}
@@ -116,6 +139,8 @@ export function GalleryRow(props: {
   remixing: boolean;
   onOpen(): void;
   onRemix(): void;
+  /** Add it to the person's Home; absent where Home widgets are off. */
+  onAddToHome?: () => void;
 }) {
   return (
     <li class="flex min-h-[44px] items-center gap-3 border-b border-edge-muted px-4 py-2">
@@ -137,6 +162,7 @@ export function GalleryRow(props: {
           <GalleryMeta item={props.item} />
         </span>
       </button>
+      <AddToHomeButton onAddToHome={props.onAddToHome} />
       <RemixButton
         item={props.item}
         remixing={props.remixing}

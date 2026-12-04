@@ -38,6 +38,8 @@ import {
 } from './queries/gallery';
 import { ArtifactGalleryView } from './views/artifact-gallery';
 import { MobileArtifactGalleryView } from './views/mobile/artifact-gallery';
+import { useAddToHome } from './views/shared/add-to-home';
+import { useHomeWidgetsAvailable } from './views/shared/home-widgets-available';
 
 const TABS: readonly ArtifactsTab[] = ['all', 'yours', 'shared', 'team'];
 
@@ -50,6 +52,8 @@ function GalleryPage() {
   const documents = useArtifactDocuments();
   const gallery = useArtifactGallery(hasTeam);
   const remix = useRemixArtifact();
+  const homeWidgetsAvailable = useHomeWidgetsAvailable();
+  const addToHome = useAddToHome();
   const [search, setSearch] = createSignal('');
   const [chosenTab, setTab] = createSignal<ArtifactsTab>('all');
   // Someone who leaves their team keeps the page, on All.
@@ -123,6 +127,16 @@ function GalleryPage() {
       });
     },
     askAgent: () => openAgentsPage(layout, 'new'),
+    get addToHome() {
+      if (!homeWidgetsAvailable()) return undefined;
+      // A listing someone else owns is remixed first, so their later edits
+      // never run on this person's Home as them.
+      return (item: ArtifactItem) =>
+        addToHome.add(item.documentId, {
+          source: 'gallery',
+          remixFirst: item.gallery !== undefined && !item.mine,
+        });
+    },
   };
 
   return (

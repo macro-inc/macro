@@ -61,6 +61,11 @@ export function MobileArtifactGalleryView(props: {
                   remixing={props.model.remixingId() === item().documentId}
                   onOpen={() => props.model.open(item().documentId)}
                   onRemix={() => props.model.remix(item().documentId)}
+                  onAddToHome={
+                    props.model.addToHome
+                      ? () => props.model.addToHome?.(item())
+                      : undefined
+                  }
                 />
               )}
             </Key>

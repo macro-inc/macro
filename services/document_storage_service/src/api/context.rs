@@ -905,8 +905,8 @@ pub(crate) type DssArtifactsState = artifacts::inbound::axum_router::ArtifactsRo
 >;
 
 /// The artifact runtime: page credentials from the authentication service,
-/// limited per artifact and viewer in Redis; consents and rail pins in
-/// Postgres.
+/// limited per artifact and viewer in Redis; consents, rail pins and Home
+/// widgets in Postgres.
 pub(crate) type ArtifactRuntimeServiceType =
     artifacts::domain::runtime_service::ArtifactRuntimeService<
         crate::outbound::artifacts::AuthServiceCredentialIssuer,
@@ -915,6 +915,7 @@ pub(crate) type ArtifactRuntimeServiceType =
         >,
         artifacts::outbound::pg_runtime::PgViewerConsents,
         artifacts::outbound::pg_runtime::PgRailPins,
+        artifacts::outbound::pg_runtime::PgHomeWidgets,
         crate::outbound::artifacts::DssArtifactAccess,
     >;
 
