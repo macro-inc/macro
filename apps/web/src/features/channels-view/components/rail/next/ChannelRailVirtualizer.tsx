@@ -263,8 +263,18 @@ export function ChannelRailVirtualizer<K extends string>(
     )
   );
 
+  // Until there is a root to scroll, hold the height the rows will take, so a
+  // list that measures this one meanwhile places what follows where it stays.
   return (
-    <Show when={connectedRoot()} keyed>
+    <Show
+      when={connectedRoot()}
+      keyed
+      fallback={
+        <div
+          style={{ height: `${props.keys.length * props.estimateSize}px` }}
+        />
+      }
+    >
       {(root) => <VirtualRows {...props} scrollRoot={root} />}
     </Show>
   );
