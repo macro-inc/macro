@@ -1,11 +1,11 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
+  ActionDialogShell,
   Button,
   Dialog,
   type ManagedDialogProps,
   openDialog,
-  Surface,
 } from '@ui';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 import { useRefreshActions, useRefreshPreview } from '../queries/refresh';
@@ -41,73 +41,72 @@ function ApproveRefreshDialog(props: ApproveRefreshProps & ManagedDialogProps) {
   };
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <Surface
-        depth={2}
-        class="flex max-h-[75dvh] w-[480px] max-w-full flex-col gap-4 overflow-y-auto rounded-xl bg-dialog p-4 text-sm text-ink"
-      >
-        <Dialog.Title class="text-base font-medium">
-          {t('artifactAccess.approveRefreshTitle', { name: props.name })}
-        </Dialog.Title>
-        <Switch>
-          <Match when={preview.isError}>
-            <p role="alert" class="text-failure-ink">
-              {t('artifactAccess.refreshPreviewFailed')}
-            </p>
-          </Match>
-          <Match when={preview.isSuccess && preview.data}>
-            {(data) => (
-              <section class="flex flex-col gap-2">
-                <p>
-                  {t('artifactAccess.approveRefreshBody', {
-                    routine: data().routineName,
-                    count: Math.max(1, Math.round(data().gapSeconds / 60)),
-                  })}
-                </p>
-                <p class="text-ink-muted">
-                  <Show
-                    when={data().apps.length > 0}
-                    fallback={t('artifactAccess.approveRefreshNoApps')}
-                  >
-                    {t('artifactAccess.approveRefreshApps', {
-                      apps: data().apps.join(', '),
+    <Dialog open={props.open} onOpenChange={props.onOpenChange} class="w-110">
+      <ActionDialogShell>
+        <ActionDialogShell.Body>
+          <ActionDialogShell.Header>
+            <ActionDialogShell.Title>
+              {t('artifactAccess.approveRefreshTitle', { name: props.name })}
+            </ActionDialogShell.Title>
+          </ActionDialogShell.Header>
+          <Switch>
+            <Match when={preview.isError}>
+              <p role="alert" class="text-sm text-failure-ink">
+                {t('artifactAccess.refreshPreviewFailed')}
+              </p>
+            </Match>
+            <Match when={preview.isSuccess && preview.data}>
+              {(data) => (
+                <section class="flex flex-col gap-3 text-sm">
+                  <p class="text-ink">
+                    {t('artifactAccess.approveRefreshBody', {
+                      routine: data().routineName,
+                      count: Math.max(1, Math.round(data().gapSeconds / 60)),
                     })}
-                  </Show>
-                </p>
-                <Show when={data().hasAgentStep}>
-                  <p class="text-ink-muted">
-                    {t('artifactAccess.approveRefreshAgentStep')}
                   </p>
-                </Show>
-                <Show when={!data().enabled}>
-                  <p class="text-ink-muted">
-                    {t('artifactAccess.approveRefreshPaused')}
-                  </p>
-                </Show>
-                <p class="text-ink-muted">
-                  {t('artifactAccess.approveRefreshDatabase')}
-                </p>
-              </section>
-            )}
-          </Match>
-        </Switch>
-        <Show when={failed()}>
-          <p role="alert" class="text-failure-ink">
-            {t('artifactAccess.actionFailed')}
-          </p>
-        </Show>
-        <div class="flex justify-end gap-2">
+                  <ul class="flex flex-col gap-1.5 rounded-lg border border-edge-muted p-3 text-ink-muted">
+                    <li>
+                      <Show
+                        when={data().apps.length > 0}
+                        fallback={t('artifactAccess.approveRefreshNoApps')}
+                      >
+                        {t('artifactAccess.approveRefreshApps', {
+                          apps: data().apps.join(', '),
+                        })}
+                      </Show>
+                    </li>
+                    <Show when={data().hasAgentStep}>
+                      <li>{t('artifactAccess.approveRefreshAgentStep')}</li>
+                    </Show>
+                    <Show when={!data().enabled}>
+                      <li>{t('artifactAccess.approveRefreshPaused')}</li>
+                    </Show>
+                    <li>{t('artifactAccess.approveRefreshDatabase')}</li>
+                  </ul>
+                </section>
+              )}
+            </Match>
+          </Switch>
+          <Show when={failed()}>
+            <p role="alert" class="text-sm text-failure-ink">
+              {t('artifactAccess.actionFailed')}
+            </p>
+          </Show>
+        </ActionDialogShell.Body>
+        <ActionDialogShell.Footer>
           <Button variant="ghost" onClick={() => props.onOpenChange(false)}>
             {t('artifactAccess.cancel')}
           </Button>
           <Button
-            disabled={!preview.isSuccess || actions.approve.isPending}
+            variant="primary"
+            loading={actions.approve.isPending}
+            disabled={!preview.isSuccess}
             onClick={() => fireAndForget(approve(), 'artifact-refresh')}
           >
             {t('artifactAccess.approveRefreshAction')}
           </Button>
-        </div>
-      </Surface>
+        </ActionDialogShell.Footer>
+      </ActionDialogShell>
     </Dialog>
   );
 }
