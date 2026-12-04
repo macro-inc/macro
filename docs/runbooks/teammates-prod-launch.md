@@ -81,6 +81,10 @@ missing. Run it before staff use Passwords.
 | C8 | Open the host (`admitting = true`); the flag still blocks purchases | Driver | ATP §4.2 | row `admitting` true | set it false | Yes |
 | C9 | Image rollout to prod with no computers: the dev-proven version and commit | Driver | ATP §4.1, §4.3 (`environment=prod`, the approver approves the run in the `firecracker-image-rollout-prod` environment) | `image and its goldens ready on every host`; `image_missing` 0 | roll back to the previous image (ATP §8.4) | Yes |
 | C10 | Production monitors exist (`computers.ts`, `firecracker.ts`, `computer-capacity.ts`) | Driver | ATP §7; apply `infra/stacks/monitoring` if missing | each `[PROD]` monitor found in Datadog | `pulumi up` of the previous commit | Yes (if an apply is needed) |
+| C11 | Load the production residential IPs (the five reserved for production, never dev's) into the harness's browser proxy pool | Driver | `doppler run --project agent-harness-service --config prd -- env ENVIRONMENT=prod cargo run -p teammates_admin -- proxies import <prod list> --country US`, then `... proxies status` ([teammates_admin](../../tooling/teammates_admin/AGENTS.md)); the list file stays on the operator's machine, one `host:port:username:password` per line | `status` counts 5 free proxies; output has counts only | the rows sit unused until a teammate leases one; removing them is a database write | Yes |
+
+Without C11 a teammate's browser runs on the host's datacenter address
+(event `direct`, reason `noResidentialIp`) instead of a residential one.
 
 ## D. Mail
 
@@ -89,7 +93,7 @@ missing. Run it before staff use Passwords.
 | D1 | Mailbox capacity for launch (MACRO-7460) | Approver decides | `teammates_admin mail list` shows room for the staff teammates | — | Yes |
 | D2 | Mail margin (#12937) | Not a gate (billing) | — | — | No |
 
-Browser proxy IPs are done. If D1 is not ready, the smoke test skips mail
+If D1 is not ready, the smoke test skips mail
 (E5) and staff launch waits on it.
 
 ## E. Staff launch
