@@ -1248,7 +1248,9 @@ Layout and test hooks:
   typing) starts editing; keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
   zero width, so assert it with `toBeAttached()`, not `toBeVisible()`. Escape
-  stops editing. Vertical text (Text Direction) is edited in place too: the
+  stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
+  redo that text's own steps in place, keeping the caret in the text; a step
+  that changed anything else ends editing first. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
