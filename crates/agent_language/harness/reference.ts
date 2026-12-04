@@ -247,8 +247,10 @@ export function checkReference(src: string): ReferenceResult {
   ) {
     if (!ts.isIdentifier(name)) {
       for (const e of name.elements) {
+        // A name is initialized when its own element is: an earlier
+        // element's name may appear in a later default.
         if (ts.isBindingElement(e)) {
-          bind(e.name, scope, mutable, false, false, initializing);
+          bind(e.name, scope, mutable, false, false, [...initializing, e]);
         }
       }
       return;
@@ -290,10 +292,10 @@ export function checkReference(src: string): ReferenceResult {
       scopes.set(node, scope);
     }
     scopeOf.set(node, scope);
-    // A name is in its TDZ in its own declaration (initializer and pattern
-    // defaults) and, for `for…of`, in the iterated expression.
+    // A name is in its TDZ in its declaration's initializer, its own
+    // pattern element, and for `for…of` the iterated expression.
     if (ts.isParameter(node)) {
-      bind(node.name, scope, false, false, false, [node]);
+      bind(node.name, scope, false, false, false, initializerOf(node));
     }
     if (ts.isVariableDeclaration(node)) {
       const forOf = node.parent.parent;
@@ -304,7 +306,7 @@ export function checkReference(src: string): ReferenceResult {
           !!(node.parent.flags & ts.NodeFlags.Let),
         false,
         false,
-        ts.isForOfStatement(forOf) ? [node, forOf.expression] : [node],
+        ts.isForOfStatement(forOf) ? [forOf.expression] : initializerOf(node),
       );
     }
     ts.forEachChild(node, (child) => collect(child, scope));
@@ -317,11 +319,16 @@ export function checkReference(src: string): ReferenceResult {
       scope = scope.parent;
     }
   }
+  function initializerOf(
+    node: ts.ParameterDeclaration | ts.VariableDeclaration,
+  ): ts.Node[] {
+    return node.initializer ? [node.initializer] : [];
+  }
   /** `node` lies inside `region` with no function boundary between them. */
   function withinFunction(node: ts.Node, region: ts.Node): boolean {
     for (let p: ts.Node | undefined = node; p; p = p.parent) {
-      if (p === region) return true;
       if (ts.isFunctionLike(p)) return false;
+      if (p === region) return true;
     }
     return false;
   }

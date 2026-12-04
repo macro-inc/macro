@@ -185,7 +185,9 @@
 {"id":"case/template-literal-type","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x: `foo` = 'foo';\n}\n","expected":{"accepted":false,"code":"E-SYNTAX"}}
 {"id":"case/tdz-own-initializer","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x = 1; { let x = x + 1; }\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
 {"id":"case/tdz-for-of-expression","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const v = [1]; { for (let v of v) { } }\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
-{"id":"case/tdz-pattern-default","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const [a, b = a] = [1];\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"case/tdz-pattern-own-default","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const [a = a] = [1];\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"case/tdz-pattern-earlier-name-in-default","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const [a, b = a] = [1]; const { c, d = c } = { c: 1 };\n}\n","expected":{"accepted":true}}
+{"id":"case/tdz-pattern-later-name-in-default","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { c = d, d } = { d: 1 };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
 {"id":"case/tdz-parameter-default","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function g(a = a) { return a; }\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
 {"id":"case/tdz-closure-in-initializer","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = (n: number) => f(n);\n}\n","expected":{"accepted":true}}
 {"id":"case/tdz-closure-in-parameter-default","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function g(a = () => a) { return a; }\n}\n","expected":{"accepted":true}}
