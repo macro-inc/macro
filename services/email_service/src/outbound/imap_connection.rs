@@ -183,8 +183,12 @@ impl ImapConnectionRepository for PgImapConnections {
                 verification_id: row.verification_id,
                 binding: Binding {
                     link_id: row.link_id,
-                    sync_generation: row.sync_generation,
-                    grant_generation: row.grant_generation,
+                    sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                        row.sync_generation,
+                    ),
+                    grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                        row.grant_generation,
+                    ),
                 },
                 expected_generation: row.expected_generation,
                 completed: row.completed,
@@ -498,7 +502,7 @@ impl ImapConnectionRepository for PgImapConnections {
         };
         let expected = attempt
             .expected_generation
-            .unwrap_or(attempt.binding.sync_generation);
+            .unwrap_or(attempt.binding.sync_generation.get());
         let provider = current.provider.and_then(|provider| provider.parse().ok());
         if current.id != attempt.binding.link_id
             || current.macro_id != attempt.owner.as_ref()
@@ -544,8 +548,8 @@ impl ImapConnectionRepository for PgImapConnections {
                 id = $1
             "#,
             attempt.binding.link_id,
-            attempt.binding.sync_generation,
-            attempt.binding.grant_generation,
+            attempt.binding.sync_generation.get(),
+            attempt.binding.grant_generation.get(),
         )
         .execute(&mut *tx)
         .await
@@ -590,10 +594,10 @@ impl ImapConnectionRepository for PgImapConnections {
                 AND status IN ('pending', 'running', 'confirming')
             "#,
             attempt.binding.link_id,
-            attempt.binding.sync_generation,
+            attempt.binding.sync_generation.get(),
             attempt
                 .expected_generation
-                .unwrap_or(attempt.binding.sync_generation),
+                .unwrap_or(attempt.binding.sync_generation.get()),
         )
         .execute(&mut *tx)
         .await
@@ -611,7 +615,7 @@ impl ImapConnectionRepository for PgImapConnections {
                 AND state NOT IN ('sent', 'deleted')
             "#,
             attempt.binding.link_id,
-            attempt.binding.sync_generation,
+            attempt.binding.sync_generation.get(),
         )
         .execute(&mut *tx)
         .await
@@ -627,7 +631,7 @@ impl ImapConnectionRepository for PgImapConnections {
             "#,
             macro_uuid::generate_uuid_v7(),
             attempt.binding.link_id,
-            attempt.binding.sync_generation,
+            attempt.binding.sync_generation.get(),
             provider_retry_at,
         )
         .execute(&mut *tx)
@@ -710,7 +714,7 @@ impl ImapConnectionRepository for PgImapConnections {
                 "#,
                 attempt.binding.link_id,
                 attempt.owner.as_ref(),
-                attempt.binding.sync_generation,
+                attempt.binding.sync_generation.get(),
             )
             .execute(&mut *tx)
             .await

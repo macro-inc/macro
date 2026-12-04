@@ -16,8 +16,8 @@ fn gateway(engine: Arc<FakeImapEngine>, db: PgPool) -> ImapMailboxGateway {
 fn engine_binding(link_id: Uuid, sync_generation: i64, grant_generation: i64) -> models::Binding {
     models::Binding {
         link_id,
-        sync_generation,
-        grant_generation,
+        sync_generation: imap_engine::domain::models::SyncGeneration::new(sync_generation),
+        grant_generation: imap_engine::domain::models::GrantGeneration::new(grant_generation),
     }
 }
 
@@ -166,9 +166,9 @@ async fn a_corrupt_imap_source_does_not_hide_the_other_recent_messages() {
     let mime = b"From: sender@example.net\r\nTo: reader@example.net\r\n\
         Message-ID: <synthetic-recent@example.net>\r\nSubject: Still readable\r\n\r\nFixture";
     let good = models::Message {
-        id: "good".into(),
-        thread_id: "thread".into(),
-        folder_id: "inbox".into(),
+        id: imap_engine::domain::models::MessageId::new("good").unwrap(),
+        thread_id: imap_engine::domain::models::ThreadId::new("thread").unwrap(),
+        folder_id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
         flags: Vec::new(),
         tags: Vec::new(),
         version: "1".into(),
@@ -181,7 +181,7 @@ async fn a_corrupt_imap_source_does_not_hide_the_other_recent_messages() {
         draft_correlation: None,
     };
     let corrupt = models::Message {
-        id: "corrupt".into(),
+        id: imap_engine::domain::models::MessageId::new("corrupt").unwrap(),
         mime_base64: "!invalid".into(),
         ..good.clone()
     };

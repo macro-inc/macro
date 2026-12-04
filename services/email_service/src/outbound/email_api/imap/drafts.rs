@@ -20,7 +20,11 @@ fn input(request: &DraftRequest) -> Result<models::DraftInput, EmailApiError> {
     Ok(models::DraftInput {
         correlation: request.correlation,
         revision: request.revision,
-        reply_to: request.reply_to.as_ref().map(|id| id.as_str().to_owned()),
+        reply_to: request
+            .reply_to
+            .as_ref()
+            .map(|id| message_id(id.as_str()))
+            .transpose()?,
         content: serde_json::to_value(&request.content).map_err(|_| EmailApiError::Permanent {
             message: "invalid IMAP draft content".into(),
         })?,
@@ -70,10 +74,10 @@ impl DraftGateway for ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &ProviderId,
     ) -> Result<Option<ProviderDraft>, EmailApiError> {
-        let result = self
-            .engine
-            .draft(binding(mailbox), self.class, id.as_str())
-            .await;
+        let Ok(id) = message_id(id.as_str()) else {
+            return Ok(None);
+        };
+        let result = self.engine.draft(binding(mailbox), self.class, &id).await;
         self.record(mailbox, result).await?.map(draft).transpose()
     }
     async fn find_drafts(
@@ -114,7 +118,7 @@ impl DraftGateway for ImapMailboxGateway {
             .update_draft(
                 binding(mailbox),
                 self.class,
-                id.as_str(),
+                &message_id(id.as_str())?,
                 version,
                 input(request)?,
             )
@@ -129,7 +133,12 @@ impl DraftGateway for ImapMailboxGateway {
     ) -> Result<(), EmailApiError> {
         let result = self
             .engine
-            .delete_draft(binding(mailbox), self.class, id.as_str(), version)
+            .delete_draft(
+                binding(mailbox),
+                self.class,
+                &message_id(id.as_str())?,
+                version,
+            )
             .await;
         self.record(mailbox, result).await
     }
@@ -140,7 +149,7 @@ impl DraftGateway for ImapMailboxGateway {
     ) -> Result<Vec<DraftAttachment>, EmailApiError> {
         let result = self
             .engine
-            .attachments(binding(mailbox), self.class, id.as_str())
+            .attachments(binding(mailbox), self.class, &message_id(id.as_str())?)
             .await;
         self.record(mailbox, result)
             .await?
@@ -159,7 +168,7 @@ impl DraftGateway for ImapMailboxGateway {
             .add_attachment(
                 binding(mailbox),
                 self.class,
-                id.as_str(),
+                &message_id(id.as_str())?,
                 attachment_input(content),
             )
             .await;
@@ -176,7 +185,7 @@ impl DraftGateway for ImapMailboxGateway {
             .delete_attachment(
                 binding(mailbox),
                 self.class,
-                id.as_str(),
+                &message_id(id.as_str())?,
                 attachment.as_str(),
             )
             .await;
@@ -194,7 +203,12 @@ impl DraftGateway for ImapMailboxGateway {
         });
         let result = self
             .engine
-            .create_upload(binding(mailbox), self.class, id.as_str(), content)
+            .create_upload(
+                binding(mailbox),
+                self.class,
+                &message_id(id.as_str())?,
+                content,
+            )
             .await;
         Ok(upload(mailbox, self.record(mailbox, result).await?))
     }
@@ -246,10 +260,14 @@ impl DraftGateway for ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &ProviderId,
     ) -> Result<SubmissionOutcome, EmailApiError> {
+        // An id the engine could not have issued names no draft, as below.
+        let Ok(id) = message_id(id.as_str()) else {
+            return Ok(SubmissionOutcome::Unknown);
+        };
         let result = self
             .engine
             .clone()
-            .submit(binding(mailbox), self.class, id.as_str())
+            .submit(binding(mailbox), self.class, &id)
             .await;
         match result {
             // The engine lost its command lease or binding before committing

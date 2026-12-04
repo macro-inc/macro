@@ -25,8 +25,8 @@ fn notification(revision: i64) -> Notification {
     Notification {
         binding: Binding {
             link_id: uuid::Uuid::now_v7(),
-            sync_generation: 2,
-            grant_generation: 3,
+            sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
+            grant_generation: imap_engine::domain::models::GrantGeneration::new(3),
         },
         credentials_rejected: false,
         revision: Some(revision),

@@ -22,8 +22,8 @@ impl<R: ImapNotificationRepository> ImapNotificationService<R> {
         notification: imap_engine::domain::models::Notification,
     ) -> Result<(), MailboxError> {
         let binding = notification.binding;
-        if binding.sync_generation < 1
-            || binding.grant_generation < 1
+        if binding.sync_generation.get() < 1
+            || binding.grant_generation.get() < 1
             || notification.revision.is_some_and(|revision| revision < 0)
         {
             return Err(MailboxError::Stale);
@@ -32,8 +32,8 @@ impl<R: ImapNotificationRepository> ImapNotificationService<R> {
             .commit(
                 MailboxKey {
                     link_id: binding.link_id,
-                    sync_generation: binding.sync_generation,
-                    grant_generation: binding.grant_generation,
+                    sync_generation: binding.sync_generation.get(),
+                    grant_generation: binding.grant_generation.get(),
                 },
                 notification.credentials_rejected,
                 notification.revision,

@@ -23,7 +23,7 @@ async fn keyword_deletion_reads_organization_even_when_the_full_message_is_too_l
         "folders",
         Ok(serde_json::to_value(vec![models::Folder {
             sync_enabled: true,
-            id: "inbox".into(),
+            id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
             parent_id: None,
             name: "INBOX".into(),
             role: models::FolderRole::Inbox,
@@ -35,9 +35,12 @@ async fn keyword_deletion_reads_organization_even_when_the_full_message_is_too_l
     engine.reply(
         "changes",
         Ok(serde_json::to_value(models::ChangePage {
-            changed: vec!["oversized".into(), "unrelated".into()],
+            changed: vec![
+                imap_engine::domain::models::MessageId::new("oversized").unwrap(),
+                imap_engine::domain::models::MessageId::new("unrelated").unwrap(),
+            ],
             removed: vec![],
-            position: "complete".into(),
+            position: imap_engine::domain::models::JournalPosition::new("complete".to_owned()),
             has_more: false,
             reader_revision: 1,
         })
@@ -50,9 +53,9 @@ async fn keyword_deletion_reads_organization_even_when_the_full_message_is_too_l
         engine.reply(
             "organization",
             Ok(serde_json::to_value(models::Message {
-                id: id.into(),
-                thread_id: "thread".into(),
-                folder_id: "inbox".into(),
+                id: imap_engine::domain::models::MessageId::new(id).unwrap(),
+                thread_id: imap_engine::domain::models::ThreadId::new("thread").unwrap(),
+                folder_id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
                 flags: vec!["\\Seen".into()],
                 tags: tags.into_iter().map(str::to_owned).collect(),
                 version: "organization-version".into(),

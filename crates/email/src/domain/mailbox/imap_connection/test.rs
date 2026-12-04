@@ -131,8 +131,8 @@ impl ImapConnectionRepository for Fake {
             verification_id: verification.id,
             binding: Binding {
                 link_id: Uuid::from_u128(3),
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
+                grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
             },
             expected_generation: None,
             completed: false,

@@ -145,8 +145,8 @@ impl ImapMailbox for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        folder: &str,
-        position: Option<&str>,
+        folder: &FolderId,
+        position: Option<&JournalPosition>,
     ) -> Result<ChangePage, Error> {
         self.answer(
             "changes",
@@ -160,7 +160,7 @@ impl ImapMailbox for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
         self.answer("message", Some(binding), Some(class), json!({"id": id}))
             .await
@@ -169,7 +169,7 @@ impl ImapMailbox for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Vec<u8>, Error> {
         self.answer("mime", Some(binding), Some(class), json!({"id": id}))
             .await
@@ -178,7 +178,7 @@ impl ImapMailbox for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
         self.answer(
             "organization",
@@ -192,7 +192,7 @@ impl ImapMailbox for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
         self.answer(
             "live_organization",
@@ -220,14 +220,14 @@ impl ImapMailbox for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
-        part: &str,
+        id: &MessageId,
+        part: &PartPath,
     ) -> Result<Vec<u8>, Error> {
         self.answer(
             "attachment",
             Some(binding),
             Some(class),
-            json!({"id": id, "part": part}),
+            json!({"id": id, "part": part.to_string()}),
         )
         .await
     }
@@ -248,7 +248,7 @@ impl ImapCommands for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         request: ActionRequest,
     ) -> Result<WriteReceipt, Error> {
         self.answer(
@@ -267,7 +267,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Draft>, Error> {
         self.answer("draft", Some(binding), Some(class), json!({"id": id}))
             .await
@@ -304,7 +304,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         version: &str,
         input: DraftInput,
     ) -> Result<Draft, Error> {
@@ -320,7 +320,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         version: &str,
     ) -> Result<(), Error> {
         self.answer(
@@ -335,7 +335,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Vec<DraftAttachment>, Error> {
         self.answer("attachments", Some(binding), Some(class), json!({"id": id}))
             .await
@@ -344,7 +344,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         input: AttachmentInput,
     ) -> Result<DraftAttachment, Error> {
         self.answer(
@@ -359,7 +359,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         attachment: &str,
     ) -> Result<(), Error> {
         self.answer(
@@ -374,7 +374,7 @@ impl ImapDrafts for FakeImapEngine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         input: AttachmentInput,
     ) -> Result<UploadSession, Error> {
         self.answer(
@@ -420,7 +420,7 @@ impl ImapDrafts for FakeImapEngine {
         self: Arc<Self>,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<SubmissionOutcome, Error> {
         self.answer("submit", Some(binding), Some(class), json!({"id": id}))
             .await

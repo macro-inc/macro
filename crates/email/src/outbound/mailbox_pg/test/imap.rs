@@ -262,8 +262,8 @@ async fn imap_notifications_cannot_wake_or_revoke_a_reconnected_binding(db: PgPo
         .receive(Notification {
             binding: Binding {
                 link_id: link,
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
+                grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
             },
             credentials_rejected: true,
             revision: None,
@@ -291,8 +291,8 @@ async fn imap_notifications_cannot_wake_or_revoke_a_reconnected_binding(db: PgPo
         .receive(Notification {
             binding: Binding {
                 link_id: link,
-                sync_generation: 2,
-                grant_generation: 1,
+                sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
+                grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
             },
             credentials_rejected: false,
             revision: None,
@@ -321,8 +321,8 @@ async fn imap_notifications_cannot_wake_or_revoke_a_reconnected_binding(db: PgPo
             .receive(Notification {
                 binding: Binding {
                     link_id: link,
-                    sync_generation: 2,
-                    grant_generation: 1,
+                    sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
+                    grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
                 },
                 credentials_rejected: true,
                 revision: None,
@@ -631,8 +631,8 @@ async fn size_health_is_fenced_edge_triggered_and_cleared_without_reauth(db: PgP
     ));
     let binding = Binding {
         link_id: link,
-        sync_generation: 2,
-        grant_generation: 1,
+        sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
+        grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
     };
     let count_before = sqlx::query_scalar!(
         r#"
@@ -663,7 +663,7 @@ async fn size_health_is_fenced_edge_triggered_and_cleared_without_reauth(db: PgP
     service
         .receive(Notification {
             binding: Binding {
-                sync_generation: 1,
+                sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
                 ..binding
             },
             credentials_rejected: false,
@@ -792,8 +792,8 @@ async fn unreadable_credentials_require_reconnect_without_claiming_a_provider_re
     ));
     let binding = Binding {
         link_id: link,
-        sync_generation: 2,
-        grant_generation: 1,
+        sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
+        grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
     };
     for _ in 0..2 {
         service
@@ -811,7 +811,7 @@ async fn unreadable_credentials_require_reconnect_without_claiming_a_provider_re
     service
         .receive(Notification {
             binding: Binding {
-                sync_generation: 1,
+                sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
                 ..binding
             },
             credentials_rejected: true,
@@ -871,8 +871,8 @@ async fn reordered_host_hints_cannot_clear_newer_mailbox_health(db: PgPool) {
     );
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
+        grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
     };
     for (revision, unreadable) in [(2, 4), (1, 0)] {
         let mut value = serde_json::to_value(Notification {
@@ -925,7 +925,7 @@ async fn reordered_host_hints_cannot_clear_newer_mailbox_health(db: PgPool) {
     service
         .receive(Notification {
             binding: Binding {
-                sync_generation: 2,
+                sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
                 ..binding
             },
             credentials_rejected: false,

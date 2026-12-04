@@ -31,9 +31,17 @@ pub struct ImapMailboxGateway {
 pub(super) fn binding(mailbox: MailboxKey) -> models::Binding {
     models::Binding {
         link_id: mailbox.link_id,
-        sync_generation: mailbox.sync_generation,
-        grant_generation: mailbox.grant_generation,
+        sync_generation: imap_engine::domain::models::SyncGeneration::new(mailbox.sync_generation),
+        grant_generation: imap_engine::domain::models::GrantGeneration::new(
+            mailbox.grant_generation,
+        ),
     }
+}
+
+/// The engine's id for a provider id. The engine never issues one outside its
+/// id rules, so such an id names nothing.
+pub(super) fn message_id(id: &str) -> Result<models::MessageId, EmailApiError> {
+    models::MessageId::new(id).map_err(|_| EmailApiError::NotFound)
 }
 
 impl ImapMailboxGateway {
@@ -71,7 +79,8 @@ impl ImapMailboxGateway {
         mailbox: MailboxKey,
         id: &str,
     ) -> Result<Vec<u8>, EmailApiError> {
-        let result = self.engine.mime(binding(mailbox), self.class, id).await;
+        let id = message_id(id)?;
+        let result = self.engine.mime(binding(mailbox), self.class, &id).await;
         self.record(mailbox, result).await
     }
 
@@ -141,17 +150,15 @@ impl MailboxGateway for ImapMailboxGateway {
         position: Option<&StreamToken>,
         _start: RoundStart,
     ) -> Result<MailboxChangePage, EmailApiError> {
+        let folder = models::FolderId::new(folder.as_str()).map_err(|_| EmailApiError::NotFound)?;
+        let position =
+            position.map(|token| models::JournalPosition::new(token.expose().to_owned()));
         let result = self
             .engine
-            .changes(
-                binding(mailbox),
-                self.class,
-                folder.as_str(),
-                position.map(StreamToken::expose),
-            )
+            .changes(binding(mailbox), self.class, &folder, position.as_ref())
             .await;
         let page = self.record(mailbox, result).await?;
-        let token = StreamToken::new(page.position);
+        let token = StreamToken::new(page.position.into_string());
         Ok(MailboxChangePage {
             changed: page
                 .changed
@@ -180,7 +187,7 @@ impl MailboxGateway for ImapMailboxGateway {
     ) -> Result<Option<MailboxMessage>, EmailApiError> {
         let result = self
             .engine
-            .message(binding(mailbox), self.class, id.as_str())
+            .message(binding(mailbox), self.class, &message_id(id.as_str())?)
             .await;
         let source = match self.record(mailbox, result).await {
             Ok(Some(source)) => source,
@@ -222,7 +229,7 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
     ) -> Result<Option<MailboxOrganization>, EmailApiError> {
         let result = self
             .engine
-            .organization(binding(mailbox), self.class, message.as_str())
+            .organization(binding(mailbox), self.class, &message_id(message.as_str())?)
             .await;
         let Some(source) = self.record(mailbox, result).await? else {
             return Ok(None);
@@ -237,7 +244,7 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
     ) -> Result<Option<MailboxOrganization>, EmailApiError> {
         let result = self
             .engine
-            .live_organization(binding(mailbox), self.class, message.as_str())
+            .live_organization(binding(mailbox), self.class, &message_id(message.as_str())?)
             .await;
         let Some(source) = self.record(mailbox, result).await? else {
             return Ok(None);
@@ -258,7 +265,12 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
         };
         let result = self
             .engine
-            .apply(binding(mailbox), self.class, message.as_str(), request)
+            .apply(
+                binding(mailbox),
+                self.class,
+                &message_id(message.as_str())?,
+                request,
+            )
             .await;
         let receipt = self.record(mailbox, result).await?;
         Ok(MessageWriteReceipt {
@@ -279,9 +291,13 @@ impl MailboxAttachmentAccess for ImapMailboxGateway {
         if provider != models_email::service::link::UserProvider::Imap {
             return Err(email::domain::mailbox::MailboxError::Stale);
         }
+        let id = self::message_id(message_id)?;
+        let part = attachment_id
+            .parse::<models::PartPath>()
+            .map_err(|_| EmailApiError::NotFound)?;
         let result = self
             .engine
-            .attachment(binding(mailbox), self.class, message_id, attachment_id)
+            .attachment(binding(mailbox), self.class, &id, &part)
             .await;
         Ok(self.record(mailbox, result).await?)
     }

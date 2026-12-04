@@ -61,8 +61,8 @@ async fn a_locked_startup_stream_does_not_block_others_and_retries_once_when_als
     .receive(imap_engine::domain::models::Notification {
         binding: imap_engine::domain::models::Binding {
             link_id: link,
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
+            grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
         },
         credentials_rejected: false,
         revision: None,
@@ -221,8 +221,8 @@ async fn newer_hints_yield_local_backoff_but_never_shorten_a_provider_floor(db: 
     let notice = imap_engine::domain::models::Notification {
         binding: imap_engine::domain::models::Binding {
             link_id: link,
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: imap_engine::domain::models::SyncGeneration::new(1),
+            grant_generation: imap_engine::domain::models::GrantGeneration::new(1),
         },
         credentials_rejected: false,
         revision: None,

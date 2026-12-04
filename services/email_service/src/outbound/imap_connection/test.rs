@@ -305,7 +305,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
         "#,
         macro_uuid::generate_uuid_v7(),
         first.binding.link_id,
-        first.binding.sync_generation,
+        first.binding.sync_generation.get(),
         email::domain::mailbox::live_pass::StreamKind::MailFolder.as_str(),
         macro_uuid::generate_uuid_v7(),
         email::domain::mailbox::live_pass::StreamKind::LivePass.as_str(),
@@ -353,8 +353,14 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
     assert!(!state.needs_reauth);
     assert!(state.mailbox_issue.is_none());
     assert_eq!(state.unreadable_messages, Some(0));
-    assert_eq!(state.sync_generation, first.binding.sync_generation + 1);
-    assert_eq!(state.grant_generation, first.binding.grant_generation + 1);
+    assert_eq!(
+        state.sync_generation,
+        first.binding.sync_generation.get() + 1
+    );
+    assert_eq!(
+        state.grant_generation,
+        first.binding.grant_generation.get() + 1
+    );
     let carried = sqlx::query_scalar!(
         "SELECT provider_retry_at FROM email_sync_streams WHERE link_id = $1 AND generation = $2 AND kind = 'folder_catalog'",
         first.binding.link_id,
@@ -429,8 +435,10 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         let old = call.binding == Some(transport.old_binding);
         match call.method {
             "draft" => serde_json::json!(Draft {
-                id: call.args["id"].as_str().unwrap().to_owned(),
-                conversation_id: "conversation".into(),
+                id: imap_engine::domain::models::MessageId::new(call.args["id"].as_str().unwrap())
+                    .unwrap(),
+                conversation_id: imap_engine::domain::models::ThreadId::new("conversation")
+                    .unwrap(),
                 version: "v1".into(),
                 is_draft: old,
                 app_revision: 1,

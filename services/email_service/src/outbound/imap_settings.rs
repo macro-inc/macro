@@ -38,8 +38,12 @@ impl ImapSettingsAccessRepository for PgImapConnections {
                 active: row.active,
                 binding: Binding {
                     link_id: link,
-                    sync_generation: row.sync_generation,
-                    grant_generation: row.grant_generation,
+                    sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                        row.sync_generation,
+                    ),
+                    grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                        row.grant_generation,
+                    ),
                 },
             })
         })

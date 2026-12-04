@@ -108,9 +108,9 @@ pub(super) fn parse(
     Ok(MessageWithCalendarParts {
         message: Message {
             db_id: macro_uuid::generate_uuid_v7(),
-            provider_id: Some(source.id.clone()),
+            provider_id: Some(source.id.to_string()),
             thread_db_id: macro_uuid::generate_uuid_v7(),
-            provider_thread_id: Some(source.thread_id.clone()),
+            provider_thread_id: Some(source.thread_id.to_string()),
             replying_to_id: None,
             global_id: header("Message-ID"),
             link_id: link,

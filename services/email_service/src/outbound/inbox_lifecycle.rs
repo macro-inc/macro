@@ -31,8 +31,12 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
                     .imap
                     .disconnect(imap_engine::domain::models::Binding {
                         link_id: link,
-                        sync_generation: *sync_generation,
-                        grant_generation: *grant_generation,
+                        sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                            *sync_generation,
+                        ),
+                        grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                            *grant_generation,
+                        ),
                     })
                     .await
                 {

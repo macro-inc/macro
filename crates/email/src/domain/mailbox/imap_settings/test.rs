@@ -6,8 +6,8 @@ fn only_an_active_imap_link_owner_receives_its_exact_binding() {
     let delegate = MacroUserIdStr::try_from("macro|delegate@example.com".to_string()).unwrap();
     let binding = Binding {
         link_id: Uuid::from_u128(4),
-        sync_generation: 7,
-        grant_generation: 3,
+        sync_generation: imap_engine::domain::models::SyncGeneration::new(7),
+        grant_generation: imap_engine::domain::models::GrantGeneration::new(3),
     };
     let access = |uses_imap, active| ImapSettingsAccess {
         owner: owner.clone(),
