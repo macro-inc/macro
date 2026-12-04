@@ -751,13 +751,15 @@ for (const { locale, messages } of LANGUAGES) {
     // Wed, Jan 2) beside the calendar in the interface language.
     test('edits an event in the interface language', async ({ page }) => {
       const composer = await editInLanguage(page);
-      await composer
-        .getByRole('button', {
-          name: new RegExp(
-            `^${literal(day({ weekday: 'short', month: 'short', day: 'numeric' }))}`
-          ),
-        })
-        .click();
+      const when = composer.getByRole('button', {
+        name: new RegExp(
+          `^${literal(day({ weekday: 'short', month: 'short', day: 'numeric' }))}`
+        ),
+      });
+      // The summary says how the series repeats as the language writes
+      // it: German keeps the weekday's capital.
+      await expect(when).toContainText(day({ weekday: 'long' }));
+      await when.click();
       await expect(composer.locator('[data-composer-date="start"]')).toHaveText(
         day({ month: 'short', day: 'numeric' })
       );
