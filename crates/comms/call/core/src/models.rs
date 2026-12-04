@@ -964,7 +964,6 @@ impl CallRecord {
 
     /// Which grants list the call: any grant for a team-shareable call, only a
     /// viewer's own for a standalone one.
-    #[cfg(feature = "ports")]
     pub fn list_reach(&self) -> entity_access_core::models::CallListReach {
         entity_access_core::models::CallListReach::new(self.team_shareable())
     }

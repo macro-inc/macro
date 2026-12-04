@@ -65,10 +65,14 @@ struct RecordingRuntime {
     answer: Result<RuntimeOutcome, AdminError>,
 }
 
-impl RuntimeArea for Arc<RecordingRuntime> {
+/// The shared recorder as the runtime area (a local type, so the port can be
+/// implemented here).
+struct Recorder(Arc<RecordingRuntime>);
+
+impl RuntimeArea for Recorder {
     async fn run(&self, command: RuntimeCommand) -> Result<RuntimeOutcome, AdminError> {
-        self.received.lock().unwrap().push(command);
-        self.answer.clone()
+        self.0.received.lock().unwrap().push(command);
+        self.0.answer.clone()
     }
 }
 
@@ -78,7 +82,7 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> (Arc<RecordingRuntim
         answer,
     });
     let router = router(AdminRouterState {
-        control_plane: Arc::new(ControlPlane::new(Arc::clone(&runtime))),
+        control_plane: Arc::new(ControlPlane::new(Recorder(Arc::clone(&runtime)))),
         authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
     });
     (runtime, router)
