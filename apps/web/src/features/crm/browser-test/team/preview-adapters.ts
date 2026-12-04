@@ -11,6 +11,11 @@ import { companyContactsPage } from '../company-contacts-page';
 export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 export const analytics = { track() {} };
 export async function invalidateCachedCrmContacts() {}
+export async function forgetMergedCrmRecords() {}
+export async function createGraphqlCrmCompany() {}
+export async function createGraphqlCrmContact() {}
+export async function editGraphqlCrmCompanyDomain() {}
+export async function renameGraphqlCrmCompany() {}
 export const useCrmContext = () => ({
   createNavigation: () => ({ openWithSplit() {} }),
   openCreateContact() {},

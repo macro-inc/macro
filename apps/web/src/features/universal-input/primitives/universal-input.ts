@@ -336,6 +336,15 @@ export function createUniversalInput(source: InputCapabilities) {
       changed('text');
     });
   };
+  /**
+   * Takes the same words with new formatting. A search reads none of it, so
+   * it keeps what inference found; other kinds carry it into their fields.
+   */
+  const reformat = (text: string) => {
+    if (draft().intent !== 'search') return setText(text);
+    if (sending()) return;
+    setDraft((current) => ({ ...current, text }));
+  };
   const choose = (intent?: Intent) => {
     if (sending()) return;
     batch(() => {
@@ -554,6 +563,7 @@ export function createUniversalInput(source: InputCapabilities) {
     error,
     result,
     setText,
+    reformat,
     choose,
     cycle,
     edit,

@@ -38,6 +38,12 @@ key issuance, and account merge/link flows.
 
 The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings. Native stacks require `includeStack`; merge responses distinguish pending, merged, enqueued, and failed. `POST /github_pull_requests/merge_status` reads one accepted UUID with the same linked viewer grant.
 
+Name reads (`/user/get_names`, `/user/get_names_with_email`, `/user/name`)
+carry `email`, the address to show and copy (`domain/shown_emails.rs`): a
+person's is their id's; an agent teammate's is its ready mailbox address from
+agent_mailbox's `MailboxAddresses`, else none. A `.invalid` placeholder is
+never served; a failed mailbox read hides agents' addresses, not the names.
+
 ## Recipes
 
 - Add a route: domain crate (if any) → `src/api/<area>.rs` → `src/api.rs`
@@ -417,10 +423,10 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   through team deletion; drop it before DSS RPC if data appeared.
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
-  fails and is retried if that fails; removal goes on and logs it. The same
-  adapter reads the mailbox (never makes it) for team admins' oversight
-  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
-  ai_billing.
+  fails and is retried if that fails; removal goes on and logs it. Team
+  admins' oversight reads the mailbox (never makes it) through
+  `team_agents::outbound::email_service_mail` and prices the agent's costs
+  through ai_billing with `team_agents::outbound::billing_model_costs`.
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);

@@ -132,3 +132,24 @@ describe('a failed language load', () => {
     await vi.waitFor(() => expect(i18n.t('common.cancel')).toBe('Abbrechen'));
   });
 });
+
+describe('showInEnglish', () => {
+  it('shows English without changing the person’s own language', async () => {
+    const i18n = await startInBrowser(['de-AT']);
+    await i18n.interfaceLanguageReady(5000);
+    i18n.showInEnglish(true);
+    expect(i18n.t('entityActions.toastCopiedCount', { count: 1234 })).toBe(
+      'Copied 1,234 items'
+    );
+    expect(i18n.interfaceLanguage()).toBe('en');
+    expect(i18n.ownInterfaceLanguage()).toBe('de');
+    expect(i18n.formatLocale()).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+    expect(localStorage.getItem('interface-language-v1')).not.toBe('en');
+
+    i18n.showInEnglish(false);
+    expect(i18n.t('common.cancel')).toBe('Abbrechen');
+    expect(i18n.formatLocale()).toBe('de-AT');
+    expect(document.documentElement.lang).toBe('de');
+  });
+});

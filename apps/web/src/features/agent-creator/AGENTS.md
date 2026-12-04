@@ -13,8 +13,11 @@ costs, and hands over to the new agent's DM, where its setup shows
   `CREATOR_STEPS` and a `Match` in `views/shared/creator-form.tsx`.
 - `components/character-steps.tsx`: Face, Role and Personality, marked work
   in progress until the native creator replaces them. The Face step's
-  portrait picker (`components/portrait/`, `core/agent-portrait.ts`) comes
-  from the agents view's New agent dialog (#12978).
+  portrait picker (`components/portrait/`) comes from the agents view's New
+  agent dialog (#12978); the face itself is drawn by
+  `@macro-inc/agent-portrait` (`packages/agent-portrait`), the same markup an
+  agent draws when it changes its own face, so `GeneratedPortrait`, the
+  banner and the stored PNG (`portrait-image.tsx`) render its strings.
 - `primitives/create-agent-creator.ts`: state and Add, over injected
   capabilities.
 - `agent-creator-view.tsx`: the entry; wires the queries and the device

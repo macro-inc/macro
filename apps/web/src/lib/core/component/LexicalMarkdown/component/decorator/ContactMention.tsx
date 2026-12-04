@@ -1,8 +1,7 @@
 import { crmMentionRecord } from '@app/features/crm/mention-record';
-import { findContactMentionRecord } from '@app/features/crm/record-adapter';
+import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
@@ -17,7 +16,6 @@ import { cn } from '@ui';
 import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from 'lexical';
 import { createSignal, Show, useContext } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { floatWithElement } from '../../directive/floatWithElement';
 import { autoRegister } from '../../plugins';
@@ -52,33 +50,8 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
   };
 
   const openByAddress = async (preferNewSplit: boolean) => {
-    const found = await findContactMentionRecord(props);
-    if (found.isErr()) {
-      toast.failure(
-        match(found.error)
-          .with({ kind: 'crm-access-denied' }, () => t('crm.accessDenied'))
-          .with({ kind: 'lookup-failed' }, () =>
-            t(
-              props.isCompany
-                ? 'crm.mentionCompanyLookupFailed'
-                : 'crm.mentionContactLookupFailed'
-            )
-          )
-          .exhaustive()
-      );
-      return;
-    }
-    if (!found.value) {
-      toast.failure(
-        t(
-          props.isCompany
-            ? 'crm.mentionCompanyNotFound'
-            : 'crm.mentionContactNotFound'
-        )
-      );
-      return;
-    }
-    openWithSplit(found.value, { preferNewSplit });
+    const record = await findAddressedCrmRecord(props);
+    if (record) openWithSplit(record, { preferNewSplit });
   };
 
   const displayName = () => contactMentionDisplayName(props);

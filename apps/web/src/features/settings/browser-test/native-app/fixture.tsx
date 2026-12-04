@@ -17,7 +17,8 @@ import { nativeCommands } from './native-shims';
 /**
  * The native app page as the apps show it, over the native shims (see
  * native-shims.ts for `?platform=` and `?source=`). `?bundle=` is the bundle
- * updater's status, `?native=Ready` a downloaded desktop app update, `?dark`
+ * updater's status, `?native=Ready` a downloaded desktop app update, `?native=Error` a failed
+ * check, `?dark`
  * the dark theme.
  */
 const params = new URLSearchParams(window.location.search);
@@ -40,13 +41,22 @@ function bundleStatus(status: string): BundleUpdateStatus {
   return { status: 'Idle' };
 }
 
-const [nativeUpdateStatus] = createSignal<
-  ReturnType<NativeAppUpdates['nativeUpdateStatus']>
->(
-  params.get('native') === 'Ready'
-    ? { status: 'Ready', data: { version: '2026.1121.1' } }
-    : { status: 'Idle' }
-);
+function nativeStatus(
+  status: string | null
+): ReturnType<NativeAppUpdates['nativeUpdateStatus']> {
+  if (status === 'Ready') return { status, data: { version: '2026.1121.1' } };
+  // The text the host sets for a check or download that failed.
+  if (status === 'Error')
+    return {
+      status,
+      data: {
+        message: 'Could not download the app update. Will retry automatically.',
+      },
+    };
+  return { status: 'Idle' };
+}
+
+const [nativeUpdateStatus] = createSignal(nativeStatus(params.get('native')));
 const [bundleUpdateStatus] = createSignal(
   bundleStatus(params.get('bundle') ?? 'Idle')
 );

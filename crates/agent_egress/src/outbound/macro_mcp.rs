@@ -28,6 +28,7 @@ use url::Url;
 use crate::domain::error::EgressError;
 use crate::domain::model::{BearerToken, McpCaller, McpDestination, McpResolution, UpstreamCall};
 use crate::domain::ports::McpCredentials;
+use crate::domain::service::log_fault;
 
 #[cfg(test)]
 mod test;
@@ -157,7 +158,9 @@ where
     Inner: McpCredentials,
     Tokens: MacroApiTokens,
 {
-    #[tracing::instrument(skip_all, err, fields(?caller, ?destination))]
+    // No `err`: the caller answers a refusal (the proxy logs it at `info`),
+    // so only a fault is logged here, and the inner resolver logs its own.
+    #[tracing::instrument(skip_all, fields(?caller, ?destination))]
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
@@ -172,6 +175,23 @@ where
                 .resolve(owner, caller, selection, destination)
                 .await;
         }
+        self.resolve_macro(owner, caller)
+            .await
+            .inspect_err(log_fault)
+    }
+}
+
+impl<Inner, Tokens> WithMacroMcp<Inner, Tokens>
+where
+    Inner: McpCredentials,
+    Tokens: MacroApiTokens,
+{
+    /// Macro's own server, for a session's agent.
+    async fn resolve_macro(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        caller: McpCaller,
+    ) -> Result<McpResolution, EgressError> {
         let McpCaller::Session { agent, session } = caller else {
             return Err(EgressError::Unroutable(
                 "Macro's own MCP server is reached only from an agent session".into(),

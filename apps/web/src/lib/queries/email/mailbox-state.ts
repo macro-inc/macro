@@ -29,15 +29,17 @@ import {
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
+import { shownGraphqlSoupRecord } from '../soup/graphql/active-queries';
 import {
-  getActiveGraphqlSoupRevalidations,
-  refreshActiveGraphqlSoupQueries,
-  shownGraphqlSoupRecord,
-} from '../soup/graphql/active-queries';
+  getEmailListRevalidations,
+  refreshEmailLists,
+} from './list-revalidations';
 import {
   EMAIL_TRASH_HOLD_MS,
+  type EmailFolderWrite,
+  emailFolderWrite,
+  emailTrashesOf,
   emailTrashHoldsOf,
-  emailTrashUuidsOf,
   holdEmailRestore,
   holdEmailTrash,
 } from './trash-visibility';
@@ -83,10 +85,43 @@ const mailListDocuments = new Set([
 export type EmailTrashRestorePoint = {
   threads: Map<string, EmailTrashRestoreFieldsFragment>;
   authorizationEpoch?: string;
+  /** The Trash's batches, each with the write that sent it. */
+  trashes: { write: EmailFolderWrite; threadIds: readonly string[] }[];
 };
 
 export function emailTrashRestorePoint(): EmailTrashRestorePoint {
-  return { threads: new Map() };
+  return { threads: new Map(), trashes: [] };
+}
+
+/** The threads a restore brings back to the inbox, as their Trash found them. */
+function restoredToInbox(
+  restorePoint: EmailTrashRestorePoint | undefined,
+  threadIds: readonly (string | number)[]
+): (string | number)[] {
+  return threadIds.filter(
+    (id) => restorePoint?.threads.get(String(id))?.inboxVisible === true
+  );
+}
+
+/** At Undo, before its restore can be queued: a thread whose Trash the
+ * cache has not queued yet is still in the cache's lists, so it shows again
+ * now, and a restore hold keeps it shown through the Trash's prediction
+ * until the restore's own is in. Returns the hold's release, for once the
+ * restore holds the threads itself. */
+export function showEmailUndo(
+  restorePoint: EmailTrashRestorePoint,
+  threadIds: readonly string[]
+): () => void {
+  const { release } = holdEmailRestore(
+    emailFolderWrite(),
+    threadIds,
+    restoredToInbox(restorePoint, threadIds)
+  );
+  const unqueued = restorePoint.trashes
+    .filter(({ write }) => write.transactionId() === undefined)
+    .flatMap((trash) => trash.threadIds);
+  emailTrashHoldsOf(unqueued)(unqueued);
+  return release;
 }
 
 /** Whether a folder write made now goes through the cache's ordered queue;
@@ -101,6 +136,9 @@ type FolderStateOptions = {
   restorePoint?: EmailTrashRestorePoint;
   /** A restore the queue admitted was refused later, wholly or in part. */
   onRestoreRefused?: () => void;
+  /** An Undo: each batch Trash queued takes its restore under the Trash's
+   * own uuid, so the queue drops the Trash if it has not sent it yet. */
+  replaceTrash?: boolean;
 };
 
 type BatchOptions = FolderStateOptions & {
@@ -109,9 +147,34 @@ type BatchOptions = FolderStateOptions & {
   releaseHeld: (threadIds: readonly string[]) => void;
   /** This batch's restore prediction is in the cache's queue. */
   onPredictionQueued?: () => void;
-  /** The Trashes hiding the threads when the restore began, by uuid. */
-  undoneTrashes: readonly string[];
+  /** The Trashes hiding the threads when the restore began. */
+  undoneTrashes: readonly EmailFolderWrite[];
+  /** The Trash batch this restore replaces, whose uuid it takes. */
+  replaces?: EmailFolderWrite;
 };
+
+/** The batches a write sends: an Undo's restore keeps each batch the cache
+ * queued for its Trash, to send under that Trash's uuid. */
+function folderBatches(
+  threadIds: readonly string[],
+  undo: EmailTrashRestorePoint | undefined
+): { threadIds: readonly string[]; replaces?: EmailFolderWrite }[] {
+  const wanted = new Set(threadIds.map(String));
+  const replaced = (undo?.trashes ?? []).flatMap(({ write, threadIds }) => {
+    const batch = threadIds.filter((id) => wanted.has(String(id)));
+    if (write.transactionId() === undefined || batch.length === 0) return [];
+    for (const id of batch) wanted.delete(String(id));
+    return [{ threadIds: batch, replaces: write }];
+  });
+  const rest = threadIds.filter((id) => wanted.has(String(id)));
+  const batches: {
+    threadIds: readonly string[];
+    replaces?: EmailFolderWrite;
+  }[] = [...replaced];
+  for (let start = 0; start < rest.length; start += FOLDER_BATCH_SIZE)
+    batches.push({ threadIds: rest.slice(start, start + FOLDER_BATCH_SIZE) });
+  return batches;
+}
 
 export async function setEmailMailboxFolderStates(
   threadIds: readonly string[],
@@ -139,44 +202,87 @@ export async function setEmailMailboxFolderStates(
   const releasePredicted = emailTrashHoldsOf(predicted);
   const showPredicted = () => releasePredicted(predicted);
   const releaseHeld = emailTrashHoldsOf([...unpredicted]);
-  const undoneTrashes = restoring ? emailTrashUuidsOf(threadIds) : [];
+  const undoneTrashes = restoring ? emailTrashesOf(threadIds) : [];
   const context = Telemetry.captureContext();
   // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
   const host = getGraphqlCacheHost();
-  const outcomes: PromiseSettledResult<void>[] = [];
-  for (let start = 0; start < threadIds.length; start += FOLDER_BATCH_SIZE) {
-    const batch = threadIds.slice(start, start + FOLDER_BATCH_SIZE);
-    const last = start + FOLDER_BATCH_SIZE >= threadIds.length;
-    try {
-      const settled = await context.run(() =>
+  // Only through the cache's queue: sent on without it, a restore under its
+  // Trash's uuid could overtake the Trash.
+  const batches = folderBatches(
+    threadIds,
+    restoring && options?.replaceTrash && host && !host.disabled
+      ? options.restorePoint
+      : undefined
+  );
+  const outcomes: {
+    batch: readonly string[];
+    settled: Promise<PromiseSettledResult<void>[]>;
+  }[] = [];
+  for (const [index, { threadIds: batch, replaces }] of batches.entries()) {
+    const last = index === batches.length - 1;
+    let queued!: () => void;
+    const inQueue = new Promise<void>((resolve) => {
+      queued = resolve;
+    });
+    const settled = settleBatch(
+      batch,
+      context.run(() =>
         setEmailMailboxFolderState(
           client,
           host,
-          { threadIds: batch, field, value },
+          { threadIds: [...batch], field, value },
           context,
           {
             ...options,
-            onDispatched: last ? options?.onDispatched : undefined,
+            onDispatched: () => {
+              queued();
+              if (last) options?.onDispatched?.();
+            },
             heldUntilAnswered: batch
               .map(String)
               .filter((id) => unpredicted.has(id)),
             releaseHeld,
             onPredictionQueued: restoring && last ? showPredicted : undefined,
             undoneTrashes,
+            replaces,
           }
         )
-      );
-      outcomes.push(...settled);
-    } catch (reason) {
-      outcomes.push(
-        ...batch.map(() => ({ status: 'rejected' as const, reason }))
-      );
-    }
+      )
+    );
+    outcomes.push({ batch, settled });
+    // A batch in the cache's queue is replayed by the next tab if this one
+    // closes, so the next batch is queued at once rather than after the
+    // server answers this one; the queue still runs them in order. Without
+    // the queue each batch is sent once the one before it is answered.
+    await Promise.race([inQueue, settled]);
+  }
+  const byThread = new Map<string, PromiseSettledResult<void>>();
+  for (const { batch, settled } of outcomes) {
+    const results = await settled;
+    for (const [at, id] of batch.entries())
+      byThread.set(String(id), results[at]);
   }
   // A restore the cache never queued shows them once it is sent or answered.
   showPredicted();
-  return outcomes;
+  return threadIds.map(
+    (id) =>
+      byThread.get(String(id)) ?? {
+        status: 'rejected',
+        reason: new Error('Mailbox write was not sent'),
+      }
+  );
+}
+
+async function settleBatch(
+  batch: readonly string[],
+  write: Promise<PromiseSettledResult<void>[]>
+): Promise<PromiseSettledResult<void>[]> {
+  try {
+    return await write;
+  } catch (reason) {
+    return batch.map(() => ({ status: 'rejected' as const, reason }));
+  }
 }
 
 /** The returned thread updates local Mail membership. Server-owned lists,
@@ -194,36 +300,50 @@ async function setEmailMailboxFolderState(
     releaseHeld: releaseFromHolds,
     onPredictionQueued,
     undoneTrashes,
+    replaces,
   }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
   const restoring = input.field === 'TRASHED' && !input.value;
-  const uuid = trashing || restoring ? crypto.randomUUID() : undefined;
+  const write =
+    trashing || restoring
+      ? emailFolderWrite(restoring ? replaces?.uuid : undefined)
+      : undefined;
+  const uuid = write?.uuid;
+  if (trashing && write && restorePoint)
+    restorePoint.trashes.push({
+      write,
+      threadIds: input.threadIds.map(String),
+    });
   // Taken before the hold hides the rows.
   const shown =
     trashing && restorePoint && host
       ? shownRestoreFields(input.threadIds)
       : undefined;
   const hold =
-    uuid &&
+    write &&
     (trashing
-      ? holdEmailTrash(uuid, input.threadIds)
-      : holdEmailRestore(uuid, input.threadIds));
+      ? holdEmailTrash(write, input.threadIds)
+      : holdEmailRestore(
+          write,
+          input.threadIds,
+          restoredToInbox(restorePoint, input.threadIds)
+        ));
   // Listen before sending: a fast replay can settle before "queued" returns.
   const refusal =
-    restoring && uuid && host && onRestoreRefused
-      ? observeRestoreRefusal(host, uuid, input.threadIds)
+    restoring && write && host && onRestoreRefused
+      ? observeRestoreRefusal(host, write, input.threadIds)
       : undefined;
   // The Trashes it undoes leave their re-read of Mail lists after they
   // commit to this restore, which reads the same lists once answered: theirs
   // is read before the restore is sent and leaves the threads out.
   const rereads =
-    restoring && uuid
+    restoring && write
       ? leaveEmailTrashRereadsToRestore(undoneTrashes)
       : undefined;
   const releaseHeld =
-    restoring && uuid
-      ? onceAnswered(host, uuid, () => {
+    restoring && write
+      ? onceAnswered(host, write, () => {
           rereads?.stop();
           if (heldUntilAnswered.length > 0) releaseFromHolds(heldUntilAnswered);
         })
@@ -235,9 +355,9 @@ async function setEmailMailboxFolderState(
     // the Trash's own prediction takes their Mail membership away.
     if (shown && restorePoint && host)
       await keepTrashRestorePoint(host, restorePoint, input.threadIds, shown);
-    const revalidations = getActiveGraphqlSoupRevalidations(client, {
-      unmaintainedOnly: true,
-    }).filter(({ document }) => mailListDocuments.has(document));
+    const revalidations = getEmailListRevalidations(client).filter(
+      ({ document }) => mailListDocuments.has(document)
+    );
     const restored =
       restoring && restorePoint
         ? restorePrediction(input.threadIds, restorePoint)
@@ -246,8 +366,9 @@ async function setEmailMailboxFolderState(
     // or retired cache also reports its writes as queued, but sends them on
     // side by side: it is this client's host that must still be enabled.
     const onEnqueued =
-      onDispatched || onPredictionQueued
-        ? () => {
+      write || onDispatched || onPredictionQueued
+        ? ({ transactionId }: { transactionId?: string }) => {
+            write?.enqueued(transactionId);
             onPredictionQueued?.();
             if (onDispatched && host && !host.disabled) onDispatched();
           }
@@ -315,10 +436,7 @@ async function setEmailMailboxFolderState(
       releaseHeld?.();
       // Nor does it read the lists after: read those a Trash left to it.
       if (rereads?.took())
-        fireAndForget(
-          refreshActiveGraphqlSoupQueries({ unmaintainedOnly: true }),
-          'email.trash.reread'
-        );
+        fireAndForget(refreshEmailLists(), 'email.trash.reread');
     }
   }
 }
@@ -328,7 +446,7 @@ async function setEmailMailboxFolderState(
  * newer write replaced it, or the account changed). */
 function observeRestoreRefusal(
   host: CacheHost,
-  uuid: string,
+  write: EmailFolderWrite,
   threadIds: SetEmailThreadFolderStatesInput['threadIds']
 ) {
   const session = queryAccountSession();
@@ -344,16 +462,19 @@ function observeRestoreRefusal(
     };
   });
   // The answer names the threads it accepted; the settlement follows it.
-  const unsubscribeAcknowledged = onEmailTrashAcknowledged((answer) => {
-    if (answer.mutationUuid === uuid) accepted = new Set(answer.threadIds);
-  });
-  const unsubscribeSettlement = host.onMutationSettled((settlement) => {
-    if (settlement.mutationUuid !== uuid) return;
-    if (settlement.status === 'permanently-failed') finish(ids);
-    else if (settlement.status === 'committed')
-      finish(accepted ? ids.filter((id) => !accepted?.has(id)) : []);
-    else finish([]);
-  });
+  const unsubscribeAcknowledged = onEmailTrashAcknowledged((acknowledgement) =>
+    write.own(acknowledgement, (answer) => {
+      accepted = new Set(answer.threadIds);
+    })
+  );
+  const unsubscribeSettlement = host.onMutationSettled((settlement) =>
+    write.own(settlement, ({ status }) => {
+      if (status === 'permanently-failed') finish(ids);
+      else if (status === 'committed')
+        finish(accepted ? ids.filter((id) => !accepted?.has(id)) : []);
+      else finish([]);
+    })
+  );
   const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
     if (change.queue === 'reset') finish([]);
   });
@@ -366,7 +487,7 @@ function observeRestoreRefusal(
  * fast replay can settle before "queued" returns. */
 function onceAnswered(
   host: CacheHost | undefined,
-  uuid: string,
+  write: EmailFolderWrite,
   answered: () => void
 ): () => void {
   let released = false;
@@ -381,9 +502,9 @@ function onceAnswered(
     answered();
   };
   const cap = setTimeout(release, EMAIL_TRASH_HOLD_MS);
-  unsubscribeSettlement = host?.onMutationSettled((settlement) => {
-    if (settlement.mutationUuid === uuid) release();
-  });
+  unsubscribeSettlement = host?.onMutationSettled((settlement) =>
+    write.own(settlement, release)
+  );
   unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
     if (change.queue === 'reset') release();
   });

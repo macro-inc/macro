@@ -32,6 +32,12 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/wire.rs`: route bodies and error codes.
 - `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
+- `MailChanges` (`src/domain/ports.rs`, adapter `outbound/broker.rs`): after
+  every index change a team admin sees (a send, a queued send claimed, sent,
+  put off, failed or cancelled, a received message of any disposition, a
+  walk's page, a body fetched on first open), the services publish a
+  `mail.changed` hint with the message ids, for DSS's live view
+  (`agent_mail_realtime`).
 - `src/inbound/webhook.rs`: the provider's signed webhook
   (`/email/agent-mailbox/webhooks/deadsimple`).
 - `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
@@ -54,8 +60,13 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - Hosted by `email_service` (`composition/agent_mailboxes.rs`).
 - Provision is called by authentication_service's invite; release on agent
   removal (best effort, then the reconciler) and account deletion (retried);
-  the read-only `GET`s by its team_agents oversight reads
-  (`outbound/agent_mailboxes.rs`).
+  the read-only `GET`s (`/user/{id}`, `/messages`, `/index`) by team_agents'
+  oversight reads (`team_agents::outbound::email_service_mail`), which
+  authentication_service serves over REST and DSS over GraphQL.
+- authentication_service's name reads (`/user/get_names*`, `/user/name`)
+  show an agent teammate's ready mailbox address as its `email` through the
+  `MailboxAddresses` port (`outbound/pg/addresses.rs`, one primary-key batch),
+  never its `.invalid` placeholder (`src/domain/shown_emails.rs` there).
 
 ## Checks
 
@@ -85,6 +96,11 @@ port. Design: `docs/design/agent-mailboxes.md`.
   (`existing_*` reads). The service checks the mailbox the provider reports
   for every message it returns, since the one server key could read any
   mailbox.
+- A message's HTML body (`MailMessage.html_body`, raw) never reaches the
+  agent: it is `serde(skip)`, so the agent's routes, tools and context stay
+  text. Only the admins' one-message read (`existing_message`) carries it, as
+  `OverseenMailMessage`, sanitized with `email_utils::sanitize_email_html`
+  and with a replyless copy, as the email view's bodies are.
 - Every create attempt uses the row's `create_key` as the provider idempotency
   key and records the provider mailbox as soon as it exists. A release deletes
   the row only as it read it (`delete_unchanged`) and goes round again if a
@@ -100,6 +116,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
   `send_by_key` before counting or sending. The queue is capped
   (`MAX_QUEUED_SENDS`, `send_queue_full`).
 - Provider content (headers, injection scores, webhooks) never authorizes anything.
+- `mail.changed` is a hint, not an outbox: published after the write, never
+  retried, never failing it; readers re-read on resubscribe. A queued send
+  that goes out is hinted under both ids, since its id changes.
 - A `401`/`402`/`403` from the provider is `KeyRefused` (a deployment fault, answered 500); the adapter never pays. A `409`
   on create is `AddressTaken` only for a code in `ADDRESS_TAKEN_CODES`
   (`address_taken`, the fake's); the provider documents none, so add one only

@@ -70,6 +70,7 @@ use graphql_soup::{
     resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
     resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
 };
+use graphql_team_agent_mail::TeamAgentMailSubscriptionRoot;
 use graphql_time_tracking::{GraphqlTimeTracking, TimeTrackingMutationRoot};
 use graphql_work_feed::{
     GraphqlWorkFeedPage, WorkFeedInput, WorkFeedMutationRoot, WorkFeedSubscriptionRoot,
@@ -124,6 +125,7 @@ pub struct CompleteMutationRoot<
     WorkFeedMutationRoot<E>,
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
+    graphql_passwords::PasswordsMutationRoot,
 );
 
 impl<
@@ -157,12 +159,13 @@ impl<
             WorkFeedMutationRoot::<E>::default(),
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
+            graphql_passwords::PasswordsMutationRoot,
         )
     }
 }
 
 /// Root subscription object combining realtime Soup, notification,
-/// activity, work feed and notification inbox adapters.
+/// activity, work feed, notification inbox and agent mailbox adapters.
 #[derive(MergedSubscription)]
 pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
     SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
@@ -171,6 +174,8 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     WorkFeedSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    TeamAgentMailSubscriptionRoot,
+    graphql_passwords::PasswordsSubscriptionRoot,
 )
 where
     R: SoupRealtimeSubscriptionService,
@@ -509,6 +514,8 @@ where
             WorkFeedSubscriptionRoot::default(),
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
+            TeamAgentMailSubscriptionRoot,
+            graphql_passwords::PasswordsSubscriptionRoot,
         ),
     )
     .extension(graphql_soup::ShareProvenancePerOperation)
@@ -909,6 +916,40 @@ where
         .await
     }
 
+    /// The mailbox of the agent teammate `agentId` as the authenticated user
+    /// sees it beside the agent's DM: its address, setup and messages. Null
+    /// unless they are an admin or the owner of the agent's team.
+    async fn team_agent_mailbox(
+        &self,
+        ctx: &Context<'_>,
+        agent_id: ID,
+    ) -> async_graphql::Result<Option<graphql_team_agent_mail::GraphqlTeamAgentMailbox>> {
+        graphql_team_agent_mail::resolve_team_agent_mailbox(ctx, &self.user_id, agent_id).await
+    }
+
+    /// One message of an agent teammate's mailbox by its `id`, as the
+    /// authenticated user sees it; null when it is gone or they are not an
+    /// admin or the owner of the agent's team.
+    async fn team_agent_mail_message(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Option<graphql_team_agent_mail::GraphqlTeamAgentMailMessage>> {
+        graphql_team_agent_mail::resolve_team_agent_mail_message(ctx, &self.user_id, id).await
+    }
+
+    /// A password vault's metadata as the authenticated user sees it: items,
+    /// folders, sharing and agent access, never values. Today a vault's id is
+    /// its team's id. Null when Passwords is off for the user, they are not a
+    /// member, or the request is not their own signed-in session.
+    async fn password_vault(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Option<graphql_passwords::GraphqlPasswordVault>> {
+        graphql_passwords::resolve_password_vault(ctx, id).await
+    }
+
     /// The authenticated user's running timer and the server's clock.
     async fn time_tracking(
         &self,
@@ -928,6 +969,58 @@ where
         graphql_time_tracking::GraphqlTimeSummary<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     > {
         graphql_time_tracking::resolve_time_summary(ctx, &self.user_id, input).await
+    }
+
+    /// The authenticated user's planned sessions overlapping a span of at
+    /// most 62 days, earliest start first, on tasks they can see and out of
+    /// the Trash. Only they see their sessions.
+    async fn planned_sessions(
+        &self,
+        ctx: &Context<'_>,
+        input: graphql_time_tracking::PlannedSessionsInput,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlPlannedSessionList<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_planned_sessions(ctx, &self.user_id, input).await
+    }
+
+    /// A page of the authenticated user's planned sessions on a task they can
+    /// see, earliest start first, `limit` at a time (50 by default, at most
+    /// 200), continuing `after` a cursor a previous page returned. With
+    /// `from` (RFC 3339), only the sessions ending after that instant: the
+    /// ones under way or still to come.
+    async fn task_planned_sessions(
+        &self,
+        ctx: &Context<'_>,
+        task_id: ID,
+        limit: Option<i32>,
+        after: Option<String>,
+        from: Option<String>,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlPlannedSessionPage<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_task_planned_sessions(
+            ctx,
+            &self.user_id,
+            task_id,
+            limit,
+            after,
+            from,
+        )
+        .await
+    }
+
+    /// The authenticated user's own time entries over at most 62 days of
+    /// their calendar, oldest day first, with the entries' tasks, on tasks
+    /// they can see and out of the Trash.
+    async fn logged_time(
+        &self,
+        ctx: &Context<'_>,
+        input: graphql_time_tracking::LoggedTimeInput,
+    ) -> async_graphql::Result<
+        graphql_time_tracking::GraphqlLoggedTime<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    > {
+        graphql_time_tracking::resolve_logged_time(ctx, &self.user_id, input).await
     }
 
     /// AI routines the authenticated user can access.

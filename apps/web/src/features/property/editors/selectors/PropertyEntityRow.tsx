@@ -1,6 +1,6 @@
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
-import { emailToId } from '@core/user';
+import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { InlineCheckbox } from '@ui';
@@ -16,15 +16,20 @@ type UserEntityParts = {
 function getUserEntityParts(entity: CombinedEntity): UserEntityParts | null {
   if (entity.kind !== 'user') return null;
 
-  const { name, email } = entity.data;
-  if (!name || name === email) return { name: email };
+  const name = entity.data.name;
+  const email = getShownEmailFor(entity.data.id, entity.data.email);
+  if (!name || name === email) return { name: name || email || '' };
   return { name, email };
 }
 
 /** Gets display name for a CombinedEntity */
 export function getEntityName(entity: CombinedEntity): string {
   if (entity.kind === 'user') {
-    return entity.data.name || entity.data.email;
+    return (
+      entity.data.name ||
+      getShownEmailFor(entity.data.id, entity.data.email) ||
+      ''
+    );
   }
 
   const data = entity.data;

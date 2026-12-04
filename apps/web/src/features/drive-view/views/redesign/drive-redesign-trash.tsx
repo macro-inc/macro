@@ -36,8 +36,20 @@ export function DriveRedesignTrash() {
   const { state, sidebar } = useDriveView();
   const { trash } = useDriveRedesign();
 
-  const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = createSignal<readonly string[]>([]);
   const [busy, setBusy] = createSignal(false);
+
+  // One Trash write at a time. A write claims the view only once it is
+  // confirmed, and releases it however it ends.
+  const runTrashWrite = async (write: () => Promise<void>) => {
+    if (busy()) return;
+    setBusy(true);
+    try {
+      await write();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const foldersById = createMemo(() => {
     const map = new Map<string, string>();
@@ -53,27 +65,29 @@ export function DriveRedesignTrash() {
 
   const visibleItems = () => hierarchy().topLevel;
 
+  // A lookup for per-row checks, rebuilt from the list, never mutated.
+  const selectedIdSet = createMemo<ReadonlySet<string>>(
+    () => new Set(selectedIds())
+  );
+
   const selectedItems = createMemo(() => {
-    const ids = selectedIds();
+    const ids = selectedIdSet();
     return visibleItems().filter((item) => ids.has(item.id));
   });
 
-  const clearSelection = () => setSelectedIds(new Set<string>());
+  const clearSelection = () => setSelectedIds([]);
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const toggleSelect = (id: string) =>
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((entry) => entry !== id)
+        : [...current, id]
+    );
 
   const restore = async (targets: readonly DriveTrashItem[]) => {
     if (targets.length === 0 || busy()) return;
     const captured = currentQueryAccount();
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { restored, failed } = await trash.restoreItems(
         targets.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -86,9 +100,7 @@ export function DriveRedesignTrash() {
       if (failed > 0) {
         toast.failure(t('drive.toastRestoreFailed'));
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const deleteForever = async (targets: readonly DriveTrashItem[]) => {
@@ -102,8 +114,7 @@ export function DriveRedesignTrash() {
     });
     if (!confirmed || (captured && !isCurrentQueryAccount(captured))) return;
 
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { deleted, failed } = await trash.permanentlyDeleteItems(
         targets.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -116,9 +127,7 @@ export function DriveRedesignTrash() {
       if (failed > 0) {
         toast.failure(t('drive.toastDeleteForeverFailed'));
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const unfilteredHierarchy = createMemo(() =>
@@ -151,8 +160,7 @@ export function DriveRedesignTrash() {
     });
     if (!confirmed || (captured && !isCurrentQueryAccount(captured))) return;
 
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { deleted, failed } = await trash.permanentlyDeleteItems(
         all.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -165,13 +173,12 @@ export function DriveRedesignTrash() {
       if (failed > 0) {
         toast.failure(t('drive.toastDeleteForeverFailed'));
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const allSelected = () =>
-    visibleItems().length > 0 && selectedIds().size === visibleItems().length;
+    visibleItems().length > 0 &&
+    selectedItems().length === visibleItems().length;
 
   return (
     <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
@@ -284,9 +291,7 @@ export function DriveRedesignTrash() {
                   checked={allSelected()}
                   onChecked={(checked) => {
                     if (checked) {
-                      setSelectedIds(
-                        new Set(visibleItems().map((item) => item.id))
-                      );
+                      setSelectedIds(visibleItems().map((item) => item.id));
                     } else {
                       clearSelection();
                     }
@@ -323,7 +328,7 @@ export function DriveRedesignTrash() {
                         ? { type: item.subType }
                         : undefined,
                     });
-                  const selected = () => selectedIds().has(item.id);
+                  const selected = () => selectedIdSet().has(item.id);
 
                   return (
                     <div

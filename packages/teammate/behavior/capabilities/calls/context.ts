@@ -19,10 +19,11 @@ import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
 import { connectRoom, publishScreen } from './context/rooms.ts';
 import { shareContext } from './context/share.ts';
-import { voicePorts } from './context/voice.ts';
-import { idList } from './ledger.ts';
+import { finishedCalls, type VoiceNeeds, voicePorts } from './context/voice.ts';
+import { idList, ledger } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
+import { CallNote, noteLine, notesFor } from './record.ts';
 import { liveJoins, pollMs, pulse, type Watcher, watchState } from './watch.ts';
 
 /** What calls need from the rest of the agent: a way to post in Macro, somewhere to hand work, and what it knows of people. */
@@ -33,11 +34,23 @@ export type CallsNeeds = {
   readonly side: Side;
   /** What a call's brain, a Pi session, is opened on. */
   readonly sessions: CallSessions;
+  /** Writes a row in the work log: what a finished call was. */
+  readonly workNote: (row: {
+    readonly summary: string;
+    readonly entities: readonly {
+      readonly entityType: 'call';
+      readonly entityId: string;
+    }[];
+  }) => Promise<unknown>;
+  /** The jobs a call starts: read, steered and stopped from the call. */
+  readonly jobs: VoiceNeeds['jobs'];
+  /** Its voices, and changing its own (the profile area's). */
+  readonly voices: VoiceNeeds['voices'];
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people, side, sessions }: CallsNeeds
+  { chat, work, people, side, sessions, workNote, jobs, voices }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -48,6 +61,16 @@ export const callsContext = (
     send: chat.send,
     dm: chat.dm,
     side,
+  });
+  /** Every finished call's summary, for the next reply in its conversation. */
+  const notes = ledger<
+    CallNote,
+    Omit<CallNote, 'at'> & { readonly at?: Temporal.Instant }
+  >({
+    file: paths.notes,
+    schema: CallNote,
+    disk,
+    clock,
   });
   /** Channels whose calls the agent always joins. */
   const allowed = idList({ file: paths.channels, disk });
@@ -95,6 +118,7 @@ export const callsContext = (
       weigh: ledgers.weigh,
       topic: ledgers.callTopic,
       hangUp: ledgers.hungUp.add,
+      finished: finishedCalls(base),
       // Every decision with its reason, where `callReport`'s reader and a person can find it.
       log: (entry) =>
         disk
@@ -120,12 +144,26 @@ export const callsContext = (
     hungUp: ledgers.hungUp,
     place: ledgers.place,
     makeShare: share.make,
+    behavior: { read: disk.read, root: config.root },
     work,
+    jobs,
+    voices,
     people,
     sessions,
   });
   return behavior<Base>().decorate({
-    calls: { api, paths, watcher, allowed },
+    calls: {
+      api,
+      paths,
+      watcher,
+      allowed,
+      notes,
+      workNote,
+      side,
+      /** The summaries of this conversation's calls in the last day, for its next reply. */
+      notesFor: async (channelId: string): Promise<readonly string[]> =>
+        notesFor(await notes.read(), channelId, clock.now()).map(noteLine),
+    },
     ledgers,
     share,
     voice,

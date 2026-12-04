@@ -219,8 +219,6 @@ function EntityEditorSelector(
   const propertiesContext = useMaybePropertiesContext();
   const property = props.draft.property;
 
-  const isCompanyOwner =
-    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.COMPANY_OWNER;
   const isAssignees =
     property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES;
   createEffect(() => {
@@ -230,7 +228,7 @@ function EntityEditorSelector(
     );
   });
   const agents = useAgentAssignees(() => isAssignees);
-  const team = useTeamMembers(() => isCompanyOwner || isAssignees);
+  const team = useTeamMembers(() => isAssignees);
   const outside = useOutsideAssignees({
     enabled: () => isAssignees,
     entity: () => outsideTeamEntity(props.selfFilter),
@@ -263,7 +261,7 @@ function EntityEditorSelector(
     { equals: sameOptions }
   );
   const showRosterStatus = () => {
-    if (!isCompanyOwner && !isAssignees) return false;
+    if (!isAssignees) return false;
 
     return team.isLoading() || team.isError();
   };
@@ -312,7 +310,7 @@ function EntityEditorSelector(
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
-            users: isCompanyOwner || isAssignees ? users : undefined,
+            users: isAssignees ? users : undefined,
             addressLookup: isAssignees ? { invite: props.invite } : undefined,
             outsideTeam: isAssignees ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,

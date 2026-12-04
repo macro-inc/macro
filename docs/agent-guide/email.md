@@ -8,6 +8,19 @@ mailbox and filter. Drag right from the left edge of the thread body to reveal
 the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
+On desktop, a thread's Back arrow and Escape step back to whatever the split
+showed before it (Search, Home, a document), as the split's Back does; with Mail
+or nothing before it, they open the Mail list (`threadBackStepsThroughHistory`).
+On a phone, Search opens a mail as the email block (`/app/email/<id>`), whose
+Back returns to Search. A thread is reached from Mail when Mail's list opened it
+(`openedFromList`, kept on the thread's history entry as
+`email.listOpenedThread` because the reading pane's cursor replaces Mail's
+entry), or when Mail or nothing came before it (in the native app, the pane
+behind it). Only such a thread walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the
+up and down controls, the next thread after Done or a reminder, and the row an
+undone Trash returns to; its Trash, Mark unread and a send queued offline return
+to the Mail list. Any other thread, such as one opened from Search, has none of
+these, as a task opened from Search has none, and those exits step back instead.
 
 ## Thread motion
 
@@ -16,7 +29,10 @@ its inline reply draft. Hidden messages unfold with the shared collapse
 transition. Check repeated toggles during motion: the card should continue from
 its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
-immediately. Touch replies keep their existing drawer behavior.
+immediately, and so does the fold a send causes in the cards above the sent
+reply, so Reply... clicked right after Send lands; cards the send leaves open
+still move when the reader folds them later. Touch replies keep their existing
+drawer behavior.
 
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
@@ -223,13 +239,16 @@ term that only Noise or archived mail holds, then the same term with each
 
 With `enable-email-wide-search` on (on in dev), opening search on desktop
 widens the field across the list header; Filters, the view actions and New are
-hidden until the search is closed (the X, `Escape` on an empty field, or
-`Escape` in the list). Results still update as you type. While a new query
+hidden until the search is closed (the X, or `Escape` on an empty field;
+`Escape` in the list keeps it). Results still update as you type. While a new query
 loads, the rows already on screen stay, dimmed, instead of a blank list and a
 spinner. Once its own results arrive, a new search starts at the top of the list,
 wherever the list was scrolled. With the field focused, up to five recent searches containing the
 typed text are listed above the results: `ArrowDown` walks them before it
-reaches the results, `Enter` or a click runs one and moves to its first
+reaches the results, `ArrowUp` from the field goes round to the last row and
+from the first row back to the field (as in Search, so the cursor stays where
+it is; on a phone with a hardware keyboard too, and an arrow with a modifier
+stays the field's), and `Enter` or a click runs one and moves to its first
 result. A search is remembered, with its `in:` filter, once the person settles
 on it: `Enter` (the phone's Search key too), a picked recent search, opening a
 thread from its results, or leaving the field with that search's own results on
@@ -296,9 +315,11 @@ below shows the results as ordinary email rows, updating as you type and
 keeping the previous rows dimmed while a new query loads. The keyboard's Search
 key drops the keyboard to show the results; the field's X clears the text and
 keeps the keyboard, and while the field is empty an info button in its place
-opens a **Search tips** sheet with the same operator list; Cancel (or Android
-Back) clears the search and returns to
-the mailbox. Opening a result and coming back returns to the search page with
+opens a **Search tips** sheet with the same operator list; Cancel clears the
+search and returns to the mailbox. Android Back (or `Escape` from a hardware
+keyboard) returns to the mailbox too but keeps what was typed: the next
+opening of the search page shows it again, selected, so typing replaces it
+(`createEmailMobileSearch`'s `leave`). Opening a result and coming back returns to the search page with
 its results. If the flag turns off, the tab changes to one that cannot be
 searched, or a view is picked before a word is typed while the page is open,
 the page closes and its search ends. The
@@ -312,8 +333,10 @@ keeps its app-wide meaning inside Email too ([navigation](navigation.md)):
 `g e` opens Email on Signal and `g s` on Sent from any view, as long as no
 editor or input (Email search included) has focus; other mailboxes are in the
 sidebar. `Escape` in a
-list steps back one level: it clears a selection, then a search (an open
-field counts, empty or not), and with neither returns to Signal; in the reading pane it first hands the keyboard back
+list clears a selection, then closes a search field left open with nothing
+typed (`closeSearchField`), and with neither returns to Signal unless a
+search is on: no `Escape` clears a typed search, which only the field's X
+ends; in the reading pane it first hands the keyboard back
 to the list. From the search field, `ArrowDown` or `Enter` moves to the first
 result and `Escape` leaves the field with the search kept (see
 [list search keys](navigation.md)). `?` lists every shortcut for the focused
@@ -321,7 +344,12 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 `Shift+M` also work on a thread opened in its own split. In a thread, `O` opens
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
-messages like the arrows, and `Space`/`Shift+Space` page the thread down and
+messages like the arrows but pass over an open reply (only the arrows stop
+in it), and `Escape` closes the selected message if it is open, else
+unselects it. A clicked message takes the focus outline; once the arrows,
+`N`/`P` or `Escape` move or clear the selection, the keyboard goes back to
+the thread, so no card keeps an outline the selection has left and `R` then
+answers the newest message. `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every
@@ -370,9 +398,11 @@ Recipient fields turn complete addresses into chips when the typed or pasted
 text ends in a comma or semicolon, so `a@example.com, b@example.com,` adds both.
 A person already in the field still appears among the suggestions, dimmed with
 a check, and picking that row does nothing; the highlight starts on the first
-row that can be picked, so Enter and Tab never remove anyone. Remove a
-recipient with its chip's X or Backspace. `recipient-already-added.app.e2e.ts`
-in the app browser configuration checks this in To, Cc and Bcc, and To on a phone.
+row that can be picked, so Enter and Tab never remove anyone.
+`recipient-already-added.app.e2e.ts` in the app browser configuration checks
+this in To, Cc and Bcc, and To on a phone. Remove a recipient with its chip's
+X or Backspace; the X is a "Remove <name>" button that Tab reaches and Enter or
+Space presses (`recipient-remove.app.e2e.ts`, desktop and phone).
 Enter or a click picks the highlighted suggestion; on a complete typed address,
 Enter or Tab adds that address unless an arrow key picked another row. Type,
 paste, or Tab straight after picking one and check that both recipients stay
@@ -856,11 +886,25 @@ assistant adding or removing the SPAM label does the same.
 Gmail restores update the canonical preview and ordering immediately, before the
 queued provider write completes.
 Trash, Undo and folder restores use the same bounded GraphQL mailbox mutation.
+Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
+provider. An Undo whose tab closes before its restore is sent restores the
+threads the next time the app starts for that account, unless the Trash itself
+was never sent. An Undo made while the cache is paused restores them once it
+is back. Undo also puts the threads back in the cached search results the
+Trash's deletion dropped them from, such as Mail's search, at Undo and again
+once the restore it sends is answered (an Undo left to the replay gets only the
+first); a refused restore reads those searches again, and a Trash that fails
+puts its threads back in them.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
 afterward. If the retry misses too, the cache revalidates mounted queries. Each
-offline replayed trash write settles independently by thread.
+offline replayed trash write settles independently by thread. A selection of
+more than 32 threads goes as one mutation per 32, each queued as soon as the one
+before is in the queue: Trash 70 threads, close the tab right away and reopen,
+and every one must end in Trash. Without the cache (paused or unavailable), each
+batch still waits for the answer to the one before, so a tab closed meanwhile
+leaves the rest unmoved.
 A rejected thread keeps its state and other acknowledged threads stay in Trash.
 Returned and recovered rows update Inbox and other locally maintained Mail lists.
 Spam and Trash still get membership and their list-specific preview from the
@@ -1092,7 +1136,8 @@ tablets) the thread header has only Back, the subject, and the Info button:
 tapping the subject opens the title menu as a sheet, which holds every thread
 action including **Ask Macro**, **Create task**, and **Remind me**, and Info
 opens the details sheet. On a phone, Delete from the title menu of a thread
-opened from a list returns to that list. A thread open in Mail on touch has the
+opened from a list returns to that list; Mark unread returns only to Search
+(`mobileListExits`). A thread open in Mail on touch has the
 same header. Beside the list on wide touch it has no Back. The arrows
 follow the current filtered list and disable at its ends. When the open thread
 leaves the list while it stays open (a reply in Signal marks it done, or another
@@ -1160,7 +1205,9 @@ thread copies `/app/mail/<thread-id>` from a row, the title menu, the Share
 dialog, or a reminder notification. The link opens the thread in Mail and
 pastes as an email mention, which shows the subject on one line. Click a message header to
 expand or collapse it; `Show N hidden messages` reveals the collapsed middle of
-a longer conversation. A standalone link with
+a longer conversation. The arrows and `n`/`p` stop on that row, which then
+shows the selected wash, and Enter there opens the hidden messages. A
+standalone link with
 `?email_message_id=<message-id>` loads older pages as needed, expands the target,
 scrolls it into view, and briefly highlights it. For navigation regressions,
 exercise both a recent message and one outside the first page. Open another
@@ -1233,6 +1280,10 @@ The reply composer reopens with the saved text.
 On desktop, a saved reply that reappears with its thread (opening it, stepping
 to it with j/k, the reading pane following the list) stays unfocused, so the
 next j moves on instead of typing into it; `r` or a click continues it.
+Escape in a desktop reply hands the keyboard back to the message it answers
+(the selected message, else that one): a reply with text stays open with its
+draft, an empty one closes and discards its draft, and a menu open in the
+reply (emoji search, mentions) takes the first Escape.
 Desktop draft bodies and app-controlled message text use 15px, matching channels.
 HTML messages with preserved sender typography retain their explicit sizes.
 Desktop reply actions sit together at the bottom right: discard, attach, schedule,
@@ -1488,8 +1539,12 @@ available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
 uploads them again.
 
-A completed discard must not resurrect on reload. A clean,
-fully synchronized local copy must not hide newer server edits or sent state.
+A completed discard must not resurrect on reload. Nor may one cut short:
+discard while a slow save is still on its way, close the tab at once and
+reopen; the next tab finishes the delete. The same goes for Discard draft on a
+row whose draft was written on this device, closed while the thread loads, and
+for a discard in a tab whose cache does not answer, closed 15 s later.
+A clean, fully synchronized local copy must not hide newer server edits or sent state.
 While online, create a disposable reply, wait for its server identity, discard
 it, then leave and reopen the thread and reload. Its local body and attachment
 bytes must be gone and the server draft must stay deleted. Repeat with a second
@@ -1557,10 +1612,18 @@ without navigating; Undo before then leaves it in the inbox. A delivered send
 keeps the thread done. If the send fails after it was queued, or is cancelled or
 restored, the thread returns to Inbox; verify this for Gmail and Outlook.
 Sending a message shows it in the open thread immediately, while delivery is
-still pending. It stays visible until the thread refresh confirms it, with no
-duplicate message. Failed delivery removes that message and restores the reply
+still pending. It stays visible, with its sent time, until a thread read shows
+the server's copy delivered: the copy the server holds through the undo window
+has no date, so it replaces the one shown only once it reports a problem with
+the send (Delivery could not be confirmed, a rejected send). A read can show that held copy
+before the send's answer names its id; the thread then keeps one card, taking
+the held copy that is new since Send, from the send's inbox and replying to the
+same message, as the send's own until the answer arrives, when the card moves to
+the server's id in place. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
-thread display uses the existing REST delivery path.
+thread display uses the existing REST delivery path. A scheduled reply (Send
+later) never shows this way: the thread shows the server's copy, a draft until
+its time, even beside a reply sending to the same message.
 Until it is delivered, a sent message sorts at the time it goes out, the end of
 its undo window; before the server accepts it, it sorts after everything the
 thread shows. Send two replies a few seconds apart: they stay in send order
@@ -1571,7 +1634,14 @@ focus belongs to the sent message card in the same thread pane, even while
 the thread refresh is still pending, unless the reader opened another reply
 box since Send: the card above the sent reply folds and closes the first
 composer, and the box opened since keeps the keyboard. Replying again requires clicking Reply
-or using a reply shortcut.
+or using a reply shortcut. While a reply is sending (from Send until its box
+closes), its box can't be typed in, so on desktop Send moves the keyboard to the
+card of the message it answers, and back to the box if the send is refused. A
+reply shortcut or a Reply, Reply all or Forward pressed on that message then
+answers the reply being sent: once the send is accepted, a box of that kind
+opens under the sent reply and takes the keyboard. The block-email browser
+suite's `sent-reply.browser.e2e.ts` presses R during the send, sent by the
+button and from the keyboard.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste
@@ -1744,7 +1814,10 @@ local working copies have been retired; it must not claim to cancel server sends
 Reload a thread after its reply reaches the provider but before the browser
 receives the send response. The open thread shows one sent reply and leaves
 the composer collapsed. The outbox holds the local reply until the send
-settles. Cancelling an unsent reply makes its restored draft editable again.
+settles. Reload again just as the reply is delivered: another tab can deliver
+it and empty the outbox before this page reads it delivered, and the sent reply
+must stay shown until the thread read shows the server's copy, never vanishing
+and coming back. Cancelling an unsent reply makes its restored draft editable again.
 Approved local sends survive sign-out, are hidden from other accounts, and resume
 only when the same account signs back in. The status panel also lists failed,
 unconfirmed, and scheduled server attempts from other devices, with pagination. A

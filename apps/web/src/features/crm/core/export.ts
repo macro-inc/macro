@@ -2,6 +2,15 @@ import type { CrmCompany } from './company';
 import type { CrmPerson } from './people';
 
 export type ExportColumn = { id: string; label: string; default?: boolean };
+export const COMPANY_EXPORT_COLUMNS: ExportColumn[] = [
+  { id: 'name', label: 'Company', default: true },
+  { id: 'domains', label: 'Domains', default: true },
+  { id: 'lastInteraction', label: 'Last interaction', default: true },
+  { id: 'firstInteraction', label: 'First interaction' },
+  { id: 'description', label: 'Description' },
+  { id: 'emailSync', label: 'Email sync' },
+  { id: 'id', label: 'Company ID' },
+];
 export const PEOPLE_EXPORT_COLUMNS: ExportColumn[] = [
   { id: 'name', label: 'Name', default: true },
   { id: 'email', label: 'Email', default: true },
@@ -39,16 +48,12 @@ export function createCrmCsv(columns: ExportColumn[], rows: ExportRecord[]) {
 
 export function companyExportRecord<P extends { definition: { id: string } }>(
   company: CrmCompany & { properties?: P[] },
-  stage: string,
-  owner: string,
   propertyValue: (property: P) => string | number | boolean
 ): ExportRecord {
   return {
     id: company.id,
     name: company.name,
     domains: company.domains.map((domain) => domain.domain).join('; '),
-    stage,
-    owner,
     lastInteraction: String(company.updatedAt ?? ''),
     firstInteraction: String(company.createdAt ?? ''),
     description: company.description,

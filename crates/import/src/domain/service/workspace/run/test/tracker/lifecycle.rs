@@ -68,6 +68,7 @@ async fn a_linear_plan_ignores_a_trashed_teammate_task(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    attempt: uuid::Uuid::nil(),
                 },
             ),
         )

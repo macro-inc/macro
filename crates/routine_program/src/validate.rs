@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use crate::{
     knob::{EntityKind, Knob, SentenceSyntax, mentions, sentence_slots},
     model::{AgentStep, CodeStep, RoutineProgram, Step, StepId},
+    sub_routine::{RoutineInput, SubRoutineDefinition, SubRoutineId, SubRoutineTrigger},
 };
 
 #[cfg(test)]
@@ -36,6 +37,21 @@ pub mod limits {
     pub const MAX_OPTION_CHARS: usize = 60;
     /// Characters in a code step's sentence.
     pub const MAX_SENTENCE_CHARS: usize = 300;
+    /// Sub-routines one routine defines.
+    pub const MAX_SUB_ROUTINES: usize = 10;
+    /// Code steps a routine and its sub-routines hold between them: saving
+    /// type-checks them together, and the checker takes at most this many.
+    pub const MAX_CHECKED_CODE_STEPS: usize = 40;
+    /// Characters in a sub-routine's name.
+    pub const MAX_SUB_ROUTINE_NAME_CHARS: usize = 120;
+    /// Characters in a sub-routine's description.
+    pub const MAX_SUB_ROUTINE_DESCRIPTION_CHARS: usize = 500;
+    /// Inputs one routine or sub-routine takes.
+    pub const MAX_INPUTS: usize = 12;
+    /// Characters in an input's description.
+    pub const MAX_INPUT_DESCRIPTION_CHARS: usize = 300;
+    /// Bytes of one input's value as JSON.
+    pub const MAX_INPUT_BYTES: usize = 16 * 1024;
 }
 
 use limits::*;
@@ -114,6 +130,54 @@ pub enum ProgramError {
         "in the sentence, write question knob `{0}` as `{{?{0}}}`, and other knobs as `{{{0}}}`"
     )]
     SentenceSlotKind(String),
+    /// Too many sub-routines.
+    #[error("a routine can define at most {MAX_SUB_ROUTINES} sub-routines")]
+    TooManySubRoutines,
+    /// Too many code steps across a routine and its sub-routines.
+    #[error(
+        "a routine and its sub-routines can have at most {MAX_CHECKED_CODE_STEPS} code steps between them"
+    )]
+    TooManyCodeSteps,
+    /// Two sub-routines with the same id.
+    #[error("sub-routine id `{0}` is used twice")]
+    DuplicateSubRoutine(SubRoutineId),
+    /// A sub-routine without a name, or with a long one.
+    #[error("sub-routine `{0}` needs a name of 1 to {MAX_SUB_ROUTINE_NAME_CHARS} characters")]
+    SubRoutineName(SubRoutineId),
+    /// A long sub-routine description.
+    #[error(
+        "sub-routine `{0}`'s description can be at most {MAX_SUB_ROUTINE_DESCRIPTION_CHARS} characters"
+    )]
+    SubRoutineDescription(SubRoutineId),
+    /// A sub-routine schedule left blank.
+    #[error("sub-routine `{0}` runs on a schedule; give it a schedule and a time zone")]
+    SubRoutineSchedule(SubRoutineId),
+    /// A sub-routine's steps break a rule.
+    #[error("sub-routine `{id}`: {error}")]
+    InSubRoutine {
+        /// The sub-routine.
+        id: SubRoutineId,
+        /// The rule its steps break.
+        error: Box<ProgramError>,
+    },
+    /// Too many inputs.
+    #[error("a routine can take at most {MAX_INPUTS} inputs")]
+    TooManyInputs,
+    /// Two inputs with the same name.
+    #[error("input `{0}` is declared twice")]
+    DuplicateInput(String),
+    /// A long input description.
+    #[error("input `{0}`'s description can be at most {MAX_INPUT_DESCRIPTION_CHARS} characters")]
+    InputDescription(String),
+    /// An input whose value doesn't fit it, or a spawned routine's input
+    /// without one.
+    #[error("input `{name}` {reason}")]
+    InputValue {
+        /// The input.
+        name: String,
+        /// What is wrong, for the author.
+        reason: String,
+    },
 }
 
 impl RoutineProgram {
@@ -138,8 +202,90 @@ impl RoutineProgram {
         if !self.mcp_servers.is_empty() && self.agent_steps().is_empty() {
             return Err(ProgramError::AppsWithoutAgent);
         }
-        Ok(())
+        // A spawned routine holds every input's value.
+        inputs(&self.inputs, true)?;
+        sub_routines(&self.steps, &self.sub_routines)
     }
+}
+
+/// Each sub-routine follows a routine's rules, under a distinct id.
+fn sub_routines(
+    parent_steps: &[Step],
+    definitions: &[SubRoutineDefinition],
+) -> Result<(), ProgramError> {
+    if definitions.len() > MAX_SUB_ROUTINES {
+        return Err(ProgramError::TooManySubRoutines);
+    }
+    let code_steps = |steps: &[Step]| {
+        steps
+            .iter()
+            .filter(|step| matches!(step, Step::Code(_)))
+            .count()
+    };
+    let defined: usize = definitions
+        .iter()
+        .map(|definition| code_steps(&definition.steps))
+        .sum();
+    if defined > 0 && code_steps(parent_steps) + defined > MAX_CHECKED_CODE_STEPS {
+        return Err(ProgramError::TooManyCodeSteps);
+    }
+    let mut ids = HashSet::new();
+    for definition in definitions {
+        let id = &definition.id;
+        if !ids.insert(id) {
+            return Err(ProgramError::DuplicateSubRoutine(id.clone()));
+        }
+        let name = definition.name.trim().chars().count();
+        if name == 0 || name > MAX_SUB_ROUTINE_NAME_CHARS {
+            return Err(ProgramError::SubRoutineName(id.clone()));
+        }
+        if definition.description.trim().chars().count() > MAX_SUB_ROUTINE_DESCRIPTION_CHARS {
+            return Err(ProgramError::SubRoutineDescription(id.clone()));
+        }
+        if let SubRoutineTrigger::Cron { schedule, timezone } = &definition.trigger
+            && (schedule.trim().is_empty() || timezone.trim().is_empty())
+        {
+            return Err(ProgramError::SubRoutineSchedule(id.clone()));
+        }
+        // Its inputs' values are defaults, which may be left out.
+        inputs(&definition.inputs, false)
+            .and_then(|()| definition.program().validate())
+            .map_err(|error| ProgramError::InSubRoutine {
+                id: id.clone(),
+                error: Box::new(error),
+            })?;
+    }
+    Ok(())
+}
+
+/// Inputs have distinct names and values that fit them; `need_values` when
+/// each must hold one.
+fn inputs(inputs: &[RoutineInput], need_values: bool) -> Result<(), ProgramError> {
+    if inputs.len() > MAX_INPUTS {
+        return Err(ProgramError::TooManyInputs);
+    }
+    let mut names = HashSet::new();
+    for input in inputs {
+        let name = input.name.as_str();
+        if !names.insert(name) {
+            return Err(ProgramError::DuplicateInput(name.to_owned()));
+        }
+        if input.description.trim().chars().count() > MAX_INPUT_DESCRIPTION_CHARS {
+            return Err(ProgramError::InputDescription(name.to_owned()));
+        }
+        let reason = match &input.value {
+            Some(value) => input.misfit(value),
+            None if need_values => Some("has no value".to_owned()),
+            None => None,
+        };
+        if let Some(reason) = reason {
+            return Err(ProgramError::InputValue {
+                name: name.to_owned(),
+                reason,
+            });
+        }
+    }
+    Ok(())
 }
 
 #[derive(Default)]

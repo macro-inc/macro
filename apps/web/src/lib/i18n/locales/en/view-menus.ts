@@ -19,7 +19,6 @@ export default {
   callViews: 'Call views',
   reviewViews: 'Review views',
   agentViews: 'Agent views',
-  monthCalendar: 'Month calendar',
   vaultViews: 'Vault views',
   calendarOwner: 'Calendar owner',
   schedulingViews: 'Scheduling views',
@@ -98,8 +97,11 @@ export default {
   groupList: 'Group list',
   filterList: 'Filter list',
   clearFilters: 'Clear filters',
+  removeFilter: 'Remove {{category}} filter',
   showHiddenRoutineRuns: 'Show hidden routine runs',
   retryOptions: 'Retry options',
+  noOptionsMatch: 'No options match “{{query}}”',
+  noOptionsAvailable: 'No options available',
 
   // Filter menu
   filter: 'Filter',

@@ -9,6 +9,7 @@ import {
   peopleNamedBy,
 } from '@app/components/view-shell/trailing-name';
 import { namesMailView } from '@app/features/email-view/search/email-search-operators';
+import { memberAddressMatch } from '@core/util/member-address-match';
 import { match } from 'ts-pattern';
 import {
   readSearchOperators,
@@ -23,7 +24,7 @@ import {
   type SearchOperatorType,
   searchOperatorTypeNamed,
   searchOperatorTypeNames,
-  splitSearchTerms,
+  splitOperatorTerms,
 } from './search-operators';
 
 /**
@@ -54,6 +55,9 @@ export type SearchOperatorChannel = {
    * other members, or its team), given only when one shares its name.
    */
   detail?: string;
+  /** The addresses of its members other than the viewer, which `in:#`
+   * finds it by too; given only for a channel the viewer is in. */
+  memberAddresses?: readonly string[];
 };
 
 /** What the field can offer as values, from data the app already holds. */
@@ -274,7 +278,7 @@ function textBeforeToken(text: string): string {
 /** The `type:` operators written before the token being typed. */
 function typeGroupsBefore(text: string) {
   return readSearchOperators(
-    splitSearchTerms(textBeforeToken(text))
+    splitOperatorTerms(textBeforeToken(text))
   ).groups.filter((group) => group.name === 'type');
 }
 
@@ -292,7 +296,7 @@ function operatorTerm(term: string): string | undefined {
  */
 function operatorTermsBefore(text: string): ReadonlySet<string> {
   return new Set(
-    splitSearchTerms(textBeforeToken(text)).flatMap((term) => {
+    splitOperatorTerms(textBeforeToken(text)).flatMap((term) => {
       const read = operatorTerm(term);
       return read ? [read] : [];
     })
@@ -498,22 +502,33 @@ function offeredRows(
         const whole = (channel: string) =>
           asSearchValue(nameAsTyped(channel)).toLowerCase() ===
           typedName.toLowerCase();
-        return values.channels
+        const named = values.channels
           .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
           .filter(
             (channel) =>
               hashed ||
               !whole(channel.name) ||
               namesMailView(typedName.toLowerCase())
-          )
-          .map(
-            (channel): SearchOperatorCompletion => ({
-              kind: 'channel',
-              text: channel.name,
-              insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
-              channel,
-            })
           );
+        // A value holding `@` also names the channels of the member whose
+        // address holds it, as a name search finds them.
+        const byAddress = values.channels.filter(
+          (channel) =>
+            !named.includes(channel) &&
+            memberAddressMatch(
+              channel.name,
+              channel.memberAddresses ?? [],
+              typedName
+            ) !== undefined
+        );
+        return [...named, ...byAddress].map(
+          (channel): SearchOperatorCompletion => ({
+            kind: 'channel',
+            text: channel.name,
+            insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
+            channel,
+          })
+        );
       })
       .exhaustive();
   })();

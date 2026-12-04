@@ -88,3 +88,58 @@ async fn email_labels_follow_posthog_and_default_on_only_where_asked() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn sub_routines_follow_their_flag_and_are_on_locally_without_one() {
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        user("off@macro.com"),
+        Ok(FlagSnapshot::new([(
+            SUB_ROUTINES_FLAG.to_owned(),
+            FlagValue::Boolean(false),
+        )])),
+    );
+    flags.set(user("unset@macro.com"), Ok(FlagSnapshot::default()));
+    flags.set(user("down@macro.com"), Err("unavailable".to_owned()));
+    let local = FlaggedEventRoutines::new(flags).with_sub_routines_without_flag(true);
+    assert!(
+        !local
+            .sub_routines_enabled_for(&user("off@macro.com"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        local
+            .sub_routines_enabled_for(&user("unset@macro.com"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        local
+            .sub_routines_enabled_for(&user("down@macro.com"))
+            .await
+            .unwrap()
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(user("unset@macro.com"), Ok(FlagSnapshot::default()));
+    flags.set(user("down@macro.com"), Err("unavailable".to_owned()));
+    let shared = FlaggedEventRoutines::new(flags);
+    assert!(
+        !shared
+            .sub_routines_enabled_for(&user("unset@macro.com"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        shared
+            .sub_routines_enabled_for(&user("down@macro.com"))
+            .await
+            .is_err()
+    );
+    assert!(
+        !EventRoutinesOff
+            .sub_routines_enabled_for(&user("unset@macro.com"))
+            .await
+            .unwrap()
+    );
+}

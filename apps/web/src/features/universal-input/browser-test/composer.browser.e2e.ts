@@ -167,6 +167,29 @@ test('preserves a manual body edit while model extraction supplies email address
   await expect(page.getByTestId('submission-count')).toHaveText('0');
 });
 
+test('asks for no more predictions when an input method commits what it composed', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Your input', exact: true });
+  await input.fill('Research notes about launch dates');
+  const classifications = page.getByTestId('classification-count');
+  await expect(classifications).toHaveText('1');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', {
+    text: 'か',
+    selectionStart: 1,
+    selectionEnd: 1,
+  });
+  await expect(classifications).toHaveText('2');
+  await cdp.send('Input.insertText', { text: 'か' });
+  await cdp.detach();
+  await expect(input).toHaveText('Research notes about launch datesか');
+  // Past the queue's 200 ms throttle and the 80 ms classification.
+  await page.waitForTimeout(600);
+  await expect(classifications).toHaveText('2');
+});
+
 test('predicts a new type while the previous extraction is still running', async ({
   page,
 }) => {

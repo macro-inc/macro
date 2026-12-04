@@ -419,6 +419,7 @@ export default {
   removalNothing: 'Nothing only this mailbox added is left to remove.',
   removalFailed: 'Couldn’t remove these records. Try again.',
   removalCheckFailed: 'Couldn’t check what this mailbox added. Try again.',
+  removalChecking: 'Checking what only your mailbox added…',
   removalUnavailable: 'This mailbox’s records can’t be removed any more.',
   sharedMailboxesTitle: 'Shared mailboxes',
   sharedMailboxSharing: 'Shares with CRM',
@@ -431,9 +432,11 @@ export default {
   trashSummary:
     '{{records}} · Removed {{removed}} by {{name}} · Deleted for good {{purge}}',
   trashView: 'View',
-  trashViewLabel: 'View what was removed from {{mailbox}}',
+  trashViewLabel:
+    'View the {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestoreAll: 'Restore all',
-  trashRestoreAllLabel: 'Restore everything removed from {{mailbox}}',
+  trashRestoreAllLabel:
+    'Restore all: {{records}} removed from {{mailbox}} on {{removed}}',
   trashRestore: 'Restore',
   trashRestoreLabel: 'Restore {{name}}',
   trashLoadFailed: 'Couldn’t load the Trash.',
