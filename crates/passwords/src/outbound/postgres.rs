@@ -766,6 +766,14 @@ impl Repository for PgRepository {
             )
             .collect()
     }
+    async fn page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        query: &PageQuery,
+    ) -> Result<Vec<RankedRecord>, Error> {
+        self.list_page(actor, team, query).await
+    }
     async fn matching(
         &self,
         actor: &Actor,
@@ -909,7 +917,7 @@ impl Repository for PgRepository {
     ) -> Result<Folder, Error> {
         self.move_stored_folder(team, id, parent).await
     }
-    async fn delete_folder(&self, team: TeamId, id: Uuid) -> Result<(), Error> {
+    async fn delete_folder(&self, team: TeamId, id: Uuid) -> Result<FolderDeletion, Error> {
         self.delete_folder_tree(team, id).await
     }
 }
@@ -920,6 +928,7 @@ mod test;
 mod agent;
 mod cleanup;
 mod folders;
+mod page;
 
 mod import;
 
