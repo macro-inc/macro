@@ -68,7 +68,7 @@ import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
-import { eventRecurrenceDescription } from '../utils/recurrence';
+import { eventRecurrenceDescriptionInEnglish } from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
 
 const ATTENDEE_RESPONSE = {
@@ -515,7 +515,7 @@ export function EventDetails(props: {
     openExternalUrl(anchor.href);
   });
   const recurrenceDescription = createMemo(() =>
-    eventRecurrenceDescription(props.event)
+    eventRecurrenceDescriptionInEnglish(props.event)
   );
 
   return (
