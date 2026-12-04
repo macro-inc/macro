@@ -25,7 +25,7 @@ import LinkIcon from '@icon/system/regular/link.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Popover } from '@kobalte/core/popover';
-import { Button, CopyButton } from '@ui';
+import { Button, CopyButton, MenuLayer } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -283,57 +283,59 @@ function BookingLinksContent() {
                 </Popover.Trigger>
                 <Show when={moreOpen()}>
                   <Popover.Portal>
-                    <Popover.Content
-                      class="menu-surface z-action-menu flex max-h-[min(28rem,var(--kb-popper-content-available-height))] min-w-64 max-w-[min(24rem,var(--kb-popper-content-available-width),calc(100vw-1rem))] flex-col gap-2 p-2 outline-none"
-                      onPointerDownOutside={closeMenuWithoutCreatingEvent}
-                      onInteractOutside={(event) => {
-                        if (dialogOpen()) event.preventDefault();
-                      }}
-                    >
-                      <Popover.Title class="px-2 text-sm font-medium">
-                        {t('calendar.bookingLinks')}
-                      </Popover.Title>
-                      <Show
-                        when={
-                          links().length > SEARCH_THRESHOLD ||
-                          search().length > 0
-                        }
+                    <MenuLayer>
+                      <Popover.Content
+                        class="menu-surface z-action-menu flex max-h-[min(28rem,var(--kb-popper-content-available-height))] min-w-64 max-w-[min(24rem,var(--kb-popper-content-available-width),calc(100vw-1rem))] flex-col gap-2 p-2 outline-none"
+                        onPointerDownOutside={closeMenuWithoutCreatingEvent}
+                        onInteractOutside={(event) => {
+                          if (dialogOpen()) event.preventDefault();
+                        }}
                       >
-                        <SearchBar
-                          label={t('calendar.bookingLinks')}
-                          placeholder={t('calendar.bookingLinks')}
-                          size="sm"
-                          value={search()}
-                          onValueChange={setSearch}
-                        />
-                      </Show>
-                      <div
-                        class="min-h-0 overflow-y-auto"
-                        aria-label={t('calendar.bookingLinks')}
-                      >
-                        {rows(true)}
-                        <Show when={filteredLinks().length === 0}>
-                          <p class="px-2 py-1 text-sm text-ink-muted">
-                            {t('calendar.noMatchingBookingLinks')}
-                          </p>
+                        <Popover.Title class="px-2 text-sm font-medium">
+                          {t('calendar.bookingLinks')}
+                        </Popover.Title>
+                        <Show
+                          when={
+                            links().length > SEARCH_THRESHOLD ||
+                            search().length > 0
+                          }
+                        >
+                          <SearchBar
+                            label={t('calendar.bookingLinks')}
+                            placeholder={t('calendar.bookingLinks')}
+                            size="sm"
+                            value={search()}
+                            onValueChange={setSearch}
+                          />
                         </Show>
-                      </div>
-                      <ViewSidebar.Item
-                        disabled={creationPending()}
-                        onClick={(event) => create(event.currentTarget)}
-                      >
-                        <ViewSidebar.Icon>
-                          <PlusIcon class="size-3.5" />
-                        </ViewSidebar.Icon>
-                        {t('calendar.createBookingLink')}
-                      </ViewSidebar.Item>
-                      <ViewSidebar.Item onClick={manage}>
-                        <ViewSidebar.Icon>
-                          <ArrowSquareOutIcon class="size-3.5" />
-                        </ViewSidebar.Icon>
-                        {t('calendar.manageAllBookingLinks')}
-                      </ViewSidebar.Item>
-                    </Popover.Content>
+                        <div
+                          class="min-h-0 overflow-y-auto"
+                          aria-label={t('calendar.bookingLinks')}
+                        >
+                          {rows(true)}
+                          <Show when={filteredLinks().length === 0}>
+                            <p class="px-2 py-1 text-sm text-ink-muted">
+                              {t('calendar.noMatchingBookingLinks')}
+                            </p>
+                          </Show>
+                        </div>
+                        <ViewSidebar.Item
+                          disabled={creationPending()}
+                          onClick={(event) => create(event.currentTarget)}
+                        >
+                          <ViewSidebar.Icon>
+                            <PlusIcon class="size-3.5" />
+                          </ViewSidebar.Icon>
+                          {t('calendar.createBookingLink')}
+                        </ViewSidebar.Item>
+                        <ViewSidebar.Item onClick={manage}>
+                          <ViewSidebar.Icon>
+                            <ArrowSquareOutIcon class="size-3.5" />
+                          </ViewSidebar.Icon>
+                          {t('calendar.manageAllBookingLinks')}
+                        </ViewSidebar.Item>
+                      </Popover.Content>
+                    </MenuLayer>
                   </Popover.Portal>
                 </Show>
               </Popover>
