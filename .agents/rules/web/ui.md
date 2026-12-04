@@ -39,13 +39,13 @@ alwaysApply: false
   shared by many components.
 - Skeletons sit at the loaded content's position and size, menus and pickers
   included; the Macro-logo `LoadingSpinner` is for branded loading surfaces.
-- Menu actions use one shared glyph per action across header, context, and mobile menus
-  ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons)),
-  drawn in the normal icon color (accent only for a state, like a set
-  reminder). Copy items follow the
-  [copy rules](../../../apps/web/docs/design-system-reference.md#copy-actions-and-menu-icons).
-  Multiselect filter rows use `Dropdown.MultiSelectItem`
-  ([pattern](../../../docs/agent-guide/ui-conventions.md#multiselect-dropdowns)).
+- Menu actions share one glyph across header/context/mobile menus
+  ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons))
+  in normal icon color (accent only for active state). Follow
+  [copy rules](../../../apps/web/docs/design-system-reference.md#copy-actions-and-menu-icons)
+  and `Dropdown.MultiSelectItem` ([pattern](../../../docs/agent-guide/ui-conventions.md#multiselect-dropdowns)).
+- No `toast.success` when the UI already shows the result; reserve it for
+  off-screen/unshown outcomes or Undo/Open (`toast.alert`/`toast.loading` otherwise).
 - **FE-54** Decide mobile deliberately: a change lands in the desktop view
   unless the task says otherwise, `views/mobile/` changes only on purpose, and
   unless obvious, ask how it should behave on mobile ([`mobile.md`](mobile.md)).
