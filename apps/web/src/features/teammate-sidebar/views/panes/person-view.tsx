@@ -1,8 +1,9 @@
 import { t } from '@app/lib/i18n';
-import { useFlowTrace, usePending } from '@app/observability/flow';
+import { usePending } from '@app/observability/flow';
 import { UserIcon } from '@core/component/UserIcon';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import EraserIcon from '@icon/system/regular/eraser.svg';
+import { queryReadyGate } from '@queries/gate';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { useQuery } from '@tanstack/solid-query';
 import { Button, Tabs } from '@ui';
@@ -42,13 +43,12 @@ export function PersonView(props: {
   onBack: () => void;
 }) {
   const source = usePeopleSource();
-  const trace = useFlowTrace();
   const card = useQuery(() =>
-    personCardQueryOptions(source, props.agent.userId, props.personId, trace)
+    personCardQueryOptions(source, props.agent.userId, props.personId)
   );
   usePending('teammate.people.card', () => card.isPending);
   // Kept through a failed refetch (FE-48).
-  const read = () => (card.isPending ? undefined : card.data);
+  const read = () => (queryReadyGate(card) ? card.data : undefined);
   const person = () => {
     const current = read();
     return current?.state === 'ready' ? current.value : null;

@@ -2,12 +2,12 @@ import { t } from '@app/lib/i18n';
 import {
   beginInteraction,
   TraceFlow,
-  useFlowTrace,
   usePending,
 } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import ArrowsDownUpIcon from '@icon/system/regular/arrows-down-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useAgentOwnerId } from '@queries/team-agents/agent-owner';
 import type { TeamAgent } from '@service-auth/team-agents';
@@ -126,13 +126,12 @@ function PeopleList(props: {
   onOpen: (personId: string) => void;
 }) {
   const source = usePeopleSource();
-  const trace = useFlowTrace();
   const people = useQuery(() =>
-    peopleListQueryOptions(source, props.agent.userId, trace)
+    peopleListQueryOptions(source, props.agent.userId)
   );
   usePending('teammate.people.list', () => people.isPending);
   // Kept through a failed refetch (FE-48).
-  const read = () => (people.isPending ? undefined : people.data);
+  const read = () => (queryReadyGate(people) ? people.data : undefined);
   const everyone = (): readonly PersonSummary[] => {
     const current = read();
     return current?.state === 'ready' ? current.value : [];

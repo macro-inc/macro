@@ -53,7 +53,12 @@ People, Access). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   (`useAgentOwnerId`: the creator while on the team, else the team owner, as
   the harness decides; it answers 404 to anyone else). The load runs under a
   `teammate.people` flow from the pane's click (`beginInteraction`) to the
-  harness; spans carry states, counts and the hashed agent id only.
+  harness. Its `teammate.people.list`/`.card` spans carry states, counts and
+  the hashed agent id, never a name, note or person id (the HTTP span under
+  them has the route, with the agent's id as every `/teammates/` route does).
+  Only records stay fresh (a minute); an asleep, outdated or unreachable
+  answer is read again when the pane next opens, and an asleep one every
+  minute while it shows.
 
 ## Scope
 
