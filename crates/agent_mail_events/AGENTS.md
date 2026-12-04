@@ -1,28 +1,10 @@
 # agent_mail_events
 
-## What it is
-
-Kafka event models for the `macro.agent_mail` topic: facts about an agent
-teammate's own mailbox, keyed by that agent's account: `mail.received` for the
-agent, and `mail.changed`, a hint for the web app's live view of the mailbox
-(index entries created, changed or removed).
-
-## Scope
-
-- Owns: `AgentMailTopicEvent` and its metadata, keyed by the addressed agent,
-  and `AgentMailWebhookEvent`, the agent-facing events webhooks publish.
-- Not here: noticing mail, the outbox and publishing → `crates/agent_mailbox`
-  (hosted by email_service); webhook and SSE delivery → `crates/webhook`;
-  the live fan-out of hints → `crates/agent_mail_realtime`.
-
-## Boundaries
-
-- Depends on: `macro_event_broker`, `macro_event_topics`, `macro_user_id`.
-- Used by: `agent_mailbox`, `webhook`, `agent_mail_realtime`.
-
-## Checks
-
-- `cargo test -p agent_mail_events --all-features`
+Kafka event models for the `macro.agent_mail` topic, keyed by the addressed
+agent's account: `mail.received` for the agent, and `mail.changed`, a hint for
+the web app's live view of the mailbox (index entries created, changed or
+removed). Noticing and publishing mail is `crates/agent_mailbox`; webhook and
+SSE delivery is `crates/webhook`; live fan-out is `crates/agent_mail_realtime`.
 
 ## Gotchas
 
