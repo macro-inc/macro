@@ -37,9 +37,9 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
   selection, colors and chips; blocks write only via `createPlannedSessionWrites`.
 - Banners go before the grid on every device (`CalendarGridColumn`): the phone
   bottom bar floats over the column's end.
-- Seed async defaults only into untouched drafts.
-- Calendar and Settings → Calendar speak the interface language; email invites,
-  Settings → Email rows, and range `formatDuration` (when `labels` omitted) stay English (`inEnglishWhen`/`InEnglish`).
+- Seed async defaults only into untouched drafts. Calendar/Settings → Calendar use
+  the interface language (`utils/time-format.ts`); untranslated hosts (`inEnglishWhen`/
+  `InEnglish`), `formatDuration` (no `labels`), and `formatClockTime` (no locale, incl. `time-options.ts`) stay English.
 
 ## Checks
 
