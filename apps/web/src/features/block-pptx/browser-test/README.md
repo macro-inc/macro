@@ -33,7 +33,10 @@ bunx playwright test --config src/features/block-pptx/browser-test/playwright.co
 They cover rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, dragging and resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
-local changes, and read-only viewing. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+local changes, and read-only viewing. `/ai-tool-rows.html` mounts the
+chat rows of `RenderPresentation` and `EditPresentation` results; its test
+answers the deck render route with generated PNGs and checks the rows load
+slide images only from that route. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
