@@ -21,7 +21,7 @@ export default defineConfig({
     command: `bunx vite --config src/features/block-pdf/browser-test/vite.config.ts --port ${port}`,
     cwd: webDirectory,
     url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
   },
   projects: [
     {
