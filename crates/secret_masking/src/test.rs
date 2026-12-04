@@ -86,6 +86,23 @@ fn no_shape_is_written_to_match_a_mask() {
 }
 
 #[test]
+fn find_shapes_reports_shapes_and_leaves_random_ids() {
+    let text = format!(
+        "key xox{} and tool toolu_01AbCdEfGhIjKlMnOpQrStUv",
+        "b-1234567890-abcdefghij"
+    );
+    let found = crate::find_shapes(&text);
+    assert_eq!(
+        found,
+        vec![crate::FoundSecret {
+            kind: SecretKind::SlackToken,
+            hint: "xoxb-",
+            secret: "1234567890-abcdefghij",
+        }]
+    );
+}
+
+#[test]
 fn mask_known_masks_the_known_values_and_no_shape() {
     let token = format!("xox{}", "b-1234567890-abcdefghij");
     let text = format!(r#"{{"key":"header-value-0123456789","note":"{token}"}}"#);
