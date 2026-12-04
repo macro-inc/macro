@@ -62,10 +62,13 @@ impl MacroAuthorizationService for Authorization {
 
 fn app() -> Router {
     let (service, _) = service();
-    router(ApprovalRouterState {
+    let state = ApprovalRouterState {
         service: Arc::new(service),
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
-    })
+    };
+    Router::new()
+        .nest("/agent-approvals/agent", agent_router(state.clone()))
+        .nest("/agent-requests/approvals", card_router(state))
 }
 
 async fn send(
@@ -110,7 +113,7 @@ async fn an_approval_round_trip_over_http() {
     });
 
     let (status, created, cache) =
-        send(&app, "POST", "/agent/requests", &agent, Some(ask.clone())).await;
+        send(&app, "POST", "/agent-approvals/agent/requests", &agent, Some(ask.clone())).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(cache.as_deref(), Some("private, no-store"));
     let request = created["requestId"].as_str().unwrap().to_owned();
@@ -125,11 +128,11 @@ async fn an_approval_round_trip_over_http() {
             "usedAt": null,
         })
     );
-    let (status, existing, _) = send(&app, "POST", "/agent/requests", &agent, Some(ask)).await;
+    let (status, existing, _) = send(&app, "POST", "/agent-approvals/agent/requests", &agent, Some(ask)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(existing, created);
 
-    let (status, card, _) = send(&app, "GET", &format!("/requests/{request}"), &owner, None).await;
+    let (status, card, _) = send(&app, "GET", &format!("/agent-requests/approvals/{request}"), &owner, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         card,
@@ -145,7 +148,7 @@ async fn an_approval_round_trip_over_http() {
     let (status, refused, _) = send(
         &app,
         "POST",
-        &format!("/requests/{request}/approve"),
+        &format!("/agent-requests/approvals/{request}/approve"),
         &format!("session:{TEAMMATE}"),
         None,
     )
@@ -156,7 +159,7 @@ async fn an_approval_round_trip_over_http() {
     let (status, approved, _) = send(
         &app,
         "POST",
-        &format!("/requests/{request}/approve"),
+        &format!("/agent-requests/approvals/{request}/approve"),
         &owner,
         None,
     )
@@ -169,7 +172,7 @@ async fn an_approval_round_trip_over_http() {
     let (status, refused, _) = send(
         &app,
         "POST",
-        &format!("/requests/{request}/decline"),
+        &format!("/agent-requests/approvals/{request}/decline"),
         &owner,
         None,
     )
@@ -177,7 +180,7 @@ async fn an_approval_round_trip_over_http() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(refused, serde_json::json!({"code": "not_open"}));
 
-    let use_path = format!("/agent/requests/{request}/use");
+    let use_path = format!("/agent-approvals/agent/requests/{request}/use");
     let (status, refused, _) = send(
         &app,
         "POST",
@@ -215,7 +218,7 @@ async fn an_approval_round_trip_over_http() {
     let (status, read, _) = send(
         &app,
         "GET",
-        &format!("/agent/requests/{request}"),
+        &format!("/agent-approvals/agent/requests/{request}"),
         &agent,
         None,
     )
@@ -231,28 +234,28 @@ async fn each_route_takes_only_its_own_credential() {
     for (method, path, token) in [
         (
             "POST",
-            "/agent/requests".to_owned(),
+            "/agent-approvals/agent/requests".to_owned(),
             format!("session:{AGENT}"),
         ),
-        ("POST", "/agent/requests".to_owned(), format!("api:{AGENT}")),
+        ("POST", "/agent-approvals/agent/requests".to_owned(), format!("api:{AGENT}")),
         (
             "GET",
-            format!("/agent/requests/{request}"),
+            format!("/agent-approvals/agent/requests/{request}"),
             format!("session:{AGENT}"),
         ),
         (
             "GET",
-            format!("/requests/{request}"),
+            format!("/agent-requests/approvals/{request}"),
             format!("key:{OWNER}"),
         ),
         (
             "POST",
-            format!("/requests/{request}/approve"),
+            format!("/agent-requests/approvals/{request}/approve"),
             format!("key:{AGENT}"),
         ),
         (
             "POST",
-            format!("/requests/{request}/decline"),
+            format!("/agent-requests/approvals/{request}/decline"),
             format!("api:{OWNER}"),
         ),
     ] {
@@ -269,7 +272,7 @@ async fn a_malformed_body_is_refused_after_admission() {
     let (status, body, _) = send(
         &app,
         "POST",
-        "/agent/requests",
+        "/agent-approvals/agent/requests",
         &format!("key:{OWNER}"),
         Some(serde_json::json!({"nonsense": true})),
     )
@@ -281,7 +284,7 @@ async fn a_malformed_body_is_refused_after_admission() {
     let (status, body, _) = send(
         &app,
         "POST",
-        "/agent/requests",
+        "/agent-approvals/agent/requests",
         &format!("key:{AGENT}"),
         Some(serde_json::json!({
             "channelId": CHANNEL,

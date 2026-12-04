@@ -51,17 +51,27 @@ impl<A> FromRef<ApprovalRouterState<A>> for MacroAuthorizationState<A> {
     }
 }
 
-/// Approval routes, nested at `/agent-approvals`.
-pub fn router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
+/// Agent routes, nested at `/agent-approvals/agent`.
+pub fn agent_router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
     state: ApprovalRouterState<A>,
 ) -> Router<T> {
     Router::new()
-        .route("/agent/requests", post(request::<A>))
-        .route("/agent/requests/{request}", get(agent_request::<A>))
-        .route("/agent/requests/{request}/use", post(use_approval::<A>))
-        .route("/requests/{request}", get(state_of::<A>))
-        .route("/requests/{request}/approve", post(approve::<A>))
-        .route("/requests/{request}/decline", post(decline::<A>))
+        .route("/requests", post(request::<A>))
+        .route("/requests/{request}", get(agent_request::<A>))
+        .route("/requests/{request}/use", post(use_approval::<A>))
+        .layer(map_response(no_store))
+        .with_state(state)
+}
+
+/// Card routes for people in the request's channel, nested at
+/// `/agent-requests/approvals`.
+pub fn card_router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
+    state: ApprovalRouterState<A>,
+) -> Router<T> {
+    Router::new()
+        .route("/{request}", get(state_of::<A>))
+        .route("/{request}/approve", post(approve::<A>))
+        .route("/{request}/decline", post(decline::<A>))
         .layer(map_response(no_store))
         .with_state(state)
 }
@@ -278,7 +288,7 @@ pub async fn use_approval<A: MacroAuthorizationService>(
 #[utoipa::path(
     operation_id = "agent_approvals_state",
     get,
-    path = "/agent-approvals/requests/{request}",
+    path = "/agent-requests/approvals/{request}",
     params(("request" = Uuid, Path)),
     responses(
         (status = 200, body = ApprovalRequestState),
@@ -306,7 +316,7 @@ pub async fn state_of<A: MacroAuthorizationService>(
 #[utoipa::path(
     operation_id = "agent_approvals_approve",
     post,
-    path = "/agent-approvals/requests/{request}/approve",
+    path = "/agent-requests/approvals/{request}/approve",
     params(("request" = Uuid, Path)),
     responses(
         (status = 200, body = ApprovalRequestState),
@@ -336,7 +346,7 @@ pub async fn approve<A: MacroAuthorizationService>(
 #[utoipa::path(
     operation_id = "agent_approvals_decline",
     post,
-    path = "/agent-approvals/requests/{request}/decline",
+    path = "/agent-requests/approvals/{request}/decline",
     params(("request" = Uuid, Path)),
     responses(
         (status = 200, body = ApprovalRequestState),
