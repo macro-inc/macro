@@ -98,11 +98,15 @@ function isUncovered(element: HTMLElement) {
 /**
  * Jumps to a linked element, centering it, unless the reader can already see
  * all of it. A link opens on what it points at, as a channel's does: a long
- * smooth scroll through the document above it only delays the reader.
+ * smooth scroll through the document above it only delays the reader. One
+ * taller than the view, such as a long comment in a phone's half-height sheet,
+ * opens at its start, where its author and first line are.
  */
 export function jumpToLinkedElement(element: HTMLElement) {
   if (isUncovered(element)) return;
-  element.scrollIntoView({ block: 'center' });
+  const area = visibleArea(element);
+  const tall = element.getBoundingClientRect().height > area.bottom - area.top;
+  element.scrollIntoView({ block: tall ? 'start' : 'center' });
 }
 
 /**

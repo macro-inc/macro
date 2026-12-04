@@ -64,8 +64,11 @@ function setupDocument(offset: number, viewportTop = 0) {
   const top = () => viewportTop + layout.offset - viewport.scrollTop;
   const cover = { top: 0, bottom: 0, element: document.createElement('div') };
   let target: HTMLElement | undefined;
-  scrollIntoView.mockImplementation(() => {
-    viewport.scrollTop = layout.offset + layout.height / 2 - 200;
+  scrollIntoView.mockImplementation((options?: ScrollIntoViewOptions) => {
+    viewport.scrollTop =
+      options?.block === 'start'
+        ? layout.offset
+        : layout.offset + layout.height / 2 - 200;
   });
   Object.defineProperty(document, 'elementFromPoint', {
     configurable: true,
@@ -143,21 +146,22 @@ describe('scrollToRenderedTarget', () => {
     expect(viewport.scrollTop).toBe(2850);
   });
 
-  it('lands a target taller than a scroller that ends near the window bottom', () => {
+  it('lands a target taller than a scroller at its start', () => {
     const onSettled = vi.fn();
     // A phone's half-height Discussion sheet, its thread ending 8px above the
-    // window's bottom edge.
+    // window's bottom edge, and a comment taller than the sheet.
     const { discussion, layout, top, render } = setupDocument(3000, 360);
     layout.height = 500;
     render();
 
     scrollToRenderedTarget(discussion, 'm1', { onSettled });
 
-    expect(top()).toBe(310);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(top()).toBe(360);
     expect(onSettled).toHaveBeenCalledOnce();
     layout.offset += 300;
     notifyResize();
-    expect(top()).toBe(310);
+    expect(top()).toBe(360);
   });
 
   it('leaves a target that already fills the view where it is', () => {
