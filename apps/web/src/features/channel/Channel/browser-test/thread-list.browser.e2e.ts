@@ -202,17 +202,39 @@ test('the close button and the open shortcut give the focus back too', async ({
   expect(await focused(page)).toBe('message list');
 });
 
-test('closing the find bar goes back to where it was last opened from', async ({
+test('closing the find bar goes back to where the field was last entered from', async ({
   page,
 }) => {
   await findFromComposer(page);
   await page.locator('[data-message-list]').focus();
   await page.keyboard.press('ControlOrMeta+f');
   await expect(page.getByPlaceholder('Find')).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await focused(page)).toBe('message list');
+
+  await findFromComposer(page);
+  await page.locator('[data-message-list]').click();
+  await page.getByPlaceholder('Find').click();
+  await page.keyboard.press('Escape');
+  expect(await focused(page)).toBe('message list');
+});
+
+test('the composer keeps a caret it moved while the find bar was open', async ({
+  page,
+}) => {
+  await findFromComposer(page);
+  await page.locator('[data-composer]').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' more');
+  await page.getByPlaceholder('Find').click();
 
   await page.keyboard.press('Escape');
 
-  expect(await focused(page)).toBe('message list');
+  expect(await focused(page)).toBe('composer');
+  await page.keyboard.type('Z');
+  expect(await page.evaluate(() => window.composerText())).toBe(
+    'hello world moreZ'
+  );
 });
 
 test('a find bar opened from a menu gives the focus to the message list', async ({

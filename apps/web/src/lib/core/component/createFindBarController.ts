@@ -1,4 +1,11 @@
-import { type Accessor, createEffect, createSignal, on } from 'solid-js';
+import { getNearestEditorFromDOMNode } from 'lexical';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 
 type FindBarSourceContext = {
   isOpen: Accessor<boolean>;
@@ -20,8 +27,6 @@ type FindBarSource<T> = {
 
 /** The find bar, whose own controls are never where the focus returns to. */
 const FIND_BAR_SELECTOR = '[data-find-bar]';
-
-type FocusOrigin = { element: HTMLElement; range?: Range };
 
 /** The find bar's text field: an input, or an editor that acts as one. */
 export type FindBarField = Pick<
@@ -73,41 +78,36 @@ export function createFindBarController<T>(
   const [inputEl, setInputEl] = createSignal<FindBarField>();
 
   // The bar unmounts with the focus in it, so closing gives the focus back to
-  // where it was before the bar opened, with an editor's caret where it was:
-  // focusing an editor alone puts the caret at its start.
-  let focusBeforeOpen: FocusOrigin | undefined;
-  const focusOutsideBar = (): FocusOrigin | undefined => {
-    const active = document.activeElement;
-    if (!(active instanceof HTMLElement) || active === document.body) return;
-    if (active.closest(FIND_BAR_SELECTOR)) return;
-    const selection = document.getSelection();
-    const range =
-      active.isContentEditable && selection?.rangeCount
-        ? selection.getRangeAt(0).cloneRange()
-        : undefined;
-    return range && active.contains(range.startContainer)
-      ? { element: active, range }
-      : { element: active };
-  };
+  // where it last came into the field from. An editor takes it back through
+  // its own focus, which keeps its caret where it was: the browser's alone
+  // puts the caret at the editor's start.
+  let focusOrigin: HTMLElement | undefined;
+  const readFocusOrigin = (element: EventTarget | null) =>
+    element instanceof HTMLElement &&
+    element !== document.body &&
+    !element.closest(FIND_BAR_SELECTOR)
+      ? element
+      : undefined;
   const returnFocus = () => {
-    const origin = focusBeforeOpen;
-    focusBeforeOpen = undefined;
-    if (origin?.element.isConnected) {
-      origin.element.focus({ preventScroll: true });
-      const { range } = origin;
-      if (
-        range &&
-        document.activeElement === origin.element &&
-        origin.element.contains(range.startContainer)
-      ) {
-        document.getSelection()?.removeAllRanges();
-        document.getSelection()?.addRange(range);
-      }
+    const origin = focusOrigin;
+    focusOrigin = undefined;
+    if (origin?.isConnected) {
+      origin.focus({ preventScroll: true });
+      if (origin.isContentEditable)
+        getNearestEditorFromDOMNode(origin)?.focus();
     }
-    if (!origin || document.activeElement !== origin.element) {
-      options.fallbackFocus?.();
-    }
+    if (!origin || document.activeElement !== origin) options.fallbackFocus?.();
   };
+  createEffect(() => {
+    if (!isOpen()) return;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target instanceof Node ? event.target : null;
+      if (!inputEl()?.contains(target)) return;
+      focusOrigin = readFocusOrigin(event.relatedTarget) ?? focusOrigin;
+    };
+    document.addEventListener('focusin', onFocusIn, true);
+    onCleanup(() => document.removeEventListener('focusin', onFocusIn, true));
+  });
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
   const validateText = source.validateText ?? ((text) => text.length > 0);
@@ -156,7 +156,7 @@ export function createFindBarController<T>(
 
   const open = () => {
     if (!isOpen()) {
-      focusBeforeOpen = focusOutsideBar();
+      focusOrigin = readFocusOrigin(document.activeElement);
       setIsOpen(true);
       return;
     }
@@ -166,7 +166,6 @@ export function createFindBarController<T>(
       returnFocus();
       return;
     }
-    focusBeforeOpen = focusOutsideBar() ?? focusBeforeOpen;
     el?.focus();
     el?.select();
   };

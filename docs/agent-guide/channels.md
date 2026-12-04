@@ -1141,9 +1141,12 @@ address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
 shown, and Escape hides the rows first and then closes the bar. Closing it
-(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
-when the bar opened (`createFindBarController`), or to the message list when
-that is gone, as the menu item it was opened from is.
+(Escape, its close button, `Cmd+F` again) gives the focus back to where it
+last came into the field from: what had it when the bar opened, or where the
+person was when they went back into the field (`Cmd+F`, a click or a tap). An
+editor takes it back through its own focus, keeping its caret
+(`createFindBarController`). When that element is gone or hidden, as the menu
+item the bar was opened from is, the message list takes it.
 
 The request (`readChannelFindQuery`) sends `from:` people as
 `/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
