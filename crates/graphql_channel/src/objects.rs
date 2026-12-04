@@ -113,7 +113,9 @@ pub struct GraphqlChannelMessageWrite {
     pub root: Option<GraphqlChannelMessage>,
     /// Channel position both include every change up to, encoded as in
     /// `channelChanges`: the one this write committed, or, when there was
-    /// nothing left to write, the channel's position before the read.
+    /// nothing left to write, the channel's position before the read. A floor
+    /// for these records only, not a `channelChanges` cursor: changes by others
+    /// below it may not have been read yet.
     pub seq: String,
 }
 

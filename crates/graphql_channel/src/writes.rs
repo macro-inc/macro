@@ -126,7 +126,8 @@ pub struct SendChannelMessageInput {
     /// Initial attachments.
     #[graphql(default)]
     pub attachments: Vec<ChannelAttachmentInput>,
-    /// Echoed on the realtime event so the sender can recognize its own write.
+    /// Echoed on the connection gateway's `message_update` so the sender can
+    /// recognize its own write.
     pub nonce: Option<String>,
 }
 
@@ -147,7 +148,7 @@ pub struct EditChannelMessageInput {
     /// Attachments to append.
     #[graphql(default)]
     pub add_attachments: Vec<ChannelAttachmentInput>,
-    /// Echoed on the realtime event.
+    /// Echoed on the connection gateway's `message_update`.
     pub nonce: Option<String>,
 }
 
@@ -158,7 +159,7 @@ pub struct DeleteChannelMessageInput {
     pub channel_id: ID,
     /// Message to delete. Deleting it again returns the tombstone.
     pub id: ID,
-    /// Echoed on the realtime event.
+    /// Echoed on the connection gateway's `message_update`.
     pub nonce: Option<String>,
 }
 
@@ -173,7 +174,7 @@ pub struct ReactToChannelMessageInput {
     pub emoji: String,
     /// Add when true, remove when false. Repeating either changes nothing.
     pub add: bool,
-    /// Echoed on the realtime event.
+    /// Echoed on the connection gateway's `message_update`.
     pub nonce: Option<String>,
 }
 
