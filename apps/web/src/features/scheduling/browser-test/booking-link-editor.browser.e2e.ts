@@ -174,45 +174,56 @@ test.describe('keyboard', () => {
     await expect(hours).toHaveValue('0');
     await expect(minutes).toHaveValue('30');
 
-    // The hours box keeps the minutes and stops at the 8-hour longest.
+    // The hours box keeps the minutes, within 5 minutes to 8 hours.
     await hours.focus();
     await press('ArrowUp', ['1', '30']);
     await press('ArrowDown', ['0', '30']);
     await press('ArrowDown', ['0', '30']);
     await press('End', ['8', '0']);
     await press('ArrowUp', ['8', '0']);
-    await press('Home', ['0', '0']);
+    await press('Home', ['0', '5']);
     await press('PageUp', ['8', '0']);
-    await press('PageDown', ['0', '0']);
-    await press('ArrowUp', ['1', '0']);
+    await press('PageDown', ['0', '5']);
+    await press('ArrowUp', ['1', '5']);
 
     // The minutes box borrows from and carries into the hours.
     await minutes.focus();
+    await press('Home', ['1', '0']);
     await press('ArrowDown', ['0', '59']);
     await press('ArrowUp', ['1', '0']);
     await press('PageUp', ['1', '10']);
     await press('PageDown', ['1', '0']);
     await press('End', ['1', '59']);
-    await press('Home', ['1', '0']);
-    await press('ArrowUp', ['1', '1']);
+    await press('ArrowUp', ['2', '0']);
+    await press('ArrowDown', ['1', '59']);
+
+    // Nothing steps below 5 minutes.
+    await hours.focus();
+    await press('Home', ['0', '59']);
+    await minutes.focus();
+    await press('Home', ['0', '5']);
+    await press('ArrowDown', ['0', '5']);
 
     // A typed duration past the longest steps only down.
     await hours.fill('9');
-    await press('ArrowUp', ['9', '1']);
-    await press('ArrowDown', ['8', '1']);
+    await press('ArrowUp', ['9', '5']);
+    await press('ArrowDown', ['8', '5']);
 
-    // Typed minutes past an hour step from the whole duration.
-    await press('Home', ['0', '1']);
+    // Typed minutes past an hour step from the whole duration, and an emptied
+    // box steps from 0.
+    await press('Home', ['0', '5']);
     await minutes.fill('90');
     await press('ArrowUp', ['1', '31']);
+    await minutes.fill('');
+    await press('ArrowUp', ['1', '1']);
 
     // Enter keeps the editor on Details, so the box still has the keyboard.
     await page.keyboard.press('Enter');
-    await press('ArrowUp', ['1', '32']);
+    await press('ArrowUp', ['1', '2']);
     await expect(minutes).toBeFocused();
     await expect(page.getByRole('slider')).toHaveAttribute(
       'aria-valuenow',
-      '92'
+      '62'
     );
   });
 });

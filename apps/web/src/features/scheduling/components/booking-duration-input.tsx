@@ -1,5 +1,6 @@
 import { ButtonGroup, NumberUnitInput } from '@ui';
 import { batch, createSignal, For } from 'solid-js';
+import { EVENT_DURATION_MINUTES } from '../core/types';
 
 type DurationPart = 'hours' | 'minutes';
 
@@ -10,32 +11,44 @@ const STEP_KEYS: Partial<Record<string, number>> = {
   PageDown: -10,
 };
 
-/** The duration a key moves to from one of its boxes; undefined for other keys. */
-function steppedDuration(
+function keyTarget(
   total: number,
   part: DurationPart,
-  key: string,
-  max: number
+  key: string
 ): number | undefined {
   const minutes = total % 60;
+  const { max } = EVENT_DURATION_MINUTES;
   if (key === 'Home') return part === 'hours' ? minutes : total - minutes;
   if (key === 'End')
     return Math.min(part === 'hours' ? max : total - minutes + 59, max);
   const step = STEP_KEYS[key];
   if (step === undefined) return undefined;
-  // The hours box keeps the minutes; the minutes box borrows from and carries
-  // into the hours. A typed duration already past the longest only steps down.
-  const lowest = part === 'hours' ? minutes : 0;
+  return total + step * (part === 'hours' ? 60 : 1);
+}
+
+/** The duration a key moves to from one of its boxes; undefined for other keys. */
+function steppedDuration(
+  total: number,
+  part: DurationPart,
+  key: string
+): number | undefined {
+  const target = keyTarget(total, part, key);
+  if (target === undefined) return undefined;
+  // The hours box keeps the minutes, short of the duration's limits; the
+  // minutes box borrows from and carries into the hours. A typed duration
+  // already outside the limits only steps back toward them.
+  const { min, max } = EVENT_DURATION_MINUTES;
+  const lowest = Math.min(
+    total,
+    Math.max(part === 'hours' ? total % 60 : 0, min)
+  );
   const highest = Math.max(total, max);
-  const next = total + step * (part === 'hours' ? 60 : 1);
-  return Math.min(Math.max(next, lowest), highest);
+  return Math.min(Math.max(target, lowest), highest);
 }
 
 /** Numeric hours and minutes share a frame; their unit labels are never editable. */
 export function BookingDurationInput(props: {
   value: number;
-  /** The longest duration, in minutes: the keys step no further. */
-  max: number;
   disabled: boolean;
   error?: string;
   errorId: string;
@@ -86,7 +99,11 @@ export function BookingDurationInput(props: {
             format={false}
             value={value(part)}
             minValue={0}
-            maxValue={part === 'hours' ? Math.floor(props.max / 60) : 59}
+            maxValue={
+              part === 'hours'
+                ? Math.floor(EVENT_DURATION_MINUTES.max / 60)
+                : 59
+            }
             step={1}
             required
             disabled={props.disabled}
@@ -126,12 +143,13 @@ export function BookingDurationInput(props: {
                     event.shiftKey
                   )
                     return;
-                  const next = steppedDuration(
-                    props.value,
-                    part,
-                    event.key,
-                    props.max
-                  );
+                  // An emptied box counts as 0, as Kobalte's own keys do.
+                  const current = editing();
+                  const from =
+                    current?.part === part && !current.text.trim()
+                      ? current.other * (part === 'hours' ? 1 : 60)
+                      : props.value;
+                  const next = steppedDuration(from, part, event.key);
                   if (next === undefined) return;
                   event.preventDefault();
                   batch(() => {
