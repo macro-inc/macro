@@ -450,8 +450,9 @@ export const MAX_PERSON_NAMES = 5;
 /**
  * The names of people `text` gives after `from:`, `assignee:` or `author:`,
  * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
- * only for operators alone that list through the client's feed. Beside a
- * word, or for a sender alone, the search service resolves them itself.
+ * only for operators alone that list through the client's feed and leave it
+ * some kind of item. Beside a word, or for a sender alone, the search service
+ * resolves them itself.
  * `known` names the tags and
  * channels read whole when typed across words, as the filters read them.
  */
@@ -460,7 +461,8 @@ export function searchOperatorPersonNames(
   known?: SearchOperatorKnownNames
 ): string[] {
   const { read, serviceText } = searchQueryParts(text, [], undefined, known);
-  return read.terms.length > 0 || serviceText ? [] : personNamesOf(read);
+  if (read.terms.length > 0 || serviceText) return [];
+  return searchOperatorIndexes(read).length > 0 ? personNamesOf(read) : [];
 }
 
 /**
@@ -947,8 +949,8 @@ export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
  * Operators of `read`, as typed, that apply to no kind of item in common
  * when they leave the search nothing to find, or undefined while it finds
  * some kind: two of them (`from:me` and `assignee:me`), or, when every two
- * share a kind, the first that leaves none beside those before it
- * (`status:open OR status:missed from:me` and `author:me`).
+ * share a kind, the first that leaves none beside the ones before it that
+ * leave it none (`status:open OR status:missed from:me` and `author:me`).
  */
 export function searchOperatorsApart(
   read: SearchOperators
@@ -966,11 +968,16 @@ export function searchOperatorsApart(
         return [typed[first] ?? '', typed[second] ?? ''];
     }
   }
-  let left = ALL_KINDS;
+  const meet = (indexes: readonly number[]) =>
+    indexes.reduce((left, index) => left & (kinds[index] ?? 0), ALL_KINDS);
   for (const [index, groupKinds] of kinds.entries()) {
-    if (index > 0 && (left & groupKinds) === 0)
-      return [typed.slice(0, index).join(' '), typed[index] ?? ''];
-    left &= groupKinds;
+    const before = [...Array(index).keys()];
+    if (index === 0 || (meet(before) & groupKinds) !== 0) continue;
+    const needed = before.reduce((kept, earlier) => {
+      const without = kept.filter((other) => other !== earlier);
+      return (meet(without) & groupKinds) === 0 ? without : kept;
+    }, before);
+    return [needed.map((other) => typed[other]).join(' '), typed[index] ?? ''];
   }
   return undefined;
 }

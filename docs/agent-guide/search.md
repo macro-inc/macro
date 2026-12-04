@@ -85,8 +85,10 @@ find nothing, and the empty state says `“from:me” and “assignee:me” find
 different kinds of items.` (`searchOperatorsApart`), ahead of a name among
 them that names nothing; people's names beside them are not looked up. When
 every two share a kind but all of them none, it names the first operator
-that leaves the others none, and those before it (`“status:open OR
-status:missed from:me” and “author:me”`). `in:<name>`
+that leaves the others none, beside the ones before it that leave it none
+(`“status:open OR status:missed from:me” and “author:me”`, without a
+`tag:` beside them). Search for in `Cmd+K` takes them without a word.
+`in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; Mail's views, the Mail field's own search and a single `-from:`
 beside `type:email` keep Mail's meaning, while a `-from:` joined by `OR`

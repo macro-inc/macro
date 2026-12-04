@@ -284,6 +284,14 @@ describe('searchOperatorsApart', () => {
       'type:task OR type:call from:me author:me',
       ['type:task OR type:call from:me', 'author:me'],
     ],
+    [
+      'tag:finance status:open OR status:missed from:me author:me',
+      ['status:open OR status:missed from:me', 'author:me'],
+    ],
+    [
+      'author:me tag:x from:me status:open OR status:missed',
+      ['author:me from:me', 'status:open OR status:missed'],
+    ],
   ])(
     'names the operator of %s that leaves the others no kind',
     (query, apart) => {
@@ -987,6 +995,11 @@ describe('searchOperatorPersonNames', () => {
 
   it('asks about none beside a word, which the service resolves itself', () => {
     expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
+    expect(
+      searchOperatorPersonNames('assignee:ana from:me'),
+      'operators that share no kind of item list nothing'
+    ).toEqual([]);
+    expect(searchOperatorPersonNames('type:task from:ana')).toEqual([]);
   });
 
   it('reads a tag named across words whole, as the filters do', () => {
