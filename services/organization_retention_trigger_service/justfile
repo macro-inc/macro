@@ -1,7 +1,7 @@
 lambda_name := file_name(justfile_directory())
 
 test:
-    cargo test --all-features
+    mj --name organization-retention-trigger-service-test -- cargo test --all-features
 
 build compiler="":
-    SQLX_OFFLINE=true cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    SQLX_OFFLINE=true mj --name organization-retention-trigger-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip

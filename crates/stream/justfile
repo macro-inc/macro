@@ -12,8 +12,8 @@ stop_redis:
 
 # Run all tests (unit tests only, no Redis required)
 test:
-    cargo test -p stream
+    mj --name stream-test -- cargo test -p stream
 
 # Run integration tests (requires Redis)
 test_integration *args: start_redis
-    cargo test -p stream --features redis-test -- --ignored {{args}}
+    mj --name stream-test-integration -- cargo test -p stream --features redis-test -- --ignored {{args}}

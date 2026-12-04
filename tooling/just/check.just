@@ -122,15 +122,15 @@ check *ARGS:
     if [ "{{ ARGS }}" = "full" ]; then
       if [ -n "$js" ]; then
         echo "── tsc (apps/web)"
-        bun run check || fail=1
+        mj --name check-tsc-web -- bun run check || fail=1
       fi
       if [ -n "$rs" ]; then
         echo "── clippy (root workspace)"
         (RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
-            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true cargo clippy --workspace --all-features \
+            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-workspace -- cargo clippy --workspace --all-features \
             --exclude sync_service && \
          RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
-            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true cargo clippy -p sync_service -- \
+            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-sync-service -- cargo clippy -p sync_service -- \
             -A clippy::unnecessary_map_or -A clippy::collapsible_if) || fail=1
       fi
     fi

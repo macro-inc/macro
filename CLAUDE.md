@@ -118,6 +118,9 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
 - Use the repository's normal Cargo target and shared kache/sccache caches; never create private Cargo targets or large caches under `~/.cache`, and remove large temporary artifacts you create.
 - Use `\cd` instead of `cd`.
+- Build, check and test through the `just` recipes, not raw cargo/bun/nix:
+  they run the heavy command through `mj`, which records its time and
+  resources on the Builds dashboard (`tooling/mj/AGENTS.md`).
 
 ## Before handing off
 

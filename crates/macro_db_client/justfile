@@ -6,10 +6,10 @@ force_drop_db:
     echo "y" | just sqlx::drop_db {{ DATABASE_URL }}
 
 test:
-    cargo test
+    mj --name macro-db-client-test -- cargo test
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name macro-db-client-check -- cargo check
 
 create_db:
     just sqlx::create_db {{ DATABASE_URL }}
