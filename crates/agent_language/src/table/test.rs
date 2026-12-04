@@ -89,6 +89,7 @@ fn reserved_names_cannot_be_usable() {
         "toString",
         "hasOwnProperty",
         "valueOf",
+        "toJSON",
     ] {
         let receiver = format!(
             r#", "Odd": {{ "members": {{ "{name}": {{ "call": {{ "returns": "data", "request": false }} }} }} }}"#
