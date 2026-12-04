@@ -1,0 +1,58 @@
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_d089da20931f64::t_c8931a3331b871 1-123
+apps/web/src/lib/i18n/locales/en.ts
+  s_d089da20931f64::t_c8931a3331b871 36,121
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_d089da20931f64::t_c8931a3331b871 1-227
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_d089da20931f64::t_c8931a3331b871 715-727
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_d089da20931f64::t_c8931a3331b871 180-190
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_d089da20931f64::t_c8931a3331b871 13-15,23,59-63,66,159,398,799-834,921-924,1034,1062-1067,1077,1081,1083-1109,1298-1300,1442
+apps/web/src/lib/core/component/find-highlights.ts
+  s_d089da20931f64::t_c8931a3331b871 1-214
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_d089da20931f64::t_c8931a3331b871 113
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_d089da20931f64::t_c8931a3331b871 5,256-429
+  s_d089da20931f64::t_efbd08141e9a2c 430
+docs/agent-guide/channels.md
+  s_d089da20931f64::t_c8931a3331b871 1190-1209
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_d089da20931f64::t_c8931a3331b871 1-159
+apps/web/src/index.css
+  s_d089da20931f64::t_71dc2fe6d6fd8b 2023
+  s_d089da20931f64::t_c8931a3331b871 2024-2031
+apps/web/src/lib/core/component/find-highlights.test.ts
+  s_d089da20931f64::t_c8931a3331b871 1-89
+apps/web/src/lib/core/component/FindBarLive.test.tsx
+  s_d089da20931f64::t_c8931a3331b871 1-75
+apps/web/src/lib/core/component/FindBarLive.tsx
+  s_d089da20931f64::t_c8931a3331b871 1-100
+apps/web/src/lib/core/hotkey/tokens.ts
+  s_d089da20931f64::t_c8931a3331b871 378
+apps/web/src/features/channel/Channel/create-channel-hotkeys.ts
+  s_d089da20931f64::t_c8931a3331b871 25-28,257-266
+  s_d089da20931f64::t_7caecc4109bfc8 267-269
+apps/web/src/lib/i18n/locales/en/find-bar.ts
+  s_d089da20931f64::t_c8931a3331b871 1-12
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_d089da20931f64::t_c8931a3331b871 1-511
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0602082d60a338c36cd58d7b226ee01a6ae8d39",
+  "prompts": {},
+  "sessions": {
+    "s_d089da20931f64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8632ef3-2f11-45db-81a7-89442e6eee87",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
