@@ -7,7 +7,7 @@ use crate::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
     CallListReach, ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EditAccessLevel,
     EmailThreadsAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
-    EntityShareProvenance, ImportAccess, RequiredPermission, TeamRole, UserTeamInfo,
+    EntityShareProvenance, ImportAccess, MergedCrmIds, RequiredPermission, TeamRole, UserTeamInfo,
     ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
@@ -777,48 +777,17 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entities: &[(EntityType, String)],
     ) -> impl Future<Output = Result<HashSet<(EntityType, String)>, AccessError>> + Send {
         async move {
-            let record_ids = |wanted: EntityType| -> Vec<Uuid> {
-                entities
-                    .iter()
-                    .filter(|(kind, _)| *kind == wanted)
-                    .filter_map(|(_, id)| id.parse().ok())
-                    .collect()
-            };
-            let (companies, contacts) = (
-                record_ids(EntityType::CrmCompany),
-                record_ids(EntityType::CrmContact),
-            );
-            let merged_companies = if companies.is_empty() {
-                HashMap::new()
-            } else {
-                self.merged_crm_company_ids(&companies).await?
-            };
-            let merged_contacts = if contacts.is_empty() {
-                HashMap::new()
-            } else {
-                self.merged_crm_contact_ids(&contacts).await?
-            };
-            let current = |kind: EntityType, id: &str| -> String {
-                let merged = match kind {
-                    EntityType::CrmCompany => &merged_companies,
-                    EntityType::CrmContact => &merged_contacts,
-                    _ => return id.to_owned(),
-                };
-                id.parse::<Uuid>()
-                    .ok()
-                    .and_then(|record| merged.get(&record))
-                    .map_or_else(|| id.to_owned(), Uuid::to_string)
-            };
+            let merged = self.merged_crm_entity_ids(entities).await?;
             let now: Vec<_> = entities
                 .iter()
-                .map(|(kind, id)| (*kind, current(*kind, id)))
+                .map(|(kind, id)| (*kind, merged.current(*kind, id)))
                 .collect::<HashSet<_>>()
                 .into_iter()
                 .collect();
             let visible = self.visible_crm_entities(user, &now).await?;
             Ok(entities
                 .iter()
-                .filter(|(kind, id)| visible.contains(&(*kind, current(*kind, id))))
+                .filter(|(kind, id)| visible.contains(&(*kind, merged.current(*kind, id))))
                 .cloned()
                 .collect())
         }
@@ -1098,6 +1067,36 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         _contact_ids: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send {
         async { Ok(HashMap::new()) }
+    }
+
+    /// What the company and contact ids among `entities` name now, in one
+    /// lookup per kind; see [`Self::current_entity_id`]. Grants nothing.
+    fn merged_crm_entity_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send {
+        async move {
+            let mut merged = MergedCrmIds::default();
+            for kind in [EntityType::CrmCompany, EntityType::CrmContact] {
+                let ids: Vec<Uuid> = entities
+                    .iter()
+                    .filter(|(wanted, _)| *wanted == kind)
+                    .filter_map(|(_, id)| id.parse().ok())
+                    .collect();
+                if ids.is_empty() {
+                    continue;
+                }
+                let found = if kind == EntityType::CrmCompany {
+                    self.merged_crm_company_ids(&ids).await?
+                } else {
+                    self.merged_crm_contact_ids(&ids).await?
+                };
+                for (retired, current) in found {
+                    merged.insert(kind, retired, current);
+                }
+            }
+            Ok(merged)
+        }
     }
 
     /// The id of the entity an id names now: for a company or contact merged

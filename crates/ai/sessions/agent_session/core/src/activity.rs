@@ -61,15 +61,18 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
         .collect::<std::collections::HashSet<_>>()
         .into_iter()
         .collect();
-    let visible = if let Some(viewer) = access.acting_user_id() {
-        Some(
-            permissions
-                .visible_crm_history(viewer, &keys)
-                .await
-                .map_err(|error| AgentSessionError::Unknown(error.into()))?,
-        )
+    let (visible, merged) = if let Some(viewer) = access.acting_user_id() {
+        let visible = permissions
+            .visible_crm_history(viewer, &keys)
+            .await
+            .map_err(|error| AgentSessionError::Unknown(error.into()))?;
+        (Some(visible), Default::default())
     } else {
-        None
+        let merged = permissions
+            .merged_crm_entity_ids(&keys)
+            .await
+            .map_err(|error| AgentSessionError::Unknown(error.into()))?;
+        (None, merged)
     };
     let mut checked = std::collections::HashMap::new();
     let mut activities = Vec::new();
@@ -82,9 +85,9 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
         } else if let Some(allowed) = checked.get(&key) {
             *allowed
         } else {
+            let current = merged.current(record.entity_type, &record.entity_id);
             let allowed =
-                crm_record_visible(permissions, access, record.entity_type, &record.entity_id)
-                    .await?;
+                crm_record_visible(permissions, access, record.entity_type, &current).await?;
             checked.insert(key, allowed);
             allowed
         };
@@ -148,10 +151,6 @@ async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(
     ) {
         return Ok(true);
     }
-    let id = &permissions
-        .current_entity_id(id, kind)
-        .await
-        .map_err(|error| AgentSessionError::Unknown(error.into()))?;
     let result = if let Some(viewer) = receipt.acting_user_id() {
         permissions
             .generate_entity_access_receipt::<ViewAccessLevel>(viewer, None, id, kind)

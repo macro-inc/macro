@@ -15,6 +15,10 @@ use macro_user_id::{
     user_id::{MacroUserId, MacroUserIdStr},
 };
 use std::collections::{HashMap, HashSet};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 const VIEWER: &str = "macro|viewer@example.com";
 
@@ -51,16 +55,18 @@ impl AgentActivityReads for Reads {
     }
 }
 
-/// CRM access that sees `visible` records and knows which old ids were
-/// `merged` into which records.
+/// CRM access that sees `visible` records, knows which old ids were `merged`
+/// into which records, and counts its merged-id `lookups`.
 #[derive(Clone, Default)]
 struct Access {
     visible: HashSet<(EntityType, String)>,
     merged: HashMap<Uuid, Uuid>,
+    lookups: Arc<AtomicUsize>,
 }
 
 impl Access {
     fn merged_among(&self, ids: &[Uuid]) -> HashMap<Uuid, Uuid> {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
         ids.iter()
             .filter_map(|id| self.merged.get(id).map(|survivor| (*id, *survivor)))
             .collect()
@@ -219,6 +225,7 @@ async fn a_change_the_session_made_on_a_person_since_merged_stays_on_its_card() 
     let access = Access {
         visible: [contact(kept_person)].into(),
         merged: [(person, kept_person), (hidden_person, hidden_kept)].into(),
+        ..Access::default()
     };
     let shown = [person.to_string(), kept_person.to_string(), document];
     let limit = NonZeroU32::new(50).unwrap();
@@ -239,6 +246,7 @@ async fn a_change_the_session_made_on_a_person_since_merged_stays_on_its_card() 
     )
     .unwrap();
     for (who, receipt) in [("a viewer", as_viewer), ("a team bot", as_team_bot)] {
+        access.lookups.store(0, Ordering::SeqCst);
         let page = read(&reads, &access, &receipt, None, None, limit)
             .await
             .unwrap();
@@ -248,5 +256,10 @@ async fn a_change_the_session_made_on_a_person_since_merged_stays_on_its_card() 
             .map(|row| row.entity_id.clone())
             .collect();
         assert_eq!(ids, shown, "as {who}");
+        assert_eq!(
+            access.lookups.load(Ordering::SeqCst),
+            1,
+            "as {who}, the page's old ids resolve in one lookup"
+        );
     }
 }
