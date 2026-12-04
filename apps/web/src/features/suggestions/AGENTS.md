@@ -26,11 +26,12 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 - Accept and Mark done send the snapshot shown when pressed (its `updatedAt`),
   not the live row: a 409 returns fresh text. Check the signed-in account
   before applying accept or regenerate answers.
-- A composer prompt opens with the items it is about as mention chips before
-  its prompt (`composerDraft`), so "the attached thread" reaches the agent in
-  every composer mode. Previews are read while the server accepts; an item not
-  read within 1.5 s is attached by id, and nothing opens if the account
-  changed meanwhile.
+- Open chat and Edit in chat type a mention chip for each item the prompt is
+  about (`composerDraft`; sessions and outside chats have none), then the
+  prompt, so "the attached thread" reaches the agent in every composer mode.
+  Open chat reads the items' previews while the server accepts; one not read
+  within 1.5 s is attached by id, and nothing opens if the account changed
+  meanwhile.
 - Dismiss holds the row for the visit (`core/hold.ts`); Undo calls `/restore`.
   Never cancel feed reads on restore (`followReplacingReads`). Run actions
   after `onCloseAutoFocus`, so closing never steals focus from Undo.
