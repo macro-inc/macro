@@ -78,6 +78,7 @@ use super::ports::{
     SessionOwnership, SessionToolCatalog, SessionTurnObserver, SessionViewAccess,
 };
 use super::retitle::ConversationDigest;
+use super::session_status::SessionWorkStatusRepo;
 use super::session::actors::{ActorInput, SessionActor, SessionCommand, SessionMessage, Stepped};
 use super::session::{CloseReason, Input, PermissionPolicy, StopReason as SessionStopReason};
 use crate::domain::events::{AgentSessionLifecycleEvent, SessionRenamedMetadata};
@@ -219,6 +220,12 @@ pub trait AgentSessionService: Send + Sync + 'static {
 
     /// Get a persisted agent session by id.
     fn get_session(&self, id: AgentSessionId) -> impl Future<Output = Result<AgentSession>> + Send;
+
+    /// The latest work status the session's agent reported, if it reported any.
+    fn work_status(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = Result<Option<super::session_status::WorkStatusReport>>> + Send;
 
     /// Whether the session's persisted turn projection says a turn is open,
     /// as [`AgentSessionRepo::has_unfinished_turn`] answers.
@@ -913,7 +920,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
 
 impl<R, Folds, Rt, Namer> AgentSessionService for AgentSessionServiceImpl<R, Folds, Rt, Namer>
 where
-    R: AgentSessionRepo + AgentSessionLogRepo + SessionOwnership + Clone,
+    R: AgentSessionRepo + AgentSessionLogRepo + SessionOwnership + SessionWorkStatusRepo + Clone,
     Folds: FoldedMessageRepo + Clone + Send + Sync + 'static,
     Rt: AgentSessionRealtime + Clone + Send + Sync + 'static,
     Namer: AgentSessionNameGenerator + Clone,
@@ -1024,6 +1031,13 @@ where
 
     async fn get_session(&self, id: AgentSessionId) -> Result<AgentSession> {
         self.repo.get(id).await
+    }
+
+    async fn work_status(
+        &self,
+        id: AgentSessionId,
+    ) -> Result<Option<super::session_status::WorkStatusReport>> {
+        self.repo.latest_work_status(id).await
     }
 
     async fn has_unfinished_turn(&self, id: AgentSessionId) -> Result<bool> {

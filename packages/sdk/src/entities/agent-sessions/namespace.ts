@@ -43,6 +43,10 @@ import {
  * ## Sessions waiting for the user
  *
  * macro.agentSessions.updates() lists the user's sessions waiting on them (permission requests, questions, held tool approvals) or stalled. The user answers them only on cards: in ExecuteCode, whenever it returns items, present them with execution.views.present({widgets: [{type: "agentUpdates", items: updates.items}]}). A session's held tool calls come from session.pendingApprovals(); approve or deny one only when the user said so for that call. session.linkTask(task) links a session the user owns to its Macro task, and the session's pull request with it.
+ *
+ * ## Reporting your own work status
+ *
+ * Calls scoped to the running execution (execution.views, execution.reviews, execution.setWorkStatus) act on your own session. Keep its work status honest with execution.setWorkStatus: report 'working' when you start on a request, 'needs_you' when you stop to wait on the person (and ask in your reply), and 'done' only once everything asked is finished and verified. Ending your turn is not done: while work you started is still running (a build, CI, a helper agent), leave it at 'working'. When a new request arrives after 'done', report 'working' again. Read another session's reported status with session.workStatus(): a turn ending is not its work being done.
  */
 export class AgentSessionNamespace {
   constructor(private readonly client: MacroClient) {}

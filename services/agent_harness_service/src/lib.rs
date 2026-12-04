@@ -1057,8 +1057,15 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(
             agent_session::domain::pull_request::SessionPullRequestService::new(
                 session_repo.clone(),
-                session_metadata_realtime,
+                session_metadata_realtime.clone(),
                 session_tasks.clone(),
+            ),
+        );
+    let session_work_status: Arc<dyn agent_session::domain::session_status::SessionWorkStatus> =
+        Arc::new(
+            agent_session::domain::session_status::SessionWorkStatusService::new(
+                session_repo.clone(),
+                session_metadata_realtime,
             ),
         );
     // The MCP connector feeds the harness, while review presentation needs that
@@ -1075,6 +1082,7 @@ pub async fn run() -> anyhow::Result<()> {
         internal_mcp::InternalTools {
             service: session_pull_requests.clone(),
             tasks: session_tasks.clone(),
+            work_status: session_work_status.clone(),
             code_mode: code_mode_enabled.then(|| code_mode.clone()),
             cognition: tool_context.cognition_tool_context.service.clone(),
             reviews: reviews_cell.clone(),
@@ -2464,6 +2472,14 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
+    let work_status =
+        agent_session::inbound::axum_router::work_status::agent_session_work_status_router(
+            AgentSessionRouterState::new(
+                session_work_status,
+                entity_access.clone(),
+                MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+            ),
+        );
     let updates = agent_session::inbound::axum_router::updates::agent_session_updates_router(
         AgentSessionRouterState::new(
             session_repo.clone(),
@@ -2659,6 +2675,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
+            .with_work_status(work_status)
             .with_updates(updates)
             .with_auto_archive(auto_archive)
             .with_tool_approvals(tool_approval_answers)

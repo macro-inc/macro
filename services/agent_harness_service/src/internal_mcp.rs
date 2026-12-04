@@ -7,8 +7,13 @@ use tracing::Instrument as _;
 
 use agent_session::domain::ports::AgentSessionRepo;
 use agent_session::{
-    domain::{pull_request::SessionPullRequests, session_task::SessionTasks},
-    inbound::toolset::{LinkTask, SessionToolContext, SetPullRequest, TaskPullRequestsTool},
+    domain::{
+        pull_request::SessionPullRequests, session_status::SessionWorkStatus,
+        session_task::SessionTasks,
+    },
+    inbound::toolset::{
+        LinkTask, SessionToolContext, SetPullRequest, SetWorkStatus, TaskPullRequestsTool,
+    },
 };
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
 use axum::{
@@ -40,6 +45,7 @@ fn toolset() -> AsyncToolCollection<SessionToolContext> {
         .add_tool::<SetPullRequest, SessionToolContext>()
         .add_tool::<LinkTask, SessionToolContext>()
         .add_tool::<TaskPullRequestsTool, SessionToolContext>()
+        .add_tool::<SetWorkStatus, SessionToolContext>()
 }
 
 /// Admit only the explicitly configured egress origins and standard gateway hosts.
@@ -91,6 +97,7 @@ async fn authenticate(session: AuthenticatedSession, mut request: Request, next:
 pub(super) struct InternalTools {
     pub(super) service: Arc<dyn SessionPullRequests>,
     pub(super) tasks: Arc<dyn SessionTasks>,
+    pub(super) work_status: Arc<dyn SessionWorkStatus>,
     pub(super) code_mode: Option<Arc<dyn SessionCodeMode>>,
     pub(super) cognition: Option<Arc<dyn Cognition>>,
     pub(super) reviews: Arc<OnceLock<ReviewService>>,
@@ -329,6 +336,7 @@ impl InternalTools {
                 SessionToolContext {
                     service: self.service.clone(),
                     tasks: self.tasks.clone(),
+                    work_status: self.work_status.clone(),
                     session: grant.id,
                     session_url: format!(
                         "{}/app/agent/{}",

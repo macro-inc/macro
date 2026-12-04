@@ -1022,6 +1022,23 @@ impl AgentSessionRepo for BlockingPromptLogs {
     }
 }
 
+impl crate::domain::session_status::SessionWorkStatusRepo for BlockingPromptLogs {
+    async fn append_work_status(
+        &self,
+        session: AgentSessionId,
+        status: crate::domain::session_status::WorkStatus,
+    ) -> Result<crate::domain::session_status::WorkStatusReport> {
+        self.repo.append_work_status(session, status).await
+    }
+
+    async fn latest_work_status(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<Option<crate::domain::session_status::WorkStatusReport>> {
+        self.repo.latest_work_status(session).await
+    }
+}
+
 /// Pure delegation: the lease semantics under test live in the shared
 /// in-memory store, and this wrapper only intercepts log writes.
 impl SessionOwnership for BlockingPromptLogs {

@@ -40,6 +40,9 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
   cleared.
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
+- `agent_session_status` is append only (latest `status_id` wins) and written
+  only with the session's own credential: the internal MCP grant, or a
+  code-mode invocation validated against that session. No `modified_at` bump.
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
 

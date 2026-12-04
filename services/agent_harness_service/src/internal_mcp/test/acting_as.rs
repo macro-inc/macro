@@ -63,6 +63,12 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
                 Arc::new(tasks.clone()),
             )),
             tasks: Arc::new(tasks),
+            work_status: Arc::new(
+                agent_session::domain::session_status::SessionWorkStatusService::new(
+                    repo.clone(),
+                    RecordingRealtime::new(),
+                ),
+            ),
             code_mode: Some(Arc::new(code_mode.clone())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),

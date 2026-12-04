@@ -30,6 +30,8 @@ mod sandbox_size;
 pub mod search;
 pub mod service;
 pub mod session;
+/// Where a session's requested work stands, as its agent reports it.
+pub mod session_status;
 /// The task a session works on, and linking its pull request to it.
 pub mod session_task;
 /// Session link, channel, and team sharing.
