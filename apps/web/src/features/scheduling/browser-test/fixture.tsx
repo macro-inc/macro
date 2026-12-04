@@ -28,7 +28,11 @@ import {
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
 import type { ChangeStatus } from '../core/booking-change';
-import { BookingRejectedError, type LinkFailure } from '../core/booking-error';
+import {
+  BookingRejectedError,
+  type LinkFailure,
+  RescheduleRefusedError,
+} from '../core/booking-error';
 import {
   type Booking,
   type BookingReceipt,
@@ -76,6 +80,7 @@ function Fixture() {
     return undefined;
   };
   const [loseCancelAnswer, setLoseCancelAnswer] = createSignal(false);
+  const [refuseChanges, setRefuseChanges] = createSignal(false);
   const [change, setChange] = createSignal<ChangeStatus>();
   const receipts = new Map<string, BookingReceipt>();
   const [narrow, setNarrow] = createSignal(false);
@@ -498,6 +503,13 @@ function Fixture() {
         >
           Lose the cancel answer
         </button>
+        <button
+          type="button"
+          aria-pressed={refuseChanges()}
+          onClick={() => setRefuseChanges(!refuseChanges())}
+        >
+          Refuse cancels and new times
+        </button>
         <span role="status">{notice()}</span>
       </div>
       <div
@@ -646,6 +658,7 @@ function Fixture() {
             cancel={async () => {
               const r = receipt();
               if (!r) throw new Error('No booking to cancel');
+              if (refuseChanges()) throw new Error('Cancel refused');
               setChange(undefined);
               const booking = { ...r.booking, status: 'cancelled' as const };
               if (loseCancelAnswer()) {
@@ -663,6 +676,7 @@ function Fixture() {
             }}
             loadSlots={async (date) => sampleSlots(date)}
             reschedule={async (start) => {
+              if (refuseChanges()) throw new RescheduleRefusedError();
               const r = receipt();
               if (r) {
                 const duration =

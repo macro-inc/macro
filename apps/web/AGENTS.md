@@ -892,7 +892,8 @@ field or button that sent it, under the alert; a lost answer holds it on the
 finishing status, then on Try again, and an answer that arrives after the
 visitor moved on leaves it where they took it. On the receipt, Keep booking
 returns the keyboard to Cancel booking and Keep current time to Reschedule; a
-cancel, a lost cancel and a new time land it on the heading. A focused time shows the same
+cancel, a lost cancel and a new time land it on the heading, and a refused
+cancel or new time (Refuse cancels and new times) returns it to its button. A focused time shows the same
 keyboard ring as a focused day. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.

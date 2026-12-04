@@ -1,7 +1,15 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, cn } from '@ui';
-import { createEffect, createSignal, Match, on, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  on,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { formatGuestDateTime } from '../components/booking-page-text';
 import { keyboardAdrift, returnKeyboard } from '../components/keyboard-adrift';
@@ -111,27 +119,24 @@ export function BookingReceiptView(props: {
   let receiptHeading: HTMLHeadingElement | undefined;
   let rescheduleButton: HTMLButtonElement | undefined;
   let cancelButton: HTMLButtonElement | undefined;
-  // A booking just made arrives here with the keyboard on the page, since
-  // sending disabled the button that sent it, and a cancel or a new time
-  // removes the buttons that made it: the heading, which says what happened,
-  // takes the keyboard.
-  createEffect(
-    on(
-      () => [
-        props.receipt !== undefined,
-        props.receipt?.booking.status,
-        props.receipt?.booking.startsAt,
-        changing(),
-      ],
-      () => {
-        if (props.receipt && keyboardAdrift()) receiptHeading?.focus();
-      }
-    )
-  );
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<ChangeError>();
   const changing = () =>
     props.change?.progress === 'in-flight' ? props.change.kind : undefined;
+  // What the heading says. A booking just made arrives with the keyboard on
+  // the page, since sending disabled the button that sent it, and a cancel or
+  // a new time removes the buttons that made it: the heading takes the
+  // keyboard. A read that changes none of it moves nothing.
+  const shown = createMemo(() =>
+    props.receipt
+      ? `${props.receipt.booking.status}|${props.receipt.booking.startsAt}|${changing() ?? ''}`
+      : undefined
+  );
+  createEffect(
+    on(shown, (state) => {
+      if (state && keyboardAdrift()) receiptHeading?.focus();
+    })
+  );
   const alert = (): ChangeError | undefined =>
     error() ??
     (props.change?.progress === 'not-applied'

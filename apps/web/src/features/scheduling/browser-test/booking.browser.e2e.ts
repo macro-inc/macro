@@ -660,6 +660,36 @@ test('the keyboard stays on the receipt through a new time', async ({
   ).toBeFocused();
 });
 
+test('a refused cancel or new time gives the keyboard back to its button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  await page
+    .getByRole('button', { name: 'Refuse cancels and new times' })
+    .click();
+
+  await page.getByRole('button', { name: 'Cancel booking' }).press('Enter');
+  const confirmCancel = page.getByRole('button', {
+    name: 'Confirm cancellation',
+  });
+  await confirmCancel.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(confirmCancel).toBeFocused();
+
+  await page.getByRole('button', { name: 'Keep booking' }).press('Enter');
+  await page.getByRole('button', { name: 'Reschedule' }).press('Enter');
+  await page.getByRole('button', { name: 'Date', exact: true }).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Time Time / })).toBeVisible();
+  const confirmTime = page.getByRole('button', { name: 'Confirm new time' });
+  await confirmTime.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(confirmTime).toBeFocused();
+});
+
 test('a receipt link that names no booking says it is not valid', async ({
   page,
 }) => {

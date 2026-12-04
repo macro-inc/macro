@@ -62,6 +62,7 @@ export function RescheduleForm(props: {
       if (current === request) setLoading(false);
     }
   };
+  let heading: HTMLHeadingElement | undefined;
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     if (!date() || !selected() || saving() || loading()) return;
@@ -76,14 +77,16 @@ export function RescheduleForm(props: {
       setSaving(false);
     }
     // A refused new time keeps the form, with its alert.
-    if (error()) returnKeyboard(sentFrom);
+    if (error()) returnKeyboard(sentFrom, heading);
   };
   return (
     <form
       class="mt-6 flex flex-col gap-4 border-t border-edge-muted pt-5"
       onSubmit={(e) => fireAndForget(save(e), 'scheduling')}
     >
-      <h2 class="font-semibold">{t('bookingPage.chooseNewTime')}</h2>
+      <h2 ref={heading} tabIndex={-1} class="font-semibold outline-none">
+        {t('bookingPage.chooseNewTime')}
+      </h2>
       <Field label={t('bookingPage.yourTimeZone')}>
         <TimeZoneInput
           value={zone()}
