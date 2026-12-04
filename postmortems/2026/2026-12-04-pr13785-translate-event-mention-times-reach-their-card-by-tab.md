@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13785
 title: "fix(calendar): translate event mention times, reach their card by Tab"
 date: 2026-12-04
 area: "calendar"
@@ -19,14 +19,14 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/event-mention.tsx"
   - "apps/web/src/lib/core/component/hover-card-keyboard.ts"
   - "docs/agent-guide/calendar.md"
-  - "postmortems/2026/2026-12-04-pr0-translate-event-mention-times-reach-their-card-by-tab.md"
+  - "postmortems/2026/2026-12-04-pr13785-translate-event-mention-times-reach-their-card-by-tab.md"
 severity: user-facing
 source: written
 ---
 
 # fix(calendar): translate event mention times, reach their card by Tab
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13785](https://github.com/macro-inc/macro/pull/13785).
 
 ## Symptom
 
