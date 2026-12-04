@@ -8,7 +8,7 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
 - `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  composer model for desktop, agent and phone.
+  composer model for desktop, agent and phone; see `docs/agent-guide/calendar.md` for preview, call defaults, and shared call-row behavior.
 
 ## Gotchas
 
@@ -40,20 +40,6 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - Seed async defaults only into untouched drafts. Calendar/Settings → Calendar use
   the interface language (`utils/time-format.ts`); untranslated hosts (`inEnglishWhen`/
   `InEnglish`), `formatDuration` (no `labels`), and `formatClockTime` (no locale, incl. `time-options.ts`) stay English.
-
-- Project composer time edits separately from saved occurrences; preserve the mounted
-  editor across periods and views, and remeasure the replacement chip before moving its anchor.
-- Persist only explicit reusable call choices per user; existing events and explicit drafts
-  win, while unsupported generated defaults fall back without rewriting the saved preference.
-- Open Add guests directly with search focused; keep guest permissions in one checkmarked
-  menu with the existing permission dependencies and inline phone choices.
-- Keep desktop field rows at 12px vertical padding, with edge-to-edge hover and dividers
-  only between fields; leave the title/footer borderless and the footer at 16px padding.
-- Share `components/CalendarCallRow.tsx` between the composer and details: Copy while
-  editing, Copy and Join while viewing, and inert host stubs until a link exists.
-- Keep phone cards line-free and align two-line row icons with line one.
-- Put floating composer/detail surfaces on portal-local Layer depth 3 with menu-surface;
-  preserve flat pinned edges, native sheet glass, and the mobile inline Card frame.
 
 ## Checks
 

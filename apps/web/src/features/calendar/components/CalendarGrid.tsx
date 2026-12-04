@@ -396,7 +396,9 @@ export function CalendarGrid(props: CalendarGridProps) {
       const emphasized = occurrenceIds.some((id) =>
         props.emphasizedEventIds?.has(id)
       );
-      const preview = event.id === props.composerPreviewId;
+      const preview =
+        props.composerPreviewId !== undefined &&
+        occurrenceIds.includes(props.composerPreviewId);
       const classNames = [
         ...(preview ? ['calendar-composer-preview'] : []),
         ...(emphasized ? ['calendar-event-emphasized'] : []),
@@ -559,7 +561,11 @@ export function CalendarGrid(props: CalendarGridProps) {
   ]);
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
-    if (event.id === props.composerPreviewId) return;
+    if (
+      props.composerPreviewId !== undefined &&
+      calendarEventRenderIds(event).includes(props.composerPreviewId)
+    )
+      return;
     if (isSessionBlockId(event.id)) {
       props.taskSessions?.select(event.id, el);
       return;

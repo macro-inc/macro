@@ -1,5 +1,6 @@
 import {
   type CalendarEvent,
+  type CalendarSource,
   DEFAULT_CALENDAR_SOURCE,
   DEFAULT_GUEST_POLICY,
   NO_VIEWER_CAPABILITIES,
@@ -13,6 +14,7 @@ export interface CalendarComposerPreview {
   allDay: boolean;
   title: string;
   calendarId?: string;
+  calendar?: CalendarSource;
   color: string;
 }
 
@@ -33,6 +35,19 @@ export function projectComposerPreview(
   original: CalendarEvent | undefined
 ): CalendarEvent[] {
   if (!preview) return events;
+  const source =
+    preview.calendar ??
+    (preview.calendarId === undefined ||
+    preview.calendarId === original?.calendar.id
+      ? original?.calendar
+      : undefined) ??
+    DEFAULT_CALENDAR_SOURCE;
+  const calendar = {
+    ...source,
+    id:
+      preview.calendarId ?? original?.calendar.id ?? DEFAULT_CALENDAR_SOURCE.id,
+    color: preview.color,
+  };
   const event: CalendarEvent = {
     id: COMPOSER_PREVIEW_ID,
     eventId: COMPOSER_PREVIEW_ID,
@@ -44,21 +59,14 @@ export function projectComposerPreview(
     viewerCan: NO_VIEWER_CAPABILITIES,
     sourceCalendarIds: [],
     recurrenceLines: [],
-    visibleCalendars: [],
     ...original,
+    visibleCalendars: [calendar],
     start: preview.start,
     end: preview.end,
     allDay: preview.allDay,
     title: preview.title,
     calendarId: preview.calendarId ?? original?.calendarId,
-    calendar: {
-      ...(original?.calendar ?? DEFAULT_CALENDAR_SOURCE),
-      id:
-        preview.calendarId ??
-        original?.calendar.id ??
-        DEFAULT_CALENDAR_SOURCE.id,
-      color: preview.color,
-    },
+    calendar,
   };
   return [...events.filter((item) => item.id !== original?.id), event];
 }

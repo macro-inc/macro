@@ -146,12 +146,14 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
       if (!raw) return previous;
       const time = withComposerTimeZone(raw, model.state(), model.timeZone());
       if (!time) return previous;
+      const calendarId = controller.effectiveCalendarId();
       return {
         start: time.kind === 'allDay' ? time.startDate : time.startsAt,
         end: time.kind === 'allDay' ? time.endDate : time.endsAt,
         allDay: time.kind === 'allDay',
         title: model.state().title || t('calendar.newEvent'),
-        calendarId: controller.effectiveCalendarId(),
+        calendarId,
+        calendar: controller.selectedCalendarOption()?.source,
         color: model.calendarColor(),
       };
     }
