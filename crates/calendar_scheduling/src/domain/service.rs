@@ -9,6 +9,9 @@ use uuid::Uuid;
 
 /// Why a personal booking page cannot be created yet.
 const NO_BOOKING_CALENDAR: &str = "Connect a calendar to create a booking link";
+/// The English page name older versions saved for every new page, as if its
+/// owner had typed it.
+const LEGACY_DEFAULT_NAME: &str = "My calendar";
 
 /// Scheduling domain service with replaceable persistence, directory, and calendars.
 pub struct Service<R, C, D> {
@@ -129,7 +132,7 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
                 team_id: team,
                 profile: Profile {
                     id,
-                    name: "My calendar".into(),
+                    name: String::new(),
                     description: String::new(),
                     schedules: vec![],
                     default_schedule_id: None,
@@ -138,7 +141,23 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
                 },
             });
         self.authorize(user, &owner, false).await?;
-        Ok(owner.profile)
+        self.named(owner).await
+    }
+    /// A page its owner never named shows whose it is: the team's name on a
+    /// team page, the person's on a personal one, and none when they have no
+    /// name. A blank name or the old English default counts as never named.
+    async fn named(&self, owner: OwnedProfile) -> Result<Profile, Error> {
+        let mut profile = owner.profile;
+        if !profile.name.trim().is_empty() && profile.name != LEGACY_DEFAULT_NAME {
+            return Ok(profile);
+        }
+        let name = match (owner.team_id, owner.user_id) {
+            (Some(team), _) => self.directory.team_name(team).await?,
+            (None, Some(user)) => self.directory.user_name(&user).await?,
+            (None, None) => None,
+        };
+        profile.name = name.unwrap_or_default();
+        Ok(profile)
     }
     /// Save a validated, revision-protected profile. Any team member may edit team links.
     pub async fn save(
@@ -165,7 +184,20 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
             .await?;
         self.validate_hosts(&owner, previous.as_ref()).await?;
         self.validate_accounts(&owner, previous.as_ref()).await?;
-        self.repository.save_profile(owner).await
+        let (user_id, team_id) = (owner.user_id.clone(), owner.team_id);
+        let saved = self.repository.save_profile(owner).await?;
+        // The page is saved: a failed name lookup must not report the save as failed.
+        Ok(self
+            .named(OwnedProfile {
+                user_id,
+                team_id,
+                profile: saved.clone(),
+            })
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(error = ?error, "booking page name lookup failed after save");
+                saved
+            }))
     }
     /// A personal booking page starts only once its owner has connected a
     /// calendar that can take bookings: without one, its links could neither
@@ -276,7 +308,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
     /// Publish only enabled event types and public presentation fields.
     pub async fn public_profile(&self, id: Uuid) -> Result<PublicProfile, Error> {
         let owner = self.repository.profile(id).await?.ok_or(Error::NotFound)?;
-        let p = owner.profile;
+        let p = self.named(owner).await?;
         Ok(PublicProfile {
             id: p.id,
             name: p.name,
