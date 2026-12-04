@@ -1,12 +1,14 @@
-import type { TextLayoutInfo } from '@core/pptx-engine/types';
+import type { TextLayoutInfo, TextPos } from '@core/pptx-engine/types';
 import { describe, expect, it } from 'vitest';
 import {
   caretSegment,
+  extendSelection,
   lineEdge,
   lineIndexOf,
   moveHorizontal,
   moveVertical,
   moveWord,
+  paragraphAt,
   positionAt,
   selectionQuads,
   textInRange,
@@ -161,5 +163,47 @@ describe('selections', () => {
         { paragraph: 0, offset: 3 }
       )
     ).toEqual([]);
+  });
+});
+
+describe('selecting by word and paragraph', () => {
+  it('selects the whole paragraph a position is in', () => {
+    expect(paragraphAt(layout, { paragraph: 0, offset: 8 })).toEqual([
+      { paragraph: 0, offset: 0 },
+      { paragraph: 0, offset: 11 },
+    ]);
+  });
+
+  it('grows a double-click selection by whole words in either direction', () => {
+    const world: [TextPos, TextPos] = [
+      { paragraph: 0, offset: 6 },
+      { paragraph: 0, offset: 11 },
+    ];
+    expect(
+      extendSelection(layout, world, { paragraph: 0, offset: 2 }, 'word')
+    ).toEqual({
+      anchor: { paragraph: 0, offset: 11 },
+      focus: { paragraph: 0, offset: 0 },
+    });
+    expect(
+      extendSelection(layout, world, { paragraph: 0, offset: 9 }, 'word')
+    ).toEqual({ anchor: world[0], focus: world[1] });
+  });
+
+  it('grows a character drag from its anchor to the pointer', () => {
+    const at = { paragraph: 0, offset: 3 };
+    expect(
+      extendSelection(layout, [at, at], { paragraph: 1, offset: 0 }, 'char')
+    ).toEqual({ anchor: at, focus: { paragraph: 1, offset: 0 } });
+    expect(
+      extendSelection(layout, [at, at], { paragraph: 0, offset: 1 }, 'char')
+    ).toEqual({ anchor: at, focus: { paragraph: 0, offset: 1 } });
+  });
+
+  it('grows a triple-click selection by whole paragraphs', () => {
+    const first = paragraphAt(layout, { paragraph: 0, offset: 2 });
+    expect(
+      extendSelection(layout, first, { paragraph: 1, offset: 0 }, 'paragraph')
+    ).toEqual({ anchor: first[0], focus: { paragraph: 1, offset: 0 } });
   });
 });
