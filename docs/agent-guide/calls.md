@@ -31,8 +31,12 @@ notification delivery. Verify that a second participant still receives the ring
 and can join, and that leaving immediately does not leave a recording running.
 Join actions target the selected live call ID. If that session ends, Join and
 recovery show an ended-call error instead of starting another session. Leaving
-while others remain and then joining keeps the same call history entry; after
-the last participant leaves, use Start call or Call again to start a new entry.
+while others remain and then joining keeps the same call history entry. After
+the last participant leaves, a scheduled call rejoined through its link before
+its scheduled end (when its last session ended inside the slot, from 15 minutes
+before the scheduled start) resumes as the same entry in a new room; otherwise,
+and for channel and instant calls, use Start call or Call again to start a new
+entry.
 Check a stale incoming notification and a disconnect during permission setup:
 neither may create or join a replacement call. These joins work for signed-in
 human sessions with `enable-programmatic-calls` off as well as on.
@@ -969,6 +973,16 @@ someone who agreed earlier in the call isn't asked. The recorder and agent start
 the announcement and take seconds to join, so the remaining window is a client
 that hasn't processed the room update by then (a backgrounded or throttled tab,
 a dropped connection). `call_action` records `recording_consent_asked_again`.
+
+A resumed scheduled call records each later session as the next part, the way a
+resume does: the earlier sessions' recording is part 0 (or the parts it already
+had), the rejoin opens a part from the new session's start, and the gap between
+sessions shows as a gap. It keeps the call's recording choices: an unrecorded
+call stays unrecorded, and a call whose owner stopped the recording and never
+resumed it rejoins stopped, with Resume recording offered to the owner. Check
+that leaving and rejoining a scheduled call before its end keeps one entry with
+two parts (one per session, each downloadable), and that an instant call
+rejoined is a second entry.
 
 The record page plays a recording that was stopped and resumed one part at a
 time in the same player: **Part 1**, **Part 2** … tabs under the video (their

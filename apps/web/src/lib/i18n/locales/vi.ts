@@ -1012,4 +1012,12 @@ export default {
     confirmNewTime: 'Xác nhận thời gian mới',
     keepCurrentTime: 'Giữ thời gian hiện tại',
   },
+  calendar: {
+    moreEvents: {
+      other: '+{{count}} mục khác',
+    },
+    showMoreEvents: {
+      other: 'Hiển thị thêm {{count}} sự kiện',
+    },
+  },
 } satisfies PartialDictionary;

@@ -458,11 +458,32 @@ at the first failed answer. A `failed` answer without a `failure` is treated as
 `pending`. On touch both panels sit under the phone header, with the file's
 name and its menu (Share, Rename, Move, Delete).
 
+The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
+bytes. An encrypted compound file is marked failed as `password_protected`,
+and a zip or compound file that can't be opened as `damaged`; neither is
+converted. Any other upload without Word parts (a legacy `.doc`, a zip without
+a Word main part, or a PDF, RTF, HTML or text file renamed `.docx`) converts
+as before, since the conversion opens files by their content, and stays
+`pending` until its PDF lands. Every upload without parts is kept at
+`{owner}/{document_id}/original.docx` in document storage (the upload bucket
+expires objects after a day), and **Download** (`/documents/{id}/export`)
+serves that copy whenever the document has no parts. Nothing writes
+`not_word_document` yet.
+
+A Word document uploaded before originals were kept can have neither parts
+nor an original. Once it is more than a day old (the upload bucket's expiry),
+the export answers 404 instead of 409, and Drive's Word download fails at once
+rather than retrying for 30 seconds. The pending panel asks the export once
+for a Word document uploaded more than a day ago (never for a newer one,
+whose export the question would build). On that 404 it shows **Can’t preview this file** with
+**The original file is no longer available. Upload it again.** and no actions.
+
 Verification: dev's conversions finish in seconds, so make a copy look pending
 with a `navigate_page` init script that wraps `fetch` and sets
 `content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
 `metadata.fileType` is `docx`; for the failed panel set `content.state =
-'failed'` and `content.failure` too. @macro.com accounts open `.docx` in the
+'failed'` and `content.failure` too, or upload a password-protected `.docx`
+for a real failed document. @macro.com accounts open `.docx` in the
 Word editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
 (desktop) or `/app/pdf/<docId>` (390px with touch).
 

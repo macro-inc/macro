@@ -102,6 +102,24 @@ test('what the agent creates it can copy at once, with no request', async () => 
   ).toEqual([]);
 });
 
+test('a login made with a generated password holds a strong one the agent never sees', async () => {
+  const { context, clipboard } = rig();
+  const created = await createSecret(context, {
+    name: 'Signed up',
+    kind: 'login',
+    username: 'agent',
+    password: { generated: true },
+  });
+  await copySecret(context, { item: created.item, field: 'password' });
+  const made = clipboard.text ?? '';
+  expect(made).toHaveLength(24);
+  expect(JSON.stringify(created)).not.toContain(made);
+  expect(made).toMatch(/[A-Z]/);
+  expect(made).toMatch(/[a-z]/);
+  expect(made).toMatch(/[2-9]/);
+  expect(made).toMatch(/[!#%*+=_-]/);
+});
+
 test('a shared item is asked for, waits on the owner, and is usable once approved', async () => {
   const { context, stub, clipboard, polling } = rig();
   const id = stub.add({ name: 'Shared', kind: 'login', slots: login });

@@ -11,7 +11,7 @@ import { type Dialog, chromium as playwright } from 'playwright-core';
 import { passthrough } from '../../../agent/trace.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
-import { type Step, type Stepped, step } from '../browse.ts';
+import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
 import { browserSession } from '../session.ts';
 
@@ -232,6 +232,13 @@ test.skipIf(!available)(
     await tab.evaluate("navigator.clipboard.writeText('s3cret-value')");
     await run({ kind: 'paste', target: { label: 'Password' } });
     expect(await tab.inputValue('#password')).toBe('s3cret-value');
+    // A clipboard that holds nothing (its one paste used, its time up) pastes nothing: said, not passed off as done.
+    await run({ kind: 'open', url: at('/form') });
+    await tab.evaluate("navigator.clipboard.writeText('')");
+    await expect(
+      run({ kind: 'paste', target: { label: 'Password' } })
+    ).rejects.toThrow(nothingPastedMark);
+    expect(await tab.inputValue('#password')).toBe('');
     await browser.close();
   }
 );

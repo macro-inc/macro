@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { Room } from '@livekit/rtc-node';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { state as makeState } from '../../../context/state.ts';
+import { created, type Digest } from '../../jobs/digest.ts';
 import { ringMs } from '../arbiter.ts';
 import type { BrainNeeds } from '../brain.ts';
 import { callsPaths } from '../config.ts';
@@ -28,7 +29,12 @@ import {
 } from '../macro.ts';
 import { stubBrain } from '../replay.ts';
 import type { RoomHandlers } from '../room.ts';
-import { CallEvent, type NewPlaceRow, type Placed } from '../types.ts';
+import {
+  CallEvent,
+  type ChannelMessage,
+  type NewPlaceRow,
+  type Placed,
+} from '../types.ts';
 
 const join = (...parts: readonly string[]) => parts.join('/');
 const paths = callsPaths({
@@ -137,6 +143,10 @@ const harness = (
     readonly monotonic?: () => number;
     readonly agentsOnly?: boolean;
     readonly preferences?: string;
+    readonly messages?: () => readonly ChannelMessage[];
+    readonly jobs?: ReadonlyMap<string, Digest>;
+    /** Told each line the voice says. */
+    readonly onSay?: (line: string) => void;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -153,9 +163,18 @@ const harness = (
   /** What reached the session's listeners: "hear:<who>:<name>" and "gone:<who>". */
   const heard: string[] = [];
   const appraised: Appraisal[] = [];
+  const reads: [string, string][] = [];
+  const kept: Appraisal[] = [];
   const cards: unknown[] = [];
   const humans: string[] = [];
-  const counts = { left: 0, closed: 0, interrupted: 0, disposed: 0, byes: 0 };
+  const counts = {
+    left: 0,
+    closed: 0,
+    interrupted: 0,
+    disposed: 0,
+    byes: 0,
+    calledByAgent: 0,
+  };
   const spans: { name: string; fields: Record<string, unknown> }[] = [];
   const captured: {
     handlers?: RoomHandlers;
@@ -185,7 +204,19 @@ const harness = (
         return options.join?.(request) ?? Promise.resolve(seated);
       },
       publishScreen: () => never,
+      me: async () => 'macro|agent@example.com',
+      messagesSince: async (channelId, since) => {
+        reads.push([channelId, since.toString()]);
+        return (options.messages?.() ?? []).filter(
+          (message) =>
+            Temporal.Instant.compare(
+              Temporal.Instant.from(message.at),
+              since
+            ) >= 0
+        );
+      },
     },
+    chatPollMs: 1,
     secrets: async () => undefined,
     outbound: {
       pending: async () => options.pending,
@@ -203,6 +234,11 @@ const harness = (
       },
     },
     preferences: async () => options.preferences,
+    calledByAgent: async () => {
+      counts.calledByAgent++;
+    },
+    jobDigest: async (id) => options.jobs?.get(id),
+    jobPollMs: 1,
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -210,6 +246,7 @@ const harness = (
       },
     },
     appraise: (call) => appraised.push(call),
+    record: (call) => kept.push(call),
     clock,
     monotonic: options.monotonic ?? (() => 0),
     paths,
@@ -259,6 +296,7 @@ const harness = (
           start: async () => undefined,
           say: (line, sayOptions) => {
             said.push({ line, options: sayOptions });
+            options.onSay?.(line);
             return options.playout ?? Promise.resolve();
           },
           interrupt: () => {
@@ -306,6 +344,8 @@ const harness = (
     recorded,
     heard,
     appraised,
+    reads,
+    kept,
     cards,
     humans,
     counts,
@@ -361,6 +401,7 @@ test('a join: events from t=0, the pid, the call id on stdout, the greeting, and
     interrupted: 0,
     disposed: 1,
     byes: 0,
+    calledByAgent: 0,
   });
   expect(h.types().slice(-2)).toEqual(['call.leave', 'call.end']);
   expect(h.spans).toEqual([
@@ -496,6 +537,7 @@ test('called by another agent: no greeting over its opening; when it says it is 
   await h.settle();
   expect(h.said).toEqual([]);
   expect(h.types()).toContain('call.greeting_skipped');
+  expect(h.counts.calledByAgent).toBe(1);
   h.captured.session?.peerDone();
   const outcome = await over;
   expect(outcome.why).toBe('the other agent hung up');
@@ -531,6 +573,100 @@ test('told not to greet, it joins a call it was rung for in silence; preferences
   expect(garbled.types()).toContain('call.preferences_invalid');
   garbled.signals.get('SIGINT')?.();
   await again;
+});
+
+test("the brain gets the call's conversation as it starts, and each message posted during the call for its next turn", async () => {
+  let posted: ChannelMessage[] = [
+    {
+      id: 'm1',
+      from: 'Wolf',
+      fromId: 'macro|wolf@example.com',
+      at: '2026-11-09T11:50:00Z',
+      text: 'Did you see my doc?',
+    },
+  ];
+  const polled = Promise.withResolvers<void>();
+  const h = harness({
+    messages: () => {
+      // Read once the link is posted: the call's next poll gets it.
+      if (posted.length > 1) polled.resolve();
+      return posted;
+    },
+  });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  expect(await h.captured.brain?.recent?.()).toContain(
+    'Wolf: Did you see my doc?'
+  );
+  expect(h.reads[0]).toEqual(['ch-1', '2026-11-09T11:30:00Z']);
+  posted = [
+    ...posted,
+    {
+      id: 'm2',
+      from: 'Wolf',
+      fromId: 'macro|wolf@example.com',
+      at: '2026-11-09T12:00:30Z',
+      text: 'I just sent you the link.',
+    },
+  ];
+  await polled.promise;
+  await h.settle();
+  expect(h.captured.session?.addressing.context()).toEqual([
+    '(in the chat) Wolf: I just sent you the link.',
+  ]);
+});
+
+test('a job started on the call is watched: its update and its end are said on the call, then it is let go', async () => {
+  const job = created({
+    id: 'job-1',
+    label: 'Draw the frog',
+    request: 'Wolf asked: draw the frog.',
+    now: at,
+  });
+  const report = {
+    at: at.toString(),
+    delivery: { status: 'none' as const },
+  };
+  const jobs = new Map<string, Digest>();
+  const waiting = new Map<string, () => void>();
+  const h = harness({ jobs, onSay: (line) => waiting.get(line)?.() });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.said.length = 0;
+  jobs.set('job-1', {
+    ...job,
+    status: 'running',
+    reports: [{ ...report, kind: 'milestone', text: 'Opened Excalidraw.' }],
+  });
+  const said = (line: string) =>
+    new Promise<void>((resolve) => {
+      waiting.set(line, resolve);
+    });
+  const update = said('On Draw the frog: Opened Excalidraw.');
+  h.captured.brain?.onHandOff?.({ id: 'job-1', label: 'Draw the frog' });
+  await update;
+  const finished = said('Draw the frog is done. It is in the canvas.');
+  jobs.set('job-1', {
+    ...job,
+    status: 'done',
+    reports: [
+      { ...report, kind: 'milestone', text: 'Opened Excalidraw.' },
+      {
+        ...report,
+        kind: 'final',
+        text: 'It is in the canvas.',
+        outcome: 'done',
+      },
+    ],
+  });
+  await finished;
+  expect(h.said.map(({ line }) => line)).toEqual([
+    'On Draw the frog: Opened Excalidraw.',
+    'Draw the frog is done. It is in the canvas.',
+  ]);
+  expect(h.types().filter((type) => type === 'job.update')).toHaveLength(2);
+  h.signals.get('SIGINT')?.();
+  await over;
 });
 
 test("every human's microphone reaches the session's listeners, by name, uninvited too; a leaver's listener goes", async () => {
@@ -592,6 +728,7 @@ test("invited: every voice is recorded, and the people area gets what was said o
   expect(h.cards).toEqual([
     [['macro|ann@example.com'], 'call', { alone: true }],
   ]);
+  h.captured.handlers?.joined('a', 'Ann');
   session?.emit('turn.heard', {
     who: 'a',
     text: 'hello Agent',
@@ -612,11 +749,14 @@ test("invited: every voice is recorded, and the people area gets what was said o
           who: 'a',
           text: 'hello Agent',
           forAgent: true,
+          name: 'Ann',
         },
         { t: 0, type: 'brain.text', turn: 1, text: 'Hey.' },
       ],
     },
   ]);
+  // The same call, by name, is kept for the agent's other runs.
+  expect(h.kept).toEqual(h.appraised);
 });
 
 test('SIGUSR2: it says why to the people there, uninterruptibly, removes the line once heard, and goes', async () => {

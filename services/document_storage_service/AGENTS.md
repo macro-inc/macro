@@ -97,7 +97,8 @@ threads, pins, recents, notifications, folders, activity.
   authenticated thread owner. The read checks current membership in each
   returned channel and sends the channel metadata needed by the roster.
 - `src/outbound/docx_export.rs`: primary-database parts and immutable DOCX export
-  objects keyed by part paths/hashes. The export route maps the documents domain's
+  objects keyed by part paths/hashes, and the signed URL of the kept
+  `original.docx` of an upload without parts. The export route maps the documents domain's
   pending result to 409 with `Retry-After`; never reuse document-id-only archives.
   Location and export URLs share signing helpers in `src/service/cloudfront.rs`.
 - The `refresh_calendar` nudge for a new request to join a calendar event,
@@ -118,7 +119,8 @@ threads, pins, recents, notifications, folders, activity.
   `connection_gateway` (feature-gated: `connection_gateway`).
 - `src/server.rs` also runs `bots::inbound::profile_consumer`, which pushes a
   changed bot's current profile to the people who see it (see
-  `crates/bots/README.md`).
+  `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
+  which releases the planned sessions of a task set to Completed or Canceled.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope

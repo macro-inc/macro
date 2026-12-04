@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { EntityData } from '@entity';
 import { describe, expect, it } from 'vitest';
 import type { SearchIndexId } from './search-filters';
 import {
   isUnfinishedSearchOperator,
   leavesOutName,
+  leavesOutRow,
   readSearchOperators,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorKnownNames,
@@ -402,6 +404,26 @@ describe('searchQueryParts', () => {
     expect(leavesOutName('Q3 redrafts', ['DRAFT'])).toBe(true);
     expect(leavesOutName('Budget plan', ['draft'])).toBe(false);
     expect(leavesOutName('Budget plan', [])).toBe(false);
+  });
+
+  it("leaves out a channel by another member's address a minus word holds", () => {
+    const viewer = 'macro|viewer@example.com';
+    const channel = (participantIds: string[]): EntityData => ({
+      type: 'channel',
+      id: 'launch',
+      name: 'Launch',
+      channelType: 'public',
+      participantIds,
+      ownerId: viewer,
+    });
+    const withAna = channel([viewer, 'macro|ana@example.com']);
+    expect(leavesOutRow(withAna, ['ana@example.com'], viewer)).toBe(true);
+    expect(leavesOutRow(withAna, ['ben@'], viewer)).toBe(false);
+    expect(leavesOutRow(withAna, ['viewer@'], viewer)).toBe(false);
+    expect(leavesOutRow(withAna, ['launch'], viewer)).toBe(true);
+    expect(
+      leavesOutRow(channel(['macro|ana@example.com']), ['ana@'], viewer)
+    ).toBe(false);
   });
 
   it('sends bound tokens with the request by id, not in the service’s text', () => {
