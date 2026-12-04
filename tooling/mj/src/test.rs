@@ -303,9 +303,10 @@ fn an_unreachable_collector_costs_one_budget_then_nothing() {
 #[test]
 fn a_limited_enclosing_cgroup_is_kept() {
     let root = tempfile::tempdir().unwrap();
-    let user = root
-        .path()
-        .join(format!("{}1000.service", crate::scope::USER_INSTANCE_PREFIX));
+    let user = root.path().join(format!(
+        "{}1000.service",
+        crate::scope::USER_INSTANCE_PREFIX
+    ));
     let scope = user.join("app.slice").join("run-capped.scope");
     let inner = scope.join("inner");
     std::fs::create_dir_all(&inner).unwrap();
