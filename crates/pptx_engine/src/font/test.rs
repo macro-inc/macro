@@ -179,8 +179,10 @@ fn variable_fonts_draw_their_regular_and_bold_instances() {
     let mut db = FontDb::new();
     let ids = db.register(INTER_VARIABLE.to_vec());
     assert_eq!(ids.len(), 2, "regular and bold");
-    let regular = db.select("Inter", false, false).unwrap();
-    let bold = db.select("Inter", true, false).unwrap();
+    let family = db.family(ids[0]).to_owned();
+    assert_eq!(db.family(ids[1]), family);
+    let regular = db.select(&family, false, false).unwrap();
+    let bold = db.select(&family, true, false).unwrap();
     assert_ne!(regular.face, bold.face);
     assert!(!bold.synthetic_bold, "a real bold instance");
     let glyph = db.glyph(bold.face, 'm').unwrap();
@@ -213,6 +215,9 @@ fn resolves_families_without_noting_them_missing() {
         }
     );
     assert!(db.missing_families().is_empty());
-    assert_eq!(substitutes_for(" Georgia "), &["Gelasio", "Liberation Serif"]);
+    assert_eq!(
+        substitutes_for(" Georgia "),
+        &["Gelasio", "Liberation Serif"]
+    );
     assert!(substitutes_for("Lobster").is_empty());
 }

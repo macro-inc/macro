@@ -214,7 +214,11 @@ fn generic_fallback(lower: &str) -> &'static str {
 
 /// How a requested family is drawn.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Resolution {
     /// A registered face of that family.
     Exact,
@@ -717,7 +721,10 @@ impl FontDb {
     pub fn resolve(&self, family: &str) -> Resolution {
         let lower = family.trim().to_lowercase();
         if let Some(c) = self.best_in_family(&lower, false, false) {
-            let document = self.faces.get(c.face.0 as usize).is_some_and(|f| f.document);
+            let document = self
+                .faces
+                .get(c.face.0 as usize)
+                .is_some_and(|f| f.document);
             return if document {
                 Resolution::Embedded
             } else {
