@@ -9,6 +9,7 @@ import {
   type SearchOperatorType,
   searchOperatorIndexes,
   searchQueryParts,
+  splitOperatorTerms,
   splitSearchTerms,
 } from '../../next-soup/core/search-operators';
 import type { InputFields } from './input';
@@ -176,7 +177,7 @@ const WHOLE_ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * than by `me`: by a name, an address, or an address still being typed.
  */
 function searchPeopleOperators(text: string): SearchPersonNamed[] {
-  const terms = splitSearchTerms(text);
+  const terms = splitOperatorTerms(text);
   const read = readSearchOperators(terms);
   const types = read.groups
     .filter((group) => group.name === 'type')

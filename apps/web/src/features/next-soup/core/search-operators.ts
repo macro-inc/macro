@@ -402,17 +402,51 @@ export function withOrsBetween(
  * quotes, the quotes dropped.
  */
 export function splitSearchTerms(text: string): string[] {
-  const terms: string[] = [];
+  return typedTerms(text).map(({ term }) => term);
+}
+
+/**
+ * The terms the operator reader reads: `splitSearchTerms`'s, except that an
+ * `OR` typed in quotes keeps them (`"OR"`), so the reader takes it for the
+ * word to find rather than the `OR` that joins, as the service's
+ * `split_operator_terms` does.
+ */
+export function splitOperatorTerms(text: string): string[] {
+  return typedTerms(text).map(({ token, term }) => readerTerm(token, term));
+}
+
+/**
+ * What the operator reader reads for `term`, typed as `token`: an `OR` typed
+ * in quotes keeps them, as `splitOperatorTerms` keeps them.
+ */
+export const readerTerm = (token: string, term: string) =>
+  isOr(term) && !isOr(token) ? `"${term}"` : term;
+
+/** `term` as it is searched: an `OR` `splitOperatorTerms` kept in quotes without them. */
+const asSearched = (term: string) => {
+  const word = /^"(.*)"$/s.exec(term)?.[1];
+  return word !== undefined && isOr(word) ? word : term;
+};
+
+/** The query's terms, each as typed and as split. */
+function typedTerms(text: string): { token: string; term: string }[] {
+  const terms: { token: string; term: string }[] = [];
+  let token = '';
   let current = '';
   let inQuotes = false;
   const push = () => {
     const term = current.trim();
-    if (term) terms.push(term);
+    if (term) terms.push({ token: token.trim(), term });
+    token = '';
     current = '';
   };
   for (const char of text) {
+    if (/\s/.test(char) && !inQuotes) {
+      push();
+      continue;
+    }
+    token += char;
     if (isPhraseQuote(char)) inQuotes = !inQuotes;
-    else if (/\s/.test(char) && !inQuotes) push();
     else current += char;
   }
   push();
@@ -917,6 +951,7 @@ export function readSearchOperators(
   if (result.operators > 0 || result.terms.some(findsAWord)) {
     result.terms = result.terms.filter((term) => !isOr(term));
   }
+  result.terms = result.terms.map(asSearched);
   return result;
 }
 
@@ -1230,6 +1265,14 @@ function finishedTokens(
 }
 
 /**
+ * Whether the reader kept an `OR` that joins, as the only word to find:
+ * never beside an `OR` typed in quotes, which is a word.
+ */
+const keepsJoiningOr = (read: SearchOperators, tokens: QueryToken[]) =>
+  read.terms.some(isOr) &&
+  !tokens.some(({ token, term }) => isOr(term) && !isOr(token));
+
+/**
  * The tokens the search reads: beside a term with a letter or digit, one
  * without either (`-`, `&`, an emoji) is dropped before operators are read,
  * as the service drops it, so it doesn't count as the word operators need.
@@ -1277,7 +1320,7 @@ function readQuery(
 ) {
   const read = (tokens: QueryToken[]) => {
     const readable = readTokens(tokens);
-    const terms = readable.map(({ term }) => term);
+    const terms = readable.map(({ token, term }) => readerTerm(token, term));
     const operators = readSearchOperators(terms, true, bindings, scope);
     const searchesEmail = searchOperatorIndexes(operators).includes('email');
     return { tokens, readable, terms, read: operators, searchesEmail };
@@ -1313,7 +1356,7 @@ const leavesOut = (term: string) =>
  * service drops for having no letter or digit.
  */
 export function searchedWords(text: string): string[] {
-  const split = splitSearchTerms(text);
+  const split = splitOperatorTerms(text);
   const terms = split.some(hasWord) ? split.filter(hasWord) : split;
   return readSearchOperators(terms).terms.filter(
     (term) => !leavesOut(term) && !readsAsEmailSearchOperator(term)
@@ -1397,7 +1440,7 @@ export function searchQueryParts(
     const besideBound =
       boundTokens.has(readable[index - 1]) ||
       boundTokens.has(readable[index + 1]);
-    if (isOr(token.term) && besideBound) boundTokens.add(token);
+    if (isOr(token.token) && besideBound) boundTokens.add(token);
   });
   const boundGroups = read.groups.filter(sentById);
   // Mail's operators are conditions only where email is searched.
@@ -1432,22 +1475,26 @@ export function searchQueryParts(
     (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
       ? tokens.filter((token) => !boundTokens.has(token))
       : [];
-  const dropsOr = !read.terms.some(isOr);
+  const dropsOr = !keepsJoiningOr(read, readable);
   // Bound tokens are sent by id, so the service can read an `OR` the reader
   // drops beside them as the only word to find (`OR -draft`).
+  const sentReadable = readTokens(sent);
   const sentKeepsOr =
     dropsOr &&
-    readSearchOperators(readTokens(sent).map(({ term }) => term)).terms.some(
-      isOr
+    keepsJoiningOr(
+      readSearchOperators(
+        sentReadable.map(({ token, term }) => readerTerm(token, term))
+      ),
+      sentReadable
     );
   return {
     typesConflict,
     serviceText: sent
-      .filter((token) => !(sentKeepsOr && isOr(token.term)))
+      .filter((token) => !(sentKeepsOr && isOr(token.token)))
       .map(({ token }) => token)
       .join(' '),
     nameServiceText: sent
-      .filter((token) => !(dropsOr && isOr(token.term)))
+      .filter((token) => !(dropsOr && isOr(token.token)))
       .map(({ token }) => token)
       .join(' '),
     channelNamesAlone:
