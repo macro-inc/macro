@@ -17,8 +17,14 @@ import {
 import { fileTypeToBlockName, itemToBlockName } from '@core/constant/allBlocks';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { sleep } from '@core/util/sleep';
 import { getItemPreview } from '@queries/preview/preview';
-import { isAccessiblePreviewItem } from '@queries/preview/types';
+import {
+  type ItemEntity,
+  isAccessiblePreviewItem,
+  type PreviewItem,
+} from '@queries/preview/types';
+import { ResultAsync } from 'neverthrow';
 import type { SuggestionActions } from './context/suggestions-source';
 import type { Suggestion, SuggestionTarget } from './core/suggestion';
 import { forYouSearch } from './for-you-search';
@@ -138,25 +144,67 @@ export function openSuggestion(
   });
 }
 
+/** How long the composer waits for an item's name and file type before attaching it by id alone. */
+const PREVIEW_WAIT_MS = 1500;
+
+/** Reads the preview an item's chip is named and typed from. */
+export type ReadPreview = (item: ItemEntity) => Promise<PreviewItem>;
+
+/** The item's preview, or undefined when it fails or takes longer than the composer waits. */
+async function previewWithin(
+  read: ReadPreview,
+  item: ItemEntity
+): Promise<PreviewItem | undefined> {
+  const waited = async () => {
+    await sleep(PREVIEW_WAIT_MS);
+    return undefined;
+  };
+  const preview = await ResultAsync.fromPromise(
+    Promise.race([read(item), waited()]),
+    () => undefined
+  );
+
+  return preview.unwrapOr(undefined);
+}
+
+/** Where in an item its chip opens: the message a channel or thread suggestion is about. */
+function partParams(
+  type: NonNullable<ReturnType<typeof itemType>>,
+  partId: string | undefined
+): Pick<ChatAttachmentMention, 'blockParams'> {
+  if (!partId) return {};
+  if (type === 'channel') return { blockParams: getChannelParams(partId) };
+  if (type === 'email') {
+    return { blockParams: { [EMAIL_URL_PARAMS.messageId]: partId } };
+  }
+
+  return {};
+}
+
 /**
  * An item a suggestion is about as the mention chip chat attaches for it, or
- * undefined for a kind with no chip. Its name and a document's file type come
- * from the item's preview, read with the viewer's access; one that can't be
- * read keeps an empty name, which the chip fills in or shows as unavailable.
+ * undefined for a kind with no chip. Suggestions are about channels, threads,
+ * documents and calls; a session or an outside chat would need a chip of its
+ * own. Its name and a document's file type come from the item's preview, read
+ * with the viewer's access; one that can't be read in time keeps an empty
+ * name, which the chip fills in or shows as unavailable.
  */
 async function aboutMention(
-  target: SuggestionTarget
+  target: SuggestionTarget,
+  read: ReadPreview
 ): Promise<ChatAttachmentMention | undefined> {
   const type = itemType(target);
   if (!type || type === 'foreign' || type === 'agent_session') return;
 
   // The ternary narrows `type` to the preview's channel or other entity.
-  const preview = await getItemPreview(
+  const preview = await previewWithin(
+    read,
     type === 'channel'
       ? { id: target.entityId, type }
       : { id: target.entityId, type }
   );
-  const item = isAccessiblePreviewItem(preview) ? preview : undefined;
+  const item =
+    preview && isAccessiblePreviewItem(preview) ? preview : undefined;
   const blockName = itemToBlockName({
     type,
     fileType: item?.fileType,
@@ -170,9 +218,7 @@ async function aboutMention(
     documentName: item?.name ?? '',
     blockName: blockName === 'unknown' ? 'md' : blockName,
     ...(item?.channelType ? { channelType: item.channelType } : {}),
-    ...(type === 'channel' && target.partId
-      ? { blockParams: getChannelParams(target.partId) }
-      : {}),
+    ...partParams(type, target.partId),
   };
 }
 
@@ -180,14 +226,18 @@ async function aboutMention(
  * What a prompt suggestion opens the composer with: the items it is about,
  * as the mention chips chat attaches, then its prompt. A prompt that reads
  * "the attached thread" then names an item the agent can open, and the person
- * sees what goes with it. A background run is sent the same chips
+ * sees what goes with it. It never fails: an item whose preview can't be read
+ * in time is attached by id. A background run is sent the same chips
  * (`crates/suggestions/src/domain/item_mentions.rs`).
  */
 export async function composerDraft(
   prompt: string,
-  about: SuggestionTarget[]
+  about: SuggestionTarget[],
+  read: ReadPreview = getItemPreview
 ): Promise<string> {
-  const mentions = await Promise.all(about.map(aboutMention));
+  const mentions = await Promise.all(
+    about.map((target) => aboutMention(target, read))
+  );
   const chips = mentions
     .filter((mention) => mention !== undefined)
     .map(chatAttachmentMentionToMarkdown);
@@ -205,8 +255,8 @@ export function createSuggestionActions(
 
   return {
     ...routines,
-    openComposer: async (prompt, about) =>
-      openChatWithInput(await composerDraft(prompt, about)),
+    composerDraft: (prompt, about) => composerDraft(prompt, about),
+    openComposer: (draft) => openChatWithInput(draft),
     openItem,
     // A reply draft lives in its thread, which shows it ready to edit.
     openDraft: (draft) =>

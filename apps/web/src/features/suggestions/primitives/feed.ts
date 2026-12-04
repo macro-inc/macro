@@ -254,6 +254,21 @@ export function createSuggestionsFeed(
     setChangedIds((ids) => [...ids, suggestion.id]);
 
   /**
+   * Opens the composer with `draft` once its items are read, unless the
+   * account changed since `viewer`: the prompt and its items are that
+   * account's.
+   */
+  const openComposer = async (
+    draft: Promise<string>,
+    viewer: string | undefined
+  ) => {
+    const text = await draft;
+    if (options.viewer?.() !== viewer) return;
+
+    await actions.openComposer(text);
+  };
+
+  /**
    * The row's main action: what taking the suggestion up means for its kind.
    * Resolves whether it was taken up.
    */
@@ -271,6 +286,11 @@ export function createSuggestionsFeed(
       // Accepted first: a suggestion rewritten under the row opens nothing,
       // and the row shows it as it is now.
       const viewer = options.viewer?.();
+      // Its items are read while the server answers, not after.
+      const draft =
+        suggestion.kind === 'prompt' && suggestion.runMode === 'composer'
+          ? actions.composerDraft(suggestion.prompt, suggestion.about)
+          : undefined;
       const answer = await source.accept(suggestion);
       // The row's prompt and items are the earlier account's.
       if (options.viewer?.() !== viewer) {
@@ -284,9 +304,7 @@ export function createSuggestionsFeed(
       }
       if (doneWhenTakenUp(suggestion)) completed(suggestion);
 
-      if (suggestion.kind === 'prompt' && suggestion.runMode === 'composer') {
-        await actions.openComposer(suggestion.prompt, suggestion.about);
-      }
+      if (draft) await openComposer(draft, viewer);
 
       if (suggestion.kind === 'entity') {
         const [about] = suggestion.about;
@@ -359,7 +377,11 @@ export function createSuggestionsFeed(
           return;
         }
 
-        await actions.openComposer(suggestion.prompt, suggestion.about);
+        const viewer = options.viewer?.();
+        await openComposer(
+          actions.composerDraft(suggestion.prompt, suggestion.about),
+          viewer
+        );
       }),
     /** Open what a finished suggestion left, else what taking it up opened. */
     open: (suggestion: Suggestion) =>
@@ -369,7 +391,11 @@ export function createSuggestionsFeed(
         if (suggestion.kind === 'routine') return;
         if (suggestion.kind === 'prompt') {
           if (suggestion.runMode === 'composer') {
-            await actions.openComposer(suggestion.prompt, suggestion.about);
+            const viewer = options.viewer?.();
+            await openComposer(
+              actions.composerDraft(suggestion.prompt, suggestion.about),
+              viewer
+            );
           } else if (suggestion.run) {
             actions.openItem({
               entityType: 'agent_session',

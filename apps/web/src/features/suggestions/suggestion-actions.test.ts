@@ -1,17 +1,21 @@
-import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import type { PreviewItem } from '@queries/preview/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSuggestionActions, openSuggestion } from './suggestion-actions';
+import type { SuggestionTarget } from './core/suggestion';
+import {
+  composerDraft,
+  createSuggestionActions,
+  openSuggestion,
+  type ReadPreview,
+} from './suggestion-actions';
 
 const preview = vi.hoisted(() => ({
   item: {} as Record<string, unknown>,
-  byId: {} as Record<string, Record<string, unknown>>,
 }));
 
 vi.mock('@queries/preview/preview', () => ({
-  getItemPreview: async (entity: { id: string }) =>
-    preview.byId[entity.id] ?? preview.item,
+  getItemPreview: async () => preview.item,
 }));
 vi.mock('@app/features/agents-view/primitives/open-page', () => ({
   openAgentsPage: vi.fn(),
@@ -219,12 +223,42 @@ describe('opening a drafted reply’s suggestion', () => {
   });
 });
 
-describe('opening a prompt in the composer', () => {
-  beforeEach(() => {
-    preview.item = { loading: false, access: 'no_access' };
-    preview.byId = {};
-    vi.mocked(openChatWithInput).mockClear();
-  });
+describe('a prompt’s composer draft', () => {
+  const CHANNEL: PreviewItem = {
+    id: 'channel-1',
+    type: 'channel',
+    access: 'access',
+    loading: false,
+    rawName: 'support',
+    name: 'support',
+    channelType: 'public',
+  };
+  const DOCUMENT: PreviewItem = {
+    id: 'document-1',
+    type: 'document',
+    access: 'access',
+    loading: false,
+    rawName: 'Launch plan',
+    name: 'Launch plan',
+    fileType: 'pdf',
+  };
+  const ITEMS: SuggestionTarget[] = [
+    { entityType: 'channel', entityId: 'channel-1', partId: 'message-1' },
+    { entityType: 'email_thread', entityId: 'thread-1', partId: 'email-9' },
+    { entityType: 'document', entityId: 'document-1' },
+    { entityType: 'agent_session', entityId: 'session-1' },
+  ];
+
+  /** Reads `previews` by id; an item missing from it is one the viewer can't read. */
+  function reader(previews: PreviewItem[]): ReadPreview {
+    return async (item) =>
+      previews.find((preview) => preview.id === item.id) ?? {
+        id: item.id,
+        type: item.type ?? 'document',
+        access: 'no_access',
+        loading: false,
+      };
+  }
 
   /** The chips the composer would show, as the agent receives them. */
   function chips(draft: string) {
@@ -234,34 +268,12 @@ describe('opening a prompt in the composer', () => {
   }
 
   it('types the prompt after the items it is about, attached as chat attaches them', async () => {
-    preview.byId = {
-      'channel-1': {
-        id: 'channel-1',
-        type: 'channel',
-        access: 'access',
-        loading: false,
-        name: 'support',
-        channelType: 'public',
-      },
-      'document-1': {
-        id: 'document-1',
-        type: 'document',
-        access: 'access',
-        loading: false,
-        name: 'Launch plan',
-        fileType: 'pdf',
-      },
-    };
-    const { actions } = host();
+    const draft = await composerDraft(
+      'Read the attached message and plan.',
+      ITEMS,
+      reader([CHANNEL, DOCUMENT])
+    );
 
-    await actions.openComposer('Read the attached message and plan.', [
-      { entityType: 'channel', entityId: 'channel-1', partId: 'message-1' },
-      { entityType: 'email_thread', entityId: 'thread-1' },
-      { entityType: 'document', entityId: 'document-1' },
-      { entityType: 'agent_session', entityId: 'session-1' },
-    ]);
-
-    const draft = vi.mocked(openChatWithInput).mock.calls[0]?.[0] ?? '';
     expect(draft.endsWith('\n\nRead the attached message and plan.')).toBe(
       true
     );
@@ -277,6 +289,7 @@ describe('opening a prompt in the composer', () => {
         documentId: 'thread-1',
         documentName: '',
         blockName: 'email',
+        blockParams: { email_message_id: 'email-9' },
       }),
       expect.objectContaining({
         documentId: 'document-1',
@@ -286,11 +299,35 @@ describe('opening a prompt in the composer', () => {
     ]);
   });
 
-  it('types the prompt alone when it is about nothing', async () => {
-    const { actions } = host();
+  it('attaches by id an item whose preview fails or takes too long', async () => {
+    vi.useFakeTimers();
+    try {
+      const read: ReadPreview = async (item) => {
+        if (item.id === 'document-1') throw new Error('unavailable');
+        return new Promise<PreviewItem>(() => {});
+      };
+      const draft = composerDraft('Plan.', ITEMS.slice(0, 3), read);
+      await vi.advanceTimersByTimeAsync(1500);
 
-    await actions.openComposer('Plan the offsite.', []);
+      expect(chips(await draft)).toEqual([
+        expect.objectContaining({
+          documentId: 'channel-1',
+          documentName: '',
+          blockName: 'channel',
+          blockParams: { channel_message_id: 'message-1' },
+        }),
+        expect.objectContaining({ documentId: 'thread-1', blockName: 'email' }),
+        // A document whose type can't be read opens as a note.
+        expect.objectContaining({ documentId: 'document-1', blockName: 'md' }),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    expect(openChatWithInput).toHaveBeenCalledWith('Plan the offsite.');
+  it('is the prompt alone when it is about nothing', async () => {
+    expect(await composerDraft('Plan the offsite.', [], reader([]))).toBe(
+      'Plan the offsite.'
+    );
   });
 });

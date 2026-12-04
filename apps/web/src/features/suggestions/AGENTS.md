@@ -26,9 +26,10 @@ none of it: its idle pane is the composer alone.
   and decides what a row's action does for its kind: a composer prompt
   accepts, then opens the composer with the items it is about as mention
   chips before its prompt (`composerDraft` in `suggestion-actions.ts`, named
-  and typed from each item's preview), so "the attached thread" reaches the
-  agent in every composer mode; a background prompt only accepts, which
-  starts its run; an entity suggestion accepts, then opens its item
+  and typed from each item's preview, read while the server accepts; an item
+  not read within 1.5 s is attached by id, and nothing opens if the account
+  changed meanwhile), so "the attached thread" reaches the agent in every
+  composer mode; a background prompt only accepts, which starts its run; an entity suggestion accepts, then opens its item
   or draft; a routine suggestion saves its drafted routine. Whether a row is
   then done is the server's: a reply suggestion stays open until the person
   replies on its thread (the browser fixture's Send replies plays that).

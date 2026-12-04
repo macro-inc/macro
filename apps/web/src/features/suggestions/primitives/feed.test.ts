@@ -9,6 +9,7 @@ import type {
   FeedCounts,
   Suggestion,
   SuggestionFeed,
+  SuggestionTarget,
   Topic,
 } from '../core/suggestion';
 import {
@@ -85,7 +86,11 @@ function host(suggestions: Suggestion[]) {
     viewed: vi.fn(),
   } satisfies SuggestionsSource;
   const actions = {
-    openComposer: vi.fn(async () => {}),
+    // Stands in for the items' chips: their ids before the prompt.
+    composerDraft: vi.fn(async (prompt: string, about: SuggestionTarget[]) =>
+      [...about.map((item) => `@${item.entityId}`), prompt].join(' ')
+    ),
+    openComposer: vi.fn(async (_draft: string) => {}),
     openItem: vi.fn(),
     openDraft: vi.fn(),
     reviewRoutine: vi.fn(),
@@ -280,8 +285,7 @@ describe('suggestions feed', () => {
       await feed.accept(withItems);
 
       expect(actions.openComposer).toHaveBeenCalledWith(
-        'Draft a one-page brief for the budget review.',
-        [{ entityType: 'channel', entityId: 'channel-1', partId: 'message-1' }]
+        '@channel-1 Draft a one-page brief for the budget review.'
       );
       expect(source.accept).toHaveBeenCalledWith(withItems);
     });
@@ -429,6 +433,26 @@ describe('suggestions feed', () => {
     expect(deps.actions.openComposer).not.toHaveBeenCalled();
   });
 
+  it('opens nothing when the account changed while the items were read', async () => {
+    const deps = host([composerSuggestion, backgroundSuggestion]);
+    const [viewer, setViewer] = createSignal('user-1');
+    // Every read of the items lands in another account.
+    deps.actions.composerDraft.mockImplementation(async (prompt) => {
+      setViewer(`${viewer()}-next`);
+      return prompt;
+    });
+
+    await createRoot(async (dispose) => {
+      const feed = createSuggestionsFeed(deps.source, deps.actions, { viewer });
+      await feed.accept(composerSuggestion);
+      await feed.look(backgroundSuggestion);
+      dispose();
+    });
+
+    expect(deps.actions.composerDraft).toHaveBeenCalledTimes(2);
+    expect(deps.actions.openComposer).not.toHaveBeenCalled();
+  });
+
   it('marks the card failed when its routine can’t be opened for review', async () => {
     const deps = host([routineSuggestion]);
     deps.actions.reviewRoutine.mockImplementationOnce(() => {
@@ -467,9 +491,12 @@ describe('suggestions feed', () => {
         });
 
         await feed.look(backgroundSuggestion);
-        expect(actions.openComposer).toHaveBeenCalledWith(
+        expect(actions.composerDraft).toHaveBeenCalledWith(
           'Summarize this week and post it.',
           backgroundSuggestion.about
+        );
+        expect(actions.openComposer).toHaveBeenCalledWith(
+          'Summarize this week and post it.'
         );
         expect(source.accept).not.toHaveBeenCalled();
       }
