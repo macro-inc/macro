@@ -66,15 +66,12 @@ fn catalog(tools: Vec<ai_toolset::SearchableTool>) -> serde_json::Value {
 #[tokio::test]
 async fn flag_off_turns_show_the_model_what_main_showed_it() {
     let (_server, remote) = internal_code_tools().await;
+    let kind = agent_code_mode::domain::CodeModeKind::TypeScript;
     let native = NativeTools::new();
     let session = AgentSessionId::new_from_uuid(macro_uuid::Uuid::from_u128(1));
     let prompt = |routed: bool, delivery: ReplyDelivery| {
         system_prompt(
-            if routed {
-                &native.routed_prompt
-            } else {
-                &native.prompt
-            },
+            &native.tools_prompt(kind, routed),
             session,
             delivery,
             None,
@@ -83,10 +80,10 @@ async fn flag_off_turns_show_the_model_what_main_showed_it() {
         )
         .to_string()
     };
-    let seen = remote.clone();
+    let seen = turn_code_tools::TurnCodeTools::new(remote.clone(), kind);
     let unseen = unseen::CodeModeOnly::new(remote);
     let actual = serde_json::json!({
-        "eager_internal_tools": EAGER_INTERNAL_MCP_TOOLS,
+        "eager_internal_tools": eager_internal_tools(kind),
         "code_mode_tools": crate::domain::mcp::CODE_MODE_MCP_TOOLS,
         "seen_turn_code_tools": catalog(ToolSet::<()>::searchable_catalog(&seen)),
         "unseen_turn_code_tools": catalog(ToolSet::<()>::searchable_catalog(&unseen)),

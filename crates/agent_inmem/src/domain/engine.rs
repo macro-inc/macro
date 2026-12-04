@@ -92,6 +92,9 @@ pub struct TurnRequest {
     /// usage already admitted. Only `SessionFunding` makes one, so no turn
     /// runs unadmitted or charges the allowance of an agent on its key.
     pub funding: TurnFunding,
+    /// The turn's code-mode kind, read once when it started: the system
+    /// prompt and the code-mode tools it offers follow it.
+    pub code_mode_kind: agent_code_mode::domain::CodeModeKind,
 }
 
 /// Whether a model call answers the user or condenses their conversation.

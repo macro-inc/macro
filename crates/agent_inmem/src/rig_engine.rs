@@ -58,6 +58,9 @@ mod test;
 #[path = "outbound/rig_engine/unseen.rs"]
 mod unseen;
 
+#[path = "outbound/rig_engine/turn_code_tools.rs"]
+mod turn_code_tools;
+
 #[cfg(test)]
 #[path = "outbound/rig_engine/measure_prompt_cache.rs"]
 mod measure_prompt_cache;
@@ -74,6 +77,27 @@ const EAGER_INTERNAL_MCP_TOOLS: &[&str] = &[
     "mcp__macro_internal__DescribeCodeTools",
     "mcp__macro_internal__ReadCodeDocs",
 ];
+
+/// [`EAGER_INTERNAL_MCP_TOOLS`] with the permission tools, for a
+/// [`CodeModeKind::Permissions`](agent_code_mode::domain::CodeModeKind) turn.
+const EAGER_PERMISSIONS_MCP_TOOLS: &[&str] = &[
+    "mcp__macro_internal__PresentReview",
+    "mcp__macro_internal__GetReview",
+    "mcp__macro_internal__DecideReview",
+    "mcp__macro_internal__ExecuteCode",
+    "mcp__macro_internal__DescribeCodeTools",
+    "mcp__macro_internal__ReadCodeDocs",
+    "mcp__macro_internal__ShowPermissions",
+    "mcp__macro_internal__ChangePermissions",
+];
+
+/// The internal tools a conversation turn of `kind` advertises eagerly.
+fn eager_internal_tools(kind: agent_code_mode::domain::CodeModeKind) -> &'static [&'static str] {
+    match kind {
+        agent_code_mode::domain::CodeModeKind::TypeScript => EAGER_INTERNAL_MCP_TOOLS,
+        agent_code_mode::domain::CodeModeKind::Permissions => EAGER_PERMISSIONS_MCP_TOOLS,
+    }
+}
 
 /// [`TurnEngine`] backed by [`agent::AgentLoop`] and
 /// [`ai_tools::tools_for_agent_code_mode`].
@@ -379,6 +403,10 @@ struct NativeTools {
     /// [`Self::prompt`] without area guidance, for turns that route SDK
     /// entities.
     routed_prompt: String,
+    /// [`Self::prompt`] and [`Self::routed_prompt`] for a turn with agent
+    /// permissions on, which say how its `ExecuteCode` differs.
+    permissions_prompt: String,
+    permissions_routed_prompt: String,
     deferred: Arc<[ai_toolset::SearchableTool]>,
     /// Every native tool's name, for the opening line's model to guess the
     /// direction a reply will take.
@@ -410,8 +438,29 @@ impl NativeTools {
             ),
             prompt: tools.prompt.to_string(),
             routed_prompt: tools.routed_prompt.to_string(),
+            permissions_prompt: format!(
+                "{}{}",
+                tools.prompt,
+                agent_code_mode::inbound::toolset::permissions::PERMISSIONS_PROMPT
+            ),
+            permissions_routed_prompt: format!(
+                "{}{}",
+                tools.routed_prompt,
+                agent_code_mode::inbound::toolset::permissions::PERMISSIONS_PROMPT
+            ),
             deferred: tools.deferred,
             tool_names,
+        }
+    }
+
+    /// The static Macro prompt of a turn of `kind`, routed or not.
+    fn tools_prompt(&self, kind: agent_code_mode::domain::CodeModeKind, routed: bool) -> &str {
+        use agent_code_mode::domain::CodeModeKind;
+        match (kind, routed) {
+            (CodeModeKind::TypeScript, false) => &self.prompt,
+            (CodeModeKind::TypeScript, true) => &self.routed_prompt,
+            (CodeModeKind::Permissions, false) => &self.permissions_prompt,
+            (CodeModeKind::Permissions, true) => &self.permissions_routed_prompt,
         }
     }
 
@@ -644,6 +693,7 @@ async fn drive_turn(
         user_input,
         reviewer,
         funding,
+        code_mode_kind,
     } = request;
     let started = tokio::time::Instant::now();
 
@@ -669,6 +719,12 @@ async fn drive_turn(
     // A turn nobody watches gets code mode and what its opener gave it, not a
     // conversation's prompt and tools (see `unseen`).
     let unseen = delivery == ReplyDelivery::Unseen;
+    // An unseen session keeps TypeScript code mode whatever the flag.
+    let code_mode_kind = if unseen {
+        agent_code_mode::domain::CodeModeKind::TypeScript
+    } else {
+        code_mode_kind
+    };
     let reasoning_effort = unseen_effort(unseen, &model, reasoning_effort);
     if !funding.serves(&model) {
         return Err(AgentError::Other(anyhow::anyhow!(
@@ -796,11 +852,7 @@ async fn drive_turn(
         let (user_memory, sdk_docs, loaded_skills) =
             tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
         let mut prompt = system_prompt(
-            if routed {
-                &native_tools.routed_prompt
-            } else {
-                &native_tools.prompt
-            },
+            &native_tools.tools_prompt(code_mode_kind, routed),
             session_id,
             delivery,
             identity.as_ref(),
@@ -960,8 +1012,11 @@ async fn drive_turn(
                 .with_eager_mcp_tools(crate::domain::mcp::CODE_MODE_MCP_TOOLS),
         ),
         Some(mcp) => Arc::new(
-            mcp_toolset::CombinedToolSet::new(toolset, mcp)
-                .with_eager_mcp_tools(EAGER_INTERNAL_MCP_TOOLS),
+            mcp_toolset::CombinedToolSet::new(
+                toolset,
+                turn_code_tools::TurnCodeTools::new(mcp, code_mode_kind),
+            )
+            .with_eager_mcp_tools(eager_internal_tools(code_mode_kind)),
         ),
         None => toolset,
     };
