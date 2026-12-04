@@ -1665,11 +1665,9 @@ async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
     // The other session's `initialize` finishes. Until this one takes that
     // up and opens, its handshake is still under way.
     let init_id = agent_client_protocol::schema::v1::RequestId::Str("shared-initialize".into());
+    let initialized = agent_client_protocol::schema::v1::InitializeResponse::new(PROTOCOL_VERSION);
     handshake.send_replace(HandshakeStatus::ReadyWithContext {
-        restore: SessionRestoreSupport {
-            resume: false,
-            load: false,
-        },
+        restore: SessionRestoreSupport::of(&initialized),
         context: Arc::new(InitializationContext {
             request: ToRuntimeMessage::Acp(AcpMessage(
                 agent_client_protocol::RawJsonRpcMessage::request(
@@ -1682,12 +1680,7 @@ async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
             response: ToServerMessage::Acp(AcpMessage(
                 agent_client_protocol::RawJsonRpcMessage::response(
                     init_id,
-                    Ok(serde_json::to_value(
-                        agent_client_protocol::schema::v1::InitializeResponse::new(
-                            PROTOCOL_VERSION,
-                        ),
-                    )
-                    .unwrap()),
+                    Ok(serde_json::to_value(initialized).unwrap()),
                 ),
             )),
         }),
