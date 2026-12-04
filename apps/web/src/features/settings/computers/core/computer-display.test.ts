@@ -5,23 +5,20 @@ import {
   canTogglePower,
   computerFailureMessage,
   computerStatusLabel,
-  offersFailure,
+  offerFailure,
 } from './computer-display';
+import { hasReadings } from './computer-usage';
 
 const waiting: ComputerStatus = {
   id: 'computer-capacity-test',
   name: 'Test computer',
-  size: 'standard',
   vcpus: 4,
   memoryGib: 8,
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'waiting_for_capacity',
-  billing: 'active',
   poweredOn: true,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'viewer',
   createdAt: '2026-11-01T00:00:00Z',
 };
@@ -110,9 +107,6 @@ describe('computerFailureMessage', () => {
     const failure = (code: string) =>
       new ThrownResultError([{ code, message: 'server wording' }]);
 
-    expect(computerFailureMessage(failure('PAYMENT_FAILED'), 'Fallback')).toBe(
-      "Your team's payment method was declined."
-    );
     expect(computerFailureMessage(failure('NAME_MISMATCH'), 'Fallback')).toBe(
       "The name you typed doesn't match this computer."
     );
@@ -133,17 +127,17 @@ describe('computerFailureMessage', () => {
   });
 });
 
-describe('offersFailure', () => {
+describe('offerFailure', () => {
   const failure = (code: string) =>
     new ThrownResultError([{ code, message: 'server wording' }]);
 
   it('sends plan problems to Billing without a retry', () => {
-    expect(offersFailure(failure('NO_PAID_PLAN'))).toEqual({
+    expect(offerFailure(failure('NO_PAID_PLAN'))).toEqual({
       message:
         'Computers need a paid Macro plan. Your team does not have one yet.',
       remedy: 'billing',
     });
-    expect(offersFailure(failure('TEAM_ON_TRIAL'))).toEqual({
+    expect(offerFailure(failure('TEAM_ON_TRIAL'))).toEqual({
       message:
         'Computers can be added once your trial ends and your team is on a paid plan.',
       remedy: 'billing',
@@ -151,33 +145,53 @@ describe('offersFailure', () => {
   });
 
   it('offers nothing to an account outside the rollout', () => {
-    expect(offersFailure(failure('ROLLOUT_DISABLED'))).toEqual({
+    expect(offerFailure(failure('ROLLOUT_DISABLED'))).toEqual({
       message: "Computers aren't available for this account yet.",
       remedy: 'none',
     });
   });
 
   it('names each transient cause and offers a retry', () => {
-    expect(offersFailure(failure('COMPUTERS_UNAVAILABLE'))).toEqual({
+    expect(offerFailure(failure('COMPUTERS_UNAVAILABLE'))).toEqual({
       message: "Computers aren't available right now. Try again later.",
       remedy: 'retry',
     });
-    expect(offersFailure(failure('BILLING_PROVIDER_FAILED'))).toEqual({
-      message: "Macro's billing provider didn't answer. Try again in a moment.",
+    expect(offerFailure(failure('BILLING_PROVIDER_FAILED'))).toEqual({
+      message: "Couldn't check your team's plan. Try again in a moment.",
       remedy: 'retry',
     });
-    expect(offersFailure(failure('TIMED_OUT'))).toEqual({
-      message: 'Loading computer sizes took too long. Try again.',
+    expect(offerFailure(failure('TIMED_OUT'))).toEqual({
+      message: 'Loading the computer took too long. Try again.',
       remedy: 'retry',
     });
-    expect(offersFailure(failure('NETWORK_ERROR'))).toEqual({
+    expect(offerFailure(failure('NETWORK_ERROR'))).toEqual({
       message: "Couldn't reach Macro. Check your connection and try again.",
       remedy: 'retry',
     });
-    expect(offersFailure(failure('SERVER_ERROR'))).toEqual({
-      message: "Couldn't load computer sizes. Try again.",
+    expect(offerFailure(failure('SERVER_ERROR'))).toEqual({
+      message: "Couldn't load the computer. Try again.",
       remedy: 'retry',
     });
-    expect(offersFailure(new Error('boom')).remedy).toBe('retry');
+    expect(offerFailure(new Error('boom')).remedy).toBe('retry');
   });
+});
+
+it('a computer with no reading in the last day has no readings', () => {
+  expect(
+    hasReadings({
+      computerId: 'computer-1',
+      latest: null,
+      points: [null, null],
+    })
+  ).toBe(false);
+});
+
+it('a computer that ran earlier today has readings though it has none now', () => {
+  expect(
+    hasReadings({
+      computerId: 'computer-1',
+      latest: null,
+      points: [null, { cpuPercent: 12, memoryBytes: 1024 }],
+    })
+  ).toBe(true);
 });

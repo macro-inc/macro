@@ -5,11 +5,14 @@ use macro_event_broker::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::PasswordAccessRequestedMetadata;
 use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
-use password_events::{AccessRequestResolution, AccessRequestResolvedMetadata, PasswordMacroEvent};
+use password_events::{
+    AccessRequestResolution, AccessRequestResolvedMetadata, CredentialChangedMetadata,
+    PasswordMacroEvent,
+};
 use passwords::domain::{
     agent::{
         StoredRequestStatus,
-        ports::{AccessEvent, AccessEventSink},
+        ports::{AccessEvent, AccessEventSink, CredentialEvent},
     },
     models::Error,
 };
@@ -43,6 +46,25 @@ impl<I: NotificationIngress + Send + Sync + 'static, B: MacroEventBroker> Access
                     item_id: event.item.0,
                     request_id: event.request_id,
                     status,
+                },
+            ))
+            .map_err(|_| Error::Unavailable)?;
+        match published.await {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(Error::Unavailable),
+        }
+    }
+
+    #[tracing::instrument(name = "passwords.agent.events.credential_changed", skip_all, fields(event_id = %event.id, team_id = %event.team.0, item_id = %event.item.0), err)]
+    async fn deliver_credential_changed(&self, event: &CredentialEvent) -> Result<(), Error> {
+        let published = self
+            .broker
+            .send_event(&PasswordMacroEvent::credential_changed(
+                event.id,
+                CredentialChangedMetadata {
+                    recipient_user_id: event.agent.clone(),
+                    team_id: event.team.0,
+                    item_id: event.item.0,
                 },
             ))
             .map_err(|_| Error::Unavailable)?;

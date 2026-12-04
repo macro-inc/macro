@@ -68,6 +68,12 @@ pub const OPENAI_REQUEST_SERVICE_TIER: &str = "openai.request.service_tier";
 pub const MACRO_REQUEST_REASONING_EFFORT: &str = "macro.genai.request.reasoning_effort";
 /// Macro-specific: the Anthropic inference speed the request asked for.
 pub const MACRO_REQUEST_SPEED: &str = "macro.genai.request.speed";
+/// Macro-specific: Gemini model messages a request replayed with their
+/// original parts and thought signatures.
+pub const MACRO_GEMINI_REPLAY_RESTORED: &str = "macro.genai.gemini.replay.restored";
+/// Macro-specific: Gemini model messages a request replayed unsigned, because
+/// no valid replay state matched them.
+pub const MACRO_GEMINI_REPLAY_UNSIGNED: &str = "macro.genai.gemini.replay.unsigned";
 
 /// Macro-specific: how many of the oldest messages were dropped from
 /// [`INPUT_MESSAGES`] to fit the size budget (see [`crate::Limits`]).

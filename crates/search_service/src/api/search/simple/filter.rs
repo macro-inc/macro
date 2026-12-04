@@ -4,7 +4,10 @@
 use comms_db_client::model::SimpleMention;
 use item_filters::{EmailTextMatch, EmailTextPart};
 use models_search::calendar_event::CalendarEventSearchScope;
-use opensearch_client::search::emails::{EmailLabelCondition, EmailTextCondition, EmailTextFields};
+use opensearch_client::search::calendar_events::OrganizerCalendars;
+use opensearch_client::search::emails::{
+    EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields,
+};
 use opensearch_client::search::unified::{
     UnifiedCalendarEventSearchArgs, UnifiedCallRecordSearchArgs, UnifiedChannelMessageSearchArgs,
     UnifiedChatSearchArgs, UnifiedDocumentSearchArgs, UnifiedEmailSearchArgs,
@@ -17,6 +20,7 @@ use uuid::Uuid;
 
 use crate::api::{
     context::SearchHandlerState,
+    search::search_operators::MailFrom,
     search::simple::{
         SearchError, simple_calendar_event::filter_calendar_events,
         simple_call_record::filter_calls, simple_channel::filter_channels,
@@ -198,28 +202,129 @@ fn text_condition(text_match: &EmailTextMatch) -> EmailTextCondition {
     }
 }
 
+/// The addresses of the inboxes the caller owns, not those delegated to
+/// them: where `from:me` mail comes from.
+async fn own_inbox_addresses(
+    ctx: &SearchHandlerState,
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<Vec<String>, SearchError> {
+    let links = email_db_client::links::get::fetch_inboxes_for_macro_id(&ctx.db, user_id.as_ref())
+        .await
+        .map_err(SearchError::InternalError)?;
+    Ok(links
+        .into_iter()
+        .filter(|link| {
+            link.macro_id
+                .as_ref()
+                .eq_ignore_ascii_case(user_id.as_ref())
+        })
+        .map(|link| String::from(link.email_address))
+        .collect())
+}
+
+/// Who the mail searched may be from.
+#[derive(Debug, PartialEq, Eq)]
+enum MailSenders {
+    Anyone,
+    Only(EmailSenderCondition),
+    /// `from:me` from a caller who owns no inbox.
+    Nobody,
+}
+
+/// What `from:me` (true) or `-from:me` (false) asks of the mail searched,
+/// given the addresses of the caller's own inboxes, and beside it each
+/// `from:` joined by `OR` (`joined`): mail from one of each one's senders,
+/// the caller's own inboxes standing in for `me`, from one of the caller's
+/// own inboxes too after `from:me`, and from none of them after `-from:me`.
+fn mail_senders(from_me: Option<bool>, addresses: Vec<String>, joined: &[MailFrom]) -> MailSenders {
+    if !joined.is_empty() {
+        let names = |senders: &[String], sender: &str| {
+            senders
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(sender))
+        };
+        let mut kept: Option<Vec<String>> = None;
+        for from in joined {
+            let mine = if from.me { addresses.as_slice() } else { &[] };
+            let mut named: Vec<String> = Vec::new();
+            for sender in mine.iter().chain(&from.addresses) {
+                if !names(&named, sender) {
+                    named.push(sender.clone());
+                }
+            }
+            kept = Some(match kept {
+                None => named,
+                Some(kept) => kept
+                    .into_iter()
+                    .filter(|sender| names(&named, sender))
+                    .collect(),
+            });
+        }
+        let mut senders = kept.unwrap_or_default();
+        match from_me {
+            Some(true) => senders.retain(|sender| names(&addresses, sender)),
+            Some(false) => senders.retain(|sender| !names(&addresses, sender)),
+            None => {}
+        }
+        return if senders.is_empty() {
+            MailSenders::Nobody
+        } else {
+            MailSenders::Only(EmailSenderCondition {
+                addresses: senders,
+                exclude: false,
+            })
+        };
+    }
+    match from_me {
+        None => MailSenders::Anyone,
+        Some(true) if addresses.is_empty() => MailSenders::Nobody,
+        Some(_) if addresses.is_empty() => MailSenders::Anyone,
+        Some(from_me) => MailSenders::Only(EmailSenderCondition {
+            addresses,
+            exclude: !from_me,
+        }),
+    }
+}
+
 /// Resolves the email threads `filters` reach for the caller, or `None` when
-/// emails are left out or no thread can match.
+/// emails are left out or no thread can match. `from_me` asks for mail from
+/// one of the caller's own inboxes (true) or from none of them (false), and
+/// `joined` for mail from one of the senders of each `from:` joined by `OR`.
 pub(super) async fn email_search(
     ctx: &SearchHandlerState,
     user_id: &MacroUserId<Lowercase<'_>>,
     filters: &item_filters::EmailFilters,
     should_include: bool,
+    from_me: Option<bool>,
+    joined: &[MailFrom],
 ) -> Result<Option<EmailSearch>, SearchError> {
     reject_unsupported_email_filters(filters)?;
     if !should_include {
         return Ok(None);
     }
-    // Every inbox the caller can reach (their own plus delegated). Connected
-    // secondary inboxes share the owner's user_id; delegated inboxes index
-    // under their own, so collect the distinct macro_ids the caller can search.
-    let links =
-        email_db_client::links::get::fetch_search_inboxes_for_macro_id(&ctx.db, user_id.as_ref())
+    // Every inbox the caller can reach: their own plus those delegated to them.
+    let (links, own_addresses) = tokio::try_join!(
+        async {
+            email_db_client::links::get::fetch_search_inboxes_for_macro_id(
+                &ctx.db,
+                user_id.as_ref(),
+            )
             .await
-            .map_err(SearchError::InternalError)?;
-    let mut user_ids: Vec<String> = links.iter().map(|l| l.macro_id.clone()).collect();
-    user_ids.sort();
-    user_ids.dedup();
+            .map_err(SearchError::InternalError)
+        },
+        async {
+            if from_me.is_some() || joined.iter().any(|from| from.me) {
+                own_inbox_addresses(ctx, user_id).await
+            } else {
+                Ok(Vec::new())
+            }
+        },
+    )?;
+    let sender_condition = match mail_senders(from_me, own_addresses, joined) {
+        MailSenders::Nobody => return Ok(None),
+        MailSenders::Anyone => None,
+        MailSenders::Only(condition) => Some(condition),
+    };
     // A mailbox being disconnected keeps its documents until its rows are
     // purged, which can take hours; its mail stops matching from the start.
     let disconnecting: Vec<String> = links
@@ -229,7 +334,6 @@ pub(super) async fn email_search(
         .collect();
     let inboxes = ViewerInboxes {
         link_ids: links.iter().map(|l| l.id).collect(),
-        user_ids,
     };
 
     let scope = ctx
@@ -244,7 +348,7 @@ pub(super) async fn email_search(
 
     Ok(Some(EmailSearch {
         args: UnifiedEmailSearchArgs {
-            user_ids: threads.user_ids,
+            inbox_link_ids: threads.inbox_link_ids.iter().map(Uuid::to_string).collect(),
             thread_ids: threads.thread_ids.iter().map(Uuid::to_string).collect(),
             ids_only: threads.ids_only,
             required_thread_ids: threads
@@ -258,6 +362,7 @@ pub(super) async fn email_search(
             recipients: filters.recipients.clone(),
             link_ids: filters.link_ids.clone(),
             exclude_link_ids: disconnecting,
+            label_link_ids: links.iter().map(|link| link.id.to_string()).collect(),
             include_labels: filters.include_labels.clone(),
             exclude_labels: filters.exclude_labels.clone(),
             importance: filters.importance,
@@ -282,6 +387,7 @@ pub(super) async fn email_search(
                 .collect(),
             sent_after_millis: filters.sent_after.map(|after| after.timestamp_millis()),
             sent_before_millis: filters.sent_before.map(|before| before.timestamp_millis()),
+            sender_condition,
             ..Default::default()
         },
         hit_states: threads.hit_states,
@@ -316,10 +422,12 @@ impl FilterVariantToSearchArgs for item_filters::CallFilters {
     }
 }
 
-/// Calendar event filters with the set of events the request searches, which
-/// lives on the request rather than in the soup-shaped filters.
+/// Calendar event filters with what lives on the request rather than in the
+/// soup-shaped filters: the set of events it searches, and the calendars
+/// whose events an organizer `me` reaches when the caller made them.
 pub(super) struct ScopedCalendarEventFilters {
     pub filters: item_filters::CalendarEventFilters,
+    pub organizer_calendars: OrganizerCalendars,
     pub scope: CalendarEventSearchScope,
 }
 
@@ -345,6 +453,7 @@ impl FilterVariantToSearchArgs for ScopedCalendarEventFilters {
             ids_only: response.ids_only,
             statuses: self.filters.statuses.clone(),
             organizer_emails: self.filters.organizers.clone(),
+            organizer_calendars: self.organizer_calendars.clone(),
             attendee_emails: self.filters.attendees.clone(),
             ..Default::default()
         })

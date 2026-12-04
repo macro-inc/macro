@@ -52,7 +52,11 @@ pub(crate) fn connect_options(database_url: &str) -> Result<PgConnectOptions, sq
 pub(crate) fn primary_limits(environment: Environment) -> PoolLimits {
     let (min_connections, max_connections) = match environment {
         Environment::Production => (10, 50),
-        Environment::Develop => (25, 100),
+        // 3 tasks hold at most 60 sessions, 6 tasks in a rolling deployment
+        // 120, leaving the 8 GiB dev primary room for the other dev services.
+        // The email follow-up lock pool in `server.rs` adds up to 16 a task.
+        // At 100 a task it reached 330-435 sessions and ran out of memory.
+        Environment::Develop => (2, 20),
         Environment::Local => (15, 50),
     };
 
@@ -78,6 +82,38 @@ pub(crate) fn readonly_limits(environment: Environment) -> PoolLimits {
         max_connections,
         acquire_timeout: ACQUIRE_TIMEOUT,
     }
+}
+
+/// Per task, against the read replica, for sync stream pages' Soup lists
+/// only (`graphql_soup::SyncStreamSoup`): every list statement of a task's
+/// streams shares these connections, so their number bounds what streams ask
+/// of the replica even when a page the stream gave up on (it timed out, or
+/// its client left) gave back its page slot while its statement ran on.
+/// Opened as pages need them; the usage probe keeps one open.
+pub(crate) fn sync_stream_limits(environment: Environment) -> PoolLimits {
+    let max_connections = match environment {
+        // Two per page slot (`PAGE_SLOTS`): 7 tasks add at most 112 replica
+        // sessions, 224 while a deployment overlaps them.
+        Environment::Production | Environment::Local => 16,
+        // One per page slot: 3 tasks add at most 24, 48 in a deployment.
+        Environment::Develop => 8,
+    };
+
+    PoolLimits {
+        min_connections: 0,
+        max_connections,
+        acquire_timeout: ACQUIRE_TIMEOUT,
+    }
+}
+
+/// `replica`'s sessions, with each statement stopped at the stream's page
+/// timeout: a page that timed out or lost its client stops waiting for its
+/// statement, which sqlx does not cancel, so Postgres stops it instead.
+pub(crate) fn sync_stream_connect_options(replica: &PgConnectOptions) -> PgConnectOptions {
+    let statement_timeout = format!("{}ms", soup_sync_stream::PAGE_TIMEOUT.as_millis());
+    replica
+        .clone()
+        .options([("statement_timeout", statement_timeout.as_str())])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

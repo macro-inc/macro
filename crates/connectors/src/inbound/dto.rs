@@ -59,6 +59,29 @@ pub struct ConnectorPath {
     id: String,
 }
 
+/// A connector of an account the caller manages, as it appears in a path:
+/// `/teammates/{account}/connectors/{kind}/{id}`.
+#[derive(Clone, Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Path)]
+pub struct ManagedConnectorPath {
+    /// The managed account's Macro user id.
+    pub(crate) account: String,
+    /// `app` or `server`.
+    kind: ConnectorKind,
+    /// The app's slug, or the server's URL in unpadded base64url.
+    id: String,
+}
+
+impl ManagedConnectorPath {
+    /// The connector part of the path.
+    pub(crate) fn connector(&self) -> ConnectorPath {
+        ConnectorPath {
+            kind: self.kind,
+            id: self.id.clone(),
+        }
+    }
+}
+
 /// A key string that names no app or server.
 #[derive(Debug, thiserror::Error)]
 pub enum InvalidKey {
@@ -163,11 +186,23 @@ pub enum ImportSurface {
     Mcp,
     /// The app's REST API.
     Api,
+    /// The app's REST API through a connection that names the vendor account
+    /// it reads, for an import that checks before staging that it still
+    /// reads the account it planned from.
+    AccountApi,
+    /// The app's REST API through a connection that downloads file contents
+    /// byte for byte, for an import that copies files.
+    DownloadApi,
 }
 
 /// The apps Macro can import from, as the host declares them.
 #[derive(Clone, Debug, Default)]
-pub struct Importable(HashMap<ConnectorId, ImportSurface>);
+pub struct Importable {
+    apps: HashMap<ConnectorId, ImportSurface>,
+    /// Apps importable through another surface only for users with a feature
+    /// flag on, by flag key. Elsewhere `apps` decides.
+    flagged: HashMap<ConnectorId, (ImportSurface, &'static str)>,
+}
 
 impl Importable {
     /// No app can be imported from.
@@ -177,8 +212,41 @@ impl Importable {
 
     /// `app` can be imported from through `surface`.
     pub fn with(mut self, app: ConnectorId, surface: ImportSurface) -> Self {
-        self.0.insert(app, surface);
+        self.apps.insert(app, surface);
         self
+    }
+
+    /// `app` can be imported from through `surface`, but only by users with
+    /// the feature flag `flag` on: an import still being rolled out. For
+    /// other users the app keeps whatever [`with`](Self::with) declared.
+    pub fn with_flagged(
+        mut self,
+        app: ConnectorId,
+        surface: ImportSurface,
+        flag: &'static str,
+    ) -> Self {
+        self.flagged.insert(app, (surface, flag));
+        self
+    }
+
+    /// The flags some app's import waits on.
+    pub(crate) fn flags(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.flagged.values().map(|(_, flag)| *flag)
+    }
+
+    /// What one user can import from: every app, and the flagged ones whose
+    /// flag `enabled` says is on for them.
+    pub(crate) fn for_user(&self, enabled: impl Fn(&str) -> bool) -> Self {
+        let mut apps = self.apps.clone();
+        for (app, (surface, flag)) in &self.flagged {
+            if enabled(flag) {
+                apps.insert(app.clone(), *surface);
+            }
+        }
+        Self {
+            apps,
+            flagged: HashMap::new(),
+        }
     }
 
     /// Whether the connector's connection provides what its import reads.
@@ -186,9 +254,15 @@ impl Importable {
         let ConnectorKey::App(app) = connector.key() else {
             return false;
         };
-        match self.0.get(app) {
+        match self.apps.get(app) {
             Some(ImportSurface::Mcp) => connector.surfaces().mcp(),
             Some(ImportSurface::Api) => connector.surfaces().api(),
+            Some(ImportSurface::AccountApi) => {
+                connector.surfaces().api() && connector.surfaces().api_names_account()
+            }
+            Some(ImportSurface::DownloadApi) => {
+                connector.surfaces().api() && connector.surfaces().api_downloads()
+            }
             None => false,
         }
     }

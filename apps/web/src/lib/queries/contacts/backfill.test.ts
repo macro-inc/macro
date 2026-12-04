@@ -248,7 +248,12 @@ it.each(['account', 'session', 'generation', 'dispose'])(
       }
     );
     const mounted = render(() => {
-      useContactBackfill(user, () => cache, generation);
+      useContactBackfill(
+        user,
+        () => cache,
+        generation,
+        () => 0
+      );
       return null;
     });
     await started.promise;
@@ -263,6 +268,79 @@ it.each(['account', 'session', 'generation', 'dispose'])(
     expect(loadContactCheckpoint(viewer, GENERATION).pages).toBe(0);
   }
 );
+
+it('scans no sooner than hourly after an engine replacement', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const cache = host();
+  vi.mocked(hydrateGraphqlContacts).mockResolvedValue(page(null));
+  const [generation, setGeneration] = createSignal(0);
+  const mounted = render(() => {
+    useContactBackfill(
+      () => viewer,
+      () => cache,
+      generation,
+      () => 0
+    );
+    return null;
+  });
+  try {
+    await vi.waitFor(() =>
+      expect(loadContactCheckpoint(viewer, GENERATION).completedAt).toBe(
+        1_000_000
+      )
+    );
+    expect(hydrateGraphqlContacts).toHaveBeenCalledOnce();
+    const searched = cache.search.mock.calls.length;
+    // Past the 15-minute refresh a contact invalidation asks for, inside the
+    // hour every scan waits otherwise.
+    clock.mockReturnValue(1_000_000 + 20 * 60_000);
+    setGeneration(1);
+    await vi.waitFor(() =>
+      expect(cache.search.mock.calls.length).toBeGreaterThan(searched)
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hydrateGraphqlContacts).toHaveBeenCalledOnce();
+  } finally {
+    mounted.unmount();
+    clock.mockRestore();
+  }
+});
+
+it('refreshes at the next scan after a told reset', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const cache = host();
+  vi.mocked(hydrateGraphqlContacts).mockResolvedValue(page(null));
+  const [generation, setGeneration] = createSignal(0);
+  const [resets, setResets] = createSignal(0);
+  const mounted = render(() => {
+    useContactBackfill(
+      () => viewer,
+      () => cache,
+      generation,
+      resets
+    );
+    return null;
+  });
+  try {
+    await vi.waitFor(() =>
+      expect(loadContactCheckpoint(viewer, GENERATION).completedAt).toBe(
+        1_000_000
+      )
+    );
+    expect(hydrateGraphqlContacts).toHaveBeenCalledOnce();
+    // A page back from the back-forward cache or a freeze missed the
+    // invalidations sent while it was away, so its next scan refreshes.
+    clock.mockReturnValue(1_000_000 + 20 * 60_000);
+    setResets(1);
+    setGeneration(1);
+    await vi.waitFor(() =>
+      expect(hydrateGraphqlContacts).toHaveBeenCalledTimes(2)
+    );
+  } finally {
+    mounted.unmount();
+    clock.mockRestore();
+  }
+});
 
 it('interrupts an uncancellable fetch without saving its late cursor', async () => {
   const started = Promise.withResolvers<void>();
@@ -501,6 +579,7 @@ it('restarts the mounted runner with lists when the flag turns on', async () => 
     useContactBackfill(
       () => viewer,
       () => cache,
+      () => 0,
       () => 0
     );
     return null;
@@ -568,6 +647,7 @@ it('returns to a recent plain checkpoint when the flag turns off', async () => {
     useContactBackfill(
       () => viewer,
       () => cache,
+      () => 0,
       () => 0
     );
     return null;

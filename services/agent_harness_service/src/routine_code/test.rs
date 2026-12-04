@@ -696,6 +696,142 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         assert!(failing[0].problems[0].contains("Property 'total' does not exist"));
     }
 
+    /// A routine's code spawns its sub-routines typed from their
+    /// definitions, and a definition's own code reads its inputs and knobs;
+    /// a failure inside a definition is named for it.
+    #[tokio::test]
+    #[ignore = "requires pinned Deno runtime"]
+    async fn sub_routines_are_spawned_and_checked_typed_from_their_definitions() {
+        let (_root, code) = code("http://127.0.0.1:9").await;
+        let routine = |spawn: &str, read: &str| {
+            let mut program = RoutineProgram::from_task(&json!({
+                "steps": [{
+                    "type": "code",
+                    "title": "Watch threads",
+                    "source": format!("export async function main({{ subRoutines, run }}: StepContext) {{ {spawn} }}"),
+                }],
+                "sub_routines": [{
+                    "id": "check_replies",
+                    "name": "Check for replies",
+                    "trigger": { "type": "once", "after_minutes": 60 },
+                    "inputs": [
+                        { "name": "threadId", "type": "text" },
+                        { "name": "days", "type": "number", "value": 3 },
+                    ],
+                    "steps": [{
+                        "type": "code",
+                        "title": "Look for replies",
+                        "source": format!("export async function main({{ inputs, knobs, subRoutines }}: StepContext) {{ {read} }}"),
+                        "knobs": [{ "type": "text", "name": "label", "label": "Label", "value": "Waiting" }],
+                    }],
+                }],
+            }))
+            .unwrap();
+            program.assign_step_ids();
+            program
+        };
+        let read_fine = "const id: string = inputs.threadId; const days: number = inputs.days; return { id, days, label: knobs.label, siblings: Object.keys(subRoutines).length };";
+        assert_eq!(
+            code.check_program(&routine(
+                "const child = await subRoutines.check_replies.spawn({ inputs: { threadId: 't1' }, at: run.at, key: 't1' }); return { id: child.id };",
+                read_fine,
+            ))
+            .await
+            .unwrap(),
+            Vec::new()
+        );
+        // An input the definition doesn't declare, or one left out, fails
+        // the routine's own step.
+        for spawn in [
+            "await subRoutines.check_replies.spawn({ inputs: { thread: 't1' } });",
+            "await subRoutines.check_replies.spawn({ inputs: { days: 2 } });",
+            "await subRoutines.nope.spawn({});",
+        ] {
+            let failing = code
+                .check_program(&routine(spawn, read_fine))
+                .await
+                .unwrap();
+            assert_eq!(failing.len(), 1, "{spawn}: {failing:?}");
+            assert_eq!(failing[0].sub_routine, None, "{spawn}");
+        }
+        let failing = code
+            .check_program(&routine(
+                "await subRoutines.check_replies.spawn({ inputs: { threadId: 't1' } });",
+                "return inputs.thread;",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(failing.len(), 1, "{failing:?}");
+        assert_eq!(
+            failing[0].sub_routine.as_ref().map(|id| id.as_str()),
+            Some("check_replies")
+        );
+        assert_eq!(
+            (failing[0].index, failing[0].title.as_str()),
+            (0, "Look for replies")
+        );
+        assert!(
+            failing[0].problems[0].contains("Property 'thread' does not exist"),
+            "{failing:?}"
+        );
+        assert!(
+            failing[0].problems[0].contains("sub_check_replies_0.ts"),
+            "{failing:?}"
+        );
+    }
+
+    /// A channel message is typed, so a field the event doesn't carry fails
+    /// the check; every read the code-step guide has taught still checks,
+    /// so saved routines that make them aren't rewritten when the contract
+    /// changes.
+    #[tokio::test]
+    #[ignore = "requires pinned Deno runtime"]
+    async fn an_event_message_is_typed_and_the_reads_the_guide_taught_still_check() {
+        let (_root, code) = code("http://127.0.0.1:9").await;
+        let step = |body: &str| {
+            program(json!([{
+                "type": "code",
+                "title": "Read the event",
+                "source": format!(
+                    "export async function main({{ trigger }}: StepContext) {{\n  if (trigger.kind !== 'event') return null;\n  {body}\n}}\n"
+                ),
+            }]))
+        };
+        for body in [
+            // What the guide teaches now.
+            "const reply: boolean = trigger.item.message.is_reply; const root: string = trigger.item.message.root_id; return { reply, root, id: trigger.item.message_id ?? null };",
+            "if (trigger.item.message.is_reply) return { skipped: true }; return { text: trigger.item.message.text.toUpperCase() };",
+            "return { parent: trigger.item.thread_parent?.text ?? null, by: trigger.item.thread_parent?.sender ?? null };",
+            // What it taught before: `thread_id`, and the other events' items.
+            "if (trigger.item.message.thread_id !== trigger.item.message_id) return { skipped: true }; return { thread: trigger.item.message.thread_id };",
+            "const message = trigger.item.message; return { from: message.sender.toLowerCase(), text: message.text, channel: trigger.item.channel.name };",
+            "if (!trigger.item.message?.text || trigger.item.message.unavailable) return null; return trigger.item.message.text.length;",
+            "return { name: trigger.item.item.name, status: trigger.item.item.properties?.Status, body: trigger.item.item.content };",
+            "if (!trigger.item.email || trigger.item.email.unavailable) return null; return { subject: trigger.item.email.subject, from: trigger.item.email.from?.email, labels: trigger.item.email.labels };",
+            "return { title: trigger.item.call?.title, people: trigger.item.call?.participants?.length, lines: trigger.item.call?.transcript?.join('\\n') };",
+            "const { message } = trigger.item; return { edited: message.edited, files: message.attachments, at: message.sent_at };",
+        ] {
+            assert_eq!(
+                code.check_program(&step(body)).await.unwrap(),
+                Vec::new(),
+                "{body}"
+            );
+        }
+        for (body, field) in [
+            ("return trigger.item.message.isReply;", "isReply"),
+            ("return trigger.item.message.parent_id;", "parent_id"),
+            ("return trigger.item.message.id;", "id"),
+            ("return trigger.item.thread_parent?.thread;", "thread"),
+        ] {
+            let failing = code.check_program(&step(body)).await.unwrap();
+            assert_eq!(failing.len(), 1, "{body}");
+            assert!(
+                failing[0].problems[0].contains(&format!("Property '{field}' does not exist")),
+                "{failing:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires pinned Deno runtime"]
     async fn a_step_runs_with_its_inputs_and_journals_each_call() {
@@ -1113,7 +1249,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             "type": "code",
             "title": "Post the bug",
             "summary": "Posts a message that reports a bug in the triage channel.",
-            "knobs": [{ "type": "text", "name": "channel", "label": "Channel to post bugs in", "value": "bug-triage" }],
+            "knobs": [{ "type": "entity", "name": "channel", "label": "Channel to post bugs in", "entity_types": ["channel"], "value": null }],
             "sentence": "Post the message in {channel}.",
             "source": source,
         }]);

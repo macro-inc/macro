@@ -419,6 +419,7 @@ async fn with_the_rollout_off_every_write_is_refused_and_reads_still_answer() {
             id: Uuid::from_u128(0x71),
             task_id: TASK.to_string(),
             started_at: noon(),
+            planned_session_id: None,
         },
     );
 
@@ -665,6 +666,97 @@ async fn stopping_saves_the_entry_and_a_replayed_stop_returns_the_same_entry() {
 }
 
 #[tokio::test]
+async fn a_timer_stopped_under_half_a_minute_saves_nothing_like_a_discard() {
+    let harness = harness();
+    let timer = running_timer(&harness, TimeDelta::seconds(29)).await;
+
+    let stopped = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+    let replay = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+
+    assert_eq!(stopped.logged, None);
+    assert_eq!(replay.logged, None);
+    assert_eq!(harness.repo.stored_timer(AUTHOR), None);
+    assert_eq!(harness.repo.entry_count(), 0);
+    assert_eq!(event_kinds(&harness.events), vec![]);
+    assert_eq!(
+        harness.updates.sent().last(),
+        Some(&(AUTHOR.to_string(), timer_with(None)))
+    );
+}
+
+#[tokio::test]
+async fn a_short_stop_returns_the_entry_another_device_saved_meanwhile() {
+    let harness = harness();
+    let timer = running_timer(&harness, TimeDelta::seconds(29)).await;
+    let saved_elsewhere = finish_timer(
+        &timer,
+        &user(AUTHOR),
+        timer.started_at + TimeDelta::seconds(31),
+        TimerEnding::Now,
+        None,
+    )
+    .unwrap()
+    .expect("an entry");
+    harness
+        .repo
+        .stop_elsewhere_before_next_discard(saved_elsewhere);
+
+    let stopped = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+
+    let logged = stopped.logged.expect("the entry the other device saved");
+    assert_eq!(logged.entry.id, timer.id);
+    assert_eq!(logged.entry.minutes, 1);
+}
+
+#[tokio::test]
+async fn a_timer_stopped_at_half_a_minute_logs_one_minute() {
+    let harness = harness();
+    let timer = running_timer(&harness, TimeDelta::seconds(30)).await;
+
+    let stopped = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+
+    assert_eq!(stopped.logged.map(|logged| logged.entry.minutes), Some(1));
+}
+
+#[tokio::test]
+async fn starting_over_a_timer_under_half_a_minute_drops_it_without_an_entry() {
+    let harness = harness();
+    let first = running_timer(&harness, TimeDelta::seconds(10)).await;
+
+    let second = harness
+        .service
+        .start_timer(&edit_receipt(AUTHOR, OTHER_TASK), StartTimer::default())
+        .await
+        .unwrap();
+
+    assert_eq!(second.stopped, None);
+    assert_ne!(second.timer.id, first.id);
+    assert_eq!(harness.repo.stored_timer(AUTHOR), Some(second.timer));
+    assert_eq!(harness.repo.entry_count(), 0);
+    assert_eq!(event_kinds(&harness.events), vec![]);
+    assert_eq!(
+        harness.updates.sent().last(),
+        Some(&(AUTHOR.to_string(), timer_with(None)))
+    );
+}
+
+#[tokio::test]
 async fn a_timer_past_the_limit_is_refused_then_stopped_by_each_resolution() {
     let resolutions = [
         (TimerEnding::LogAll, 9 * 60),
@@ -788,6 +880,7 @@ fn entries_of(task_id: &str) -> TimeTrackingChange {
     TimeTrackingChange {
         timer: false,
         task_id: Some(task_id.to_string()),
+        planned_sessions: false,
     }
 }
 
@@ -795,6 +888,7 @@ fn timer_with(saved_on: Option<&str>) -> TimeTrackingChange {
     TimeTrackingChange {
         timer: true,
         task_id: saved_on.map(str::to_string),
+        planned_sessions: false,
     }
 }
 
@@ -885,11 +979,13 @@ async fn replays_and_refusals_tell_no_session() {
         .start_timer(&edit_receipt(AUTHOR, TASK), StartTimer::default())
         .await
         .unwrap();
-    harness
+    harness.clock.advance(TimeDelta::minutes(5));
+    let stopped = harness
         .service
         .stop_timer(&author, stop(&started.timer, TimerEnding::Now))
         .await
         .unwrap();
+    assert!(stopped.logged.is_some());
     let sent_before = harness.updates.sent().len();
 
     log(&harness, AUTHOR, 1, 45).await;

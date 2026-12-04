@@ -36,10 +36,12 @@ describe('draftOrigin', () => {
   const feed = {
     suggestions: [doneSuggestion, drafted],
     counts: { open: 0, running: 0, failed: 0, done: 2 },
+    topics: [],
   };
 
   it('finds the suggestion that wrote a draft and leaves its thread out of the sources', () => {
     expect(draftOrigin(feed, 'draft-1')).toEqual({
+      suggestion: { id: 'suggestion-reply', status: 'done' },
       thread: { entityType: 'email_thread', entityId: 'thread-1' },
       sources: [{ entityType: 'document', entityId: 'document-9' }],
     });

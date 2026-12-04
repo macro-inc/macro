@@ -11,6 +11,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+mod drive;
 mod host;
 
 struct Users {
@@ -104,6 +105,7 @@ async fn imported_access(
                             visibility,
                         )
                         .await?
+                        .id
                 }
                 "Notion task" => {
                     host.creator
@@ -129,6 +131,7 @@ async fn imported_access(
                             kind,
                             "Body",
                             &task_properties,
+                            None,
                             visibility,
                         )
                         .await?
@@ -201,7 +204,8 @@ async fn team_folder_link_does_not_open_an_owner_only_child(pool: PgPool) -> any
             None,
             ImportVisibility::Personal,
         )
-        .await?;
+        .await?
+        .id;
     assert_eq!(
         access
             .get_document_access(&document, Some(&users.teammate.0))
@@ -309,7 +313,8 @@ async fn a_new_personal_child_of_a_previously_shared_folder_stays_owner_only(
                 None,
                 ImportVisibility::Personal,
             )
-            .await?;
+            .await?
+            .id;
         assert_eq!(
             PgAccessRepository::new(pool.clone())
                 .get_document_access(&document, Some(&users.teammate.0))
@@ -422,6 +427,7 @@ async fn teamless_shared_imports_keep_markdown_defaults(pool: PgPool) -> anyhow:
                             visibility,
                         )
                         .await?
+                        .id
                 }
                 "Notion task" => {
                     host.creator
@@ -447,6 +453,7 @@ async fn teamless_shared_imports_keep_markdown_defaults(pool: PgPool) -> anyhow:
                             kind,
                             "Body",
                             &Default::default(),
+                            None,
                             visibility,
                         )
                         .await?
@@ -494,6 +501,7 @@ async fn shared_imports_keep_assignee_access_with_links_off(pool: PgPool) -> any
                         "Assigned task",
                         "Body",
                         &properties,
+                        None,
                         ImportVisibility::Shared,
                     )
                     .await?
@@ -556,6 +564,7 @@ async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
                         "Personal task",
                         "Body",
                         &properties,
+                        None,
                         ImportVisibility::Personal,
                     )
                     .await?
@@ -703,5 +712,219 @@ async fn an_assignee_replay_roster_outage_remains_retryable(pool: PgPool) -> any
             .await?,
         None
     );
+    Ok(())
+}
+
+/// Every trace line written while a test runs.
+#[derive(Clone, Default)]
+struct Captured(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'writer> tracing_subscriber::fmt::MakeWriter<'writer> for Captured {
+    type Writer = Captured;
+
+    fn make_writer(&'writer self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// An imported tracker task whose assignee matches a teammate records
+/// neither the importer's nor the assignee's email (user ids are emails) in
+/// any span or event the real tracker writer opens: a project, then a task
+/// in it with a tag naming a person and an address, shared with the team;
+/// then a roster read and a member list that fail, and a tag that cannot be
+/// created and one that cannot be attached.
+// Uses `EnvFilter` from `tracing-subscriber`'s `env-filter` feature.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyhow::Result<()> {
+    let users = users(&pool).await?;
+    let host = host::host(&pool).await;
+    let captured = Captured::default();
+    // Production records INFO; Macro's own crates are captured to DEBUG too.
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(captured.clone())
+        .with_env_filter(tracing_subscriber::EnvFilter::new(
+            "info,ai_tools=debug,import=debug,documents=debug,properties=debug,entity_access_db_utils=debug,model=debug",
+        ))
+        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    // An Asana tag may name a person, or carry an address.
+    let tag = format!("Ada Lovelace {}", users.teammate.email_str());
+    let project = host
+        .creator
+        .create_tracker_project(
+            &users.owner,
+            Uuid::now_v7(),
+            "Launch",
+            "Notes",
+            ImportVisibility::Shared,
+        )
+        .await?;
+    let id = Uuid::now_v7();
+    let task = host
+        .creator
+        .create_tracker_task(
+            &users.owner,
+            id,
+            "Ship the launch",
+            "Body",
+            &import::domain::ports::ImportedTaskProperties {
+                assignee_email: Some(users.teammate.email_str().to_string()),
+                ..Default::default()
+            },
+            None,
+            ImportVisibility::Shared,
+        )
+        .await?;
+    assert_eq!(task.id, id.to_string());
+    host.creator
+        .link_tracker_task(
+            &users.owner,
+            id,
+            &import::domain::ports::TrackerTaskRelations {
+                project: Some(project),
+                parent: None,
+                labels: vec![tag.clone()],
+            },
+        )
+        .await?;
+    host.creator
+        .share_with_team(&users.owner, SharedEntity::Document(id))
+        .await?;
+    // A roster read that fails is logged without the user.
+    sqlx::query!("ALTER TABLE team_user RENAME TO team_user_hidden")
+        .execute(&pool)
+        .await?;
+    let (team, roster) = host.creator.team_roster(&users.owner).await;
+    sqlx::query!("ALTER TABLE team_user_hidden RENAME TO team_user")
+        .execute(&pool)
+        .await?;
+    assert_eq!((team, roster.len()), (None, 0), "the roster read failed");
+    // So is a member list that fails after the team was found.
+    sqlx::query!("ALTER TABLE team_user RENAME COLUMN plan TO plan_hidden")
+        .execute(&pool)
+        .await?;
+    let (team, roster) = host.creator.team_roster(&users.owner).await;
+    sqlx::query!("ALTER TABLE team_user RENAME COLUMN plan_hidden TO plan")
+        .execute(&pool)
+        .await?;
+    assert_eq!(
+        (team, roster.len()),
+        (Some(users.team), 0),
+        "the member list failed"
+    );
+    // A tag that cannot be created, then one that cannot be attached, are
+    // logged without their text.
+    sqlx::query!(
+        "CREATE FUNCTION refuse_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$"
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "CREATE TRIGGER refuse_option BEFORE INSERT ON property_options FOR EACH ROW EXECUTE FUNCTION refuse_write()"
+    )
+    .execute(&pool)
+    .await?;
+    let unwritten = format!("Grace Hopper {}", users.owner.email_str());
+    let tag_only = |label: &str| import::domain::ports::TrackerTaskRelations {
+        project: None,
+        parent: None,
+        labels: vec![label.to_string()],
+    };
+    host.creator
+        .link_tracker_task(&users.owner, id, &tag_only(&unwritten))
+        .await?;
+    sqlx::query!("DROP TRIGGER refuse_option ON property_options")
+        .execute(&pool)
+        .await?;
+    sqlx::query!(
+        "CREATE TRIGGER refuse_attach BEFORE INSERT OR UPDATE ON entity_properties FOR EACH ROW EXECUTE FUNCTION refuse_write()"
+    )
+    .execute(&pool)
+    .await?;
+    host.creator
+        .link_tracker_task(&users.owner, id, &tag_only(&tag))
+        .await?;
+    sqlx::query!("DROP TRIGGER refuse_attach ON entity_properties")
+        .execute(&pool)
+        .await?;
+    // The tag reached the property writer and was kept.
+    let tags: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM property_options WHERE string_value = $1"#,
+        tag,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(tags, 1, "the tag was not kept");
+    // The teammate matched and was assigned, so the writer handled their id.
+    let assigned: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM entity_properties
+           WHERE entity_id = $1 AND values::text LIKE '%' || $2 || '%'"#,
+        id.to_string(),
+        users.teammate.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(assigned, 1, "the teammate was not assigned");
+    let text = String::from_utf8_lossy(
+        &captured
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+    .to_string();
+    assert!(!text.is_empty(), "nothing was traced");
+    for reached in [
+        "add_property_option",
+        "create_property_option",
+        "insert_property_option",
+        "set_team_share",
+        "failed to get user's team",
+        "failed to list team members",
+        "failed to create imported property option",
+        "failed to attach imported document tag",
+    ] {
+        assert!(text.contains(reached), "{reached} was not traced");
+    }
+    // The team-share spans keep their opaque ids.
+    for field in [
+        format!("owner_team_id=Some({})", users.team),
+        format!("target_team_id=Some({})", users.team),
+        "next_revision=".to_string(),
+    ] {
+        assert!(
+            text.lines()
+                .any(|line| line.contains("set_team_share{") && line.contains(&field)),
+            "{field} was not on the team-share span"
+        );
+    }
+    let tag_lines: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("Ada Lovelace") || line.contains("Grace Hopper"))
+        .collect();
+    assert!(
+        tag_lines.is_empty(),
+        "the tag was traced:\n{}",
+        tag_lines.join("\n")
+    );
+    for email in [users.owner.email_str(), users.teammate.email_str()] {
+        let lines: Vec<&str> = text.lines().filter(|line| line.contains(email)).collect();
+        assert!(lines.is_empty(), "{email} traced:\n{}", lines.join("\n"));
+    }
     Ok(())
 }

@@ -1,12 +1,23 @@
-import { QUERY_FILTERS_BASE } from '@app/features/next-soup/filters/query-filters';
-import { throwOnErr } from '@core/util/result';
+import {
+  defineQueryFilters,
+  soupContinuationInput,
+  soupInputFromQuery,
+} from '@app/features/next-soup/filters/filter-store';
 import { type CrmCompanyEntity, isCrmCompanyEntity } from '@entity';
-import type { storageServiceClient } from '@service-storage/client';
-import { mapApiSoupItemToEntity } from '../../../lib/queries/soup/transform-utils';
+import { fetchGraphqlSoupPage } from '@queries/soup/graphql/fetch-page';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
+
+/** Every visible company, in pages of 500. */
+const CRM_EXPORT_COMPANIES_INPUT = soupInputFromQuery(
+  defineQueryFilters(
+    { include: { crmCompanyHidden: false } },
+    { skipTargets: ['ccf'] }
+  ),
+  { limit: 500, sort: { method: 'UPDATED_AT' } }
+);
 
 /** Read every visible company, without changing the active CRM view. */
 export async function fetchCrmExportCompanies(
-  storage: typeof storageServiceClient,
   signal: AbortSignal,
   onProgress: (count: number) => void
 ) {
@@ -15,24 +26,21 @@ export async function fetchCrmExportCompanies(
   const cursors = new Set<string>();
   do {
     signal.throwIfAborted();
-    const page = await throwOnErr(() =>
-      storage.getSoupItems({
-        params: { cursor },
-        body: {
-          ...QUERY_FILTERS_BASE,
-          crm_company_filters: { hidden: false },
-          limit: 500,
-          sort_method: 'updated_at',
-        },
-      })
+    const page = await fetchGraphqlSoupPage(
+      cursor
+        ? soupContinuationInput(CRM_EXPORT_COMPANIES_INPUT.initial, cursor)
+        : CRM_EXPORT_COMPANIES_INPUT,
+      // An export reads the server's list, never a cached or offline copy.
+      { signal, requestPolicy: 'network-only', allowOfflineFallback: false }
     );
     signal.throwIfAborted();
-    for (const item of page.items) {
-      const entity = mapApiSoupItemToEntity(item);
-      if (isCrmCompanyEntity(entity)) companies.set(entity.id, entity);
+    for (const record of page.items) {
+      const entity = graphqlSoupEntity(record);
+      if (entity && isCrmCompanyEntity(entity))
+        companies.set(entity.id, entity);
     }
     onProgress(companies.size);
-    cursor = page.next_cursor ?? null;
+    cursor = page.nextCursor;
     if (cursor && cursors.has(cursor))
       throw new Error('Export pagination did not advance. Please retry.');
     if (cursor) cursors.add(cursor);

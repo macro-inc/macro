@@ -236,6 +236,7 @@ fn the_dry_run_scope_is_every_sdk_read_and_no_write() {
 fn the_generation_scope_matches_the_sdk_catalog() {
     let intended = [
         "scheduled-action.addSuggestion",
+        "scheduled-action.nameSuggestionTopic",
         "scheduled-action.rewriteSuggestion",
         "scheduled-action.retireSuggestion",
         "scheduled-action.attachSuggestionDraft",
@@ -288,6 +289,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.createDraft",
         "email.deleteDraft",
         "email.deleteScheduledDraft",
+        // Cancelling the caller's queued mail stops a send.
+        "email.cancelAgentMailboxQueuedSend",
         "email.recoverDraftTransfer",
         "email.addDraftAttachment",
         "email.removeDraftAttachment",
@@ -397,16 +400,25 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.putAgentSessionAutoArchive",
         "agent-harness.putAgentSessionSandboxSize",
         "agent-harness.refreshAgentSessionChanges",
-        "agent-harness.registerAgentSessionWork",
         "agent-harness.removeQueuedAction",
         "agent-harness.renameAgentSession",
         "agent-harness.setAgentSessionArchived",
         "agent-harness.unlinkAgentSessionPullRequest",
-        "agent-harness.unregisterAgentSessionWork",
         // The person's own preferences.
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",
         "agent-harness.putAgentSandboxSize",
+        // An agent teammate saying when its own computer must be awake.
+        "agent-harness.setAgentNextWake",
+        // Only the computer's dedicated browser-network key authorizes these routes.
+        "agent-harness.renewOwnTeamAgentBrowserProxy",
+        "agent-harness.reportOwnTeamAgentBrowserProxyFailed",
+        // The person's own call recording settings, which the route refuses
+        // to every program anyway.
+        "storage.setCallRecordingSettings",
+        // Stopping a call's recording captures less; the route refuses every
+        // program anyway.
+        "storage.stopCallRecording",
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",
@@ -933,7 +945,7 @@ async fn suggestions_brief_programs_type_check() {
         "  // the program's own lines go here and end with: return { data, reviews: [] };\n";
     assert!(shape.contains(marker));
     // What the brief leaves the session to fill in.
-    let session_values = "const docId = '', threadId = '', channelId = '', callId = '', messageId = '', dedupKey = '', title = '', summary = '', prompt = '', subject = '', bodyText = '', reason = '', now = '';\nconst importance = 50;\nconst keys: string[] = [];\n";
+    let session_values = "const docId = '', threadId = '', channelId = '', callId = '', messageId = '', dedupKey = '', title = '', summary = '', prompt = '', subject = '', bodyText = '', reason = '', now = '', topicKey = '', name = '', oneFact = '';\nconst importance = 50;\nconst keys: string[] = [], topicKeys: string[] = [];\n";
     let programs = [
         map.to_owned(),
         documents.to_owned(),

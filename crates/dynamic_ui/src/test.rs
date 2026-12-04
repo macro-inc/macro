@@ -66,6 +66,16 @@ fn a_view_of_every_widget_decodes() {
                 "expiresAt": "2027-01-01T00:00:00Z"
             },
             {
+                "type": "chart",
+                "kind": "bar",
+                "title": "Trial starts per day",
+                "labels": ["2026-11-20", "2026-11-21"],
+                "series": [
+                    { "name": "Trials", "values": [4.0, 7.5] },
+                    { "name": "Paid", "values": [1.0, 0.0] }
+                ]
+            },
+            {
                 "type": "container",
                 "direction": "row",
                 "gap": 8,
@@ -165,11 +175,32 @@ fn fields_the_types_do_not_name_are_dropped() {
     );
 }
 
+/// A channel message or thread a view names carries its channel, so the web
+/// can load and open it.
+#[test]
+fn a_channel_message_with_its_channel_decodes() {
+    let view = json!({ "widgets": [{ "type": "timeline", "events": [{
+        "time": "Tuesday",
+        "title": "Sick",
+        "entity": { "id": "message-1", "type": "channel_message", "channelId": "channel-1" }
+    }] }] });
+    let decoded = decode_view(&view).expect("decodes");
+    let Widget::Timeline { events, .. } = &decoded.widgets[0] else {
+        panic!("a timeline");
+    };
+    let entity = events[0].entity.as_ref().expect("an entity");
+    assert_eq!(entity.channel_id.as_deref(), Some("channel-1"));
+    assert_eq!(
+        serde_json::to_value(entity).expect("serializes"),
+        json!({ "id": "message-1", "type": "channel_message", "channelId": "channel-1" })
+    );
+}
+
 /// The views the old schema check turned back, each still turned back, with
 /// where the problem is.
 #[test]
 fn what_the_renderer_cannot_draw_is_named_by_its_place() {
-    let widget_types = "`md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `container`";
+    let widget_types = "`md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `chart`, `container`";
     let cases = [
         (
             json!({ "widgets": [{ "type": "markdown", "markdown": "### Routines" }] }),
@@ -212,10 +243,106 @@ fn what_the_renderer_cannot_draw_is_named_by_its_place() {
             json!({ "widgets": [{ "type": "tags", "tags": [{ "label": "Type", "children": [{ "color": "red" }] }] }] }),
             r#"view.widgets[0] is missing "label""#.to_owned(),
         ),
+        (
+            json!({ "widgets": [{ "type": "timeline", "events": [
+                { "time": "Monday", "title": "Kickoff", "entity": { "id": "doc-1", "type": "document" } },
+                { "time": "Tuesday", "title": "Sick", "entity": { "id": "message-1", "type": "channel_message" } }
+            ] }] }),
+            r#"view.widgets[0].events[1].entity is missing "channelId": the channel the message is in"#.to_owned(),
+        ),
+        (
+            json!({ "widgets": [{ "type": "container", "children": [{ "type": "timeline", "events": [
+                { "time": "Monday", "title": "Thread", "entity": { "id": "thread-1", "type": "channel_thread", "channelId": " " } }
+            ] }] }] }),
+            r#"view.widgets[0].children[0].events[0].entity is missing "channelId": the channel the message is in"#.to_owned(),
+        ),
         (json!({}), r#"view is missing "widgets""#.to_owned()),
     ];
     for (view, problem) in cases {
         assert_eq!(decode_view(&view), Err(problem), "{view}");
+    }
+}
+
+fn chart(labels: serde_json::Value, series: serde_json::Value) -> serde_json::Value {
+    json!({
+        "widgets": [
+            { "type": "md", "markdown": "Lead-in" },
+            { "type": "chart", "kind": "line", "title": "Signups", "labels": labels, "series": series }
+        ]
+    })
+}
+
+/// A chart the renderer cannot draw says what to change, by count, so the
+/// model can present it again.
+#[test]
+fn a_chart_that_cannot_be_drawn_says_what_to_change() {
+    let many: Vec<String> = (0..301).map(|day| format!("day {day}")).collect();
+    let one = |values: serde_json::Value| json!([{ "name": "Signups", "values": values }]);
+    let cases = [
+        (
+            chart(json!(many), one(json!(vec![1.0; 301]))),
+            "view.widgets[1] should have at most 300 labels; group the points into fewer, wider buckets",
+        ),
+        (
+            chart(json!([]), one(json!([]))),
+            "view.widgets[1] should have at least one label",
+        ),
+        (
+            chart(json!(["Mon", "Mon"]), one(json!([1, 2]))),
+            "view.widgets[1] should have distinct labels",
+        ),
+        (
+            chart(json!(["Mon"]), json!([])),
+            "view.widgets[1] should have one to 5 series",
+        ),
+        (
+            chart(
+                json!(["Mon"]),
+                json!(
+                    (0..6)
+                        .map(|n| json!({ "name": format!("s{n}"), "values": [1] }))
+                        .collect::<Vec<_>>()
+                ),
+            ),
+            "view.widgets[1] should have one to 5 series",
+        ),
+        (
+            chart(
+                json!(["Mon"]),
+                json!([{ "name": "Trials", "values": [1] }, { "name": " Trials ", "values": [2] }]),
+            ),
+            "view.widgets[1] should give every series its own name",
+        ),
+        (
+            chart(json!(["Mon"]), json!([{ "name": " ", "values": [1] }])),
+            "view.widgets[1] should give every series its own name",
+        ),
+        (
+            chart(
+                json!(["Mon", "Tue"]),
+                json!([{ "name": "Trials", "values": [1, 2] }, { "name": "Paid", "values": [1] }]),
+            ),
+            "view.widgets[1] should give series[1] 2 values, one per label",
+        ),
+        (
+            chart(json!(["Mon"]), one(json!([null]))),
+            "view.widgets[1] should be a number, not null",
+        ),
+        (
+            chart(json!(["Mon"]), one(json!(["3"]))),
+            "view.widgets[1] should be a number, not a string",
+        ),
+        (
+            json!({ "widgets": [{ "type": "chart", "kind": "pie", "title": "Share", "labels": ["A"], "series": [] }] }),
+            "view.widgets[0] should be `bar` or `line`",
+        ),
+        (
+            json!({ "widgets": [{ "type": "chart", "kind": "bar", "title": "Share", "labels": ["A"] }] }),
+            r#"view.widgets[0] is missing "series""#,
+        ),
+    ];
+    for (view, problem) in cases {
+        assert_eq!(decode_view(&view), Err(problem.to_owned()), "{view}");
     }
 }
 
@@ -228,6 +355,20 @@ fn a_problem_never_repeats_what_the_view_holds() {
         json!({ "widgets": [{ "type": "md", "markdown": 4242 }] }),
         json!({ "widgets": [{ "type": "container", "gap": "private gap", "children": [] }] }),
         json!({ "widgets": [{ "type": "list", "source": { "kind": "items", "entities": [{ "id": "a", "type": "private kind" }] } }] }),
+        chart(
+            json!(["private day", "private day"]),
+            json!([{ "name": "private", "values": [1, 2] }]),
+        ),
+        chart(
+            json!(["private day"]),
+            json!([{ "name": "private", "values": ["4242"] }]),
+        ),
+        chart(
+            json!(["private day"]),
+            json!([{ "name": "private", "values": [4242, 4242] }]),
+        ),
+        json!({ "widgets": [{ "type": "chart", "kind": "private kind", "title": "private", "labels": [], "series": [] }] }),
+        json!({ "widgets": [{ "type": "timeline", "events": [{ "time": "private", "title": "private", "entity": { "id": "4242", "type": "channel_message" } }] }] }),
         json!("private view"),
     ];
     for view in cases {

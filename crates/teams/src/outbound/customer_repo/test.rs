@@ -1,6 +1,8 @@
 use super::*;
+use crate::domain::model::PlanPrices;
 
-mod payment_terms;
+mod personal_plans;
+mod plans;
 mod seat_requests;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde::{Serialize, de::DeserializeOwned};
@@ -9,6 +11,11 @@ use std::str::FromStr;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{method, path},
+};
+
+pub(super) const MAX_TO_PRO: SeatDowngrade = SeatDowngrade {
+    from: SeatPlan::Max,
+    to: SeatPlan::Premium,
 };
 
 pub(super) fn subscription() -> stripe::Subscription {
@@ -32,11 +39,21 @@ pub(super) fn subscription() -> stripe::Subscription {
     }
 }
 pub(super) fn item(id: &str, price: &str, quantity: u64) -> stripe::SubscriptionItem {
+    let interval = if price.ends_with("_year") {
+        stripe::RecurringInterval::Year
+    } else {
+        stripe::RecurringInterval::Month
+    };
     stripe::SubscriptionItem {
         id: id.parse().unwrap(),
         price: Some(stripe::Price {
             id: price.parse().unwrap(),
             product: Some(stripe::Expandable::Id("prod_test".parse().unwrap())),
+            recurring: Some(stripe::Recurring {
+                interval,
+                interval_count: 1,
+                ..Default::default()
+            }),
             ..Default::default()
         }),
         quantity: Some(quantity),
@@ -79,8 +96,20 @@ pub(super) fn repo(server: &MockServer, pool: sqlx::PgPool) -> CustomerRepositor
     CustomerRepositoryImpl::new(
         stripe::Client::from_url(server.uri().as_str(), "sk_test"),
         SeatPrices {
-            premium: stripe::PriceId::from_str("price_pro").unwrap(),
-            max: Some(stripe::PriceId::from_str("price_max").unwrap()),
+            premium: PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_pro").unwrap()),
+                ..Default::default()
+            },
+            business: PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_business").unwrap()),
+                yearly: Some(stripe::PriceId::from_str("price_business_year").unwrap()),
+                legacy: vec![],
+            },
+            max: PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_max").unwrap()),
+                yearly: Some(stripe::PriceId::from_str("price_max_year").unwrap()),
+                legacy: vec![stripe::PriceId::from_str("price_max_legacy").unwrap()],
+            },
         },
         pool,
     )
@@ -137,7 +166,7 @@ async fn pending_status_reads_only_the_callers_seat_from_an_active_owned_schedul
     .await;
     let repo = repo(&server, pool);
     let user = MacroUserIdStr::try_from("macro|max@example.com").unwrap();
-    repo.schedule_seat_plan(&sub.id, &user, Some(SeatPlan::Premium))
+    repo.schedule_seat_plan(&sub.id, &user, Some(MAX_TO_PRO))
         .await
         .unwrap();
     let requests = server.received_requests().await.unwrap();
@@ -364,7 +393,7 @@ async fn downgrade_preserves_current_prices_and_terms_then_keep_max_releases_sch
     .await;
     let repo = repo(&server, pool.clone());
     let user = MacroUserIdStr::try_from("macro|max@example.com").unwrap();
-    repo.schedule_seat_plan(&sub.id, &user, Some(SeatPlan::Premium))
+    repo.schedule_seat_plan(&sub.id, &user, Some(MAX_TO_PRO))
         .await
         .unwrap();
     let requests = server.received_requests().await.unwrap();
@@ -816,8 +845,8 @@ async fn concurrent_instances_preserve_all_scheduled_members_and_seat_additions(
     let first = MacroUserIdStr::try_from("macro|one@example.com").unwrap();
     let second = MacroUserIdStr::try_from("macro|two@example.com").unwrap();
     let (a, b, c) = tokio::join!(
-        one.schedule_seat_plan(&subscription, &first, Some(SeatPlan::Premium)),
-        two.schedule_seat_plan(&subscription, &second, Some(SeatPlan::Premium)),
+        one.schedule_seat_plan(&subscription, &first, Some(MAX_TO_PRO)),
+        two.schedule_seat_plan(&subscription, &second, Some(MAX_TO_PRO)),
         seats.increment_seat_count(&subscription, SeatPlan::Premium, 1),
     );
     a.unwrap();
@@ -829,11 +858,11 @@ async fn concurrent_instances_preserve_all_scheduled_members_and_seat_additions(
     assert_eq!(pending.members.len(), 2);
     assert_eq!(
         pending.members.get(first.as_ref()),
-        Some(&SeatPlan::Premium)
+        Some(&PendingSeat::Target(SeatPlan::Premium))
     );
     assert_eq!(
         pending.members.get(second.as_ref()),
-        Some(&SeatPlan::Premium)
+        Some(&PendingSeat::Target(SeatPlan::Premium))
     );
     assert_eq!(
         phase_quantities(&phase_parameters(&schedule.phases[0]).unwrap()).unwrap(),
@@ -856,13 +885,13 @@ async fn cancelling_a_guard_holder_releases_the_subscription_for_another_instanc
     let acquired = locked.clone();
     let task = tokio::spawn(async move {
         let id = "sub_team".parse().unwrap();
-        let _guard = holder.subscription_guard(&id, None).await.unwrap();
+        let _guard = holder.subscription_guard(&id).await.unwrap();
         acquired.notify_one();
         std::future::pending::<()>().await;
     });
     locked.notified().await;
     let id = "sub_team".parse().unwrap();
-    let mut waiting = Box::pin(waiter.subscription_guard(&id, None));
+    let mut waiting = Box::pin(waiter.subscription_guard(&id));
     assert!(
         tokio::time::timeout(std::time::Duration::from_millis(40), &mut waiting)
             .await
@@ -975,236 +1004,8 @@ async fn a_failed_subscription_listing_is_an_error_not_a_free_customer(pool: sql
     assert!(matches!(found, Err(CustomerError::StorageLayerError(_))));
 }
 
-pub(super) fn subscription_update(requests: &[wiremock::Request]) -> Vec<&wiremock::Request> {
-    requests
-        .iter()
-        .filter(|r| r.method.as_str() == "POST" && r.url.path() == "/v1/subscriptions/sub_team")
-        .collect()
-}
-
-pub(super) fn computer(delta: i64) -> ItemQuantityChange {
-    ItemQuantityChange {
-        price_id: stripe::PriceId::from_str("price_computer").unwrap(),
-        delta,
-    }
-}
-
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_absent_item_price_is_added_idempotently_and_must_be_paid(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let sub = subscription();
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-    mount(&server, "POST", "/v1/subscriptions/sub_team", &sub, 1).await;
-
-    repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![computer(1)],
-            ItemProration::InvoiceNow,
-            "purchase-1",
-        )
-        .await
-        .unwrap();
-
-    let requests = server.received_requests().await.unwrap();
-    let updates = subscription_update(&requests);
-    assert_eq!(updates.len(), 1);
-    let update = form(updates[0]);
-    assert_eq!(
-        update,
-        HashMap::from([
-            ("items[0][price]".to_string(), "price_computer".to_string()),
-            ("items[0][quantity]".to_string(), "1".to_string()),
-            (
-                "proration_behavior".to_string(),
-                "always_invoice".to_string()
-            ),
-            (
-                "payment_behavior".to_string(),
-                "error_if_incomplete".to_string()
-            ),
-            (
-                "metadata[macro_item_change]".to_string(),
-                "purchase-1".to_string()
-            ),
-        ])
-    );
-    assert_eq!(
-        updates[0].headers.get("Idempotency-Key").unwrap(),
-        "purchase-1"
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_existing_item_price_gains_the_delta(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let mut sub = subscription();
-    sub.items
-        .data
-        .push(item("si_computer", "price_computer", 1));
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-    mount(&server, "POST", "/v1/subscriptions/sub_team", &sub, 1).await;
-
-    repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![computer(2)],
-            ItemProration::InvoiceNow,
-            "purchase-2",
-        )
-        .await
-        .unwrap();
-
-    let requests = server.received_requests().await.unwrap();
-    let update = form(subscription_update(&requests)[0]);
-    assert_eq!(update["items[0][id]"], "si_computer");
-    assert_eq!(update["items[0][quantity]"], "3");
-    assert!(update.get("items[0][price]").is_none());
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn seat_and_computer_changes_join_one_update(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let sub = subscription();
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-    mount(&server, "POST", "/v1/subscriptions/sub_team", &sub, 1).await;
-
-    repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![
-                computer(1),
-                ItemQuantityChange {
-                    price_id: stripe::PriceId::from_str("price_pro").unwrap(),
-                    delta: 1,
-                },
-            ],
-            ItemProration::InvoiceNow,
-            "purchase-3",
-        )
-        .await
-        .unwrap();
-
-    let requests = server.received_requests().await.unwrap();
-    let updates = subscription_update(&requests);
-    assert_eq!(updates.len(), 1);
-    let update = form(updates[0]);
-    assert_eq!(update["items[0][price]"], "price_computer");
-    assert_eq!(update["items[0][quantity]"], "1");
-    assert_eq!(update["items[1][id]"], "si_pro");
-    assert_eq!(update["items[1][quantity]"], "3");
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_item_reaching_zero_is_deleted_without_crediting_unused_time(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let mut sub = subscription();
-    sub.items
-        .data
-        .push(item("si_computer", "price_computer", 1));
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-    mount(&server, "POST", "/v1/subscriptions/sub_team", &sub, 1).await;
-
-    repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![computer(-1)],
-            ItemProration::NoProration,
-            "release-1",
-        )
-        .await
-        .unwrap();
-
-    let requests = server.received_requests().await.unwrap();
-    let update = form(subscription_update(&requests)[0]);
-    assert_eq!(update["items[0][id]"], "si_computer");
-    assert_eq!(update["items[0][deleted]"], "true");
-    assert!(update.get("items[0][quantity]").is_none());
-    assert_eq!(update["proration_behavior"], "none");
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_change_below_zero_is_rejected_before_stripe(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let mut sub = subscription();
-    sub.items
-        .data
-        .push(item("si_computer", "price_computer", 1));
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-
-    let result = repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![computer(-2)],
-            ItemProration::NoProration,
-            "release-2",
-        )
-        .await;
-
-    assert!(
-        matches!(&result, Err(CustomerError::QuantityBelowZero(price)) if price == "price_computer"),
-        "{result:?}"
-    );
-    let requests = server.received_requests().await.unwrap();
-    assert!(subscription_update(&requests).is_empty());
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_retried_item_change_is_not_applied_twice(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let mut sub = subscription();
-    sub.metadata
-        .insert(ITEM_CHANGE_KEY.into(), "purchase-4".into());
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-
-    repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![computer(1)],
-            ItemProration::InvoiceNow,
-            "purchase-4",
-        )
-        .await
-        .unwrap();
-
-    let requests = server.received_requests().await.unwrap();
-    assert!(subscription_update(&requests).is_empty());
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_declined_item_change_is_a_payment_failure(pool: sqlx::PgPool) {
-    let server = MockServer::start().await;
-    let sub = subscription();
-    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-    Mock::given(method("POST"))
-        .and(path("/v1/subscriptions/sub_team"))
-        .respond_with(ResponseTemplate::new(402).set_body_json(json!({
-            "error": {
-                "type": "card_error",
-                "code": "card_declined",
-                "message": "Your card was declined."
-            }
-        })))
-        .mount(&server)
-        .await;
-
-    let result = repo(&server, pool)
-        .change_item_quantities(
-            &sub.id,
-            vec![computer(1)],
-            ItemProration::InvoiceNow,
-            "purchase-5",
-        )
-        .await;
-
-    assert!(
-        matches!(result, Err(CustomerError::PaymentFailed)),
-        "{result:?}"
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn subscription_terms_and_prices_are_read_from_stripe(pool: sqlx::PgPool) {
+async fn subscription_terms_are_read_from_stripe(pool: sqlx::PgPool) {
     let server = MockServer::start().await;
     let mut sub = subscription();
     sub.items.data[0].price.as_mut().unwrap().recurring = Some(stripe::Recurring {
@@ -1214,14 +1015,6 @@ async fn subscription_terms_and_prices_are_read_from_stripe(pool: sqlx::PgPool) 
         ..Default::default()
     });
     mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
-    let price = stripe::Price {
-        id: "price_computer".parse().unwrap(),
-        unit_amount: Some(20000),
-        currency: Some(stripe::Currency::USD),
-        recurring: sub.items.data[0].price.as_ref().unwrap().recurring.clone(),
-        ..Default::default()
-    };
-    mount(&server, "GET", "/v1/prices/price_computer", &price, 1).await;
     let repo = repo(&server, pool);
 
     assert_eq!(
@@ -1231,16 +1024,6 @@ async fn subscription_terms_and_prices_are_read_from_stripe(pool: sqlx::PgPool) 
             interval: BillingCadence::Year,
             currency: "usd".into(),
             trialing: false,
-        }
-    );
-    assert_eq!(
-        repo.price(&stripe::PriceId::from_str("price_computer").unwrap())
-            .await
-            .unwrap(),
-        PriceInfo {
-            amount: 20000,
-            currency: "usd".into(),
-            interval: Some(BillingCadence::Year),
         }
     );
 }

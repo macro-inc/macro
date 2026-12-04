@@ -28,6 +28,7 @@ import {
   createChatHistoryMetadata,
 } from './queries/history-metadata';
 import { createRoutineDetailSource } from './queries/routine-sources';
+import { runRefusalMessage } from './queries/run-refusal';
 import {
   createRoutineConnectedApps,
   RoutineApps,
@@ -36,6 +37,7 @@ import {
 import { RoutineExecutionPicker } from './routine-execution-picker';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { createRoutineStepAuthor } from './routine-step-author';
+import { useChangeSubRoutineIcon } from './routine-sub-routine-icon';
 import {
   openShareRoutineDialog,
   RoutineTemplatePage,
@@ -74,6 +76,7 @@ export function RoutineDetail(props: {
   const hasPaidAccess = useHasPaidAccess();
   const sharing = useFeatureFlag(enableRoutineSharing);
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const changeSubRoutineIcon = useChangeSubRoutineIcon();
   const back = () => {
     if (props.onBack) props.onBack();
     else if (isTouchDevice() && panel.handle.canGoBack()) panel.handle.goBack();
@@ -85,7 +88,9 @@ export function RoutineDetail(props: {
       : openAgentsPage(layout, 'routines', { routineId: id });
   const source = createRoutineDetailSource(() => props.scheduleId, userId, {
     onError: (title, error) =>
-      toast.alert(title, { subtext: getErrorMessage(error) }),
+      toast.alert(title, {
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
+      }),
     onDuplicated: (id) => {
       toast.success('Duplicated');
       open(id);
@@ -231,6 +236,11 @@ export function RoutineDetail(props: {
           ConnectApp: RoutineConnectApp,
           createConnectedApps: createRoutineConnectedApps,
           createStepAuthor: createRoutineStepAuthor,
+          get changeSubRoutineIcon() {
+            return appearanceFlag().enabled && ownedByViewer()
+              ? changeSubRoutineIcon
+              : undefined;
+          },
           createChatMetadata: createChatHistoryMetadata,
           createAgentMetadata: createAgentHistoryMetadata,
         }}

@@ -37,7 +37,6 @@ vi.mock('@entity', async () => ({
   ...(await import('@entity/types/entity')),
   ...(await import('@entity/utils/notification')),
   ...(await import('@entity/utils/task-properties')),
-  ...(await import('@entity/utils/company-properties')),
 }));
 vi.mock('@notifications', async () => await import('@notifications/types'));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -54,7 +53,7 @@ vi.mock('@components/app/GlobalAppState', () => ({
   }),
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'alice' }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: () => ({}) }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: () => ({}) }));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
   createWebSocketJob: vi.fn(),

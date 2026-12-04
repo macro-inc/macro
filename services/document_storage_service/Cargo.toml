@@ -7,7 +7,7 @@ version = "0.1.0"
 
 # The bins hold no tests and the library no doctests. Neither target builds under
 # `cargo test`, so the test job compiles the library once, as its test binary.
-# The `build-service-bins` job builds the real binary.
+# The dev deploy and the email end-to-end suite build the real binary.
 [lib]
 doctest = false
 
@@ -28,8 +28,8 @@ test = false
 
 
 
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
+# Built only by the email end-to-end suite's build, which needs the real
+# binaries; `test = false` keeps it out of the test job.
 [[test]]
 name = "service_binary_builds"
 path = "tests/service_binary_builds.rs"
@@ -51,11 +51,14 @@ access_requests = { path = "../../crates/access_requests" }
 async-trait = { workspace = true }
 ai_billing = { path = "../../crates/ai_billing" }
 teams = { path = "../../crates/teams", default-features = false, features = ["outbound"] }
+agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
+team_agents = { path = "../../crates/team_agents", features = ["outbound"] }
 agent_changes = { path = "../../crates/agent_changes", default-features = false, features = ["outbound"] }
 dictation = { path = "../../crates/dictation", features = ["inbound", "outbound"] }
 initiative_description = { path = "../../crates/initiative_description" }
 agent_session = { path = "../../crates/agent_session", features = ["outbound"] }
 agent_session_realtime = { path = "../../crates/agent_session_realtime" }
+agent_mail_realtime = { path = "../../crates/agent_mail_realtime" }
 activity = { path = "../../crates/activity" }
 ai_tools = { path = "../../crates/ai_tools" }
 ai_usage = { path = "../../crates/ai_usage" }
@@ -85,7 +88,7 @@ call = { path = "../../crates/call" }
 feature_flags = { path = "../../crates/feature_flags" }
 channel_bots = { path = "../../crates/channel_bots" }
 channel_change_db_utils = { path = "../../crates/channel_change_db_utils" }
-messages = { path = "../../crates/messages", features = ["annotations", "broker", "delivery", "inbound"] }
+messages = { path = "../../crates/messages", features = ["annotations", "broker", "delivery", "inbound", "static_media"] }
 message_write_gate = { path = "../../crates/message_write_gate" }
 channels = { path = "../../crates/channels", features = [
   "entity_mutation",
@@ -98,6 +101,7 @@ chat = { path = "../../crates/chat", default-features = false, features = [
   "outbound",
 ] }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 collab_surface = { path = "../../crates/collab_surface", features = [
   "inbound",
   "postgres",
@@ -114,7 +118,7 @@ channel_labels = { path = "../../crates/channel_labels", features = [
   "inbound",
   "postgres",
 ] }
-crm = { path = "../../crates/crm" }
+crm = { path = "../../crates/crm", features = ["merge"] }
 databases_sql = { path = "../../crates/databases_sql", features = ["inbound"] }
 databases = { path = "../../crates/databases", features = [
   "entity_mutation",
@@ -173,6 +177,8 @@ github_pull_requests = { path = "../../crates/github_pull_requests", default-fea
 graphql_soup = { path = "../../crates/graphql_soup" }
 graphql_crm = { path = "../../crates/graphql_crm" }
 graphql_initiative = { path = "../../crates/graphql_initiative" }
+graphql_team_agent_mail = { path = "../../crates/graphql_team_agent_mail" }
+graphql_passwords = { path = "../../crates/graphql_passwords" }
 graphql_time_tracking = { path = "../../crates/graphql_time_tracking" }
 graphql_databases = { path = "../../crates/graphql_databases" }
 
@@ -283,6 +289,7 @@ soup_realtime = { path = "../../crates/soup_realtime", default-features = false,
   "consumer",
   "outbound",
 ] }
+soup_sync_stream = { path = "../../crates/soup_sync_stream" }
 sqlx = { workspace = true }
 sqs_client = { path = "../../crates/sqs_client", default-features = false, features = [
   "document",
@@ -299,7 +306,9 @@ sync_service_hex = { path = "../../crates/sync_service", package = "sync_service
 system_properties = { path = "../../crates/system_properties" }
 task_dedup = { path = "../../crates/task_dedup" }
 task_templates = { path = "../../crates/task_templates" }
-time_tracking = { path = "../../crates/time_tracking", features = ["inbound", "outbound"] }
+entity_templates = { path = "../../crates/entity_templates" }
+project_templates = { path = "../../crates/project_templates" }
+time_tracking = { path = "../../crates/time_tracking", features = ["consumer", "inbound", "outbound"] }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
@@ -333,7 +342,7 @@ zip = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 bebop = { workspace = true }
-sync_service_bebop_schema = { path = "../sync-service/bebop-schema" }
+sync_service_bebop_schema = { path = "../sync_service/bebop-schema" }
 tokio-tungstenite = { workspace = true }
 flate2 = "1"
 frecency = { path = "../../crates/frecency", features = ["mock"] }

@@ -49,7 +49,11 @@ export function MessageContainer(props: MessageContainerProps) {
 
   const showReply = () =>
     showReplyInternal() ||
-    context.messages.replyingToMessageId() === props.message.db_id;
+    context.messages.sameMessage(
+      context.messages.replyingToMessageId(),
+      props.message.db_id
+    ) ||
+    context.messages.bottomReplyOpenOn(props.message.db_id);
 
   const showInlineReplyInput = createMemo(() => {
     if (isTouchDevice()) return false;
@@ -83,7 +87,10 @@ export function MessageContainer(props: MessageContainerProps) {
     setShowReplyInternal(newValue);
     if (
       !newValue &&
-      context.messages.replyingToMessageId() === props.message.db_id
+      context.messages.sameMessage(
+        context.messages.replyingToMessageId(),
+        props.message.db_id
+      )
     ) {
       context.messages.setReplyingToMessageId(undefined);
     }
@@ -91,6 +98,8 @@ export function MessageContainer(props: MessageContainerProps) {
     // reply input (the inline reply only renders for non-last messages).
     if (props.isLastMessage) {
       context.messages.setBottomReplyOpen(newValue);
+    } else if (!newValue) {
+      context.messages.closeBottomReplyOn(props.message.db_id);
     }
   };
 
@@ -138,6 +147,7 @@ export function MessageContainer(props: MessageContainerProps) {
       isSelected={props.isSelected}
       allowHover={props.allowHover}
       isExpanded={props.isExpanded}
+      aboveSentReply={context.messages.aboveSentReply(props.message)}
       onExpand={handleExpand}
       onExpandedChange={(expanded) =>
         context.messages.setExpandedBodyId(props.message.db_id, expanded)

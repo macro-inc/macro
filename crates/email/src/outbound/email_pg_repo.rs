@@ -1,4 +1,5 @@
 use crate::domain::{
+    models::email_filter::EmailFilterChange,
     models::{
         Attachment, AttachmentDraft, AttachmentForwarded, Contact, ContactInfo, DraftDeletion,
         EmailErr, EmailFilter, EmailInboxDetails, EmailThreadMailProjection, EmailThreadMetadata,
@@ -269,6 +270,16 @@ impl EmailRepo for EmailPgRepo {
         query: PreviewCursorQuery,
         user_id: MacroUserIdStr<'static>,
     ) -> Result<Vec<EmailThreadPreview>, EmailErr> {
+        self.previews_page_for_view_cursor(query, user_id)
+            .await
+            .map(|page| page.previews)
+    }
+
+    async fn previews_page_for_view_cursor(
+        &self,
+        query: PreviewCursorQuery,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Result<crate::domain::models::PreviewCursorPage, EmailErr> {
         preview::previews_for_view_cursor(
             &self.pool,
             query,
@@ -290,8 +301,12 @@ impl EmailRepo for EmailPgRepo {
         preview::contacts_by_thread_ids(&self.pool, thread_ids).await
     }
 
-    async fn labels_by_thread_ids(&self, thread_ids: &[Uuid]) -> Result<Vec<Label>, Self::Err> {
-        preview::labels_by_thread_ids(&self.pool, thread_ids).await
+    async fn labels_by_thread_ids(
+        &self,
+        thread_ids: &[Uuid],
+        reader: Option<&MacroUserIdStr<'_>>,
+    ) -> Result<Vec<Label>, Self::Err> {
+        preview::labels_by_thread_ids(&self.pool, thread_ids, reader).await
     }
 
     async fn link_by_fusionauth_and_macro_id(
@@ -317,6 +332,14 @@ impl EmailRepo for EmailPgRepo {
         macro_id: MacroUserIdStr<'_>,
     ) -> Result<Vec<Link>, Self::Err> {
         link::inboxes_for_macro_id(&self.pool, macro_id).await
+    }
+
+    async fn inbox_ids_among(
+        &self,
+        macro_id: MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, Self::Err> {
+        link::inbox_ids_among(&self.pool, macro_id, ids).await
     }
 
     async fn thread_by_id(&self, thread_id: Uuid) -> Result<Option<ThreadRow>, Self::Err> {
@@ -381,8 +404,9 @@ impl EmailRepo for EmailPgRepo {
     async fn labels_by_message_ids(
         &self,
         message_ids: &[Uuid],
+        reader: Option<&MacroUserIdStr<'_>>,
     ) -> Result<HashMap<Uuid, Vec<MessageLabel>>, Self::Err> {
-        message::labels_by_message_ids(&self.pool, message_ids).await
+        message::labels_by_message_ids(&self.pool, message_ids, reader).await
     }
 
     async fn calendar_invitations_by_message_ids(
@@ -662,10 +686,10 @@ impl EmailRepo for EmailPgRepo {
         &self,
         link_id: Uuid,
         input: UpsertEmailFilterInput,
-    ) -> Result<EmailFilter, Self::Err> {
+    ) -> Result<EmailFilterChange<EmailFilter>, Self::Err> {
         // One transaction: the override and the is_signal resync it feeds
         // must land together, or a resync failure leaves stale flags.
-        let mut tx = self.pool.begin().await?;
+        let mut tx = email_filter::begin_change(&self.pool).await?;
 
         let filter = if let Some(address) = &input.email_address {
             email_filter::upsert_email_filter_by_address(
@@ -689,7 +713,7 @@ impl EmailRepo for EmailPgRepo {
             )
         };
 
-        email_filter::resync_signal_flags_for_sender(
+        let changed_thread_ids = email_filter::resync_signal_flags_for_sender(
             &mut tx,
             link_id,
             filter.email_address.as_deref(),
@@ -698,26 +722,35 @@ impl EmailRepo for EmailPgRepo {
         .await?;
 
         tx.commit().await?;
-        Ok(filter)
+        Ok(EmailFilterChange::new(filter, changed_thread_ids))
     }
 
-    async fn delete_email_filter(&self, filter_id: Uuid, link_id: Uuid) -> Result<bool, Self::Err> {
-        let mut tx = self.pool.begin().await?;
+    async fn delete_email_filter(
+        &self,
+        filter_id: Uuid,
+        link_id: Uuid,
+    ) -> Result<EmailFilterChange<bool>, Self::Err> {
+        let mut tx = email_filter::begin_change(&self.pool).await?;
 
         let deleted = email_filter::delete_email_filter(&mut tx, filter_id, link_id).await?;
 
-        if let Some(target) = &deleted {
+        let changed_thread_ids = if let Some(target) = &deleted {
             email_filter::resync_signal_flags_for_sender(
                 &mut tx,
                 link_id,
                 target.email_address.as_deref(),
                 target.email_domain.as_deref(),
             )
-            .await?;
-        }
+            .await?
+        } else {
+            Vec::new()
+        };
 
         tx.commit().await?;
-        Ok(deleted.is_some())
+        Ok(EmailFilterChange::new(
+            deleted.is_some(),
+            changed_thread_ids,
+        ))
     }
 
     async fn list_email_filters(&self, link_id: Uuid) -> Result<Vec<EmailFilter>, Self::Err> {

@@ -1,3 +1,4 @@
+import { match } from 'ts-pattern';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TEST_AUTHORITY_GENERATION,
@@ -6,6 +7,7 @@ import {
 } from '../authority-fixture';
 import {
   type CacheRequest,
+  type EntityFilterCacheArgs,
   INITIAL_CACHE_REVISION,
   parseCacheRevision,
 } from '../protocol';
@@ -1536,13 +1538,234 @@ describe('CacheWorkerCore', () => {
       'rows:GraphqlSoupDocument:typed-after-network-write',
       'read:visible',
       'generation',
-      'rows:GraphqlSoupDocument:plain',
-      'teardown',
+      // An operation's teardown orders only requests about that operation.
       'write',
       'local-change',
+      'rows:GraphqlSoupDocument:plain',
+      'teardown',
       'generation',
       'read:later',
       'rows:GraphqlSoupDocument:typed-after-local-change',
+    ]);
+  });
+
+  it("ranks a filter read over a typed search's rows with that search, but not behind a local change", async () => {
+    const order: string[] = [];
+    const blocker = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const written = { changed: [], affectedOps: [], reset: false };
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        readQuery: async (opId: string) => {
+          order.push(`read:${opId}`);
+          if (opId === 'blocker') {
+            started.resolve();
+            await blocker.promise;
+          }
+          return { kind: 'miss' };
+        },
+        entityFilter: async (request: EntityFilterCacheArgs) => {
+          order.push(`filter:${request.limit}`);
+          return { kind: 'unsupported' };
+        },
+        enqueueOptimisticMutation: async () => {
+          order.push('local-change');
+          return {
+            ...written,
+            revision: INITIAL_CACHE_REVISION,
+            revalidations: [],
+            transactionId: '1',
+            upsertKind: { kind: 'inserted' },
+            initialClaim: { kind: 'not-runnable' },
+          };
+        },
+      }),
+    });
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore();
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    const filter = (id: number, limit: number, typed: boolean) =>
+      core.handleRequest(port, {
+        id,
+        kind: 'entity-filter',
+        request: {
+          filters: {},
+          sortMethod: 'UPDATED_AT',
+          sortDirection: 'DESC',
+          limit,
+        },
+        ...(typed ? { priority: 'typed-search' as const } : {}),
+      });
+    const running = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'blocker',
+      query: 'query Blocker { blocker }',
+    });
+    await started.promise;
+    const queued = [
+      core.handleRequest(port, {
+        id: 3,
+        kind: 'read',
+        opId: 'visible',
+        query: 'query Visible { visible }',
+        priority: 'user-visible',
+      }),
+      filter(4, 1, false),
+      filter(5, 2, true),
+      core.handleRequest(port, {
+        generation: TEST_AUTHORITY_GENERATION,
+        id: 6,
+        kind: 'enqueue-optimistic-mutation',
+        uuid: '00000000-0000-4000-8000-000000000009',
+        query: 'mutation Update { update }',
+        data: { update: true },
+        createdAtMs: 10,
+        owner: 'runner',
+        nowMs: 10,
+        leaseExpiresAtMs: 1_010,
+      }),
+      filter(7, 3, true),
+    ];
+    blocker.resolve();
+    await Promise.all([running, ...queued]);
+    expect(order).toEqual([
+      'read:blocker',
+      // A local change outranks every read, the search's rows included.
+      'local-change',
+      'filter:2',
+      'read:visible',
+      'filter:1',
+      // Behind that change it orders like any other read.
+      'filter:3',
+    ]);
+  });
+
+  it('runs a typed search ahead of writes queued past a teardown, as when the teardown ended the segment', async () => {
+    type Queued =
+      | 'teardown'
+      | 'write'
+      | 'registering write'
+      | 'generation'
+      | 'search';
+    const run = async (queue: Queued[]) => {
+      const order: string[] = [];
+      const blocker = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const written = { changed: [], affectedOps: [], reset: false };
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue({
+          readQuery: async (opId: string) => {
+            order.push(`read:${opId}`);
+            if (opId === 'blocker') {
+              started.resolve();
+              await blocker.promise;
+            }
+            return { kind: 'miss' };
+          },
+          currentStorageGeneration: async () => {
+            order.push('generation');
+            return '00000000-0000-4000-8000-000000000001';
+          },
+          teardownOperation: async () => {
+            order.push('teardown');
+          },
+          writeQuery: async () => {
+            order.push('write');
+            return { ...written, revision: INITIAL_CACHE_REVISION };
+          },
+          readRecordsByKeys: async (
+            _document: string,
+            _fragment: string,
+            keys: string[]
+          ) => {
+            order.push(`rows:${keys[0]}`);
+            return { revision: INITIAL_CACHE_REVISION, records: [] };
+          },
+        }),
+      });
+      const port = { postMessage: vi.fn() };
+      const core = new CacheWorkerCore();
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      const running = core.handleRequest(port, {
+        id: 2,
+        kind: 'read',
+        opId: 'blocker',
+        query: 'query Blocker { blocker }',
+      });
+      await started.promise;
+      const write = (id: number) =>
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id,
+          kind: 'write',
+          query: 'query Current { document { id } }',
+          data: { document: { id: `doc-${id}` } },
+        });
+      const queued = queue.map((kind, i) =>
+        match(kind)
+          .with('teardown', () =>
+            core.handleRequest(port, {
+              id: 3 + i,
+              kind: 'teardown',
+              opId: 'gone',
+            })
+          )
+          .with('write', () => write(3 + i))
+          .with('registering write', () =>
+            core.handleRequest(port, {
+              generation: TEST_AUTHORITY_GENERATION,
+              id: 3 + i,
+              kind: 'write',
+              query: 'query Gone { gone }',
+              data: { gone: true },
+              registration: { opId: 'gone' },
+            })
+          )
+          .with('generation', () =>
+            core.handleRequest(port, {
+              id: 3 + i,
+              kind: 'current-storage-generation',
+            })
+          )
+          .with('search', () =>
+            core.handleRequest(port, {
+              id: 3 + i,
+              kind: 'read-records-by-keys',
+              document: 'fragment Item on GraphqlSoupDocument { id }',
+              fragmentName: 'Item',
+              keys: ['GraphqlSoupDocument:typed'],
+              priority: 'typed-search',
+            })
+          )
+          .exhaustive()
+      );
+      blocker.resolve();
+      await Promise.all([running, ...queued]);
+      return order.slice(1);
+    };
+
+    expect(
+      await run(['teardown', 'write', 'write', 'write', 'generation', 'search'])
+    ).toEqual([
+      'rows:GraphqlSoupDocument:typed',
+      'write',
+      'write',
+      'write',
+      'teardown',
+      'generation',
+    ]);
+    // Already first among the requests ahead of the teardown.
+    expect(await run(['search', 'teardown', 'write'])).toEqual([
+      'rows:GraphqlSoupDocument:typed',
+      'write',
+      'teardown',
+    ]);
+    // The write lends the teardown its priority, which the search still beats.
+    expect(await run(['teardown', 'registering write', 'search'])).toEqual([
+      'rows:GraphqlSoupDocument:typed',
+      'teardown',
+      'write',
     ]);
   });
 
@@ -1979,9 +2202,10 @@ describe('CacheWorkerCore', () => {
 
     expect(order).toEqual([
       'read:client:blocker',
+      // The local change concerns no operation, so the teardown doesn't hold it.
+      'enqueue',
       'read:client:group-soup',
       'teardown:client:group-soup',
-      'enqueue',
       'read:client:group-soup',
     ]);
     expect(
@@ -2092,12 +2316,16 @@ describe('CacheWorkerCore', () => {
   });
 
   it.each([
-    { searchChangedBuckets: [], reset: false },
-    { searchChangedBuckets: ['note'], reset: false },
-    { searchChangedBuckets: [], reset: true },
+    { searchChangedBuckets: [], unchangedViews: [], reset: false },
+    {
+      searchChangedBuckets: ['note'],
+      unchangedViews: ['view-1'],
+      reset: false,
+    },
+    { searchChangedBuckets: [], unchangedViews: ['view-1'], reset: true },
   ])(
     'scopes ordinary writes but not resets: %j',
-    async ({ searchChangedBuckets, reset }) => {
+    async ({ searchChangedBuckets, unchangedViews, reset }) => {
       loadCacheWasmMock.mockResolvedValue({
         openCache: vi.fn().mockResolvedValue({
           writeQuery: vi.fn().mockResolvedValue({
@@ -2107,6 +2335,7 @@ describe('CacheWorkerCore', () => {
             affectedOps: [],
             reset,
             searchChangedBuckets,
+            unchangedViews,
           }),
         }),
       });
@@ -2128,7 +2357,7 @@ describe('CacheWorkerCore', () => {
       expect(messages).toContainEqual({
         kind: 'cache-changed',
         revision: INITIAL_CACHE_REVISION,
-        ...(reset ? { reset: true } : { searchChangedBuckets }),
+        ...(reset ? { reset: true } : { searchChangedBuckets, unchangedViews }),
       });
     }
   );
@@ -2790,6 +3019,109 @@ describe('CacheWorkerCore', () => {
     ]);
   });
 
+  it('reports how long a slow write spent on its view proof', async () => {
+    let monotonicNow = 0;
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        writeQuery: async () => {
+          monotonicNow += 1_500;
+          return {
+            revision: '2',
+            revisionAdvanced: true,
+            changed: [],
+            affectedOps: [],
+            reset: false,
+            revalidations: [],
+            unchangedViews: ['view-1'],
+            proofMs: 40,
+          };
+        },
+      }),
+    });
+    const observations: Array<Record<string, unknown>> = [];
+    const core = new CacheWorkerCore({
+      monotonicNow: () => monotonicNow,
+      telemetry: {
+        record: (observation) => observations.push(observation),
+        flush: vi.fn(),
+      },
+    });
+    const port = { postMessage: vi.fn() };
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    await core.handleRequest(port, {
+      generation: TEST_AUTHORITY_GENERATION,
+      id: 2,
+      kind: 'write',
+      query: 'query Read { value }',
+      data: { value: true },
+    });
+
+    expect(
+      observations.filter(
+        (observation) => observation.name === 'graphql_cache.slow_request'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        requestKind: 'write',
+        outcome: 'success',
+        durationMs: 1_500,
+        proofMs: 40,
+      }),
+    ]);
+  });
+
+  it('reports a failed view proof even on a fast write', async () => {
+    let monotonicNow = 0;
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        writeQuery: async () => {
+          monotonicNow += 5;
+          return {
+            revision: '2',
+            revisionAdvanced: true,
+            changed: [],
+            affectedOps: [],
+            reset: false,
+            revalidations: [],
+            proofMs: 3,
+            proofFailed: true,
+          };
+        },
+      }),
+    });
+    const observations: Array<Record<string, unknown>> = [];
+    const core = new CacheWorkerCore({
+      monotonicNow: () => monotonicNow,
+      telemetry: {
+        record: (observation) => observations.push(observation),
+        flush: vi.fn(),
+      },
+    });
+    const port = { postMessage: vi.fn() };
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    await core.handleRequest(port, {
+      generation: TEST_AUTHORITY_GENERATION,
+      id: 2,
+      kind: 'write',
+      query: 'query Read { value }',
+      data: { value: true },
+    });
+
+    expect(
+      observations.filter(
+        (observation) => observation.name === 'graphql_cache.slow_request'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        requestKind: 'write',
+        outcome: 'success',
+        durationMs: 5,
+        proofMs: 3,
+        proofFailed: true,
+      }),
+    ]);
+  });
+
   it('reports a slow request that failed with its error class', async () => {
     let monotonicNow = 0;
     loadCacheWasmMock.mockResolvedValue({
@@ -3226,7 +3558,10 @@ describe('CacheWorkerCore', () => {
     );
 
     expect(onInitializationOutcome).toHaveBeenCalledOnce();
-    expect(onInitializationOutcome).toHaveBeenCalledWith('reset-corrupt');
+    expect(onInitializationOutcome).toHaveBeenCalledWith(
+      'reset-corrupt',
+      'reset'
+    );
     expect(
       observations.filter((observation) =>
         [
@@ -3243,6 +3578,296 @@ describe('CacheWorkerCore', () => {
       })
     );
   });
+
+  it('records what bringing the opened records to the schema did', async () => {
+    const observations: Array<Record<string, unknown>> = [];
+    loadCacheWasmMock.mockResolvedValue({
+      openCacheWithOutcome: vi.fn().mockResolvedValue({
+        engine: {
+          queueDiagnostics: vi.fn().mockResolvedValue({
+            availability: 'available',
+            depth: '0',
+            oldestCreatedAtMs: null,
+          }),
+        },
+        outcome: 'opened-existing',
+        schemaChange: {
+          change: 'types',
+          changedTypes: 2,
+          droppedRecords: 40,
+          incompleteDocuments: 0,
+          retiredOverlays: 1,
+          adoptMs: 12.5,
+        },
+      }),
+    });
+    const core = new CacheWorkerCore({
+      telemetry: {
+        record: (observation) => observations.push(observation),
+        flush: vi.fn(),
+      },
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+
+    expect(observations).toContainEqual(
+      expect.objectContaining({
+        name: 'graphql_cache.schema_init',
+        openOutcome: 'opened-existing',
+        schemaChange: 'types',
+        schemaChangedTypes: 2,
+        schemaDroppedRecords: 40,
+        schemaIncompleteDocuments: 0,
+        schemaRetiredOverlays: 1,
+        schemaAdoptMs: 12.5,
+      })
+    );
+  });
+
+  it('tells the engine that a lost queue was told of, when it can be', async () => {
+    const queueLossTold = vi.fn().mockResolvedValue(undefined);
+    for (const engine of [{}, { queueLossTold }]) {
+      loadCacheWasmMock.mockResolvedValue({
+        openCacheWithOutcome: vi.fn().mockResolvedValue({
+          engine,
+          outcome: 'opened-existing',
+          queue: { outcome: 'unreadable', kept: 0, dropped: 1 },
+        }),
+      });
+      const core = new CacheWorkerCore();
+      await core.queueLossTold();
+      await core.handleRequest(
+        { postMessage: vi.fn() },
+        { id: 1, kind: 'init', scope: 'scope-1' }
+      );
+
+      expect(queueLossTold).not.toHaveBeenCalled();
+      await core.queueLossTold();
+    }
+
+    expect(queueLossTold).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it.each([
+    ['opened-existing', undefined, 'preserved'],
+    ['opened-existing', 'none', 'preserved'],
+    ['opened-existing', 'kept', 'preserved'],
+    ['opened-existing', 'partial', 'reset'],
+    ['opened-existing', 'abandoned', 'reset'],
+    ['opened-new', 'none', 'reset'],
+    ['reset-storage-uncertain', undefined, 'reset'],
+    ['reset-storage-uncertain', 'none', 'reset'],
+    ['reset-storage-uncertain', 'kept', 'preserved'],
+    ['reset-corrupt', 'partial', 'reset'],
+    ['reset-corrupt', 'unreadable', 'reset'],
+    ['reset-incompatible', 'abandoned', 'reset'],
+  ])(
+    'after %s with a queue %s reports the queue %s',
+    async (outcome, crossing, queue) => {
+      const observations: Array<Record<string, unknown>> = [];
+      loadCacheWasmMock.mockResolvedValue({
+        openCacheWithOutcome: vi.fn().mockResolvedValue({
+          engine: {},
+          outcome,
+          ...(crossing === undefined
+            ? {}
+            : { queue: { outcome: crossing, kept: 2, dropped: 1 } }),
+        }),
+      });
+      const onInitializationOutcome = vi.fn();
+      const core = new CacheWorkerCore({
+        onInitializationOutcome,
+        telemetry: {
+          record: (observation) => observations.push(observation),
+          flush: vi.fn(),
+        },
+      });
+      await core.handleRequest(
+        { postMessage: vi.fn() },
+        { id: 1, kind: 'init', scope: 'scope-1' }
+      );
+
+      expect(onInitializationOutcome).toHaveBeenCalledExactlyOnceWith(
+        outcome,
+        queue
+      );
+      expect(
+        observations.filter(({ queueOutcome }) => queueOutcome !== undefined)
+      ).toEqual(
+        crossing === undefined || crossing === 'none'
+          ? []
+          : [
+              expect.objectContaining({
+                name: 'graphql_cache.schema_init',
+                openOutcome: outcome,
+                queueOutcome: crossing,
+                queueKept: 2,
+                queueDropped: 1,
+              }),
+            ]
+      );
+    }
+  );
+
+  it.each([
+    // A Reset tier keeps the queue in its own database.
+    ['opened-existing', 'reset', undefined],
+    // A file that could not take the schema is wiped keeping its queue.
+    ['reset-corrupt', 'types', 'kept'],
+  ] as const)(
+    'after %s whose schema change was %s, the queue crossing %s, reports both and keeps the queue',
+    async (outcome, change, crossing) => {
+      const observations: Array<Record<string, unknown>> = [];
+      loadCacheWasmMock.mockResolvedValue({
+        openCacheWithOutcome: vi.fn().mockResolvedValue({
+          engine: {},
+          outcome,
+          schemaChange: {
+            change,
+            ...(change === 'reset' ? { resetReason: 'unreadable' } : {}),
+            changedTypes: change === 'types' ? 1 : 0,
+            droppedRecords: 40,
+            incompleteDocuments: 0,
+            retiredOverlays: 1,
+            adoptMs: 12.5,
+          },
+          ...(crossing === undefined
+            ? {}
+            : { queue: { outcome: crossing, kept: 1, dropped: 0 } }),
+        }),
+      });
+      const onInitializationOutcome = vi.fn();
+      const core = new CacheWorkerCore({
+        onInitializationOutcome,
+        telemetry: {
+          record: (observation) => observations.push(observation),
+          flush: vi.fn(),
+        },
+      });
+      await core.handleRequest(
+        { postMessage: vi.fn() },
+        { id: 1, kind: 'init', scope: 'scope-1' }
+      );
+
+      expect(onInitializationOutcome).toHaveBeenCalledExactlyOnceWith(
+        outcome,
+        'preserved'
+      );
+      expect(
+        observations.filter(({ name }) => name === 'graphql_cache.schema_init')
+      ).toEqual([
+        expect.objectContaining({
+          openOutcome: outcome,
+          schemaChange: change,
+          schemaRetiredOverlays: 1,
+          ...(change === 'reset' ? { schemaResetReason: 'unreadable' } : {}),
+          ...(crossing === undefined
+            ? {}
+            : { queueOutcome: crossing, queueKept: 1, queueDropped: 0 }),
+        }),
+      ]);
+    }
+  );
+
+  it('times each step of a queue that crosses', async () => {
+    const observations: Array<Record<string, unknown>> = [];
+    loadCacheWasmMock.mockResolvedValue({
+      openCacheForRecoveryWithOutcome: vi.fn().mockResolvedValue({
+        engine: {},
+        outcome: 'reset-storage-uncertain',
+        queue: {
+          outcome: 'kept',
+          kept: 2,
+          dropped: 0,
+          readMs: 40,
+          wipeMs: 5,
+          importMs: 7,
+        },
+      }),
+    });
+    const core = new CacheWorkerCore({
+      recoveryOpen: true,
+      telemetry: {
+        record: (observation) => observations.push(observation),
+        flush: vi.fn(),
+      },
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+
+    const step = {
+      openOutcome: 'reset-storage-uncertain',
+      queueOutcome: 'kept',
+    };
+    expect(
+      observations.filter(
+        ({ name, queueOutcome }) =>
+          queueOutcome !== undefined && name !== 'graphql_cache.schema_init'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        ...step,
+        name: 'graphql_cache.queue_read',
+        durationMs: 40,
+      }),
+      expect.objectContaining({
+        ...step,
+        name: 'graphql_cache.recovery_wipe',
+        durationMs: 5,
+      }),
+      expect.objectContaining({
+        ...step,
+        name: 'graphql_cache.queue_import',
+        durationMs: 7,
+      }),
+    ]);
+  });
+
+  it.each([
+    ['unreadable', 'error', 'integrity'],
+    ['abandoned', 'success', 'none'],
+    ['partial', 'success', 'none'],
+  ])(
+    'records a %s queue as read with %s',
+    async (queue, outcome, errorCode) => {
+      const observations: Array<Record<string, unknown>> = [];
+      loadCacheWasmMock.mockResolvedValue({
+        openCacheForRecoveryWithOutcome: vi.fn().mockResolvedValue({
+          engine: {},
+          outcome: 'reset-storage-uncertain',
+          queue: { outcome: queue, kept: 0, dropped: 1, readMs: 40, wipeMs: 5 },
+        }),
+      });
+      const core = new CacheWorkerCore({
+        recoveryOpen: true,
+        telemetry: {
+          record: (observation) => observations.push(observation),
+          flush: vi.fn(),
+        },
+      });
+      await core.handleRequest(
+        { postMessage: vi.fn() },
+        { id: 1, kind: 'init', scope: 'scope-1' }
+      );
+      expect(
+        observations
+          .filter(({ name }) =>
+            [
+              'graphql_cache.queue_read',
+              'graphql_cache.recovery_wipe',
+            ].includes(String(name))
+          )
+          .map(({ name, ...step }) => [name, step.outcome, step.errorCode])
+      ).toEqual([
+        ['graphql_cache.queue_read', outcome, errorCode],
+        ['graphql_cache.recovery_wipe', 'success', 'none'],
+      ]);
+    }
+  );
 
   it('leaves recovery-open wipe authority with the coordinator', async () => {
     const observations: Array<Record<string, unknown>> = [];
@@ -3272,7 +3897,8 @@ describe('CacheWorkerCore', () => {
       { id: 1, kind: 'init', scope: 'scope-1' }
     );
     expect(onInitializationOutcome).toHaveBeenCalledWith(
-      'reset-storage-uncertain'
+      'reset-storage-uncertain',
+      'reset'
     );
     expect(
       observations.filter((observation) =>
@@ -3363,6 +3989,788 @@ describe('CacheWorkerCore', () => {
       },
     };
   }
+
+  function delayTimer() {
+    const timers: { run: () => void; ms: number; cancelled: boolean }[] = [];
+    const afterDelay = vi.fn((run: () => void, ms: number) => {
+      const timer = { run, ms, cancelled: false };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    });
+    const live = () => timers.filter((timer) => !timer.cancelled);
+    return {
+      afterDelay,
+      armed: () => live().map((timer) => timer.ms),
+      elapse: () => {
+        const due = live();
+        timers.length = 0;
+        for (const timer of due) timer.run();
+      },
+    };
+  }
+
+  function walFlushEngine(order: string[], flushWal?: () => Promise<boolean>) {
+    return {
+      readQuery: async (opId: string) => {
+        order.push(`read:${opId}`);
+        return { kind: 'miss' };
+      },
+      currentStorageGeneration: async () => {
+        order.push('generation');
+        return '00000000-0000-4000-8000-000000000001';
+      },
+      writeQuery: async () => {
+        order.push('write');
+        return {
+          revision: INITIAL_CACHE_REVISION,
+          revisionAdvanced: false,
+          changed: [],
+          affectedOps: [],
+          reset: false,
+        };
+      },
+      ...(flushWal ? { flushWal } : {}),
+    };
+  }
+
+  function walFlushRequests(core: CacheWorkerCore) {
+    const port = { postMessage: vi.fn() };
+    let id = 1;
+    return {
+      init: () =>
+        core.handleRequest(port, { id: id++, kind: 'init', scope: 'scope-1' }),
+      read: (opId: string) =>
+        core.handleRequest(port, {
+          id: id++,
+          kind: 'read',
+          opId,
+          query: 'query Read { read }',
+        }),
+      generation: () =>
+        core.handleRequest(port, {
+          id: id++,
+          kind: 'current-storage-generation',
+        }),
+      write: () =>
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id: id++,
+          kind: 'write',
+          query: 'query { user { id } }',
+          data: { user: { id: 'user-1' } },
+        }),
+    };
+  }
+
+  /** Lets a request's settlement (its `finally`) run after its answer. */
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  /** Opens the cache and runs the flush its open leaves due. */
+  async function openAndFlush(
+    requests: ReturnType<typeof walFlushRequests>,
+    delay: ReturnType<typeof delayTimer>,
+    flushWal: ReturnType<typeof vi.fn>,
+    order: string[]
+  ) {
+    await requests.init();
+    await settle();
+    delay.elapse();
+    await vi.waitFor(() => expect(flushWal).toHaveBeenCalledOnce());
+    await settle();
+    flushWal.mockClear();
+    order.length = 0;
+  }
+
+  it('flushes the WAL once, 250 ms after the last of a burst of writes', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order, flushWal)),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => 0,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    // A read leaves nothing to flush.
+    await requests.read('alone');
+    await settle();
+    expect(delay.armed()).toEqual([]);
+
+    // Each write re-arms the one wait.
+    await requests.write();
+    await requests.write();
+    await requests.read('after');
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    expect(flushWal).not.toHaveBeenCalled();
+
+    delay.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual([
+        'read:alone',
+        'write',
+        'write',
+        'read:after',
+        'flush',
+      ])
+    );
+    await requests.read('flushed');
+    await settle();
+    expect(delay.armed()).toEqual([]);
+    expect(flushWal).toHaveBeenCalledOnce();
+  });
+
+  it('restarts the quiet wait before a WAL flush when a request runs', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    let hold = false;
+    let finishWrite: (() => void) | undefined;
+    const engine = walFlushEngine(order, flushWal);
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...engine,
+        writeQuery: async () => {
+          if (hold) {
+            await new Promise<void>((resolve) => {
+              finishWrite = resolve;
+            });
+          }
+          return engine.writeQuery();
+        },
+      }),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => 0,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    hold = true;
+    const second = requests.write();
+    await vi.waitFor(() => expect(finishWrite).toBeDefined());
+    // The running request took the wait down; nothing flushes under it.
+    expect(delay.armed()).toEqual([]);
+    finishWrite?.();
+    await second;
+    await settle();
+    expect(order).toEqual(['write', 'write']);
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['write', 'write', 'flush']));
+  });
+
+  it('flushes the WAL between requests 2 s after its first write when writes never stop', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order, flushWal)),
+    });
+    let now = 0;
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    // Near the cap the wait shrinks to what is left of it.
+    now = 1_900;
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([100]);
+    // Past the cap the flush runs before the next request.
+    now = 2_100;
+    await Promise.all([requests.write(), requests.read('next')]);
+    await settle();
+    expect(order).toEqual(['write', 'write', 'flush', 'write', 'read:next']);
+    expect(flushWal).toHaveBeenCalledOnce();
+
+    // The cap counts from the first write after the flush.
+    now = 2_200;
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+  });
+
+  it('cancels the quiet wait when a WAL flush runs because it is overdue', async () => {
+    const order: string[] = [];
+    let hold = false;
+    let release: (() => void) | undefined;
+    const flushWal = vi.fn(async () => {
+      if (hold) await new Promise<void>((resolve) => (release = resolve));
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order, flushWal)),
+    });
+    let now = 0;
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    await requests.write();
+    await settle();
+    now = 1_900;
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([100]);
+
+    hold = true;
+    now = 2_100;
+    const read = requests.read('next');
+    await vi.waitFor(() => expect(release).toBeDefined());
+    expect(delay.armed()).toEqual([]);
+    release?.();
+    await read;
+    await settle();
+    delay.elapse();
+    await settle();
+    expect(order).toEqual(['write', 'write', 'flush', 'read:next']);
+    expect(flushWal).toHaveBeenCalledOnce();
+  });
+
+  it('flushes the WAL before it reads the storage generation back', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order, flushWal)),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    // Nothing to flush: the generation answers at once.
+    await requests.generation();
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    // A hydration checkpoint saved after this read must not outlive the write.
+    await requests.generation();
+    await settle();
+    expect(order).toEqual(['generation', 'write', 'flush', 'generation']);
+    expect(delay.armed()).toEqual([]);
+  });
+
+  it('flushes the WAL before a generation read that is still queued when the worker drains', async () => {
+    const order: string[] = [];
+    let releaseWrite: (() => void) | undefined;
+    let holdWrite = false;
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    const engine = walFlushEngine(order, flushWal);
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...engine,
+        writeQuery: async () => {
+          if (holdWrite) {
+            await new Promise<void>((resolve) => {
+              releaseWrite = resolve;
+            });
+          }
+          return engine.writeQuery();
+        },
+        close: async () => {
+          order.push('close');
+        },
+      }),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    holdWrite = true;
+    const write = requests.write();
+    await vi.waitFor(() => expect(releaseWrite).toBeDefined());
+    const generation = requests.generation();
+    const drained = core.drain();
+    releaseWrite?.();
+    await Promise.all([write, generation, drained]);
+    expect(order).toEqual(['write', 'flush', 'generation', 'close']);
+  });
+
+  it('runs a typed search queued behind a generation read before the flush that read waits for', async () => {
+    const order: string[] = [];
+    const resumes: (() => void)[] = [];
+    let holdArrivals = false;
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        search: async (request: { query: string }) => {
+          order.push(`search:${request.query}`);
+          return { documents: [], nextCursor: null };
+        },
+      }),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => {
+        if (holdArrivals) resumes.push(resume);
+        else queueMicrotask(resume);
+      },
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    await requests.write();
+    await settle();
+
+    holdArrivals = true;
+    const generation = requests.generation();
+    const search = core.handleRequest(
+      { postMessage: vi.fn() },
+      {
+        id: 100,
+        kind: 'search',
+        request: {
+          profile: 'quick-access-v1',
+          buckets: ['document'],
+          query: 'todo',
+          limit: 20,
+          nowMs: 1,
+        },
+      }
+    );
+    holdArrivals = false;
+    while (resumes.length > 0) resumes.shift()?.();
+    await Promise.all([generation, search]);
+    expect(order).toEqual(['write', 'search:todo', 'flush', 'generation']);
+  });
+
+  it('arms no WAL flush when the engine flushes in every COMMIT', async () => {
+    const order: string[] = [];
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order)),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await requests.init();
+    await requests.write();
+    await settle();
+    expect(delay.afterDelay).not.toHaveBeenCalled();
+  });
+
+  it('records a failed WAL flush and reports the reset it latched', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async (): Promise<boolean> => true);
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order, flushWal)),
+    });
+    const record = vi.fn();
+    const onStorageResetRequired = vi.fn();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      onStorageResetRequired,
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    const flushError = Object.assign(new Error('opfs flush failed'), {
+      cacheStorageResetRequired: true,
+    });
+    flushWal.mockRejectedValueOnce(flushError);
+
+    await requests.write();
+    await settle();
+    delay.elapse();
+    await vi.waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'graphql_cache.wal_flush',
+          operationCategory: 'storage',
+          outcome: 'error',
+        })
+      )
+    );
+    expect(onStorageResetRequired).toHaveBeenCalledExactlyOnceWith(flushError);
+  });
+
+  it('flushes a streamed sync page after the quiet wait, and reports the reset a failed flush latched', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async (): Promise<boolean> => {
+      order.push('flush');
+      return true;
+    });
+    const syncResult = {
+      reason: 'complete',
+      durationMs: 1,
+      bytes: 3,
+      lanes: [{ id: 'tasks', pages: 1, items: 1, writeMs: 1, done: true }],
+    };
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        syncBegin: vi.fn().mockResolvedValue('{"lanes":[]}'),
+        syncFeed: vi.fn().mockResolvedValue(1),
+        syncApplyNext: vi.fn(async () => {
+          order.push('sync-page');
+          return {
+            kind: 'hydrated',
+            lane: 'tasks',
+            write: {
+              revision: '2',
+              revisionAdvanced: true,
+              searchChangedBuckets: [],
+              changed: [],
+              affectedOps: [],
+              reset: false,
+              revalidations: [],
+            },
+          };
+        }),
+        syncFinish: vi.fn().mockResolvedValue({ ok: true, result: syncResult }),
+        syncAbort: vi.fn(),
+      }),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}\n'))
+    );
+    const record = vi.fn();
+    const onStorageResetRequired = vi.fn();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      onStorageResetRequired,
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    const port = { postMessage: vi.fn() };
+    const sync = () =>
+      core.handleRequest(port, {
+        id: 100 + flushWal.mock.calls.length,
+        kind: 'sync-start',
+        args: {
+          url: 'https://api.example.test/items/soup/graphql/stream',
+          headers: {},
+          pass: 'first' as const,
+          queries: {},
+        },
+      });
+
+    try {
+      // A page the sync wrote waits for the quiet wait, as any cache write.
+      await sync();
+      await settle();
+      expect(order).toContain('sync-page');
+      expect(order).not.toContain('flush');
+      expect(delay.armed()).toEqual([250]);
+      delay.elapse();
+      await vi.waitFor(() => expect(order.at(-1)).toBe('flush'));
+      await settle();
+
+      // The flush after the next page fails: its reset is reported.
+      const flushError = Object.assign(new Error('opfs flush failed'), {
+        cacheStorageResetRequired: true,
+      });
+      flushWal.mockRejectedValueOnce(flushError);
+      await sync();
+      await settle();
+      expect(delay.armed()).toEqual([250]);
+      delay.elapse();
+      await vi.waitFor(() =>
+        expect(onStorageResetRequired).toHaveBeenCalledExactlyOnceWith(
+          flushError
+        )
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'graphql_cache.wal_flush',
+          outcome: 'error',
+        })
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('flushes a sync page an overdue flush ran before, while the stream waits for more', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async (): Promise<boolean> => {
+      order.push('flush');
+      return true;
+    });
+    let now = 0;
+    let pages = 0;
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        syncBegin: vi.fn().mockResolvedValue('{"lanes":[]}'),
+        // One chunk carries two pages.
+        syncFeed: vi.fn().mockResolvedValue(2),
+        syncApplyNext: vi.fn(async () => {
+          pages += 1;
+          order.push(`sync-page-${pages}`);
+          // The first page takes the oldest unflushed write past 2 s, so
+          // the flush runs before the second page, not after it.
+          if (pages === 1) now = 2_100;
+          return {
+            kind: 'hydrated',
+            lane: 'tasks',
+            write: {
+              revision: String(pages + 1),
+              revisionAdvanced: true,
+              searchChangedBuckets: [],
+              changed: [],
+              affectedOps: [],
+              reset: false,
+              revalidations: [],
+            },
+          };
+        }),
+        syncFinish: vi.fn().mockResolvedValue({
+          ok: true,
+          result: { reason: 'complete', durationMs: 1, bytes: 3, lanes: [] },
+        }),
+        syncAbort: vi.fn(),
+      }),
+    });
+    // The stream sends that chunk and stays open: no later step runs.
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                body = controller;
+                controller.enqueue(new TextEncoder().encode('{}\n'));
+              },
+            })
+          )
+      )
+    );
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    const port = { postMessage: vi.fn() };
+    const run = core.handleRequest(port, {
+      id: 100,
+      kind: 'sync-start',
+      args: {
+        url: 'https://api.example.test/items/soup/graphql/stream',
+        headers: {},
+        pass: 'first' as const,
+        queries: {},
+      },
+    });
+
+    try {
+      await vi.waitFor(() => expect(order).toContain('sync-page-2'));
+      await settle();
+      expect(order).toEqual(['sync-page-1', 'flush', 'sync-page-2']);
+      // The second page arms the quiet wait itself, and is flushed by it.
+      expect(delay.armed()).toEqual([250]);
+      delay.elapse();
+      await vi.waitFor(() => expect(order.at(-1)).toBe('flush'));
+    } finally {
+      body.close();
+      await run;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reports a WAL flush of 200 ms or more, and no faster one', async () => {
+    const order: string[] = [];
+    let now = 0;
+    let flushTakes = 0;
+    let flushed = true;
+    const flushWal = vi.fn(async () => {
+      now += flushTakes;
+      return flushed;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue(walFlushEngine(order, flushWal)),
+    });
+    const record = vi.fn();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    const flushes = () =>
+      record.mock.calls.filter(
+        ([observation]) => observation.name === 'graphql_cache.wal_flush'
+      );
+
+    flushTakes = 199;
+    await requests.write();
+    await settle();
+    delay.elapse();
+    await vi.waitFor(() => expect(flushWal).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(flushes()).toEqual([]);
+
+    flushTakes = 200;
+    await requests.write();
+    await settle();
+    delay.elapse();
+    await vi.waitFor(() => expect(flushes()).toHaveLength(1));
+    expect(flushes()[0]?.[0]).toEqual({
+      name: 'graphql_cache.wal_flush',
+      operationCategory: 'storage',
+      outcome: 'success',
+      durationMs: 200,
+    });
+
+    // A slow call that found nothing to flush is not a slow flush.
+    flushTakes = 300;
+    flushed = false;
+    await requests.write();
+    await settle();
+    delay.elapse();
+    await vi.waitFor(() => expect(flushWal).toHaveBeenCalledTimes(3));
+    await settle();
+    expect(flushes()).toHaveLength(1);
+  });
+
+  it('runs an idle WAL copy that fell due during a WAL flush once the flush ends', async () => {
+    const order: string[] = [];
+    let finishFlush: (() => void) | undefined;
+    let hold = false;
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      if (hold) {
+        await new Promise<void>((resolve) => {
+          finishFlush = resolve;
+        });
+      }
+      return true;
+    });
+    const checkpointIfDue = vi.fn(async () => {
+      order.push('copy');
+      return { ran: false, backfilledFrames: 0, walFrames: 0 };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        checkpointIfDue,
+      }),
+    });
+    const delay = delayTimer();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => 0,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+      afterQuiet: quiet.afterQuiet,
+    });
+    const requests = walFlushRequests(core);
+    await requests.init();
+    await settle();
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledOnce());
+    delay.elapse();
+    await vi.waitFor(() => expect(flushWal).toHaveBeenCalledOnce());
+    await settle();
+    quiet.elapse();
+    order.length = 0;
+    checkpointIfDue.mockClear();
+    hold = true;
+
+    await requests.write();
+    await settle();
+    delay.elapse();
+    await vi.waitFor(() => expect(finishFlush).toBeDefined());
+    // The copy's quiet ends while the flush holds the engine: it waits.
+    quiet.elapse();
+    expect(checkpointIfDue).not.toHaveBeenCalled();
+    finishFlush?.();
+    await vi.waitFor(() => expect(quiet.armed()).toBe(1));
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['write', 'flush', 'copy']));
+  });
+
+  it('cancels a pending WAL flush on drain', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async () => true);
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        close: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    await requests.write();
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    await core.drain();
+    expect(delay.armed()).toEqual([]);
+    expect(flushWal).not.toHaveBeenCalled();
+  });
 
   it('checkpoints the WAL once quiet after a write, after the requests that follow it', async () => {
     const order: string[] = [];
@@ -3599,6 +5007,306 @@ describe('CacheWorkerCore', () => {
     expect(quiet.afterQuiet).not.toHaveBeenCalled();
   });
 
+  it('writes the Mail attachment facts in batches once quiet, then copies the WAL', async () => {
+    const order: string[] = [];
+    // The last batch of a cache without optimistic Mail documents reads
+    // none and still writes the marker.
+    const steps = [
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 0, done: true, ran: true },
+    ];
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      return steps.shift() ?? { documents: 0, done: true, ran: false };
+    });
+    const checkpointIfDue = vi.fn(async () => {
+      order.push('checkpoint');
+      return { ran: true, walFrames: 600, backfilledFrames: 600 };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writeAttachmentFacts).not.toHaveBeenCalled();
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'facts', 'facts']));
+    // One event per batch, the last included, so a drain between two loses
+    // none.
+    expect(
+      record.mock.calls
+        .map(([observation]) => observation)
+        .filter(({ name }) => name === 'graphql_cache.attachment_facts')
+        .map(({ operationCategory, outcome, count }) => ({
+          operationCategory,
+          outcome,
+          count,
+        }))
+    ).toEqual(
+      [64, 64, 0].map((count) => ({
+        operationCategory: 'storage',
+        outcome: 'success',
+        count,
+      }))
+    );
+    // The batches committed: the WAL copy follows the next quiet period.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(quiet.armed()).toBe(1);
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'checkpoint'])
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(quiet.armed()).toBe(0);
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(3);
+  });
+
+  it('flushes the WAL after Mail attachment fact batches, between them once overdue', async () => {
+    const order: string[] = [];
+    let now = 0;
+    const steps = [
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 0, done: true, ran: true },
+    ];
+    // Each batch takes a second, so the third ends when the first's COMMIT
+    // has waited the 2 s bound for its flush.
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      now += 1_000;
+      return steps.shift() ?? { documents: 0, done: true, ran: false };
+    });
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        writeAttachmentFacts,
+      }),
+    });
+    const quiet = quietTimer();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'flush'])
+    );
+    await settle();
+    // The flush re-armed the idle wait; the last batch follows it.
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'flush', 'facts'])
+    );
+    await settle();
+    // Its COMMIT is flushed once the worker has been quiet.
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual([
+        'facts',
+        'facts',
+        'facts',
+        'flush',
+        'facts',
+        'flush',
+      ])
+    );
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(4);
+  });
+
+  it('flushes the WAL after an attachment step that ran no batch', async () => {
+    // The step that finds the last doubted shadow gone records the facts as
+    // complete, a COMMIT, while it reports `ran: false`.
+    const order: string[] = [];
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      return { documents: 0, done: true, ran: false };
+    });
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        writeAttachmentFacts,
+      }),
+    });
+    const quiet = quietTimer();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => 0,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts']));
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'flush']));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('records no batch for a cache that already has its attachment facts', async () => {
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockResolvedValue({ documents: 0, done: true, ran: false });
+    const checkpointIfDue = vi
+      .fn()
+      .mockResolvedValue({ ran: false, walFrames: 4, backfilledFrames: 0 });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(writeAttachmentFacts).toHaveBeenCalledTimes(1)
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledTimes(1));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+    expect(
+      record.mock.calls.filter(
+        ([observation]) => observation.name === 'graphql_cache.attachment_facts'
+      )
+    ).toEqual([]);
+  });
+
+  it('runs a request that arrives during a batch before the next batch', async () => {
+    const order: string[] = [];
+    let finishBatch!: () => void;
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishBatch = () => {
+              order.push('facts');
+              resolve({ documents: 64, done: false, ran: true });
+            };
+          })
+      )
+      .mockImplementation(async () => {
+        order.push('facts');
+        return { documents: 3, done: true, ran: true };
+      });
+    const readQuery = vi.fn(async (_opId: string | undefined) => {
+      order.push('read');
+      return { kind: 'miss' };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({ writeAttachmentFacts, readQuery }),
+    });
+    const quiet = quietTimer();
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(writeAttachmentFacts).toHaveBeenCalledTimes(1)
+    );
+    const read = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'during-batch',
+      query: 'query Read { read }',
+    });
+    finishBatch();
+    await read;
+    expect(order).toEqual(['facts', 'read']);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+    expect(quiet.armed()).toBe(1);
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'read', 'facts']));
+  });
+
+  it('stops the attachment fact batches for this engine when one fails', async () => {
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockRejectedValue(new Error('cache turso database error'));
+    const checkpointIfDue = vi
+      .fn()
+      .mockResolvedValue({ ran: false, walFrames: 4, backfilledFrames: 0 });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'graphql_cache.attachment_facts',
+          outcome: 'error',
+        })
+      )
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledTimes(1));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+  });
+
   it('cancels a pending WAL checkpoint on drain and waits for a running one', async () => {
     let finishCheckpoint!: () => void;
     const checkpointIfDue = vi.fn(
@@ -3738,6 +5446,12 @@ describe('CacheWorkerCore', () => {
           order.push('invalidate');
           return written;
         }),
+        readRecordsByKeys: vi.fn(
+          async (_document: string, _fragment: string, keys: string[]) => {
+            order.push(`rows:${keys[0]}`);
+            return { revision: INITIAL_CACHE_REVISION, records: [] };
+          }
+        ),
         teardownOperation: vi.fn(async () => {
           order.push('teardown');
         }),
@@ -3823,7 +5537,7 @@ describe('CacheWorkerCore', () => {
       expect(messages.filter((message) => !message.ok)).toEqual([]);
     });
 
-    it('lets no request that writes, and no read behind a fence, run between', async () => {
+    it("lets no request that writes, and no read behind a fence or its operation's teardown, run between", async () => {
       const order: string[] = [];
       const { engine, prepareStarted, release } = splitEngine(order);
       const { core, port } = await start(engine);
@@ -3862,7 +5576,7 @@ describe('CacheWorkerCore', () => {
           kind: 'teardown',
           opId: 'client:gone',
         }),
-        second.core.handleRequest(second.port, read(4, 'client:remount'))
+        second.core.handleRequest(second.port, read(4, 'client:gone'))
       );
       fenced.release();
       await Promise.all(sentAgain);
@@ -3871,7 +5585,181 @@ describe('CacheWorkerCore', () => {
         'read:client:before',
         'commit',
         'teardown',
-        'read:client:remount',
+        'read:client:gone',
+      ]);
+    });
+
+    it("runs reads queued past another operation's teardown, which a write behind it does not hurry", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = splitEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, hydrate(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, {
+          id: 3,
+          kind: 'teardown',
+          opId: 'client:gone',
+        }),
+        // It waits for the hydrate's write, so it lends the teardown nothing.
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id: 4,
+          kind: 'write',
+          query: 'query Gone { gone }',
+          data: { gone: true },
+          registration: { opId: 'client:gone' },
+        }),
+        core.handleRequest(port, read(5, 'client:other'))
+      );
+      release();
+      await Promise.all(sent);
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:other',
+        'commit',
+        'teardown',
+        'write',
+      ]);
+    });
+
+    it("runs reads ahead of another operation's teardown, which a remount behind it does not hurry", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = splitEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, hydrate(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, {
+          id: 3,
+          kind: 'read',
+          opId: 'client:other',
+          query: 'query Other { other }',
+        }),
+        core.handleRequest(port, {
+          id: 4,
+          kind: 'teardown',
+          opId: 'client:gone',
+        }),
+        // Visible, and waiting for the teardown, which can't run before the
+        // commit.
+        core.handleRequest(port, read(5, 'client:gone'))
+      );
+      release();
+      await Promise.all(sent);
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:other',
+        'commit',
+        'teardown',
+        'read:client:gone',
+      ]);
+    });
+
+    it('runs a typed search sent during a hydrate ahead of an invalidation queued past a teardown', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = splitEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, hydrate(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, {
+          id: 3,
+          kind: 'teardown',
+          opId: 'client:gone',
+        }),
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id: 4,
+          kind: 'invalidate',
+          keys: ['Document:1'],
+        }),
+        core.handleRequest(port, {
+          id: 5,
+          kind: 'read-records-by-keys',
+          document: 'fragment Item on GraphqlSoupDocument { id }',
+          fragmentName: 'Item',
+          keys: ['GraphqlSoupDocument:typed'],
+          priority: 'typed-search',
+        })
+      );
+      release();
+      await Promise.all(sent);
+      expect(order).toEqual([
+        'prepare:first',
+        'rows:GraphqlSoupDocument:typed',
+        'commit',
+        'invalidate',
+        'teardown',
+      ]);
+    });
+
+    it("runs a read queued past another operation's teardown during a hydrate", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = splitEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, hydrate(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, {
+          id: 3,
+          kind: 'teardown',
+          opId: 'client:gone',
+        }),
+        core.handleRequest(port, {
+          id: 4,
+          kind: 'read',
+          opId: 'client:other',
+          query: 'query Other { other }',
+        })
+      );
+      release();
+      await Promise.all(sent);
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:other',
+        'commit',
+        'teardown',
+      ]);
+    });
+
+    it("doesn't let a remount hurry its operation's older read during a hydrate", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = splitEngine(order);
+      const { core, port } = await start(engine);
+
+      const sent = [core.handleRequest(port, hydrate(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, {
+          id: 3,
+          kind: 'read',
+          opId: 'client:x',
+          query: 'query X { x }',
+        }),
+        core.handleRequest(port, read(4, 'client:y')),
+        core.handleRequest(port, {
+          id: 5,
+          kind: 'teardown',
+          opId: 'client:x',
+        }),
+        // It waits for the teardown, which can't run before the commit, so
+        // lending it to the older read would only delay the visible one.
+        core.handleRequest(port, read(6, 'client:x'))
+      );
+      release();
+      await Promise.all(sent);
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:y',
+        'read:client:x',
+        'commit',
+        'teardown',
+        'read:client:x',
       ]);
     });
 
@@ -4109,6 +5997,278 @@ describe('CacheWorkerCore', () => {
       await core.handleRequest(port, hydrate(2, 'first'));
       expect(order).toEqual(['hydrateQuery']);
       expect(messages.at(-1)).toMatchObject({ id: 2, ok: true });
+    });
+  });
+
+  describe('streamed sync', () => {
+    const args = {
+      url: 'https://api.example.test/items/soup/graphql/stream',
+      headers: {},
+      pass: 'first' as const,
+      queries: {},
+    };
+    const result = {
+      reason: 'complete',
+      durationMs: 1,
+      bytes: 3,
+      lanes: [{ id: 'tasks', pages: 1, items: 1, writeMs: 1, done: true }],
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function startedCore(engine: Record<string, unknown>) {
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const messages: unknown[] = [];
+      const port = {
+        postMessage: (message: unknown) => messages.push(message),
+      };
+      const core = new CacheWorkerCore();
+      core.addPort(port);
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      return { core, port, messages };
+    }
+
+    it('writes pages through the engine queue and publishes them like hydration', async () => {
+      const engine = {
+        syncBegin: vi.fn().mockResolvedValue('{"lanes":[]}'),
+        syncFeed: vi.fn().mockResolvedValue(1),
+        syncApplyNext: vi.fn().mockResolvedValue({
+          kind: 'hydrated',
+          lane: 'tasks',
+          write: {
+            revision: '2',
+            revisionAdvanced: true,
+            searchChangedBuckets: ['task'],
+            changed: [],
+            affectedOps: [],
+            reset: false,
+            revalidations: [],
+          },
+        }),
+        syncFinish: vi.fn().mockResolvedValue({ ok: true, result }),
+        syncAbort: vi.fn(),
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}\n'))
+      );
+      const { core, port, messages } = await startedCore(engine);
+
+      await core.handleRequest(port, { id: 2, kind: 'sync-start', args });
+
+      expect(messages).toContainEqual({
+        authorityGeneration: TEST_AUTHORITY_GENERATION,
+        kind: 'cache-hydrated',
+        revision: '2',
+        searchChangedBuckets: ['task'],
+      });
+      expect(messages).toContainEqual({
+        id: 2,
+        ok: true,
+        result: { ok: true, result },
+      });
+    });
+
+    it('answers the saved lane state without touching the run', async () => {
+      const lanes = [
+        {
+          id: 'tasks',
+          resume: { cursor: 'c1' },
+          pages: 1,
+          items: 2,
+          passStartedAt: '2026-11-02T11:00:00.000Z',
+          completedAt: null,
+          watermark: null,
+        },
+      ];
+      const engine = {
+        ...idleSyncEngine(),
+        syncLanes: vi.fn().mockResolvedValue(lanes),
+      };
+      const { core, port, messages } = await startedCore(engine);
+
+      await core.handleRequest(port, { id: 2, kind: 'sync-lanes' });
+
+      expect(messages).toContainEqual({
+        authorityGeneration: TEST_AUTHORITY_GENERATION,
+        id: 2,
+        ok: true,
+        result: lanes,
+      });
+      expect(engine.syncBegin).not.toHaveBeenCalled();
+      expect(engine.syncAbort).not.toHaveBeenCalled();
+    });
+
+    const aborted = {
+      id: 2,
+      ok: true,
+      result: {
+        ok: false,
+        failure: { kind: 'aborted' },
+        partial: { ...result, reason: 'maxPages' },
+      },
+    };
+
+    /** A stream request that stays open until it is aborted. */
+    function stubHangingFetch(): Promise<void> {
+      let fetched!: () => void;
+      const fetchedOnce = new Promise<void>((resolve) => {
+        fetched = resolve;
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((_url: unknown, init: RequestInit) => {
+          fetched();
+          return new Promise((_resolve, reject) =>
+            init.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            )
+          );
+        })
+      );
+      return fetchedOnce;
+    }
+
+    function idleSyncEngine() {
+      return {
+        syncBegin: vi.fn().mockResolvedValue('{"lanes":[]}'),
+        syncFeed: vi.fn(),
+        syncApplyNext: vi.fn(),
+        syncFinish: vi.fn(),
+        syncAbort: vi.fn().mockResolvedValue({ ...result, reason: 'maxPages' }),
+      };
+    }
+
+    it('ends a run the runtime aborts before the drain, replying before the engine closes', async () => {
+      let messages: unknown[] = [];
+      // The run's reply must reach the tab before the engine goes away.
+      const close = vi.fn(async () => {
+        expect(messages).toContainEqual(aborted);
+      });
+      const started = await startedCore({ ...idleSyncEngine(), close });
+      messages = started.messages;
+      const { core, port } = started;
+      const fetched = stubHangingFetch();
+
+      const run = core.handleRequest(port, { id: 2, kind: 'sync-start', args });
+      await fetched;
+      // As the runtime does on drain-engine.
+      core.abortSync();
+      await core.drain();
+      await run;
+
+      expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('aborts a run when the cache is cleared', async () => {
+      const engine = {
+        ...idleSyncEngine(),
+        clear: vi.fn().mockResolvedValue({ revision: '1' }),
+      };
+      const { core, port, messages } = await startedCore(engine);
+      const fetched = stubHangingFetch();
+
+      const run = core.handleRequest(port, { id: 2, kind: 'sync-start', args });
+      await fetched;
+      await core.handleRequest(port, { id: 3, kind: 'clear' });
+      await run;
+
+      expect(messages).toContainEqual(aborted);
+      expect(engine.syncAbort).toHaveBeenCalledOnce();
+    });
+
+    it('aborts a run when a permission transition retires the generation', async () => {
+      const next = '00000000-0000-4000-8000-000000000099';
+      const engine = {
+        ...idleSyncEngine(),
+        transitionAuthority: vi.fn(async (identity: string) => ({
+          authority: { ...testAuthority(identity), generation: next },
+          revision: '1',
+          changed: true,
+          affectedOps: [],
+        })),
+      };
+      const { core, port, messages } = await startedCore(engine);
+      const fetched = stubHangingFetch();
+
+      const run = core.handleRequest(port, { id: 2, kind: 'sync-start', args });
+      await fetched;
+      await core.handleRequest(port, {
+        id: 3,
+        kind: 'transition-authority',
+        identity: 'scope-1',
+        expected: TEST_AUTHORITY_GENERATION,
+        policy: 'team:denied',
+      });
+      await run;
+
+      expect(messages).toContainEqual(aborted);
+    });
+
+    it('drops the engine run when the authority cannot be read for a write', async () => {
+      let readable = true;
+      const engine = {
+        ...idleSyncEngine(),
+        currentAuthority: async (identity: string) => {
+          if (!readable) throw new Error('storage unavailable');
+          return testAuthority(identity);
+        },
+        syncFeed: vi.fn(async () => {
+          readable = false;
+          return 1;
+        }),
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}\n'))
+      );
+      const { core, port, messages } = await startedCore(engine);
+
+      await core.handleRequest(port, { id: 2, kind: 'sync-start', args });
+
+      expect(messages).toContainEqual(
+        expect.objectContaining({
+          id: 2,
+          result: expect.objectContaining({
+            ok: false,
+            failure: { kind: 'write', message: 'storage unavailable' },
+          }),
+        })
+      );
+      expect(engine.syncAbort).toHaveBeenCalledOnce();
+    });
+
+    it('refreshes every view when a sync write fails in the engine', async () => {
+      const engine = {
+        ...idleSyncEngine(),
+        syncFeed: vi.fn().mockResolvedValue(1),
+        // The page was written; saving its lane state failed.
+        syncApplyNext: vi.fn().mockRejectedValue(new Error('disk full')),
+        currentRevision: vi.fn().mockResolvedValue('7'),
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}\n'))
+      );
+      const { core, port, messages } = await startedCore(engine);
+
+      await core.handleRequest(port, { id: 2, kind: 'sync-start', args });
+
+      expect(messages).toContainEqual({
+        authorityGeneration: TEST_AUTHORITY_GENERATION,
+        kind: 'cache-changed',
+        revision: '7',
+      });
+      expect(messages).toContainEqual(
+        expect.objectContaining({
+          id: 2,
+          result: expect.objectContaining({
+            failure: { kind: 'write', message: 'disk full' },
+          }),
+        })
+      );
     });
   });
 });

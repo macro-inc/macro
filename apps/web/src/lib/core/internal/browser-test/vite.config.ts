@@ -96,14 +96,16 @@ export default defineConfig({
         )
           return `${webDirectory}/src/lib/core/context/quickAccess/context.ts`;
         if (
-          importer?.endsWith('/crm/filter-adapter.tsx') &&
+          importer?.endsWith('/queries/contacts/recipient-source.ts') &&
           [
-            '@app/preferences/make-flagged-persisted',
-            '@components/app/split-layout/entry-state',
-            '@core/user/util',
+            '@core/context/channels',
+            '@core/user/inboxOnly',
+            './use-directory',
           ].includes(source)
         )
-          return `${directory}/soup-filter-adapters.tsx`;
+          // `directory` ends with a slash. The fixture imports this file too,
+          // and a build keeps two copies of a module reached by two spellings.
+          return `${directory}share-recipient-adapters.ts`;
         if (
           importer?.endsWith('/queries/contacts/use-directory.ts') &&
           [
@@ -112,10 +114,7 @@ export default defineConfig({
           ].includes(source)
         )
           return `${directory}/calendar-adapters.tsx`;
-        if (
-          importer?.includes('/next-soup/filters/') ||
-          importer?.endsWith('/crm/collection-filters.ts')
-        ) {
+        if (importer?.includes('/next-soup/filters/')) {
           if (source === '@entity')
             return `${directory}/filter-entity-adapters.ts`;
           if (source === '@notifications')
@@ -160,6 +159,7 @@ export default defineConfig({
         '@core/user/use-contact-filter-options': `${directory}/list-filter-adapters.tsx`,
         '@app/lib/analytics/posthog': `${directory}/list-filter-adapters.tsx`,
         '@property/tags/use-tag-filter-group': `${directory}/list-filter-adapters.tsx`,
+        '@property/tags/drop-deleted-tags': `${directory}/list-filter-adapters.tsx`,
         '../context/drive-context': `${directory}/list-filter-adapters.tsx`,
         '../email-view/filters/use-email-filters': `${directory}/list-filter-adapters.tsx`,
         'loro-crdt': 'loro-crdt/base64',

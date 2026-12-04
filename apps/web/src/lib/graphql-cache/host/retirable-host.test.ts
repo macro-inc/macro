@@ -8,6 +8,7 @@ import {
 } from '../people/protocol';
 import { unsupportedContactSync } from '../people/test-support';
 import { INITIAL_CACHE_REVISION } from '../protocol';
+import { CacheSettlementUnwrittenError } from './errors';
 import { createNoopCacheHost } from './noop-host';
 import { createRetirableCacheHost, retainCacheHost } from './retirable-host';
 import type { CacheHost } from './types';
@@ -54,6 +55,25 @@ describe('createRetirableCacheHost', () => {
     expect(inner.readQuery).toHaveBeenCalledOnce();
   });
 
+  it('forwards its owner being ready until it is retired', () => {
+    let report: (() => void) | undefined;
+    const inner: CacheHost = {
+      ...disposedLikeHost(),
+      onOwnerReady: (cb) => {
+        report = cb;
+        return () => undefined;
+      },
+    };
+    const host = createRetirableCacheHost(inner);
+    const ready = vi.fn();
+    host.onOwnerReady?.(ready);
+    report?.();
+    host.dispose();
+    report?.();
+    expect(ready).toHaveBeenCalledOnce();
+    expect(() => host.onOwnerReady?.(ready)()).not.toThrow();
+  });
+
   it('turns every captured reference into a disabled cache on dispose', async () => {
     const inner = disposedLikeHost();
     const host = createRetirableCacheHost(inner);
@@ -87,10 +107,39 @@ describe('createRetirableCacheHost', () => {
     expect(inner.teardown).not.toHaveBeenCalled();
   });
 
+  it("forwards a filter read's priority and signal", async () => {
+    const inner = createNoopCacheHost();
+    const entityFilter = vi.spyOn(inner, 'entityFilter');
+    const host = createRetirableCacheHost(inner);
+    const args = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 1,
+    } as const;
+    const options = {
+      priority: 'typed-search',
+      signal: new AbortController().signal,
+    } as const;
+    await host.entityFilter(args, options);
+    expect(entityFilter).toHaveBeenCalledWith(args, options);
+  });
+
   it('forwards retry accounting and permanent-failure codes', async () => {
     const inner = createNoopCacheHost();
-    const defer = vi.spyOn(inner, 'deferOptimisticWrite');
-    const rollback = vi.spyOn(inner, 'rollbackOptimisticWrite');
+    const defer = vi
+      .spyOn(inner, 'deferOptimisticWrite')
+      .mockResolvedValue({ kind: 'deferred' });
+    const rollback = vi
+      .spyOn(inner, 'rollbackOptimisticWrite')
+      .mockResolvedValue({
+        kind: 'rolled-back',
+        revision: INITIAL_CACHE_REVISION,
+        revisionAdvanced: false,
+        changed: [],
+        affectedOps: [],
+        reset: false,
+      });
     const host = createRetirableCacheHost(inner);
     const claim = { owner: 'runner', generation: '2' };
     await host.deferOptimisticWrite('1', claim, 100, 'server failed', true);
@@ -107,6 +156,113 @@ describe('createRetirableCacheHost', () => {
       'exhausted',
       'MUTATION_RETRY_EXHAUSTED'
     );
+  });
+
+  it('refuses a settlement that arrives after retirement, writing nothing', async () => {
+    const commit = vi.fn(async () => ({
+      kind: 'committed' as const,
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: false,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    }));
+    const inner = {
+      ...createNoopCacheHost(),
+      disabled: false,
+      commitOptimisticWrite: commit,
+    };
+    const host = createRetirableCacheHost(inner);
+    // The queue runner captured the wrapper when it claimed the head.
+    const settle = host.commitOptimisticWrite;
+    const claim = { owner: 'runner', generation: '2' };
+    const args = {
+      generation: 'g',
+      query: 'mutation M { m }',
+      data: { m: true },
+    };
+    host.dispose();
+    await expect(settle('1', claim, args)).rejects.toBeInstanceOf(
+      CacheSettlementUnwrittenError
+    );
+    await expect(
+      host.deferOptimisticWrite('1', claim, 0, 'retry')
+    ).rejects.toBeInstanceOf(CacheSettlementUnwrittenError);
+    await expect(
+      host.rollbackOptimisticWrite('1', claim, 'failed')
+    ).rejects.toBeInstanceOf(CacheSettlementUnwrittenError);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('settles a head claimed before retirement through the host that claimed it', async () => {
+    vi.useFakeTimers();
+    const written = {
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: false,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    };
+    const head = (transactionId: string) => ({
+      transactionId,
+      uuid: `mutation-${transactionId}`,
+      superseded: false,
+      requiresConfirmation: false,
+      leaseGeneration: '1',
+      query: 'mutation M { m }',
+      variables: {},
+      attemptCount: 0,
+      serverFailureCount: 0,
+    });
+    const commit = vi.fn(async () => ({
+      kind: 'committed' as const,
+      ...written,
+    }));
+    const dispose = vi.fn();
+    const inner: CacheHost = {
+      ...createNoopCacheHost(),
+      disabled: false,
+      claimNextMutation: vi.fn(async () => head('1')),
+      enqueueOptimisticMutation: vi.fn(async () => ({
+        ...written,
+        transactionId: '2',
+        upsertKind: { kind: 'inserted' as const },
+        initialClaim: { kind: 'claimed' as const, mutation: head('2') },
+      })),
+      commitOptimisticWrite: commit,
+      dispose,
+    };
+    const host = createRetirableCacheHost(inner);
+    const claim = { owner: 'runner', generation: '1' };
+    const args = { generation: 'g', query: 'mutation M { m }', data: {} };
+    await host.claimNextMutation('runner', 0, 300_000);
+    await host.enqueueOptimisticMutation(
+      { uuid: 'mutation-2', query: 'mutation M { m }', data: {} } as never,
+      { owner: 'runner', nowMs: 0, leaseExpiresAtMs: 300_000 }
+    );
+    host.dispose();
+    // The engine is kept for the claimed heads, and writes their answers.
+    expect(dispose).not.toHaveBeenCalled();
+    await expect(host.commitOptimisticWrite('1', claim, args)).resolves.toEqual(
+      expect.objectContaining({ kind: 'committed' })
+    );
+    expect(dispose).not.toHaveBeenCalled();
+    // A second answer for the same head finds no pin, and nothing to write it.
+    await expect(
+      host.commitOptimisticWrite('1', claim, args)
+    ).rejects.toBeInstanceOf(CacheSettlementUnwrittenError);
+    // Past its lease the other head lets the engine go.
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(dispose).toHaveBeenCalledOnce();
+    await expect(
+      host.commitOptimisticWrite('2', claim, args)
+    ).rejects.toBeInstanceOf(CacheSettlementUnwrittenError);
+    expect(commit).toHaveBeenCalledOnce();
+    // Nothing claimed after retirement pins anything.
+    await expect(
+      host.claimNextMutation('runner', 0, 1)
+    ).resolves.toBeUndefined();
+    vi.useRealTimers();
   });
 
   it('publishes and searches people through the app wrapper, retiring captured capabilities too', async () => {
@@ -263,6 +419,60 @@ describe('createRetirableCacheHost', () => {
 
     expect(inner.dispose).toHaveBeenCalledOnce();
   });
+
+  it('reports an engine still opening as never ready once retired', async () => {
+    let opened = false;
+    const inner: CacheHost = {
+      ...disposedLikeHost(),
+      isReady: () => opened,
+      // Still opening; a retained lease keeps the inner host alive.
+      whenReady: () => new Promise<void>(() => {}),
+    };
+    const host = createRetirableCacheHost(inner);
+    const lease = retainCacheHost(host);
+    expect(host.isReady?.()).toBe(false);
+    const waiting = host.whenReady?.();
+
+    host.dispose();
+    opened = true;
+
+    await expect(waiting).resolves.toBeUndefined();
+    await expect(host.whenReady?.()).resolves.toBeUndefined();
+    expect(host.isReady?.()).toBe(false);
+    lease?.release();
+  });
+
+  it('passes readiness through while it is current', () => {
+    let opened = false;
+    const host = createRetirableCacheHost({
+      ...disposedLikeHost(),
+      isReady: () => opened,
+    });
+    expect(host.isReady?.()).toBe(false);
+    opened = true;
+    expect(host.isReady?.()).toBe(true);
+    expect(createRetirableCacheHost(disposedLikeHost()).isReady?.()).toBe(true);
+  });
+});
+
+it('keeps a paused host retainable, unlike a retired one', () => {
+  let paused = true;
+  const inner: CacheHost = Object.defineProperties(
+    { ...disposedLikeHost() },
+    { disabled: { get: () => paused }, paused: { get: () => paused } }
+  );
+  const host = createRetirableCacheHost(inner);
+  expect(host).toMatchObject({ disabled: true, paused: true });
+  expect(retainCacheHost(host)?.host).toBe(inner);
+  paused = false;
+  expect(host).toMatchObject({ disabled: false, paused: false });
+  expect(retainCacheHost(host)?.host).toBe(inner);
+
+  host.dispose();
+  paused = true;
+  expect(host.disabled).toBe(true);
+  expect(host.paused).toBeFalsy();
+  expect(retainCacheHost(host)).toBeUndefined();
 });
 
 it('keeps the physical host alive until every idempotent lease is released', async () => {
@@ -329,7 +539,7 @@ it('silences retired public subscriptions while retained storage still emits eve
   host.dispose();
   affected?.([2]);
   changed?.(INITIAL_CACHE_REVISION);
-  generation?.({ storage: 'preserved' });
+  generation?.({ storage: 'preserved', queue: 'preserved' });
   settled?.({ transactionId: 'draft', status: 'committed' });
   for (const callback of callbacks) expect(callback).not.toHaveBeenCalled();
   expect(inner.dispose).not.toHaveBeenCalled();

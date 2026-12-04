@@ -212,6 +212,42 @@ pub struct AccessRequest {
     pub requester_name: Option<String>,
 }
 
+/// Payload of [`Action::RecordMerged`]. Only values the team can see are
+/// stored; a teammate's private value stays in the owning domain's merge log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordMerge {
+    /// The merge, in the owning domain's merge log.
+    pub merge_id: Uuid,
+    /// The records merged in, with the names they had.
+    pub merged: Vec<MergedRecordName>,
+    /// Team-visible values the merge dropped because the entity's own won.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped: Vec<DroppedPropertyValue>,
+}
+
+/// A record merged into another, as it was named at the merge.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MergedRecordName {
+    /// The merged record's id, which now opens the entity.
+    pub id: String,
+    /// Its display name. When the entity or another record merged in has the
+    /// same name, it is followed by what tells it apart, in parentheses: a
+    /// person's primary address or company, a company's primary domain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A value a merge dropped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DroppedPropertyValue {
+    /// Property definition id.
+    pub property: String,
+    /// The merged record that held it.
+    pub record: String,
+    /// The value.
+    pub value: Value,
+}
+
 /// Payload of [`Action::TimeLogged`]. The entry's note is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimeLog {
@@ -305,6 +341,8 @@ pub enum Action {
     AccessRequested(AccessRequest),
     /// Time was logged on the entity (a task).
     TimeLogged(TimeLog),
+    /// Other records were merged into the entity (a CRM company or contact).
+    RecordMerged(RecordMerge),
 }
 
 /// The names captured when an entity is renamed.
@@ -386,6 +424,7 @@ impl Action {
             Action::AppearanceChanged(change) => payload(change),
             Action::AccessRequested(request) => payload(request),
             Action::TimeLogged(log) => payload(log),
+            Action::RecordMerged(merge) => payload(merge),
         };
         (tag, payload)
     }
@@ -432,6 +471,7 @@ impl Action {
             ActionTag::AppearanceChanged => Ok(Action::AppearanceChanged(parsed(payload)?)),
             ActionTag::AccessRequested => Ok(Action::AccessRequested(parsed(payload)?)),
             ActionTag::TimeLogged => Ok(Action::TimeLogged(parsed(payload)?)),
+            ActionTag::RecordMerged => Ok(Action::RecordMerged(parsed(payload)?)),
         }
     }
 }
@@ -568,6 +608,20 @@ pub enum Ingest {
     /// actor (unattributable activities are dropped until a system principal
     /// exists).
     Ignore,
+}
+
+/// Who may still show the rows a purge removed, read in the same statement
+/// that removes them: the entity's grants are already gone by then, so the
+/// rows are the only record of who held them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PurgedActivity {
+    /// Each removed row's subject, with the entities whose rows named them.
+    /// Their own feed and overview showed those rows.
+    pub subjects:
+        std::collections::HashMap<String, std::collections::HashSet<(EntityType, String)>>,
+    /// Everyone who shares a team with a subject. Their team feed may show
+    /// the rows, but they may never have seen the entities themselves.
+    pub teammates: std::collections::HashSet<String>,
 }
 
 /// One activity: a principal did something to an entity at a time.

@@ -15,7 +15,8 @@ use graphql_activity::{
 };
 use graphql_crm::{CrmRecord, GraphqlCrmPipelineEntry, load_pipeline_entries};
 use graphql_email::{
-    EmailContentKey, GraphqlEmailThreadFocus, GraphqlSoupEmailMessage, SoupEmailEdgeReader,
+    EmailContentKey, EmailThreadMailProjectionDataLoader, EmailThreadMetadataDataLoader,
+    GraphqlEmailThreadFocus, GraphqlSoupEmailMessage, SoupEmailEdgeReader,
     email_message_selection_requires_full_payload, load_email_messages, load_email_thread_focus,
     load_email_thread_mail_projection, load_email_thread_metadata, load_latest_email_message,
 };
@@ -25,9 +26,12 @@ use graphql_notification::{
     load_entity_notifications,
 };
 use graphql_permission::{
-    EntityPermissionEdgeReader, GraphqlEntityPermission, load_entity_permission,
+    EntityPermissionDataLoader, EntityPermissionEdgeReader, GraphqlEntityPermission,
+    load_entity_permission,
 };
-use graphql_properties::{EntityPropertyReader, GraphqlProperty, load_entity_properties};
+use graphql_properties::{
+    EntityPropertiesDataLoader, EntityPropertyReader, GraphqlProperty, load_entity_properties,
+};
 use graphql_soup::SoupEntityEdges;
 use graphql_time_tracking::{GraphqlTimeEntryPage, load_time_entries};
 use predicate_index::{RecordKey, utc_timestamp_micros};
@@ -36,6 +40,31 @@ use soup_filter_projection::{
 };
 use tracing::Instrument;
 use uuid::Uuid;
+
+/// The item field read through the permission loader.
+const VIEWER_PERMISSION_FIELD: &str = "viewerPermission";
+/// The item field read through the properties loader.
+const PROPERTIES_FIELD: &str = "properties";
+/// Email-thread fields read through the Mail projection loader: the cache
+/// projection and the Mail draft and preview fields resolved below. A field
+/// added there that reads the loader belongs here.
+const MAIL_PROJECTION_FIELDS: [&str; 5] = [
+    "cacheProjection",
+    "mailDraftState",
+    "mailAllPreview",
+    "mailDraftPreview",
+    "mailSentPreview",
+];
+/// Email-thread fields read through the metadata loader: link, timestamps
+/// and reminder fields resolved below.
+const METADATA_FIELDS: [&str; 6] = [
+    "linkId",
+    "latestInboundMessageTs",
+    "hasReceivedMail",
+    "reminderReturnedAt",
+    "latestOutboundMessageTs",
+    "latestNonSpamMessageTs",
+];
 
 /// The types of the edge readers for soup
 type EdgeReaders<NR, PR, ER, FR, AR, AcR> = PhantomData<fn() -> (NR, PR, ER, FR, AR, AcR)>;
@@ -138,6 +167,56 @@ where
         Ok(Some(encode_cache_projection_supplement(&supplement)?))
     }
 
+    async fn prefetch_page(ctx: &Context<'_>, edges: Vec<Self>, thread_ids: Vec<Uuid>) {
+        // What the page's items select decides which loaders it fills; the
+        // fields and their loaders are resolved below, in this crate.
+        let items = ctx.look_ahead().field("items");
+        let selects = |fields: &[&str]| fields.iter().any(|field| items.field(field).exists());
+        // A batch that fails is not cached: the fields load again and report
+        // the failure. Unavailable threads come back as values.
+        let permissions = async {
+            if selects(&[VIEWER_PERMISSION_FIELD])
+                && let Ok(loader) = ctx.data::<EntityPermissionDataLoader<AR>>()
+            {
+                let _ = loader
+                    .load_many(edges.iter().map(|edge| {
+                        model_entity::OwnedEntity::from(edge.permission_entity.clone())
+                    }))
+                    .await;
+            }
+        };
+        let properties = async {
+            if selects(&[PROPERTIES_FIELD])
+                && let Ok(loader) = ctx.data::<EntityPropertiesDataLoader<PR>>()
+            {
+                let _ = loader
+                    .load_many(
+                        edges
+                            .iter()
+                            .map(|edge| model_entity::OwnedEntity::from(edge.entity.clone())),
+                    )
+                    .await;
+            }
+        };
+        let projections = async {
+            if !thread_ids.is_empty()
+                && selects(&MAIL_PROJECTION_FIELDS)
+                && let Ok(loader) = ctx.data::<EmailThreadMailProjectionDataLoader<ER>>()
+            {
+                let _ = loader.load_many(thread_ids.iter().copied()).await;
+            }
+        };
+        let metadata = async {
+            if !thread_ids.is_empty()
+                && selects(&METADATA_FIELDS)
+                && let Ok(loader) = ctx.data::<EmailThreadMetadataDataLoader<ER>>()
+            {
+                let _ = loader.load_many(thread_ids.iter().copied()).await;
+            }
+        };
+        tokio::join!(permissions, properties, projections, metadata);
+    }
+
     fn initiative_edges(initiative_id: Uuid) -> Self::InitiativeEdges {
         SoupInitiativeEdges { initiative_id }
     }
@@ -192,6 +271,13 @@ where
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Option<GraphqlEntityPermission>> {
         load_entity_permission::<AR>(ctx, self.permission_entity.clone()).await
+    }
+
+    async fn resolve_share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        graphql_soup::load_share_provenance(ctx, &self.entity).await
     }
 
     async fn resolve_activity(
@@ -530,6 +616,18 @@ where
     ) -> async_graphql::Result<Vec<GraphqlActivityEvent>> {
         self.resolve_activity(ctx, limit).await
     }
+
+    /// How this entity reached the authenticated viewer: the most direct of
+    /// their grants on it, by name first (an owner's grant counts), then a
+    /// direct message, a channel, a team. `null` when no grant of the
+    /// viewer's own reaches it. Read only when selected, in one lookup per
+    /// batch of entities.
+    async fn share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        self.resolve_share_provenance(ctx).await
+    }
 }
 
 /// default limit of messages if none is provided
@@ -766,6 +864,24 @@ impl SoupInitiativeEdges {
                 .await?
                 .completed_task_count,
         )
+    }
+
+    /// Rows of databases the viewer can read whose cells name this project,
+    /// by database name, then table and row order; at most 200.
+    async fn referencing_database_rows(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<graphql_databases::GraphqlDatabaseRowReference>> {
+        graphql_databases::load_project_row_references(ctx, self.initiative_id).await
+    }
+
+    /// Rows of pipelines the viewer can open whose cells name this project,
+    /// by pipeline name, then row order; at most 200.
+    async fn referencing_pipeline_rows(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<graphql_crm::GraphqlCrmPipelineRowReference>> {
+        graphql_crm::load_project_pipeline_rows(ctx, self.initiative_id).await
     }
 }
 

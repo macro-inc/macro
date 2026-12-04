@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT slot.session_id\n            FROM agent_session_fanout_slot slot\n            JOIN agent_session session ON session.id = slot.session_id\n            WHERE slot.user_id = $1\n            AND slot.waiting_since <= now()\n            AND session.archived_by IS NULL\n            ORDER BY slot.waiting_since, slot.session_id\n            LIMIT GREATEST(\n                0,\n                $2 - (\n                    SELECT COUNT(*)\n                    FROM agent_session_fanout_slot held\n                    JOIN agent_session running ON running.id = held.session_id\n                    WHERE held.user_id = $1\n                    AND held.claimed_at IS NOT NULL\n                    AND (\n                        running.turn_state IN ('starting', 'running', 'stopping')\n                        OR held.claimed_at > now() - make_interval(secs => $3)\n                    )\n                )\n            )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d3c7bb9e1f7d20f0619cc4b1f99e7330f493635c6bbe0689735a3d169f41b281"
+}

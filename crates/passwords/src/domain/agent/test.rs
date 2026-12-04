@@ -22,6 +22,7 @@ use std::{
     },
 };
 
+mod credential;
 pub(crate) mod fakes;
 mod totp_window;
 
@@ -72,6 +73,7 @@ pub(crate) fn vault() -> Vault {
         publishers: Mutex::new(HashMap::new()),
         retired: Mutex::new(vec![]),
         deferred: Mutex::new(vec![]),
+        credential_events: Mutex::new(vec![]),
     });
     let directory = Arc::new(FakeDirectory {
         agent: Mutex::new(Some(DirectoryAgent {
@@ -87,14 +89,18 @@ pub(crate) fn vault() -> Vault {
     let availability = Arc::new(FakeAgentAvailability {
         enabled: AtomicBool::new(true),
         configured: AtomicBool::new(true),
-        calls: AtomicUsize::new(0),
+        disabled_for: Mutex::new(vec![]),
+        evaluated: Mutex::new(vec![]),
     });
     let sink = Arc::new(FakeSink {
         delivered: Mutex::new(vec![]),
+        credential_hints: Mutex::new(vec![]),
         failing: Mutex::new(vec![]),
     });
     let service = AgentVaultService {
         vault: Arc::new(PasswordService {
+            setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: items.clone(),
             provider: provider.clone(),
             availability: Arc::new(FakeAvailability),
@@ -121,6 +127,7 @@ fn call() -> AgentCall {
         key_user: user(AGENT),
         team: TEAM,
         wake: Some(Uuid::now_v7().to_string()),
+        run: None,
     }
 }
 
@@ -143,6 +150,7 @@ fn insert(
             deleting: false,
             revision: 1,
             totp_key_id: None,
+            credential_use: None,
             metadata: ItemMetadata {
                 id: item,
                 team_id: TEAM,
@@ -213,7 +221,7 @@ fn disclose_password() -> Result<DiscloseRequest, AgentError> {
 }
 
 #[tokio::test]
-async fn flags_off_is_not_found_before_directory_provider_or_catalog() {
+async fn owner_flags_off_is_not_found_before_provider_or_catalog() {
     let vault = vault();
     vault.availability.enabled.store(false, Ordering::SeqCst);
     vault.availability.configured.store(false, Ordering::SeqCst);
@@ -222,14 +230,72 @@ async fn flags_off_is_not_found_before_directory_provider_or_catalog() {
         .disclose(call(), ItemId(Uuid::from_u128(1)), Err(AgentError::Invalid))
         .await;
     assert!(matches!(result, Err(AgentError::NotFound)));
-    assert_eq!(vault.directory.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(*vault.availability.evaluated.lock().unwrap(), vec![HUMAN]);
     assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
     assert_eq!(vault.items.calls.load(Ordering::SeqCst), 0);
     assert_eq!(vault.provider.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
-async fn no_agents_is_invalid_agent_even_without_a_provider() {
+async fn the_agent_is_admitted_under_its_owners_rollout_not_its_own() {
+    let vault = vault();
+    vault
+        .availability
+        .disabled_for
+        .lock()
+        .unwrap()
+        .push(AGENT.to_owned());
+    let result = vault
+        .service
+        .search(call(), SearchQuery::parse(None, None, None))
+        .await;
+    assert!(result.is_ok());
+    assert_eq!(*vault.availability.evaluated.lock().unwrap(), vec![HUMAN]);
+}
+
+#[tokio::test]
+async fn the_agent_is_not_found_when_only_its_own_flags_are_on() {
+    let vault = vault();
+    vault
+        .availability
+        .disabled_for
+        .lock()
+        .unwrap()
+        .push(HUMAN.to_owned());
+    let result = vault
+        .service
+        .search(call(), SearchQuery::parse(None, None, None))
+        .await;
+    assert!(matches!(result, Err(AgentError::NotFound)));
+    assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_failed_owner_flag_load_is_not_found() {
+    struct FailingFlags;
+    impl feature_flags::FeatureFlags for FailingFlags {
+        async fn load(
+            &self,
+            _: &MacroUserIdStr<'_>,
+        ) -> Result<feature_flags::FlagSnapshot, rootcause::Report> {
+            Err(rootcause::report!("synthetic flag load failure"))
+        }
+    }
+    let mut vault = vault();
+    vault.service.availability = Arc::new(crate::outbound::availability::PasswordAvailability {
+        flags: FailingFlags,
+        provider_configured: true,
+    });
+    let result = vault
+        .service
+        .search(call(), SearchQuery::parse(None, None, None))
+        .await;
+    assert!(matches!(result, Err(AgentError::NotFound)));
+    assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn an_unknown_caller_is_not_found_without_evaluating_any_flags() {
     let vault = vault();
     *vault.directory.agent.lock().unwrap() = None;
     vault.availability.configured.store(false, Ordering::SeqCst);
@@ -237,7 +303,8 @@ async fn no_agents_is_invalid_agent_even_without_a_provider() {
         .service
         .search(call(), SearchQuery::parse(None, None, None))
         .await;
-    assert!(matches!(result, Err(AgentError::InvalidAgent)));
+    assert!(matches!(result, Err(AgentError::NotFound)));
+    assert!(vault.availability.evaluated.lock().unwrap().is_empty());
     assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
 }
 
@@ -656,6 +723,17 @@ async fn update_replaces_one_slot_and_preserves_everything_else() {
     );
 }
 
+#[test]
+fn a_disclosure_for_a_request_header_is_accepted_beside_copy() {
+    for purpose in ["copy", "request_header"] {
+        let request = serde_json::from_value::<DiscloseRequest>(serde_json::json!({
+            "selector": {"kind": "api", "field": "secret"},
+            "purpose": purpose,
+        }));
+        assert!(request.is_ok(), "{purpose}");
+    }
+}
+
 #[tokio::test]
 async fn closed_wire_shapes_reject_unknown_fields_and_type_purpose() {
     for body in [
@@ -818,7 +896,7 @@ async fn non_managers_cannot_review_and_see_no_requests() {
         .pending_requests(
             &teammate,
             TEAM,
-            service::review::ReviewQuery::parse(None, None, None),
+            service::review::ReviewQuery::parse(None, None, None, None),
         )
         .await
         .unwrap();
@@ -1198,7 +1276,7 @@ async fn item_review_lists_a_creator_grant_without_a_request() {
         .pending_requests(
             &admin,
             TEAM,
-            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None),
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
         )
         .await
         .unwrap();
@@ -1217,10 +1295,118 @@ async fn item_review_lists_a_creator_grant_without_a_request() {
         .pending_requests(
             &teammate,
             TEAM,
-            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None),
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
         )
         .await;
     assert!(matches!(denied, Err(AgentError::Forbidden)));
+}
+
+#[tokio::test]
+async fn agent_review_lists_one_agents_requests_and_access_on_managed_items() {
+    let vault = vault();
+    let granted = creator_login(&vault, 1);
+    let requested = insert(
+        &vault,
+        2,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("u", "p"),
+    );
+    insert(
+        &vault,
+        3,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("u", "p"),
+    );
+    vault
+        .service
+        .request_access(
+            call(),
+            requested,
+            Ok(AccessRequestBody {
+                permission: Permission::View,
+            }),
+        )
+        .await
+        .unwrap();
+    let admin = Actor {
+        user_id: user(ADMIN),
+    };
+
+    let first = vault
+        .service
+        .pending_requests(
+            &admin,
+            TEAM,
+            service::review::ReviewQuery::parse(None, Some(AGENT.into()), Some("1".into()), None),
+        )
+        .await
+        .unwrap();
+    let second = vault
+        .service
+        .pending_requests(
+            &admin,
+            TEAM,
+            service::review::ReviewQuery::parse(
+                None,
+                Some(AGENT.into()),
+                Some("1".into()),
+                first.next_cursor.clone(),
+            ),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(first.requests.len(), 1);
+    assert_eq!(first.requests[0].item_id, granted);
+    assert_eq!(first.requests[0].status, RequestStatus::None);
+    assert_eq!(
+        first.requests[0].access.use_basis,
+        Some(UseBasis::CreatorGrant)
+    );
+    assert_eq!(
+        first.requests[0].access.grant_permission,
+        Some(Permission::Edit)
+    );
+    assert_eq!(first.next_cursor, Some(granted.0.to_string()));
+    assert_eq!(second.requests.len(), 1);
+    assert_eq!(second.requests[0].item_id, requested);
+    assert_eq!(second.requests[0].status, RequestStatus::Pending);
+    assert_eq!(second.next_cursor, None);
+
+    // A member manages only the items they created.
+    let teammate = Actor {
+        user_id: user(HUMAN),
+    };
+    let own = vault
+        .service
+        .pending_requests(
+            &teammate,
+            TEAM,
+            service::review::ReviewQuery::parse(None, Some(AGENT.into()), None, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(own.requests.len(), 1);
+    assert_eq!(own.requests[0].item_id, requested);
+
+    let both = vault
+        .service
+        .pending_requests(
+            &admin,
+            TEAM,
+            service::review::ReviewQuery::parse(
+                Some(granted.0.to_string()),
+                Some(AGENT.into()),
+                None,
+                None,
+            ),
+        )
+        .await;
+    assert!(matches!(both, Err(AgentError::Invalid)));
 }
 
 #[tokio::test]
@@ -1666,7 +1852,7 @@ async fn reviewed_access(vault: &Vault, item: ItemId) -> serde_json::Value {
         .pending_requests(
             &admin,
             TEAM,
-            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None),
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
         )
         .await
         .unwrap();
@@ -1810,4 +1996,74 @@ async fn access_reports_the_current_grant_apart_from_authority() {
             "useBasis"
         ]
     );
+}
+
+#[tokio::test]
+async fn a_reviewer_may_grant_an_admitted_agent_only_the_items_they_manage() {
+    let vault = vault();
+    insert(
+        &vault,
+        1,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("a", "b"),
+    );
+    insert(
+        &vault,
+        2,
+        ADMIN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("a", "b"),
+    );
+    let human = Actor {
+        user_id: user(HUMAN),
+    };
+    let admin = Actor {
+        user_id: user(ADMIN),
+    };
+    let ids = |page: crate::domain::models::ItemPage| {
+        page.items
+            .into_iter()
+            .map(|item| item.view.metadata.id.0.as_u128())
+            .collect::<Vec<_>>()
+    };
+    let query = || crate::domain::models::ItemQuery {
+        limit: 50,
+        ..Default::default()
+    };
+
+    // The member manages only what they created; the admin manages both.
+    let own = vault
+        .service
+        .grantable_items(&human, TEAM, &user(AGENT), query())
+        .await
+        .unwrap();
+    assert_eq!(ids(own), [1]);
+    let mut all = ids(vault
+        .service
+        .grantable_items(&admin, TEAM, &user(AGENT), query())
+        .await
+        .unwrap());
+    all.sort_unstable();
+    assert_eq!(all, [1, 2]);
+
+    // An unknown account, or an agent whose computer is gone, is no target.
+    assert!(matches!(
+        vault.service.grant_target(&admin, TEAM, &user(HUMAN)).await,
+        Err(AgentError::NotFound)
+    ));
+    vault
+        .directory
+        .agent
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .computer_live = false;
+    assert!(matches!(
+        vault.service.grant_target(&admin, TEAM, &user(AGENT)).await,
+        Err(AgentError::NotFound)
+    ));
 }

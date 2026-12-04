@@ -88,6 +88,7 @@ async fn join_refuses_viewers_without_participant_access() {
 #[tokio::test]
 async fn join_preserves_another_call_by_default() {
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_call_by_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(Some(started_event_call(STARTED_EVENT_CREATOR))) }));
@@ -116,6 +117,7 @@ async fn join_preserves_another_call_by_default() {
 #[tokio::test]
 async fn join_refuses_to_replace_an_existing_connection_by_default() {
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_call_by_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(Some(started_event_call(STARTED_EVENT_CREATOR))) }));
@@ -160,7 +162,7 @@ async fn occupied_call_checks_program_only_expiry_before_staying_open() {
         .returning(|_| Box::pin(async { Ok(1) }));
     repo.expect_archive_call_if_program_only()
         .times(1)
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     repo.expect_archive_call_if_empty().never();
     let service = join_service(repo, MockRtcClient::new());
 

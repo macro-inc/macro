@@ -10,7 +10,7 @@ use messages::domain::{
     api::MessageServiceApi,
     models::{
         MessageAttribution, MessageParent, PatchMessageNotificationPolicy, PostMessage,
-        PostMessageNotificationPolicy, ThreadAnchor,
+        PostMessageNotificationPolicy, ThreadAnchor, VideoRegion,
     },
     ports::{MessageError, MessagePatch},
     service::MessageView,
@@ -63,6 +63,10 @@ carries no text, so which words it covers is not known.";
 const FIG_ANCHOR_INSTRUCTION: &str = "This discussion is pinned to a point on a design: on the \
 layer named by nodeId, offset by x and y from its origin, or on the page canvas when nodeId is null.";
 
+const VIDEO_ANCHOR_INSTRUCTION: &str = "This discussion is attached to a moment in a video: \
+timeMs is the playback position in milliseconds, and region, when present, is the part of that \
+frame it is about, as fractions of the frame's width and height from its top-left corner.";
+
 const PIN_ANCHOR_INSTRUCTION: &str = "This discussion is pinned to a point on a PDF page rather \
 than to a span of text, so it covers no words.";
 
@@ -97,6 +101,11 @@ enum DiscussionAnchor {
         node_id: Option<String>,
         x: f64,
         y: f64,
+    },
+    /// A moment in a video, and optionally a region of that frame.
+    Video {
+        time_ms: u32,
+        region: Option<VideoRegion>,
     },
 }
 
@@ -222,6 +231,14 @@ fn append_document_anchor(prompt: &mut String, anchor: &DiscussionAnchor) {
                 "\n<anchor type=\"fig\">\n{FIG_ANCHOR_INSTRUCTION}\n{location}\n</anchor>\n"
             )
         }
+        DiscussionAnchor::Video { time_ms, region } => {
+            // Numbers only, so nothing here can close the tag.
+            let location = serde_json::json!({ "timeMs": time_ms, "region": region });
+            write!(
+                prompt,
+                "\n<anchor type=\"video\">\n{VIDEO_ANCHOR_INSTRUCTION}\n{location}\n</anchor>\n"
+            )
+        }
     };
 }
 
@@ -252,8 +269,8 @@ const THINKING_MESSAGE: &str = r#"<m-await>{"text":"Macro is thinking…","inlin
 const EMPTY_RESPONSE_FALLBACK: &str = "I wasn't able to come up with a response.";
 const ERROR_FALLBACK: &str = "Sorry — I ran into an error while responding.";
 
-/// Render the `<current_time>` block: now in the user's primary calendar
-/// time zone when one is known and parseable, UTC otherwise.
+/// Render the `<current_time>` block: now in the user's time zone when one is
+/// known and parseable, UTC otherwise.
 fn current_time_block(now: chrono::DateTime<chrono::Utc>, time_zone: Option<&str>) -> String {
     const FORMAT: &str = "%A, %B %-d, %Y, %-I:%M %p";
     let parsed = time_zone.map(|name| {
@@ -266,18 +283,19 @@ fn current_time_block(now: chrono::DateTime<chrono::Utc>, time_zone: Option<&str
     });
     let line = match parsed {
         Some((name, Ok(tz))) => format!(
-            "{} — {name}, the time zone of the user's primary calendar",
+            "{} — {name}, the user's own time zone",
             now.with_timezone(&tz).format(FORMAT)
         ),
-        // A calendar IS connected here, so the no-calendar wording would
-        // mislead the model into denying the connection.
+        // A zone IS known here, so the none-known wording would mislead the
+        // model into telling the user they have none.
         Some((_, Err(_))) => format!(
-            "{} — UTC; the user's own time zone is unknown (their calendar's time \
-             zone could not be interpreted)",
+            "{} — UTC; the user's own time zone is unknown (their time zone could \
+             not be interpreted)",
             now.format(FORMAT)
         ),
         None => format!(
-            "{} — UTC; the user's own time zone is unknown (no connected calendar)",
+            "{} — UTC; the user's own time zone is unknown (none is set and no \
+             connected calendar names one)",
             now.format(FORMAT)
         ),
     };
@@ -392,6 +410,7 @@ where
                 x,
                 y,
             },
+            ThreadAnchor::Video { time_ms, region } => DiscussionAnchor::Video { time_ms, region },
         });
         let mut thread_ids = HashSet::new();
         let mut lines = Vec::new();
@@ -464,8 +483,7 @@ where
                     Vec::new()
                 }
             },
-            self.time_zones
-                .primary_time_zone(event.requesting_user.as_ref()),
+            self.time_zones.time_zone(event.requesting_user.as_ref()),
         );
 
         let mut prompt = format!("Conversation parent: {}\n", serde_json::to_string(parent)?);

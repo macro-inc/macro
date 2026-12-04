@@ -6,7 +6,7 @@ import { openNotification } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from './context/notifications-inbox-context';
 import { agentTurnParams } from './primitives/notification-location';
-import { rowEntity } from './primitives/row-entity';
+import { rowChannelName, rowEntity } from './primitives/row-entity';
 
 type PasswordsVisibility = {
   enabled: () => boolean;
@@ -35,12 +35,39 @@ function isPasswordRequest(notification: UnifiedNotification, teamId: string) {
   );
 }
 
-/** Team groups only present requests for the currently available vault. Server ACLs remain authoritative. */
+/** A notice that the viewer's CRM email sharing for this team changed. */
+function isEmailSharingNotice(
+  notification: UnifiedNotification,
+  teamId: string
+) {
+  const metadata = notification.notification_metadata;
+  return (
+    metadata.tag === 'crm_email_sharing_changed' &&
+    notification.entity_type === 'team' &&
+    notification.entity_id === teamId &&
+    metadata.content?.teamId === teamId
+  );
+}
+
+/** A team row that only says the viewer's CRM email sharing changed. */
+const isEmailSharingRow = (row: NotificationInboxRow) =>
+  row.type === 'email_sharing_changed' &&
+  row.content.notifications.length > 0 &&
+  row.content.notifications.every((notification) =>
+    isEmailSharingNotice(notification, row.content.entity.id)
+  );
+
+/**
+ * Team groups only present requests for the currently available vault, and
+ * notices about the viewer's own CRM email sharing. Server ACLs remain
+ * authoritative.
+ */
 export function isVisibleInboxRow(
   row: NotificationInboxRow,
   passwords: PasswordsVisibility | undefined
 ) {
   if (row.content.entity.type !== 'team') return true;
+  if (isEmailSharingRow(row)) return true;
   if (!passwords?.enabled()) return false;
   const teamId = passwords.teamId();
   if (!teamId || row.content.entity.id !== teamId) return false;
@@ -82,6 +109,7 @@ async function openStackNotification(
     await openEntityInSplitFromUnifiedList(rowEntity(row, notification), {
       openInNewSplit: options.newSplit,
       splitHandle: options.splitHandle,
+      commentOnTouch: true,
     });
     return;
   }
@@ -106,14 +134,16 @@ export function openNotificationInSplit(
   if (
     row.content.entity.type === 'team' &&
     options.notification &&
-    (!isPasswordRequest(options.notification, row.content.entity.id) ||
+    ((!isPasswordRequest(options.notification, row.content.entity.id) &&
+      !isEmailSharingNotice(options.notification, row.content.entity.id)) ||
       !row.content.notifications.some(
         (notification) => notification.id === options.notification?.id
       ))
   )
     return;
   // A runtime or team has no page of its own: its newest notification opens
-  // its target (Settings → Machines, or the vault item a request is about).
+  // its target (Settings → Machines, the vault item a request is about, or
+  // Settings → CRM for a change to the viewer's email sharing).
   const notification =
     options.notification ??
     (row.content.entity.type === 'harness' || row.content.entity.type === 'team'
@@ -125,6 +155,8 @@ export function openNotificationInSplit(
       : openEntityInSplitFromUnifiedList(rowEntity(row), {
           openInNewSplit: options.newSplit,
           splitHandle: options.splitHandle,
+          channelFallbackName: rowChannelName(row),
+          commentOnTouch: true,
         }),
     'notifications-inbox'
   );

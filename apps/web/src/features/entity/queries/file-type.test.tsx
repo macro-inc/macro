@@ -7,8 +7,6 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn<() => Promise<boolean>>(),
   preview: vi.fn(),
   history: vi.fn(),
-  soup: vi.fn(),
-  rollback: vi.fn(),
   failure: vi.fn(),
 }));
 vi.mock('@core/component/FileList/itemOperations', () => ({
@@ -21,10 +19,6 @@ vi.mock('@queries/history/history', () => ({
   setHistoryItemFileType: mocks.history,
 }));
 vi.mock('@queries/preview', () => ({ setPreviewFileType: mocks.preview }));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: () => undefined,
-  optimisticUpdateSoupEntity: mocks.soup,
-}));
 vi.mock('@queries/soup/normalized-cache/own-touch', () => ({
   ownTouchStamp: () => '2026-10-01T00:00:00Z',
 }));
@@ -33,25 +27,17 @@ import { createUpdateFileTypeMutation } from './file-type';
 
 let client: QueryClient;
 let dispose: (() => void) | undefined;
-let cache: { preview: string; history: string; soup: string };
+let cache: { preview: string; history: string };
 let mutation: ReturnType<typeof createUpdateFileTypeMutation>;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  cache = { preview: 'txt', history: 'txt', soup: 'txt' };
+  cache = { preview: 'txt', history: 'txt' };
   mocks.preview.mockImplementation((_id: string, fileType: string) => {
     cache.preview = fileType;
   });
   mocks.history.mockImplementation((_id: string, fileType: string) => {
     cache.history = fileType;
-  });
-  mocks.soup.mockImplementation(({ data }: { data: { fileType: string } }) => {
-    const original = cache.soup;
-    cache.soup = data.fileType;
-    mocks.rollback.mockImplementation(() => {
-      cache.soup = original;
-    });
-    return { rollback: mocks.rollback };
   });
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   dispose = render(
@@ -89,10 +75,10 @@ it.each([false, true])(
       'Failed to update file type'
     );
     await started.promise;
-    expect(cache).toEqual({ preview: 'md', history: 'md', soup: 'md' });
+    expect(cache).toEqual({ preview: 'md', history: 'md' });
     if (retired) {
       await cacheSessionGeneration.transition(async () => {
-        cache = { preview: 'pdf', history: 'pdf', soup: 'pdf' };
+        cache = { preview: 'pdf', history: 'pdf' };
       });
     }
     response.resolve(false);
@@ -101,9 +87,7 @@ it.each([false, true])(
     expect(cache).toEqual({
       preview: expected,
       history: expected,
-      soup: expected,
     });
-    expect(mocks.rollback).toHaveBeenCalledTimes(retired ? 0 : 1);
     expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
       'Failed to update file type'
     );
@@ -124,11 +108,10 @@ it('preserves a successful server outcome across retirement without restoring ol
   });
   await started.promise;
   await cacheSessionGeneration.transition(async () => {
-    cache = { preview: 'pdf', history: 'pdf', soup: 'pdf' };
+    cache = { preview: 'pdf', history: 'pdf' };
   });
   response.resolve(true);
   await expect(pending).resolves.toBe(true);
-  expect(cache).toEqual({ preview: 'pdf', history: 'pdf', soup: 'pdf' });
-  expect(mocks.rollback).not.toHaveBeenCalled();
+  expect(cache).toEqual({ preview: 'pdf', history: 'pdf' });
   expect(mocks.failure).not.toHaveBeenCalled();
 });

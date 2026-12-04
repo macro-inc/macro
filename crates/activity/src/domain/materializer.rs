@@ -22,6 +22,7 @@ impl<R: ActivityRepo, P: ActivityRealtimePublisher> ActivityMaterializer<R, P> {
 
     /// Announces only after a successful durable write. Replayed inserts retain
     /// deterministic ids; missed best-effort delivery is repaired by a fetch.
+    /// A replayed purge finds no rows left, so it announces to no one.
     pub async fn apply(&self, ingest: Ingest) -> Result<(), R::Err> {
         match ingest {
             Ingest::Insert(rows) => {
@@ -32,8 +33,8 @@ impl<R: ActivityRepo, P: ActivityRealtimePublisher> ActivityMaterializer<R, P> {
             }
             Ingest::Purge(entities) => {
                 if !entities.is_empty() {
-                    self.repo.purge_entities(&entities).await?;
-                    self.realtime.publish_invalidated().await;
+                    let purged = self.repo.purge_entities(&entities).await?;
+                    self.realtime.publish_purged(&purged).await;
                 }
             }
             Ingest::Ignore => {}

@@ -995,6 +995,16 @@ const shortcutSections: ShortcutSection[] = [
               description: 'Next window tab (Mac app)',
             },
             {
+              keys: ['opt+cmd+arrowright'],
+              codes: ['AltLeft', 'MetaLeft', 'ArrowRight'],
+              description: 'Next window tab (Mac app)',
+            },
+            {
+              keys: ['opt+cmd+arrowleft'],
+              codes: ['AltLeft', 'MetaLeft', 'ArrowLeft'],
+              description: 'Previous window tab (Mac app)',
+            },
+            {
               keys: ['cmd+1'],
               codes: ['MetaLeft', 'Digit1'],
               description: 'Go to a window tab by its position (Mac app)',
@@ -1015,11 +1025,6 @@ const shortcutSections: ShortcutSection[] = [
         keys: ['shift+enter'],
         codes: ['ShiftLeft', 'Enter'],
         description: 'Open item in a new split',
-      },
-      {
-        keys: ['opt+enter'],
-        codes: ['AltLeft', 'Enter'],
-        description: 'Open item in place of the preview',
       },
       { keys: ['arrowup'], codes: ['ArrowUp'], description: 'Move up' },
       { keys: ['arrowdown'], codes: ['ArrowDown'], description: 'Move down' },

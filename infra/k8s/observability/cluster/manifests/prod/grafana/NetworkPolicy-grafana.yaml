@@ -41,6 +41,13 @@ spec:
         - port: 3000
           protocol: TCP
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: alloy
+      ports:
+        - port: 3000
+          protocol: TCP
+    - from:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: grafana

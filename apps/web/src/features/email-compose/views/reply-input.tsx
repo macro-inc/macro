@@ -20,7 +20,13 @@ import { ToggleButton as KToggleButton } from '@kobalte/core/toggle-button';
 import { isIOS } from '@solid-primitives/platform';
 import { Button, cn, SendButton, Surface, Tooltip } from '@ui';
 import type { LexicalEditor } from 'lexical';
-import { $getRoot, COMMAND_PRIORITY_CRITICAL, KEY_TAB_COMMAND } from 'lexical';
+import {
+  $getRoot,
+  COMMAND_PRIORITY_CRITICAL,
+  COMMAND_PRIORITY_LOW,
+  KEY_ESCAPE_COMMAND,
+  KEY_TAB_COMMAND,
+} from 'lexical';
 import {
   type Accessor,
   children,
@@ -35,6 +41,12 @@ import { MessageOperationRecovery } from '../../email-message/views/message-oper
 import { createAttachmentViewer } from '../components/attachment-viewer';
 import { CreateEventButton } from '../components/create-event-button';
 import { DraftBackMenu } from '../components/draft-back-menu';
+import {
+  DraftLoadError,
+  PendingReply,
+  ReloadingDraft,
+  ReplyDraftSkeleton,
+} from '../components/draft-load-states';
 import { DraftSyncStatus } from '../components/draft-sync-status';
 import { EmailDateSelector } from '../components/email-date-selector';
 import {
@@ -51,6 +63,7 @@ import { proposesMeeting } from '../core/meeting-intent';
 import { plainTextToHtml } from '../core/plain-text-to-html';
 import { registerCcBccHotkeys } from '../primitives/cc-bcc-hotkeys';
 import { registerDraftActionHotkeys } from '../primitives/draft-action-hotkeys';
+import { createDraftLoadRetry } from '../primitives/draft-load-retry';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
 import { registerToggleAppendedThread } from '../primitives/prepare-email-body';
@@ -81,6 +94,7 @@ type ReplyInputViewProps = Omit<
   | 'recordMention'
   | 'focusAfterReplyRequest'
   | 'initialSavedDraftId'
+  | 'retriedLoad'
 > & {
   context: EmailComposeContext;
   onReloadDraft?: () => void;
@@ -101,6 +115,7 @@ export function ReplyInputView(props: ReplyInputViewProps) {
     () => read && initialId,
     async (id) => await read!(id)
   );
+  const retry = createDraftLoadRetry(refetch);
   const initialSavedDraftId = () => {
     const initial = saved();
     return initial?.persistence === 'committed'
@@ -118,23 +133,39 @@ export function ReplyInputView(props: ReplyInputViewProps) {
   return (
     <Show
       when={!saved.loading}
-      fallback={<div role="status">Loading draft…</div>}
+      fallback={
+        <PendingReply
+          mobileCompose={props.mobileCompose}
+          scheduleEnabled={props.context.presentation.scheduleEnabled}
+        >
+          <ReloadingDraft onMount={retry.holdLoading}>
+            <ReplyDraftSkeleton
+              mobile={!!props.mobileCompose}
+              watermark={!props.context.hasPaidAccess()}
+            />
+          </ReloadingDraft>
+        </PendingReply>
+      }
     >
       <Show
         when={!saved.error}
         fallback={
-          <div role="alert">
-            Unable to load local draft.{' '}
-            <button onClick={() => fireAndForget(refetch(), 'email-compose')}>
-              Retry
-            </button>
-          </div>
+          <PendingReply
+            mobileCompose={props.mobileCompose}
+            scheduleEnabled={props.context.presentation.scheduleEnabled}
+          >
+            <DraftLoadError
+              onRetry={retry.retry}
+              onMountRetry={retry.holdRetry}
+            />
+          </PendingReply>
         }
       >
         <LoadedReplyInputView
           {...props}
           draft={saved()?.draft ?? props.draft}
           initialSavedDraftId={initialSavedDraftId()}
+          takeRetriedFocus={retry.takeFocus}
           localDraft={saved()?.local}
           localAttachments={saved()?.attachments}
           preloadedHtml={restoredHtml()}
@@ -145,7 +176,11 @@ export function ReplyInputView(props: ReplyInputViewProps) {
 }
 
 function LoadedReplyInputView(
-  props: ReplyInputViewProps & Pick<ReplyComposerOptions, 'initialSavedDraftId'>
+  props: ReplyInputViewProps &
+    Pick<ReplyComposerOptions, 'initialSavedDraftId'> & {
+      /** Whether this reply takes the keyboard after a Retry; asked once, as it mounts. */
+      takeRetriedFocus: () => boolean;
+    }
 ) {
   const composeContext = props.context;
   const footer = children(() => props.footer);
@@ -175,6 +210,7 @@ function LoadedReplyInputView(
       isEditingExisting: props.isEditingExisting,
       draft: props.draft,
       initialSavedDraftId: props.initialSavedDraftId,
+      retriedLoad: props.takeRetriedFocus(),
       localDraft: props.localDraft,
       localAttachments: props.localAttachments,
       preloadedHtml: props.preloadedHtml,
@@ -284,6 +320,27 @@ function LoadedReplyInputView(
   };
   onMount(() => props.mobileCompose?.registerClose(requestClose));
   const isMobileCompose = () => props.mobileCompose !== undefined;
+  const handBackToThread = (target: 'selected' | 'last') => {
+    // An open that is still focusing the reply would take the keyboard back.
+    state.cancelPendingFocus();
+    const moved = ctx.exitToThread(target);
+    // A caret left in the reply would take the next key typed on the message.
+    editor()?.blur();
+    return moved;
+  };
+  const leaveReply = () => {
+    if (isMobileCompose()) {
+      requestClose();
+      return true;
+    }
+    // Move focus back to the message
+    handBackToThread('selected');
+    if (collectDraft() === null) {
+      // Delete draft and close reply
+      fireAndForget(deleteDraftAndReset(), 'email-compose');
+    }
+    return true;
+  };
   const composePortalScope = () =>
     isMobileCompose() ? ('local' as const) : undefined;
   // File sharing and editor plugin wiring belong to this view. The controller only
@@ -318,6 +375,22 @@ function LoadedReplyInputView(
         KEY_TAB_COMMAND,
         (e) => e.shiftKey && !$canOutdentSelection(),
         COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    // Below the editor's menus, which take Escape while open, and above the
+    // editor's own blur, which would leave the keyboard on the page. The
+    // full-screen phone reply leaves Escape to its dialog.
+    .use((editor) =>
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        (e) => {
+          if (isMobileCompose()) return false;
+          e.preventDefault();
+          // After the key's editor update, which reading the draft would commit early.
+          queueMicrotask(leaveReply);
+          return true;
+        },
+        COMMAND_PRIORITY_LOW
       )
     )
     .withFilePaste({
@@ -421,7 +494,7 @@ function LoadedReplyInputView(
           });
         },
         keyDownHandler: () => {
-          return ctx.exitToThread('last');
+          return handBackToThread('last');
         },
         hotkeyToken: TOKENS.email.previousMessage,
       });
@@ -430,23 +503,7 @@ function LoadedReplyInputView(
         hotkey: 'escape',
         scopeId: composeHotkeyScope,
         description: 'Close reply',
-        keyDownHandler: () => {
-          if (isMobileCompose()) {
-            requestClose();
-            return true;
-          }
-          const draft = collectDraft();
-          const isEmpty = draft === null;
-
-          if (isEmpty) {
-            // Delete draft and close reply
-            deleteDraftAndReset().catch(() => {});
-          } else {
-            // Move focus back to the message
-            ctx.exitToThread('selected');
-          }
-          return true;
-        },
+        keyDownHandler: leaveReply,
         // Let editable fields handle Escape before closing the reply.
         runWithInputFocused: false,
         hotkeyToken: TOKENS.email.cancelReply,
@@ -518,16 +575,20 @@ function LoadedReplyInputView(
     </Show>
   );
 
+  const discardLabel = () => (savedDraftId() ? 'Delete draft' : 'Discard');
+
   const AttachButton = () => (
     <Button
       variant="ghost"
       ref={(el) =>
         fileSelector(el, () => ({
           multiple: true,
+          nativeUpload: true,
           onSelect: handleAddAttachments,
         }))
       }
       size="icon-md"
+      aria-label="Attach"
       tooltip="Attach"
       disabled={editingDisabled()}
     >
@@ -610,9 +671,16 @@ function LoadedReplyInputView(
         <Show when={isMobileCompose()}>
           <MobileReplyToolbar
             onBack={requestClose}
+            discard={{
+              label: discardLabel(),
+              disabled: editingDisabled(),
+              onDiscard: () =>
+                fireAndForget(deleteDraftAndReset(), 'email-compose'),
+            }}
             attachRef={(element) =>
               fileSelector(element, () => ({
                 multiple: true,
+                nativeUpload: true,
                 onSelect: handleAddAttachments,
               }))
             }
@@ -666,6 +734,7 @@ function LoadedReplyInputView(
           portalScope={composePortalScope}
           replyType={state.replyType}
           disabled={editingDisabled}
+          recipientError={state.recipientError}
         />
         <div
           class={cn(
@@ -839,7 +908,8 @@ function LoadedReplyInputView(
                 <Button
                   variant="ghost"
                   onClick={deleteDraftAndReset}
-                  tooltip={savedDraftId() ? 'Delete draft' : 'Discard'}
+                  aria-label={discardLabel()}
+                  tooltip={discardLabel()}
                   size="icon-md"
                   disabled={editingDisabled()}
                 >

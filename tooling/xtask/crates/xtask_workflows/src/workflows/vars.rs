@@ -72,6 +72,26 @@ pub const GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER: Var =
 /// Service account CI acts as on Google Play, a repo *variable*.
 pub const GOOGLE_PLAY_SERVICE_ACCOUNT: Var = Var("GOOGLE_PLAY_SERVICE_ACCOUNT");
 
+/// Azure Artifact Signing for the Windows desktop installer, repo *variables*
+/// (ids, not secrets): CI signs in with its GitHub OIDC token as an Entra app
+/// whose federated credential trusts the `desktop-windows-signing` environment
+/// ([`super::desktop_windows`]). While any is empty, Windows builds stay
+/// unsigned workflow artifacts.
+pub const WINDOWS_SIGNING_AZURE_TENANT_ID: Var = Var("WINDOWS_SIGNING_AZURE_TENANT_ID");
+/// See [`WINDOWS_SIGNING_AZURE_TENANT_ID`]: the Entra app's client id.
+pub const WINDOWS_SIGNING_AZURE_CLIENT_ID: Var = Var("WINDOWS_SIGNING_AZURE_CLIENT_ID");
+/// See [`WINDOWS_SIGNING_AZURE_TENANT_ID`]: the regional endpoint, such as
+/// `https://eus.codesigning.azure.net`.
+pub const WINDOWS_SIGNING_ENDPOINT: Var = Var("WINDOWS_SIGNING_ENDPOINT");
+/// See [`WINDOWS_SIGNING_AZURE_TENANT_ID`]: the Artifact Signing account.
+pub const WINDOWS_SIGNING_ACCOUNT: Var = Var("WINDOWS_SIGNING_ACCOUNT");
+/// See [`WINDOWS_SIGNING_AZURE_TENANT_ID`]: the Public Trust certificate profile.
+pub const WINDOWS_SIGNING_PROFILE: Var = Var("WINDOWS_SIGNING_PROFILE");
+/// `true` lets a signed Windows build reach the release, the update feed and
+/// the download pages, a repo *variable*. Set it once a person has tested a
+/// signed build on Windows 10 and 11.
+pub const WINDOWS_DESKTOP_RELEASE: Var = Var("WINDOWS_DESKTOP_RELEASE");
+
 /// Cloudflare account id. A repo *variable* (not a secret).
 pub const CLOUDFLARE_ACCOUNT_ID: Var = Var("CLOUDFLARE_ACCOUNT_ID");
 
@@ -115,6 +135,41 @@ pub const CI_SCCACHE_NAME: &str = "sccache-ci";
 /// from the other deploy workflows' heavily-churned default `linux-mid`
 /// volume.
 pub const WEB_CI_CACHE_TAG: &str = "web-ci";
+
+/// The runner volume and remote sccache of `Main Tests`' web suites on
+/// `main`, which no pull request job writes
+/// ([`super::web_app_check_main::main_web_runner`]).
+pub const MAIN_TESTS_WEB_CACHE_TAG: &str = "main-tests-web";
+
+/// The runner volume and remote sccache of `Main Tests`' workspace suite on
+/// `main`, which no pull request job writes.
+pub const MAIN_TESTS_CACHE_TAG: &str = "main-tests";
+
+/// The input of `Main Tests`' suite workflows that is `true` only when the
+/// run is of `main` itself. `Main Tests`' base job sets it from a
+/// case-sensitive comparison: an expression's `github.ref ==
+/// 'refs/heads/main'` ignores case, so it would hold for a branch named
+/// `Main` too.
+pub const MAIN_CACHES_INPUT: &str = "main_caches";
+
+/// The definition of [`MAIN_CACHES_INPUT`].
+pub fn main_caches_input() -> gh_workflow::WorkflowInput {
+    gh_workflow::WorkflowInput::string()
+        .description("true when the caller runs on main itself: use main's caches")
+        .required(false)
+        .default("false")
+}
+
+/// `main` when the run is of `main` ([`MAIN_CACHES_INPUT`]), else
+/// `branch`: the cache a `Main Tests` job uses. A run by hand on another
+/// branch tests that branch's code, so it uses the caches pull requests
+/// write, and only `main`'s code writes the caches `main`'s verdict reads.
+pub fn on_main_or(main: &str, branch: &str) -> String {
+    gh_workflow::expr::typed::input::<gh_workflow::expr::typed::Str>(MAIN_CACHES_INPUT)
+        .eq("true")
+        .then_else(main.to_owned(), branch.to_owned())
+        .to_string()
+}
 
 /// Nix-only PR checks. They read a Nix store back, so they stay off the small
 /// profile's default volume, where other jobs would overwrite that store.

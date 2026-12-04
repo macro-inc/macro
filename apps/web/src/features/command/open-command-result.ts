@@ -1,4 +1,5 @@
 import { openChatWithMessage } from '@app/features/chat/ChatWithAgentButton';
+import { searchTypeOperator } from '@app/features/next-soup/core/search-operator-filters';
 import { createGlobalSearchOpener } from '@app/features/next-soup/open-search';
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { t } from '@app/lib/i18n';
@@ -7,14 +8,21 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName } from '@core/constant/allBlocks';
-import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
+import {
+  enableSearchOperators,
+  isFeatureEnabled,
+  USE_MACRO_PR_SUMMARY_BLOCK,
+} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { openExternalUrl } from '@core/util/url';
 import { isGithubPrEntity } from '@entity';
 import { projectRouteId } from '../projects/core/route';
 import { routineContent } from '../routines/routine-navigation';
-import { getCategorySearchFilters } from './category-search-filters';
+import {
+  categorySearchIndex,
+  getCategorySearchFilters,
+} from './category-search-filters';
 import {
   type CommandMenuItem,
   isAskAiItem,
@@ -87,12 +95,31 @@ export function createCommandResultOpener(
     // Fall back to the search preset (not `{}`) so uncategorized searches
     // keep the search view's baseline exclusions (foreign entities, CRM).
     const preset = getViewPreset('search');
-    const overrides = getCategorySearchFilters(item.category);
-    const filters = overrides?.filters ?? preset?.filters ?? {};
-    const clientFilters =
-      overrides?.clientFilters ?? preset?.clientFilters ?? {};
+    if (!isFeatureEnabled(enableSearchOperators)) {
+      const overrides = getCategorySearchFilters(item.category);
+      navigateSearch(
+        {
+          query: item.query,
+          filters: overrides?.filters ?? preset?.filters ?? {},
+          clientFilters:
+            overrides?.clientFilters ?? preset?.clientFilters ?? {},
+        },
+        openInNewSplit
+      );
+      return true;
+    }
+    // With typed search the category becomes a type: in the Search field,
+    // which shows the whole search.
+    const index = categorySearchIndex(item.category);
+    const query = [index && searchTypeOperator(index), item.query.trim()]
+      .filter(Boolean)
+      .join(' ');
     navigateSearch(
-      { query: item.query, filters, clientFilters },
+      {
+        query,
+        filters: preset?.filters ?? {},
+        clientFilters: preset?.clientFilters ?? {},
+      },
       openInNewSplit
     );
     return true;

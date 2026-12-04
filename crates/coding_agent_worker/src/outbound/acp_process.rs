@@ -126,6 +126,7 @@ impl AcpProcess {
 
             // A handoff descriptor number means nothing in the agent.
             command.env_remove(crate::handoff::HANDOFF_ENV);
+            command.env_remove(crate::update::APPLY_RECEIPT_FD);
             // The child leads its own process group so `ChildGuard` can kill
             // the whole tree. Agents commonly sit behind wrapper launchers
             // (`npx …`, `uvx …`): killing only the immediate child orphans the

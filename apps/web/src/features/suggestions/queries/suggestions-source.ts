@@ -105,11 +105,7 @@ export function useSuggestionsSource(): SuggestionsSource {
   const refresh = async () => {
     const read: WriteRead = { done: feed.refetch() };
     latestRead = read;
-    // Home's rows read their own entry: every reader follows a change.
-    await Promise.all([
-      followReplacingReads(read),
-      queryClient.invalidateQueries({ queryKey: suggestionsKeys.top._def }),
-    ]);
+    await followReplacingReads(read);
   };
   // A later write's read replaces this one's, and a write after that can
   // replace it again: wait until the read followed settles with no newer
@@ -190,6 +186,7 @@ export function useSuggestionsSource(): SuggestionsSource {
 
     return {
       counts: next.counts,
+      topics: next.topics,
       suggestions: next.suggestions.map((suggestion) => {
         const before = previous?.suggestions.find(
           (other) => other.id === suggestion.id

@@ -55,26 +55,26 @@ async fn the_cap_counts_active_sub_routines_and_not_finished_one_time_ones(pool:
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
     let parent = repo
-        .create_action(sample_action(user_owner(USER_A), "parent"))
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
         .await
         .unwrap();
     for index in 0..49 {
-        repo.create_action(child_of(&parent, &format!("child {index}"), None))
+        repo.create_action(child_of(&parent, &format!("child {index}"), None), None)
             .await
             .unwrap();
     }
     // Finished one-time sub-routines take no room.
     for index in 0..3 {
-        repo.create_action(finished_once(&parent, &format!("done {index}")))
+        repo.create_action(finished_once(&parent, &format!("done {index}")), None)
             .await
             .unwrap();
     }
 
-    repo.create_action(child_of(&parent, "the fiftieth", None))
+    repo.create_action(child_of(&parent, "the fiftieth", None), None)
         .await
         .unwrap();
     let refused = repo
-        .create_action(child_of(&parent, "one too many", None))
+        .create_action(child_of(&parent, "one too many", None), None)
         .await
         .unwrap_err();
 
@@ -90,24 +90,24 @@ async fn a_parent_has_one_sub_routine_per_key(pool: PgPool) {
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
     let parent = repo
-        .create_action(sample_action(user_owner(USER_A), "parent"))
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
         .await
         .unwrap();
     let other = repo
-        .create_action(sample_action(user_owner(USER_A), "other parent"))
+        .create_action(sample_action(user_owner(USER_A), "other parent"), None)
         .await
         .unwrap();
     let first = repo
-        .create_action(child_of(&parent, "first", Some("task-1")))
+        .create_action(child_of(&parent, "first", Some("task-1")), None)
         .await
         .unwrap();
 
     let taken = repo
-        .create_action(child_of(&parent, "second", Some("task-1")))
+        .create_action(child_of(&parent, "second", Some("task-1")), None)
         .await
         .unwrap_err();
     // The same key under another parent names another routine.
-    repo.create_action(child_of(&other, "elsewhere", Some("task-1")))
+    repo.create_action(child_of(&other, "elsewhere", Some("task-1")), None)
         .await
         .unwrap();
 
@@ -130,11 +130,11 @@ async fn deleting_a_parent_removes_its_sub_routines_and_their_registrations(pool
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
     let parent = repo
-        .create_action(sample_action(user_owner(USER_A), "parent"))
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
         .await
         .unwrap();
     let child = repo
-        .create_action(child_of(&parent, "child", None))
+        .create_action(child_of(&parent, "child", None), None)
         .await
         .unwrap();
     let appearance = EntityAppearance {
@@ -144,10 +144,13 @@ async fn deleting_a_parent_removes_its_sub_routines_and_their_registrations(pool
         color: None,
     };
     let kept = repo
-        .create_action(ScheduledAction {
-            appearance: appearance.clone(),
-            ..child_of(&parent, "kept", Some("kept"))
-        })
+        .create_action(
+            ScheduledAction {
+                appearance: appearance.clone(),
+                ..child_of(&parent, "kept", Some("kept"))
+            },
+            None,
+        )
         .await
         .unwrap();
     let key = SubRoutineKey::new("kept").unwrap();
@@ -213,7 +216,7 @@ async fn a_run_in_progress_is_found_by_its_routine_and_by_its_session(pool: PgPo
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
     let parent = repo
-        .create_action(sample_action(user_owner(USER_A), "parent"))
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
         .await
         .unwrap();
     let id = parent.id.unwrap();
@@ -238,15 +241,18 @@ async fn a_run_in_progress_is_found_by_its_routine_and_by_its_session(pool: PgPo
     // The run's history record takes the run's id, so what it created
     // points at it.
     let child = repo
-        .create_action(ScheduledAction {
-            sub_routine: Some(SubRoutine {
-                parent_id: id,
-                created_by_run_id: token.as_uuid(),
-                key: None,
-                paused_by_parent: false,
-            }),
-            ..sample_action(user_owner(USER_A), "child")
-        })
+        .create_action(
+            ScheduledAction {
+                sub_routine: Some(SubRoutine {
+                    parent_id: id,
+                    created_by_run_id: token.as_uuid(),
+                    key: None,
+                    paused_by_parent: false,
+                }),
+                ..sample_action(user_owner(USER_A), "child")
+            },
+            None,
+        )
         .await
         .unwrap();
     let now = Utc::now();
@@ -290,14 +296,14 @@ async fn a_sub_routine_created_off_with_its_parent_keeps_that_mark(pool: PgPool)
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
     let parent = repo
-        .create_action(sample_action(user_owner(USER_A), "parent"))
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
         .await
         .unwrap();
     let mut waiting = child_of(&parent, "waits for its parent", None);
     waiting.enabled = false;
     waiting.sub_routine.as_mut().unwrap().paused_by_parent = true;
 
-    let created = repo.create_action(waiting).await.unwrap();
+    let created = repo.create_action(waiting, None).await.unwrap();
 
     assert!(created.sub_routine.as_ref().unwrap().paused_by_parent);
     let stored = repo
@@ -307,4 +313,102 @@ async fn a_sub_routine_created_off_with_its_parent_keeps_that_mark(pool: PgPool)
         .unwrap();
     assert!(!stored.enabled);
     assert!(stored.sub_routine.unwrap().paused_by_parent);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn recording_a_spawning_run_moves_only_a_sub_routines_run(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = test_repo(pool.clone());
+    let parent = repo
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
+        .await
+        .unwrap();
+    let child = repo
+        .create_action(child_of(&parent, "child", Some("thread")), None)
+        .await
+        .unwrap();
+    let later: Uuid = "0199a000-0000-7000-8000-000000000002".parse().unwrap();
+    let delayed: Uuid = "0199a000-0000-7000-8000-000000000003".parse().unwrap();
+
+    assert!(repo.record_spawning_run(&child, &later).await.unwrap());
+    // A write from a run that read the child before `later` spawned it again
+    // finds it changed, and leaves it to `later`.
+    assert!(!repo.record_spawning_run(&child, &delayed).await.unwrap());
+    // So does one that read an older revision.
+    let mut spawned = repo.get_action(&child.id.unwrap()).await.unwrap().unwrap();
+    spawned.configuration_revision = spawned.configuration_revision.next().unwrap();
+    assert!(!repo.record_spawning_run(&spawned, &delayed).await.unwrap());
+    // A routine without a parent has no run to move.
+    assert!(!repo.record_spawning_run(&parent, &later).await.unwrap());
+
+    let stored = repo.get_action(&child.id.unwrap()).await.unwrap().unwrap();
+    assert_eq!(
+        stored.sub_routine.as_ref().unwrap().created_by_run_id,
+        later
+    );
+    assert_eq!(stored.configuration_revision, child.configuration_revision);
+    let top = repo.get_action(&parent.id.unwrap()).await.unwrap().unwrap();
+    assert_eq!(top.sub_routine, None);
+
+    // Detached since it was read: nothing to record.
+    repo.detach(&child.id.unwrap()).await.unwrap();
+    assert!(!repo.record_spawning_run(&stored, &delayed).await.unwrap());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_update_records_the_run_that_spawned_a_sub_routine_again(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = test_repo(pool.clone());
+    let parent = repo
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
+        .await
+        .unwrap();
+    let child = repo
+        .create_action(child_of(&parent, "child", Some("thread")), None)
+        .await
+        .unwrap();
+    let first = child.sub_routine.as_ref().unwrap().created_by_run_id;
+    let later: Uuid = "0199a000-0000-7000-8000-000000000002".parse().unwrap();
+    let next = |mut action: ScheduledAction, name: &str| {
+        action.name = name.into();
+        action.configuration_revision = action.configuration_revision.next().unwrap();
+        action
+    };
+    let spawned_by = |action: &ScheduledAction| {
+        action
+            .sub_routine
+            .as_ref()
+            .map(|link| link.created_by_run_id)
+    };
+
+    // An edit that isn't a spawn leaves the run as stored.
+    let edited = repo
+        .update_action(next(child, "renamed"), None, None)
+        .await
+        .unwrap();
+    assert_eq!(spawned_by(&edited), Some(first));
+    // A respawn writes its run with its configuration.
+    let respawned = repo
+        .update_action(next(edited, "spawned again"), None, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(respawned.name, "spawned again");
+    assert_eq!(spawned_by(&respawned), Some(later));
+    // A routine with no parent keeps none.
+    repo.detach(&respawned.id.unwrap()).await.unwrap();
+    let detached = repo
+        .get_action(&respawned.id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let kept = repo
+        .update_action(next(detached, "kept"), None, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(kept.sub_routine, None);
+    let top = repo
+        .update_action(next(parent, "parent renamed"), None, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(top.sub_routine, None);
 }

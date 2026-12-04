@@ -310,7 +310,8 @@ pub struct OpenExternalAgentSession {
     /// Instructions the session's runtime works under, when any were stated.
     pub instructions: Option<String>,
     /// What opened the session, as the runtime was told on the trigger event.
-    /// A description only: it never decides visibility or notifications.
+    /// It never decides visibility; an assignment's makes the owner, who can
+    /// already open the session, follow it (`SessionPurpose::owner_follows`).
     pub origin: trigger_context::TriggerOrigin,
 }
 
@@ -500,6 +501,22 @@ pub trait AgentSessionRepo: Send + Sync + 'static {
         id: AgentSessionId,
         hash: &str,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// SHA-256 hex of the session's current egress token, or `None` when it
+    /// has none.
+    fn egress_token_hash(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
+
+    /// Record whether the agent the session's runtime runs holds a replaced
+    /// credential. Answers whether the stored value changed (`false` if the
+    /// session does not exist or already holds `stale`).
+    fn set_runtime_credential_stale(
+        &self,
+        id: AgentSessionId,
+        stale: bool,
+    ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Record who prompted the turn `id` is about to run.
     fn set_turn_prompter(
@@ -826,6 +843,22 @@ pub trait AgentSessionLogRepo: Send + Sync + 'static {
         turn_state: Option<agent_fold::domain::model::TurnState>,
     ) -> impl Future<Output = Result<StoredAgentSessionLog>> + Send;
 
+    /// [`create_projected`](Self::create_projected) for a writer holding no
+    /// claim, whose `turn_state` comes from a fold of the log through
+    /// `folded_through` (its last stored frame; `None` for an empty log).
+    ///
+    /// Stores nothing and answers `None` when another writer stored a frame
+    /// after `folded_through`: the fold no longer describes the session, and
+    /// projecting it could reopen a turn that has since ended. The check and
+    /// the append are one atomic operation against the session's live
+    /// writer, which holds the session row for each of its own appends.
+    fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: agent_fold::domain::model::TurnState,
+        folded_through: Option<Uuid>,
+    ) -> impl Future<Output = Result<Option<StoredAgentSessionLog>>> + Send;
+
     /// Append a log entry and project any system event onto the session status.
     fn create(
         &self,
@@ -1056,6 +1089,19 @@ pub trait AgentSessionRealtime {
         async { Ok(()) }
     }
 
+    /// Tell viewers a turn started or ended: they refetch the session's
+    /// metadata, but the frame that changed it reaches them through
+    /// [`Self::publish`], so a viewer following the log need not refetch it.
+    /// Refetching a long session's whole log on every turn cost its viewers
+    /// a megabytes-long read and parse twice a turn. Defaults to
+    /// [`Self::publish_updated`].
+    fn publish_turn_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
+        self.publish_updated(session)
+    }
+
     /// Publish a user-facing name change to the session's viewers.
     fn publish_renamed(
         &self,
@@ -1160,6 +1206,11 @@ pub trait SessionTurnObserver: Send + Sync + 'static {
     /// deliberately ended the runtime session backing this session. Never
     /// told for a disconnect or crash; may be told again after a reconnect.
     fn runtime_closed(&self, id: AgentSessionId);
+
+    /// The runtime reported, with `_session/credential_stale`, whether the
+    /// agent backing this session still holds a Macro credential the session
+    /// has since replaced. Told after each load and again when it changes.
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool);
 }
 
 impl<T: SessionTurnObserver + ?Sized> SessionTurnObserver for std::sync::Arc<T> {
@@ -1173,6 +1224,10 @@ impl<T: SessionTurnObserver + ?Sized> SessionTurnObserver for std::sync::Arc<T> 
 
     fn runtime_closed(&self, id: AgentSessionId) {
         (**self).runtime_closed(id);
+    }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        (**self).runtime_credential(id, stale);
     }
 }
 
@@ -1194,6 +1249,11 @@ impl<A: SessionTurnObserver, B: SessionTurnObserver> SessionTurnObserver for (A,
         self.0.runtime_closed(id);
         self.1.runtime_closed(id);
     }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        self.0.runtime_credential(id, stale);
+        self.1.runtime_credential(id, stale);
+    }
 }
 
 /// A [`SessionTurnObserver`] for services with no queue above them: tests,
@@ -1207,6 +1267,8 @@ impl SessionTurnObserver for NoOpTurnObserver {
     fn session_stopped(&self, _id: AgentSessionId, _reason: StopReason) {}
 
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }
 
 /// A [`SessionTurnObserver`] bound after construction, for the composition
@@ -1250,6 +1312,12 @@ impl SessionTurnObserver for LateBoundTurnObserver {
     fn runtime_closed(&self, id: AgentSessionId) {
         if let Some(observer) = self.observer.get() {
             observer.runtime_closed(id);
+        }
+    }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        if let Some(observer) = self.observer.get() {
+            observer.runtime_credential(id, stale);
         }
     }
 }

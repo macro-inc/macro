@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { WakeContext, Woke } from '../../../core/agent.ts';
+import { behavior, serve } from '../../../core/behavior.ts';
+import { lifecycle } from '../../../core/hook.ts';
+import { maintenance } from '../../../core/maintenance.ts';
 import { simple } from '../../../runtimes/simple.ts';
 import { scripts } from '../../../runtimes/test/scripts.ts';
 import type { Clock } from '../../time/index.ts';
@@ -47,6 +50,94 @@ describe('scheduler', () => {
       { name: 'poll', due: '2026-11-09T09:10:00Z', data: { inbox: 'work' } },
       { name: 'poll', due: '2026-11-09T09:20:00Z', data: { inbox: 'work' } },
     ]);
+  });
+
+  test('drains only after the completed occurrence is persisted', async () => {
+    const clock = fakeClock('2026-11-09T09:00:00Z');
+    const stored = memoryStore();
+    const writingEnd = Promise.withResolvers<void>();
+    const persistEnd = Promise.withResolvers<void>();
+    const stop = new AbortController();
+    const schedules = scheduler({
+      store: {
+        read: stored.read,
+        write: async (table) => {
+          if (table.reminder?.run.ended !== undefined) {
+            writingEnd.resolve();
+            await persistEnd.promise;
+          }
+          await stored.write(table);
+        },
+      },
+      clock,
+      tz: 'UTC',
+      signal: stop.signal,
+    });
+    await schedules.set('reminder', { at: '2026-11-09T09:00:00Z' });
+    const control = maintenance();
+    const drained = Promise.withResolvers<void>();
+    control.change(() => {
+      if (control.drained() === 'test') drained.resolve();
+    });
+    const agent = behavior()
+      .source({ fired: schedules.fired })
+      .on(
+        (sources) => sources.fired,
+        async () => {
+          control.setFence('test');
+          stop.abort();
+        }
+      )
+      .on(
+        (sources) => sources.hooks.failed,
+        async () => {}
+      );
+    const run = serve(agent, lifecycle(), {
+      control,
+      accept: async () => {},
+      wakeFor: async () => {
+        throw new Error('unexpected wake');
+      },
+    });
+    await writingEnd.promise;
+    expect(control.drained()).toBeUndefined();
+    expect((await stored.read()).reminder?.run.running).toBe(true);
+    persistEnd.resolve();
+    await Promise.all([drained.promise, run]);
+    expect((await stored.read()).reminder?.run.running).toBeUndefined();
+  });
+
+  test('replays a persisted occurrence queued when a runtime stopped', async () => {
+    const store = memoryStore();
+    const clock = fakeClock('2026-11-09T09:00:00Z');
+    const first = scheduler({ store, clock, tz: 'UTC' });
+    await first.set('reminder', { at: '2026-11-09T09:00:00Z', data: 'call' });
+    const queued = await first.fired[Symbol.asyncIterator]().next();
+    expect(queued.value).toEqual({
+      name: 'reminder',
+      due: '2026-11-09T09:00:00Z',
+      data: 'call',
+    });
+    const ordinaryStop = new AbortController();
+    const ordinary = scheduler({
+      store: memoryStore(await store.read()),
+      clock: fakeClock('2026-11-10T09:00:00Z'),
+      tz: 'UTC',
+      signal: ordinaryStop.signal,
+    });
+    await ordinary.set('poll', { every: '1m' });
+    expect(await take(ordinary.fired, 1, ordinaryStop)).toEqual([
+      { name: 'poll', due: '2026-11-10T09:00:00Z' },
+    ]);
+    const stop = new AbortController();
+    const restarted = scheduler({
+      store,
+      clock: fakeClock('2026-11-10T09:00:00Z'),
+      tz: 'UTC',
+      recoverPending: async () => {},
+      signal: stop.signal,
+    });
+    expect(await take(restarted.fired, 1, stop)).toEqual([queued.value]);
   });
 
   test('fires rules and ats in order, sleeping in between', async () => {
@@ -136,6 +227,111 @@ describe('scheduler', () => {
     expect(first?.due).toBe('2026-11-09T10:00:00Z');
     // 08:00 and 09:00 were both too late by 09:30.
     expect((await store.read()).hourly?.run.missed).toBe(2);
+  });
+
+  test('fires an at it slept through, marked late, once', async () => {
+    const store = memoryStore();
+    const stop = new AbortController();
+    const schedules = scheduler({
+      store,
+      clock: fakeClock('2026-11-09T12:00:00Z'),
+      tz: 'UTC',
+      signal: stop.signal,
+    });
+    await schedules.set('reminder', {
+      at: '2026-11-09T09:00:00Z',
+      data: 'call back',
+    });
+    await schedules.set('later', { at: '2026-11-09T13:00:00Z' });
+
+    expect(await take(schedules.fired, 2, stop)).toEqual([
+      {
+        name: 'reminder',
+        due: '2026-11-09T09:00:00Z',
+        data: 'call back',
+        late: true,
+      },
+      { name: 'later', due: '2026-11-09T13:00:00Z' },
+    ]);
+    const { reminder } = await store.read();
+    expect(reminder?.run.missed).toBeUndefined();
+    expect(
+      (await schedules.list()).find(({ name }) => name === 'reminder')
+    ).toMatchObject({
+      name: 'reminder',
+      next: null,
+    });
+  });
+
+  test('tells nextWake the next firing only when it changes', async () => {
+    const told: (string | undefined)[] = [];
+    const stop = new AbortController();
+    const schedules = scheduler({
+      store: memoryStore(),
+      clock: fakeClock('2026-11-09T09:00:00Z'),
+      tz: 'UTC',
+      signal: stop.signal,
+      nextWake: {
+        tell: (at) => {
+          told.push(at);
+        },
+        counts: () => true,
+      },
+    });
+    await schedules.set('first', { at: '2026-11-09T09:01:30Z' });
+    await schedules.set('second', { at: '2026-11-09T09:02:00Z' });
+
+    // The loop sleeps at most 30s, so 09:01:30 is reported from several passes, once.
+    await take(schedules.fired, 2, stop);
+    expect(told).toEqual(['2026-11-09T09:01:30Z', '2026-11-09T09:02:00Z']);
+  });
+
+  test('tells nextWake only about the schedules it counts, however soon the others are', async () => {
+    const told: (string | undefined)[] = [];
+    const stop = new AbortController();
+    const schedules = scheduler({
+      store: memoryStore(),
+      clock: fakeClock('2026-11-09T09:00:00Z'),
+      tz: 'UTC',
+      signal: stop.signal,
+      nextWake: {
+        tell: (at) => {
+          told.push(at);
+        },
+        counts: (name) => name !== 'tick',
+      },
+    });
+    await schedules.set('tick', { every: '30m' });
+    await schedules.set('reminder', { at: '2026-11-09T09:01:00Z' });
+
+    // The tick fires at once and every half hour; only the reminder is told.
+    await take(schedules.fired, 2, stop);
+    expect(told[0]).toBe('2026-11-09T09:01:00Z');
+    expect(told).not.toContain('2026-11-09T09:30:00Z');
+  });
+
+  test('tells nextWake undefined when nothing is left', async () => {
+    const told: (string | undefined)[] = [];
+    const stop = new AbortController();
+    const schedules = scheduler({
+      store: memoryStore(),
+      clock: fakeClock('2026-11-09T09:00:00Z'),
+      tz: 'UTC',
+      signal: stop.signal,
+      nextWake: {
+        tell: (at) => {
+          told.push(at);
+          if (at === undefined) stop.abort();
+        },
+        counts: () => true,
+      },
+    });
+    await schedules.set('once', { at: '2026-11-09T09:00:30Z' });
+
+    const got: Fired[] = [];
+    for await (const firing of schedules.fired) got.push(firing);
+    expect(got.map(({ name }) => name)).toEqual(['once']);
+    expect(told).toEqual(['2026-11-09T09:00:30Z', undefined]);
   });
 });
 

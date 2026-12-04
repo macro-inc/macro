@@ -1,9 +1,10 @@
 import { useReadsHeldByAgentArrival } from '@app/features/agent-navigation/context/agent-arrivals';
-import type { Entity } from '@core/types';
+import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
+import type { Entity, EntityType } from '@core/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useMarkThreadAsSeenMutation } from '@queries/email/thread';
 import { debounce } from '@solid-primitives/scheduled';
-import { onMount, Show } from 'solid-js';
+import { onMount, Show, untrack } from 'solid-js';
 import { markNotificationsForEntityAsReadInBackground } from '../notification-helpers';
 import type { NotificationSource } from '../notification-source';
 
@@ -36,7 +37,9 @@ function DebouncedMarker(props: DebouncedMarkerProps) {
 type NotificationReadMarkerProps = {
   notificationSource: NotificationSource;
   debounceTime?: number;
-  entity: Entity;
+  /** An email thread is marked by `EmailReadMarker`, which knows whether it
+   *  reads as unread. */
+  entity: Entity & { type: Exclude<EntityType, 'email'> };
 };
 
 /**
@@ -55,16 +58,6 @@ export function NotificationReadMarker(props: NotificationReadMarkerProps) {
 }
 
 function ReadMarkerOnMount(props: NotificationReadMarkerProps) {
-  if (props.entity.type === 'email') {
-    return (
-      <EmailReadMarker
-        notificationSource={props.notificationSource}
-        debounceTime={props.debounceTime ?? 0}
-        threadId={props.entity.id}
-      />
-    );
-  }
-
   return (
     <DebouncedMarker
       debounceTime={props.debounceTime ?? 0}
@@ -140,20 +133,25 @@ type EmailReadMarkerProps = {
   notificationSource: NotificationSource;
   debounceTime?: number;
   threadId: string;
+  /** Whether the thread reads as unread when the mark is sent. */
+  unread: () => boolean;
 };
 
 /** Marks an email thread seen; waits, like the others, in a pane an agent opened. */
 export function EmailReadMarker(props: EmailReadMarkerProps) {
   const held = useReadsHeldByAgentArrival();
+  // "Mark as read when opened" as the thread opens, as its read toggle reads
+  // it, even when the read waits for a touch or a debounce.
+  const markRead = untrack(markEmailReadOnOpen);
 
   return (
     <Show when={!held()}>
-      <EmailSeenOnMount {...props} />
+      <EmailSeenOnMount {...props} markRead={markRead} />
     </Show>
   );
 }
 
-function EmailSeenOnMount(props: EmailReadMarkerProps) {
+function EmailSeenOnMount(props: EmailReadMarkerProps & { markRead: boolean }) {
   const markSeenMutation = useMarkThreadAsSeenMutation();
 
   return (
@@ -165,9 +163,13 @@ function EmailSeenOnMount(props: EmailReadMarkerProps) {
       />
       <DebouncedMarker
         debounceTime={props.debounceTime ?? 0}
-        debouncedFn={() =>
-          markSeenMutation.mutate({ threadId: props.threadId })
-        }
+        debouncedFn={() => {
+          if (!props.markRead) return;
+          markSeenMutation.mutate({
+            threadId: props.threadId,
+            unread: props.unread(),
+          });
+        }}
       />
     </>
   );

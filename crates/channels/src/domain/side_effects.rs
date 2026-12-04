@@ -675,7 +675,7 @@ where
             // Bot first messages fall through to a regular channel-message
             // notification; invites (which can email unregistered users) are
             // only sent on behalf of user senders.
-            self.send_first_message_invites(channel_id, &message, has_attachments, context)
+            self.send_first_message_notifications(channel_id, &message, has_attachments, context)
                 .await;
         } else {
             self.send_channel_message_notification(channel_id, &message, has_attachments, &context)
@@ -703,7 +703,7 @@ where
             .map_err(Into::into)?;
         let is_first_top_level_message = message_count <= 1 && message.thread_id.is_none();
 
-        let (user_mentions, document_mention_ids) = mentions.into_iter().fold(
+        let (mut user_mentions, document_mention_ids) = mentions.into_iter().fold(
             (Vec::new(), Vec::new()),
             |(mut users, mut docs), mention| {
                 match mention.entity_type.as_str() {
@@ -716,6 +716,22 @@ where
                 (users, docs)
             },
         );
+        // Someone in a call can be outside its channel (a guest); only members
+        // may hear about channel messages.
+        let channel_members: HashSet<&str> = participants
+            .iter()
+            .filter(|participant| participant.left_at.is_none())
+            .map(|participant| participant.user_id.as_str())
+            .collect();
+        // Naming someone to an agent in an agent DM says who the agent should
+        // work with; it is not a message to them, and they cannot open the
+        // conversation anyway. Only its member still hears that it was named.
+        if self
+            .is_agent_dm(channel_id, &metadata, &user_mentions)
+            .await
+        {
+            user_mentions.retain(|user_id| channel_members.contains(user_id.as_str()));
+        }
         let document_mentions = self.load_document_mentions(document_mention_ids).await;
         let thread_context = self
             .load_thread_notification_context(message.thread_id)
@@ -726,13 +742,6 @@ where
             .into_iter()
             .chain(user_mentions.iter().cloned())
             .collect::<Vec<_>>();
-        // Someone in a call can be outside its channel (a guest); only members
-        // may hear about channel messages.
-        let channel_members: HashSet<&str> = participants
-            .iter()
-            .filter(|participant| participant.left_at.is_none())
-            .map(|participant| participant.user_id.as_str())
-            .collect();
         let thread_audience = thread_context
             .participants
             .iter()
@@ -785,6 +794,29 @@ where
             mentioned_members,
             is_first_top_level_message,
         })
+    }
+
+    /// Whether a posted message is in an agent DM, looked up only when that
+    /// could change who it notifies: a direct message that names somebody.
+    /// A failed lookup notifies as in any DM.
+    async fn is_agent_dm(
+        &self,
+        channel_id: Uuid,
+        metadata: &ChannelMetadata,
+        user_mentions: &[String],
+    ) -> bool {
+        if metadata.channel_type != ChannelType::DirectMessage || user_mentions.is_empty() {
+            return false;
+        }
+
+        self.context
+            .is_agent_dm(channel_id)
+            .await
+            .map_err(Into::<anyhow::Error>::into)
+            .inspect_err(|error| {
+                tracing::warn!(error = ?error, %channel_id, "unable to tell whether a DM is an agent DM");
+            })
+            .unwrap_or(false)
     }
 
     async fn load_document_mentions(
@@ -945,7 +977,7 @@ where
         .await;
     }
 
-    async fn send_first_message_invites(
+    async fn send_first_message_notifications(
         &self,
         channel_id: Uuid,
         message: &MutatedMessage,
@@ -973,28 +1005,26 @@ where
             }
         };
 
-        // A DM or group chat is created by its first message, so that message is
-        // the first its members hear of it: notify them as every later message
-        // does, so it counts as unread and shows its text. Only people without an
-        // account still get the invitation, which emails them (for a DM, the
-        // fallback when the immediate DM email could not be queued).
-        if context.metadata.is_dm_or_group_chat() {
-            context
-                .recipients_without_sender_and_mentions
-                .retain(|id| existing_user_ids.contains(id.as_ref()));
-            if !context.recipients_without_sender_and_mentions.is_empty() {
-                self.send_channel_message_notification(
-                    channel_id,
-                    message,
-                    has_attachments,
-                    &context,
-                )
+        // The first message is the first a conversation's members hear of it,
+        // in a named channel as in a DM or group chat: notify them as every
+        // later message does, so it counts as unread and shows its text. An
+        // invitation never makes a channel unread. Only people without an
+        // account still get one, which emails them (for a DM, the fallback
+        // when the immediate DM email could not be queued).
+        context
+            .recipients_without_sender_and_mentions
+            .retain(|id| existing_user_ids.contains(id.as_ref()));
+        // A mentioned member who has turned mentions off still hears of the
+        // message through this notification's fallback.
+        if !context.recipients_without_sender_and_mentions.is_empty()
+            || !context.mentioned_members.is_empty()
+        {
+            self.send_channel_message_notification(channel_id, message, has_attachments, &context)
                 .await;
-            }
-            recipient_user_ids.retain(|id| !existing_user_ids.contains(id.as_ref()));
-            if recipient_user_ids.is_empty() {
-                return;
-            }
+        }
+        recipient_user_ids.retain(|id| !existing_user_ids.contains(id.as_ref()));
+        if recipient_user_ids.is_empty() {
+            return;
         }
 
         self.send_invite_notification(InviteNotificationRequest {

@@ -376,12 +376,10 @@ export function createDraftPersistence(options: {
     async save(input: {
       draft: EmailDraft;
       inboxId?: string;
-      completingThread?: boolean;
     }): Promise<DraftSaveResult | undefined> {
       // Latched: the content stays in the editor, but a rejected save must
       // never replay on its own — a doomed save would block the queue.
       if (!session.autosaveAllowed()) return;
-      const previousThreadId = session.threadId();
       mint(input.draft);
       const identity = session.identity();
       const epoch = session.epoch();
@@ -399,8 +397,6 @@ export function createDraftPersistence(options: {
               ? { draftId: identity.draftId, threadId: identity.threadId }
               : undefined,
           inboxId: input.inboxId,
-          completingThread: input.completingThread,
-          previousThreadId,
         });
       } catch (error) {
         recordRejection(error, epoch);

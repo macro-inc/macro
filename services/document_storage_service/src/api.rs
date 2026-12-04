@@ -19,6 +19,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 // Utilities
 pub(crate) mod context;
+mod project_templates;
 mod saved_views;
 mod sync;
 mod task_templates;
@@ -31,7 +32,7 @@ mod middleware;
 mod annotations;
 mod documents;
 mod folders_query;
-mod graphql_soup;
+pub(crate) mod graphql_soup;
 mod health;
 mod history;
 mod instructions;
@@ -487,6 +488,12 @@ fn api_router(state: ApiContext) -> Router {
                 )
                 .merge(crm::inbound::pipeline_workflows::router(
                     state.pipeline_workflow_state.clone(),
+                ))
+                .merge(crm::inbound::record_merge::router(
+                    state.merge_state.clone(),
+                ))
+                .merge(crm::inbound::mailbox_removal::router(
+                    state.removal_state.clone(),
                 )),
         )
         .merge(
@@ -528,6 +535,7 @@ fn api_router(state: ApiContext) -> Router {
         .nest("/recents", recents::router())
         .nest("/saved_views", saved_views::router())
         .nest("/task_templates", task_templates::router())
+        .nest("/project_templates", project_templates::router())
         .nest(
             "/passwords",
             passwords::inbound::router::router(state.passwords_state.clone()).merge(
