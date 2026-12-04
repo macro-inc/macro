@@ -245,6 +245,8 @@ fn axis_of(bound: &[Bound], categories_formula: Option<SheetRange>) -> Axis {
 
 /// `cells` cut or grown (along `axis`) to `count`.
 fn resize(cells: &[CellRef], count: usize, axis: Axis) -> Result<Vec<CellRef>> {
+    // A line keeps its own direction; only a single cell takes the chart's.
+    let axis = Axis::of_line(cells).unwrap_or(axis);
     let mut out: Vec<CellRef> = cells.iter().copied().take(count).collect();
     while out.len() < count {
         let last = *out
@@ -258,9 +260,11 @@ fn resize(cells: &[CellRef], count: usize, axis: Axis) -> Result<Vec<CellRef>> {
     Ok(out)
 }
 
-/// Fails when growing into `cell` would overwrite something outside the chart.
+/// Fails when growing into `cell` would overwrite something: another
+/// series' or the categories' cell, or any content (a formula without a
+/// cached result included). Styled blank cells are free.
 fn ensure_free(sheet: &Sheet, cell: CellRef, ours: &[CellRef]) -> Result<()> {
-    if ours.contains(&cell) || sheet.value(cell) == CellValue::Empty {
+    if !ours.contains(&cell) && !sheet.occupied(cell) {
         return Ok(());
     }
     Err(Error::InvalidEdit(format!(
@@ -388,7 +392,7 @@ fn free_lane(sheet: &Sheet, axis: Axis, after: u32, template: &[CellRef]) -> Res
         let cells: Option<Vec<CellRef>> = template.iter().map(|&c| axis.to_lane(c, lane)).collect();
         let cells = cells
             .ok_or_else(|| Error::InvalidEdit("the chart's data runs off the sheet".into()))?;
-        if cells.iter().all(|&c| sheet.value(c) == CellValue::Empty) {
+        if cells.iter().all(|&c| !sheet.occupied(c)) {
             return Ok(lane);
         }
         lane = lane.saturating_add(1);
@@ -430,6 +434,14 @@ pub(crate) fn rewrite(
         doc.child(s, Ns::C, "cat")
             .is_some_and(|c| doc.children(c).any(|r| doc.local(r) == "numRef"))
     });
+    // Categories the chart holds itself (`c:strLit`) rather than in cells.
+    let literal_categories = cats.is_none()
+        && existing.iter().any(|&s| {
+            doc.child(s, Ns::C, "cat").is_some_and(|c| {
+                doc.children(c)
+                    .any(|r| matches!(doc.local(r), "strLit" | "numLit"))
+            })
+        });
     let count = categories.len();
 
     // Every cell the chart reads today: growing into one of them is fine.
@@ -594,7 +606,12 @@ pub(crate) fn rewrite(
             && !c.multi_level
         {
             let f = formula(&sheet_written, cells).unwrap_or_default();
-            if numeric_categories {
+            // Numbers stay a number reference; a text label among them makes
+            // the categories text.
+            let numbers = cells
+                .iter()
+                .all(|&c| matches!(sheet.value(c), CellValue::Number(_) | CellValue::Empty));
+            if numeric_categories && numbers {
                 let code = doc
                     .child(*ser, Ns::C, "cat")
                     .and_then(|v| format_code(doc, v))
@@ -609,6 +626,25 @@ pub(crate) fn rewrite(
                 )?;
             } else {
                 set_reference(doc, *ser, "cat", "strRef", &f, &str_cache(sheet, cells))?;
+            }
+        } else if literal_categories {
+            let points: String = categories
+                .iter()
+                .enumerate()
+                .map(|(i, label)| point(i, label, None))
+                .collect();
+            let cat = import_chart_fragment(
+                doc,
+                &format!(
+                    "<c:cat><c:strLit><c:ptCount val=\"{count}\"/>{points}</c:strLit></c:cat>"
+                ),
+            )?;
+            match doc.child(*ser, Ns::C, "cat") {
+                Some(old) => {
+                    doc.insert_before(old, cat);
+                    doc.detach(old);
+                }
+                None => doc.insert_in_order(*ser, cat, SER_ORDER),
             }
         }
         let code = doc

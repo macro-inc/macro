@@ -60,9 +60,14 @@ edit (`edit/chart_cells.rs`) follows those formulas, series in rows or in
 columns: it writes only the cells whose value changed, grows ranges into
 free cells, puts a new series in the next free row or column, empties the
 cells of removed series and categories, and reads every cache back from the
-cells. Every other cell (formulas, totals, rich text, styles) and every other
-workbook part keep their bytes; the workbook is marked to recalculate on
-open when it has formulas, since the engine doesn't evaluate them. Charts
+cells. Every other cell (formulas, totals, rich text, styles) keeps its
+bytes, and so does every other workbook part except three: the workbook
+part, marked to recalculate on open when it has formulas (the engine
+doesn't evaluate them); `calcChain.xml`, removed when a formula cell is
+overwritten; and a table over the data, whose edges that were the data's
+follow it. Growing into a cell that holds anything, or into another
+series' cells, is refused; a workbook whose named sheet can't be read is
+refused rather than half edited. Charts
 whose series name no cells rewrite the caches and lay the data sheet out
 afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
 give each series' number format and the formats single points override it
