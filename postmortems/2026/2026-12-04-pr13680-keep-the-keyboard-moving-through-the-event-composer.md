@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13680
 title: "fix(calendar): keep the keyboard moving through the event composer"
 date: 2026-12-04
 area: "calendar"
@@ -25,7 +25,7 @@ source: written
 
 # fix(calendar): keep the keyboard moving through the event composer
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13680](https://github.com/macro-inc/macro/pull/13680), merged 2026-12-04.
 
 ## Symptom
 
