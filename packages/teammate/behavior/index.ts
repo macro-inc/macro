@@ -23,6 +23,11 @@ import {
   type AboutNeeds,
   aboutCapabilities,
 } from './capabilities/about/index.ts';
+import { approvalsContext } from './capabilities/approvals/context.ts';
+import {
+  type Needs as ApprovalsNeeds,
+  approvalsCapabilities,
+} from './capabilities/approvals/index.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import type { CallSessions } from './capabilities/calls/brain.ts';
@@ -132,6 +137,10 @@ import { unclaimed } from './context/own.ts';
 import { settingsSection } from './context/settings.ts';
 import type { Side, SideRun } from './context/side.ts';
 import { showAbout } from './events/handlers/about.ts';
+import {
+  approvalsHandlers,
+  noteApprovals,
+} from './events/handlers/approvals.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -150,15 +159,6 @@ import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { restoredHandlers } from './events/handlers/restored.ts';
 import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
-import {
-  approvalsHandlers,
-  noteApprovals,
-} from './events/handlers/approvals.ts';
-import { approvalsContext } from './capabilities/approvals/context.ts';
-import {
-  approvalsCapabilities,
-  type Needs as ApprovalsNeeds,
-} from './capabilities/approvals/index.ts';
 import { selfHandlers } from './events/handlers/self.ts';
 import { statusHandlers } from './events/handlers/status.ts';
 import { showJobs } from './events/handlers/steer.ts';

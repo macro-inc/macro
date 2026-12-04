@@ -114,7 +114,10 @@ const outcomeText = (answer: Answered): string =>
         `approved: do it with approval '${answer.pending.requestId}'${answer.expiresAt === undefined ? '' : `, before ${answer.expiresAt}`}`
     )
     .with('declined', () => "declined: don't do it")
-    .with('expired', () => 'expired unanswered: ask again only if it still matters')
+    .with(
+      'expired',
+      () => 'expired unanswered: ask again only if it still matters'
+    )
     .with('gone', () => 'no longer there')
     .exhaustive();
 

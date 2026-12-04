@@ -84,7 +84,10 @@ export const confirmWithPeople = async (
   return needs.trace('approvals.ask', async (span) => {
     span.set(askAttributes.danger, danger);
     span.set(askAttributes.screenshot, screenshot !== undefined);
-    span.set(askAttributes.channel, channelId === undefined ? 'owner' : 'named');
+    span.set(
+      askAttributes.channel,
+      channelId === undefined ? 'owner' : 'named'
+    );
     const [where, stored] = await Promise.all([
       channelId ?? approvals.ownerChannel(),
       screenshot === undefined ? null : approvals.store(screenshot),
@@ -139,12 +142,11 @@ export const approvalsModule = module({
     'Ask people for a yes before a dangerous action, with a screenshot: confirmWithPeople, approvalStatus.',
   docs: [
     `You never take a dangerous action without a person's yes: ${dangers.map(dangerWords).join(', ')}. Your browser refuses such a step and names its danger.`,
-    'Then take a screenshot of what you would do (the button or the form), and confirmWithPeople({ question, danger, screenshot }): a card in your owner\'s DM (or channelId) asks them. It returns at once; you are woken when they answer. Approved: do the same step again with `approval: requestId`, which works once and for that danger only. Declined or expired: don\'t, and tell whoever was waiting.',
+    "Then take a screenshot of what you would do (the button or the form), and confirmWithPeople({ question, danger, screenshot }): a card in your owner's DM (or channelId) asks them. It returns at once; you are woken when they answer. Approved: do the same step again with `approval: requestId`, which works once and for that danger only. Declined or expired: don't, and tell whoever was waiting.",
   ].join('\n\n'),
   file: import.meta.path,
   functions: { confirmWithPeople, approvalStatus },
 });
 
-export const approvalsCapabilities = behavior<Needs>().capability(
-  approvalsModule
-);
+export const approvalsCapabilities =
+  behavior<Needs>().capability(approvalsModule);

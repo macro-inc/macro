@@ -225,7 +225,10 @@ test('an approval wakes the agent once with the id to do the step with, records 
 
 test('every wake checks too and is told; a request it cannot read now keeps waiting; one that expired says so', async () => {
   const { context, answer, requests } = rig();
-  await confirmWithPeople(context, { question: 'Post it?', danger: 'post_publicly' });
+  await confirmWithPeople(context, {
+    question: 'Post it?',
+    danger: 'post_publicly',
+  });
   const added: string[] = [];
   const unreadable = {
     ...context,

@@ -2,7 +2,10 @@ import type { Wake } from '@macro-inc/muppet/core/behavior';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired } from '@macro-inc/muppet/utilities/schedules';
-import { logStream, pollSchedule } from '../../capabilities/approvals/config.ts';
+import {
+  logStream,
+  pollSchedule,
+} from '../../capabilities/approvals/config.ts';
 import type { Needs } from '../../capabilities/approvals/index.ts';
 import {
   answeredNote,
@@ -13,15 +16,18 @@ import { errorClass } from '../../context/log.ts';
 import type { Hook } from './prompt.ts';
 
 /** Asks about pending requests, logging (never throwing) when they can't be read. */
-const checked = (context: Needs) =>
-  checkApprovals(context).catch(async (error: unknown) => {
+const checked = async (context: Needs) => {
+  try {
+    return await checkApprovals(context);
+  } catch (error) {
     await context.log.event(logStream, {
       op: 'check',
       outcome: 'check failed',
       error: errorClass(error),
     });
     return [];
-  });
+  }
+};
 
 /** The poll schedule fired: an answer wakes the agent, once, with what people said. */
 export const pollApprovals = async (

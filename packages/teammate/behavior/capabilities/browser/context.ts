@@ -24,6 +24,7 @@ import type {
   StoredSecret,
   StoreSecret,
 } from '../../contracts.ts';
+import { useApproval } from '../approvals/context.ts';
 import { screenPorts } from '../screen/context.ts';
 import { behaviorSettingsPorts } from '../settings/context.ts';
 import {
@@ -39,7 +40,6 @@ import { type DriverPorts, driverPorts, refusal } from './driver.ts';
 import { type BrowserExit, exitReader } from './exit.ts';
 import { writeField } from './fast/platform.ts';
 import { withMandate } from './mandate.ts';
-import { useApproval } from '../approvals/context.ts';
 import { browserSession } from './session.ts';
 import { screenArgv } from './shot.ts';
 

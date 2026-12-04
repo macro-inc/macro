@@ -4,8 +4,8 @@
  * poll schedule. The only IO of the area.
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
-import { ApprovalNotFoundError, ApprovalUnusableError } from '@macro-inc/sdk';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { ApprovalNotFoundError, ApprovalUnusableError } from '@macro-inc/sdk';
 import type { Base } from '../../context/index.ts';
 import type { Danger } from '../browser/danger.ts';
 import { readPicture } from '../chat/context.ts';
