@@ -9,7 +9,8 @@ uploads, Slack imports, and static files.
 ## Start here
 
 - `src/document_key.rs` (473 lines, the largest): `DocumentKey`, conversion,
-  upgrade and kept-original (`original.docx`) key builders, and the
+  upgrade and kept-original (`original.docx`) key builders, the DOCX staging
+  bucket's upload and upgraded-upload (`{bom}.upgraded[.{trace}].docx`) keys, and the
   sync-service snapshot prefix — read this
   one first, the others follow its pattern.
 - `src/bulk_upload_key.rs`, `src/slack_import_key.rs`, `src/static_file_key.rs`:
