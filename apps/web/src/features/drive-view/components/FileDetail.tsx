@@ -106,6 +106,7 @@ export function FileDetailLayout(props: FileDetailLayoutProps) {
 
 function FileDetailBodyState(props: {
   label: string;
+  downloadDocumentId?: string;
   error?: unknown;
   onRetry?: () => void;
 }) {
@@ -122,7 +123,11 @@ function FileDetailBodyState(props: {
         </div>
       }
     >
-      <FileDisplayFailedPanel label={props.label} onRetry={props.onRetry} />
+      <FileDisplayFailedPanel
+        label={props.label}
+        downloadDocumentId={props.downloadDocumentId}
+        onRetry={props.onRetry}
+      />
     </Show>
   );
 }
@@ -134,6 +139,8 @@ export function FileDetailLoadGate<
   /** The block the document opens as, reported on `open_entity`. */
   entityType: BlockName;
   label: string;
+  /** Whether a file that failed to display offers its stored upload. */
+  offersDownload?: boolean;
   load: (documentId: string, parentSpan?: Span) => Promise<T>;
   /** Retires query-adapter credentials before the one identity retry. */
   recover: (documentId: string) => Promise<void>;
@@ -152,6 +159,8 @@ export function FileDetailLoadGate<
 }) {
   const analytics = useAnalytics();
   const authenticated = useIsAuthenticated();
+  const downloadDocumentId = () =>
+    props.offersDownload ? props.documentId : undefined;
   const flow = useFlow();
   const unavailableHeader = useContext(UnavailableHeaderContext);
   // Shown results are released when their content is disposed (after the
@@ -306,6 +315,7 @@ export function FileDetailLoadGate<
               {unavailableHeader?.()}
               <FileDetailBodyState
                 label={props.label}
+                downloadDocumentId={downloadDocumentId()}
                 error={error()}
                 onRetry={() => fireAndForget(refetch(), 'drive-view')}
               />
@@ -343,6 +353,7 @@ export function FileDetailLoadGate<
                       {unavailableHeader?.()}
                       <FileDetailBodyState
                         label={props.label}
+                        downloadDocumentId={downloadDocumentId()}
                         error={error}
                         onRetry={reset}
                       />
