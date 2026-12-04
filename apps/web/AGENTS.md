@@ -904,6 +904,10 @@ notifications and Enable calendar prompts (`?prompt=calendar&viewer` signs
 in a viewer whose inbox needs calendar access).
 Each first checks the language has every message it reads: a missing one
 reads in English, which the check would then expect.
+The sidebar page mounts inside the app's drag provider (`ItemDndProvider`);
+signed in (`sidebar.html?viewer`), `sidebar-reorder.browser.e2e.ts` drags
+sections by their headings (the drop line, the drop, Escape, the order after a
+reload) and moves them from their Reorder control by keyboard.
 It mounts the real Search, its queries stubbed (`header/stubs`), signed out
 (`user-context.ts`), every PostHog flag off (`posthog.tsx`), and a time-zone
 setting in New York (`calendar-time-zone.ts`). The measure

@@ -7,6 +7,7 @@ export function SectionDropIndicator(props: { edge?: SectionDropEdge }) {
       {(edge) => (
         <div
           aria-hidden="true"
+          data-sidebar-section-drop={edge()}
           class="pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-accent"
           classList={{
             'top-0': edge() === 'top',
