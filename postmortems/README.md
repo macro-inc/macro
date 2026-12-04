@@ -5,7 +5,10 @@ find what went wrong before and what was learned.
 
 ## When
 
-Every pull request titled `fix(...)` adds its postmortem in the same PR. Before
+Every pull request titled `fix(...)` adds its postmortem in the same PR; CI's
+repository checks fail a fix PR without one (`checks/checks/python/postmortem_for_fix.py`).
+The check reads the title when `PR CI` runs, so after retitling a PR to `fix(...)`,
+request CI again (`run-ci`). Before
 fixing, run the `prior-art` subagent and cite what it found under **Prior art**.
 The `postmortem` skill walks through both.
 
@@ -15,7 +18,11 @@ The `postmortem` skill walks through both.
 Write it before merge with the PR number and today's date; the date is the merge
 date once known. The slug is the PR summary in kebab case.
 
-Frontmatter:
+`checks/checks/python/postmortem_files.py` validates every file here: the name,
+the date, and the frontmatter below, with no template placeholder left. It runs
+in `just checks` and in every `PR CI` run.
+
+Frontmatter (a `paths_total` count may follow when `paths` was cut at 100):
 
 | Key | Value |
 | --- | --- |

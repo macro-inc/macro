@@ -21,7 +21,7 @@ source: written
 
 # fix(scheduling): step the booking link duration boxes with the arrow keys
 
-[#13713](https://github.com/macro-inc/macro/pull/13713), merged YYYY-MM-DD.
+[#13713](https://github.com/macro-inc/macro/pull/13713), merged 2026-12-04.
 
 ## Symptom
 

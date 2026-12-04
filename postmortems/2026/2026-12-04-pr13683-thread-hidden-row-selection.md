@@ -19,7 +19,7 @@ source: written
 
 # fix(email): show the selection on a thread's hidden-messages row
 
-[#13683](https://github.com/macro-inc/macro/pull/13683), merged YYYY-MM-DD.
+[#13683](https://github.com/macro-inc/macro/pull/13683), merged 2026-12-04.
 
 ## Symptom
 

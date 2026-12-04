@@ -63,6 +63,7 @@ on:
       - iOS Preview
       - iOS Release Drift
       - infra code check
+      - repository checks
 permissions:
   actions: read
   contents: read

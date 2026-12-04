@@ -94,7 +94,7 @@ the same renderer code, but it skips AppKit's event timing.
   `cefAppSrc` for this app, in `nix/tauri-desktop.nix`. Crane keeps only Rust
   and Cargo files, so a missing one fails only the release build.
   `checks/checks/python/native_build_inputs.py` (`just checks`; CI's
-  Conventions) catches it in about a second.
+  repository checks) catches it in about a second.
 - `../src-tauri` must resolve `tauri` through `[patch.crates-io]` (a version
   requirement, not a git dependency) so this workspace can repoint it.
 - The `cef` feature of `../src-tauri` switches the served origin to

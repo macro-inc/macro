@@ -28,7 +28,7 @@ source: written
 
 # fix(calendar): write the calendar's clock in the interface language
 
-[#13791](https://github.com/macro-inc/macro/pull/13791), merged YYYY-MM-DD.
+[#13791](https://github.com/macro-inc/macro/pull/13791), merged 2026-12-04.
 
 ## Symptom
 

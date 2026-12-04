@@ -15,7 +15,9 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. It
+types, clippy, ast-grep rules, the Python repository checks in `checks/`
+(always, with no path filter, including the fix-PR postmortem check), generated
+code, migrations and schemas. It
 runs none of the web app, workspace Rust, functional or browser suites;
 [Main tests](#main-tests) run them after the merge. Typecheck still runs a
 few small package tests beside their type checks (such as the SDK docs and
