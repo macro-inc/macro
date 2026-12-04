@@ -91,7 +91,7 @@ export default {
   collapseAccount: 'Collapse {{email}}',
   expandAccount: 'Expand {{email}}',
   // The sidebar's settings menu. The phone settings page says the same
-  // through display, showWeekends and the rest, and isn't translated yet.
+  // through display, showWeekends and the rest.
   settingsMenuLabel: 'Calendar settings',
   settingsMenuDisplay: 'Display',
   settingsMenuShowWeekends: 'Show weekends',

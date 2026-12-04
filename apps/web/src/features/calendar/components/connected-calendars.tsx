@@ -50,6 +50,7 @@ export function ConnectedCalendars(props: {
   return (
     <SettingsSection
       title={t('calendar.connectedCalendars')}
+      target="Connected calendars"
       description={t('calendar.connectedCalendarsDescription')}
     >
       <SettingsCard>

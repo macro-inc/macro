@@ -83,7 +83,7 @@ export function CalendarTeamSettings() {
       <Suspense
         fallback={
           <p class="px-6 text-sm text-ink-muted">
-            Loading team calendar settings…
+            {t('calendar.loadingTeamSharing')}
           </p>
         }
       >
