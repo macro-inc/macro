@@ -1109,8 +1109,8 @@ async function followQueuedCreate(
 ): Promise<void> {
   const queuedAt = Date.now();
   const answered = await answer;
-  if (answered.kind === 'committed') shown?.release();
-  else shown?.drop();
+  if (answered.kind === 'refused') shown?.drop();
+  else shown?.release();
   // Opened on the answer, not held open while the device may be offline.
   const span = trace.run(() =>
     Telemetry.span('calendar.create_event.answer', { startTime: queuedAt })
