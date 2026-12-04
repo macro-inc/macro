@@ -16,12 +16,37 @@ export type Glimpse = {
   readonly voice: string | undefined;
   /** Its behavior settings now. */
   readonly settings: BehaviorSettings;
+  /** What it spent, where known without waiting: today by its ledger, the last 30 days by Macro's meter. */
+  readonly spend: {
+    readonly todayUsd: number | undefined;
+    readonly last30DaysUsd: number | undefined;
+  };
+};
+
+const dollars = (usd: number): string => `$${usd.toFixed(2)}`;
+
+const spendLine = ({ todayUsd, last30DaysUsd }: Glimpse['spend']): string => {
+  const known = [
+    todayUsd === undefined ? undefined : `${dollars(todayUsd)} today`,
+    last30DaysUsd === undefined
+      ? undefined
+      : `${dollars(last30DaysUsd)} over the last 30 days`,
+  ].filter((part) => part !== undefined);
+  return known.length === 0
+    ? '- Know what you cost and have done: `myUsage` has your spend by period and kind of wake, your budget, credits and jobs.'
+    : `- Know what you cost and have done: you spent ${known.join(', ')}; \`myUsage\` has the detail by period and kind of wake, your budget, credits and jobs.`;
 };
 
 const settingValues = (settings: BehaviorSettings): string =>
   SettingKey.options.map((key) => `${key} ${settings[key]}`).join(', ');
 
-const abilities = ({ computer, email, voice, settings }: Glimpse): string =>
+const abilities = ({
+  computer,
+  email,
+  voice,
+  settings,
+  spend,
+}: Glimpse): string =>
   [
     computer
       ? '- Work on your own computer: a browser, a desktop and your files.'
@@ -39,6 +64,7 @@ const abilities = ({ computer, email, voice, settings }: Glimpse): string =>
       : `- Change the voice you speak with on calls, now ${voice} (\`listVoices\`, \`setVoice\`), when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.`,
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
     `- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: ${settingValues(settings)}.`,
+    spendLine(spend),
   ]
     .filter((line) => line !== undefined)
     .join('\n');

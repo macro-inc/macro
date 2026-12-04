@@ -85,6 +85,7 @@ What you can do now:
 - Change the voice you speak with on calls, now aura-2-orion-en (\`listVoices\`, \`setVoice\`), when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.
 - Ask your owner, in your DM with them, when something is theirs to decide.
 - Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Know what you cost and have done: you spent $1.50 today, $42.25 over the last 30 days; \`myUsage\` has the detail by period and kind of wake, your budget, credits and jobs.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
 `;
@@ -103,6 +104,7 @@ What you can do now:
 - Change the voice you speak with on calls (\`listVoices\`, \`setVoice\`) when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.
 - Ask your owner, in your DM with them, when something is theirs to decide.
 - Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Know what you cost and have done: \`myUsage\` has your spend by period and kind of wake, your budget, credits and jobs.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
 `;

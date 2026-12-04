@@ -20,6 +20,12 @@ import { refusal } from '../secrets/index.ts';
 import type { SecretsPorts } from '../secrets/ports.ts';
 import type { Skills } from '../skills/index.ts';
 import type { AboutFacts, AboutPorts } from './picture.ts';
+import {
+  type DayRuns,
+  meteredCache,
+  meteredOf,
+  type UsagePorts,
+} from './usage.ts';
 
 /** Tasks that are still the agent's to do or answer. */
 const open = new Set(['queued', 'running', 'blocked', 'paused']);
@@ -94,6 +100,45 @@ export const aboutPorts = (base: Base, sources: AboutSources): AboutPorts => ({
   },
 });
 
+/** How long Macro's meter, as read for each wake's section, is kept. */
+const meteredTtlMs = 10 * 60_000;
+
+export const usagePorts = (
+  base: Base,
+  sources: Pick<AboutSources, 'jobs' | 'credits'>
+): UsagePorts => {
+  const ledger = agentLedger(base);
+  return {
+    ...meteredCache({
+      read: async () => meteredOf(await (await base.macro()).me.agentUsage()),
+      now: () => base.clock.now().epochMilliseconds,
+      ttlMs: meteredTtlMs,
+    }),
+    runs: (days) => {
+      const today = dayAt(base.clock.now(), base.config.timeZone);
+      return Promise.all(
+        Array.from({ length: days }, async (_, before): Promise<DayRuns> => {
+          const day = today.subtract({ days: before });
+          return {
+            day: day.toString(),
+            runs: (await ledger.spends(day)).map(({ event, costUsd }) => ({
+              event,
+              costUsd,
+            })),
+          };
+        })
+      );
+    },
+    jobs: async () =>
+      (await sources.jobs.list()).digests.map(({ status, run }) => ({
+        status,
+        outcome: run?.outcome,
+        endedAt: run?.endedAt,
+      })),
+    pausedForCredits: async () => (await sources.credits.read()) !== undefined,
+  };
+};
+
 /** What is known of the agent without asking anything. */
 export const aboutFacts = ({ config }: Pick<Base, 'config'>): AboutFacts => ({
   me: config.me,
@@ -104,8 +149,11 @@ export const aboutFacts = ({ config }: Pick<Base, 'config'>): AboutFacts => ({
   budget: config.budget,
 });
 
-/** The about area's context: `about`, the ports of the agent's picture. */
+/** The about area's context: `about`, the ports of the agent's picture, and `usage`, of what it costs and did. */
 export const aboutContext = (base: Base, sources: AboutSources) =>
-  behavior<Base>().decorate({ about: aboutPorts(base, sources) });
+  behavior<Base>().decorate({
+    about: aboutPorts(base, sources),
+    usage: usagePorts(base, sources),
+  });
 
 export type AboutContext = ContextOf<ReturnType<typeof aboutContext>>;
