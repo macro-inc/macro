@@ -109,7 +109,10 @@ impl PeopleReader for Reader {
         computer: ComputerId,
         _now: DateTime<Utc>,
     ) -> Result<PeopleList, ReadFailure> {
-        self.asked.lock().unwrap().push((computer, PeopleQuery::List));
+        self.asked
+            .lock()
+            .unwrap()
+            .push((computer, PeopleQuery::List));
         match self.failure {
             Some(failure) => Err(failure),
             None => Ok(PeopleList {
@@ -377,26 +380,44 @@ async fn either_flag_off_refuses() {
 #[tokio::test]
 async fn a_computer_that_is_not_up_is_never_read() {
     let cases = [
-        (None, PeopleAnswer::Unavailable {
-            reason: UnavailableReason::NoComputer,
-        }),
-        (Some(ComputerState::Purchasing), PeopleAnswer::Unavailable {
-            reason: UnavailableReason::NoComputer,
-        }),
-        (Some(ComputerState::SettingUp), PeopleAnswer::Unavailable {
-            reason: UnavailableReason::NoComputer,
-        }),
-        (Some(ComputerState::Released), PeopleAnswer::Unavailable {
-            reason: UnavailableReason::NoComputer,
-        }),
+        (
+            None,
+            PeopleAnswer::Unavailable {
+                reason: UnavailableReason::NoComputer,
+            },
+        ),
+        (
+            Some(ComputerState::Purchasing),
+            PeopleAnswer::Unavailable {
+                reason: UnavailableReason::NoComputer,
+            },
+        ),
+        (
+            Some(ComputerState::SettingUp),
+            PeopleAnswer::Unavailable {
+                reason: UnavailableReason::NoComputer,
+            },
+        ),
+        (
+            Some(ComputerState::Released),
+            PeopleAnswer::Unavailable {
+                reason: UnavailableReason::NoComputer,
+            },
+        ),
         // Hibernated, stopped, waking: asleep, and not woken.
         (Some(ComputerState::Paused), PeopleAnswer::Asleep),
-        (Some(ComputerState::Unhealthy), PeopleAnswer::Unavailable {
-            reason: UnavailableReason::AgentStopped,
-        }),
-        (Some(ComputerState::Failed), PeopleAnswer::Unavailable {
-            reason: UnavailableReason::AgentStopped,
-        }),
+        (
+            Some(ComputerState::Unhealthy),
+            PeopleAnswer::Unavailable {
+                reason: UnavailableReason::AgentStopped,
+            },
+        ),
+        (
+            Some(ComputerState::Failed),
+            PeopleAnswer::Unavailable {
+                reason: UnavailableReason::AgentStopped,
+            },
+        ),
     ];
     for (state, expected) in cases {
         let people = service(managed(), state, Reader::default(), &ON);
@@ -427,12 +448,18 @@ async fn a_computer_waiting_on_its_agent_is_read() {
 async fn a_read_that_fails_says_why() {
     let cases = [
         (ReadFailure::ComputerOff, PersonAnswer::Asleep),
-        (ReadFailure::Outdated, PersonAnswer::Unavailable {
-            reason: UnavailableReason::Outdated,
-        }),
-        (ReadFailure::Unreachable, PersonAnswer::Unavailable {
-            reason: UnavailableReason::Unreachable,
-        }),
+        (
+            ReadFailure::Outdated,
+            PersonAnswer::Unavailable {
+                reason: UnavailableReason::Outdated,
+            },
+        ),
+        (
+            ReadFailure::Unreachable,
+            PersonAnswer::Unavailable {
+                reason: UnavailableReason::Unreachable,
+            },
+        ),
     ];
     for (failure, expected) in cases {
         let people = service(

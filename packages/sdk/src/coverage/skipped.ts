@@ -44,6 +44,10 @@ export const agentHarnessExcluded = [
   'reportAgentSessionAppConnected',
   'claudeSignOut', // Computer account credentials are managed in the app.
   'createComputerScreenTicket', // Browser-only, person-only ticket for a computer's screen.
+  // A teammate's People pane: its owner's read of the agent's private
+  // opinions of people, refused to every program, so never SDK surface.
+  'getTeammatePerson',
+  'listTeammatePeople',
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.

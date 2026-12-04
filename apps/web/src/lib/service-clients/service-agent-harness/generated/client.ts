@@ -69,6 +69,8 @@ import type {
   NextWakeRecorded,
   NextWakeRequest,
   OpenInApp,
+  PeopleAnswer,
+  PersonAnswer,
   PresentView,
   PreviewAgentSessionsRequest,
   PreviewAgentSessionsResponse,
@@ -5338,6 +5340,143 @@ export const listOwnConnectedAppTools = async (
     status: res.status,
     headers: res.headers,
   } as listOwnConnectedAppToolsResponse;
+};
+
+/**
+ * @summary Everyone an agent teammate knows, with how it feels about each, worked
+out by its computer now. Only its owner (the person who invited it,
+while on its team; else the team's owner) reads it, with their own
+credential: anyone else, and any program, gets 404. A computer that
+sleeps is not woken: the answer says so. Never cached.
+ */
+export type listTeammatePeopleResponse200 = {
+  data: PeopleAnswer;
+  status: 200;
+};
+
+export type listTeammatePeopleResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listTeammatePeopleResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listTeammatePeopleResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listTeammatePeopleResponseSuccess =
+  listTeammatePeopleResponse200 & {
+    headers: Headers;
+  };
+export type listTeammatePeopleResponseError = (
+  | listTeammatePeopleResponse401
+  | listTeammatePeopleResponse404
+  | listTeammatePeopleResponse503
+) & {
+  headers: Headers;
+};
+
+export type listTeammatePeopleResponse =
+  | listTeammatePeopleResponseSuccess
+  | listTeammatePeopleResponseError;
+
+export const getListTeammatePeopleUrl = (agentUserId: string) => {
+  return `/teammates/${agentUserId}/people`;
+};
+
+export const listTeammatePeople = async (
+  agentUserId: string,
+  options?: RequestInit
+): Promise<listTeammatePeopleResponse> => {
+  const res = await fetch(getListTeammatePeopleUrl(agentUserId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeammatePeopleResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeammatePeopleResponse;
+};
+
+/**
+ * @summary One person an agent teammate knows: its feeling over time, the notable
+things they did (a private one without its note), and its shared words
+about them; `person` is `null` when it has no record of them. Same
+access as the list.
+ */
+export type getTeammatePersonResponse200 = {
+  data: PersonAnswer;
+  status: 200;
+};
+
+export type getTeammatePersonResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeammatePersonResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeammatePersonResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeammatePersonResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getTeammatePersonResponseSuccess = getTeammatePersonResponse200 & {
+  headers: Headers;
+};
+export type getTeammatePersonResponseError = (
+  | getTeammatePersonResponse400
+  | getTeammatePersonResponse401
+  | getTeammatePersonResponse404
+  | getTeammatePersonResponse503
+) & {
+  headers: Headers;
+};
+
+export type getTeammatePersonResponse =
+  | getTeammatePersonResponseSuccess
+  | getTeammatePersonResponseError;
+
+export const getGetTeammatePersonUrl = (agentUserId: string, key: string) => {
+  return `/teammates/${agentUserId}/people/${key}`;
+};
+
+export const getTeammatePerson = async (
+  agentUserId: string,
+  key: string,
+  options?: RequestInit
+): Promise<getTeammatePersonResponse> => {
+  const res = await fetch(getGetTeammatePersonUrl(agentUserId, key), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeammatePersonResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeammatePersonResponse;
 };
 
 /**

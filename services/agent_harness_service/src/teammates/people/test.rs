@@ -1,0 +1,453 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
+use agent_credentials::{AGENT_TEAMMATES_FLAG, FakeAgentCreators};
+use axum::body::{Body, to_bytes};
+use axum::http::{Request as HttpRequest, StatusCode};
+use feature_flags::outbound::fake::FakeFeatureFlags;
+use feature_flags::{FlagSnapshot, FlagValue};
+use macro_authorization::{
+    InternalAuthConfig, MacroAuthorizationServiceImpl, NoBotAuthorizer, NoUserApiKeyAuthorizer,
+};
+use macro_user_id::cowlike::CowLike;
+use team_agents::domain::models::TeamAgentManager;
+use team_agents::domain::people::{People, PeopleAnswer, TEAMMATE_PEOPLE_FLAG};
+use team_agents::domain::ports::TeamAgentManagers;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
+use tower::ServiceExt as _;
+
+use super::*;
+use crate::computers::screen::tunnel::GuestProgram;
+
+const COMPUTER: ComputerId = ComputerId::new_from_uuid(uuid::Uuid::from_u128(0xC1));
+const OWNER: &str = "macro|owner@example.com";
+const AGENT: &str = "macro|ada@agents.example.com";
+const AGENT_IN_PATH: &str = "macro%7Cada%40agents.example.com";
+
+fn now() -> DateTime<Utc> {
+    "2026-12-04T10:00:00Z".parse().unwrap()
+}
+
+/// One invented person, as the program prints them.
+const PERSON_ROW: &str = r#"{"key":"0123456789abcdef","userId":"macro|fake@example.com","name":"Invented Person","feeling":{"like":12,"trust":0,"respect":-3},"stance":"warm","known":true,"lastContact":"2026-12-01T09:00:00Z","forgotten":false}"#;
+
+fn list_line() -> String {
+    format!(
+        r#"{{"v":1,"state":"ready","asOf":"2026-12-04T10:00:00.000Z","people":[{PERSON_ROW}],"unreadable":1,"timings":{{"readMs":4,"computeMs":2,"records":2,"unreadable":1}}}}"#
+    )
+}
+
+/// How the fake guest behaves.
+#[derive(Clone)]
+enum Guest {
+    /// The exec itself fails.
+    Refuses(fn() -> TunnelError),
+    /// The program prints `stdout` and exits `code`.
+    Prints { stdout: Vec<u8>, code: i32 },
+    /// The program never finishes its answer.
+    Hangs,
+}
+
+/// A fleet exec that records what it was asked and plays `guest`.
+struct FakeExec {
+    guest: Guest,
+    argv: Mutex<Vec<Vec<String>>>,
+    stdin: Mutex<Option<DuplexStream>>,
+    /// Keeps a hanging program's stdout open.
+    held: Mutex<Option<DuplexStream>>,
+}
+
+impl FakeExec {
+    fn new(guest: Guest) -> Arc<Self> {
+        Arc::new(Self {
+            guest,
+            argv: Mutex::new(Vec::new()),
+            stdin: Mutex::new(None),
+            held: Mutex::new(None),
+        })
+    }
+
+    /// Everything the program got on stdin.
+    async fn stdin(&self) -> String {
+        let mut received = self.stdin.lock().unwrap().take().unwrap();
+        let mut text = String::new();
+        received.read_to_string(&mut text).await.unwrap();
+        text
+    }
+}
+
+impl GuestExec for FakeExec {
+    fn exec<'a>(
+        &'a self,
+        _computer: ComputerId,
+        argv: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<GuestProgram, TunnelError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.argv
+                .lock()
+                .unwrap()
+                .push(argv.iter().map(|arg| (*arg).to_owned()).collect());
+            let (stdin, received) = tokio::io::duplex(4096);
+            *self.stdin.lock().unwrap() = Some(received);
+            match self.guest.clone() {
+                Guest::Refuses(error) => Err(error()),
+                Guest::Prints { stdout, code } => Ok(GuestProgram {
+                    stdin: Box::pin(stdin),
+                    stdout: Box::pin(std::io::Cursor::new(stdout)),
+                    exit: Box::pin(async move { Ok(code) }),
+                }),
+                Guest::Hangs => {
+                    let (stdout, writer) = tokio::io::duplex(64);
+                    *self.held.lock().unwrap() = Some(writer);
+                    Ok(GuestProgram {
+                        stdin: Box::pin(stdin),
+                        stdout: Box::pin(stdout),
+                        exit: Box::pin(std::future::pending()),
+                    })
+                }
+            }
+        })
+    }
+}
+
+fn prints(stdout: impl Into<Vec<u8>>, code: i32) -> Guest {
+    Guest::Prints {
+        stdout: stdout.into(),
+        code,
+    }
+}
+
+fn key() -> PersonKey {
+    PersonKey::parse("0123456789abcdef").unwrap()
+}
+
+#[tokio::test]
+async fn it_runs_the_fixed_program_with_one_request_line() {
+    let exec = FakeExec::new(prints(list_line() + "\n", 0));
+    let people = GuestPeople::new(exec.clone());
+
+    let list = people.list(COMPUTER, now()).await.unwrap();
+    assert_eq!(list.as_of, now());
+    assert_eq!(list.unreadable, 1);
+    assert_eq!(list.people.len(), 1);
+    assert_eq!(list.people[0].name, "Invented Person");
+    assert_eq!(
+        exec.argv.lock().unwrap().clone(),
+        [[
+            "/run/current-system/sw/bin/env",
+            "/run/current-system/sw/bin/macro-agent-people"
+        ]]
+    );
+    assert_eq!(
+        exec.stdin().await,
+        "{\"op\":\"list\",\"v\":1,\"now\":\"2026-12-04T10:00:00.000Z\"}\n"
+    );
+
+    let card_line = r#"{"v":1,"state":"ready","asOf":"2026-12-04T10:00:00Z","person":null,"timings":{"readMs":1,"computeMs":1,"records":1,"unreadable":0}}"#;
+    let exec = FakeExec::new(prints(card_line, 0));
+    let people = GuestPeople::new(exec.clone());
+    let card = people.card(COMPUTER, &key(), now()).await.unwrap();
+    assert_eq!(card.person, None);
+    assert_eq!(
+        exec.stdin().await,
+        "{\"op\":\"card\",\"v\":1,\"key\":\"0123456789abcdef\",\"now\":\"2026-12-04T10:00:00.000Z\"}\n"
+    );
+}
+
+#[tokio::test]
+async fn exit_codes_say_why_it_did_not_answer() {
+    for (code, expected) in [
+        (127, ReadFailure::Outdated),
+        (3, ReadFailure::Outdated),
+        (2, ReadFailure::Unreachable),
+        (1, ReadFailure::Unreachable),
+        (137, ReadFailure::Unreachable),
+    ] {
+        let people = GuestPeople::new(FakeExec::new(prints(list_line(), code)));
+        assert_eq!(
+            people.list(COMPUTER, now()).await.unwrap_err(),
+            expected,
+            "exit {code}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_computer_that_went_off_is_asleep_and_a_failed_exec_unreachable() {
+    let off = GuestPeople::new(FakeExec::new(Guest::Refuses(|| TunnelError::ComputerOff)));
+    assert_eq!(
+        off.list(COMPUTER, now()).await.unwrap_err(),
+        ReadFailure::ComputerOff
+    );
+    let failed = GuestPeople::new(FakeExec::new(Guest::Refuses(|| {
+        TunnelError::Unreachable("no host".to_owned())
+    })));
+    assert_eq!(
+        failed.list(COMPUTER, now()).await.unwrap_err(),
+        ReadFailure::Unreachable
+    );
+}
+
+#[tokio::test]
+async fn an_answer_past_the_cap_is_refused() {
+    let at_cap = usize::try_from(MAX_ANSWER_BYTES).unwrap();
+    let mut oversized = list_line().into_bytes();
+    oversized.resize(at_cap + 1, b' ');
+    let people = GuestPeople::new(FakeExec::new(prints(oversized, 0)));
+    assert_eq!(
+        people.list(COMPUTER, now()).await.unwrap_err(),
+        ReadFailure::Unreachable
+    );
+
+    // Up to the cap is fine.
+    let mut padded = list_line().into_bytes();
+    padded.resize(at_cap, b' ');
+    let people = GuestPeople::new(FakeExec::new(prints(padded, 0)));
+    assert!(people.list(COMPUTER, now()).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_garbled_answer_is_refused() {
+    let two_lines = format!("{}\n{}\n", list_line(), list_line());
+    let newer = list_line().replace(r#""v":1"#, r#""v":2"#);
+    let not_ready = list_line().replace(r#""state":"ready""#, r#""state":"busy""#);
+    let bad_key = list_line().replace("0123456789abcdef", "Ada");
+    let no_timings = list_line().replace(
+        r#","timings":{"readMs":4,"computeMs":2,"records":2,"unreadable":1}"#,
+        "",
+    );
+    for stdout in [
+        String::new(),
+        "not json".to_owned(),
+        two_lines,
+        newer,
+        not_ready,
+        bad_key,
+        no_timings,
+    ] {
+        let people = GuestPeople::new(FakeExec::new(prints(stdout.clone(), 0)));
+        assert_eq!(
+            people.list(COMPUTER, now()).await.unwrap_err(),
+            ReadFailure::Unreachable,
+            "{stdout}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_program_that_hangs_times_out() {
+    let exec = FakeExec::new(Guest::Hangs);
+    let people = GuestPeople::new(exec.clone());
+    assert_eq!(
+        people.list(COMPUTER, now()).await.unwrap_err(),
+        ReadFailure::Unreachable
+    );
+    exec.held
+        .lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .shutdown()
+        .await
+        .unwrap();
+}
+
+/// The owner manages the agent.
+struct ManagedByOwner;
+
+#[derive(Debug, thiserror::Error)]
+#[error("never fails")]
+struct NeverFails;
+
+impl TeamAgentManagers for ManagedByOwner {
+    type Err = NeverFails;
+
+    async fn manager(&self, user: &MacroUserIdStr<'_>) -> Result<TeamAgentManager, NeverFails> {
+        Ok(if user.as_ref() == AGENT {
+            TeamAgentManager::ManagedBy(MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned())
+        } else {
+            TeamAgentManager::NotATeammate
+        })
+    }
+}
+
+/// Nobody else is on the team.
+struct NoTeam;
+
+impl AgentTeams for NoTeam {
+    async fn role_on_team_of(
+        &self,
+        _person: &MacroUserIdStr<'_>,
+        _agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<TeamRole>, rootcause::Report> {
+        Ok(None)
+    }
+}
+
+/// The agent's awake computer.
+struct Awake;
+
+impl AgentComputers for Awake {
+    async fn computer_of(
+        &self,
+        _agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<(ComputerId, ComputerState)>, rootcause::Report> {
+        Ok(Some((COMPUTER, ComputerState::Ready)))
+    }
+}
+
+/// "owner" signs in with a session.
+#[derive(Clone)]
+struct Sessions;
+
+impl macro_authorization::JwtValidator for Sessions {
+    fn validate_credential(
+        &self,
+        jwt: &str,
+    ) -> Result<
+        macro_authorization::ValidatedCredential,
+        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+    > {
+        if jwt != "owner" {
+            return Err(rootcause::Report::new(
+                macro_authorization::MacroAuthorizationError::InvalidCredentials,
+            ));
+        }
+        Ok(macro_authorization::ValidatedCredential {
+            origin: macro_authorization::CredentialOrigin::Session,
+            identity: macro_authorization::ValidatedIdentity {
+                agent_id: None,
+                agent_via: None,
+                routine_id: None,
+                user_id: OWNER.to_owned(),
+                fusion_user_id: "fusion".to_owned(),
+                permissions: None,
+                organization_id: None,
+            },
+        })
+    }
+}
+
+/// The whole read, route to guest: the owner gets the answer, never
+/// cached, and the trace is one connected tree whose fields carry no user
+/// id, email, name or person key.
+#[tokio::test]
+async fn the_owners_read_is_one_trace_with_no_one_in_it() {
+    let spans = crate::test_spans::exported_spans();
+
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned(),
+        Ok(FlagSnapshot::new([
+            (TEAMMATE_PEOPLE_FLAG.to_owned(), FlagValue::Boolean(true)),
+            (AGENT_TEAMMATES_FLAG.to_owned(), FlagValue::Boolean(true)),
+        ])),
+    );
+    let mut creators = FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned(),
+    );
+    let people = People::new(
+        ManagedByOwner,
+        NoTeam,
+        Awake,
+        GuestPeople::new(FakeExec::new(prints(list_line(), 0))),
+        Some(flags),
+        creators,
+    );
+    let authorization = MacroAuthorizationServiceImpl::new(
+        Sessions,
+        InternalAuthConfig {
+            api_key: "test-internal-key".to_owned(),
+            default_user_id: None,
+        },
+        NoBotAuthorizer,
+        NoUserApiKeyAuthorizer,
+    );
+    let app: axum::Router = people_router(PeopleRouterState {
+        service: Arc::new(people),
+        authorization_state: MacroAuthorizationState::new(Arc::new(authorization)),
+    });
+
+    let response = app
+        .oneshot(
+            HttpRequest::builder()
+                .uri(format!("/teammates/{AGENT_IN_PATH}/people"))
+                .header("authorization", "Bearer owner")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers().get("cache-control").unwrap(), "no-store");
+    let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let answer: PeopleAnswer = serde_json::from_slice(&body).unwrap();
+    let PeopleAnswer::Ready(list) = answer else {
+        panic!("not ready: {answer:?}");
+    };
+    assert_eq!(list.people.len(), 1);
+
+    let telemetry_id = agent_credentials::telemetry_id(AGENT);
+    let exported = spans.exporter.get_finished_spans().unwrap();
+    let request = exported
+        .iter()
+        .find(|span| {
+            span.name == "teammate.people.read_request"
+                && span.attributes.iter().any(|attribute| {
+                    attribute.key.as_str() == "agent.user.id"
+                        && attribute.value.as_str() == telemetry_id.as_str()
+                })
+        })
+        .expect("the request span was exported");
+    let field = |span: &opentelemetry_sdk::trace::SpanData, key: &str| {
+        span.attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == key)
+            .map(|attribute| attribute.value.as_str().into_owned())
+    };
+    assert_eq!(field(request, "op").as_deref(), Some("list"));
+    assert_eq!(field(request, "outcome").as_deref(), Some("ready"));
+    assert_eq!(field(request, "people.count").as_deref(), Some("1"));
+    assert_eq!(field(request, "people.unreadable").as_deref(), Some("1"));
+    assert_eq!(field(request, "answer.bytes"), Some(body.len().to_string()));
+
+    let trace = request.span_context.trace_id();
+    let in_trace: Vec<_> = exported
+        .iter()
+        .filter(|span| span.span_context.trace_id() == trace)
+        .collect();
+    for name in [
+        "teammate.people.owner_check",
+        "teammate.people.exec",
+        "teammate.people.guest.read",
+        "teammate.people.guest.compute",
+    ] {
+        assert!(
+            in_trace.iter().any(|span| span.name == name),
+            "{name} is not in the request's trace"
+        );
+    }
+    let exec = in_trace
+        .iter()
+        .find(|span| span.name == "teammate.people.exec")
+        .unwrap();
+    assert_eq!(field(exec, "process.exit.code").as_deref(), Some("0"));
+    assert_eq!(field(exec, "computer_id"), Some(COMPUTER.to_string()));
+
+    for span in &in_trace {
+        for attribute in &span.attributes {
+            let value = attribute.value.as_str();
+            for secret in ["@", "macro|", "Invented", "0123456789abcdef"] {
+                assert!(
+                    !value.contains(secret),
+                    "{}.{} carries {secret}: {value}",
+                    span.name,
+                    attribute.key
+                );
+            }
+        }
+    }
+}

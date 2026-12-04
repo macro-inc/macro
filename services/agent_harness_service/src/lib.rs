@@ -2572,6 +2572,24 @@ pub async fn run() -> anyhow::Result<()> {
             )),
         })
     });
+    // Who an agent teammate knows, for its owner: read from its awake
+    // computer through the operator's exec, never stored.
+    let people_router = computer_operator.as_ref().map(|operator| {
+        teammates::people_router(
+            Arc::new(team_agents::domain::people::People::new(
+                team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+                teammate_teams.clone(),
+                teammates::TeammateComputers {
+                    teams: teammate_teams.clone(),
+                    computers: browser_proxies::agent_computers(&pool),
+                },
+                teammates::GuestPeople::new(Arc::clone(operator) as _),
+                feature_flags.clone(),
+                agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
+            )),
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        )
+    });
     let operational_telemetry = operational_telemetry::router(
         config.macrod_telemetry_signing_key.value(),
         config.macrod_telemetry_signing_key_id.as_deref(),
@@ -2622,7 +2640,8 @@ pub async fn run() -> anyhow::Result<()> {
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
-                    .merge(screen_router.unwrap_or_default()),
+                    .merge(screen_router.unwrap_or_default())
+                    .merge(people_router.unwrap_or_default()),
                 _ => computer_claude.merge(teammates::work_log_reads_router(
                     teammates::WorkLogReads {
                         work_log: Arc::clone(&teammate_work_log),

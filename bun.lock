@@ -456,7 +456,7 @@
     },
     "packages/sdk": {
       "name": "@macro-inc/sdk",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "dependencies": {
         "@opentelemetry/api": "^1.9.1",
         "ts-pattern": "^5.8.0",

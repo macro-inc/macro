@@ -4677,6 +4677,145 @@
         }
       }
     },
+    "/teammates/{agent_user_id}/people": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "Everyone an agent teammate knows, with how it feels about each, worked\nout by its computer now. Only its owner (the person who invited it,\nwhile on its team; else the team's owner) reads it, with their own\ncredential: anyone else, and any program, gets 404. A computer that\nsleeps is not woken: the answer says so. Never cached.",
+        "operationId": "list_teammate_people",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent teammate's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{agent_user_id}/people/{key}": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "One person an agent teammate knows: its feeling over time, the notable\nthings they did (a private one without its note), and its shared words\nabout them; `person` is `null` when it has no record of them. Same\naccess as the list.",
+        "operationId": "get_teammate_person",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent teammate's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The person's key, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/universal_input/classify": {
       "post": {
         "tags": ["universal_input::inbound::axum_router"],
@@ -6292,6 +6431,31 @@
           }
         }
       },
+      "ByChannel": {
+        "type": "object",
+        "description": "How often the agent dealt with someone, by channel.",
+        "required": ["chat", "call", "mail"],
+        "properties": {
+          "call": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls.",
+            "minimum": 0
+          },
+          "chat": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Chat messages.",
+            "minimum": 0
+          },
+          "mail": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Mail.",
+            "minimum": 0
+          }
+        }
+      },
       "CalendarSuggestions": {
         "type": "object",
         "description": "Editable fields for calendar inference, before submission and identity resolution.",
@@ -6591,6 +6755,11 @@
         "type": "string",
         "description": "The source of a changeset's diff, on the wire.",
         "enum": ["github_pull_request"]
+      },
+      "Channel": {
+        "type": "string",
+        "description": "Where something was said.",
+        "enum": ["chat", "call", "mail"]
       },
       "ChannelSearchSuggestions": {
         "type": "object",
@@ -7877,6 +8046,55 @@
           }
         }
       },
+      "Feeling": {
+        "type": "object",
+        "description": "How the agent feels about someone, -100 to 100 on each dimension; or,\non an interaction, what its act moves.",
+        "required": ["like", "trust", "respect"],
+        "properties": {
+          "like": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Liking."
+          },
+          "respect": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Respect."
+          },
+          "trust": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trust."
+          }
+        }
+      },
+      "FeelingPoint": {
+        "type": "object",
+        "description": "The feeling on one day.",
+        "required": ["at", "like", "trust", "respect"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The day's moment it was worked out for."
+          },
+          "like": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Liking."
+          },
+          "respect": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Respect."
+          },
+          "trust": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trust."
+          }
+        }
+      },
       "FileChangeKindDto": {
         "type": "string",
         "description": "What happened to a file, on the wire.",
@@ -7895,6 +8113,11 @@
             "description": "The commit, when known."
           }
         }
+      },
+      "Importance": {
+        "type": "integer",
+        "description": "How much an act counts.",
+        "enum": [1, 2, 3]
       },
       "InputIntent": {
         "type": "string",
@@ -8061,6 +8284,61 @@
             "type": "number",
             "format": "float",
             "description": "Independent probability between zero and one."
+          }
+        }
+      },
+      "Interaction": {
+        "type": "object",
+        "description": "One notable thing someone did, as the agent recorded it.",
+        "required": [
+          "id",
+          "at",
+          "summary",
+          "act",
+          "importance",
+          "private",
+          "moved"
+        ],
+        "properties": {
+          "act": {
+            "type": "string",
+            "description": "The act, by the teammate's act table's name. The table grows with\nthe teammate runtime, so Macro passes the name through."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "channel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Channel",
+                "description": "Where; `null` on events recorded before channels were."
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque; never a message id."
+          },
+          "importance": {
+            "$ref": "#/components/schemas/Importance",
+            "description": "How much it counts."
+          },
+          "moved": {
+            "$ref": "#/components/schemas/Feeling",
+            "description": "What the act moves."
+          },
+          "private": {
+            "type": "boolean",
+            "description": "Said where only the agent and they could see it."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One line; empty once forgotten, and for a private one."
           }
         }
       },
@@ -8422,6 +8700,81 @@
         },
         "additionalProperties": false
       },
+      "PeopleAnswer": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeopleList",
+                "description": "Read."
+              },
+              {
+                "type": "object",
+                "required": ["state"],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": ["ready"]
+                  }
+                }
+              }
+            ],
+            "description": "Read."
+          },
+          {
+            "type": "object",
+            "description": "Its computer sleeps; it is not woken for this.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["asleep"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It can't be read now.",
+            "required": ["reason", "state"],
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Why."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["unavailable"]
+              }
+            }
+          }
+        ],
+        "description": "`GET /teammates/{agent}/people`."
+      },
+      "PeopleList": {
+        "type": "object",
+        "description": "The people an agent knows, as its computer worked them out.",
+        "required": ["asOf", "people", "unreadable"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The moment the feelings were worked out for."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRow"
+            },
+            "description": "Everyone it has a record of."
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records it couldn't read, skipped.",
+            "minimum": 0
+          }
+        }
+      },
       "PermissionAnswer": {
         "oneOf": [
           {
@@ -8452,6 +8805,198 @@
           }
         ],
         "description": "The decision carried by an [`AgentPermissionAction`]."
+      },
+      "PersonAnswer": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonCard",
+                "description": "Read."
+              },
+              {
+                "type": "object",
+                "required": ["state"],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": ["ready"]
+                  }
+                }
+              }
+            ],
+            "description": "Read."
+          },
+          {
+            "type": "object",
+            "description": "Its computer sleeps; it is not woken for this.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["asleep"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It can't be read now.",
+            "required": ["reason", "state"],
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Why."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["unavailable"]
+              }
+            }
+          }
+        ],
+        "description": "`GET /teammates/{agent}/people/{key}`."
+      },
+      "PersonCard": {
+        "type": "object",
+        "description": "One person's card, as the agent's computer worked it out.",
+        "required": ["asOf"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The moment the feelings were worked out for."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonView",
+                "description": "The person; `null` when the agent has no record of them."
+              }
+            ]
+          }
+        }
+      },
+      "PersonKey": {
+        "type": "string",
+        "description": "A person in the agent's records, opaquely: the first 16 lowercase hex\ncharacters of the SHA-256 of their id. Keeps ids (emails) out of URLs."
+      },
+      "PersonRow": {
+        "type": "object",
+        "description": "One person the agent knows, as the list shows them.",
+        "required": [
+          "key",
+          "userId",
+          "name",
+          "feeling",
+          "stance",
+          "known",
+          "forgotten"
+        ],
+        "properties": {
+          "feeling": {
+            "$ref": "#/components/schemas/Feeling",
+            "description": "How the agent feels about them now."
+          },
+          "forgotten": {
+            "type": "boolean",
+            "description": "Whether they asked to be forgotten."
+          },
+          "key": {
+            "$ref": "#/components/schemas/PersonKey",
+            "description": "Their key, for reading their card."
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Whether anything they did moved the agent (and isn't forgotten)."
+          },
+          "lastContact": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the agent last dealt with them."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name, as the agent recorded it."
+          },
+          "stance": {
+            "$ref": "#/components/schemas/Stance",
+            "description": "Its stance toward them."
+          },
+          "userId": {
+            "type": "string",
+            "description": "Their id in the agent's records (`macro|…` for Macro users)."
+          }
+        }
+      },
+      "PersonView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PersonRow",
+            "description": "What the list shows."
+          },
+          {
+            "type": "object",
+            "required": ["interactions", "series"],
+            "properties": {
+              "byChannel": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ByChannel",
+                    "description": "How often, by channel."
+                  }
+                ]
+              },
+              "firstMet": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the agent first dealt with them."
+              },
+              "forgottenAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When they were forgotten."
+              },
+              "interactionCount": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "How often it dealt with them.",
+                "minimum": 0
+              },
+              "interactions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Interaction"
+                },
+                "description": "The notable things they did, newest first."
+              },
+              "reflection": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Reflection",
+                    "description": "The agent's shared words about them; `null` when stale or none."
+                  }
+                ]
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FeelingPoint"
+                },
+                "description": "The feeling over the last 90 days, a point a day, oldest first."
+              }
+            }
+          }
+        ],
+        "description": "Everything the person view shows of someone."
       },
       "PresentView": {
         "type": "object",
@@ -8894,6 +9439,22 @@
                 "description": "Monthly ordinal weekday, if explicitly supplied."
               }
             ]
+          }
+        }
+      },
+      "Reflection": {
+        "type": "object",
+        "description": "The agent's own words about someone, the shared one only.",
+        "required": ["at", "text"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it wrote them."
+          },
+          "text": {
+            "type": "string",
+            "description": "The words."
           }
         }
       },
@@ -9665,6 +10226,11 @@
           "rollout_disabled"
         ]
       },
+      "Stance": {
+        "type": "string",
+        "description": "The agent's stance toward someone, from its feeling.",
+        "enum": ["warm", "neutral", "cold"]
+      },
       "StartFreshAgentConversationRequest": {
         "type": "object",
         "description": "The session the user is choosing to leave behind.",
@@ -9964,6 +10530,11 @@
         "description": "Where the opened item goes. Neither replaces what the person is reading.",
         "enum": ["beside-agent", "new"]
       },
+      "UnavailableReason": {
+        "type": "string",
+        "description": "Why the agent's people can't be read now.",
+        "enum": ["noComputer", "agentStopped", "outdated", "unreachable"]
+      },
       "UpdateChannelSharePermission": {
         "type": "object",
         "required": ["operation", "channelId"],
@@ -10132,7 +10703,7 @@
     },
     {
       "name": "teammates",
-      "description": "An agent teammate's own connected apps"
+      "description": "Agent teammates: their own connected apps, and who they know, for their owners"
     },
     {
       "name": "agent-models",

@@ -9,9 +9,12 @@
 //!   runtime's read of those `usage.restored` events.
 //! - `work_log`: the runtime's rows and the people's read.
 //! - `take_overs`: the worker logging take-overs.
+//! - `people`: an owner's read of who their teammate knows, from its
+//!   computer.
 //! - `teams`: teams and roles, from their owning crates.
 
 mod credits;
+mod people;
 mod take_overs;
 mod teams;
 #[cfg(test)]
@@ -34,6 +37,7 @@ pub(crate) use credits::RecordedPauses;
 pub(crate) use credits::{
     CreditPauseRecorder, Pauses, credit_pauses, refused_for_credits, spawn_sweep,
 };
+pub(crate) use people::{GuestPeople, TeammateComputers, router as people_router};
 pub(crate) use take_overs::{TakeOverSync, spawn_worker};
 pub(crate) use teams::HarnessTeams;
 pub(crate) use wakes::{BAD_WAKE, WakeStamper, Wakes, named_wake, wakes};

@@ -998,6 +998,24 @@ export type BrowserNetworkEvents = {
 };
 
 /**
+ * How often the agent dealt with someone, by channel.
+ */
+export type ByChannel = {
+    /**
+     * Calls.
+     */
+    call: number;
+    /**
+     * Chat messages.
+     */
+    chat: number;
+    /**
+     * Mail.
+     */
+    mail: number;
+};
+
+/**
  * Editable fields for calendar inference, before submission and identity resolution.
  */
 export type CalendarSuggestions = {
@@ -1207,6 +1225,11 @@ export type ChangesetDto = {
  * The source of a changeset's diff, on the wire.
  */
 export type ChangesetSourceDto = 'github_pull_request';
+
+/**
+ * Where something was said.
+ */
+export type Channel = 'chat' | 'call' | 'mail';
 
 /**
  * Message filters remain display names until resolved against the user's directory.
@@ -2221,6 +2244,47 @@ export type FallbackReport = {
 };
 
 /**
+ * How the agent feels about someone, -100 to 100 on each dimension; or,
+ * on an interaction, what its act moves.
+ */
+export type Feeling = {
+    /**
+     * Liking.
+     */
+    like: number;
+    /**
+     * Respect.
+     */
+    respect: number;
+    /**
+     * Trust.
+     */
+    trust: number;
+};
+
+/**
+ * The feeling on one day.
+ */
+export type FeelingPoint = {
+    /**
+     * The day's moment it was worked out for.
+     */
+    at: string;
+    /**
+     * Liking.
+     */
+    like: number;
+    /**
+     * Respect.
+     */
+    respect: number;
+    /**
+     * Trust.
+     */
+    trust: number;
+};
+
+/**
  * What happened to a file, on the wire.
  */
 export type FileChangeKindDto = 'added' | 'modified' | 'deleted' | 'renamed';
@@ -2238,6 +2302,11 @@ export type GitRefDto = {
      */
     sha?: string | null;
 };
+
+/**
+ * How much an act counts.
+ */
+export type Importance = 1 | 2 | 3;
 
 /**
  * A destination the composer can prepare, but never execute through inference.
@@ -2331,6 +2400,42 @@ export type IntentScore = {
      * Independent probability between zero and one.
      */
     score: number;
+};
+
+/**
+ * One notable thing someone did, as the agent recorded it.
+ */
+export type Interaction = {
+    /**
+     * The act, by the teammate's act table's name. The table grows with
+     * the teammate runtime, so Macro passes the name through.
+     */
+    act: string;
+    /**
+     * When.
+     */
+    at: string;
+    channel?: null | Channel;
+    /**
+     * Opaque; never a message id.
+     */
+    id: string;
+    /**
+     * How much it counts.
+     */
+    importance: Importance;
+    /**
+     * What the act moves.
+     */
+    moved: Feeling;
+    /**
+     * Said where only the agent and they could see it.
+     */
+    private: boolean;
+    /**
+     * One line; empty once forgotten, and for a private one.
+     */
+    summary: string;
 };
 
 /**
@@ -2599,6 +2704,39 @@ export type OpenInApp = {
 };
 
 /**
+ * `GET /teammates/{agent}/people`.
+ */
+export type PeopleAnswer = (PeopleList & {
+    state: 'ready';
+}) | {
+    state: 'asleep';
+} | {
+    /**
+     * Why.
+     */
+    reason: UnavailableReason;
+    state: 'unavailable';
+};
+
+/**
+ * The people an agent knows, as its computer worked them out.
+ */
+export type PeopleList = {
+    /**
+     * The moment the feelings were worked out for.
+     */
+    asOf: string;
+    /**
+     * Everyone it has a record of.
+     */
+    people: Array<PersonRow>;
+    /**
+     * Records it couldn't read, skipped.
+     */
+    unreadable: number;
+};
+
+/**
  * The decision carried by an [`AgentPermissionAction`].
  */
 export type PermissionAnswer = {
@@ -2609,6 +2747,104 @@ export type PermissionAnswer = {
     optionId: string;
 } | {
     kind: 'cancelled';
+};
+
+/**
+ * `GET /teammates/{agent}/people/{key}`.
+ */
+export type PersonAnswer = (PersonCard & {
+    state: 'ready';
+}) | {
+    state: 'asleep';
+} | {
+    /**
+     * Why.
+     */
+    reason: UnavailableReason;
+    state: 'unavailable';
+};
+
+/**
+ * One person's card, as the agent's computer worked it out.
+ */
+export type PersonCard = {
+    /**
+     * The moment the feelings were worked out for.
+     */
+    asOf: string;
+    person?: null | PersonView;
+};
+
+/**
+ * A person in the agent's records, opaquely: the first 16 lowercase hex
+ * characters of the SHA-256 of their id. Keeps ids (emails) out of URLs.
+ */
+export type PersonKey = string;
+
+/**
+ * One person the agent knows, as the list shows them.
+ */
+export type PersonRow = {
+    /**
+     * How the agent feels about them now.
+     */
+    feeling: Feeling;
+    /**
+     * Whether they asked to be forgotten.
+     */
+    forgotten: boolean;
+    /**
+     * Their key, for reading their card.
+     */
+    key: PersonKey;
+    /**
+     * Whether anything they did moved the agent (and isn't forgotten).
+     */
+    known: boolean;
+    /**
+     * When the agent last dealt with them.
+     */
+    lastContact?: string | null;
+    /**
+     * Their name, as the agent recorded it.
+     */
+    name: string;
+    /**
+     * Its stance toward them.
+     */
+    stance: Stance;
+    /**
+     * Their id in the agent's records (`macro|…` for Macro users).
+     */
+    userId: string;
+};
+
+/**
+ * Everything the person view shows of someone.
+ */
+export type PersonView = PersonRow & {
+    byChannel?: null | ByChannel;
+    /**
+     * When the agent first dealt with them.
+     */
+    firstMet?: string | null;
+    /**
+     * When they were forgotten.
+     */
+    forgottenAt?: string | null;
+    /**
+     * How often it dealt with them.
+     */
+    interactionCount?: number | null;
+    /**
+     * The notable things they did, newest first.
+     */
+    interactions: Array<Interaction>;
+    reflection?: null | Reflection;
+    /**
+     * The feeling over the last 90 days, a point a day, oldest first.
+     */
+    series: Array<FeelingPoint>;
 };
 
 /**
@@ -2953,6 +3189,20 @@ export type RecurrenceSuggestion = {
      */
     interval: number;
     monthly_by_day?: null | MonthlyWeekday;
+};
+
+/**
+ * The agent's own words about someone, the shared one only.
+ */
+export type Reflection = {
+    /**
+     * When it wrote them.
+     */
+    at: string;
+    /**
+     * The words.
+     */
+    text: string;
 };
 
 /**
@@ -3340,6 +3590,11 @@ export type SharePermissionV2 = {
 export type SignInRecoveryCode = 'invalid_code' | 'malformed_code' | 'sign_in_expired' | 'computer_unreachable' | 'computer_busy' | 'rollout_disabled';
 
 /**
+ * The agent's stance toward someone, from its feeling.
+ */
+export type Stance = 'warm' | 'neutral' | 'cold';
+
+/**
  * The session the user is choosing to leave behind.
  */
 export type StartFreshAgentConversationRequest = {
@@ -3513,6 +3768,11 @@ export type UiDeclineReason = 'turned_off' | 'not_allowed_route' | 'rate_limited
  * Where the opened item goes. Neither replaces what the person is reading.
  */
 export type UiPlacement = 'beside-agent' | 'new';
+
+/**
+ * Why the agent's people can't be read now.
+ */
+export type UnavailableReason = 'noComputer' | 'agentStopped' | 'outdated' | 'unreachable';
 
 export type UpdateChannelSharePermission = {
     accessLevel?: null | AccessLevel;
@@ -5643,6 +5903,63 @@ export type ListOwnConnectedAppToolsResponses = {
 };
 
 export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
+
+export type ListTeammatePeopleData = {
+    body?: never;
+    path: {
+        /**
+         * The agent teammate's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/teammates/{agent_user_id}/people';
+};
+
+export type ListTeammatePeopleErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListTeammatePeopleError = ListTeammatePeopleErrors[keyof ListTeammatePeopleErrors];
+
+export type ListTeammatePeopleResponses = {
+    200: PeopleAnswer;
+};
+
+export type ListTeammatePeopleResponse = ListTeammatePeopleResponses[keyof ListTeammatePeopleResponses];
+
+export type GetTeammatePersonData = {
+    body?: never;
+    path: {
+        /**
+         * The agent teammate's Macro user id.
+         */
+        agent_user_id: string;
+        /**
+         * The person's key, from the list.
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/{agent_user_id}/people/{key}';
+};
+
+export type GetTeammatePersonErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetTeammatePersonError = GetTeammatePersonErrors[keyof GetTeammatePersonErrors];
+
+export type GetTeammatePersonResponses = {
+    200: PersonAnswer;
+};
+
+export type GetTeammatePersonResponse = GetTeammatePersonResponses[keyof GetTeammatePersonResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;

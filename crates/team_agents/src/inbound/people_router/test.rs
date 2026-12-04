@@ -192,8 +192,7 @@ async fn refusals_are_not_found_and_say_nothing_more() {
     );
 
     // Not a user id: the same 404, without asking the service.
-    let (status, _, _, viewers) =
-        get(true, "/teammates/not-a-user/people", &[SIGNED_IN]).await;
+    let (status, _, _, viewers) = get(true, "/teammates/not-a-user/people", &[SIGNED_IN]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(viewers.is_empty());
 }

@@ -520,11 +520,10 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> Result<bool, PeopleError> {
         let span = tracing::Span::current();
-        let manager = self
-            .managers
-            .manager(agent)
-            .await
-            .map_err(|error| PeopleError::Internal(rootcause::Report::new(error).into_dynamic()))?;
+        let manager =
+            self.managers.manager(agent).await.map_err(|error| {
+                PeopleError::Internal(rootcause::Report::new(error).into_dynamic())
+            })?;
 
         let owner = match manager {
             TeamAgentManager::NotATeammate => {
@@ -618,7 +617,9 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> Result<PeopleAnswer, PeopleError> {
         let reading = self
-            .read(viewer, agent, |computer, now| self.reader.list(computer, now))
+            .read(viewer, agent, |computer, now| {
+                self.reader.list(computer, now)
+            })
             .await?;
         Ok(match reading {
             Reading::Read(list) => PeopleAnswer::Ready(list),
