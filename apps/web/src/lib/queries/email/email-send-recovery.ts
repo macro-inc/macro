@@ -72,10 +72,11 @@ export function createEmailSendRecovery(accountId: string) {
     }
   }
   /**
-   * Cached thread pages still list a delivered message as a draft. Until its
-   * delivered copy is in the cache, the journal row is what shows a newly
-   * opened page the message as sent, so the row goes only after the cache
-   * write, by one tab at a time.
+   * Cached thread pages still list a delivered message as a draft, or not at
+   * all when it had no server draft before Send. Until its delivered copy and
+   * its thread's first page are in the cache, the journal row is what shows a
+   * newly opened page the message as sent, so the row goes only after those
+   * cache writes, by one tab at a time.
    */
   async function retireDelivered(row: EmailSendIntent) {
     try {
@@ -84,8 +85,10 @@ export function createEmailSendRecovery(accountId: string) {
           cached.add(row.uuid);
           // Its outcome is on its span; the thread's own read brings the
           // message if this one could not.
+          const attempt = settledSendAttempt(row);
           await cacheDeliveredEmailSend(
             row.metadata.payload.input.attempt,
+            attempt?.threadId ?? attempt?.message?.threadId,
             lifetime.signal
           );
         }

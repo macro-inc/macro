@@ -712,7 +712,8 @@ impl GithubPullRequestListingRepository for PgGithubPullRequestRepo {
                 entity_ids: entity_ids.as_deref(),
             })
             .await?;
-        self.hydrate_review_metadata(&mut entities).await?;
+        self.hydrate_review_metadata(&mut entities, requesting_user.as_deref())
+            .await?;
         Ok(entities)
     }
 }

@@ -27,6 +27,16 @@ export function severalOptionsChange(
   return several ? action : undefined;
 }
 
+/** The action when it is a property change with a value to list. */
+export function changeWithValues(
+  action: ActivityAction,
+  definition: PropertyDefinitionDomain | undefined
+): PropertyChangedAction | undefined {
+  if (action.kind !== 'property-changed') return undefined;
+  const sides = changeSides(action, definition);
+  return sides.from || sides.to ? action : undefined;
+}
+
 function changeSides(
   action: PropertyChangedAction,
   definition: PropertyDefinitionDomain | undefined,

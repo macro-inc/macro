@@ -7,13 +7,45 @@ import {
   $getSelection,
   $isRangeSelection,
   $setSelection,
+  COMMAND_PRIORITY_LOW,
   type EditorState,
+  KEY_ESCAPE_COMMAND,
+  type SerializedElementNode,
+  type SerializedLexicalNode,
+  type SerializedTextNode,
 } from 'lexical';
 import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
-import type { DraftEdit } from '../context/input-session';
+import type { DraftEdit, InputSession } from '../context/input-session';
 
 function textOf(state: EditorState) {
   return state.read(() => $getRoot().getTextContent());
+}
+
+/**
+ * The document without its inline formatting, which splits and merges text
+ * nodes: two states of the same shape differ only in bold, italic and such,
+ * while a link or mention changes it.
+ */
+function shapeOf(state: EditorState) {
+  const shape = (node: SerializedLexicalNode): unknown => {
+    if (node.type === 'text') return (node as SerializedTextNode).text;
+    const { children, textFormat, textStyle, ...rest } =
+      node as SerializedElementNode & {
+        textFormat?: unknown;
+        textStyle?: unknown;
+      };
+    if (!children) return rest;
+    const merged: unknown[] = [];
+    for (const child of children) {
+      const value = shape(child);
+      const last = merged.length - 1;
+      if (typeof value === 'string' && typeof merged[last] === 'string')
+        merged[last] += value;
+      else merged.push(value);
+    }
+    return { ...rest, children: merged };
+  };
+  return JSON.stringify(shape(state.toJSON().root));
 }
 
 function selectsAllText(state: EditorState) {
@@ -36,6 +68,7 @@ export function DraftEditor(props: {
   onSubmit: () => void;
   initialSelection?: { start: number; end: number };
   registerFocus?: (focus: () => void) => void;
+  registerEscape?: InputSession['registerEscape'];
 }) {
   const [connected, setConnected] = createSignal(false);
   const initialValue = untrack(() => props.text);
@@ -44,7 +77,12 @@ export function DraftEditor(props: {
   let commit: { before: EditorState; after: EditorState } | undefined;
   let reportedComposing = false;
   let stopTracking: (() => void) | undefined;
-  onCleanup(() => stopTracking?.());
+  let stopEscape: (() => void) | undefined;
+  onCleanup(() => {
+    stopTracking?.();
+    stopEscape?.();
+    props.registerEscape?.(undefined);
+  });
   const config = props.config
     .onChange((markdown) => {
       if (markdown === props.text) return;
@@ -52,11 +90,17 @@ export function DraftEditor(props: {
       const now = editor.getEditorState();
       const before =
         commit?.after === now ? commit.before : (commit?.after ?? now);
-      // Formatting all of the selected text changes the Markdown, not the text.
-      const replacedAll =
-        textOf(before) !== textOf(now) && selectsAllText(before);
+      // Formatting changes the Markdown, not the text.
+      const textChanged = textOf(before) !== textOf(now);
+      const replacedAll = textChanged && selectsAllText(before);
+      const sameWords =
+        !!commit && !textChanged && shapeOf(before) === shapeOf(now);
       reportedComposing = editor.isComposing();
-      props.onChange(markdown, { replacedAll, composing: reportedComposing });
+      props.onChange(markdown, {
+        replacedAll,
+        sameWords,
+        composing: reportedComposing,
+      });
     })
     .onEnter((event) => {
       if (
@@ -98,6 +142,29 @@ export function DraftEditor(props: {
           setConnected(true);
           props.registerFocus?.(() => config.controls.focus());
           const editor = config.controls.getLexical();
+          if (props.registerEscape) {
+            // The editor's open menus take Escape at a higher priority, so
+            // the host's Escape reaching this listener closed none. It stops
+            // here rather than going on to blur the editor, as Lexical would.
+            let offered: KeyboardEvent | undefined;
+            let unclaimed = false;
+            stopEscape = editor.registerCommand(
+              KEY_ESCAPE_COMMAND,
+              (event) => {
+                if (!event || event !== offered) return false;
+                unclaimed = true;
+                return true;
+              },
+              COMMAND_PRIORITY_LOW
+            );
+            props.registerEscape((event) => {
+              offered = event;
+              unclaimed = false;
+              editor.dispatchCommand(KEY_ESCAPE_COMMAND, event);
+              offered = undefined;
+              return !unclaimed;
+            });
+          }
           stopTracking = editor.registerUpdateListener(
             ({ editorState, prevEditorState }) => {
               commit = { before: prevEditorState, after: editorState };
@@ -107,6 +174,7 @@ export function DraftEditor(props: {
                 reportedComposing = false;
                 props.onChange(config.controls.getMarkdown(), {
                   replacedAll: false,
+                  sameWords: false,
                   composing: false,
                 });
               }

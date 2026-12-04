@@ -35,10 +35,14 @@ exit 1
 SCRIPT
 chmod +x /opt/fixture/bin/observe-config
 ln -s /opt/fixture/bin/observe-config /opt/fixture/hooks/post-index-change
+# Serves the fixture archive and records the protocols it was limited to.
 cat > /opt/fixture/bin/curl <<CURL
 #!$bin/bash
 set -eu
-while [[ \$1 != --output ]]; do shift; done
+while [[ \$1 != --output ]]; do
+  if [[ \$1 == --proto ]]; then echo "\$2" > /opt/fixture/curl-proto; fi
+  shift
+done
 cp /fixture/archive "\$2"
 CURL
 chmod +x /opt/fixture/bin/curl
@@ -68,12 +72,15 @@ inspection_properties=(
   --property=CapabilityBoundingSet= --property=PrivateNetwork=yes
   --property=RestrictNamespaces=yes --property=RuntimeMaxSec=60
 )
+runtime_bucket_record=/opt/fixture/runtime-bucket-url
 drain_timeout=6
 ready_timeout=10
 CONFIG
   cat /fixture/update
 } >/opt/fixture/bin/update
 chmod +x /opt/fixture/bin/update
+# The bucket the fixture's enrollment named.
+echo https://fixture.s3.amazonaws.com >/opt/fixture/runtime-bucket-url
 install -d /run/systemd/system/macro-agent.service.d
 cat > /opt/fixture/agent.env <<ENV
 MACRO_REPO_URL=https://fixture.example.com/repo

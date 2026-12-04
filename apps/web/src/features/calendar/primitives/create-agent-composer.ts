@@ -13,6 +13,8 @@ import {
 export function createAgentComposer<Args>(
   options: ComposerSetupSource & {
     timeFormat: CalendarComposerOptions['timeFormat'];
+    /** The zone the draft's clock times are in; the device's when omitted. */
+    timeZone?: string;
     guestPolicyEditable: boolean;
     canAct: () => boolean;
     prepare: (
@@ -68,6 +70,7 @@ export function createAgentComposer<Args>(
       get guestPolicyEditable() {
         return options.guestPolicyEditable;
       },
+      initialMetadata: { timeZone: options.timeZone },
       visibilityReadOnlyReason: t('calendar.visibilityUnsupported'),
       onSubmit: (values, _scope, metadata) =>
         fireAndForget(create(values, metadata), 'ai-calendar-compose'),
