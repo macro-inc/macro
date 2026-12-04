@@ -49,6 +49,7 @@ import {
 import type { ProjectRoute } from './core/route';
 import { NewProjectTaskPill } from './new-project-task';
 import { useOpenProjectTask } from './open-project-task';
+import { createShownProjectDeleteHold } from './primitives/delete-shown-project';
 import {
   ProjectBreadcrumbItem,
   type ProjectBreadcrumbProps,
@@ -107,13 +108,20 @@ function ProjectEntityCommands(props: {
 
 function ProjectDetailHost(props: ProjectDetailProps) {
   const context = useProjectsContext();
-  const source = context.createProjectSource(() => props.route.id);
+  const loaded = context.createProjectSource(() => props.route.id);
+  const projectCommands = context.createCommands();
+  const deletion = createShownProjectDeleteHold({
+    id: () => props.route.id,
+    source: loaded,
+    remove: projectCommands.delete,
+  });
+  const source = deletion.source;
+  const commands = { ...projectCommands, delete: deletion.remove };
   usePending('project.detail', source.loading);
   createOpenTracker('initiative', () => source.project()?.id);
   useSplitDisplayName(
     () => source.project()?.name ?? t('tabs.projectFallbackName')
   );
-  const commands = context.createCommands();
   const openShare = useProjectShareModal(source.project, commands);
   const barFloats = useTouchTopBarsFloat();
   const hostedHeader = useSplitHeaderScope();
