@@ -12,7 +12,8 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
-import { createMemo, Match, onCleanup, Show, Switch } from 'solid-js';
+import { createMemo, onCleanup, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { createPasswordSource } from '../passwords/queries/source';
 import { readVaultList } from '../passwords/queries/vault-metadata';
 import {
@@ -208,47 +209,39 @@ function createWaitingContext(): AgentRequestsContext {
   };
 }
 
+/** The card for the request's kind; a new kind fails to compile until it has one. */
 function RequestCardEntry(props: {
   eventId: string;
   request: AgentRequestEvent;
 }) {
-  const credential = () =>
-    props.request.kind === 'credential' ? props.request : undefined;
-  const approval = () =>
-    props.request.kind === 'approval' ? props.request : undefined;
   return (
-    <Switch>
-      <Match when={credential()}>
-        {(request) => (
+    <>
+      {match(props.request)
+        .with({ kind: 'credential' }, (request) => (
           <Show
             when={isTouchDevice()}
             fallback={
-              <AgentRequestCard eventId={props.eventId} request={request()} />
+              <AgentRequestCard eventId={props.eventId} request={request} />
             }
           >
-            <MobileAgentRequestCard
-              eventId={props.eventId}
-              request={request()}
-            />
+            <MobileAgentRequestCard eventId={props.eventId} request={request} />
           </Show>
-        )}
-      </Match>
-      <Match when={approval()}>
-        {(request) => (
+        ))
+        .with({ kind: 'approval' }, (request) => (
           <Show
             when={isTouchDevice()}
             fallback={
-              <AgentApprovalCard eventId={props.eventId} request={request()} />
+              <AgentApprovalCard eventId={props.eventId} request={request} />
             }
           >
             <MobileAgentApprovalCard
               eventId={props.eventId}
-              request={request()}
+              request={request}
             />
           </Show>
-        )}
-      </Match>
-    </Switch>
+        ))
+        .exhaustive()}
+    </>
   );
 }
 
