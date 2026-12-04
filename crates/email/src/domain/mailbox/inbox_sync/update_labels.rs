@@ -25,7 +25,7 @@ where
     R: InboxSyncRepository + InboxSyncCatalog,
     G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
-    E: MacroEventBroker + InboxSyncRefresher,
+    E: MacroEventBroker + InboxSyncRefresher + InboxSyncCatalogRefresh,
 {
     let provider_message_id = &payload.provider_message_id;
 

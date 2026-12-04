@@ -684,3 +684,62 @@ async fn a_rate_limited_catalog_read_for_a_new_label_requeues_the_update_and_add
     );
     assert!(!calls.iter().any(|call| matches!(call, Call::Add(_))));
 }
+
+// When this fails, every message carrying an id Gmail no longer lists reads
+// Gmail's whole label list again.
+#[tokio::test]
+async fn an_id_a_fresh_read_lacked_is_remembered_and_not_read_again() {
+    let (fake, service) = gains(&["INBOX", "Label_gone"], &["INBOX"]);
+    assert!(matches!(
+        service.process(Ok(input(operation()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert!(import_names(&fake.calls()).contains(&"provider_catalog"));
+    assert_eq!(fake.0.lock().unwrap().import.unlisted, ["Label_gone"]);
+
+    {
+        // The insert skipped the id, so the message gains it again.
+        let mut state = fake.0.lock().unwrap();
+        state.calls.clear();
+        state.labels = vec![label("INBOX")];
+    }
+    assert!(matches!(
+        service.process(Ok(input(operation()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    let names = import_names(&fake.calls());
+    assert!(names.contains(&"unlisted_labels"), "{names:?}");
+    assert!(!names.contains(&"provider_catalog"), "{names:?}");
+}
+
+#[tokio::test]
+async fn a_label_made_within_the_window_is_still_read_beside_a_remembered_one() {
+    let (fake, service) = gains(&["INBOX", "Label_gone", "Label_new"], &["INBOX"]);
+    fake.0.lock().unwrap().import.unlisted = vec!["Label_gone".into()];
+    assert!(matches!(
+        service.process(Ok(input(operation()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    let calls = fake.calls();
+    assert!(import_names(&calls).contains(&"provider_catalog"));
+    assert!(calls.iter().any(|call| matches!(
+        call,
+        Call::Import("upsert_catalog", labels) if labels.to_string().contains("Label_new")
+    )));
+    assert_eq!(fake.0.lock().unwrap().import.unlisted, ["Label_gone"]);
+}
+
+#[tokio::test]
+async fn without_the_remembered_ids_gmails_catalog_is_read() {
+    let (fake, service) = gains(&["INBOX", "Label_gone"], &["INBOX"]);
+    {
+        let mut state = fake.0.lock().unwrap();
+        state.import.unlisted = vec!["Label_gone".into()];
+        state.failures.push(("unlisted_labels", 1));
+    }
+    assert!(matches!(
+        service.process(Ok(input(operation()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert!(import_names(&fake.calls()).contains(&"provider_catalog"));
+}

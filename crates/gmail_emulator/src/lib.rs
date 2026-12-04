@@ -492,6 +492,16 @@ impl GmailEmulator {
         })
     }
 
+    /// Takes a user label out of `labels.list` but leaves its id on the
+    /// messages that carry it, as Gmail does for some labels deleted long
+    /// ago: their messages keep an id no label list names.
+    pub fn unlist_label(&self, email: &str, label_id: &str) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.unlist_label(label_id)?;
+            Ok(())
+        })
+    }
+
     /// Deletes a message for good, as the mailbox's owner would in Gmail.
     pub fn delete_message(&self, email: &str, message_id: &str) -> Result<(), EmulatorError> {
         self.with_state(|state| {

@@ -31,4 +31,73 @@ impl RedisClient {
             .context("Failed to claim the label catalog refresh")?;
         Ok(claimed.is_some())
     }
+
+    /// The label ids a fresh read of the mailbox's Gmail catalog lacked
+    /// within the last window (`label_catalog_unlisted:{link_id}`).
+    pub async fn unlisted_labels(&self, link_id: Uuid) -> anyhow::Result<Vec<String>> {
+        let mut con = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("Failed to get a Redis connection for unlisted labels")?;
+        redis::cmd("SMEMBERS")
+            .arg(format!("label_catalog_unlisted:{link_id}"))
+            .query_async(&mut con)
+            .await
+            .context("Failed to read unlisted labels")
+    }
+
+    /// Remembers label ids a fresh read of the mailbox's Gmail catalog
+    /// lacked, for `every` from now.
+    pub async fn remember_unlisted_labels(
+        &self,
+        link_id: Uuid,
+        labels: &[String],
+        every: Duration,
+    ) -> anyhow::Result<()> {
+        if labels.is_empty() {
+            return Ok(());
+        }
+        let mut con = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("Failed to get a Redis connection for unlisted labels")?;
+        let key = format!("label_catalog_unlisted:{link_id}");
+        let _: () = redis::pipe()
+            .atomic()
+            .cmd("SADD")
+            .arg(&key)
+            .arg(labels)
+            .ignore()
+            .cmd("PEXPIRE")
+            .arg(&key)
+            .arg(u64::try_from(every.as_millis()).unwrap_or(u64::MAX))
+            .ignore()
+            .query_async(&mut con)
+            .await
+            .context("Failed to remember unlisted labels")?;
+        Ok(())
+    }
+
+    /// Claims an import's one report of label ids Gmail's label list doesn't
+    /// name, with `SET bf_unlisted_labels_reported:{job} 1 NX EX`: true for the
+    /// first caller per job.
+    pub async fn claim_unlisted_labels_report(&self, job: Uuid) -> anyhow::Result<bool> {
+        let mut con = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("Failed to get a Redis connection for the unlisted labels report")?;
+        let claimed: Option<String> = redis::cmd("SET")
+            .arg(format!("bf_unlisted_labels_reported:{job}"))
+            .arg("1")
+            .arg("NX")
+            .arg("EX")
+            .arg(7 * 24 * 60 * 60)
+            .query_async(&mut con)
+            .await
+            .context("Failed to claim the unlisted labels report")?;
+        Ok(claimed.is_some())
+    }
 }
