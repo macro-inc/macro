@@ -33,7 +33,9 @@ export function pickerPage(vault: NonNullable<PickerResult>): VaultPickerPage {
         url: item.url,
         favorite: item.favorite,
         creatorId: item.creatorId,
-        canGrantToAgent: item.canGrantToAgent,
+        // Null when the agent directory could not answer: picking it may only
+        // go to review, so it never reads as sharing now.
+        canGrantToAgent: item.canGrantToAgent === true,
       },
     ];
   });

@@ -54,8 +54,8 @@ export type CredentialRequestState = {
 
 /**
  * A vault item that can answer a request, metadata only. `canGrantToAgent`:
- * answering with it shares it with the agent now; otherwise the answer goes
- * to the item's reviewers.
+ * answering with it shares it with the agent now; otherwise (or when the
+ * server could not tell) the answer goes to the item's reviewers.
  */
 export type VaultPickerItem = {
   id: string;
