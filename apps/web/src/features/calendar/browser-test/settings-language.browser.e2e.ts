@@ -176,6 +176,24 @@ for (const { locale, messages } of LANGUAGES) {
       await expectNoEnglish(main, messages, DATA);
       await screenshot(page, `settings-desktop-${locale}`);
 
+      // Settings search jumps to the English targets in its index, whatever
+      // the titles read.
+      const connected = main.locator(
+        '[data-settings-target="connected-calendars"]'
+      );
+      await expect(connected).toHaveCount(1);
+      await expect(
+        connected.getByRole('heading', { name: words.connectedCalendars })
+      ).toBeVisible();
+      const countdown = main.locator(
+        '[data-settings-target="next-meeting-countdown"]'
+      );
+      await expect(countdown).toHaveCount(1);
+      await expect(
+        countdown.getByRole('switch', { name: words.meetingCountdown })
+      ).toBeVisible();
+      await expect(countdown.getByRole('heading')).toHaveCount(0);
+
       await main
         .getByRole('button', {
           name: words.calendarColorFor

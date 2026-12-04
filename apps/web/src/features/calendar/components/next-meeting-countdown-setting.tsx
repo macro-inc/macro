@@ -30,13 +30,11 @@ function NextMeetingBadgePreview(props: { shown: boolean }) {
 export function NextMeetingCountdownSetting() {
   const [preferences, setPreferences] = useCalendarPreferences();
   return (
-    <SettingsSection
-      title={t('calendar.settingsSidebar')}
-      target="Next meeting countdown"
-    >
+    <SettingsSection title={t('calendar.settingsSidebar')}>
       <SettingsCard>
         <SettingsRow
           label={t('calendar.meetingCountdown')}
+          target="Next meeting countdown"
           description={t('calendar.meetingCountdownDescription')}
         >
           <NextMeetingBadgePreview shown={preferences.showNextMeetingBadge} />
