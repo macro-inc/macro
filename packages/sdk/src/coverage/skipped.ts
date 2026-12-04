@@ -439,6 +439,8 @@ export const storageExcluded = [
   'getLocationHandler',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
+  // Suggestions for the web app's assignee picker.
+  'getOutsideTeamPeople',
   'getPendingProjectsHandler',
   'getProjectsHandler',
   'getRingStatus',
@@ -479,11 +481,14 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsAnswerCredentialRequest',
   'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
   'passwordsCreateFolder',
+  'passwordsCredentialRequest',
+  'passwordsDeclineCredentialRequest',
   'passwordsDetail',
   'passwordsFolders',
   'passwordsGrants',

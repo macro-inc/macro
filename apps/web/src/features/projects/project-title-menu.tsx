@@ -113,7 +113,6 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
       remove: (projectId) => props.commands.delete(projectId),
       onDeleted: (projectId) => {
         dialog.onOpenChange(false);
-        toast.success(t('entityActions.toastDeleted'));
         onDelete(projectId);
       },
     });
