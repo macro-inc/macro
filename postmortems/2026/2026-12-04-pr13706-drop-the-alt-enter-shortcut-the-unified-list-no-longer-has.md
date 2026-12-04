@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13706
 title: "fix(desktop): drop the Alt+Enter shortcut the Unified List no longer has"
 date: 2026-12-04
 area: "desktop"
@@ -13,7 +13,7 @@ source: written
 
 # fix(desktop): drop the Alt+Enter shortcut the Unified List no longer has
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13706](https://github.com/macro-inc/macro/pull/13706), merged YYYY-MM-DD.
 
 ## Symptom
 
