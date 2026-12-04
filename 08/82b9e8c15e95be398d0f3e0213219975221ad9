@@ -19,6 +19,7 @@ apps/web/src/features/channel/Call/CallOverlay.tsx
   s_003d465c02c1f5::t_e60f427aeaaff8 38,210,502,505-507,511-513,791-807
   s_003d465c02c1f5::t_cbfa210441a713 128-131,133-135,137,808-810
   s_003d465c02c1f5::t_e9265798ad8345 503-504,508-510
+  s_003d465c02c1f5::t_0be3d1a7928f96 132,136
 apps/web/src/lib/i18n/locales/en/calls.ts
   s_003d465c02c1f5::t_502a2ed99ee45a 104,106,112
   s_003d465c02c1f5::t_6baea7a586accb 113
@@ -27,6 +28,7 @@ apps/web/src/features/meetings/meeting-route.tsx
   s_003d465c02c1f5::t_502a2ed99ee45a 110-114,246
 apps/web/src/features/channel/Call/components/RecordingStatus.tsx
   s_003d465c02c1f5::t_e9265798ad8345 19-20,31-32
+  s_003d465c02c1f5::t_0be3d1a7928f96 40-43
 apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
   s_003d465c02c1f5::t_71895a6c8e05d0 8
 ---
