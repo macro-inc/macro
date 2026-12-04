@@ -47,6 +47,32 @@ computer operations). Add provisioning and removal under `agents`.
   `--expires YYYY-MM-DD` in UTC). `redeliver` re-hands a running teammate its
   environment ([runbook](../../docs/runbooks/firecracker-computers.md#re-hand-a-teammate-its-environment)).
 
+- `channels` and `runtime` call agent_harness_service's internal
+  `/internal/release-channels*` and `/internal/runtime-updates*` routes
+  (`hosted_runtimes::inbound::operator_router`) the same way as `proxies`:
+  the harness holds the database, the release catalog and the bucket.
+
+  ```bash
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- channels list
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    channels set-candidate stable 1.4.0
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    runtime update --computer <id> --request ./request.json --wait
+  ```
+
+  `channels` has `list`, `show`, `create`, `edit`, `set-candidate`,
+  `set-target`, `promote`, `pause`, `resume` and `pin`; the ones that change
+  what computers run ask for the typed channel name or computer id. The
+  harness checks versions against the release catalog and refuses an
+  `edit` made from settings that changed since. `runtime update` is dev
+  only (releases go through `channels`); its request file is
+  `{version, digest, url}` with a presigned URL, read and never printed.
+  The Agent runtime rollout workflow runs it. See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
 ## Checks
 
 - `cargo test -p teammates_admin`; use cases are tested in their crates

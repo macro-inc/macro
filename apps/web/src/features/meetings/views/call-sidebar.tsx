@@ -19,8 +19,8 @@ export function CallSidebar(props: {
       active={props.sources.active.calls()}
       upcoming={props.sources.upcoming.events().slice(0, 5)}
       upcomingLoading={props.sources.upcoming.loading()}
-      activeError={props.sources.active.error()}
-      upcomingError={props.sources.upcoming.error()}
+      activeFailed={Boolean(props.sources.active.error())}
+      upcomingFailed={Boolean(props.sources.upcoming.error())}
       selectedEventId={props.selectedEventId}
       canJoin={(event) =>
         Boolean(event.url) && isCalendarEventOngoing(event, props.now())

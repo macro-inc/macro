@@ -305,6 +305,12 @@ pub struct Config {
     /// harness that cannot store a patch cannot show a session's changes,
     /// and that is worth failing at boot rather than on the first capture.
     pub agent_session_changes_bucket: String,
+    /// S3 bucket holding the teammate runtime release catalog and bundles
+    /// under `agent-runtime-bundles/`. The release rollout pass reads release
+    /// records from it and presigns bundle downloads for guests. Required in
+    /// every environment: with no release channel rows nothing is read, but
+    /// a harness that could not roll a channel out is worth failing at boot.
+    pub teammate_runtime_bucket: String,
     /// S3 bucket of pull request patches, owned by document-storage-service and
     /// shared with it, so a session capture reuses the patch a pull request
     /// viewer stored for the same base and head.

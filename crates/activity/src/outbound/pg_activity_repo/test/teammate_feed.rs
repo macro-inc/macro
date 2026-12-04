@@ -161,6 +161,86 @@ async fn insert_call(pool: &PgPool, channel_id: Option<Uuid>) -> Uuid {
     call_id
 }
 
+/// Sets a team member's role and whether an admin let them into CRM.
+async fn set_crm_member(pool: &PgPool, user_id: &str, role: &str, crm_access: bool) {
+    sqlx::query!(
+        r#"UPDATE team_user SET team_role = $2::text::team_role, crm_access = $3 WHERE user_id = $1"#,
+        user_id,
+        role,
+        crm_access,
+    )
+    .execute(pool)
+    .await
+    .expect("team member should update");
+}
+
+async fn insert_crm_company(pool: &PgPool, team_id: Uuid, archived: bool) -> Uuid {
+    let company_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO crm_companies (id, team_id, hidden, first_interaction, last_interaction)
+        VALUES ($1, $2, $3, now(), now())
+        "#,
+        company_id,
+        team_id,
+        archived,
+    )
+    .execute(pool)
+    .await
+    .expect("company should insert");
+    company_id
+}
+
+/// A person at `company_id`; the person's team follows the company's.
+async fn insert_crm_contact(pool: &PgPool, company_id: Uuid, archived: bool) -> Uuid {
+    let contact_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO crm_contacts (id, company_id, email, hidden, first_interaction, last_interaction)
+        VALUES ($1, $2, $3, $4, now(), now())
+        "#,
+        contact_id,
+        company_id,
+        format!("contact-{contact_id}@example.com"),
+        archived,
+    )
+    .execute(pool)
+    .await
+    .expect("contact should insert");
+    contact_id
+}
+
+/// Records that the company `retired_id` was merged into `survivor_id`.
+async fn merge_crm_company(pool: &PgPool, retired_id: Uuid, survivor_id: Uuid) {
+    let merge_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO crm_merges (
+            id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result
+        )
+        SELECT $1, team_id, $2, 'company', $3, 'fingerprint', $4, ARRAY[$5]::uuid[], '{}'
+        FROM crm_companies WHERE id = $4
+        "#,
+        merge_id,
+        ALICE,
+        Uuid::now_v7(),
+        survivor_id,
+        retired_id,
+    )
+    .execute(pool)
+    .await
+    .expect("merge should insert");
+    sqlx::query!(
+        "INSERT INTO crm_company_aliases (retired_id, company_id, merge_id) VALUES ($1, $2, $3)",
+        retired_id,
+        survivor_id,
+        merge_id,
+    )
+    .execute(pool)
+    .await
+    .expect("alias should insert");
+}
+
 /// `subject` edited an entity at `seconds` past the base time.
 fn edit(
     source_event: u128,
@@ -300,6 +380,89 @@ async fn teammate_feed_shows_teammates_rows_on_entities_shared_with_the_viewer(p
     let teamless = repo.teammate_feed(LONER, None, nz(10)).await.unwrap();
     assert!(teamless.records.is_empty());
     assert_eq!(teamless.next, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgPool) {
+    use model_entity::EntityType as E;
+
+    const ADMIN: &str = "macro|admin@example.com";
+    const NO_CRM: &str = "macro|no-crm@example.com";
+    for id in [VIEWER, ALICE, ADMIN, NO_CRM, OUTSIDER] {
+        insert_user(&pool, id).await;
+    }
+    let team = insert_team(&pool, &[VIEWER, ALICE, ADMIN, NO_CRM]).await;
+    let other_team = insert_team(&pool, &[OUTSIDER]).await;
+    set_crm_member(&pool, ADMIN, "admin", true).await;
+    set_crm_member(&pool, NO_CRM, "member", false).await;
+
+    let company = insert_crm_company(&pool, team, false).await;
+    let person = insert_crm_contact(&pool, company, false).await;
+    let archived_company = insert_crm_company(&pool, team, true).await;
+    let person_at_archived_company = insert_crm_contact(&pool, archived_company, false).await;
+    let archived_person = insert_crm_contact(&pool, company, true).await;
+    // The company's old id, retired by a merge, opens the company it joined.
+    let merged_away = Uuid::now_v7();
+    merge_crm_company(&pool, merged_away, company).await;
+    let other_teams_company = insert_crm_company(&pool, other_team, false).await;
+    // A grant never opens a CRM record: CRM's own team access decides.
+    grant(
+        &pool,
+        "crm_company",
+        other_teams_company,
+        "user",
+        VIEWER,
+        "view",
+    )
+    .await;
+
+    let repo = PgActivityRepo::new(pool.clone());
+    repo.insert_activities(&[
+        edit(1, ALICE, E::CrmCompany, company, 1),
+        edit(2, ALICE, E::CrmContact, person, 2),
+        edit(3, ALICE, E::CrmCompany, archived_company, 3),
+        edit(4, ALICE, E::CrmContact, person_at_archived_company, 4),
+        edit(5, ALICE, E::CrmContact, archived_person, 5),
+        edit(6, ALICE, E::CrmCompany, merged_away, 6),
+        edit(7, ALICE, E::CrmCompany, other_teams_company, 7),
+        // A malformed id hides its row instead of failing the page.
+        edit(8, ALICE, E::CrmContact, "not-a-uuid", 8),
+    ])
+    .await
+    .unwrap();
+
+    let member = repo.teammate_feed(VIEWER, None, nz(50)).await.unwrap();
+    assert_eq!(
+        entity_ids(&member),
+        [merged_away, person, company].map(|id| id.to_string()),
+        "a member with CRM access sees the team's open records"
+    );
+
+    let admin = repo.teammate_feed(ADMIN, None, nz(50)).await.unwrap();
+    assert_eq!(
+        entity_ids(&admin),
+        [
+            merged_away,
+            archived_person,
+            person_at_archived_company,
+            archived_company,
+            person,
+            company,
+        ]
+        .map(|id| id.to_string()),
+        "an admin also sees archived records"
+    );
+
+    let shut_out = repo.teammate_feed(NO_CRM, None, nz(50)).await.unwrap();
+    assert!(
+        shut_out.records.is_empty(),
+        "a teammate without CRM access sees no CRM record"
+    );
+    let outsider = repo.teammate_feed(OUTSIDER, None, nz(50)).await.unwrap();
+    assert!(
+        outsider.records.is_empty(),
+        "another team sees none of them"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

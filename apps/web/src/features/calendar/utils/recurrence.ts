@@ -62,6 +62,8 @@ interface ParsedRecurrenceRule {
   count?: number;
   /** Raw RFC 5545 recurrence end value. */
   until?: string;
+  /** Picks its days by a part the wording leaves out (BYYEARDAY, BYWEEKNO, BYSETPOS). */
+  picksDaysOtherwise: boolean;
 }
 
 /** Parsed recurrence metadata from an event's raw recurrence properties. */
@@ -141,6 +143,9 @@ function parseRule(value: string): ParsedRecurrenceRule {
     ),
     count: parsePositiveInteger(fields.get('COUNT')),
     until: fields.get('UNTIL') || undefined,
+    picksDaysOtherwise: ['BYYEARDAY', 'BYWEEKNO', 'BYSETPOS'].some((part) =>
+      fields.has(part)
+    ),
   };
 }
 
@@ -386,6 +391,19 @@ function weekdayName(weekday: ParsedWeekdayCode, locale: string) {
   return formatter.format(new Date(Date.UTC(2024, 0, WEEKDAYS[weekday].day)));
 }
 
+/** A repeat dialog's weekday toggles in `locale`, Sunday first: each day's name and its one-letter face. */
+export function weekdayChoices(locale: string) {
+  const narrow = new Intl.DateTimeFormat(locale, {
+    weekday: 'narrow',
+    timeZone: 'UTC',
+  });
+  return WEEKDAY_CODES.map((code) => ({
+    code,
+    label: weekdayName(code, locale),
+    shortLabel: narrow.format(new Date(Date.UTC(2024, 0, WEEKDAYS[code].day))),
+  }));
+}
+
 function weekdayLabel({ weekday, ordinal }: RecurrenceWeekday, locale: string) {
   const name = weekdayName(weekday, locale);
   if (ordinal === undefined) return name;
@@ -525,28 +543,43 @@ function parseUntilDate(value: string) {
 export interface RecurrenceDescriptionOptions {
   /**
    * Where the series starts, in the zone its rule is expressed in. A weekly
-   * rule without BYDAY repeats on this weekday (RFC 5545), so the
-   * description names it, as the composer's weekly preset does.
+   * rule without BYDAY repeats on this weekday, and a yearly rule with no day
+   * or month on this date (RFC 5545), so the description names them, as the
+   * composer's presets do.
    */
   start?: Date;
 }
 
-function withImpliedWeekday(
+function withImpliedDays(
   rule: ParsedRecurrenceRule,
   start: Date | undefined
 ): ParsedRecurrenceRule {
   if (
-    rule.frequency !== 'WEEKLY' ||
-    rule.byDay.length > 0 ||
     !start ||
-    Number.isNaN(start.getTime())
+    Number.isNaN(start.getTime()) ||
+    rule.byDay.length > 0 ||
+    rule.picksDaysOtherwise
   ) {
     return rule;
   }
-  return {
-    ...rule,
-    byDay: [{ weekday: WEEKDAY_CODES[start.getDay()] as WeekdayCode }],
-  };
+  if (rule.frequency === 'WEEKLY') {
+    return {
+      ...rule,
+      byDay: [{ weekday: WEEKDAY_CODES[start.getDay()] as WeekdayCode }],
+    };
+  }
+  if (
+    rule.frequency === 'YEARLY' &&
+    rule.byMonth.length === 0 &&
+    rule.byMonthDay.length === 0
+  ) {
+    return {
+      ...rule,
+      byMonth: [start.getMonth() + 1],
+      byMonthDay: [start.getDate()],
+    };
+  }
+  return rule;
 }
 
 /**
@@ -560,7 +593,7 @@ function describeRecurrence(
   zone?: string
 ): string | undefined {
   const rule = parsed.rule
-    ? formatRuleDetails(withImpliedWeekday(parsed.rule, start), locales.words)
+    ? formatRuleDetails(withImpliedDays(parsed.rule, start), locales.words)
     : undefined;
   let description =
     rule && zone ? t('calendar.recurrenceInZone', { rule, zone }) : rule;
@@ -877,61 +910,49 @@ export interface RecurrencePreset {
   config: RecurrenceConfig;
 }
 
-const ORDINAL_LABELS: Record<number, string> = {
-  1: 'first',
-  2: 'second',
-  3: 'third',
-  4: 'fourth',
-  [-1]: 'last',
-};
-
-/** Google Calendar's preset list, phrased from the event's start date. */
+/**
+ * Google Calendar's preset list, phrased from the event's start date as event
+ * details phrase a rule.
+ */
 export function recurrencePresetsFor(start: Date): RecurrencePreset[] {
   const weekday = WEEKDAY_CODES[start.getDay()] as WeekdayCode;
-  const weekdayName = format(start, 'EEEE');
-  const monthly = monthlyOrdinalFor(start);
+  const preset = (id: string, config: RecurrenceConfig): RecurrencePreset => {
+    const lines = buildRecurrenceLines(config, false);
+    const label = formatRecurrenceDescription(lines, { start });
+    return { id, label: label ?? '', config };
+  };
   return [
-    {
-      id: 'daily',
-      label: 'Daily',
-      config: { frequency: 'DAILY', interval: 1, byDay: [], ends: NEVER },
-    },
-    {
-      id: 'weekly',
-      label: `Weekly on ${weekdayName}`,
-      config: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        byDay: [weekday],
-        ends: NEVER,
-      },
-    },
-    {
-      id: 'monthly',
-      label: `Monthly on the ${ORDINAL_LABELS[monthly.ordinal]} ${weekdayName}`,
-      config: {
-        frequency: 'MONTHLY',
-        interval: 1,
-        byDay: [],
-        monthlyByDay: monthly,
-        ends: NEVER,
-      },
-    },
-    {
-      id: 'annually',
-      label: `Annually on ${format(start, 'MMMM d')}`,
-      config: { frequency: 'YEARLY', interval: 1, byDay: [], ends: NEVER },
-    },
-    {
-      id: 'weekdays',
-      label: 'Every weekday (Monday to Friday)',
-      config: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        byDay: [...WORKWEEK],
-        ends: NEVER,
-      },
-    },
+    preset('daily', {
+      frequency: 'DAILY',
+      interval: 1,
+      byDay: [],
+      ends: NEVER,
+    }),
+    preset('weekly', {
+      frequency: 'WEEKLY',
+      interval: 1,
+      byDay: [weekday],
+      ends: NEVER,
+    }),
+    preset('monthly', {
+      frequency: 'MONTHLY',
+      interval: 1,
+      byDay: [],
+      monthlyByDay: monthlyOrdinalFor(start),
+      ends: NEVER,
+    }),
+    preset('annually', {
+      frequency: 'YEARLY',
+      interval: 1,
+      byDay: [],
+      ends: NEVER,
+    }),
+    preset('weekdays', {
+      frequency: 'WEEKLY',
+      interval: 1,
+      byDay: [...WORKWEEK],
+      ends: NEVER,
+    }),
   ];
 }
 
@@ -1010,6 +1031,15 @@ function wallClock(formatter: Intl.DateTimeFormat, at: number) {
 function zoneOffset(formatter: Intl.DateTimeFormat, at: number) {
   const whole = at - (at % 1000);
   return wallClock(formatter, whole) - whole;
+}
+
+/** Whether `timeZone`'s clock reads the same as the reader's at `at`. */
+export function zoneReadsReaderClock(timeZone: string, at: Date) {
+  const formatter = zoneClockFormatter(timeZone);
+  if (!formatter || Number.isNaN(at.getTime())) return false;
+  return (
+    zoneOffset(formatter, at.getTime()) === -at.getTimezoneOffset() * 60_000
+  );
 }
 
 const readerDayShifts = new Map<string, number | null>();

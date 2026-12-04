@@ -83,4 +83,23 @@ describe('inTimeZoneKeepingMoments', () => {
       )
     ).toBeUndefined();
   });
+
+  it('keeps given moments from the device’s own repeated hour', () => {
+    // 01:15 and 01:45 UTC on 25 October 2026 are the second 1:15 and 1:45 AM
+    // in London; the device clock alone reads as the first, an hour earlier.
+    expect(
+      inTimeZoneKeepingMoments(
+        { allDay: false, start: '2026-10-25T01:15', end: '2026-10-25T01:45' },
+        'America/New_York',
+        {
+          start: new Date('2026-10-25T01:15:00Z'),
+          end: new Date('2026-10-25T01:45:00Z'),
+        }
+      )
+    ).toEqual({
+      allDay: false,
+      start: '2026-10-24T21:15',
+      end: '2026-10-24T21:45',
+    });
+  });
 });

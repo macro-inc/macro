@@ -125,7 +125,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
           }}
         >
           <Popover.Title class="sr-only">
-            {session.request.event?.title || t('calendar.composerNewEvent')}
+            {session.request.event?.title || t('calendar.newEvent')}
           </Popover.Title>
           <CalendarComposerEditor
             {...session.request}

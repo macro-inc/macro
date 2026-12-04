@@ -4,6 +4,7 @@ import {
   calendarFocusedEventSearchKey,
   calendarPath,
 } from '@app/features/calendar-view/calendar-url';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { getWebOrigin } from '@core/util/webOrigin';
@@ -67,9 +68,9 @@ export async function copyCalendarEventMentionTarget(
     'text/plain': calendarEventDeepLink(target),
   });
   if (written) {
-    if (!options.silent) toast.success('Copied event to clipboard');
+    if (!options.silent) toast.success(t('calendar.copiedEvent'));
   } else {
-    toast.failure('Failed to copy event');
+    toast.failure(t('calendar.copyEventFailed'));
   }
   return written;
 }
