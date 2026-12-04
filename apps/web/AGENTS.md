@@ -890,9 +890,11 @@ menu like Booking links:
 The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
-title, dates and times alone. It also draws a new event in German and
-Japanese: the grid's block names it in the interface language, while the
-composer, not translated yet, names it in English like its fields. It walks
+title, dates and times alone. In German and Japanese it draws a new event,
+which the composer names as the grid's block does, and walks the composer on
+desktop and phone (its folded groups, repeat menu, custom repeat, out of
+office and time wheel), failing on any calendar or common message still in
+English (`language.ts`). It walks
 the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
 description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
@@ -905,7 +907,8 @@ inbox queries, with its preview) has a backend-free desktop/phone regression:
 with no calendar to write to it shows no calendar row and asks for none in the
 preview, only a notice saying what to do (connect, reconnect or wait); with
 another calendar it keeps the row and offers it; and the row and its menu come
-back once a calendar arrives.
+back once a calendar arrives. In German and Japanese its notices, buttons and
+preview speak the interface language.
 `DRAFT_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
 
