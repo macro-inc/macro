@@ -23,7 +23,8 @@ export function CallEventSync() {
       setCallRecordTeamShareCache(callId, shareWithTeam);
       callCtx.setSharedWithTeam(shareWithTeam);
     },
-    onRecordingStopped: ({ callId }) => callCtx.recording.markStopped(callId),
+    onRecordingStopped: ({ callId, resumeFailed }) =>
+      callCtx.recording.markStopped(callId, resumeFailed),
     onRecordingResumed: ({ callId, consentRequired }) =>
       callCtx.recording.markResumed(callId, consentRequired),
     onRecordingDiscarded: ({ callId }) =>

@@ -504,7 +504,7 @@ function DriveListRowItem(props: {
               disabled={inlineEdit.isPending()}
               onCommit={(nextName) =>
                 inlineEdit.runCommit(async () => {
-                  await host.renameEntityInline(props.row.entity, nextName);
+                  return host.renameEntityInline(props.row.entity, nextName);
                 })
               }
               onCancel={inlineEdit.cancelRename}
@@ -1335,9 +1335,11 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                     class="max-w-sm"
                     onCommit={(name) =>
                       inlineEdit.runCommit(async () => {
-                        await host.createFolderInline(
-                          name,
-                          inlineEdit.creatingFolder()?.parentId ?? null
+                        return (
+                          (await host.createFolderInline(
+                            name,
+                            inlineEdit.creatingFolder()?.parentId ?? null
+                          )) !== undefined
                         );
                       })
                     }

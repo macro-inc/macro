@@ -15,7 +15,6 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
-import { createStore } from 'solid-js/store';
 import type { CallSessionConnectMetadata } from '../CallSessionController';
 import { LK_ROOM_EVENT } from '../livekit-loader';
 
@@ -26,22 +25,44 @@ type ConnectWithToken = (
 
 /**
  * Whether the active call is recorded: `recording` while it is, `stopped`
- * while its owner has stopped it (they may resume it), `discarded` while it is
- * stopped after its owner deleted everything it had recorded (they may start
- * it again), `off` when it never was (or there is no call).
+ * while its owner has stopped it (they may resume it), `off` when it never was
+ * (or there is no call).
  */
-export type CallRecordingStatus = 'off' | 'recording' | 'stopped' | 'discarded';
+export type CallRecordingStatus =
+  | 'off'
+  | 'recording'
+  | 'stopped'
+  // Stopped after its owner deleted everything it had recorded: nothing is
+  // kept, and they may start it again.
+  | 'discarded';
+
+/**
+ * A change the owner asks for: stop or resume the recording, or stop it and
+ * delete what it recorded.
+ */
+export type RecordingChangeKind = 'stop' | 'resume' | 'discard';
 
 /** Nothing is recorded now, and the owner may record again. */
 function isHeld(status: CallRecordingStatus) {
   return status === 'stopped' || status === 'discarded';
 }
 
+const CHANGE_TARGET: Record<RecordingChangeKind, CallRecordingStatus> = {
+  stop: 'stopped',
+  resume: 'recording',
+  discard: 'discarded',
+};
+
 type JoinedRecording = {
   callId: string;
   status: CallRecordingStatus;
-  /** This participant owns the call, so they stop, resume and delete it. */
+  /** This participant owns the call, so they stop and resume it. */
   owner: boolean;
+  /**
+   * The owner's own stop or resume while the server hasn't yet said it
+   * happened: `status` already shows what it will be.
+   */
+  pending: RecordingChangeKind | null;
 };
 
 /** The part of the RTC room the recording follows: its metadata. */
@@ -59,13 +80,16 @@ export type RecordingRoom = {
 
 /**
  * What the room's metadata says about its recording, as the server writes it
- * when the owner stops (`{"recordingStopped":true}`), stops and deletes
- * (`{"recordingStopped":true,"recordingDiscarded":true}`) or resumes it
- * (`{"recordingStopped":false,"consentRequired":…}`); `null` for a room
- * whose recording was never stopped, or metadata that isn't the server's.
+ * when the owner stops (`{"recordingStopped":true,"resumeFailed":…}`) or
+ * resumes it (`{"recordingStopped":false,"consentRequired":…}`); `null` for a
+ * room whose recording was never stopped, or metadata that isn't the
+ * server's. `resumeFailed`: the server stopped it again because a resume's
+ * recorder or agent would not start.
  */
 export type RoomRecording =
-  | { kind: 'stopped' }
+  | { kind: 'stopped'; resumeFailed: boolean }
+  // `{"recordingStopped":true,"recordingDiscarded":true}`: the owner stopped
+  // it and deleted what it recorded.
   | { kind: 'discarded' }
   | { kind: 'resumed'; consentRequired: boolean };
 
@@ -80,13 +104,17 @@ export function roomRecording(
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
-  const { recordingStopped, recordingDiscarded, consentRequired } = parsed as {
-    recordingStopped?: unknown;
-    recordingDiscarded?: unknown;
-    consentRequired?: unknown;
-  };
+  const { recordingStopped, consentRequired, resumeFailed, recordingDiscarded } =
+    parsed as {
+      recordingStopped?: unknown;
+      consentRequired?: unknown;
+      resumeFailed?: unknown;
+      recordingDiscarded?: unknown;
+    };
+  if (recordingStopped === true && recordingDiscarded === true)
+    return { kind: 'discarded' };
   if (recordingStopped === true)
-    return { kind: recordingDiscarded === true ? 'discarded' : 'stopped' };
+    return { kind: 'stopped', resumeFailed: resumeFailed === true };
   if (recordingStopped !== false) return null;
   // Asking again is the safe reading of a resume that doesn't say.
   return { kind: 'resumed', consentRequired: consentRequired !== false };
@@ -110,6 +138,10 @@ function joinedStatus(token: CallTokenResponse): CallRecordingStatus {
  * on the owner's device, by the RTC room's metadata for everyone in the room
  * (guests included), and by `markStopped` / `markResumed` / `markDiscarded`
  * for the participant events.
+ *
+ * The owner's own stop or resume shows at once, `pending` until the server
+ * answers or the room says it happened, and goes back when the server
+ * refuses it. The room and the participant events decide in the end.
  */
 export function createCallRecording(options: {
   connect: ConnectWithToken;
@@ -135,35 +167,69 @@ export function createCallRecording(options: {
    * published (never for the owner).
    */
   onResumed?: (callId: string, consentRequired: boolean) => void;
+  /**
+   * Tells the owner a resume the server had answered was taken back: its
+   * recorder or agent would not start, so it stopped the recording again.
+   */
+  onResumeFailed?: () => void;
 }) {
   const [joined, setJoined] = createSignal<JoinedRecording | null>(null);
+  // The change whose request is out: a failure it answers is reported by
+  // whoever made it, not again by the room.
+  let requesting: RecordingChangeKind | null = null;
+  // What the owner's own delete stopped: a recording that ran is a stop.
+  let discardedFrom: CallRecordingStatus | null = null;
 
-  const markStopped = (callId: string) => {
+  const markStopped = (callId: string, resumeFailed = false) => {
     const current = joined();
     if (!current || current.callId !== callId) return;
+    if (current.status === 'stopped') {
+      // The owner's own stop, now heard of.
+      if (current.pending !== 'stop') return;
+      setJoined({ ...current, pending: null });
+      options.onStopped?.(callId);
+      return;
+    }
     if (current.status !== 'recording') return;
-    setJoined({ ...current, status: 'stopped' });
+    setJoined({ ...current, status: 'stopped', pending: null });
     options.onStopped?.(callId);
-  };
-
-  /**
-   * The owner stopped the recording and deleted what it had recorded, from
-   * recording or from paused. Nothing is recorded now, as after a stop.
-   */
-  const markDiscarded = (callId: string) => {
-    const current = joined();
-    if (!current || current.callId !== callId) return;
-    if (current.status !== 'recording' && current.status !== 'stopped') return;
-    setJoined({ ...current, status: 'discarded' });
-    if (current.status === 'recording') options.onStopped?.(callId);
+    if (resumeFailed && current.owner && requesting !== 'resume')
+      options.onResumeFailed?.();
   };
 
   const markResumed = (callId: string, consentRequired: boolean) => {
     const current = joined();
     if (!current || current.callId !== callId) return;
+    if (current.status === 'recording') {
+      // The owner's own resume, now heard of.
+      if (current.pending !== 'resume') return;
+      setJoined({ ...current, pending: null });
+      options.onResumed?.(callId, false);
+      return;
+    }
     if (!isHeld(current.status)) return;
-    setJoined({ ...current, status: 'recording' });
+    setJoined({ ...current, status: 'recording', pending: null });
     options.onResumed?.(callId, consentRequired && !current.owner);
+  };
+
+  /**
+   * The owner stopped the recording and deleted what it had recorded, from
+   * recording or from stopped. Nothing is recorded now, as after a stop.
+   */
+  const markDiscarded = (callId: string) => {
+    const current = joined();
+    if (!current || current.callId !== callId) return;
+    if (current.status === 'discarded') {
+      // The owner's own delete, now heard of.
+      if (current.pending !== 'discard') return;
+      setJoined({ ...current, pending: null });
+      if (discardedFrom === 'recording') options.onStopped?.(callId);
+      discardedFrom = null;
+      return;
+    }
+    if (current.status !== 'recording' && current.status !== 'stopped') return;
+    setJoined({ ...current, status: 'discarded', pending: null });
+    if (current.status === 'recording') options.onStopped?.(callId);
   };
 
   /** Follow what the active room's metadata says about the recording. */
@@ -172,7 +238,7 @@ export function createCallRecording(options: {
     const callId = options.activeCallId();
     if (!room || !callId) return;
     const said = roomRecording(room.metadata);
-    if (said?.kind === 'stopped') markStopped(callId);
+    if (said?.kind === 'stopped') markStopped(callId, said.resumeFailed);
     if (said?.kind === 'discarded') markDiscarded(callId);
     if (said?.kind === 'resumed') markResumed(callId, said.consentRequired);
   };
@@ -195,8 +261,9 @@ export function createCallRecording(options: {
       callId: token.callId,
       status: joinedStatus(token),
       owner: token.canStopRecording || token.canResumeRecording,
+      pending: null,
     });
-    // A stop, resume or delete between the token and the connect changed the
+    // A stop or resume between the token and the connect changed the
     // room's metadata before anything here listened for the call.
     readRoom();
   };
@@ -208,6 +275,47 @@ export function createCallRecording(options: {
 
   const status = (): CallRecordingStatus => current()?.status ?? 'off';
   const owner = () => current()?.owner === true;
+  const pending = () => current()?.pending ?? null;
+
+  /**
+   * Show the owner's `change` at once and ask the server for it. Answers
+   * whether the recording is now as the change says: the server's answer,
+   * unless the room said otherwise first. A refused change goes back.
+   */
+  const change = async (
+    value: JoinedRecording,
+    kind: RecordingChangeKind,
+    request: (callId: string) => Promise<Result<unknown, unknown>>
+  ) => {
+    const callId = value.callId;
+    const target = CHANGE_TARGET[kind];
+    if (kind === 'discard') discardedFrom = value.status;
+    setJoined({ ...value, status: target, pending: kind });
+    requesting = kind;
+    const result = await Telemetry.span(
+      `call.recording.${kind}`,
+      async (span) => {
+        span.setAttr('call.id', callId);
+        const response = await request(callId);
+        const done = kind === 'resume' ? 'resumed' : target;
+        span.setAttr('outcome', response.isOk() ? done : 'failed');
+        return response;
+      }
+    );
+    requesting = null;
+    const now = joined();
+    if (!now || now.callId !== callId) return result.isOk();
+    // The room already said how it ended.
+    if (now.pending !== kind) return now.status === target;
+    if (result.isErr()) {
+      setJoined({ ...now, status: value.status, pending: null });
+      return false;
+    }
+    if (kind === 'stop') markStopped(callId);
+    else if (kind === 'discard') markDiscarded(callId);
+    else markResumed(callId, false);
+    return true;
+  };
 
   /**
    * Stop the active call's recording; only its owner may. Answers whether it
@@ -216,79 +324,51 @@ export function createCallRecording(options: {
   const stop = async () => {
     const value = current();
     if (value?.status === 'stopped') return true;
-    if (value?.status !== 'recording' || !value.owner) return false;
-    const callId = value.callId;
-    const result = await Telemetry.span('call.recording.stop', async (span) => {
-      span.setAttr('call.id', callId);
-      const response = await options.stopCallRecording(callId);
-      span.setAttr('outcome', response.isOk() ? 'stopped' : 'failed');
-      return response;
-    });
-    if (result.isErr()) return false;
-    markStopped(callId);
-    return true;
+    if (value?.status !== 'recording' || !value.owner || value.pending)
+      return false;
+    return await change(value, 'stop', options.stopCallRecording);
   };
 
   /**
    * Resume the active call's stopped recording; only its owner may. Answers
-   * whether it records now, also when it already did. A resume that fails
-   * changes nothing here: the server announced it before starting the
-   * recorder and announces the stop that undoes it, so the room's metadata
-   * and the participant events decide what the pill says.
+   * whether it records now, also when it already did. The server answers
+   * once everyone was told, before the recorder and the agent start; when
+   * either won't, it stops the recording again and the room says so
+   * (`resumeFailed`).
    */
   const resume = async () => {
     const value = current();
     if (value?.status === 'recording') return true;
-    if (!value || !isHeld(value.status) || !value.owner) return false;
-    const callId = value.callId;
-    const result = await Telemetry.span(
-      'call.recording.resume',
-      async (span) => {
-        span.setAttr('call.id', callId);
-        const response = await options.resumeCallRecording(callId);
-        span.setAttr('outcome', response.isOk() ? 'resumed' : 'failed');
-        return response;
-      }
-    );
-    if (result.isErr()) return false;
-    markResumed(callId, false);
-    return true;
+    if (!value || !isHeld(value.status) || !value.owner || value.pending)
+      return false;
+    return await change(value, 'resume', options.resumeCallRecording);
   };
 
   /**
    * Stop the active call's recording and delete everything it recorded,
    * transcript included, for everyone; only its owner may, while it records
-   * or is paused. Answers whether it is deleted now, also when it already was.
+   * or is stopped. Answers whether it is deleted now, also when it already
+   * was. It shows at once, as a stop does.
    */
   const discard = async () => {
     const value = current();
     if (value?.status === 'discarded') return true;
-    if (!value || !value.owner) return false;
+    if (!value || !value.owner || value.pending) return false;
     if (value.status !== 'recording' && value.status !== 'stopped')
       return false;
-    const callId = value.callId;
-    const result = await Telemetry.span(
-      'call.recording.discard',
-      async (span) => {
-        span.setAttr('call.id', callId);
-        span.setAttr('call.recording.from', value.status);
-        const response = await options.discardCallRecording(callId);
-        span.setAttr('outcome', response.isOk() ? 'discarded' : 'failed');
-        return response;
-      }
-    );
-    if (result.isErr()) return false;
-    markDiscarded(callId);
-    return true;
+    return await change(value, 'discard', options.discardCallRecording);
   };
 
   return {
     connectWithToken,
     status,
-    canStop: () => status() === 'recording' && owner(),
-    canResume: () => isHeld(status()) && owner(),
+    pending,
+    canStop: () => status() === 'recording' && owner() && !pending(),
+    canResume: () => isHeld(status()) && owner() && !pending(),
     canDiscard: () =>
-      (status() === 'recording' || status() === 'stopped') && owner(),
+      (status() === 'recording' || status() === 'stopped') &&
+      owner() &&
+      !pending(),
     stop,
     resume,
     discard,
@@ -299,30 +379,27 @@ export function createCallRecording(options: {
 }
 
 /**
- * The owner's confirm before a change to the recording (resuming or starting
- * it, or stopping and deleting it): opens only while they may make the
- * change, stays open while it runs, and reports a change that failed.
+ * The owner's confirm before stopping or resuming the recording, from the
+ * pill or the More menu: opens only while they may make the change, closes
+ * as soon as they confirm (the pill shows the change pending), and reports a
+ * change that failed.
  */
 export function createRecordingChangeConfirm(options: {
   allowed: Accessor<boolean>;
   change: () => Promise<boolean>;
   onFailed: () => void;
 }) {
-  const [state, setState] = createStore({ open: false, pending: false });
-  const setOpen = (open: boolean) => {
-    if (state.pending) return;
-    setState('open', open && options.allowed());
-  };
+  const [open, setOpenState] = createSignal(false);
+  const setOpen = (value: boolean) => setOpenState(value && options.allowed());
   const confirm = async () => {
-    if (state.pending) return;
-    setState('pending', true);
+    const allowed = options.allowed();
+    setOpenState(false);
+    if (!allowed) return;
     const changed = await options.change();
-    setState({ pending: false, open: false });
     if (!changed) options.onFailed();
   };
   return {
-    open: () => state.open,
-    pending: () => state.pending,
+    open,
     request: () => setOpen(true),
     setOpen,
     confirm,

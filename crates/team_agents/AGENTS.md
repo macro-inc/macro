@@ -17,7 +17,8 @@ agent_harness_service serves with the proxy pool. Both build
 hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
-placeholder `@agents.macro.invalid` address, no sign-in) →
+placeholder `@agents.macro.invalid` address, no sign-in; never shown: the
+name reads serve its mailbox address as `email`, or none) →
 `TeamService::add_team_agent` (included seat, no Stripe change) → workspace
 repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
 per-computer purchase with the computer linked to the agent

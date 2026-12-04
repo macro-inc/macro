@@ -35,6 +35,7 @@ type CallDeclinedWirePayload = CallAnsweredWirePayload;
 type CallRecordingStoppedWirePayload = {
   channel_id?: string | null;
   call_id?: string;
+  resume_failed?: boolean;
 };
 
 type CallRecordingResumedWirePayload = {
@@ -105,6 +106,8 @@ export type CallShareWithTeamToggledEvent = {
 export type CallRecordingStoppedEvent = {
   channelId: string | null;
   callId: string;
+  /** A resume's recorder or agent would not start, so it stopped again. */
+  resumeFailed: boolean;
 };
 
 /**
@@ -243,10 +246,18 @@ export function parseCallEvent(
       };
     })
     .with('call_recording_stopped', (eventType) => {
-      const { channel_id: channelId, call_id: callId } =
-        payload as CallRecordingStoppedWirePayload;
+      const {
+        channel_id: channelId,
+        call_id: callId,
+        resume_failed: resumeFailed,
+      } = payload as CallRecordingStoppedWirePayload;
       if (!callId) return null;
-      return { type: eventType, channelId: channelId ?? null, callId };
+      return {
+        type: eventType,
+        channelId: channelId ?? null,
+        callId,
+        resumeFailed: resumeFailed === true,
+      };
     })
     .with('call_recording_resumed', (eventType) => {
       const {
@@ -360,6 +371,7 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
         handlers.onRecordingStopped?.({
           channelId: event.channelId,
           callId: event.callId,
+          resumeFailed: event.resumeFailed,
         });
       })
       .with({ type: 'call_recording_resumed' }, (event) => {

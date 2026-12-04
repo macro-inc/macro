@@ -35,7 +35,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function open(page: Page, query: string) {
-  await page.goto(`${PATH}?count=3&chat=off&work=off&${query}`);
+  // `CALL_OVERLAY_THEME=light` takes the screenshots in the light theme.
+  const theme = process.env.CALL_OVERLAY_THEME ?? 'dark';
+  await page.goto(`${PATH}?count=3&chat=off&work=off&theme=${theme}&${query}`);
   // By element, not role: an open consent notice hides `main` from the tree.
   await page.locator('main').waitFor({ state: 'attached', timeout: 60_000 });
   // The fixture's own Refresh discussion button sits over the pill.
@@ -205,6 +207,50 @@ test('resume recording: a resume the room heard of that fails leaves the owner o
   await expect(
     page.getByRole('dialog', { name: 'Resume recording?' })
   ).toBeVisible();
+});
+
+test('resume recording: the confirm closes at once and the pill says Recording while the server answers', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await openStoppedAsOwner(page, 'recordingLatency=3000');
+  if (phone) await resumePill(page).tap();
+  else await resumePill(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Resume recording?' });
+  await expect(dialog).toBeVisible();
+  const confirmedAt = Date.now();
+  await dialog.getByRole('button', { name: 'Resume', exact: true }).click();
+
+  await expect(dialog).toBeHidden({ timeout: 1_000 });
+  await expect(pill(page)).toHaveText('Recording resumed', { timeout: 1_000 });
+  expect(Date.now() - confirmedAt).toBeLessThan(2_000);
+  await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(pill(page)).toBeDisabled();
+  await shot(page, 'pending', project);
+
+  await expect(stopPill(page)).toBeEnabled({ timeout: 10_000 });
+  await shot(page, 'flipped', project);
+});
+
+test('resume recording: a resume whose recorder never starts goes back to stopped and says so', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await openStoppedAsOwner(page, 'recordingResume=late-fail');
+  if (phone) await resumePill(page).tap();
+  else await resumePill(page).click();
+  await confirmResume(page);
+  await expect(stopPill(page)).toBeEnabled({ timeout: 10_000 });
+
+  // The server answered, then its recorder would not start.
+  await expect(
+    page.getByText('The recording couldn’t be resumed. Try again.')
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(pill(page)).toHaveText('Recording stopped');
+  await expect(resumePill(page)).toBeEnabled();
+  await shot(page, 'late-fail', project);
 });
 
 test('resume recording: other participants get the Recording pill back when it resumes, and no resume', async ({

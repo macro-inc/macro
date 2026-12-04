@@ -40,8 +40,11 @@ export function RecordingIndicator(props: {
   onStop?: () => void;
   /** Given only to someone who may resume it: the stopped chip asks to. */
   onResume?: () => void;
-  /** A resume is under way. */
-  resuming?: boolean;
+  /**
+   * The owner's own stop or resume shows before the server said it
+   * happened: the chip already says what it will be, and waits.
+   */
+  pending?: boolean;
   /**
    * Given only to someone who may stop and delete the recording, on a
    * surface without another way to: a button beside the chip asks to.
@@ -50,29 +53,32 @@ export function RecordingIndicator(props: {
   class?: string;
 }) {
   const [resumed, setResumed] = createSignal(false);
-  createEffect(
-    on(
-      () => props.status,
-      (status, previous) => {
-        const justResumed = status === 'recording' && previous === 'stopped';
-        setResumed(justResumed);
-        if (!justResumed) return;
-        const timer = setTimeout(() => setResumed(false), RECORDING_RESUMED_MS);
-        onCleanup(() => clearTimeout(timer));
-      }
-    )
-  );
-  // A delete, or a start after one, says so for a moment, as a resume does.
   const [notice, setNotice] = createSignal<RecordingChangeNotice>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
   createEffect(
     on(
-      () => props.status,
-      (status, previous) => {
-        const change = recordingChangeNotice(status, previous);
+      () => [props.status, props.pending === true] as const,
+      ([status, pending], previous) => {
+        // Only the wait ended: the change it showed stands.
+        if (previous && previous[0] === status) return;
+        clearTimeout(timer);
+        // A change the server refused goes back without a word.
+        const refused = previous?.[1] === true && !pending;
+        const justResumed =
+          !refused && status === 'recording' && previous?.[0] === 'stopped';
+        setResumed(justResumed);
+        // A delete, or a start after one, says so for a moment, as a resume
+        // does.
+        const change = refused
+          ? undefined
+          : recordingChangeNotice(status, previous?.[0]);
         setNotice(change);
-        if (!change) return;
-        const timer = setTimeout(() => setNotice(), RECORDING_RESUMED_MS);
-        onCleanup(() => clearTimeout(timer));
+        if (!justResumed && !change) return;
+        timer = setTimeout(() => {
+          setResumed(false);
+          setNotice();
+        }, RECORDING_RESUMED_MS);
       }
     )
   );
@@ -92,6 +98,7 @@ export function RecordingIndicator(props: {
       ? t('calls.recordingStartAction')
       : t('calls.recordingResumeAction');
   const run = () => {
+    if (props.pending) return;
     if (props.status === 'recording') props.onStop?.();
     else props.onResume?.();
   };
@@ -132,12 +139,16 @@ export function RecordingIndicator(props: {
                   ? t('calls.recordingStopAction')
                   : resumeLabel()
               }
-              disabled={props.resuming}
+              aria-busy={props.pending}
+              // Not `disabled`: the waiting chip keeps its full ink, with a
+              // spinner for its dot, and only ignores presses.
+              aria-disabled={props.pending}
               onClick={run}
             >
               <RecordingStatusLabel
                 status={status()}
                 resumed={resumed()}
+                pending={props.pending}
                 notice={notice()}
               />
             </Button>

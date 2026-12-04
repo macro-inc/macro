@@ -1,3 +1,5 @@
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { err, ok } from 'neverthrow';
@@ -225,11 +227,15 @@ recordingConsent.connecting({
 if (!recordingConsent.hasConsent(callId))
   recordingConsent.joined(callId, { microphone: true, camera: false });
 // `recording=owner` joins as the call's owner, who may stop the recording;
-// `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
+// `recordingLatency=<ms>` is how long the server takes to answer a stop or
+// resume (300 ms by default); `recordingStop=fail` refuses the stop, and the
+// `fixture-recording-stopped`
 // event is the owner stopping it from elsewhere. `stopped=true` joins after
 // the owner stopped it; `recordingResume=fail` refuses a resume,
 // `recordingResume=rollback` announces it and then the stop that undoes it
-// before refusing it, and the
+// before refusing it, `recordingResume=late-fail` answers it and, a moment
+// later, announces the stop that undoes it as the server does when the
+// recorder won't start, and the
 // `fixture-recording-resumed` event (its detail: whether the owner asks
 // consent) is the owner resuming it from elsewhere. As CallContext does, a
 // resume takes down what someone who never agreed publishes and asks again.
@@ -243,20 +249,31 @@ function askConsentAgainOnResume(id: string, consentRequired: boolean) {
   fireAndForget(toggleVideo(false), 'call-fixture-consent-again');
   setScreenSharing(false);
 }
+const recordingLatency = Number(params.get('recordingLatency') ?? 300);
+const answerAfter = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 const recording = createRoot(() =>
   createCallRecording({
     connect: async () => {},
     activeCallId: () => callId,
     room: () => null,
     stopCallRecording: async (id) => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await answerAfter(recordingLatency);
       return params.get('recordingStop') === 'fail'
         ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'stop failed' }])
         : ok({ callId: id, stoppedAt: new Date().toISOString() });
     },
     resumeCallRecording: async (id) => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await answerAfter(recordingLatency);
       const outcome = params.get('recordingResume');
+      if (outcome === 'late-fail')
+        setTimeout(
+          () =>
+            window.dispatchEvent(
+              new CustomEvent('fixture-recording-stopped', { detail: true })
+            ),
+          1_000
+        );
       if (outcome === 'rollback') {
         // As the server does when the recorder won't start: everyone hears
         // of the resume, then of the stop that undoes it, then it fails.
@@ -264,7 +281,9 @@ const recording = createRoot(() =>
           new CustomEvent('fixture-recording-resumed', { detail: false })
         );
         await new Promise((resolve) => setTimeout(resolve, 300));
-        window.dispatchEvent(new Event('fixture-recording-stopped'));
+        window.dispatchEvent(
+          new CustomEvent('fixture-recording-stopped', { detail: true })
+        );
       }
       if (outcome === 'fail' || outcome === 'rollback')
         return err([
@@ -273,13 +292,14 @@ const recording = createRoot(() =>
       return ok({ callId: id, resumedAt: new Date().toISOString() });
     },
     discardCallRecording: async (id) => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await answerAfter(recordingLatency);
       return params.get('recordingDiscard') === 'fail'
         ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'discard failed' }])
         : ok({ callId: id, discardedAt: new Date().toISOString() });
     },
     onStopped: recordingConsent.stopped,
     onResumed: askConsentAgainOnResume,
+    onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   })
 );
 // `recording=stopped` joins a call whose owner already stopped its recording,
@@ -307,8 +327,9 @@ async function joinFixtureCall() {
   if (params.get('recording') === 'stopped') recording.markStopped(callId);
 }
 fireAndForget(joinFixtureCall(), 'call-fixture-recording');
-window.addEventListener('fixture-recording-stopped', () =>
-  recording.markStopped(callId)
+// Its detail: whether a resume that failed stopped it.
+window.addEventListener('fixture-recording-stopped', (event) =>
+  recording.markStopped(callId, (event as CustomEvent<boolean>).detail === true)
 );
 window.addEventListener('fixture-recording-discarded', () =>
   recording.markDiscarded(callId)
@@ -424,6 +445,7 @@ const call = {
   isSharedWithTeam: () => false,
   recording: {
     status: recording.status,
+    pending: recording.pending,
     canStop: recording.canStop,
     stop: recording.stop,
     markStopped: recording.markStopped,

@@ -5,6 +5,7 @@ import { CalendarColorPicker } from '@app/features/calendar/components/calendar-
 import { CalendarSourceLabel } from '@app/features/calendar/components/SourceControls';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
 import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
@@ -24,6 +25,7 @@ import GearIcon from '@icon/system/regular/gear.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, Checkbox } from '@ui';
 import { batch, createSignal, For, Show } from 'solid-js';
+import { CalendarTasksList } from '../shared/calendar-tasks-list';
 import { MobileCalendarBookingLinksSection } from './booking-links-section';
 
 const VIEWS = [
@@ -33,6 +35,21 @@ const VIEWS = [
   'timeGridWeek',
   'dayGridMonth',
 ] as const;
+
+function MobileCalendarTasks() {
+  const enabled = useCalendarTasksFlag();
+  return (
+    <Show when={enabled()}>
+      <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
+        <div class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted">
+          <span>{t('calendar.tasks')}</span>
+          <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>
+        </div>
+        <CalendarTasksList />
+      </section>
+    </Show>
+  );
+}
 
 /** Calendar navigation is hosted by the shell's NavigationSheet, never its own drawer. */
 export function MobileCalendarSidebar() {
@@ -83,6 +100,7 @@ export function MobileCalendarSidebar() {
                     )}
                   </For>
                 </ViewSidebar.Nav>
+                <MobileCalendarTasks />
                 <section
                   aria-label={t('calendar.calendars')}
                   class="flex flex-col gap-2"

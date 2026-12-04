@@ -12,7 +12,6 @@ export type RecordingChange = 'stop' | 'resume' | 'start' | 'discard';
 export function RecordingChangeDialog(props: {
   change: RecordingChange;
   open: boolean;
-  pending: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
@@ -49,7 +48,6 @@ export function RecordingChangeDialog(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
       onConfirm={props.onConfirm}
-      pending={props.pending}
       title={copy().title}
       body={copy().body}
       confirmLabel={copy().confirm}

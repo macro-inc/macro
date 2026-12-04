@@ -3,7 +3,7 @@
 # good commit after repeated failed boots, then runs the runtime.
 # `_agent.nix` prepends `workspace`, `last_good`, `failures`, `boot_head`,
 # `helper`, `helper_credentials`, `runtime`, `max_failed_boots`,
-# `setup_traceparent` and `setup_traceparent_used`. The runtime gets the time
+# `setup_traceparent`, `setup_traceparent_used` and `computer_image`. The runtime gets the time
 # of each step in MACRO_LAUNCH_TIMINGS, for its `agent.launch` spans.
 umask 077
 # The runtime has the exporter, so this script only times its steps: Unix
@@ -193,17 +193,65 @@ if [[ $runtime == "$image_runtime" && ! -e ${runtime_control:-/nonexistent}/fenc
   head=$(wgit rev-parse HEAD)
   echo "$head" > "$boot_head"
 fi
-modules=$workspace/node_modules
-if [[ "$(readlink "$modules" || true)" != "$runtime/node_modules" ]]; then
-  if [[ -L $modules ]]; then
-    ln -sfn "$runtime/node_modules" "$modules.new"
-    mv -Tf "$modules.new" "$modules"
-  else
-    rm -rf "$modules"
-    ln -s "$runtime/node_modules" "$modules"
-  fi
-fi
 finish packages
+
+# The agent's patches to the libraries it runs on (`patches/` in its repo),
+# laid over the image's packages by the teammate's `patches.ts`: the
+# workspace's node_modules is one link to the image's without patches, else
+# a directory of links with each patched package a copy. A patch that
+# doesn't apply leaves its package unpatched and the boot goes on; what
+# became of each is in state/run/patches/status.json for the runtime.
+#
+# A boot that came up unhealthy with a patch applied is followed by one with
+# every patch off, before it can count toward the rollback: `agent-stopped`
+# writes `patches_failed` when a boot that ran patched (`patches_boot`, this
+# boot's key, written below) stopped unclean before it was healthy (the
+# runtime rewrites last-good on every healthy boot), last-good's code
+# included. Patches stay off while the key (the head and the patches' tree)
+# is the same, so the agent boots to fix them; a boot that fails with them
+# off counts on and rolls back as any other.
+begin
+patches_tool=$runtime/node_modules/@macro-inc/teammate/patches.ts
+patches_status=$workspace/state/run/patches/status.json
+# The patches' tree at this head ("none" without them): what they are.
+patches_key="$head $(wgit rev-parse -q --verify "HEAD:patches" 2>/dev/null || echo none)"
+# This boot's status only: what an earlier boot left says nothing about this one.
+rm -f "$patches_status" "$patches_boot"
+patches_flags=()
+if [[ $patches_key != *" none" && "$(cat "$patches_failed" 2>/dev/null || true)" == "$patches_key" ]]; then
+  echo "a boot with these patches applied came up unhealthy; this one runs them all off" >&2
+  patches_flags=(--off)
+fi
+if [[ -f $patches_tool ]]; then
+  bun "$patches_tool" --workspace "$workspace" --modules "$runtime/node_modules" "${patches_flags[@]}"
+  if [[ -f $patches_status ]] && bun -e '
+    const status = JSON.parse(await Bun.file(process.argv[1]).text());
+    const applied = status.patches.some((patch) =>
+      patch.status === "applied" || patch.status === "applied-rebased");
+    process.exit(status.mode === "on" && applied ? 0 : 1);
+  ' "$patches_status"; then
+    echo "$patches_key" >"$patches_boot"
+  fi
+else
+  # A runtime bundle staged before patches existed has no patches.ts: its
+  # packages are linked as one, every patch off, and the status says why.
+  # Remove once every staged bundle carries patches.ts.
+  echo "the runtime at $runtime has no patches.ts: this boot runs every patch off" >&2
+  rm -rf "$workspace/node_modules.new" "$workspace/node_modules.d"
+  ln -s "$runtime/node_modules" "$workspace/node_modules.new"
+  if [[ -d $workspace/node_modules && ! -L $workspace/node_modules ]]; then
+    rm -rf "$workspace/node_modules"
+  fi
+  mv -Tf "$workspace/node_modules.new" "$workspace/node_modules"
+  mkdir -p "$(dirname "$patches_status")"
+  printf '{"at":"%s","mode":"off","modules":"%s","patches":[],"problem":"this runtime has no patches.ts"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$runtime/node_modules" >"$patches_status"
+fi
+# Every bun the runtime runs (scripts, checks, tests) resolves packages through
+# the overlay rather than the links' targets, so an unpatched package that
+# imports a patched one finds the copy, and nothing loads from two paths.
+export NODE_PRESERVE_SYMLINKS=1
+finish patches
 
 begin
 # The agent's code runs against the image's muppet, which ships separately:
@@ -278,6 +326,15 @@ if [[ -s $setup_traceparent ]]; then
   fi
 fi
 
+# The image this boot runs (`macro-restore` writes it from the host's
+# identity; a Docker guest has none): its spans carry it as `computer.image`.
+if [[ -r $computer_image ]]; then
+  image=$(head -c 256 "$computer_image")
+  if [[ $image =~ ^[A-Za-z0-9_./:@-]{1,255}$ ]]; then
+    export MACRO_COMPUTER_IMAGE=$image
+  fi
+fi
+
 cd "$workspace"
 echo "starting the runtime at $head" >&2
 MACRO_LAUNCH_TIMINGS="$launch_timings,exec:$(now)"
@@ -294,7 +351,9 @@ if [[ ! -d $runtime/transpiler-cache ]]; then
   exit 78
 fi
 export BUN_RUNTIME_TRANSPILER_CACHE_PATH=$runtime/transpiler-cache
-preload="$runtime/node_modules/@macro-inc/muppet/host/maintenance.ts"
+# Through the workspace's packages, as everything else loads them: muppet
+# from the runtime's own path would be a second copy of it.
+preload="$workspace/node_modules/@macro-inc/muppet/host/maintenance.ts"
 if [[ -n ${runtime_bundles:-} && -f $preload ]]; then
   exec bun --preload "$preload" "$workspace/cli.ts" run
 fi

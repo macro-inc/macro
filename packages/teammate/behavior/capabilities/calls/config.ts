@@ -31,6 +31,7 @@ const outboundFile = 'outbound.jsonl';
 const outboundLockFile = 'outbound.lock';
 const asksFile = 'asks.jsonl';
 const noCallFile = 'no-call.json';
+const calledByAgentFile = 'called-by-agent';
 
 /** Every file and directory calls use, by name. Nothing else in the area builds a path. */
 export type CallsPaths = {
@@ -63,6 +64,8 @@ export type CallsPaths = {
   readonly asks: string;
   /** People who said not to be called. */
   readonly noCall: string;
+  /** When another agent last called this one: a call from an agent never leads to a call to another. */
+  readonly calledByAgent: string;
 };
 
 /** A participant's identity as a file name. */
@@ -101,6 +104,7 @@ export const callsPaths = ({
     outboundLock: join(run, outboundLockFile),
     asks: join(memory, asksFile),
     noCall: join(memory, noCallFile),
+    calledByAgent: join(memory, calledByAgentFile),
   };
 };
 

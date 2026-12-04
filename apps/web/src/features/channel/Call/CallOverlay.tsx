@@ -468,18 +468,25 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
-          {/* Say a recorded call is recorded for as long as it lasts. */}
+          {/* Say a recorded call is recorded for as long as it lasts. The
+              owner's pill stays their button through their own change,
+              disabled while it waits for the server. */}
           <RecordingIndicator
             status={callCtx.recording.status()}
             onStop={
-              callCtx.recording.canStop() ? stopRecording.request : undefined
+              callCtx.recording.canStop() ||
+              callCtx.recording.pending() === 'resume'
+                ? stopRecording.request
+                : undefined
             }
             onResume={
-              callCtx.recording.canResume()
+              callCtx.recording.canResume() ||
+              callCtx.recording.pending() === 'stop' ||
+              callCtx.recording.pending() === 'discard'
                 ? resumeRecording.request
                 : undefined
             }
-            resuming={resumeRecording.pending()}
+            pending={callCtx.recording.pending() !== null}
             onDiscard={
               isMobile() && callCtx.recording.canDiscard()
                 ? discardRecording.request
@@ -828,18 +835,12 @@ export function CallOverlay(props: {
                                 onSelect={stopRecording.request}
                               />
                               <CallMoreMenu.ResumeRecording
-                                canResume={
-                                  callCtx.recording.canResume() &&
-                                  !resumeRecording.pending()
-                                }
+                                canResume={callCtx.recording.canResume()}
                                 onSelect={resumeRecording.request}
                                 start={recordingDiscarded()}
                               />
                               <CallMoreMenu.DiscardRecording
-                                canDiscard={
-                                  callCtx.recording.canDiscard() &&
-                                  !discardRecording.pending()
-                                }
+                                canDiscard={callCtx.recording.canDiscard()}
                                 onSelect={discardRecording.request}
                               />
                               <CallMoreMenu.Shortcuts />
@@ -919,7 +920,6 @@ export function CallOverlay(props: {
         <RecordingChangeDialog
           change="stop"
           open={stopRecording.open()}
-          pending={stopRecording.pending()}
           onOpenChange={stopRecording.setOpen}
           onConfirm={() =>
             fireAndForget(stopRecording.confirm(), 'call-stop-recording')
@@ -928,7 +928,6 @@ export function CallOverlay(props: {
         <RecordingChangeDialog
           change={recordingDiscarded() ? 'start' : 'resume'}
           open={resumeRecording.open()}
-          pending={resumeRecording.pending()}
           onOpenChange={resumeRecording.setOpen}
           onConfirm={() =>
             fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
@@ -937,7 +936,6 @@ export function CallOverlay(props: {
         <RecordingChangeDialog
           change="discard"
           open={discardRecording.open()}
-          pending={discardRecording.pending()}
           onOpenChange={discardRecording.setOpen}
           onConfirm={() =>
             fireAndForget(discardRecording.confirm(), 'call-discard-recording')

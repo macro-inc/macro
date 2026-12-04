@@ -137,6 +137,25 @@ test('delete recording: the owner stops and deletes it, then may start a new one
   await expect(pill(page)).toHaveText('Recording', { timeout: 10_000 });
 });
 
+test('delete recording: the owner sees the delete at once while the server works', async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === 'phone';
+  await open(page, 'recording=owner&recordingLatency=3000');
+  await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+  await requestDelete(page, phone);
+  const dialog = await expectConfirm(page);
+  await dialog.getByRole('button', { name: 'Stop and delete' }).click();
+  // The confirm closes at once and the pill says so, waiting on the server.
+  await expect(dialog).toBeHidden({ timeout: 1_000 });
+  await expect(pill(page)).toHaveText('Recording deleted', { timeout: 1_000 });
+  await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(pill(page)).not.toHaveAttribute('aria-busy', 'true', {
+    timeout: 10_000,
+  });
+  await expect(pill(page)).toHaveText('Not recording', { timeout: 10_000 });
+});
+
 test('delete recording: the owner deletes a stopped recording', async ({
   page,
 }, testInfo) => {

@@ -149,6 +149,15 @@ pub struct ProvisionedMailbox {
     pub address: String,
 }
 
+/// An agent's ready mailbox address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxAddress {
+    /// The agent.
+    pub agent: MacroUserIdStr<'static>,
+    /// Its mailbox's address.
+    pub address: String,
+}
+
 /// What Macro asks a provider to create.
 #[derive(Clone, Debug)]
 pub struct CreateMailbox {
