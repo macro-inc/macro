@@ -53,7 +53,7 @@ const abilities = (glimpse: Glimpse): string => {
     '- Patch a bug in a library you run on: patchLibrary, recordPatch, then land.',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
     '- Change your own face, name and role (`updateMyProfile`) when someone asks: your owner and everyone else see it at once.',
-    "- Ask your owner, in your DM with them, before spending money, posting in public outside your team, writing first to someone outside your team or deleting what isn't yours alone.",
+    '- Ask your owner, in your DM with them, before an action "When you need your owner" lists.',
     `- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: ${settingValues(glimpse)}.`,
   ]
     .filter((line) => line !== undefined)

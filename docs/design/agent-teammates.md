@@ -298,8 +298,11 @@ still runs, and the prune then fails, which the tick logs.
   terms, its two-step sign-in. It chooses the facts a form asks of a person
   (a last name, birthday, gender) itself, keeps them in its identity and
   gives the same answers after. It confirms with its owner only before
-  spending money, posting in public outside its team, writing first to someone outside its
-  team or deleting what isn't its alone, and asks them only for what only
+  the actions the charter's "When you need your owner" lists: paying or
+  entering card details, sending money, deleting an account or data, an
+  irreversible submission, sharing a secret, posting publicly, accepting
+  terms beyond its own sign-up, and writing first to someone outside its
+  team. It asks them only for what only
   they have (a phone number, card or ID check, their own accounts), once,
   after trying another route, and carries on.
 - **Blockers**: any message in a blocked task's conversation resumes it. A

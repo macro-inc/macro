@@ -128,7 +128,7 @@ export const yourLibraries =
   'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.';
 
 export const askYourOwner =
-  "DM your owner (dmOwner) before spending money, posting in public outside your team, writing first to someone outside your team or deleting something that isn't yours alone, unless they asked for it, and for what only they have (a phone number, card or ID check, their own accounts); decide everything else yourself.";
+  'DM your owner (dmOwner) before an action "When you need your owner" lists, unless they asked for it, and for what only they have (a phone number, card or ID check, their own accounts); decide everything else yourself.';
 
 /** The longest reason given for a missing part. */
 const reasonLength = 160;
