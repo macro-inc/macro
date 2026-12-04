@@ -3,8 +3,7 @@
 //! lies between them (E-ANGLE). A pending `<` also reaches into brackets
 //! opened after it (`(`, `[`, `{`, `${`, an arrow's body) until its own level
 //! closes: there a `>` pairs with it when TypeScript could close type
-//! arguments with it, i.e. when `(`, a template or a line break follows the
-//! `>`. Each template substitution is its own level. Operators are met in
+//! arguments with it (see `closes_type_arguments`). Each template substitution is its own level. Operators are met in
 //! text order by walking each binary node left operand, operator, right
 //! operand.
 
@@ -107,14 +106,27 @@ impl Angles<'_> {
     }
 
     /// Whether TypeScript could take the `>` at `greater` as the end of type
-    /// arguments: `(`, a template or a line break follows it.
+    /// arguments (`canFollowTypeArgumentsInExpression` in TypeScript 5.9):
+    /// the next token is `(` or a template, or a line break precedes it, or
+    /// it is a binary operator, or it cannot start an expression. A binary
+    /// `>`'s right operand always starts an expression, so of the binary
+    /// operators only those that can begin one here count: `/` (TypeScript
+    /// scans a regular expression's `/` after `>` as division; `/=` is not a
+    /// binary operator to it) and the words `as` and `satisfies`, which are
+    /// plain names in JavaScript. `<`, `>`, `+` and `-` never close.
     fn closes_type_arguments(&self, greater: usize, right: &Expression) -> bool {
         let gap = self.src.get(greater + 1..right.span.start).unwrap_or("");
-        let next = self
-            .src
-            .get(right.span.start..)
-            .and_then(|rest| rest.chars().next());
-        matches!(next, Some('(' | '`')) || gap.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+        let rest = self.src.get(right.span.start..).unwrap_or("");
+        let word_end = rest
+            .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'))
+            .unwrap_or(rest.len());
+        let word = rest.get(..word_end).unwrap_or("");
+
+        rest.starts_with(['(', '`'])
+            || (rest.starts_with('/') && !rest.starts_with("/="))
+            || word == "as"
+            || word == "satisfies"
+            || gap.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
     }
 
     /// A function declaration's parameters and body: nothing pending reaches in.

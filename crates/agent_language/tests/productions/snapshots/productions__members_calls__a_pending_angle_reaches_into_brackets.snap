@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/members_calls.rs
-expression: "reject_bodies(&[\"n = a < (b > (c)) ? 1 : 0;\",\n\"n = [a < b, (c > (a))][0] ? 1 : 0;\", \"n = a < [b > (c)][0] ? 1 : 0;\",\n\"n = a < { x: b > (c) }.x ? 1 : 0;\", \"n = a < (b && c > (a)) ? 1 : 0;\",\n\"n = a < (b >\\n c) ? 1 : 0;\", \"n = a < `${b > (c)}`.length ? 1 : 0;\",\n\"n = a < xs.map((x) => x > (b))[0] ? 1 : 0;\",\n\"n = a < { [b > (c) ? 's' : 't']: 1 }.s ? 1 : 0;\",])"
+expression: "reject_bodies(&[\"n = a < (b > (c)) ? 1 : 0;\",\n\"n = [a < b, (c > (a))][0] ? 1 : 0;\", \"n = a < [b > (c)][0] ? 1 : 0;\",\n\"n = a < { x: b > (c) }.x ? 1 : 0;\", \"n = a < (b && c > (a)) ? 1 : 0;\",\n\"n = a < (b >\\n c) ? 1 : 0;\", \"n = a < `${b > (c)}`.length ? 1 : 0;\",\n\"n = a < xs.map((x) => x > (b))[0] ? 1 : 0;\",\n\"n = a < { [b > (c) ? 's' : 't']: 1 }.s ? 1 : 0;\", \"const v = a < (b > /x/);\",\n\"const v = a < [b > /x/.test('')];\", \"const v = a < (b > /=x/ > /y/);\",\n\"const as = 1; n = a < (b > as) ? 1 : 0;\",\n\"const satisfies = 1; n = a < (b > satisfies) ? 1 : 0;\",\n\"n = a < (b > /* a\\n comment */ c) ? 1 : 0;\",])"
 ---
 === n = a < (b > (c)) ? 1 : 0;
 error[E-ANGLE] 7:7
@@ -71,5 +71,53 @@ error[E-ANGLE] 7:7
     n = a < { [b > (c) ? 's' : 't']: 1 }.s ? 1 : 0;
           ^^^^^^^^
 found: `< { [b >`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== const v = a < (b > /x/);
+error[E-ANGLE] 7:13
+    const v = a < (b > /x/);
+                ^^^^^^
+found: `< (b >`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== const v = a < [b > /x/.test('')];
+error[E-ANGLE] 7:13
+    const v = a < [b > /x/.test('')];
+                ^^^^^^
+found: `< [b >`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== const v = a < (b > /=x/ > /y/);
+error[E-ANGLE] 7:13
+    const v = a < (b > /=x/ > /y/);
+                ^^^^^^^^^^^^^
+found: `< (b > /=x/ >`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== const as = 1; n = a < (b > as) ? 1 : 0;
+error[E-ANGLE] 7:21
+    const as = 1; n = a < (b > as) ? 1 : 0;
+                        ^^^^^^
+found: `< (b >`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== const satisfies = 1; n = a < (b > satisfies) ? 1 : 0;
+error[E-ANGLE] 7:28
+    const satisfies = 1; n = a < (b > satisfies) ? 1 : 0;
+                               ^^^^^^
+found: `< (b >`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== n = a < (b > /* a⏎ comment */ c) ? 1 : 0;
+error[E-ANGLE] 7:7
+    n = a < (b > /* a
+          ^^^^^^
+found: `< (b >`, a `<` comparison followed by a `>` comparison
 why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
 write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
