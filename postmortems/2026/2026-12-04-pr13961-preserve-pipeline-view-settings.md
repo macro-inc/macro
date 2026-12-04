@@ -41,7 +41,7 @@ and saved-view operations confirmed the split between temporary and saved state.
 
 Browser regressions use the production view state and sort controls to check
 leaving and reopening, isolation between pipelines, and column-header sort after
-a reload.
+a reload, including a layout change while the schema is still loading.
 
 ## Prior art
 

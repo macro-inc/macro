@@ -146,7 +146,7 @@ function PipelineRecords(props: {
           ? tableQuery.data.columns.map((column) => column.column.id)
           : undefined,
       (stored, change) => {
-        void views.update(stored, change).mapErr(viewFailure);
+        fireAndForget(views.update(stored, change).mapErr(viewFailure), 'crm');
       }
     );
   const positions = usePipelinePositionsQuery(deps, props.pipeline.id, () => {

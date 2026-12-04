@@ -61,6 +61,15 @@ test('All records keeps a column-header sort after a reload', async ({
   await expect(page.getByRole('button', { name: 'Sort direction' })).toHaveText(
     'Descending'
   );
+  await page.goto(`${fixture}?view-settings&columns-pending`);
+  await page.getByRole('button', { name: 'Resize Company column' }).click();
+  await page.getByRole('button', { name: 'Load columns' }).click();
+  await expect(page.getByRole('button', { name: 'Sort property' })).toHaveText(
+    'Company'
+  );
+  await expect(page.getByRole('button', { name: 'Sort direction' })).toHaveText(
+    'Descending'
+  );
 });
 
 test('create a generic pipeline that tracks no company or contact', async ({
