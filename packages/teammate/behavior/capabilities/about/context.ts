@@ -147,7 +147,7 @@ export const aboutPorts = (
       name,
       tested: tests.length > 0,
     })),
-  voice: checkoutVoice(base).current,
+  voice: async () => (await checkoutVoice(base).current()).model,
 });
 
 /** How long Macro's meter, as read for each wake's section, is kept. */

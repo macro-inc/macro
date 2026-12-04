@@ -45,7 +45,7 @@ const macroProfile = (disk: MemoryDisk) => {
 /** Where the fake remote's main keeps the voice file Macro commits. */
 const remoteVoice = '/remote/config/voice.json';
 
-/** Git in the checkout: a fetch that works, and `show` of the remote's main from `/remote` on the disk. */
+/** Git in the checkout: the remote's main as last fetched is `/remote` on the disk. */
 const remoteGit =
   (disk: MemoryDisk): Git =>
   async (args) => {
@@ -65,6 +65,7 @@ const settingsOn = (disk: MemoryDisk) => ({
     disk,
     root: '/agent',
     join,
+    trace: passthrough,
   }),
   profile: macroProfile(disk).profile,
   trace: passthrough,
@@ -418,7 +419,7 @@ test('a lock that stays busy changes nothing', async () => {
   expect(disk.files.has('/agent/config/behavior.json')).toBe(false);
 });
 
-test("the voice is the one Macro committed to the remote's main, before the checkout has pulled it", async () => {
+test("the voice is the one Macro committed to the remote's main as last fetched, before the checkout has pulled it", async () => {
   const disk = memoryDisk({
     '/agent/config/voice.json': '{ "model": "aura-2-thalia-en" }\n',
     [remoteVoice]: '{ "model": "aura-2-orion-en" }\n',
@@ -428,4 +429,31 @@ test("the voice is the one Macro committed to the remote's main, before the chec
       ({ key }) => key === 'voice'
     )?.value
   ).toBe('aura-2-orion-en');
+});
+
+test("a remote's main never fetched reads the checkout's voice, and says so", async () => {
+  const disk = memoryDisk({
+    '/agent/config/voice.json': '{ "model": "aura-2-orion-en" }\n',
+  });
+  const unfetched: Git = async () => ({
+    code: 128,
+    stdout: '',
+    stderr: 'fatal: invalid object name',
+  });
+  const read = await mySettings({
+    ...settingsOn(disk),
+    voiceSetting: voiceSettingPorts({
+      git: unfetched,
+      disk,
+      root: '/agent',
+      join,
+      trace: passthrough,
+    }),
+  });
+  expect(read.settings.find(({ key }) => key === 'voice')?.value).toBe(
+    'aura-2-orion-en'
+  );
+  expect(read.problem).toBe(
+    "config/voice.json: refs/remotes/origin/main hasn't been fetched, read the checkout's copy, which a voice change reaches only at the next pull"
+  );
 });
