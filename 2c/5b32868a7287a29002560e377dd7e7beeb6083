@@ -20,6 +20,7 @@ apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
   s_d44b31d594179a::t_f6db1c490a3f2f 207
 apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
   s_d44b31d594179a::t_9ce23b71469a10 27-28,30-31,35-36,39-45
+  s_d44b31d594179a::t_dd494f325e5b09 29,46-47,50,62,99-102,105-109
 apps/web/src/features/channel/Call/CallOverlay.tsx
   s_d44b31d594179a::t_687ac8e40422d0 479,823
   s_d44b31d594179a::t_c3b5d7356a97b9 462-464,468-471,474-475
@@ -28,6 +29,10 @@ apps/web/src/features/channel/Call/primitives/create-call-recording.ts
   s_d44b31d594179a::t_5ff2cbd65c12ac 230-231
 apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
   s_d44b31d594179a::t_6590a1c0b57951 82-83,98,200-287,397-398,401,404-410,417-457,460-480,525,527-529,587,592,595-597
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_d44b31d594179a::t_dd494f325e5b09 3-4,10-18,20-34,47-48,56
+apps/web/AGENTS.md
+  s_d44b31d594179a::t_339126b410a792 582-587
 ---
 {
   "schema_version": "authorship/3.0.0",
