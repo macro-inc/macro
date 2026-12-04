@@ -192,6 +192,21 @@ const callResult: WithSearch<CallEntity> = {
   },
 };
 
+/** A passage of a call's transcript, said by someone else. */
+const speakerHit: ContentHitData = {
+  type: 'call_record',
+  id: 'segment-1',
+  content: 'we ship the <macro_em>roadmap</macro_em> next week',
+  senderId: SENDER,
+  sentAt: SENT_AT,
+  videoSeconds: 42,
+  location: {
+    type: 'call_record',
+    callId: 'call-2',
+    transcriptId: 'transcript-1',
+  },
+};
+
 /** A call found by what someone said in its recording. */
 const callRecordResult: WithSearch<CallEntity> = {
   id: 'call-2',
@@ -207,21 +222,7 @@ const callRecordResult: WithSearch<CallEntity> = {
     nameHighlight: null,
     senderHighlightTerms: null,
     source: 'service',
-    contentHitData: [
-      {
-        type: 'call_record',
-        id: 'segment-1',
-        content: 'we ship the <macro_em>roadmap</macro_em> next week',
-        senderId: SENDER,
-        sentAt: SENT_AT,
-        videoSeconds: 42,
-        location: {
-          type: 'call_record',
-          callId: 'call-2',
-          transcriptId: 'transcript-1',
-        },
-      },
-    ],
+    contentHitData: [speakerHit],
   },
 };
 
@@ -440,12 +441,22 @@ function Fixture() {
       <For each={lists}>
         {(list) => <FixtureRow {...list} onOpen={record} />}
       </For>
-      <section data-testid="content-hit" class="w-[600px]">
-        <SearchContentHitRow
-          hit={contentHit}
-          onClick={() => record('content-hit')}
-        />
-      </section>
+      <div class="flex gap-6">
+        <section data-testid="content-hit" class="w-[600px] shrink-0">
+          <SearchContentHitRow
+            hit={contentHit}
+            onClick={() => record('content-hit')}
+          />
+        </section>
+        <section data-testid="list-speaker-hit" class="w-[400px] shrink-0">
+          <SearchContentHitRow
+            hit={speakerHit}
+            onClick={(event) =>
+              record(`row-speaker-hit${event.shiftKey ? '-beside' : ''}`)
+            }
+          />
+        </section>
+      </div>
       <For each={eventLists}>
         {(list) => <FixtureRow {...list} onOpen={record} />}
       </For>

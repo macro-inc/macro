@@ -46,6 +46,7 @@ const AUTHOR_ROWS = [
   'author-single-line',
   'author-wide',
   'call-record-wide',
+  'speaker-hit',
 ];
 
 /** Each wide row, the whole URL a screen reader should read in it, and the
