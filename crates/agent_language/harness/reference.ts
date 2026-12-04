@@ -221,6 +221,8 @@ interface Binding {
   node: ts.Identifier;
   mutable: boolean;
   hoisted: boolean;
+  /** Nodes in which a use, not inside a nested function, is in its TDZ. */
+  initializing: ts.Node[];
 }
 interface Scope {
   parent?: Scope;
@@ -241,10 +243,13 @@ export function checkReference(src: string): ReferenceResult {
     mutable: boolean,
     hoisted = false,
     main = false,
+    initializing: ts.Node[] = [],
   ) {
     if (!ts.isIdentifier(name)) {
       for (const e of name.elements) {
-        if (ts.isBindingElement(e)) bind(e.name, scope, mutable);
+        if (ts.isBindingElement(e)) {
+          bind(e.name, scope, mutable, false, false, initializing);
+        }
       }
       return;
     }
@@ -256,7 +261,12 @@ export function checkReference(src: string): ReferenceResult {
     if (scope.bindings.has(name.text)) {
       fail("E-REDECLARE", name, "duplicate binding");
     }
-    scope.bindings.set(name.text, { node: name, mutable, hoisted });
+    scope.bindings.set(name.text, {
+      node: name,
+      mutable,
+      hoisted,
+      initializing,
+    });
   }
   function collect(node: ts.Node, inherited: Scope) {
     if (ts.isFunctionDeclaration(node) && node.name) {
@@ -280,13 +290,21 @@ export function checkReference(src: string): ReferenceResult {
       scopes.set(node, scope);
     }
     scopeOf.set(node, scope);
-    if (ts.isParameter(node)) bind(node.name, scope, false);
+    // A name is in its TDZ in its own declaration (initializer and pattern
+    // defaults) and, for `for…of`, in the iterated expression.
+    if (ts.isParameter(node)) {
+      bind(node.name, scope, false, false, false, [node]);
+    }
     if (ts.isVariableDeclaration(node)) {
+      const forOf = node.parent.parent;
       bind(
         node.name,
         scope,
         ts.isVariableDeclarationList(node.parent) &&
           !!(node.parent.flags & ts.NodeFlags.Let),
+        false,
+        false,
+        ts.isForOfStatement(forOf) ? [node, forOf.expression] : [node],
       );
     }
     ts.forEachChild(node, (child) => collect(child, scope));
@@ -298,6 +316,14 @@ export function checkReference(src: string): ReferenceResult {
       if (b) return b;
       scope = scope.parent;
     }
+  }
+  /** `node` lies inside `region` with no function boundary between them. */
+  function withinFunction(node: ts.Node, region: ts.Node): boolean {
+    for (let p: ts.Node | undefined = node; p; p = p.parent) {
+      if (p === region) return true;
+      if (ts.isFunctionLike(p)) return false;
+    }
+    return false;
   }
   function isTypePosition(node: ts.Node): boolean {
     for (let p: ts.Node | undefined = node; p; p = p.parent) {
@@ -395,6 +421,9 @@ export function checkReference(src: string): ReferenceResult {
         const b = resolve(node);
         if (!b || !b.hoisted && b.node.getStart(file) >= node.getStart(file)) {
           fail("E-NAME", node, "unresolved or forward lexical name");
+        }
+        if (b.initializing.some((region) => withinFunction(node, region))) {
+          fail("E-NAME", node, "used in its own initializer");
         }
       }
     }
@@ -713,6 +742,10 @@ export function checkReference(src: string): ReferenceResult {
         fail("E-REGEX", node, "invalid regex");
       }
     }
+    if (
+      ts.isLiteralTypeNode(node) &&
+      ts.isNoSubstitutionTemplateLiteral(node.literal)
+    ) fail("E-SYNTAX", node, "template literal type");
     if (ts.isTypeReferenceNode(node) && !ts.isIdentifier(node.typeName)) {
       fail("E-SYNTAX", node, "qualified type");
     }
@@ -754,7 +787,9 @@ export function checkReference(src: string): ReferenceResult {
     // AST tokens retain contextual regex/template rescanning. Inspect only trivia in
     // gaps, so Unicode literal contents and escaped strings are never treated as code.
     const tokens: ts.Node[] = [];
+    // JSDoc nodes are comments, not code.
     const leaves = (n: ts.Node) => {
+      if (ts.isJSDoc(n)) return;
       const children = n.getChildren(file);
       if (!children.length) tokens.push(n);
       else for (const c of children) leaves(c);
@@ -770,12 +805,14 @@ export function checkReference(src: string): ReferenceResult {
       }
       previous = token.end;
     }
-    // G4 operates across comma-separated arguments at the same bracket level.
-    // A binary `<` stays pending inside brackets (and `${…}` substitutions)
-    // opened after it: TypeScript's speculative type-argument parse crosses
-    // them, because a missing closer is only an error (`a < (b > (c))`).
-    // `&&`, `||`, `??` and `;` reset only their own level. Each template
-    // substitution is its own level.
+    // G4 operates across comma-separated arguments at the same bracket level:
+    // there any binary `>` after a binary `<` is refused, until `&&`, `||`,
+    // `??` or `;` at that level. A pending `<` also reaches into brackets (and
+    // `${…}` substitutions) opened after it: TypeScript's speculative
+    // type-argument parse crosses them, since a missing closer is only an
+    // error (`a < (b > (c))`). There a `>` pairs with it when TypeScript could
+    // close type arguments with it: `(`, a template or a line break follows.
+    // Each template substitution is its own level.
     const angle = [false];
     const typeRanges: [number, number][] = [];
     const types = (n: ts.Node) => {
@@ -794,7 +831,7 @@ export function checkReference(src: string): ReferenceResult {
       (ts.isNewExpression(t.parent) || ts.isCallExpression(t.parent)) &&
       !!t.parent.typeArguments;
     let typeIndex = 0;
-    for (const t of tokens) {
+    for (const [index, t] of tokens.entries()) {
       while (
         typeRanges[typeIndex] && typeRanges[typeIndex][1] <= t.getStart(file)
       ) typeIndex++;
@@ -841,8 +878,18 @@ export function checkReference(src: string): ReferenceResult {
         ].includes(t.kind)
       ) angle[angle.length - 1] = false;
       else if (t.kind === K.LessThanToken) angle[angle.length - 1] = true;
-      else if (t.kind === K.GreaterThanToken && angle.includes(true)) {
+      else if (t.kind === K.GreaterThanToken && angle.at(-1)) {
         fail("E-ANGLE", t, "unseparated < and >");
+      } else if (t.kind === K.GreaterThanToken && angle.includes(true)) {
+        const next = tokens[index + 1];
+        if (
+          next &&
+          ([
+            K.OpenParenToken,
+            K.NoSubstitutionTemplateLiteral,
+            K.TemplateHead,
+          ].includes(next.kind) || lineBreak(t.end, next.getStart(file)))
+        ) fail("E-ANGLE", t, "inner > can close type arguments");
       }
     }
     collect(file, { bindings: new Map() });
