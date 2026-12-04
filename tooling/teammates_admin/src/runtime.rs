@@ -114,7 +114,7 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
     let harness = Harness::new(REQUEST_TIMEOUT)?;
     match command {
         RuntimeCommandLine::Desired => {
-            print_desired(desired(&harness, RuntimeCommand::Desired).await?.as_ref());
+            print_desired(desired(&harness, RuntimeCommand::Desired {}).await?.as_ref());
         }
         RuntimeCommandLine::SetDesired {
             choice,
@@ -123,7 +123,7 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
         } => {
             let expected = match expected {
                 Some(Expected(expected)) => expected,
-                None => desired(&harness, RuntimeCommand::Desired)
+                None => desired(&harness, RuntimeCommand::Desired {})
                     .await?
                     .and_then(|desired| desired.version),
             };

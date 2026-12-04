@@ -90,7 +90,7 @@ fn computer() -> ComputerId {
 /// here until it has one.
 fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
     match kind {
-        RuntimeCommandKind::Desired => RuntimeCommand::Desired,
+        RuntimeCommandKind::Desired => RuntimeCommand::Desired {},
         RuntimeCommandKind::SetDesired => RuntimeCommand::SetDesired {
             choice: RuntimeChoice::Version {
                 version: Version::new(3, 0, 148),
@@ -255,7 +255,7 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
         serde_json::json!({ "area": "runtime", "command": "desired", "confim": "x" }),
         serde_json::json!({ "area": "runtime", "command": "promote" }),
         serde_json::json!({ "area": "channels", "command": "list" }),
-        serde_json::json!({ "area": "mail", "command": "status", "mailbox": "x" }),
+        serde_json::json!({ "area": "runtime", "command": "status", "id": Uuid::from_u128(7), "ide": "x" }),
     ] {
         let (status, answer) = send(&router, post(body.to_string(), INTERNAL_KEY)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");

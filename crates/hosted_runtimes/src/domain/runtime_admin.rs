@@ -103,8 +103,10 @@ impl DesiredRuntime {
 )]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum RuntimeCommand {
-    /// The desired runtime.
-    Desired,
+    /// The desired runtime. A struct variant with no fields, not a unit
+    /// one, so a stray field is refused: serde ignores the rest of the map
+    /// for an internally tagged unit variant.
+    Desired {},
     /// Set the desired runtime, only while its version is still `expected`
     /// (what the operator read; `None` before one is set).
     SetDesired {
@@ -140,7 +142,7 @@ impl RuntimeCommand {
     /// The version, computer or update it acts on, for spans.
     pub fn target(&self) -> Option<String> {
         match self {
-            Self::Desired
+            Self::Desired {}
             | Self::SetDesired {
                 choice: RuntimeChoice::Newest,
                 ..
@@ -317,7 +319,7 @@ where
         command: RuntimeCommand,
     ) -> RuntimeAdminResult<RuntimeOutcome, Channels::Err> {
         match command {
-            RuntimeCommand::Desired => Ok(RuntimeOutcome::Desired {
+            RuntimeCommand::Desired {} => Ok(RuntimeOutcome::Desired {
                 desired: self
                     .channels
                     .default_channel()

@@ -102,7 +102,7 @@ async fn setting_it_from_a_stale_read_is_refused_with_what_it_is_now() {
         refused,
         Err(RuntimeAdminError::Changed { current: Some(current) }) if current == version("1.1.0")
     ));
-    let RuntimeOutcome::Desired { desired } = admin.run(RuntimeCommand::Desired).await.unwrap()
+    let RuntimeOutcome::Desired { desired } = admin.run(RuntimeCommand::Desired {}).await.unwrap()
     else {
         panic!("not the desired runtime");
     };
