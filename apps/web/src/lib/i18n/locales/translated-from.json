@@ -583,6 +583,7 @@
     "entityActions.toastRemovedSomeFromFavorites": "a3cbba04f3",
     "entityActions.toastRenamed": "05487af3f0",
     "entityActions.toastRenameFailed": "8fcf8ce07d",
+    "entityActions.toastRestoredFromTrash": "8fbb4ca5f2",
     "entityActions.toastRestoreFromTrashFailed": "87c6e5fbb1",
     "entityActions.toastUndoFailed": "08e78d0c90",
     "entityActions.toastUnmutedSome": "0e01dde96b",

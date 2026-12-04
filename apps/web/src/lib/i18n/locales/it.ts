@@ -528,6 +528,7 @@ export default {
       many: '{{count}} di elementi spostati nel cestino',
       other: '{{count}} elementi spostati nel cestino',
     },
+    toastRestoredFromTrash: 'Ripristinato dal cestino',
     toastRestoreFromTrashFailed: 'Impossibile ripristinare dal cestino',
     toastMoveToTrashFailed: 'Impossibile spostare nel cestino',
     toastDeleteFailed: 'Impossibile eliminare',

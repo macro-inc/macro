@@ -1,12 +1,32 @@
 import { t } from '@app/lib/i18n';
+import { globalSplitManager } from '@app/signal/splitLayout';
+import { openFolder } from '@components/app/split-layout/open-folders';
 import { canDuplicateItemType } from '@core/component/FileList/itemOperations';
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
+import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import type { EntityData } from '@entity';
 import { createBulkCopyDssEntityMutation } from '@entity';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
-import { openEntityInSplitFromUnifiedList } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
+
+/**
+ * Opens a copy by its own identity: the source row's notifications and
+ * comment target belong to the source, not to the copy.
+ */
+function openCopy(source: EntityData, id: string) {
+  const manager = globalSplitManager();
+  if (source.type === 'project') {
+    openFolder(manager, id, { newSplit: false });
+    return;
+  }
+  const options = { activate: true, referredFrom: null };
+  if (source.type === 'document') {
+    const type = fileTypeToBlockName(source.subType?.type ?? source.fileType);
+    manager?.openWithSplit({ type, id }, options);
+  } else if (source.type === 'chat' || source.type === 'database') {
+    manager?.openWithSplit({ type: source.type, id }, options);
+  }
+}
 
 export const makeCopyAction = () => {
   const bulkCopyMutation = createBulkCopyDssEntityMutation();
@@ -51,13 +71,7 @@ export const makeCopyAction = () => {
             trailingIcon: true,
             onClick: () => {
               if (toastId !== undefined) toast.dismiss(toastId);
-              fireAndForget(
-                openEntityInSplitFromUnifiedList(
-                  { ...open.source, id: open.id },
-                  {}
-                ),
-                'entity-actions'
-              );
+              openCopy(open.source, open.id);
             },
           },
         ],

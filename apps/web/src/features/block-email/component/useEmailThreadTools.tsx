@@ -219,7 +219,12 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
+            // A host that shows the thread again confirms the Undo; one
+            // that left it restores it off screen.
             const undone = undoTrashWithNotice(handle, {
+              restored: props.onTrashUndone
+                ? undefined
+                : () => toast.success('Restored from Trash'),
               failed: () => toast.failure('Failed to restore from Trash'),
             });
             props.onTrashUndone?.(thread.db_id, undone);

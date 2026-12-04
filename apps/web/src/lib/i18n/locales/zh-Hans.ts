@@ -498,6 +498,7 @@ export default {
     toastMovedCountToTrash: {
       other: '已将 {{count}} 项移到回收站',
     },
+    toastRestoredFromTrash: '已从回收站恢复',
     toastRestoreFromTrashFailed: '从回收站恢复失败',
     toastMoveToTrashFailed: '移到回收站失败',
     toastDeleteFailed: '删除失败',

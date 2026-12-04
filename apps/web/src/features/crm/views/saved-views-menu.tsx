@@ -1,3 +1,4 @@
+import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import FloppyDiskIcon from '@icon/system/regular/floppy-disk.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
@@ -184,6 +185,8 @@ export function CompanyViewsMenu(
     setSaveFormOpen(false);
     setSaveName('');
     setOpen(false);
+    // The menu that lists the new view closes with the save.
+    toast.success('View saved');
   };
 
   const canDeleteTeamView = (createdBy: string | undefined) =>

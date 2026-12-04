@@ -512,6 +512,7 @@ export default {
       one: '{{count}} आइटम ट्रैश में ले जाया गया',
       other: '{{count}} आइटम ट्रैश में ले जाए गए',
     },
+    toastRestoredFromTrash: 'ट्रैश से वापस लाया गया',
     toastRestoreFromTrashFailed: 'ट्रैश से वापस नहीं लाया जा सका',
     toastMoveToTrashFailed: 'ट्रैश में नहीं ले जाया जा सका',
     toastDeleteFailed: 'मिटाया नहीं जा सका',

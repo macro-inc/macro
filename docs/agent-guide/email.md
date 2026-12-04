@@ -1631,7 +1631,7 @@ of the outbox. It shows **Email scheduled** with the send time, **Undo**, and
 opens with **Scheduled for …** and **Cancel**. Cancelling leaves it an editable
 draft. For a scheduled reply, use **Reply** on the original message and try
 to type while the editor is locked. Use **Undo** on **Email scheduled** and
-verify **Schedule cancelled.** appears and the original text is editable.
+verify the original text is editable again; no toast confirms the Undo.
 The kept-reply notice requires a newer working copy.
 Sends scheduled through the outbox before this change still show in the status
 panel with **Cancel**.

@@ -522,6 +522,7 @@ export default {
       one: '{{count}} element flyttet til papirkurven',
       other: '{{count}} elementer flyttet til papirkurven',
     },
+    toastRestoredFromTrash: 'Gendannet fra papirkurven',
     toastRestoreFromTrashFailed: 'Kunne ikke gendanne fra papirkurven',
     toastMoveToTrashFailed: 'Kunne ikke flytte til papirkurven',
     toastDeleteFailed: 'Kunne ikke slette',

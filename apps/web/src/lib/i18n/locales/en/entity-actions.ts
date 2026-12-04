@@ -142,6 +142,7 @@ export default {
     one: 'Moved {{count}} item to Trash',
     other: 'Moved {{count}} items to Trash',
   },
+  toastRestoredFromTrash: 'Restored from Trash',
   toastRestoreFromTrashFailed: 'Failed to restore from Trash',
   toastMoveToTrashFailed: 'Failed to move to Trash',
   toastDeleteFailed: 'Failed to delete',

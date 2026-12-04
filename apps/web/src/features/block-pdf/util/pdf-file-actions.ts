@@ -1,4 +1,5 @@
 import { toast } from '@core/component/Toast/Toast';
+import { isPlatform } from '@core/util/platform';
 import { downloadFile } from '@filesystem/download';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { fetchExportedDocx } from '../queries/export-docx';
@@ -77,7 +78,10 @@ export async function downloadDocxDocument(
 
   try {
     const blob = await fetchExportedDocx(auth.documentId);
-    await downloadFile(blob, fileNameWithExtension);
+    const { saved } = await downloadFile(blob, fileNameWithExtension);
+    // A browser shows its own download; the desktop app shows nothing else.
+    if (saved && isPlatform('desktop'))
+      toast.success('File downloaded successfully');
   } catch (error) {
     console.error('Download failed:', error);
     toast.failure('Failed to download file');

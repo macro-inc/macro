@@ -529,6 +529,7 @@ export default {
       many: 'Przeniesiono {{count}} elementów do kosza',
       other: 'Przeniesiono {{count}} elementu do kosza',
     },
+    toastRestoredFromTrash: 'Przywrócono z kosza',
     toastRestoreFromTrashFailed: 'Nie udało się przywrócić z kosza',
     toastMoveToTrashFailed: 'Nie udało się przenieść do kosza',
     toastDeleteFailed: 'Nie udało się usunąć',

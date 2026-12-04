@@ -845,6 +845,17 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
+    name: 'File downloaded',
+    category: 'File transfer',
+    source: 'features/block-pdf/util/pdf-file-actions.ts',
+    trigger: 'An exported DOCX document is saved in the desktop app.',
+    behavior: '4.5 seconds',
+    create: () => ({
+      toastType: ToastType.SUCCESS,
+      message: 'File downloaded successfully',
+    }),
+  },
+  {
     name: 'File download failed',
     category: 'File transfer',
     source: 'features/block-pdf/util/pdf-file-actions.ts',

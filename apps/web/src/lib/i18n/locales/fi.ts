@@ -522,6 +522,7 @@ export default {
       one: '{{count}} kohde siirretty roskakoriin',
       other: '{{count}} kohdetta siirretty roskakoriin',
     },
+    toastRestoredFromTrash: 'Palautettu roskakorista',
     toastRestoreFromTrashFailed: 'Palautus roskakorista epäonnistui',
     toastMoveToTrashFailed: 'Siirto roskakoriin epäonnistui',
     toastDeleteFailed: 'Poisto epäonnistui',

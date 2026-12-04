@@ -534,6 +534,7 @@ export default {
       many: 'Перемещено в корзину {{count}} элементов',
       other: 'Перемещено в корзину {{count}} элемента',
     },
+    toastRestoredFromTrash: 'Восстановлено из корзины',
     toastRestoreFromTrashFailed: 'Не удалось восстановить из корзины',
     toastMoveToTrashFailed: 'Не удалось переместить в корзину',
     toastDeleteFailed: 'Не удалось удалить',

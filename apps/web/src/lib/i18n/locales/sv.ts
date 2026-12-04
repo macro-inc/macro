@@ -520,6 +520,7 @@ export default {
       one: '{{count}} objekt flyttat till papperskorgen',
       other: '{{count}} objekt flyttade till papperskorgen',
     },
+    toastRestoredFromTrash: 'Återställt från papperskorgen',
     toastRestoreFromTrashFailed:
       'Det gick inte att återställa från papperskorgen',
     toastMoveToTrashFailed: 'Det gick inte att flytta till papperskorgen',

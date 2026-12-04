@@ -410,9 +410,9 @@ like the action below but shows no progress, Cancel or Retry.
   provides a length, disables repeat clicks, and offers Cancel. Browser users
   proceed directly to browser downloads. Android and iOS binaries with the
   file-export bridge proceed directly to the system save picker.
-- **Download started** means the browser accepted the file; check its downloads
-  UI for the location and final completion. **File saved** is reserved for a
-  completed native save. Retry download remains available after a fetch failure.
+- In a browser the download shows in the browser's own downloads UI, with no
+  toast. The desktop app says **Download started**; **File saved** is reserved
+  for a completed native save on Android and iOS. Retry download remains available after a fetch failure.
 - On phones and tablets that support system sharing, **Download** opens a menu
   with **Download** and **Share**. Share opens the system share sheet; desktop
   headers keep only Macro's existing Share control for access and links. If a browser's

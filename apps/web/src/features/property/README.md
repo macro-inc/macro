@@ -112,10 +112,9 @@ title-row tags retain their compact height.
 CRM stage, owner and revenue actions, an open item's commands, inline title
 pills and the side panel's **Add property** open; the task composer renders its
 `PropertyEditorDialog` directly. The dialog has no title row for the items it
-edits. When the modal saves a value for the selected items, a toast names only
-the property (`entityActions.toastPropertySet`: "Companies set", or "Companies
-set on 3 items" for several). Tag assignment shows no toast, and the composer
-writes to its draft without one.
+edits. Saving a value shows no toast: the value appears on the items once the
+modal closes. Tag assignment shows none either, and the composer writes to its
+draft without one.
 
 When every selected item has one entity type, the modal's property list asks
 the properties service for that type (`for_entity_type`), so it offers only

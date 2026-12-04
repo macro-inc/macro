@@ -156,9 +156,11 @@ export function createFileDownload(
           setPhase('ready');
           return;
         }
-        // A browser shows its own download; a native save shows nothing.
+        // A browser shows its own download; the apps show nothing else.
         if (action === 'save' && (isPlatform('android') || nativeIos)) {
           toast.success('File saved');
+        } else if (action === 'save' && isPlatform('desktop')) {
+          toast.success('Download started');
         }
         finishTrace('handed_off');
         cancel();

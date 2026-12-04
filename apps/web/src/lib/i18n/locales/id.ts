@@ -521,6 +521,7 @@ export default {
     toastMovedCountToTrash: {
       other: '{{count}} item dipindahkan ke Sampah',
     },
+    toastRestoredFromTrash: 'Dipulihkan dari Sampah',
     toastRestoreFromTrashFailed: 'Gagal memulihkan dari Sampah',
     toastMoveToTrashFailed: 'Gagal memindahkan ke Sampah',
     toastDeleteFailed: 'Gagal menghapus',

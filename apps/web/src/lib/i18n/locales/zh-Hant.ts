@@ -503,6 +503,7 @@ export default {
     toastMovedCountToTrash: {
       other: '已將 {{count}} 個項目移至垃圾桶',
     },
+    toastRestoredFromTrash: '已從垃圾桶還原',
     toastRestoreFromTrashFailed: '無法從垃圾桶還原',
     toastMoveToTrashFailed: '無法移至垃圾桶',
     toastDeleteFailed: '無法刪除',

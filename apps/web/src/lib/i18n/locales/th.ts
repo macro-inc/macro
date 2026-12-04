@@ -508,6 +508,7 @@ export default {
     toastMovedCountToTrash: {
       other: 'ย้าย {{count}} รายการไปที่ถังขยะแล้ว',
     },
+    toastRestoredFromTrash: 'กู้คืนจากถังขยะแล้ว',
     toastRestoreFromTrashFailed: 'กู้คืนจากถังขยะไม่สำเร็จ',
     toastMoveToTrashFailed: 'ย้ายไปที่ถังขยะไม่สำเร็จ',
     toastDeleteFailed: 'ลบไม่สำเร็จ',

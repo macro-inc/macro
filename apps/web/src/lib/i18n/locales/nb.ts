@@ -520,6 +520,7 @@ export default {
       one: 'Flyttet {{count}} element til papirkurven',
       other: 'Flyttet {{count}} elementer til papirkurven',
     },
+    toastRestoredFromTrash: 'Gjenopprettet fra papirkurven',
     toastRestoreFromTrashFailed: 'Kunne ikke gjenopprette fra papirkurven',
     toastMoveToTrashFailed: 'Kunne ikke flytte til papirkurven',
     toastDeleteFailed: 'Kunne ikke slette',

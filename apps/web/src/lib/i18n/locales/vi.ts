@@ -515,6 +515,7 @@ export default {
     toastMovedCountToTrash: {
       other: 'Đã chuyển {{count}} mục vào Thùng rác',
     },
+    toastRestoredFromTrash: 'Đã khôi phục từ Thùng rác',
     toastRestoreFromTrashFailed: 'Không thể khôi phục từ Thùng rác',
     toastMoveToTrashFailed: 'Không thể chuyển vào Thùng rác',
     toastDeleteFailed: 'Không thể xóa',

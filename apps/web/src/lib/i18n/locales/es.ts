@@ -529,6 +529,7 @@ export default {
       many: '{{count}} de elementos movidos a la papelera',
       other: '{{count}} elementos movidos a la papelera',
     },
+    toastRestoredFromTrash: 'Restaurado de la papelera',
     toastRestoreFromTrashFailed: 'No se pudo restaurar de la papelera',
     toastMoveToTrashFailed: 'No se pudo mover a la papelera',
     toastDeleteFailed: 'No se pudo eliminar',

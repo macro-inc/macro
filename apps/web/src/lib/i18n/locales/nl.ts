@@ -523,6 +523,7 @@ export default {
       one: '{{count}} item verplaatst naar prullenbak',
       other: '{{count}} items verplaatst naar prullenbak',
     },
+    toastRestoredFromTrash: 'Teruggezet uit prullenbak',
     toastRestoreFromTrashFailed: 'Terugzetten uit prullenbak mislukt',
     toastMoveToTrashFailed: 'Verplaatsen naar prullenbak mislukt',
     toastDeleteFailed: 'Verwijderen mislukt',

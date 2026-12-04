@@ -530,6 +530,7 @@ export default {
       one: '{{count}} Element in den Papierkorb verschoben',
       other: '{{count}} Elemente in den Papierkorb verschoben',
     },
+    toastRestoredFromTrash: 'Aus dem Papierkorb wiederhergestellt',
     toastRestoreFromTrashFailed:
       'Wiederherstellen aus dem Papierkorb fehlgeschlagen',
     toastMoveToTrashFailed: 'Verschieben in den Papierkorb fehlgeschlagen',

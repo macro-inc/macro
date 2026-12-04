@@ -511,6 +511,7 @@ export default {
     toastMovedCountToTrash: {
       other: '항목 {{count}}개를 휴지통으로 이동했습니다',
     },
+    toastRestoredFromTrash: '휴지통에서 복원했습니다',
     toastRestoreFromTrashFailed: '휴지통에서 복원하지 못했습니다',
     toastMoveToTrashFailed: '휴지통으로 이동하지 못했습니다',
     toastDeleteFailed: '삭제하지 못했습니다',

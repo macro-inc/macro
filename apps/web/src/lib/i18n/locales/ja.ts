@@ -513,6 +513,7 @@ export default {
     toastMovedCountToTrash: {
       other: '{{count}}件の項目をゴミ箱に移動しました',
     },
+    toastRestoredFromTrash: 'ゴミ箱から復元しました',
     toastRestoreFromTrashFailed: 'ゴミ箱から復元できませんでした',
     toastMoveToTrashFailed: 'ゴミ箱に移動できませんでした',
     toastDeleteFailed: '削除できませんでした',

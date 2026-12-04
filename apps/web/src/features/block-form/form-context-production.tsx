@@ -107,7 +107,6 @@ export type FormHostActions = {
   openCalendarSettings: () => void;
 };
 
-/** The production capabilities, built under the mounting owner. */
 /** The shared Moved to Trash notice, with Undo. */
 function announceFormTrashed(formId: string) {
   const toastId = toast.success(t('entityActions.toastMovedToTrash'), {
@@ -133,6 +132,7 @@ async function undoFormTrash(formId: string) {
     toast.failure(t('entityActions.toastRestoreFromTrashFailed'));
 }
 
+/** The production capabilities, built under the mounting owner. */
 export function createAppFormContext(host: FormHostActions): FormContext {
   const userId = useUserId();
   const navigate = useNavigate();

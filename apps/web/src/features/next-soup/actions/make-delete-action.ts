@@ -56,8 +56,13 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            // The restored rows coming back confirm the Undo.
+            // Rows coming back into a list confirm the Undo; without a
+            // list to return to, the restore happens off screen.
             const undone = undoTrashWithNotice(handle, {
+              restored: onUndo
+                ? undefined
+                : () =>
+                    toast.success(t('entityActions.toastRestoredFromTrash')),
               failed: () =>
                 toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
             });

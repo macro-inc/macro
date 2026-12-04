@@ -531,6 +531,7 @@ export default {
       many: '{{count}} d’éléments placés dans la corbeille',
       other: '{{count}} éléments placés dans la corbeille',
     },
+    toastRestoredFromTrash: 'Restauré depuis la corbeille',
     toastRestoreFromTrashFailed: 'Impossible de restaurer depuis la corbeille',
     toastMoveToTrashFailed: 'Impossible de placer dans la corbeille',
     toastDeleteFailed: 'Impossible de supprimer',
