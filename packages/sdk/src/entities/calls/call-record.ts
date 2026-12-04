@@ -71,7 +71,9 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   }
 
   /**
-   * Read the current ring state for this account.
+   * Read the current ring state for this account. `ended` also means the
+   * call has stopped ringing this account: it rang for 30 seconds without
+   * an answer, though the call itself may still be live.
    *
    * @readonly
    */

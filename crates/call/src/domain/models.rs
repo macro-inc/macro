@@ -386,7 +386,9 @@ pub struct LiveCallSummary {
     pub created_at: DateTime<Utc>,
     /// Number of active people and guests.
     pub participant_count: i64,
-    /// Whether this account is currently being rung.
+    /// Whether this account is inside the call's channel ring window (30
+    /// seconds from the call's start) and has neither joined nor declined. A
+    /// meeting invitee rung later than that reads `false`.
     pub ringing: bool,
 }
 
@@ -507,13 +509,15 @@ pub struct VoipPushPayloadRequest<'a> {
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum RingStatus {
-    /// The call is active and this user has not joined yet — keep ringing.
+    /// The call is active, still inside its ring window, and this user has
+    /// neither joined nor declined — keep ringing.
     Ringing,
     /// This user joined the call on some device — stop ringing (answered elsewhere).
     Answered,
     /// This user declined the call on some device — stop ringing (declined elsewhere).
     Declined,
-    /// The call is over (or was replaced by a newer call) — stop ringing (remote ended).
+    /// The call is over, was replaced by a newer call, or rang this user for
+    /// its whole ring window unanswered — stop ringing.
     Ended,
 }
 

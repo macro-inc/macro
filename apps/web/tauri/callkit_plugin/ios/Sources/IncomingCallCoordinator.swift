@@ -699,6 +699,8 @@ final class IncomingCallCoordinator: NSObject, CXProviderDelegate, PKPushRegistr
         case .answered: reason = .answeredElsewhere
         case .declined: reason = .declinedElsewhere
         case .ended: reason = .remoteEnded
+        // Nobody answered within the poller's window: ring no longer.
+        case .expired: reason = .unanswered
         }
         callKitLog("Ending ringing call from remote resolution uuid=\(uuid.uuidString) reason=\(reason.rawValue)")
         // reportCall(with:endedAt:reason:) does not trigger the

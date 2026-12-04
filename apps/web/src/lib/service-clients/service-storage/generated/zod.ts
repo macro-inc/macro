@@ -2874,7 +2874,9 @@ export const getLiveCallsResponse = zod
               .describe('Number of active people and guests.'),
             ringing: zod
               .boolean()
-              .describe('Whether this account is currently being rung.'),
+              .describe(
+                "Whether this account is inside the call's channel ring window (30\nseconds from the call's start) and has neither joined nor declined. A\nmeeting invitee rung later than that reads `false`."
+              ),
             shareToken: zod
               .string()
               .nullish()

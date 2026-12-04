@@ -1072,7 +1072,9 @@ account and message age. Tokens are kept in memory and never logged or persisted
 A dropped call push logs its reason under the `MacroCall` logcat tag (another
 account, invalid payload, stale, recently ended, or another call active).
 While ringing, the native coordinator polls the existing ring-status endpoint;
-answering rechecks it before connecting. Answered-elsewhere, cancelled, expired,
+answering rechecks it before connecting. The endpoint answers `ended` once the
+call has rung for 30 seconds (the web ringer's window) without the user joining
+or declining, so a native ring stops there too. Answered-elsewhere, cancelled, expired,
 and invalid-token rings are dismissed. Transient verification failures allow a
 retry but cannot authorize an answer. Logout/account switching ends native calls.
 
