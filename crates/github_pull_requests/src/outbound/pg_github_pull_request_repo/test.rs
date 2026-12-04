@@ -973,7 +973,7 @@ async fn stack_updates_reject_reused_repository_names_and_unknown_identity(pool:
 async fn stack_batch_scopes_case_ambiguity_to_verified_repository(pool: PgPool) {
     sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) VALUES ('Macro/App/pull/7',99,7,'Macro','App'), ('macro/app/pull/7',100,7,'macro','app')")
         .execute(&pool).await.unwrap();
-    let repo = PgGithubPullRequestRepo::new(pool);
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
     let first = repo
         .stored_stacks(99, &["macro/app/pull/7".into()])
         .await
@@ -984,4 +984,10 @@ async fn stack_batch_scopes_case_ambiguity_to_verified_repository(pool: PgPool) 
         .unwrap();
     assert_eq!(first.keys().collect::<Vec<_>>(), vec!["Macro/App/pull/7"]);
     assert_eq!(second.keys().collect::<Vec<_>>(), vec!["macro/app/pull/7"]);
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) SELECT 'macro/app/pull/' || n, 99, n, 'macro', 'app' FROM generate_series(8,1006) n")
+        .execute(&pool).await.unwrap();
+    let keys = (7..=1006)
+        .map(|n| format!("macro/app/pull/{n}"))
+        .collect::<Vec<_>>();
+    assert_eq!(repo.stored_stacks(99, &keys).await.unwrap().len(), 1000);
 }

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT matched.github_key, matched.repository_id, matched.code_review_stack\n               FROM unnest($1::text[]) AS requested(github_key)\n               CROSS JOIN LATERAL (\n                   SELECT github_key, repository_id, code_review_stack\n                   FROM (\n                       SELECT github_key, repository_id, code_review_stack\n                       FROM github_pull_request\n                       WHERE lower(github_key) = requested.github_key\n                       OFFSET 0\n                   ) AS keyed\n                   WHERE repository_id = $2\n                   LIMIT 2\n               ) AS matched",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "github_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "repository_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "code_review_stack",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "9a7fe01ca78f20d91a8e8e7a6b041dc86742b3cdf6fcc3702a7e522e82ec8cc3"
+}

@@ -417,24 +417,33 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         let normalized_keys = github_keys
             .iter()
             .map(|key| key.to_ascii_lowercase())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
             .collect::<Vec<_>>();
         let mut tx = self.pool.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
         let rows = sqlx::query!(
-            "SELECT github_key, repository_id, code_review_stack FROM github_pull_request WHERE lower(github_key) = ANY($1::text[]) LIMIT 1001",
-            &normalized_keys
-        ).fetch_all(&mut *tx).await?;
+            r#"SELECT matched.github_key, matched.repository_id, matched.code_review_stack
+               FROM unnest($1::text[]) AS requested(github_key)
+               CROSS JOIN LATERAL (
+                   SELECT github_key, repository_id, code_review_stack
+                   FROM (
+                       SELECT github_key, repository_id, code_review_stack
+                       FROM github_pull_request
+                       WHERE lower(github_key) = requested.github_key
+                       OFFSET 0
+                   ) AS keyed
+                   WHERE repository_id = $2
+                   LIMIT 2
+               ) AS matched"#,
+            &normalized_keys,
+            repository_id
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         tx.commit().await?;
-        if rows.len() > 1000 {
-            return Err(sqlx::Error::Protocol("ambiguous stored stack keys".into()));
-        }
-        // Scope ambiguity to the verified repository without widening the indexed lookup.
-        let rows = rows
-            .into_iter()
-            .filter(|row| row.repository_id == Some(repository_id))
-            .collect::<Vec<_>>();
         let mut canonical_keys = std::collections::BTreeSet::new();
         if rows
             .iter()
