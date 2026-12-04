@@ -24,7 +24,7 @@ export function createRequestCard(
   context: Pick<
     AgentRequestsContext,
     | 'createRequestState'
-    | 'createVaultItems'
+    | 'createItemName'
     | 'answer'
     | 'decline'
     | 'showFailure'
@@ -88,17 +88,10 @@ export function createRequestCard(
 
   // The answering item's name comes from the viewer's vault, read only
   // once the request is answered with an item.
-  const answeredItem = () => {
+  const itemName = context.createItemName(() => {
     const current = state();
     return current.t === 'answered' ? current.itemId : null;
-  };
-  const vault = context.createVaultItems(() => answeredItem() !== null);
-  const itemName = () => {
-    const items = vault();
-    const itemId = answeredItem();
-    if (items.t !== 'ready' || !itemId) return undefined;
-    return items.value.find((item) => item.id === itemId)?.name;
-  };
+  });
   const answeredByName = () => {
     const current = state();
     const by =
