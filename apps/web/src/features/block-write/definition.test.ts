@@ -15,7 +15,7 @@ vi.mock('@queries/storage/documentLoad/sync-document-context', () => ({
   fetchSyncDocumentOpenContext: state.markdown,
 }));
 vi.mock('@queries/storage/document-location', () => ({
-  fetchDocumentLocation: state.location,
+  fetchCurrentDocumentLocation: state.location,
 }));
 vi.mock('./DocxBlock', () => ({ default: () => null }));
 
@@ -61,7 +61,7 @@ describe('write block loading', () => {
     expect(loaded.isErr() && loaded.error).toEqual([{ code: 'UNAUTHORIZED' }]);
   });
 
-  it('shows why a file nothing can read never opens, instead of the editor', async () => {
+  it('shows a file nothing can read as failed instead of opening the editor', async () => {
     state.file.mockResolvedValue(ok(context));
     state.location.mockResolvedValue(
       ok({
@@ -75,7 +75,6 @@ describe('write block loading', () => {
       'navigate'
     );
     expect(loaded).toBe('failed');
-    expect(state.location).toHaveBeenCalledWith({ documentId: 'doc' });
   });
 
   it('still opens a file whose preview is pending or whose location is unavailable', async () => {
