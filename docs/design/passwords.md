@@ -201,7 +201,8 @@ process fans them out to subscribers (`crates/password_realtime`), and
 `passwordVaultUpdates` re-reads every id as its subscriber: an entity it can
 see, or a cache deletion when it no longer can, so a revoked grant removes the
 item live. Losing the vault ends the stream. Hints are not replayed, so a
-client re-reads the vault each time it (re)subscribes. Private favorites
+client re-reads the vault after the subscription's first (empty) payload,
+which says it is listening, and again after every resubscribe. Private favorites
 publish nothing.
 
 ## Logos

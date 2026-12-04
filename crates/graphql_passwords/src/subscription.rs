@@ -63,10 +63,10 @@ impl PasswordsSubscriptionRoot {
     /// Changes to the vault `vaultId` as the authenticated person sees them,
     /// metadata only: each payload is the items, folders and agent requests
     /// that changed, re-read as them, or deletions of those they can no longer
-    /// see. Changes made while not subscribed are not replayed: subscribe
-    /// before reading the vault and read it again after every (re)subscribe.
-    /// The stream ends with an error when the person loses the vault or falls
-    /// behind.
+    /// see. The first payload is empty and says the subscription is
+    /// listening: changes made before it are not replayed, so read the vault
+    /// after it, and again after every resubscribe. The stream ends with an
+    /// error when the person loses the vault or falls behind.
     async fn password_vault_updates(
         &self,
         ctx: &Context<'_>,
@@ -77,15 +77,18 @@ impl PasswordsSubscriptionRoot {
         let (actor, team) = vault_scope(ctx, &vault_id)?
             .ok_or_else(|| crate::coded("vault not found", "NOT_FOUND", false))?;
         let services = ctx.data::<PasswordsGraphqlContext>()?.clone();
-        // Admission first: a non-member never holds a subscription.
+        // Listen before admission, so a change committed while admission runs
+        // is still heard; a refused subscriber drops what it heard.
+        let hints = ctx.data::<PasswordVaultHints>()?.0.subscribe(team.0);
         services
             .vault
             .vault_member(&actor, team)
             .await
             .map_err(crate::vault_error)?;
-        let hints = ctx.data::<PasswordVaultHints>()?.0.subscribe(team.0);
 
         Ok(async_stream::stream! {
+            // Listening: the client reads the vault after this frame.
+            yield Ok(Vec::new());
             let (mut receiver, exit) = hints.into_parts();
             while let Some(hint) = receiver.recv().await {
                 match updates(&services, &actor, team, hint).await {
