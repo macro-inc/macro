@@ -598,7 +598,7 @@ test("the brain gets the call's conversation as it starts, and each message post
       return posted;
     },
   });
-  const over = h.run({ callId: 'call-1' });
+  void h.run({ callId: 'call-1' });
   await h.settle();
   expect(await h.captured.brain?.recent?.()).toContain(
     'Wolf: Did you see my doc?'
