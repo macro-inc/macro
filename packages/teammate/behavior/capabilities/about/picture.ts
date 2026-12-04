@@ -31,6 +31,9 @@ export type ScheduleLine = {
 /** One connected app or MCP server. */
 export type AppLine = { readonly name: string; readonly kind: string };
 
+/** One capability the agent wrote itself, and whether a test is beside it. */
+export type OwnLine = { readonly name: string; readonly tested: boolean };
+
 /** Where each part of the picture is read from. Each may throw or be slow. */
 export type AboutPorts = {
   readonly ownerName: () => Promise<string | undefined>;
@@ -52,6 +55,8 @@ export type AboutPorts = {
   /** Whether the owner was told AI credits ran out, and that hasn't lifted. */
   readonly pausedForCredits: () => Promise<boolean>;
   readonly skills: () => Promise<readonly string[]>;
+  /** The capabilities it wrote itself (`capabilities/<name>/`). */
+  readonly ownCapabilities: () => Promise<readonly OwnLine[]>;
   /** The voice its calls speak with, `aura-2-<voice>-<language>`. */
   readonly voice: () => Promise<string>;
 };
@@ -102,8 +107,12 @@ export type AboutMe = {
     readonly whenOutOfCredits: string;
   };
   readonly skills?: readonly string[];
+  /** The capabilities you wrote yourself; `myCapabilities` has their functions and tests. */
+  readonly yourCapabilities?: readonly OwnLine[];
   /** How to fix a bug in a library you run on. */
   readonly yourLibraries: string;
+  /** What is yours to change, and the few lines that aren't. */
+  readonly yoursToChange: string;
   readonly askYourOwner: string;
   readonly unavailable: readonly Unavailable[];
 };
@@ -127,8 +136,11 @@ export const whenOutOfCredits =
 export const yourLibraries =
   'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.';
 
+export const yoursToChange =
+  'Your computer and your brain are yours. When something is in your way, change it: fork or patch a library (yourLibraries), write a capability or skill, install and configure any program, other coding agents included (the home-manager skill keeps it declared and reversible), change your settings, face, name, role and voice, run experiments, build something new. Keep it reversible: a branch, commits, a Home Manager generation. The only hard lines: what is your owner\'s to approve waits for their yes (askYourOwner), and secrets follow the vault rules.';
+
 export const askYourOwner =
-  'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.';
+  'DM your owner (dmOwner) before an action "When you need your owner" lists, unless they asked for it, and for what only they have (a phone number, card or ID check, their own accounts); decide everything else yourself.';
 
 /** The longest reason given for a missing part. */
 const reasonLength = 160;
@@ -207,6 +219,7 @@ export const picture = async (
     spentToday,
     paused,
     skills,
+    ownCapabilities,
     voice,
   ] = await Promise.all([
     within(ports.ownerName, timeoutMs),
@@ -222,6 +235,7 @@ export const picture = async (
     within(ports.spentToday, timeoutMs),
     within(ports.pausedForCredits, timeoutMs),
     within(ports.skills, timeoutMs),
+    within(ports.ownCapabilities, timeoutMs),
     within(ports.voice, timeoutMs),
   ]);
   const unavailable: Unavailable[] = [];
@@ -252,6 +266,7 @@ export const picture = async (
   const spent = take('spent today', spentToday);
   const pausedForCredits = take('credits', paused);
   const skillNames = take('skills', skills);
+  const ownLines = take('your capabilities', ownCapabilities);
   const callVoice = take('voice', voice);
 
   const screenText = holder === undefined ? undefined : screenLine(holder);
@@ -303,7 +318,11 @@ export const picture = async (
       whenOutOfCredits,
     },
     ...(skillNames === undefined ? {} : { skills: skillNames }),
+    ...(ownLines === undefined || ownLines.length === 0
+      ? {}
+      : { yourCapabilities: ownLines }),
     yourLibraries,
+    yoursToChange,
     askYourOwner,
     unavailable,
   };

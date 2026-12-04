@@ -1,58 +1,44 @@
 # teammates_control
 
-## What it is
-
-The agent teammates control plane: one typed command, `AdminCommand`, for
-everything an operator changes about teammates' infrastructure, served by
-agent_harness_service at `POST /internal/admin` and sent by
-`tooling/teammates_admin`. Only the operator key (`TEAMMATES_OPERATOR_KEY`,
-header `x-teammates-operator-key`) is accepted, never the internal API key
-other services share. Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
+The agent teammates control plane: one typed `AdminCommand` per operator
+change, served by agent_harness_service at `POST /internal/admin` and sent by
+`tooling/teammates_admin`. Only `TEAMMATES_OPERATOR_KEY`
+(`x-teammates-operator-key`) is accepted, never the shared internal API key.
+Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
 
 ## Start here
 
 - `src/domain/command.rs`: `AdminCommand` / `AdminOutcome`, one variant per
-  area, each the owning crate's own command type (`runtime`:
-  `hosted_runtimes::domain::runtime_admin`; `images`:
-  `hosted_runtimes::domain::image_admin`). Flat JSON: `area` next to the
-  area's `command` (or `outcome`) tag and fields.
-- `src/domain/control_plane.rs`: `ControlPlane::new(audit, runtime)`, each
-  other area `Unbuilt` (`notYet`) until `with_<area>` sets its handler, so
-  composing one area touches no other area's code or tests;
-  `ControlPlane::run`, the exhaustive dispatch
-  and the `teammates.admin` span (`command_id`, `area`, `command`, `target`,
-  `actor`, `github_run_id`, `outcome`). A command runs only once its
-  `requested` audit row is written (`AdminAudit`, `outbound/pg_audit.rs`,
-  table `teammates_admin_audit`, insert only); a `finished` row follows.
-- `src/domain/audit.rs`: `Actor` (a GitHub run by `GITHUB_RUN_ID`, header
-  `x-teammates-github-run`, or an operator; never a name) and `AuditRecord`.
-- `src/wire.rs`: the headers, shared with the CLI.
-- `src/domain/error.rs`: `AdminError`, the same refusals for every area.
-- `src/inbound/admin_router.rs`: the route over any `AdminCommands` (the
-  control plane), its status per `AdminError`, and `AdminApi` (OpenAPI).
-- `src/outbound/`: one port impl per area over the owning crate's admin
-  service, mapping its errors onto `AdminError`.
+  area, each the area's own command type. Flat JSON: `area` next to the area's
+  `command` (or `outcome`) tag and fields.
+- `src/domain/control_plane.rs`: `ControlPlane::new(audit, runtime)`, every
+  other area `Unbuilt` (`notYet`) until `with_<area>` sets it; the exhaustive
+  dispatch and the `teammates.admin` span. A command runs only once its
+  `requested` row is in `teammates_admin_audit` (`outbound/pg_audit.rs`,
+  insert only); a `finished` row follows. `Actor` (`domain/audit.rs`) is a
+  GitHub run or an operator, never a name.
+- `src/inbound/admin_router.rs`: the route over any `AdminCommands`, its
+  status per `AdminError`, and `AdminApi`; `src/wire.rs`: the headers the CLI
+  shares.
 
 ## Recipes
 
-- Add an area: its command, outcome and handler in the owning crate's
-  domain (tested there) → its types in `src/domain/areas/<area>.rs` (the
-  `<Area>Area` port in `src/domain/ports.rs`, its `AdminCommand` and
-  `AdminOutcome` variants and `Unbuilt`'s impl already exist) → the impl in
-  `src/outbound/` → the example match and a recorder in
-  `inbound/admin_router/test.rs` → `.with_<area>(...)` in
-  agent_harness_service's `runtime_operations.rs` → a `teammates_admin`
-  subcommand.
+- Add an area: its command, outcome and handler in the owning crate's domain
+  (tested there) → its types in `domain/areas/<area>.rs` (its port,
+  `AdminCommand` variant and `Unbuilt` impl exist) → `outbound/` impl → the
+  example match and a recorder in `inbound/admin_router/test.rs` →
+  `.with_<area>(...)` in the harness's `runtime_operations.rs` → a
+  `teammates_admin` subcommand.
 
 ## Checks
 
 - `cargo test -p teammates_control --all-features` (`SQLX_OFFLINE` unset)
-- `cargo test -p hosted_runtimes -- runtime_admin image_admin image_convergence`
 
 ## Gotchas
 
-- Every write carries the state it was decided from (`expected`), and a
-  destructive one the id the operator typed (`confirm`); the handler checks
-  both, not the CLI.
-- Outcomes and errors carry ids, versions and counts only: never a presigned
-  URL or other request content.
+- A command with no fields is an empty struct variant (`desired {}`): serde
+  ignores stray fields on an internally tagged unit variant.
+- Writes carry the state they were decided from (`expected`); destructive ones
+  the typed id (`confirm`). The handler checks both, not the CLI.
+- Outcomes and errors carry ids, versions and counts only, never request
+  content such as a presigned URL.
