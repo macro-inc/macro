@@ -41,8 +41,7 @@ attachments, CRM). Policy lives in `crates/email`; see the
 - Program runs read sign-in emails redacted (`rewrite_program_json`).
 - `AttachmentDeleted`: a newer draft revision owns the rows; skip it.
 - Local debug workers run on 2 MiB stacks: pass Gmail calls as a `BoxFuture`.
-- `POST /internal/admin/mail` (`composition/agent_mailboxes.rs`, `mail_admin`)
-  runs the teammates control plane's `mail` area; only the harness calls it.
+- `POST /internal/admin/mail` runs the control plane's `mail` (harness only).
 - Without `POSTHOG_API_KEY` Outlook flags read off and agent mailboxes answer
   `not_an_agent`. `gmail_emulator` needs every `OVERRIDE_*` it lists, with
   `OVERRIDE_GOOGLE_OAUTH_TOKEN_INFO_URL`, or calendar sync never starts.

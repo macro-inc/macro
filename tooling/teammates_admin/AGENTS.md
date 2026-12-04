@@ -25,8 +25,7 @@ removal under `agents`. The binary has no features and builds musl-static.
   ```
 
 - `mail release` refuses a seated agent; `delete-orphan` deletes only a mailbox
-  `list` marks `orphan`; both ask for the typed id unless `--yes`, and
-  email_service checks it. `computers redeliver` re-hands a running teammate its
+  `list` marks `orphan` (typed id unless `--yes`, checked by email_service). `computers redeliver` re-hands a running teammate its
   environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
 - Commands that change what computers run ask for the typed channel name or
   computer id; the harness refuses an `edit` from stale settings.
