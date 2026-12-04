@@ -34,6 +34,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`onboarding/inbound`](onboarding/inbound/AGENTS.md) (package `onboarding_inbound`) | Part of `onboarding`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`onboarding/outbound`](onboarding/outbound/AGENTS.md) (package `onboarding_outbound`) | Part of `onboarding`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`password_events`](password_events/AGENTS.md) | Kafka event models for the `macro.passwords` topic: committed vault facts addressed to one account, such as the resolution of an agent's access request. |
+| [`password_realtime`](password_realtime/AGENTS.md) | Live fan-out of `macro.password_vault` hints to this process's GraphQL subscribers, keyed by vault. |
+| [`password_realtime/core`](password_realtime/core/AGENTS.md) (package `password_realtime_core`) | Part of `password_realtime`: the domain: models, ports and services. No I/O. |
+| [`password_realtime/inbound`](password_realtime/inbound/AGENTS.md) (package `password_realtime_inbound`) | Part of `password_realtime`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`password_import`](password_import/AGENTS.md) | Passwords import: parses 1Password and Bitwarden exports into items the team vault (`crates/accounts/passwords`) accepts. |
 | [`password_import_wasm`](password_import_wasm/AGENTS.md) | The browser adapter for `password_import`: wasm-bindgen `detect` and `parse`, returning the parsed export in the vault's import batch shapes. |
 | [`passwords`](passwords/AGENTS.md) | Team credential vault hosted by document_storage_service. |

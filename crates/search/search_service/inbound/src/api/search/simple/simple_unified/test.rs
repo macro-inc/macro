@@ -1115,6 +1115,47 @@ fn a_query_without_typed_operators_is_read_as_before() {
 }
 
 #[test]
+fn a_term_typed_in_quotes_is_text_to_find_never_an_operator_or_a_minus() {
+    let query = "launch \"from:me\" “type:doc” \"-plan\"";
+    let mut filters = every_kind_and_sessions();
+
+    let quoted = read(&mut filters, query).unwrap();
+
+    assert_eq!(quoted.terms, ["launch", "from:me", "type:doc", "-plan"]);
+    assert_eq!(quoted.typed.operators, 0);
+    assert!(
+        quoted.excluded_terms.is_empty(),
+        "a quoted minus leaves nothing out"
+    );
+    assert_eq!(quoted.from_me, None);
+    assert!(quoted.include_crm, "nothing was read as a condition");
+    assert!(quoted.conditions.excluded_sub_types.is_empty());
+    assert_eq!(quoted.name_search_term(query), query);
+
+    let mut filters = every_kind_and_sessions();
+    let mail = read(&mut filters, "\"subject:lunch\" “is:unread” launch").unwrap();
+
+    assert_eq!(mail.terms, ["subject:lunch", "is:unread", "launch"]);
+    assert!(filters.email_filters.text_matches.is_empty());
+    assert_eq!(mail.from_me, None);
+
+    let mut filters = every_kind_and_sessions();
+    let alone = read(&mut filters, "\"-plan\"").unwrap();
+
+    assert_eq!(
+        alone.terms,
+        ["-plan"],
+        "a quoted minus alone is a word to find"
+    );
+
+    let mut filters = every_kind_and_sessions();
+    let values = read(&mut filters, "from:\"Ana Lima\" launch -\"team lunch\"").unwrap();
+
+    assert_eq!(values.terms, ["launch"]);
+    assert_eq!(values.excluded_terms, ["team lunch"]);
+}
+
+#[test]
 fn an_or_between_words_is_no_word_to_find_or_mark() {
     let mut filters = every_kind_and_sessions();
 

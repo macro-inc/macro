@@ -538,15 +538,19 @@ tools — hexagonal, heavily feature-gated.
   INBOX from mail archived or trashed elsewhere, and Gmail's echo of the write
   changes no label to set it again.
 - Gmail Report spam and Not spam move the thread between the inbox and Spam
-  (`set_gmail_thread_junk`): a SPAM write and an INBOX write, each its own
+  (`move_gmail_thread`): a SPAM write and an INBOX write, each its own
   thread label write, and the agent tool `UpdateThreadLabels` routes `SPAM`
   there too. Never send the SPAM label alone for them; only the REST and
   GraphQL label routes (`update_thread_labels_for_user`) write exactly the
-  label they are given. Trash and Restore (`set_gmail_thread_trash`) move a
-  thread the same way: Gmail takes INBOX off mail that gains TRASH, so Trash
-  takes INBOX off after TRASH goes on, keeping Macro's copy in step before
-  Gmail's sync arrives, and Restore writes INBOX for received mail before
-  TRASH comes off; TRASH alone would bring the thread back archived.
+  label they are given. Trash and Restore move a thread the same way: Gmail
+  takes INBOX off mail that gains TRASH, so Trash takes INBOX off after TRASH
+  goes on, keeping Macro's copy in step before Gmail's sync arrives, and
+  Restore writes INBOX for received mail before TRASH comes off; TRASH alone
+  would bring the thread back archived. `GmailFolderMove::label_writes`
+  decides the writes, and `EmailRepo::stage_gmail_folder_move` reads the
+  thread and stages them in one transaction under the thread's label-write
+  lock: an Undo sent while its Trash runs must decide from what the whole
+  Trash left, or the thread can end in neither the inbox nor the folder.
 - `core/src/recent_inbox.rs` merges a user's newest messages read live from
   each of their own inboxes (50 by default, at most 100); an inbox whose read
   fails is skipped. Subjects are cut to 200 characters and snippets to the
@@ -593,6 +597,14 @@ tools — hexagonal, heavily feature-gated.
   delay new mail's events. It queues before it stores the name, and keeps the
   old name when queueing fails, so the next sync finds the rename again: a
   failed reindex must not stop a mailbox's sync. Label deletes ask for none.
+- Gmail pushes sync on the stored label catalog (`inbox_sync/stored_catalog.rs`).
+  Gmail's catalog is read only when a message being stored, or a label a
+  message gains, names a user label the stored catalog lacks, and otherwise
+  at most once per mailbox every `CATALOG_REFRESH_EVERY`, claimed through
+  `InboxSyncCatalogRefresh` (Redis), for the renames and deletions Gmail's
+  history doesn't record. A refresh that can't run leaves the stored catalog
+  and never fails or requeues the push: reading the catalog on every push
+  kept busy mailboxes over Gmail's quota and held back their label writes.
 - A send with files staged before delivery goes through
   `StagedAttachmentSender` (`core/src/service/attachments.rs`): draft, staged
   attachment rows, then the send. `DraftAttachmentSender` adds Macro documents
@@ -621,7 +633,9 @@ tools — hexagonal, heavily feature-gated.
   label-write lock. The enqueue carries the write's id; a group that can't be
   queued goes back through `EmailRepo::revert_staged_label_change`, which
   restores the state an older write still on its way left (or the original),
-  never a newer write's change.
+  never a newer write's change. A Gmail folder move
+  stages its writes together, and when one can't be queued, the writes staged
+  after it go back too.
 - A label event names the user labels its thread gained (`labels_gained` on
   `message_received` and `thread_labels_updated`, the `email.labeled` routine
   trigger's source): labels that no other non-draft message of the thread

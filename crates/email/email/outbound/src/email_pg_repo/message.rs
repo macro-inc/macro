@@ -8,7 +8,7 @@ use email_core::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use super::db_types::{
@@ -373,6 +373,33 @@ pub(crate) async fn get_simple_message(
     .await?;
 
     Ok(row.map(SimpleMessageInfo::from))
+}
+
+/// Those of `message_ids` that are unsent drafts in one of `link_ids`.
+#[tracing::instrument(err, skip_all, fields(email.messages = message_ids.len()))]
+pub(crate) async fn unsent_draft_ids(
+    pool: &PgPool,
+    message_ids: &[Uuid],
+    link_ids: &[Uuid],
+) -> Result<HashSet<Uuid>, sqlx::Error> {
+    if message_ids.is_empty() || link_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ids = sqlx::query_scalar!(
+        r#"
+        SELECT m.id
+        FROM email_messages m
+        WHERE m.id = ANY($1)
+          AND m.link_id = ANY($2)
+          AND m.is_draft
+          AND NOT m.is_sent
+        "#,
+        message_ids,
+        link_ids,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 /// Find an existing draft that replies to the given message, identified by

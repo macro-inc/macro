@@ -317,6 +317,11 @@ pub struct SuggestionDraft {
     pub target: Target,
     /// The start of its plain text, as it was when attached.
     pub preview: Option<String>,
+    /// Whether it is still an unsent draft in the person's own inboxes, in the
+    /// feed only: false once they deleted or sent it. Absent when it couldn't
+    /// be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsent: Option<bool>,
 }
 
 /// Who a reply suggestion's item waits on the person for, and since when.

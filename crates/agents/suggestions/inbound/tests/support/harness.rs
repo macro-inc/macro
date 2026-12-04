@@ -109,6 +109,11 @@ impl FakeDrafts {
         self.0.lock().unwrap().insert(draft, (owner, thread));
         draft
     }
+
+    /// The person deletes `draft`.
+    pub fn delete(&self, draft: Uuid) {
+        self.0.lock().unwrap().remove(&draft);
+    }
 }
 
 impl SuggestionDrafts for FakeDrafts {
@@ -129,6 +134,22 @@ impl SuggestionDrafts for FakeDrafts {
                 thread: *thread,
                 preview: Some(DRAFT_PREVIEW.to_owned()),
             }))
+    }
+
+    async fn unsent_email_drafts(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        drafts: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Self::Err> {
+        let held = self.0.lock().unwrap();
+        Ok(drafts
+            .iter()
+            .filter(|draft| {
+                held.get(draft)
+                    .is_some_and(|(owner, _)| *owner == user.as_ref())
+            })
+            .copied()
+            .collect())
     }
 }
 

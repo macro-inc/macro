@@ -15,7 +15,7 @@ use email_core::{
 use entity_access_core::ports::UserSourceIds;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -468,6 +468,14 @@ impl EmailRepo for EmailPgRepo {
         message::get_simple_message(&self.pool, message_id, link_ids).await
     }
 
+    async fn unsent_draft_ids(
+        &self,
+        message_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Self::Err> {
+        message::unsent_draft_ids(&self.pool, message_ids, link_ids).await
+    }
+
     async fn message_id_for_client_draft_id(
         &self,
         client_id: Uuid,
@@ -597,6 +605,15 @@ impl EmailRepo for EmailPgRepo {
             write_id,
         )
         .await
+    }
+
+    async fn stage_gmail_folder_move(
+        &self,
+        thread_id: Uuid,
+        link_id: Uuid,
+        folder_move: email_core::models::mailbox_action::GmailFolderMove,
+    ) -> Result<Option<Vec<email_core::models::StagedGmailLabelWrite>>, Self::Err> {
+        label::stage_gmail_folder_move(&self.pool, thread_id, link_id, folder_move).await
     }
 
     async fn revert_staged_label_change(

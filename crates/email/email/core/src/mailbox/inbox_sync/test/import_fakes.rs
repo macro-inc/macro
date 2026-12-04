@@ -22,6 +22,8 @@ pub(super) struct ImportState {
     pub committed: Option<service::message::SimpleMessage>,
     pub provider_catalog: Result<Vec<service::label::Label>, EmailApiError>,
     pub catalog: Vec<service::label::Label>,
+    /// Whether the mailbox's catalog refresh window has passed.
+    pub catalog_refresh_due: bool,
     pub changes: Result<ChangeBatch, EmailApiError>,
     pub fetched: Result<Option<MessageWithCalendarParts>, EmailApiError>,
     pub thread_messages: Result<Vec<MessageWithCalendarParts>, EmailApiError>,
@@ -50,6 +52,7 @@ impl Default for ImportState {
             history: Some("100".into()),
             provider_catalog: Ok(vec![]),
             catalog: vec![],
+            catalog_refresh_due: false,
             changes: Ok(ChangeBatch::new(
                 InboxChanges::default(),
                 SyncCursor::gmail("101"),
@@ -412,6 +415,19 @@ impl InboxSyncContacts for Fake {
         Box::pin(async move {
             self.io("connect", contacts)
                 .map_err(ConnectionSourceError::into_original)
+        })
+    }
+}
+impl InboxSyncCatalogRefresh for Fake {
+    fn claim_catalog_refresh(
+        &self,
+        _: Uuid,
+        every: std::time::Duration,
+    ) -> BoxFuture<'_, anyhow::Result<bool>> {
+        Box::pin(async move {
+            self.io("claim_catalog_refresh", every.as_secs())
+                .map_err(ConnectionSourceError::into_original)?;
+            Ok(self.0.lock().unwrap().import.catalog_refresh_due)
         })
     }
 }

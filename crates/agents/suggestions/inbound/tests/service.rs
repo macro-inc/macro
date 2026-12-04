@@ -1108,6 +1108,24 @@ impl Harness {
             .unwrap()
     }
 
+    /// The draft of `suggestion` as the owner's feed shows it.
+    async fn shown_draft(&self, suggestion: Uuid) -> Option<SuggestionDraft> {
+        let feed = self
+            .service
+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
+            .await
+            .unwrap();
+        let shown = feed
+            .suggestions
+            .into_iter()
+            .find(|shown| shown.id == suggestion)
+            .unwrap();
+        match shown.kind {
+            SuggestionKind::Entity { draft, .. } => draft,
+            _ => None,
+        }
+    }
+
     /// The change log's rewrites of `suggestion`: (old, new, reason).
     async fn rewrites(
         &self,
@@ -1204,22 +1222,13 @@ async fn a_draft_is_attached_only_to_an_open_reply_suggestion_in_its_thread(pool
         draft: Some(SuggestionDraft {
             target: draft_target(thread, mine),
             preview: Some(DRAFT_PREVIEW.to_owned()),
+            unsent: None,
         }),
         waiting_since: None,
         from: None,
     };
     assert_eq!(attached.suggestion.unwrap().kind, expected);
-    let feed = h
-        .service
-        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-        .await
-        .unwrap();
-    let shown = feed
-        .suggestions
-        .iter()
-        .find(|suggestion| suggestion.id == reply.id)
-        .unwrap();
-    assert_eq!(shown.kind, expected);
+    assert_eq!(h.shown_draft(reply.id).await.unwrap().unsent, Some(true));
 
     let retired = h
         .service
@@ -1236,6 +1245,30 @@ async fn a_draft_is_attached_only_to_an_open_reply_suggestion_in_its_thread(pool
     assert!(retired.ok, "{:?}", retired.problems);
     let refused = h.attach(session, reply.id, attach(mine, "Again")).await;
     assert!(problems(&refused).contains("only attached to an open suggestion"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deleted_draft_stays_linked_and_the_feed_says_it_is_gone(pool: PgPool) {
+    let h = harness(pool, true).await;
+    let session = h.session(OWNER, "suggestions").await;
+    let thread = Uuid::now_v7();
+    let draft = h.drafts.write(OWNER, thread);
+    let reply = h
+        .suggest(session, reply_suggestion("thread:reply", thread))
+        .await
+        .suggestion
+        .unwrap();
+    assert!(
+        h.attach(session, reply.id, attach(draft, "Drafted it"))
+            .await
+            .ok
+    );
+
+    h.drafts.delete(draft);
+
+    let shown = h.shown_draft(reply.id).await.unwrap();
+    assert_eq!(shown.target, draft_target(thread, draft));
+    assert_eq!(shown.unsent, Some(false));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -1267,6 +1300,7 @@ async fn a_new_draft_replaces_the_old_one_and_the_log_keeps_both(pool: PgPool) {
             draft: Some(SuggestionDraft {
                 target: draft_target(thread, second),
                 preview: Some(DRAFT_PREVIEW.to_owned()),
+                unsent: None,
             }),
             waiting_since: None,
             from: None,

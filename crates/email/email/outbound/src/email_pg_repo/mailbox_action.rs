@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub(super) async fn messages(
-    pool: &PgPool,
+    executor: impl sqlx::PgExecutor<'_>,
     link_id: Uuid,
     thread_id: Uuid,
 ) -> Result<Vec<MailboxActionMessage>, sqlx::Error> {
@@ -23,7 +23,7 @@ pub(super) async fn messages(
             f.in_inbox AS "in_inbox!", f.in_trash AS "in_trash!", f.in_junk AS "in_junk!", f.is_present AS "is_present!"
         FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id
         WHERE m.link_id = $1 AND m.thread_id = $2 ORDER BY m.id
-    "#,link_id,thread_id).fetch_all(pool).await
+    "#,link_id,thread_id).fetch_all(executor).await
 }
 
 pub(super) async fn enqueue(

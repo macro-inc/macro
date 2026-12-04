@@ -1,6 +1,7 @@
 //! Microsoft Graph calendar adapter using the same transport and admission as mail.
 mod automatic_decline;
 mod conference_body;
+mod description;
 mod invite;
 mod normalize;
 mod recurrence;
@@ -617,8 +618,9 @@ fn patch_body(
         body["subject"] = json!(title);
     }
     if let Some(description) = &patch.description {
+        let description = description::html_body(description);
         body["body"] =
-            json!({"contentType":"html","content":preserve_meeting_details(description,current)?});
+            json!({"contentType":"html","content":preserve_meeting_details(&description,current)?});
     }
     if let Some(location) = &patch.location {
         body["location"] = json!({"displayName":location});

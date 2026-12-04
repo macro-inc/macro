@@ -26,6 +26,15 @@ Folder paths, list filters, and other open splits are not included.
 PDF location links retain the selected page or annotation without unrelated
 query parameters from the surrounding view.
 
+`Cmd+F` (`Ctrl+F` off a Mac) in an open PDF opens its find bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to what the person clicked while it was open before
+coming back to its field. A page takes it back without the PDF moving from
+where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
+that element is gone, the viewer takes it. This is the channel find
+bar's rule (`createFindBarFocus`), checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
+
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
 mutations. Verify moving into a folder and back to root, opening the returned
@@ -464,10 +473,13 @@ on a tablet) puts the file's icon and name in its header there, without the
 menu its access decides.
 
 A PDF whose bytes pdf.js can't read (a damaged file, or another format named
-`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again**: in the
-Drive file view, and in the PDF block (the standalone `/app/pdf/<id>` view a
-phone opens), where the block's load answers `UNREADABLE` instead of throwing
-to the app's error page. On touch the panel sits under the phone header.
+`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and
+**Download**: in the Drive file view, and in the PDF block (the standalone
+`/app/pdf/<id>` view a phone opens), where the block's load answers
+`UNREADABLE` instead of throwing to the app's error page. On touch the panel
+sits under the phone header. **Download** saves the file as Drive's row menu
+does, since there is no open viewer to bake markup and comments in: a `.docx`
+previewed as a PDF rebuilt from its stored parts, any other file as stored.
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
 bytes. An encrypted compound file is marked failed as `password_protected`,

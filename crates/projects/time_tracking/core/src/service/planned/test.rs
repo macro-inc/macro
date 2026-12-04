@@ -421,6 +421,7 @@ async fn a_tasks_panel_lists_only_the_callers_sessions_earliest_first_in_pages()
             PlannedSessionPageRequest {
                 limit: Some(2),
                 after: None,
+                from: None,
             },
         )
         .await
@@ -432,6 +433,7 @@ async fn a_tasks_panel_lists_only_the_callers_sessions_earliest_first_in_pages()
             PlannedSessionPageRequest {
                 limit: Some(2),
                 after: first.next_cursor,
+                from: None,
             },
         )
         .await
@@ -440,6 +442,46 @@ async fn a_tasks_panel_lists_only_the_callers_sessions_earliest_first_in_pages()
     assert_eq!(ids(&first.sessions), vec![1, 2]);
     assert_eq!(ids(&second.sessions), vec![3]);
     assert_eq!(second.next_cursor, None);
+}
+
+#[tokio::test]
+async fn a_task_with_a_page_of_past_sessions_still_lists_the_next_one_from_an_instant() {
+    let h = harness();
+    for minute in 0..50 {
+        planned_by(
+            &h.repo,
+            u128::from(minute) + 1,
+            AUTHOR,
+            TASK,
+            today(8, minute),
+            today(8, minute + 1),
+        )
+        .await;
+    }
+    planned_by(&h.repo, 100, AUTHOR, TASK, today(11, 30), today(12, 30)).await;
+    planned_by(&h.repo, 101, AUTHOR, TASK, today(15, 0), today(16, 0)).await;
+    let receipt = view_receipt(AUTHOR, TASK);
+
+    let first_page = h
+        .service
+        .task_sessions(&receipt, PlannedSessionPageRequest::default())
+        .await
+        .unwrap();
+    let from_noon = h
+        .service
+        .task_sessions(
+            &receipt,
+            PlannedSessionPageRequest {
+                from: Some(today(12, 0)),
+                ..PlannedSessionPageRequest::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(!ids(&first_page.sessions).contains(&100));
+    assert_eq!(ids(&from_noon.sessions), vec![100, 101]);
+    assert_eq!(from_noon.next_cursor, None);
 }
 
 #[tokio::test]
@@ -453,6 +495,7 @@ async fn a_page_of_more_than_200_sessions_is_refused() {
             PlannedSessionPageRequest {
                 limit: Some(201),
                 after: None,
+                from: None,
             },
         )
         .await;

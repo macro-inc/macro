@@ -540,9 +540,10 @@ impl QueryRoot {
         task_id: async_graphql::ID,
         limit: Option<i32>,
         after: Option<String>,
+        from: Option<String>,
     ) -> async_graphql::Result<GraphqlPlannedSessionPage<TestEdges>> {
         let user = graphql_common::require_authenticated_user(ctx)?;
-        resolve_task_planned_sessions(ctx, &user, task_id, limit, after).await
+        resolve_task_planned_sessions(ctx, &user, task_id, limit, after, from).await
     }
 
     async fn logged_time(
@@ -1236,6 +1237,39 @@ async fn a_tasks_sessions_page_by_an_opaque_cursor_and_a_hidden_task_is_not_foun
     )
     .await;
     assert_eq!(error_code(&hidden), Some(Value::from("NOT_FOUND")));
+}
+
+#[tokio::test]
+async fn a_tasks_sessions_from_an_instant_reach_the_service_and_an_unreadable_one_is_refused() {
+    let service = ScriptedService::default();
+
+    let listed = execute(
+        &service,
+        AUTHOR,
+        &format!(
+            r#"{{ taskPlannedSessions(taskId: "{TASK}", from: "2026-11-20T05:00:00-05:00") {{ sessions {{ id }} }} }}"#
+        ),
+    )
+    .await;
+    assert!(listed.errors.is_empty(), "{:?}", listed.errors);
+    assert_eq!(
+        service.0.lock().unwrap().listed_sessions.unwrap().from,
+        Some(
+            Utc.with_ymd_and_hms(2026, 11, 20, 10, 0, 0)
+                .single()
+                .unwrap()
+        )
+    );
+
+    let refused = execute(
+        &service,
+        AUTHOR,
+        &format!(
+            r#"{{ taskPlannedSessions(taskId: "{TASK}", from: "today") {{ sessions {{ id }} }} }}"#
+        ),
+    )
+    .await;
+    assert_eq!(error_code(&refused), Some(Value::from("BAD_USER_INPUT")));
 }
 
 const DELETE_SESSION: &str = r#"mutation {

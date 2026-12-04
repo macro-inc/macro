@@ -108,6 +108,15 @@ pub struct StagedLabelChange {
     pub thread_gained: bool,
 }
 
+/// One label write of a Gmail folder move, staged in the transaction that
+/// read the thread to decide it.
+#[derive(Debug, Clone)]
+pub struct StagedGmailLabelWrite {
+    pub write: super::mailbox_action::GmailLabelWrite,
+    pub write_id: Uuid,
+    pub change: StagedLabelChange,
+}
+
 /// User labels a thread gained in one write, kept with the write until it is
 /// published.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

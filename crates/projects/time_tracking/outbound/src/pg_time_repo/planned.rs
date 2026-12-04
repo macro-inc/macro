@@ -33,6 +33,7 @@ use time_tracking_core::{
     models::{LoggedTime, NewEntryRow, TimeEntry},
     planned::{
         DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, SessionRange, SessionSpan,
+        earliest_start_ending_after,
     },
     ports::{
         InsertSessionOutcome, LogSessionOutcome, MoveSessionOutcome, PlannedSessionRepository,
@@ -164,8 +165,13 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         user_id: &MacroUserIdStr<'_>,
         limit: u16,
         after: Option<PlannedSessionCursor>,
+        from: Option<DateTime<Utc>>,
     ) -> Result<Vec<PlannedSession>, Self::Err> {
         let limit = i64::from(limit);
+        // A session ending after `from` started at most the longest session
+        // before it: the start bounds the index range, the end is tested on
+        // the rows it reaches. Without `from` both bounds are null and pass.
+        let earliest_start = from.map(earliest_start_ending_after);
         let mut tx = self.begin_timed(Plan::Generic).await?;
         let rows = match after {
             None => {
@@ -175,11 +181,15 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
                     SELECT id, task_id, user_id, starts_at, ends_at, created_at, updated_at
                     FROM time_planned_session
                     WHERE task_id = $1 AND user_id = $2
+                      AND starts_at >= COALESCE($3::timestamptz, '-infinity')
+                      AND ends_at > COALESCE($4::timestamptz, '-infinity')
                     ORDER BY starts_at, id
-                    LIMIT $3
+                    LIMIT $5
                     "#,
                     task_id,
                     user_id.as_ref(),
+                    earliest_start,
+                    from,
                     limit,
                 )
                 .fetch_all(&mut *tx)
@@ -193,13 +203,17 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
                     FROM time_planned_session
                     WHERE task_id = $1 AND user_id = $2
                       AND (starts_at, id) > ($3, $4)
+                      AND starts_at >= COALESCE($5::timestamptz, '-infinity')
+                      AND ends_at > COALESCE($6::timestamptz, '-infinity')
                     ORDER BY starts_at, id
-                    LIMIT $5
+                    LIMIT $7
                     "#,
                     task_id,
                     user_id.as_ref(),
                     cursor.starts_at,
                     cursor.id,
+                    earliest_start,
+                    from,
                     limit,
                 )
                 .fetch_all(&mut *tx)

@@ -10,17 +10,18 @@ import {
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ImportBatchBody } from '../context/passwords-context';
-import {
-  type PasswordSource,
-  PasswordsProvider,
-} from '../context/passwords-context';
+import { PasswordsProvider } from '../context/passwords-context';
 import type {
   PasswordFolder as Folder,
   PasswordFolder,
   PasswordItem,
 } from '../core/types';
 import { ImportDialog } from '../views/import-dialog';
-import { createFakePasswordSource } from './fake-source';
+import {
+  createFakePasswordSource,
+  type FakePasswordSource,
+  fakeVault,
+} from './fake-source';
 import { createMemoryImportResume, FIXTURE_SCOPE } from './fixture-scope';
 
 // The dialog body scrolls through `Scroll`, which jsdom cannot measure.
@@ -123,7 +124,7 @@ function chooseFileOnClick(file: File) {
 }
 
 function mount(
-  source: PasswordSource,
+  source: FakePasswordSource,
   reply: ParseReply,
   importResume = createMemoryImportResume(),
   vault: { items?: PasswordItem[]; folders?: PasswordFolder[] } = {}
@@ -135,6 +136,7 @@ function mount(
       value={{
         scope: FIXTURE_SCOPE,
         source,
+        metadata: source.metadata,
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,
@@ -374,6 +376,7 @@ it('finishes a verification code an earlier run could not set up, even beside a 
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
@@ -596,7 +599,7 @@ it('returns to the file picker when the file cannot be read at all', async () =>
     <PasswordsProvider
       value={{
         scope: FIXTURE_SCOPE,
-        source: createFakePasswordSource(),
+        ...fakeVault(),
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,
@@ -639,6 +642,7 @@ it('matches names in the vault while its list is unavailable', async () => {
       value={{
         scope: FIXTURE_SCOPE,
         source,
+        metadata: source.metadata,
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,
@@ -671,6 +675,7 @@ it('says duplicates went unchecked when the vault could not be asked', async () 
       value={{
         scope: FIXTURE_SCOPE,
         source,
+        metadata: source.metadata,
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,

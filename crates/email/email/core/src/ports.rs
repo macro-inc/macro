@@ -6,15 +6,15 @@ use crate::models::{
     MessageAttachment, MessageLabel, MessageRow, MessageTimestamps, ParsedAddresses, ParsedMessage,
     ParsedThread, PreviewCursorQuery, RecipientType, ResolvedDraftInput, ResolvedSendingInbox,
     SavedUserDraft, SenderPolicy, SendingInboxRequest, SetThreadsArchivedResult, SettledDraftIds,
-    SimpleMessage, SimpleMessageInfo, SourcedAttachment, StagedLabelChange, Thread, ThreadRow,
-    UpdateThreadLabelsResult, UpsertEmailFilterInput, UpsertedContacts, UserEmailLink,
-    UserProvider,
+    SimpleMessage, SimpleMessageInfo, SourcedAttachment, StagedGmailLabelWrite, StagedLabelChange,
+    Thread, ThreadRow, UpdateThreadLabelsResult, UpsertEmailFilterInput, UpsertedContacts,
+    UserEmailLink, UserProvider,
 };
 use email_thread_id::EmailThreadId;
 use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{PaginatedCursor, SimpleSortMethod};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -339,6 +339,13 @@ pub trait EmailRepo: Send + Sync + 'static {
         link_ids: &[Uuid],
     ) -> impl Future<Output = Result<Option<SimpleMessageInfo>, Self::Err>> + Send;
 
+    /// Those of `message_ids` that are unsent drafts in one of `link_ids`.
+    fn unsent_draft_ids(
+        &self,
+        message_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashSet<Uuid>, Self::Err>> + Send;
+
     /// Resolve a client draft handle to its server-minted message ID through
     /// the mapping table, scoped to the caller's inboxes — identical handles
     /// from different users never interact.
@@ -469,6 +476,20 @@ pub trait EmailRepo: Send + Sync + 'static {
         add: bool,
         write_id: Uuid,
     ) -> impl Future<Output = Result<Option<StagedLabelChange>, Self::Err>> + Send;
+
+    /// Atomically stage a Gmail folder move on an already-authorized thread:
+    /// in one transaction holding the thread's label-write lock, read its
+    /// messages, decide the move's label writes from them, and stage each in
+    /// order as [`Self::stage_thread_label_change`] does. A move made while
+    /// another is staged waits for it and decides from the state it left, so
+    /// a Trash and its Undo sent close together cannot interleave their
+    /// writes. `None`, with nothing changed, when the thread has no messages.
+    fn stage_gmail_folder_move(
+        &self,
+        thread_id: Uuid,
+        link_id: Uuid,
+        folder_move: crate::models::mailbox_action::GmailFolderMove,
+    ) -> impl Future<Output = Result<Option<Vec<StagedGmailLabelWrite>>, Self::Err>> + Send;
 
     /// Atomically undo a staged label change Gmail will never receive.
     /// `provider_message_ids` go back to the state Gmail will end up with:

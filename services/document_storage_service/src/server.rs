@@ -2567,6 +2567,62 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Every process hears every vault hint published after it starts and
+    // fans it out to that vault's GraphQL subscribers here. Live updates are
+    // best effort: a consumer that cannot be built (topic metadata slow or the
+    // topic not provisioned yet) is retried here and never fails startup.
+    // Each start and stop of the consumer closes the open subscriptions, so
+    // their readers resubscribe and re-read what they may have missed.
+    let password_vault_realtime =
+        Arc::new(password_realtime_core::PasswordVaultRealtime::default());
+    consumer_tracker.spawn({
+        let service = Arc::clone(&password_vault_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            // A topic that is not provisioned yet fails every attempt: wait
+            // longer each time, up to five minutes, and log it at error once.
+            const FIRST_RETRY: Duration = Duration::from_secs(5);
+            const LAST_RETRY: Duration = Duration::from_secs(300);
+            let mut retry = FIRST_RETRY;
+            let mut failures: u32 = 0;
+            loop {
+                let started = tokio::time::Instant::now();
+                let result =
+                    match password_realtime_inbound::VaultTopicConsumer::from_env(&brokers) {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                // A consumer that ran for a while was healthy: start over.
+                if started.elapsed() >= LAST_RETRY {
+                    retry = FIRST_RETRY;
+                    failures = 0;
+                }
+                failures += 1;
+                let _ = result.inspect_err(|error| {
+                    if failures == 1 {
+                        tracing::error!(error = ?error, "password vault hint consumer stopped; live vault updates are off until it recovers");
+                    } else {
+                        tracing::warn!(error = ?error, failures, retry_secs = retry.as_secs(), "password vault hint consumer still down");
+                    }
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(retry) => {}
+                }
+                retry = (retry * 2).min(LAST_RETRY);
+            }
+        }
+    });
+
     // Reads the harness' agent session log stream through a consumer group of
     // this process' own, and fans each run out to GraphQL log subscribers.
     let agent_session_log_realtime = Arc::new(AgentSessionLogConsumerService::new(
@@ -3101,6 +3157,9 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
         ),
         // The vault's metadata reads the primary through its own services.
+        graphql_password_vault_hints: graphql_passwords::PasswordVaultHints(
+            password_vault_realtime,
+        ),
         graphql_passwords_context: graphql_passwords::PasswordsGraphqlContext {
             vault: passwords_state.service.clone(),
             agents: passwords_agent_state.service.clone(),

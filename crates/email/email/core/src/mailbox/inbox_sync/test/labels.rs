@@ -277,6 +277,7 @@ async fn additions_commit_before_removals_and_events_preserve_fixed_order_and_la
     {
         let mut state = fake.0.lock().unwrap();
         state.labels = vec![label("INBOX"), label("Label_old")];
+        state.import.catalog = vec![label("Label_new").into()];
         state.provider = Ok(Some(
             ["TRASH", "SPAM", "UNREAD", "STARRED", "Label_new"]
                 .map(str::to_owned)
@@ -289,7 +290,7 @@ async fn additions_commit_before_removals_and_events_preserve_fixed_order_and_la
     ));
     let calls = fake.calls();
     assert_eq!(
-        &calls[6..15],
+        &calls[7..16],
         &[
             Call::Begin("labels"),
             Call::Add(
@@ -590,4 +591,96 @@ async fn a_gain_is_reported_when_the_removal_after_it_fails() {
         serde_json::json!([gained])
     );
     assert_eq!(updated[0]["metadata"]["removed"], serde_json::json!([]));
+}
+
+fn import_names(calls: &[Call]) -> Vec<&'static str> {
+    calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::Import(name, _) => Some(*name),
+            _ => None,
+        })
+        .collect()
+}
+
+fn gains(
+    service_labels: &[&str],
+    stored_catalog: &[&str],
+) -> (
+    super::fakes::Fake,
+    InboxSyncService<
+        super::fakes::Fake,
+        super::fakes::Fake,
+        super::fakes::Fake,
+        super::fakes::Fake,
+        super::fakes::Fake,
+    >,
+) {
+    let (service, fake) = make_service(false);
+    {
+        let mut state = fake.0.lock().unwrap();
+        state.labels = vec![label("INBOX")];
+        state.import.catalog = stored_catalog.iter().map(|id| label(id).into()).collect();
+        state.import.provider_catalog = Ok(vec![label("Label_new").into()]);
+        state.provider = Ok(Some(
+            service_labels.iter().map(|id| (*id).to_owned()).collect(),
+        ));
+    }
+    (fake, service)
+}
+
+// When this fails, a label made in Gmail after the last catalog refresh is
+// dropped from the message that first carries it.
+#[tokio::test]
+async fn a_gained_label_the_stored_catalog_lacks_is_read_from_gmail_before_it_is_added() {
+    let (fake, service) = gains(&["INBOX", "Label_new"], &["INBOX"]);
+    assert!(matches!(
+        service.process(Ok(input(operation()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    let calls = fake.calls();
+    let names = import_names(&calls);
+    assert!(names.contains(&"provider_catalog"), "{names:?}");
+    let upsert = calls
+        .iter()
+        .position(|call| matches!(call, Call::Import("upsert_catalog", _)))
+        .expect("the new label is stored");
+    let added = calls
+        .iter()
+        .position(|call| matches!(call, Call::Add(_)))
+        .expect("the label is added");
+    assert!(upsert < added);
+}
+
+#[tokio::test]
+async fn known_or_system_labels_never_read_gmails_catalog() {
+    for (gmail, stored) in [
+        (&["INBOX", "Label_new"][..], &["INBOX", "Label_new"][..]),
+        (&["INBOX", "UNREAD", "CATEGORY_UPDATES"][..], &["INBOX"][..]),
+    ] {
+        let (fake, service) = gains(gmail, stored);
+        assert!(matches!(
+            service.process(Ok(input(operation()))).await,
+            InboxSyncDisposition::DoneDelete
+        ));
+        assert!(!import_names(&fake.calls()).contains(&"provider_catalog"));
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limited_catalog_read_for_a_new_label_requeues_the_update_and_adds_nothing() {
+    let (fake, service) = gains(&["INBOX", "Label_new"], &["INBOX"]);
+    fake.0.lock().unwrap().import.provider_catalog = Err(EmailApiError::RateLimited {
+        retry_after: None,
+        origin: RateLimitOrigin::Local,
+    });
+    let (delete, _) = failure(service.process(Ok(input(operation()))).await);
+    assert!(delete);
+    let calls = fake.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|call| matches!(call, Call::Enqueue(true, _)))
+    );
+    assert!(!calls.iter().any(|call| matches!(call, Call::Add(_))));
 }

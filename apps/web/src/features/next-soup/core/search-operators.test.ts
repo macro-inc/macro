@@ -5,6 +5,7 @@ import type { EntityData } from '@entity';
 import { describe, expect, it } from 'vitest';
 import type { SearchIndexId } from './search-filters';
 import {
+  asSearched,
   isUnfinishedSearchOperator,
   leavesOutName,
   leavesOutRow,
@@ -78,7 +79,7 @@ describe('readSearchOperators', () => {
             (type) => TYPE_INDEX[type]
           )
         );
-      if (terms) expect(query.terms).toEqual(terms);
+      if (terms) expect(query.terms.map(asSearched)).toEqual(terms);
     }
   );
 
@@ -215,9 +216,15 @@ describe('splitOperatorTerms', () => {
     ['cloudflare "OR" webhook', ['cloudflare', '"OR"', 'webhook']],
     ['cloudflare “or” webhook', ['cloudflare', '"or"', 'webhook']],
     ['tea OR coffee', ['tea', 'OR', 'coffee']],
-    ['"tea or coffee"', ['tea or coffee']],
-    ['"orange"', ['orange']],
-  ])('keeps an OR typed in quotes quoted in %s', (text, terms) => {
+    ['"tea or coffee"', ['"tea or coffee"']],
+    ['"orange"', ['"orange"']],
+    ['launch "from:me"', ['launch', '"from:me"']],
+    ['launch “from:me”', ['launch', '"from:me"']],
+    ['"type:doc" launch', ['"type:doc"', 'launch']],
+    ['launch "-plan"', ['launch', '"-plan"']],
+    ['from:"Ana Lima"', ['from:Ana Lima']],
+    ['-"team lunch"', ['-team lunch']],
+  ])('keeps a term typed in quotes quoted in %s', (text, terms) => {
     expect(splitOperatorTerms(text)).toEqual(terms);
   });
 
@@ -362,6 +369,58 @@ describe('searchOperatorIndexes', () => {
       searchOperatorIndexes(read('type:task type:email')),
       'an item has one type, so repeated types are alternatives'
     ).toEqual(['task', 'email']);
+  });
+});
+
+describe('a term typed in quotes', () => {
+  it('is text to find, never drawn or read as an operator', () => {
+    for (const text of [
+      'launch "from:me"',
+      'launch “from:me”',
+      '"type:doc" launch',
+      '"tag:finance" launch',
+    ]) {
+      const parts = searchQueryParts(text);
+
+      expect(searchOperatorSpans(text), text).toEqual([]);
+      expect(parts.read.operators, text).toBe(0);
+      expect(parts.serviceText, text).toBe(text);
+    }
+    expect(searchOperatorSpans('"plan" plan')).toEqual([]);
+    expect(searchOperatorSpans('type:doc "is:unread" is:unread')).toEqual([
+      { start: 0, end: 8 },
+    ]);
+    expect(
+      searchQueryParts('launch status:in "progress"').serviceText,
+      'a quoted word continues no status'
+    ).toBe('launch "progress"');
+    expect(searchQueryParts('"type:doc" launch').read.terms).toEqual([
+      'type:doc',
+      'launch',
+    ]);
+    expect(searchedWords('launch "from:me"')).toEqual(['launch', 'from:me']);
+  });
+
+  it('leaves nothing out after a quoted minus', () => {
+    const beside = searchQueryParts('launch "-plan"');
+
+    expect(beside.leftOutWords).toEqual([]);
+    expect(beside.read.terms).toEqual(['launch', '-plan']);
+
+    const alone = searchQueryParts('"-plan"');
+
+    expect(alone.waitsForWord).toBe(false);
+    expect(alone.serviceText).toBe('"-plan"');
+    expect(searchedWords('"-plan"')).toEqual(['-plan']);
+  });
+
+  it('keeps an operator’s quoted value and a quoted phrase a minus leaves out', () => {
+    expect(searchOperatorSpans('from:"Ana Lima" launch')).toEqual([
+      { start: 0, end: 15 },
+    ]);
+    expect(searchQueryParts('launch -"team lunch"').leftOutWords).toEqual([
+      'team lunch',
+    ]);
   });
 });
 
@@ -953,7 +1012,7 @@ describe('a field that searches channel messages only', () => {
     expect(drawn('from:ana@example.com launch', CHANNELS)).toEqual([
       'from:ana@example.com',
     ]);
-    expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
+    expect(drawn('"from:me" launch', CHANNELS)).toEqual([]);
     expect(drawn('from:ana launch', CHANNELS)).toEqual(['from:ana']);
     expect(drawn('type:channel from:ana launch')).toEqual([
       'type:channel',

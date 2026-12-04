@@ -9827,6 +9827,8 @@ dependencies = [
  "opentelemetry_sdk",
  "pagination_types",
  "password_events",
+ "password_realtime_core",
+ "password_realtime_inbound",
  "passwords_core",
  "passwords_inbound",
  "passwords_outbound",
@@ -13796,12 +13798,18 @@ name = "graphql_passwords"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
+ "async-stream",
+ "broadcast",
  "chrono",
+ "futures",
  "graphql_common",
  "macro_user_id",
+ "password_events",
+ "password_realtime_core",
  "passwords_core",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "uuid",
  "workspace-hack",
 ]
@@ -20299,6 +20307,37 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "password_realtime_core"
+version = "0.1.0"
+dependencies = [
+ "broadcast",
+ "opentelemetry",
+ "password_events",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "password_realtime_inbound"
+version = "0.1.0"
+dependencies = [
+ "kafka_util",
+ "macro_event_broker_core",
+ "macro_event_broker_inbound",
+ "opentelemetry",
+ "password_events",
+ "password_realtime_core",
+ "rdkafka",
+ "rootcause",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]

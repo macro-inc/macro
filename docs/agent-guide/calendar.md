@@ -187,7 +187,11 @@ do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place; several groups can remain open. Dates and times join with a
+its summary in place and moves focus to its first field; several groups can remain
+open. Tab and Shift+Tab leave Description like any field, and an Escape there that
+no menu takes moves to the next field (on touch it only leaves the field). A new
+event opened as a popover split (`b` on an email thread, a Mail draft's Create
+event) starts on its title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected
@@ -779,7 +783,11 @@ and 15 seconds); after four unanswered resends it says `Still finishing your boo
 six it stops and offers `Try again`, which resends the same request. Each resend that reaches the
 server before a booking exists spends the link's public booking budget, hence the cap. A refusal
 of an automatic resend also stops there with the request held, since the first send may still be
-reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
+reserving; only the visitor's `Try again` settles a refusal. A refusal because the time is no
+longer free (a 409: someone else took it, or its day filled) says `That time is no longer
+available. Choose another time.`, reads the day's times again and returns the guest to them with
+their details kept; rescheduling to such a time does the same with the new times, choosing none.
+Other refusals keep their messages. Never create a replacement booking. Receipt pages poll while the calendar update is
 pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. A receipt
 read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
 and a receipt that still can't be read offers `Try again`. A link the server refuses outright (404,

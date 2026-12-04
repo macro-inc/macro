@@ -190,7 +190,10 @@ async fn new_mail_arrives_through_push() -> Result<(), Report> {
   categories): `stack.provider_labels(&inbox)` reads them and
   `stack.make_provider_label(&inbox, name)` makes one, through the
   provider's own API as another mail client would. See
-  `tests/journey_parity.rs`.
+  `tests/journey_parity.rs`. Gmail pushes read the labels only for a label
+  Macro lacks, and otherwise once in a five-minute window;
+  `stack.end_label_catalog_window(&inbox)` ends the window, so a rename or
+  deletion made in Gmail reaches Macro with the next push.
 - Linking Gmail the way signing in with Google does:
   `user.link_gmail_through_sign_in()`, after `stack.gmail().add_mailbox`
   with the `scopes` the grant should hold. Macro asks the emulator's

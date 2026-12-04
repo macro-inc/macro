@@ -521,7 +521,7 @@ async fn logged_time_lists_each_task_once_and_a_tasks_panel_lists_the_viewers_se
                     tasks {{ __typename id }}
                     complete
                 }}
-                taskPlannedSessions(taskId: "{TASK_ID}") {{ sessions {{ id }} nextCursor }}
+                taskPlannedSessions(taskId: "{TASK_ID}", from: "2026-11-20T00:00:00Z") {{ sessions {{ id }} nextCursor }}
             }} }}"#
         ),
     )

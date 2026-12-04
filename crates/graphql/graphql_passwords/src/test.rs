@@ -68,3 +68,23 @@ fn only_contention_and_outages_are_retryable() {
         assert_eq!(extensions.get("retryable"), Some(&Value::from(retryable)));
     }
 }
+
+#[tokio::test]
+async fn a_subscription_without_a_session_actor_is_refused_before_any_read() {
+    let schema = Schema::new(
+        Query,
+        PasswordsMutationRoot,
+        crate::PasswordsSubscriptionRoot,
+    );
+    let request = async_graphql::Request::new(
+        r#"subscription { passwordVaultUpdates(vaultId: "00000000-0000-0000-0000-000000000001") { __typename } }"#,
+    )
+    .data(PasswordsViewer(None));
+    let mut stream = schema.execute_stream(request);
+    let response = futures::StreamExt::next(&mut stream)
+        .await
+        .expect("one response");
+    assert_eq!(response.errors.len(), 1);
+    let extensions = response.errors[0].extensions.as_ref().expect("extensions");
+    assert_eq!(extensions.get("code"), Some(&Value::from("NOT_FOUND")));
+}

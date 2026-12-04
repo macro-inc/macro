@@ -16,6 +16,16 @@ use {
     contacts_core::ports::ContactsIngress,
 };
 
+impl InboxSyncCatalogRefresh for InboxSyncEffects {
+    fn claim_catalog_refresh(
+        &self,
+        link: Uuid,
+        every: std::time::Duration,
+    ) -> BoxFuture<'_, anyhow::Result<bool>> {
+        Box::pin(self.redis.claim_label_catalog_refresh(link, every))
+    }
+}
+
 impl InboxSyncHistory for InboxSyncEffects {
     type Jobs = PgBackfillJobs;
     fn recovery_jobs(&self) -> Self::Jobs {

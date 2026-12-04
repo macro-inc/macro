@@ -133,7 +133,9 @@ for the web app through `crates/graphql/graphql_time_tracking`.
   custom plan read every session of theirs through
   `time_planned_session_user_start` to find a task's (100,000 rows for an
   empty page on a seed), where the generic plan reads three pages through
-  the task's index.
+  the task's index. With `from`, the start bounds that index range one
+  longest session earlier and the end is tested on the rows it reaches, as
+  the span read does.
 - A timer started from a planned session (`plannedSessionId`, the person's
   own, on the same task) stores the link in `time_timer.planned_session_id`.
   A stop that saves an entry deletes the session in the entry's transaction,

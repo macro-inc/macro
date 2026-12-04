@@ -287,8 +287,10 @@ mailbox through email_service's internal routes (the `AgentMailboxReader`
 port, implemented by `outbound/src/email_service_mail.rs`); reading never makes
 a mailbox, so `address` is `null` until the agent first uses email. One
 message carries its HTML body sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
-which the web app renders only through its email renderer with remote images
-blocked; the agent's own routes never carry HTML. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+rendered only through an email renderer with remote images blocked; the
+agent's own routes never carry HTML. The web app's Mail pane reads the same
+oversight through GraphQL (`crates/graphql/graphql_team_agent_mail`), not these
+routes. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 priced as billing prices usage: the days and total are everything the agent

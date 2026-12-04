@@ -1,10 +1,10 @@
 use super::*;
 /// Process and insert email threads by handling attachments and images
-#[tracing::instrument(skip(ctx))]
+#[tracing::instrument(skip(ctx, link), fields(link_id = %link.id))]
 pub(super) async fn fetch_and_insert_thread<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
     payload: &UpsertMessagePayload,
-    link_id: Uuid,
+    link: &Link,
     provider_thread_id: &str,
 ) -> result::Result<(), ProcessingError>
 where
@@ -14,7 +14,8 @@ where
     Q: InboxSyncQueue,
     E: MacroEventBroker + InboxSyncRefresher + InboxSyncImportEffects,
 {
-    let messages = match ctx.gmail.thread(link_id, provider_thread_id).await {
+    let link_id = link.id;
+    let messages: Vec<_> = match ctx.gmail.thread(link_id, provider_thread_id).await {
         Ok(fetched) => fetched.into_iter().map(|fetched| fetched.message).collect(),
         Err(error) => {
             return Err(handle_operation_error(
@@ -27,6 +28,16 @@ where
             .await);
         }
     };
+    super::super::stored_catalog::cover_labels(
+        ctx,
+        link,
+        messages
+            .iter()
+            .flat_map(|message| message.labels.iter())
+            .map(|label| label.provider_label_id.as_str()),
+        || InboxSyncOperation::UpsertMessage(payload.clone()),
+    )
+    .await?;
     let mut threads = vec![thread_from_normalized_messages(
         link_id,
         provider_thread_id,

@@ -96,6 +96,9 @@ export function TeamOooMemberPicker(props: {
           get placeholder() {
             return t('calendar.searchTeammates');
           },
+          get emptyMessage() {
+            return t('calendar.noTeammatesFound');
+          },
           users,
           visibleCheckboxes: true,
           fillHeight: props.sheet,

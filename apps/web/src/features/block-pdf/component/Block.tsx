@@ -47,7 +47,7 @@ export default function BlockPdf() {
     createMethodRegistration(blockHandle, methods);
 
   return (
-    <DocumentBlockContainer fileLabel="PDF">
+    <DocumentBlockContainer fileLabel="PDF" offersDownload>
       <PdfDocument
         documentId={documentId}
         documentVersionId={metadata()?.documentVersionId}

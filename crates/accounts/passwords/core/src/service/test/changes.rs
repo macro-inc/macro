@@ -436,3 +436,74 @@ async fn folders_an_import_ensured_are_announced_when_a_later_folder_fails() {
         }]
     );
 }
+
+#[tokio::test]
+async fn a_move_under_a_pending_write_wins_like_any_later_metadata_edit() {
+    let repository = Arc::new(FakeRepository::new());
+    let provider = Arc::new(FakeProvider::new());
+    let service = PasswordService {
+        repository: repository.clone(),
+        provider: provider.clone(),
+        availability: Arc::new(FakeAvailability),
+        setup: Arc::new(NoSetup),
+        changes: Arc::new(crate::ports::NoVaultChanges),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+    let item = service
+        .create(&owner, team, write("Work login"))
+        .await
+        .expect("create")
+        .metadata
+        .id;
+    let folder = service
+        .create_folder(&owner, team, Some(Uuid::now_v7()), "Work".into(), None)
+        .await
+        .expect("folder");
+
+    // A save whose response was lost: new values and name staged and written,
+    // not reconciled.
+    let operation = Uuid::now_v7();
+    let mut saved = repository.get(team, item).await.expect("stored");
+    saved.metadata.name = "Delayed name".into();
+    saved.metadata.version = 2;
+    repository
+        .stage(operation, &saved, &owner.user_id)
+        .await
+        .expect("stage");
+    provider
+        .write(team, item, 1, operation, &write("Delayed name").values)
+        .await
+        .expect("provider write");
+
+    // A move is a metadata edit, like the REST PATCH: it reads no value and
+    // needs no provider, and it commits at the version the viewer saw.
+    provider.reads.store(0, Ordering::SeqCst);
+    let moved = service
+        .move_item(&owner, team, item, Some(folder.id), 1)
+        .await
+        .expect("move under the pending write");
+    assert_eq!(moved.metadata.folder_id, Some(folder.id));
+    assert_eq!(provider.reads.load(Ordering::SeqCst), 0);
+
+    // The next authorized disclosure reconciles: the delayed values land at
+    // version 2, and the later edit (the move) keeps its metadata, as a later
+    // PATCH does (`delayed_write_recovery_preserves_later_grant_revocation_and_metadata_edits`).
+    service
+        .reveal(&owner, team, item, None, false)
+        .await
+        .expect("reveal reconciles");
+    let committed = repository.get(team, item).await.expect("reconciled");
+    assert_eq!(committed.metadata.version, 2);
+    assert_eq!(committed.metadata.folder_id, Some(folder.id));
+    assert_eq!(committed.metadata.name, "Work login");
+}

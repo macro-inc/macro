@@ -49,6 +49,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/accounts/microsoft_oauth_grant_db_utils": "not_hexagonal",
     "crates/accounts/mobile_welcome_email_db_client": "not_hexagonal",
     "crates/accounts/password_events": "not_hexagonal",
+    "crates/accounts/password_realtime": "no_outbound",
     "crates/accounts/password_import": "not_hexagonal",
     "crates/accounts/password_import_wasm": "wasm",
     "crates/agents/agent_api_keys": "no_inbound",

@@ -78,7 +78,7 @@ pub(crate) fn context(
     sqs_client: sqs_client::SQS,
     contacts_ingress: Arc<crate::composition::ContactsProducer>,
     email_api: GmailApi,
-    _redis_client: RedisClient,
+    redis_client: RedisClient,
     notification_ingress_service: Arc<NotificationIngressType>,
     sfs_client: StaticFileServiceClient,
     connection_gateway_client: ConnectionGatewayClient,
@@ -106,6 +106,7 @@ pub(crate) fn context(
         dss_client,
         system_properties_service,
         macro_event_broker,
+        redis: redis_client,
     };
     let service = Arc::new(InboxSyncService {
         links: PgGmailOps(db.clone()),

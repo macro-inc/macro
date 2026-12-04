@@ -30,6 +30,7 @@ export function StandaloneComposerForward(props: {
         invites={invites}
         showLabel
         disabled={props.disabled}
+        english
       />
     </Show>
   );

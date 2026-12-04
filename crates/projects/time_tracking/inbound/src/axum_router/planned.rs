@@ -212,6 +212,7 @@ where
             PlannedSessionPageRequest {
                 limit: query.limit,
                 after,
+                from: None,
             },
         )
         .await?;

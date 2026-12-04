@@ -3206,6 +3206,12 @@ updates live and shows each collaborator's caret with their name
   A first-open sync `/exists` 404 is expected: the editor seeds collaboration
   from the stored upload. The export endpoint returns 409 while parts are
   missing and never publishes an empty archive.
+- A request of the open that gets no response at all (a dropped connection):
+  the original export, its download, or the sync `/exists` check is tried
+  twice more, a second apart, before the view says **Unable to open this
+  document.** Any other error answer, such as a 500, fails the open at once.
+  The `docx.original.wait` span counts dropped attempts
+  (`docx.export.dropped_count`) and `docx.sync.exists` its retries.
 - Once a DOCX's content is `failed` with a reason (a password-protected or
   damaged upload), the editor no longer opens it: the `write` block's load
   reads the location fresh, past its caches, beside its open context and

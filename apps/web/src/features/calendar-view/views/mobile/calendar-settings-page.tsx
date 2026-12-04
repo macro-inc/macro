@@ -130,7 +130,11 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                                 {source.name}
                               </span>
                               <Show when={source.isSubscription}>
-                                <SubscriptionMark />
+                                <SubscriptionMark
+                                  label={t(
+                                    'calendar.settingsSubscriptionCalendar'
+                                  )}
+                                />
                               </Show>
                             </Checkbox.Label>
                           </Checkbox>

@@ -12,6 +12,7 @@ mod inputs;
 mod mutation;
 mod objects;
 mod query;
+mod subscription;
 
 #[cfg(test)]
 mod test;
@@ -29,6 +30,7 @@ pub use objects::{
     GraphqlPasswordVault,
 };
 pub use query::resolve_password_vault;
+pub use subscription::{GraphqlPasswordVaultUpdate, PasswordVaultHints, PasswordsSubscriptionRoot};
 
 use async_graphql::ErrorExtensions;
 use passwords_core::{agent::AgentError, models::Error};

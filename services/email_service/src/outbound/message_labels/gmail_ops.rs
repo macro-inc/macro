@@ -3,6 +3,7 @@ use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
 use anyhow::Context;
 use email_api_client_core::models::EmailApiError;
+use email_core::message_labels::gmail_ops::NewerLabelWrites;
 use email_core::message_labels::state as label_state;
 use email_db_client::labels::pending_writes;
 use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;
@@ -57,6 +58,24 @@ impl GmailLabelWrites for PgGmailOps {
         .await
         .map_err(anyhow::Error::from)?;
         Ok(turns)
+    }
+
+    async fn newer_writes(
+        &self,
+        message_ids: &[Uuid],
+        labels: &[String],
+        write_id: Uuid,
+    ) -> Result<Vec<NewerLabelWrites>, Self::Err> {
+        let rows = pending_writes::newer_label_writes(&self.0, message_ids, labels, write_id)
+            .await
+            .context("Failed to read newer label writes")?;
+        Ok(rows
+            .into_iter()
+            .map(|row| NewerLabelWrites {
+                provider_label_id: row.provider_label_id,
+                messages: u64::try_from(row.messages).unwrap_or_default(),
+            })
+            .collect())
     }
 
     async fn abandon(&self, link: Uuid, messages: &[Uuid], write: Uuid) -> Result<(), Self::Err> {

@@ -147,6 +147,16 @@ where
         return Ok(());
     };
     let mut message = fetched.message;
+    super::stored_catalog::cover_labels(
+        ctx,
+        link,
+        message
+            .labels
+            .iter()
+            .map(|label| label.provider_label_id.as_str()),
+        || InboxSyncOperation::UpsertMessage(payload.clone()),
+    )
+    .await?;
 
     let message_attachment_count = message.attachments.len();
 
@@ -254,7 +264,7 @@ where
         // errors through handle_operation_error (retry queue vs redelivery),
         // and re-wrapping would double-process rate limits and mislabel
         // permanent failures as retryable.
-        fetch_and_insert_thread(ctx, payload, link.id, &provider_thread_id).await?;
+        fetch_and_insert_thread(ctx, payload, link, &provider_thread_id).await?;
     }
 
     let (message_db_id, thread_db_id) = ctx

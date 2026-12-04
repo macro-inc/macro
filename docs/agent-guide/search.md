@@ -50,7 +50,11 @@ drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
 keep it inside the phrase they match (`more or less`). Typed in quotes
 (`"OR"`, `“or”`) it is a word to find, joins nothing, and channel names keep
-it (`split_operator_terms`, `splitOperatorTerms`). `type:` also takes plurals, the Search view's names
+it (`split_operator_terms`, `splitOperatorTerms`). So is any term typed in
+quotes from its start: `"from:me"`, `“type:doc”` and `"-plan"` are searched
+as text, never drawn, read as an operator or left out, in Search, Mail and a
+channel's find bar; a quote after an operator's name or a minus
+(`tag:"team offsite"`, `-"team lunch"`) still holds its value or phrase. `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,
@@ -370,7 +374,11 @@ Tag, Date, Unread** sit in a horizontal pill row at the top, below the
 status-bar safe area; the query input stays in the bottom dock. A starter writes
 its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
-picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
+picked date, and Unread toggles `is:unread`. A hardware keyboard on a phone or
+tablet walks those rows, then Date's spans, from the field as on desktop: ArrowUp with none highlighted takes the last row and the caret stays,
+ArrowUp on the first goes back to none, and Enter or Tab takes the highlighted
+row (Mail's `moveSuggestionHighlight`); with none highlighted, Enter still runs
+the search, as the keyboard's Search key does. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
 it. Types the search joins as alternatives (`type:task OR type:meeting`) are
 each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
@@ -471,8 +479,9 @@ beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
 `EntityTitle`); a DM or a group named after its people doesn't.
 `createSearchState` sets it on both lists it returns, `localFuzzyResults` and
 `serviceSearchResults`, because the Search view builds its rows from those and
-not from the merged `data`. A wide channel row with a latest message draws it
-in its own slot after the 10rem name column (`ChannelWideContent`). Phone
+not from the merged `data`. Every wide channel row draws it in its own slot
+after the 10rem name column, with or without a latest message, so the
+addresses line up (`ChannelWideContent`); narrow rows keep it after the name. Phone
 Search lists Cmd+K's items, which leave it out as Cmd+K does. Local rows
 match a quoted address in part, as they match names loosely, and leave out a
 channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's

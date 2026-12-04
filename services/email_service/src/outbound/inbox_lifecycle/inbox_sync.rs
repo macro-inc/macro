@@ -56,6 +56,7 @@ pub(crate) struct InboxSyncEffects {
         >,
     >,
     pub macro_event_broker: crate::composition::workers::PubSubEventBroker,
+    pub redis: crate::util::redis::RedisClient,
 }
 
 impl InboxSyncGmail for GmailInboxSync {
