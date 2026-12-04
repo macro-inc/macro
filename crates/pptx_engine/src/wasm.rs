@@ -373,6 +373,13 @@ impl PptxDocument {
         FONTS.with(|f| to_json(&self.editor.presentation().missing_fonts(&f.borrow())))
     }
 
+    /// The Latin font families the document's text names, most used first
+    /// (JSON array).
+    #[wasm_bindgen(js_name = fontFamilies)]
+    pub fn font_families(&mut self) -> Result<String, JsError> {
+        to_json(&self.pres().font_families())
+    }
+
     /// How each family (JSON array of names) is drawn: JSON array of
     /// `{family, kind: "exact" | "embedded" | "substitute" | "fallback",
     /// drawnWith?}`, where substitutes and fallbacks name the family drawn.
