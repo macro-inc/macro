@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { mailArrived } from '../../../events/handlers/mailbox.ts';
 import type { Receipt } from '../../chat/receipts.ts';
+import { readBehavior } from '../../settings/registry.ts';
 import { catchUp, mailArrivals, mailLedger } from '../arrivals.ts';
 import type { Arrival, MailArrivals, MailEvents, Recorded } from '../macro.ts';
 
@@ -20,14 +21,20 @@ const ownerDm = 'dm-owner';
 /**
  * A mail turn's context over a real ledger on a memory disk; the wake and
  * the trace are recorded. Each wake is `wake-<n>` and files `sent` as its
- * receipts; the wake ends saying `said`.
+ * receipts; the wake ends saying `said`. `behavior` is the agent's
+ * `config/behavior.json`.
  */
 const rig = (
   disk = memoryDisk(),
   {
     sent = [],
     said = 'read it',
-  }: { readonly sent?: readonly Receipt[]; readonly said?: string } = {}
+    behavior,
+  }: {
+    readonly sent?: readonly Receipt[];
+    readonly said?: string;
+    readonly behavior?: string;
+  } = {}
 ) => {
   const clock = fixedClock('2026-12-01T10:10:05Z');
   const wakes: string[] = [];
@@ -80,6 +87,14 @@ const rig = (
     },
     wakes: {
       of: () => latest,
+    },
+    behaviorSettings: {
+      read: () =>
+        readBehavior({
+          read: async (path) =>
+            path === '/agent/config/behavior.json' ? behavior : undefined,
+          root: '/agent',
+        }),
     },
   };
   return { context, wakes, told, spans, disk, receipts };
@@ -134,6 +149,7 @@ test("one arrival is one turn, in the server's trace, told the message id and no
         'mailbox.turn.queued_ms': 5_000,
         'mailbox.turn.outcome': 'done',
         'mailbox.turn.result': 'done',
+        'mailbox.turn.unanswered': true,
         'mailbox.turn.told_owner': true,
       },
     },
@@ -192,6 +208,17 @@ test('a turn that answered nobody tells the owner what it made of the mail, not 
   expect(told).toEqual([
     "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI left it: it asked for nothing you need.",
   ]);
+});
+
+test('with reportUnansweredMail off, a turn that answered nobody ends without a DM to the owner', async () => {
+  const { context, told, spans } = rig(memoryDisk(), {
+    said: 'I left it: it asked for nothing you need.',
+    behavior: '{ "reportUnansweredMail": false }',
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([]);
+  expect(spans[0]?.attributes['mailbox.turn.unanswered']).toBe(true);
+  expect(spans[0]?.attributes['mailbox.turn.told_owner']).toBe(false);
 });
 
 test('a turn that ended with no words still tells the owner', async () => {

@@ -118,6 +118,7 @@ impl TimeTrackingService for OneTaskTime {
                 id: TIMER_ID,
                 task_id: TASK_ID.to_string(),
                 started_at: noon(),
+                planned_session_id: None,
             }),
             server_now: noon(),
         })
@@ -249,6 +250,14 @@ impl PlannedSessionService for OneTaskTime {
         _: LogPlannedSession,
     ) -> Result<LoggedTime, TimeTrackingError> {
         unimplemented!()
+    }
+
+    async fn release_task_sessions(
+        &self,
+        _: &str,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<usize, TimeTrackingError> {
+        unimplemented!("only the task close consumer releases sessions")
     }
 }
 
@@ -503,7 +512,7 @@ async fn logged_time_lists_each_task_once_and_a_tasks_panel_lists_the_viewers_se
                     tasks {{ __typename id }}
                     complete
                 }}
-                taskPlannedSessions(taskId: "{TASK_ID}") {{ sessions {{ id }} nextCursor }}
+                taskPlannedSessions(taskId: "{TASK_ID}", from: "2026-11-20T00:00:00Z") {{ sessions {{ id }} nextCursor }}
             }} }}"#
         ),
     )

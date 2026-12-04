@@ -20,6 +20,7 @@ import { FAKED, world } from '../world/index.ts';
 /** The real functions no stand-in covers, so the agent doesn't see them in the eval. */
 const OMITTED = [
   'appraiseCall',
+  'cancelJob',
   'clockReport',
   'diff',
   'heartbeatCheck',

@@ -170,7 +170,8 @@ export async function downloadImage(
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(blobUrl);
-    toast.success('Downloaded image');
+    // A browser shows its own download; the desktop app shows nothing else.
+    if (isPlatform('desktop')) toast.success('Downloaded image');
   } catch (err) {
     console.error('Download failed:', err);
     toast.failure('Failed to download image');

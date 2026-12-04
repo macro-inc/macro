@@ -181,6 +181,28 @@ impl UserApiKeysRepo for FakeUserApiKeysRepo {
         Ok(set.len() < before)
     }
 
+    async fn delete_keys_named_before(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> Result<u64, Self::Err> {
+        let mut keys = self.keys.lock().expect("keys lock poisoned");
+        let Some(set) = keys.get_mut(user_id.as_ref()) else {
+            return Ok(0);
+        };
+        let Some(kept_at) = set
+            .iter()
+            .find(|stored| stored.name == name && stored.hash == *hash)
+            .map(|stored| stored.created_at)
+        else {
+            return Ok(0);
+        };
+        let before = set.len();
+        set.retain(|stored| stored.name != name || stored.created_at >= kept_at);
+        Ok((before - set.len()) as u64)
+    }
+
     async fn find_user_id_by_key(
         &self,
         key: &UserApiKey,

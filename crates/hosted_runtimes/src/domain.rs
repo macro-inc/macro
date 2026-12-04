@@ -1,6 +1,9 @@
 //! Models, the lifecycle state machine, ports and services.
 
 pub mod agent;
+pub mod agent_redelivery;
+#[cfg(feature = "ports")]
+pub mod channel_admin;
 pub mod claude_sign_in;
 pub mod enrollment;
 #[cfg(test)]
@@ -16,6 +19,7 @@ pub mod operator;
 pub mod overcommit;
 pub mod ports;
 pub mod release_channel;
+pub mod release_rollout;
 pub mod rollout;
 pub mod runtime_release;
 pub mod runtime_update;

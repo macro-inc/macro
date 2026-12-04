@@ -71,6 +71,8 @@ export type Effect =
       readonly root?: string;
       /** Whom a DM went to. */
       readonly to?: string;
+      /** How many screenshots it showed. */
+      readonly screenshots?: number;
     }
   | {
       readonly kind: 'reacted';

@@ -116,13 +116,36 @@ export async function fetchDocumentLocation(
   );
 }
 
-function invalidateDocumentLocation(args: DocumentLocationArgs) {
+/**
+ * The document's location as the server answers it now, in one request: a
+ * load that decides what to show from it reads past the cached answers, as
+ * the readiness waits do, so a pending answer kept from an earlier open never
+ * hides content that has failed since.
+ */
+export async function fetchCurrentDocumentLocation(
+  args: DocumentLocationArgs
+): Promise<Result<DocumentLocation, ResultError<string>[]>> {
+  forgetClientLocation(args);
+  return catchToResult(() =>
+    queryClient.fetchQuery({
+      ...documentLocationQueryOptions(args),
+      staleTime: 0,
+      retry: false,
+    })
+  );
+}
+
+function forgetClientLocation(args: DocumentLocationArgs) {
   storageServiceClient.getDocumentLocation.invalidate({
     documentId: args.documentId,
   });
   if (args.versionId != null) {
     storageServiceClient.getDocumentLocation.invalidate(args);
   }
+}
+
+function invalidateDocumentLocation(args: DocumentLocationArgs) {
+  forgetClientLocation(args);
 
   return queryClient.invalidateQueries({
     queryKey: documentLocationKeys.location(args.documentId, args.versionId)

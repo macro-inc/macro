@@ -7,6 +7,7 @@
  */
 import { modelName } from '../../agent/pi/models.ts';
 import type { Roles } from '../../agent/roles.ts';
+import { maskSecrets } from '../../redaction/index.ts';
 
 /** Who drives the computer's screen now. */
 export type ScreenHolder =
@@ -51,6 +52,8 @@ export type AboutPorts = {
   /** Whether the owner was told AI credits ran out, and that hasn't lifted. */
   readonly pausedForCredits: () => Promise<boolean>;
   readonly skills: () => Promise<readonly string[]>;
+  /** The voice its calls speak with, `aura-2-<voice>-<language>`. */
+  readonly voice: () => Promise<string>;
 };
 
 /** What is known without asking anything. */
@@ -73,6 +76,8 @@ export type AboutMe = {
     readonly name: string;
     /** False until you have written who you are with writeIdentity. */
     readonly identityWritten?: boolean;
+    /** The voice your calls speak with; change it with setVoice. */
+    readonly voice?: string;
   };
   readonly owner: { readonly id: string; readonly name?: string };
   readonly team?: { readonly name: string };
@@ -97,6 +102,8 @@ export type AboutMe = {
     readonly whenOutOfCredits: string;
   };
   readonly skills?: readonly string[];
+  /** How to fix a bug in a library you run on. */
+  readonly yourLibraries: string;
   readonly askYourOwner: string;
   readonly unavailable: readonly Unavailable[];
 };
@@ -117,6 +124,9 @@ export const macroAreas = [
 export const whenOutOfCredits =
   'When your owner is out of AI credits your runs stop: your owner is told once, people who message you get a short line, and you carry on by yourself once credits are back.';
 
+export const yourLibraries =
+  'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.';
+
 export const askYourOwner =
   'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.';
 
@@ -125,23 +135,24 @@ const reasonLength = 160;
 
 /**
  * Why a part couldn't be read, in a sentence: the error's message, with
- * anything that looks like an address or a key left out, and kept short.
+ * addresses left out and secrets masked, and kept short.
  */
 const reason = (error: unknown): string => {
-  const text = (error instanceof Error ? error.message : String(error))
-    .replace(/https?:\/\/\S+/g, '<address>')
-    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<redacted>')
-    .trim();
+  const message = error instanceof Error ? error.message : String(error);
+  const text = maskSecrets(
+    message.replace(/https?:\/\/\S+/g, '<address>')
+  ).value.trim();
   return text.length > reasonLength
     ? `${text.slice(0, reasonLength - 1)}…`
     : text || 'could not be read';
 };
 
-type Settled<Value> =
+export type Settled<Value> =
   | { readonly kind: 'ok'; readonly value: Value }
   | { readonly kind: 'unavailable'; readonly why: string };
 
-const within = <Value>(
+/** `read`'s answer, or why it isn't there: it threw or took longer than `timeoutMs`. */
+export const within = <Value>(
   read: () => Promise<Value>,
   timeoutMs: number
 ): Promise<Settled<Value>> => {
@@ -196,6 +207,7 @@ export const picture = async (
     spentToday,
     paused,
     skills,
+    voice,
   ] = await Promise.all([
     within(ports.ownerName, timeoutMs),
     within(ports.teamName, timeoutMs),
@@ -210,6 +222,7 @@ export const picture = async (
     within(ports.spentToday, timeoutMs),
     within(ports.pausedForCredits, timeoutMs),
     within(ports.skills, timeoutMs),
+    within(ports.voice, timeoutMs),
   ]);
   const unavailable: Unavailable[] = [];
   /** The value, or undefined with the part noted as unavailable. */
@@ -239,6 +252,7 @@ export const picture = async (
   const spent = take('spent today', spentToday);
   const pausedForCredits = take('credits', paused);
   const skillNames = take('skills', skills);
+  const callVoice = take('voice', voice);
 
   const screenText = holder === undefined ? undefined : screenLine(holder);
   return {
@@ -246,6 +260,7 @@ export const picture = async (
       id: facts.me,
       name: facts.name,
       ...(written === undefined ? {} : { identityWritten: written }),
+      ...(callVoice === undefined ? {} : { voice: callVoice }),
     },
     owner: {
       id: facts.owner,
@@ -288,6 +303,7 @@ export const picture = async (
       whenOutOfCredits,
     },
     ...(skillNames === undefined ? {} : { skills: skillNames }),
+    yourLibraries,
     askYourOwner,
     unavailable,
   };

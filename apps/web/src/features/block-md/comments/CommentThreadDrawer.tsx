@@ -4,6 +4,7 @@ import {
   MobileDrawer,
   scrollToFocusedInput,
 } from '@components/app/mobile/MobileDrawer';
+import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import {
   type CommentId,
   isDraftThreadId,
@@ -19,8 +20,15 @@ import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { usePostTypingUpdateMutation } from '@queries/messages/typing';
 import { Button } from '@ui';
 import { $setSelection } from 'lexical';
-import { createMemo, createSignal, Show, useContext } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Show,
+  useContext,
+} from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { THREAD_DRAWER_HEIGHT } from './commentLayout';
 
 /**
  * `baseCommentTheme` minus its `select-text` on message text. The drawer is
@@ -196,6 +204,15 @@ export function CommentThreadDrawer() {
     setCommentState('highlightedCommentThreads', []);
   };
 
+  // Back closes the open thread before it leaves the document.
+  createEffect(() => {
+    if (activeRoot() == null) return;
+    useSplitBackInterceptor(() => {
+      handleOpenChange(false);
+      return true;
+    });
+  });
+
   return (
     <MobileDrawer
       side="bottom"
@@ -217,7 +234,7 @@ export function CommentThreadDrawer() {
           // Viewing a thread opens at a fixed half-screen height — short
           // threads leave space, long ones scroll inside. A new-comment
           // draft is just the composer, so it fits its content instead.
-          targetHeight={activeRoot()?.isNew ? undefined : 50}
+          targetHeight={activeRoot()?.isNew ? undefined : THREAD_DRAWER_HEIGHT}
           // select-none: a press-and-hold on message text would start an
           // iOS text-selection gesture (magnifier loupe), which claims the
           // touch and cancels corvu's drag-to-dismiss (corvu aborts drags

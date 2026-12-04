@@ -11,9 +11,26 @@ use crate::domain::models::{
     RecordingPartStarted, ResumedCallRecording, StoppedCallRecording,
 };
 use chrono::{DateTime, Utc};
+use opentelemetry::KeyValue;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::Instrument;
+
+/// The stops and resumes of live calls' recordings still running on their
+/// own tasks after answering the owner. A graceful shutdown waits for them
+/// ([`CallServiceImpl::finish_recording_changes`]), so a resume answered OK
+/// never leaves a call saying it records with no recorder, and a stop never
+/// leaves its recorder writing.
+#[derive(Clone, Default)]
+pub(super) struct RecordingChanges {
+    pub(super) tasks: TaskTracker,
+    /// Cancelled at shutdown: ends the slow retries of a recorder that would
+    /// not stop ([`RecordingChange::keep_stopping_runaway_recorder`]).
+    pub(super) shutdown: CancellationToken,
+}
 
 impl<
     R: CallRepository + Clone,
@@ -28,6 +45,16 @@ impl<
     B: MacroEventBroker + Clone,
 > CallServiceImpl<R, C, Cn, E, N, S, Sm, V, Vr, B>
 {
+    /// Wait for the stops and resumes of recordings still running, after the
+    /// server stopped taking requests. Each finishes its media steps and lets
+    /// go of its call's recording; only the slow retries of a recorder that
+    /// would not stop are cut short, and say so.
+    pub async fn finish_recording_changes(&self) {
+        self.recording_changes.shutdown.cancel();
+        self.recording_changes.tasks.close();
+        self.recording_changes.tasks.wait().await;
+    }
+
     /// The recording choices a new call takes from its owner.
     pub(super) async fn owner_recording_settings(
         &self,
@@ -113,25 +140,42 @@ impl<
     /// Hold the call's recording for a stop or resume, so two never
     /// interleave: a stop listing the transcription agents could take out
     /// the one a resume just dispatched, and the later announcement must be
-    /// the one that holds. A second one meanwhile gets 409.
+    /// the one that holds. While another change holds it, wait for it to let
+    /// go ([`RECORDING_HOLD_WAIT`]): an owner who resumed by mistake and stops
+    /// at once waits out the resume's recorder start instead of a refusal.
+    /// One still held after that gets 409.
     async fn hold_recording(
         &self,
         call: Call,
         span: &tracing::Span,
     ) -> Result<RecordingChange<R, C, Cn>, CallError> {
-        let claimed = self
-            .repo
-            .claim_recording_change(&call.id)
-            .await
-            .map_err(|e| CallError::Internal(e.into()))?;
-        let Some(until) = claimed else {
-            span.record("outcome", "changing");
-            return Err(CallError::Conflict(
-                "The call's recording is being stopped or resumed. Try again in a moment."
-                    .to_string(),
-            ));
+        let deadline = tokio::time::Instant::now() + RECORDING_HOLD_WAIT;
+        let mut attempts: u32 = 0;
+        let until = loop {
+            attempts += 1;
+            let claimed = self
+                .repo
+                .claim_recording_change(&call.id)
+                .await
+                .map_err(|e| CallError::Internal(e.into()))?;
+            if let Some(until) = claimed {
+                span.record("recording.hold_attempts", attempts);
+                break until;
+            }
+
+            if tokio::time::Instant::now() + RECORDING_HOLD_RETRY > deadline {
+                span.record("recording.hold_attempts", attempts);
+                span.record("outcome", "changing");
+                return Err(CallError::Conflict(
+                    "The call's recording is being stopped or resumed. Try again in a moment."
+                        .to_string(),
+                ));
+            }
+            tokio::time::sleep(RECORDING_HOLD_RETRY).await;
         };
         Ok(RecordingChange {
+            changes: self.recording_changes.clone(),
+            runaway_recorder: Mutex::new(None),
             repo: self.repo.clone(),
             rtc: self.rtc_client.clone(),
             connection: self.connection_service.clone(),
@@ -151,7 +195,11 @@ impl<
         name = "call.stop_recording",
         err,
         skip_all,
-        fields(call.id = %call_id, outcome = tracing::field::Empty)
+        fields(
+            call.id = %call_id,
+            outcome = tracing::field::Empty,
+            recording.hold_attempts = tracing::field::Empty,
+        )
     )]
     pub(super) async fn stop_recording(
         &self,
@@ -191,7 +239,11 @@ impl<
         name = "call.resume_recording",
         err,
         skip_all,
-        fields(call.id = %call_id, outcome = tracing::field::Empty)
+        fields(
+            call.id = %call_id,
+            outcome = tracing::field::Empty,
+            recording.hold_attempts = tracing::field::Empty,
+        )
     )]
     pub(super) async fn resume_recording(
         &self,
@@ -238,6 +290,31 @@ const MEDIA_STOP_RETRY_PAUSES: [Duration; 4] = [
     Duration::from_secs(4),
 ];
 
+/// How long a stop or resume waits for another to let go of the call's
+/// recording before it answers 409: longer than a resume's recorder takes to
+/// start, or a stop's media take to stop.
+const RECORDING_HOLD_WAIT: Duration = Duration::from_secs(10);
+
+/// How often a stop or resume waiting for the call's recording asks again.
+const RECORDING_HOLD_RETRY: Duration = Duration::from_millis(250);
+
+/// The pauses between the further attempts to stop a recorder that would not
+/// stop within [`MEDIA_STOP_RETRY_PAUSES`], once the hold on the call's
+/// recording was let go: about four more minutes. A recorder still running
+/// goes on writing what is said into the stopped part's file.
+const RUNAWAY_RECORDER_RETRY_PAUSES: [Duration; 6] = [
+    Duration::from_secs(10),
+    Duration::from_secs(20),
+    Duration::from_secs(30),
+    Duration::from_secs(60),
+    Duration::from_secs(60),
+    Duration::from_secs(60),
+];
+
+/// Counts recorders that would not stop with their recording, by how it
+/// ended: `stopped` later, `gave_up`, or `shutdown`.
+const RUNAWAY_RECORDERS_METRIC: &str = "call.recording.runaway_recorders";
+
 /// A stop or resume of a live call's recording that holds its recording.
 /// It runs on a task of its own, which answers the owner as soon as the
 /// change is stored and everyone was told, and goes on with the recorder
@@ -245,6 +322,10 @@ const MEDIA_STOP_RETRY_PAUSES: [Duration; 4] = [
 /// stop up to seconds to start, before it lets go of the recording. An
 /// owner who stops waiting never leaves a change half done.
 struct RecordingChange<R, C, Cn> {
+    changes: RecordingChanges,
+    /// A recorder that would not stop within the hold, which the change
+    /// keeps trying to stop after it lets go.
+    runaway_recorder: Mutex<Option<String>>,
     repo: R,
     rtc: Arc<C>,
     connection: Arc<Cn>,
@@ -257,7 +338,8 @@ struct RecordingChange<R, C, Cn> {
 impl<R: CallRepository + Clone, C: CallRtcClient, Cn: ConnectionService> RecordingChange<R, C, Cn> {
     /// Run `change` on its own task, inside `span`, which the request's span
     /// parents, and wait only for the answer it sends. The task lets go of
-    /// the call's recording when the change is done.
+    /// the call's recording when the change is done, then goes on stopping a
+    /// recorder that would not stop, and a graceful shutdown waits for it.
     async fn run<T, F, Fut>(self, span: tracing::Span, change: F) -> Result<T, CallError>
     where
         T: Send + 'static,
@@ -267,10 +349,12 @@ impl<R: CallRepository + Clone, C: CallRtcClient, Cn: ConnectionService> Recordi
         let held = Arc::new(self);
         let (answer, answered) = oneshot::channel();
         let work = change(held.clone(), answer);
-        tokio::spawn(
+        let tasks = held.changes.tasks.clone();
+        tasks.spawn(
             async move {
                 work.await;
                 held.release().await;
+                held.keep_stopping_runaway_recorder().await;
             }
             .instrument(span),
         );
@@ -424,6 +508,12 @@ impl<R: CallRepository + Clone, C: CallRtcClient, Cn: ConnectionService> Recordi
             },
         );
         span.record("recording.media_attempts", attempts);
+        if let Some(egress_id) = egress_id.filter(|_| !egress_stopped) {
+            *self
+                .runaway_recorder
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(egress_id.to_string());
+        }
         let stopped = egress_stopped && transcription_stopped;
         if !stopped {
             tracing::error!(
@@ -434,6 +524,69 @@ impl<R: CallRepository + Clone, C: CallRtcClient, Cn: ConnectionService> Recordi
             );
         }
         stopped
+    }
+
+    /// Keep trying to stop a recorder that would not stop within the hold,
+    /// with longer pauses ([`RUNAWAY_RECORDER_RETRY_PAUSES`]), after the
+    /// change let go of the call's recording so the owner may change it
+    /// again meanwhile. A shutdown cuts it short. How it ends is counted
+    /// ([`RUNAWAY_RECORDERS_METRIC`]), and a recorder never stopped is an
+    /// error: its part's file holds what was said after the stop.
+    async fn keep_stopping_runaway_recorder(&self) {
+        let runaway = self
+            .runaway_recorder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let Some(egress_id) = runaway else {
+            return;
+        };
+        let span = tracing::info_span!(
+            "call.recording.stop_runaway_recorder",
+            call.id = %self.call.id,
+            outcome = tracing::field::Empty,
+            recording.media_attempts = tracing::field::Empty,
+        );
+        async {
+            let mut attempts: u8 = 0;
+            let retries = async {
+                for pause in RUNAWAY_RECORDER_RETRY_PAUSES {
+                    tokio::time::sleep(pause).await;
+                    attempts += 1;
+                    let stopped = self
+                        .rtc
+                        .stop_egress(&egress_id)
+                        .await
+                        .inspect_err(|error| tracing::warn!(error=?error, attempts, "failed to stop the call's runaway recorder"))
+                        .is_ok();
+                    if stopped {
+                        return true;
+                    }
+                }
+                false
+            };
+            let outcome = match self.changes.shutdown.run_until_cancelled(retries).await {
+                Some(true) => "stopped",
+                Some(false) => "gave_up",
+                None => "shutdown",
+            };
+            let span = tracing::Span::current();
+            span.record("outcome", outcome);
+            span.record("recording.media_attempts", attempts);
+            if outcome != "stopped" {
+                tracing::error!(
+                    attempts,
+                    outcome,
+                    "the call's recorder kept running after its recording stopped: its part's file holds what was said after the stop"
+                );
+            }
+            opentelemetry::global::meter("call")
+                .u64_counter(RUNAWAY_RECORDERS_METRIC)
+                .build()
+                .add(1, &[KeyValue::new("outcome", outcome)]);
+        }
+        .instrument(span)
+        .await
     }
 
     /// Store the resume in a new part, tell the room, then the Macro
@@ -741,7 +894,16 @@ async fn dispatch_first_transcription_agent<R: CallRepository, C: CallRtcClient>
 /// Whether the call records and its owner never stopped it.
 async fn never_stopped<R: CallRepository>(repo: &R, call: &Call) -> bool {
     match repo.get_call_recording(&call.id).await {
-        Ok(Some(recording)) => recording.is_recording() && recording.periods.is_empty(),
+        // A resumed meeting's session opens its own part as it starts; any
+        // part started later is an owner's resume, which dispatched its agent.
+        Ok(Some(recording)) => {
+            recording.is_recording()
+                && recording
+                    .periods
+                    .iter()
+                    .filter(|period| period.started_at >= call.created_at)
+                    .all(|period| period.started_at == call.created_at)
+        }
         Ok(None) => false,
         Err(error) => {
             tracing::error!(error=?error, "failed to read whether the call's recording stopped");

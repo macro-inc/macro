@@ -28,6 +28,11 @@ stacks. Process isolation belongs to
   Session and user runs type-check the program (`check_program`) before
   credentials are issued, so a program with type errors never asks the owner
   for approval or gets a token.
+  A session call names its module by `source` or by `revise`
+  (`Program::Revision`): edits to the module an earlier execution of the same
+  session saved, applied by `Revision::apply` (each `old_text` exactly once)
+  before validation, so a fix sends only what changed. The record keeps the
+  revised module as its source.
   A session program may return up to two SDK images (`images: [await
   canvas.render()]`); records keep only their static file ids, and every
   receipt (a saved retry too) loads their PNGs through the `ModelImages` port
@@ -36,6 +41,12 @@ stacks. Process isolation belongs to
   `agent_harness_service/src/code_mode/images.rs`.
 - `src/domain/user.rs`: `UserCodeMode`, runs as an authenticated user with no
   session, journal or reviews; shares outcome validation with the session path.
+  It takes `source` or `revise` like a session call: each run mints an
+  `executionId` and keeps only its module, under the user, through the
+  `UserPrograms` port (harness adapter
+  `agent_harness_service/src/code_mode/user_programs.rs`, Redis, one day).
+  Keeping it is best effort: the run goes ahead without it, and a revision
+  of a module not kept (expired, or another user's) is refused.
 - `src/domain/reviews.rs`: review revisions, claims and outcomes. Normalize
   pending import dependency defaults before saves and refreshed reads; only
   successfully saved exclusions establish per-dependency review scope. Never
@@ -52,6 +63,10 @@ stacks. Process isolation belongs to
   prompted it, or rewrote the queued prompt, or a routine step ran it; per
   `ReviewSession::prompter`), and a Submit only once the action is
   `approvable`.
+  A new review records the turn running when it was created
+  (`ReviewRecord::turn_id`, from `ReviewSession::active_turn`, never from the
+  caller; kept out of the API schema), which the harness reads to let a
+  decision on a draft the owner's own turn asked for act for them.
   An import review only starts its write: its `review.decided` is quiet, and
   its `review.settled` comes from the import when the write ends; only an
   import that could not start settles here.
@@ -175,8 +190,8 @@ longer delivery state.
   `packages/code-mode-sdk`, never a generated file.
 
 Import reviews contain exactly one draft, with source `notion`, `linear`,
-`jira`, `hubspot`, `asana` or `clickup`. Source selection stays on that draft through
-presentation and approval.
+`jira`, `hubspot`, `asana`, `clickup` or `google_drive`. Source selection stays on that
+draft through presentation and approval.
 The optional `copySkipped` list records skipped Notion pages the owner chose
 to copy. The import service applies it to the approved plan. Roll out the
 server that decodes `copySkipped` before serving a web build that writes it.

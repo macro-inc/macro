@@ -8,8 +8,9 @@ import {
   type SearchOperatorBinding,
   type SearchOperatorType,
   searchOperatorIndexes,
+  searchOperatorsApart,
   searchQueryParts,
-  splitSearchTerms,
+  splitOperatorTerms,
 } from '../../next-soup/core/search-operators';
 import type { InputFields } from './input';
 import {
@@ -161,7 +162,7 @@ export function parseSearchHeld(value: string): string[] {
 
 /** The held operators `text` still holds, word for word. */
 export function searchHeldIn(text: string, held: readonly string[]): string[] {
-  const terms = new Set(splitSearchTerms(text));
+  const terms = new Set(splitOperatorTerms(text));
   return held.filter((term) => terms.has(term));
 }
 
@@ -176,25 +177,27 @@ const WHOLE_ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * than by `me`: by a name, an address, or an address still being typed.
  */
 function searchPeopleOperators(text: string): SearchPersonNamed[] {
-  const terms = splitSearchTerms(text);
-  const types = readSearchOperators(terms)
-    .groups.filter((group) => group.name === 'type')
+  const terms = splitOperatorTerms(text);
+  const read = readSearchOperators(terms);
+  const types = read.groups
+    .filter((group) => group.name === 'type')
     .flatMap((group) =>
       group.values.flatMap((value): SearchOperatorType[] => {
         if (value.kind === 'type') return [value.type];
         return value.kind === 'file-type' ? ['doc'] : [];
       })
     );
-  // As the reader decides, `from:` names a sender or organizer while the
-  // other operators leave channels, calls or calendar events to search, with
-  // or without a `type:`; a `type:` naming email keeps it Mail's, which takes
-  // a name.
+  // As the reader decides, `from:` names a sender or organizer once it reads
+  // it, or while the other operators leave channels, calls or calendar events
+  // to search, with or without a `type:`; a `type:` naming email keeps it
+  // Mail's, which takes a name.
   const reached = searchOperatorIndexes(
     readSearchOperators(terms.filter((term) => !/^-?from:/i.test(term)))
   );
   const senders =
     !types.includes('email') &&
-    (reached.includes('channels') ||
+    (read.groups.some((group) => group.name === 'from') ||
+      reached.includes('channels') ||
       reached.includes('calls') ||
       reached.includes('calendar'));
   return terms.flatMap((term) => {
@@ -230,6 +233,8 @@ export function unresolvedSearchPeople(text: string): string[] {
  * Whether the text names a sender or speaker that nothing searches for: the
  * feed can't check who sent a message or spoke on a call, and the service is
  * asked about a sender only where it can list their messages or calls.
+ * Operators that share no kind of item find nothing whatever word joins
+ * them, and Search says why.
  */
 export function searchNeedsWord(
   text: string,
@@ -238,7 +243,8 @@ export function searchNeedsWord(
   const parts = searchQueryParts(text, bindings);
   return (
     !parts.serviceText.trim() &&
-    parts.read.groups.some((group) => group.name === 'from')
+    parts.read.groups.some((group) => group.name === 'from') &&
+    !searchOperatorsApart(parts.read)
   );
 }
 

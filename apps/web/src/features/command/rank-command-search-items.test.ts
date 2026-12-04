@@ -33,6 +33,11 @@ function channel(
   };
 }
 
+function withMembers(item: EntityItem, participantIds: string[]): EntityItem {
+  if (item.data.type !== 'channel') return item;
+  return { ...item, data: { ...item.data, participantIds } };
+}
+
 function command(id: string, name: string, viewedAt: number): CommandMenuItem {
   return {
     id,
@@ -429,6 +434,23 @@ describe('command menu search ranking', () => {
       'a',
       'b',
     ]);
+  });
+
+  it("lists a channel found by another member's address, never by the viewer's", () => {
+    const viewer = 'macro|viewer@example.com';
+    const launch = withMembers(channel('launch', 'Launch', NOW - DAY), [
+      viewer,
+      'macro|ana@example.com',
+    ]);
+    const items = [launch, channel('roadmap', 'Roadmap')];
+    const ranked = (query: string) =>
+      rankCommandSearchItems(items, query, {
+        preserveAdditionalEntityMatches: false,
+        viewerId: viewer,
+      }).map((item) => item.id);
+
+    expect(ranked('ana@exa')).toEqual(['launch']);
+    expect(ranked('viewer@')).toEqual([]);
   });
 
   it('keeps server-matched projects reachable like other server matches', () => {

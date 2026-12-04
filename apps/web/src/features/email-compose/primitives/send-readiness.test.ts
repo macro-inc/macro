@@ -161,6 +161,7 @@ describe('refuseSend', () => {
           success: vi.fn(),
           failure,
           alert: vi.fn(),
+          loading: vi.fn(),
           dismiss: vi.fn(),
         },
       },

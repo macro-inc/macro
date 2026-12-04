@@ -42,12 +42,24 @@ function SupportLip(props: { block: string; onFollow: () => void }) {
   );
 }
 
+/**
+ * A translated view's own words for its sidebar entry. The tutorials aren't
+ * translated yet, so a view in the interface language brings its messages
+ * for the parts it shows.
+ */
+export type TutorialEntryWording = {
+  label: () => string;
+  description: (length: string) => string;
+  dismiss: () => string;
+};
+
 function Entry(props: {
   tutorial: Tutorial;
   variant: 'row' | 'pill' | 'sidebar';
   class?: string;
   /** Label the entry with the block's name, among other tutorials. */
   named?: boolean;
+  wording?: TutorialEntryWording;
 }) {
   const state: TutorialState = createTutorialState(props.tutorial.id);
   const shown = () => TUTORIALS[state.shown()] ?? props.tutorial;
@@ -110,7 +122,12 @@ function Entry(props: {
         <Match when={props.variant === 'sidebar'}>
           <TutorialSidebarItemView
             {...entry()}
-            label={props.named ? props.tutorial.block : undefined}
+            label={
+              props.wording?.label() ??
+              (props.named ? props.tutorial.block : undefined)
+            }
+            description={props.wording?.description(props.tutorial.length)}
+            dismissLabel={props.wording?.dismiss()}
           />
         </Match>
       </Switch>
@@ -181,11 +198,17 @@ export function TutorialPill(props: { tutorial: TutorialId; class?: string }) {
 export function TutorialSidebarItem(props: {
   tutorial: TutorialId;
   named?: boolean;
+  wording?: TutorialEntryWording;
 }) {
   return (
     <Show when={availableTutorial(props.tutorial)}>
       {(tutorial) => (
-        <Entry tutorial={tutorial()} variant="sidebar" named={props.named} />
+        <Entry
+          tutorial={tutorial()}
+          variant="sidebar"
+          named={props.named}
+          wording={props.wording}
+        />
       )}
     </Show>
   );

@@ -61,6 +61,13 @@ export function contactCompanySummary(
   return company;
 }
 
+/** Whether the contact is archived, by itself or with its company. */
+export function contactArchived(
+  contact: Pick<CrmContact, 'hidden' | 'companyId' | 'company'>
+): boolean {
+  return contact.hidden || !!contactCompanySummary(contact)?.hidden;
+}
+
 /** What an email edit does with the address it names. */
 export type ContactEmailChange = 'add' | 'remove' | 'primary';
 

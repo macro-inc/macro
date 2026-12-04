@@ -1166,6 +1166,7 @@ impl AccessRepository for PgAccessRepository {
         Ok(row.map(|r| CallChannelInfo {
             channel_id: r.channel_id,
             share_permission_id: r.share_permission_id,
+            imported: r.imported,
         }))
     }
 
@@ -1184,6 +1185,7 @@ impl AccessRepository for PgAccessRepository {
         Ok(row.map(|r| CallChannelInfo {
             channel_id: r.channel_id,
             share_permission_id: r.share_permission_id,
+            imported: r.imported,
         }))
     }
 

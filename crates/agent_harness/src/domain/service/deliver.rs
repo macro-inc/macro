@@ -466,80 +466,94 @@ where
         Ok(())
     }
 
-    /// The owner a waking batch acts for: only a batch that continues their
-    /// own work
-    /// ([`continues_for_owner`](crate::domain::app_connections::continues_for_owner)),
-    /// picking up the turns that asked for those apps: the latest turn acted
-    /// for the owner, and every connected app's button was offered by it or
-    /// by an earlier turn with only prompts for the owner since, so the
-    /// owner may have asked something else before connecting.
-    /// The owner connecting an app is not their word on what a bot or
-    /// someone else asked for, so continuing anyone else's turn, or a button
-    /// with anyone else's turn or a system turn after it, acts for nobody
-    /// and its calls wait for the owner.
-    /// A batch sent again after an interruption already opened its turn, so
-    /// it keeps the authority that turn was given at dispatch.
+    /// The owner a waking batch acts for, as a program does (their access,
+    /// never their word): only a batch the owner's own clicks caused, each
+    /// answering a card, draft or plan a turn acting for the owner raised
+    /// with nothing but such turns since
+    /// ([`wake_authority`](crate::domain::owner_wakes::wake_authority)).
+    /// Anything else acts for nobody, so its calls wait for the owner. A
+    /// batch sent again after an interruption already opened its turn, so it
+    /// keeps the authority that turn was given at dispatch.
     async fn continuing_owner(
         &self,
         session_id: AgentSessionId,
         action_id: AgentActionId,
         notifications: &[agent_runtime_protocol::domain::notification::Notification],
     ) -> Result<Option<MacroUserIdStr<'static>>> {
-        if !crate::domain::app_connections::continues_for_owner(notifications) {
-            return Ok(None);
+        use crate::domain::owner_wakes::{may_act_for_owner, reviews_described, wake_authority};
+        use agent_session::domain::model::PrompterKind;
+        let nobody = |reason: &'static str| -> Result<Option<MacroUserIdStr<'static>>> {
+            tracing::info!(%session_id, reason, "waking batch acts for nobody");
+            Ok(None)
+        };
+        if !may_act_for_owner(notifications) {
+            return nobody("not_owner_caused");
         }
         let session = self.sessions.get_session(session_id).await?;
         let Some(owner) = session.owner_id.as_user() else {
-            return Ok(None);
+            return nobody("no_owner");
         };
         let Some(previous) = self.sessions.turn_prompter(session_id).await? else {
-            return Ok(None);
+            return nobody("no_previous_turn");
         };
         if previous.action_id == action_id {
-            let resumed = previous.kind == agent_session::domain::model::PrompterKind::Program
-                && previous.acting_user() == Some(owner);
-            return Ok(resumed.then(|| owner.clone()));
+            if previous.kind == PrompterKind::Program && previous.acting_user() == Some(owner) {
+                tracing::info!(%session_id, "resent wake keeps the owner's turn");
+                return Ok(Some(owner.clone()));
+            }
+            return nobody("resent_without_owner");
         }
-        if previous.acting_user() != Some(owner) {
-            return Ok(None);
+        // A system turn may itself be owner-caused, which the walk judges;
+        // anyone else's turn breaks the chain here.
+        if previous.kind != PrompterKind::System && previous.acting_user() != Some(owner) {
+            return nobody("latest_turn_not_owner");
         }
-        let mut unoffered: Vec<&str> = notifications
-            .iter()
-            .map(|notification| notification.subject_id.as_str())
-            .collect();
         let turns = self
             .sessions
             .recorded_turns(session_id, previous.action_id)
             .await?;
-        // Walks the whole log on purpose: a card offered any number of the
-        // owner's turns ago still continues their own work.
-        let mut decided = "not_offered";
-        for (walked, turn) in turns.iter().rev().enumerate() {
-            // The latest turn's authority is its recorded prompter, checked
-            // above; an older one counts only when it was prompted for the
-            // owner, never a system turn.
-            let latest = turn.action == previous.action_id;
-            if !latest && turn.system {
-                decided = "system_turn";
-                break;
-            }
-            if !latest && turn.actor.as_ref() != Some(owner) {
-                decided = "other_prompter";
-                break;
-            }
-            let offered = turn
-                .last_text
-                .as_deref()
-                .map(crate::domain::app_connections::connect_buttons)
-                .unwrap_or_default();
-            unoffered.retain(|app| !offered.iter().any(|button| button == app));
-            if unoffered.is_empty() {
-                tracing::info!(%session_id, turns_walked = walked + 1, "app.connected continues the owner's turn");
-                return Ok(Some(owner.clone()));
+        let reviews: std::collections::BTreeSet<_> = reviews_described(notifications)
+            .chain(
+                turns
+                    .iter()
+                    .filter(|turn| turn.system)
+                    .flat_map(|turn| reviews_described(&turn.notifications)),
+            )
+            .collect();
+        let mut origins = std::collections::HashMap::new();
+        if let Some(port) = &self.review_origins {
+            for review in reviews.iter().copied() {
+                // A review that cannot be read grants nothing, and must not
+                // hold back the session's wakes, so it counts as untraced.
+                match port.review_origin(session_id, review).await {
+                    Ok(Some(origin)) => {
+                        origins.insert(review, origin);
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(%session_id, %review, error = ?error, "could not read a review's origin");
+                    }
+                }
             }
         }
-        tracing::info!(%session_id, reason = decided, "app.connected continuation acts for nobody");
-        Ok(None)
+        let authority = wake_authority(
+            &turns,
+            previous.acting_user() == Some(owner),
+            notifications,
+            owner,
+            &origins,
+        );
+        tracing::info!(
+            %session_id,
+            for_owner = authority.for_owner,
+            reason = authority.reason,
+            passed_over = authority.passed_over,
+            turns = turns.len(),
+            reviews = reviews.len(),
+            traced_reviews = origins.len(),
+            "waking batch authority"
+        );
+        Ok(authority.for_owner.then(|| owner.clone()))
     }
 
     /// Attach quiet events, or recover the prior turn before dispatching this

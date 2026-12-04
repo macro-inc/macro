@@ -65,7 +65,7 @@ function Chip(props: {
       <button
         type="button"
         aria-label={props.removeLabel}
-        class="rounded-full p-1 text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-failure"
+        class="rounded-full p-1 text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-failure keyboard:focus-visible:bg-hover keyboard:focus-visible:text-failure keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-focus"
         // Keep focus in the field so the next entry can be typed straight away.
         onPointerDown={(event) => event.preventDefault()}
         onClick={props.onRemove}

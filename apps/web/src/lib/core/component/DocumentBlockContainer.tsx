@@ -23,6 +23,7 @@ import Gone from './AccessErrorViews/Gone';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { LoadErrorPanel } from './EntityLoadGate';
+import { FileDisplayFailedPanel } from './FileDisplayFailedPanel';
 import { LoadingPanel } from './LoadingSpinner';
 import { PreviewPendingPanel } from './PreviewPendingPanel';
 import { PreviewUnavailable } from './PreviewUnavailable';
@@ -37,6 +38,10 @@ export function DocumentBlockContainer(
     usesCenterBar?: boolean;
     title?: string;
     loadingFallback?: JSX.Element;
+    /** What a file the viewer couldn't read is called, e.g. "PDF". */
+    fileLabel?: string;
+    /** Whether that file offers its stored upload for download. */
+    offersDownload?: boolean;
   }>
 ) {
   const documentId = useBlockId();
@@ -51,6 +56,8 @@ export function DocumentBlockContainer(
   const [local, others] = splitProps(props, [
     'usesCenterBar',
     'loadingFallback',
+    'fileLabel',
+    'offersDownload',
   ]);
 
   const isLoading = () => !hasBlockData() && !blockError();
@@ -113,6 +120,20 @@ export function DocumentBlockContainer(
                 <Suspense>
                   <PreviewFailedPanel documentId={documentId} />
                 </Suspense>
+              </PreviewUnavailable>
+            </Match>
+            <Match when={blockError() === 'UNREADABLE'}>
+              <PreviewUnavailable
+                documentId={documentId}
+                entityKind={entityKind}
+              >
+                <FileDisplayFailedPanel
+                  label={local.fileLabel ?? 'file'}
+                  downloadDocumentId={
+                    local.offersDownload ? documentId : undefined
+                  }
+                  onRetry={retryLoad}
+                />
               </PreviewUnavailable>
             </Match>
           </Switch>

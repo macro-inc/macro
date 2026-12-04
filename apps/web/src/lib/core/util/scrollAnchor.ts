@@ -3,7 +3,8 @@
  * `top` is its offset from the scroller's top edge when captured; `measure`
  * reads it again. Measuring from the scroller rather than the viewport keeps
  * the anchor valid when the scroller itself moves, as a split does when the
- * split above it closes.
+ * split above it closes. Every restore reads `top` again, so a hold can move
+ * its target, as a linked comment that grows past its view's bottom does.
  */
 export type ScrollAnchor = {
   top: number;
