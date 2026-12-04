@@ -38,9 +38,10 @@ legacy workspace intact when the flag is off.
 - `views/redesign/drive-filter-bar.tsx`,
   `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
-  filters (desktop: the shared `ListFilterDropdown` with Soup's
-  `ConsolidatedFilterChip` per active group; touch: Type / People / Modified /
-  Source sheets), Shared with me scope switcher
+  filters (desktop: a button per filter group whose menu is Soup's
+  `FilterOptionList` for Type, Modified and Source and
+  `SearchableMultiSelectInline` for People and Tags; touch: Type / People /
+  Modified / Source sheets), Shared with me scope switcher
   (`All` / `Shared directly` / `Team & Channels`), and provenance badges for
   desktop and touch.
 - `queries/`: Drive data sources, per-folder live contents adapter
@@ -91,8 +92,9 @@ legacy workspace intact when the flag is off.
   Grid cards pass `class="grid min-w-0"` instead so a card still fills its
   row. A trigger stops `contextmenu`, so the empty-space create menu
   (`DriveCreateContextMenu`) opens only where no row or card claims the click.
-- Desktop filters reuse the app's filter components; don't hand-build pills
-  or menus in `drive-filter-bar.tsx`. People's Me / My agents / Team agents
+- Desktop filters sit on the second row as one button per group, never behind
+  a single Filter menu, and each button's menu reuses the shared filter menu's
+  parts; don't hand-build menus in `drive-filter-bar.tsx`. People's Me / My agents / Team agents
   presets ride the contact source (`withCreatorPresets`), so every surface
   that lists People gets them.
 - Shared with me's **All** tab reads one Soup query per share source

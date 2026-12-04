@@ -426,7 +426,7 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
     page.getByRole('row', { name: /Employee Handbook\.pdf/ })
   ).toBeVisible();
   // Widening the search lists every owner's files, not only the viewer's.
-  await expect(page.getByTestId('drive-filter-scope')).toContainText(
+  await expect(page.getByTestId('drive-filter-source')).toContainText(
     'All files'
   );
   await searchInput.fill('Board Review');
@@ -442,7 +442,7 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
   await expect(page.getByText('This folder is empty')).toBeVisible();
 });
 
-test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and My agents creator filter', async ({
+test('desktop filter row shows each filter as its own button beside Ask AI', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -458,106 +458,226 @@ test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and
     page.getByRole('columnheader', { name: 'Name' })
   ).toHaveAttribute('aria-sort', 'ascending');
 
-  // Second filter row exposes Ask AI and quick-filter pills.
+  // The second row holds Ask AI and every filter's button, in one line, with
+  // no menu of filters in front of them.
   const filterBar = page.getByTestId('drive-filter-bar');
   await expect(filterBar).toBeVisible();
+  const buttons = [
+    ['drive-filter-type', 'Type'],
+    ['drive-filter-people', 'People'],
+    ['drive-filter-modified', 'Modified'],
+    ['drive-filter-source', 'Source'],
+    ['drive-filter-tags', 'Tags'],
+  ] as const;
+  const askAiBox = await page.getByTestId('drive-ask-ai').boundingBox();
+  let previousRight = askAiBox?.x ?? 0;
+  for (const [testId, label] of buttons) {
+    const button = filterBar.getByTestId(testId);
+    await expect(button).toHaveText(label);
+    const box = await button.boundingBox();
+    expect(box?.x ?? 0).toBeGreaterThan(previousRight);
+    expect(Math.abs((box?.y ?? 0) - (askAiBox?.y ?? 0))).toBeLessThan(4);
+    previousRight = (box?.x ?? 0) + (box?.width ?? 0);
+  }
+  await expect(page.getByTestId('drive-filter-menu')).toHaveCount(0);
+
   await page.getByTestId('drive-ask-ai').click();
   await expect(page.locator('[data-ask-ai-calls="1"]')).toHaveCount(1);
 
-  // The shared filter menu: People -> My agents filters to agent-authored
-  // documents even from My Drive, and shows the Soup filter chip.
-  const filterMenu = page.getByTestId('drive-filter-menu').getByRole('button');
-  await filterMenu.click();
-  await page.getByRole('menuitem', { name: 'People' }).hover();
+  // Recent offers only Source; Shared with me adds its scope switcher.
+  const views = page.getByRole('navigation', { name: 'Drive views' });
+  await views.getByRole('button', { name: 'Recent' }).click();
+  await expect(filterBar.getByTestId('drive-filter-source')).toBeVisible();
+  for (const testId of [
+    'drive-filter-type',
+    'drive-filter-people',
+    'drive-filter-modified',
+    'drive-filter-tags',
+  ]) {
+    await expect(filterBar.getByTestId(testId)).toHaveCount(0);
+  }
+  await views.getByRole('button', { name: 'Shared with me' }).click();
+  await expect(
+    page.getByRole('radiogroup', { name: 'Share source' })
+  ).toBeVisible();
+  for (const [testId] of buttons) {
+    await expect(filterBar.getByTestId(testId)).toBeVisible();
+  }
+  await views.getByRole('button', { name: 'My Drive' }).click();
+  await expect(
+    page.getByRole('radiogroup', { name: 'Share source' })
+  ).toHaveCount(0);
+});
+
+test('desktop filter buttons open their own menus: Type, People, Modified, Source, Clear all', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+
+  const typeFilter = page.getByTestId('drive-filter-type');
+  await expect(typeFilter).toBeVisible({ timeout: 15_000 });
+
+  // Type: check rows, more than one at a time, with Only. The menu stays
+  // open while rows are checked.
+  await typeFilter.getByRole('button').click();
+  await page.getByRole('menuitemcheckbox', { name: 'PDFs' }).click();
+  await expect(typeFilter).toContainText('PDFs');
+  await page.getByRole('menuitemcheckbox', { name: 'Markdown' }).click();
+  await expect(typeFilter).toContainText('+1');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Employee Handbook\.pdf/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
+  ).toBeVisible();
+  await typeFilter.getByRole('button').first().click();
+  await page.getByRole('menuitemcheckbox', { name: 'Markdown' }).hover();
+  await page.getByRole('button', { name: 'Select only Markdown' }).click();
+  await expect(typeFilter).toContainText('Markdown');
+  await expect(typeFilter).not.toContainText('PDFs');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Employee Handbook\.pdf/ })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
+  ).toBeVisible();
+
+  // The pill's ✕ clears the filter and keeps the keyboard on the button.
+  await page.getByRole('button', { name: 'Remove Type filter' }).click();
+  await expect(typeFilter).toHaveText('Type');
+  await expect(typeFilter.getByRole('button')).toBeFocused();
+
+  // People: the searchable people picker with its presets.
+  const people = page.getByTestId('drive-filter-people');
+  await people.getByRole('button').click();
+  await expect(page.getByPlaceholder('Search people or agents…')).toBeFocused();
   await page.getByRole('option', { name: /My agents/ }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(page.getByTestId('drive-filter-created-by')).toContainText(
-    'My agents'
-  );
+  await expect(people).toContainText('My agents');
   await expect(
     page.getByRole('row', { name: /Daily Research Digest\.md/ })
   ).toBeVisible();
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toHaveCount(0);
-
-  // Clear the people filter from its chip.
   await page.getByRole('button', { name: 'Remove People filter' }).click();
-  await expect(page.getByTestId('drive-filter-created-by')).toHaveCount(0);
+  await expect(people).toHaveText('People');
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
 
-  // Modified -> Today keeps recently updated docs.
-  await filterMenu.click();
-  await page.getByRole('menuitem', { name: 'Modified' }).hover();
+  // Modified: one choice, which closes the menu.
+  const modified = page.getByTestId('drive-filter-modified');
+  await modified.getByRole('button').click();
   await page.getByRole('menuitemradio', { name: 'Today' }).click();
-  await expect(page.getByTestId('drive-filter-modified')).toContainText(
-    'Today'
-  );
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(modified).toContainText('Today');
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
 
-  // Picking the source already shown keeps the other filters.
+  // Source: picking the source already shown keeps the other filters.
   await page.getByRole('button', { name: 'Remove Modified filter' }).click();
-  await filterMenu.click();
-  await page.getByRole('menuitem', { name: 'Source' }).hover();
+  const source = page.getByTestId('drive-filter-source');
+  await source.getByRole('button').click();
   await page.getByRole('menuitemradio', { name: 'All files' }).click();
-  await page.keyboard.press('Escape');
-  await filterMenu.click();
-  await page.getByRole('menuitem', { name: 'Modified' }).hover();
+  await expect(source).toContainText('All files');
+  await modified.getByRole('button').click();
   await page.getByRole('menuitemradio', { name: 'Today' }).click();
-  await page.keyboard.press('Escape');
-  const sourceChip = page.getByTestId('drive-filter-scope');
-  await sourceChip.getByRole('button').first().click();
-  await page.getByRole('menuitem', { name: 'All files' }).click();
-  await expect(sourceChip).toContainText('All files');
-  await expect(page.getByTestId('drive-filter-modified')).toContainText(
-    'Today'
-  );
+  await source.getByRole('button').first().click();
+  await page.getByRole('menuitemradio', { name: 'All files' }).click();
+  await expect(source).toContainText('All files');
+  await expect(modified).toContainText('Today');
+
+  // Clear all resets every button.
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(modified).toHaveText('Modified');
+  await expect(source).toHaveText('Source');
+  await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0);
 });
 
-test('desktop Tags filter keeps its menu and chip to their width with a long tag name', async ({
+test('desktop filter buttons work from the keyboard and the f hotkey', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(FIXTURE_URL);
 
-  const filterMenu = page.getByTestId('drive-filter-menu').getByRole('button');
-  await expect(filterMenu).toBeVisible({ timeout: 15_000 });
-  await filterMenu.click();
-  await page.getByRole('menuitem', { name: 'Tags' }).hover();
+  const modified = page.getByTestId('drive-filter-modified');
+  const trigger = modified.getByRole('button');
+  await expect(trigger).toBeVisible({ timeout: 15_000 });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  // Tags opens with the keyboard in its search; typing narrows the list.
+  const tags = page.getByTestId('drive-filter-tags').getByRole('button');
+  await tags.focus();
+  await page.keyboard.press('Enter');
+  const search = page.getByPlaceholder('Search tags…');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('laun');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(tags).toBeFocused();
+
+  // The filter hotkey opens the first filter's menu.
+  await page.getByRole('row', { name: /Q3 Operating Plan\.md/ }).click();
+  await page.keyboard.press('f');
+  await expect(
+    page.getByRole('menuitemcheckbox', { name: /PDFs/ })
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('desktop Tags filter keeps its menu and pill to their width with a long tag name', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+
+  const tags = page.getByTestId('drive-filter-tags');
+  await expect(tags).toBeVisible({ timeout: 15_000 });
+  await tags.getByRole('button').click();
   const longTag = page.getByRole('option', { name: /Quarterly planning/ });
   await expect(longTag).toBeVisible();
   // The tag list keeps its fixed width; the long name truncates in its row.
   const listBox = await page.getByRole('listbox').boundingBox();
   expect(listBox?.width ?? 0).toBeLessThanOrEqual(270);
+  const menuBox = await page.getByRole('menu').boundingBox();
+  expect(menuBox?.width ?? 0).toBeLessThanOrEqual(270);
   await longTag.click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
 
-  const chip = page.getByTestId('drive-filter-tags');
-  await expect(chip).toContainText('Quarterly planning');
-  const chipBox = await chip.boundingBox();
-  expect(chipBox?.width ?? 0).toBeLessThanOrEqual(260);
+  await expect(tags).toContainText('Quarterly planning');
+  const pillBox = await tags.boundingBox();
+  expect(pillBox?.width ?? 0).toBeLessThanOrEqual(260);
 
-  // The chip's value reopens the same searchable tag picker.
-  await chip.getByRole('button').first().click();
+  // The pill's value reopens the same searchable tag picker.
+  await tags.getByRole('button').first().click();
   const launch = page.getByRole('option', { name: 'Launch' });
   await expect(launch).toBeVisible();
 
-  // Only swaps the sole tag in one step: the chip stays mounted and its
+  // Only swaps the sole tag in one step: the pill stays mounted and its
   // picker stays open.
-  await chip.evaluate((element) => {
+  await tags.evaluate((element) => {
     element.dataset.mark = 'kept';
   });
   await launch.hover();
   await launch.getByRole('button', { name: 'Only' }).click();
-  await expect(chip).toContainText('Launch');
-  await expect(chip).not.toContainText('Quarterly planning');
-  await expect(chip).toHaveAttribute('data-mark', 'kept');
+  await expect(tags).toContainText('Launch');
+  await expect(tags).not.toContainText('Quarterly planning');
+  await expect(tags).toHaveAttribute('data-mark', 'kept');
   await expect(launch).toBeVisible();
   await page.keyboard.press('Escape');
 });
