@@ -45,7 +45,8 @@ const mocks = vi.hoisted(() => ({
   notificationSource: { id: 'notification-source' },
   focusEvent: (
     _eventId: string | undefined,
-    _landedOccurrenceKey?: string
+    _landedOccurrenceKey?: string,
+    _movedElsewhere?: true
   ) => {},
   isInlinePreview: false,
   contentParams: undefined as Record<string, unknown> | undefined,
@@ -60,7 +61,8 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
   CalendarViewContextProvider: (props: {
     onFocusedEventIdChange: (
       eventId: string | undefined,
-      landedOccurrenceKey?: string
+      landedOccurrenceKey?: string,
+      movedElsewhere?: true
     ) => void;
     children: JSX.Element;
   }) => {
@@ -775,7 +777,18 @@ describe('the URL of details that followed a moved event', () => {
     expect(mocks.setSearch).not.toHaveBeenCalled();
   });
 
-  it('leaves the event’s notifications as the opening left them', () => {
+  it('leaves the event’s notifications alone when a move made elsewhere lands', () => {
+    mocks.searchEventId = 'event';
+    openCalendar();
+    mocks.focusEvent('event');
+    mocks.markRead.mockClear();
+
+    mocks.focusEvent('event', '2026-11-29T16:00:00+00:00', true);
+
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
+  it('marks the event read when the person’s own move lands', () => {
     mocks.searchEventId = 'event';
     openCalendar();
     mocks.focusEvent('event');
@@ -783,18 +796,9 @@ describe('the URL of details that followed a moved event', () => {
 
     mocks.focusEvent('event', '2026-11-29T16:00:00+00:00');
 
-    expect(mocks.markRead).not.toHaveBeenCalled();
-  });
-
-  it('marks a created event read when its details land on the server’s copy', () => {
-    openCalendar();
-    mocks.focusEvent(undefined);
-
-    mocks.focusEvent('server-event', '2026-11-29T16:00:00+00:00');
-
     expect(mocks.markRead).toHaveBeenCalledExactlyOnceWith(
       mocks.notificationSource,
-      { type: 'calendar_event', id: 'server-event' }
+      { type: 'calendar_event', id: 'event' }
     );
   });
 

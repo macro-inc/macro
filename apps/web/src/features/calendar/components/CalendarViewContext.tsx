@@ -53,10 +53,13 @@ interface CalendarDisplaySettings {
  * Reports the event the open details name. A selection that lands on what
  * replaced it also names the occurrence it landed on, which a moved event
  * changes: a link's locator for the one it replaced no longer leads to it.
+ * A landing that followed a move made in another tab or on another device
+ * says so, since nobody may be looking at it.
  */
 type FocusedEventIdChange = (
   eventId: string | undefined,
-  landedOccurrenceKey?: string
+  landedOccurrenceKey?: string,
+  movedElsewhere?: true
 ) => void;
 
 type CalendarViewContextProps = ParentProps<{
@@ -126,14 +129,24 @@ export function createCalendarEventSelection(
    * Moves the selection to what replaced it: a created event's server copy,
    * or the occurrence a move put in place of the selected one.
    */
-  const land = (nextEvent: CalendarEvent, nextChip?: HTMLElement) => {
+  const land = (
+    nextEvent: CalendarEvent,
+    nextChip?: HTMLElement,
+    movedElsewhere?: true
+  ) => {
     batch(() => {
       setEvent(() => nextEvent);
       setFollowing(undefined);
       // A list selection stays on its row, as in `reanchor`.
       if (nextChip && origin() === 'grid') setAnchor(nextChip);
     });
-    onFocusedEventIdChange?.(nextEvent.eventId, nextEvent.occurrenceKey);
+    if (movedElsewhere)
+      onFocusedEventIdChange?.(
+        nextEvent.eventId,
+        nextEvent.occurrenceKey,
+        movedElsewhere
+      );
+    else onFocusedEventIdChange?.(nextEvent.eventId, nextEvent.occurrenceKey);
   };
   // A grid selection follows its chip when the grid replaces it. A list
   // selection stays on its row, so a chip mounting late never moves it. The
@@ -437,9 +450,9 @@ export const [CalendarViewContextProvider, useCalendarView] =
           landed || event || !rangeIsCurrent || selection.origin() !== 'grid'
             ? undefined
             : movedElsewhere(selected, eventsById);
-        const landOn = (next: CalendarEvent) => {
+        const landOn = (next: CalendarEvent, movedElsewhere?: true) => {
           const visible = isCalendarEventVisible(next, isSourceVisible);
-          if (visible) selection.land(next, chipFor?.(next.id));
+          if (visible) selection.land(next, chipFor?.(next.id), movedElsewhere);
           else closeEventDetails();
           return visible;
         };
@@ -463,7 +476,7 @@ export const [CalendarViewContextProvider, useCalendarView] =
           // stay open until the move's answer names what replaced it.
           return;
         } else if (moved) {
-          if (landOn(moved))
+          if (landOn(moved, true))
             recordPageOutcome('followed_elsewhere', moved.eventId);
         } else if (
           (rangeIsCurrent || selected.teamProjection) &&

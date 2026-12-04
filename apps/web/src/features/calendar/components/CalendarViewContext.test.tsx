@@ -756,7 +756,7 @@ describe('details opened on an event another tab or device moves', () => {
 
     expect(view().selectedEvent()).toBe(after);
     expect(view().selectedEventAnchor()).toBe(chip);
-    expect(focused).toHaveBeenLastCalledWith('event-1', TO);
+    expect(focused).toHaveBeenLastCalledWith('event-1', TO, true);
   });
 
   it('wait for the page to be current before following', () => {
