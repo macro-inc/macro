@@ -235,10 +235,35 @@ export const within = (path: string, roots: readonly string[]): boolean =>
     return path === base || path.startsWith(`${base}/`);
   });
 
+/**
+ * A search engine's own search page: Google's (`google.<tld>`, `/`,
+ * `/search` or `/webhp`), Bing's and DuckDuckGo's. They show a browser on a
+ * shared or datacenter address a human check, so searches go through
+ * `searchWeb` instead. Google's other hosts (mail, accounts, docs) open.
+ */
+export const searchEnginePage = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const path = parsed.pathname;
+  if (/^google(\.com?)?\.[a-z]{2,3}$/.test(host))
+    return ['/', '/search', '/webhp'].includes(path);
+  if (host === 'bing.com') return path === '/' || path === '/search';
+  if (host === 'duckduckgo.com' || host === 'html.duckduckgo.com')
+    return path === '/' || path === '/html' || path === '/html/';
+  return false;
+};
+
 /** Why a step is malformed before it reaches the browser, or undefined. */
 export const invalid = (action: Step, places?: Places): string | undefined => {
   if (action.kind === 'open' && !web.test(action.url))
     return `only http and https pages open, not ${action.url}`;
+  if (action.kind === 'open' && searchEnginePage(action.url))
+    return "search with searchWeb, not a search engine's page: it shows your browser a human check";
   if (action.kind === 'screenshot') {
     if (action.area !== undefined && action.element !== undefined)
       return 'a screenshot is of an area or an element, not both';

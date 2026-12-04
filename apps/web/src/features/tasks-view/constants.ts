@@ -293,11 +293,15 @@ function sortTasksByTitle(
   });
 }
 
-/** Property order matches Soup: missing last, then newest update and descending ID. */
+/**
+ * Property order matches Soup: missing last, then newest update and
+ * descending ID. `timeZone` is the one the list's Soup input sent.
+ */
 export function sortTasks(
   items: TaskEntityWithProperties[],
   selections: SortSelection<TaskSortId>[],
-  definitions?: ReadonlyMap<string, PropertyDefinitionDomain>
+  definitions?: ReadonlyMap<string, PropertyDefinitionDomain>,
+  timeZone?: string
 ): TaskEntityWithProperties[] {
   const selection = selections[0];
   if (selection?.id === 'title') {
@@ -319,7 +323,8 @@ export function sortTasks(
         (property) =>
           property.definition.id === propertySort.propertyDefinitionId
       ),
-      definition?.options
+      definition?.options,
+      timeZone
     );
   return [...items].sort((left, right) => {
     const a = key(left);

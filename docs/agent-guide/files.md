@@ -545,7 +545,9 @@ existing workspace intact when the flag is off.
 - **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
   pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
   inline, `F2` renames inline (selecting only the filename stem before the
-  extension), and **Move**, **Rename**, and
+  extension). A rename or new folder that fails to save keeps its field open
+  with the typed name: Enter retries, Escape cancels. One that fails after
+  Drive moved to another tab or folder, or after its field went away, closes. **Move**, **Rename**, and
   **Move to Trash** record entries in an undo stack (`Cmd/Ctrl+Z` or toast
   **Undo**). **Starred** (`/app/drive/starred`) lists favorited items. **Trash**
   (`/app/drive/trash`) supports one-click **Restore**, **Delete forever**, and

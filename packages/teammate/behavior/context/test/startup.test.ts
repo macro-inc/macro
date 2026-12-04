@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { tmpdir } from 'node:os';
 import { addresses } from '../addresses.ts';
+import { shell } from '../index.ts';
+import { output } from '../shell.ts';
 import {
   configured,
   exitCodes,
+  hiding,
   NotConfigured,
   runFiles,
   startFlushLimitMs,
@@ -200,8 +204,107 @@ describe('sandbox', () => {
       '/',
       '--tmpfs',
       '/run/credentials/macro-agent.service',
+      '--bind',
+      '/w',
+      '/w',
+      '--bind',
+      '/w/.git',
+      '/w/.git',
+      '--ro-bind',
+      '/w/.git/config',
+      '/w/.git/config',
+      '--ro-bind-try',
+      '/w/.git/hooks',
+      '/w/.git/hooks',
       '--',
     ]);
+  });
+
+  const bwrap = Bun.which('bwrap');
+  const usable =
+    bwrap !== null &&
+    Bun.spawnSync([bwrap, '--dev-bind', '/', '/', '--', 'true']).exitCode === 0;
+
+  test.skipIf(!usable)(
+    "a child can't write the checkout's git config or hooks, or move its .git aside, and still commits",
+    async () => {
+      const root = (
+        await output(shell, ['mktemp', '-d', `${tmpdir()}/hiding.XXXXXX`])
+      ).trim();
+      try {
+        const workspace = `${root}/workspace`;
+        const credentials = `${root}/credentials`;
+        await output(shell, ['mkdir', '-p', credentials]);
+        await Bun.write(`${credentials}/agent.env`, 'MACRO_REPO_TOKEN=t\n');
+        await output(shell, ['git', 'init', '-q', '-b', 'main', workspace]);
+        const identity = {
+          GIT_AUTHOR_NAME: 't',
+          GIT_AUTHOR_EMAIL: 't@t',
+          GIT_COMMITTER_NAME: 't',
+          GIT_COMMITTER_EMAIL: 't@t',
+        };
+        const child = (script: string) =>
+          shell.run([...hiding(credentials, workspace), 'sh', '-c', script], {
+            cwd: workspace,
+            env: identity,
+          });
+        const config = await Bun.file(`${workspace}/.git/config`).text();
+        for (const script of [
+          'echo "[core] fsmonitor = x" >> .git/config',
+          'git config core.fsmonitor x',
+          'echo x > .git/hooks/pre-commit',
+          'mv .git .git-moved',
+          `mv ${workspace} ${workspace}-moved`,
+          `cat ${credentials}/agent.env`,
+        ])
+          expect((await child(script)).code).not.toBe(0);
+        expect(await Bun.file(`${workspace}/.git/config`).text()).toBe(config);
+        expect(
+          (
+            await child(
+              'echo hi > f && git add f && git commit -qm f && git branch b && git branch -D b && git rev-parse HEAD'
+            )
+          ).code
+        ).toBe(0);
+      } finally {
+        await output(shell, ['rm', '-rf', root]);
+      }
+    }
+  );
+});
+
+describe('git remote', () => {
+  const hosted = {
+    AGENT_WORKSPACE: '/w',
+    MUPPET_CREDENTIALS_FILE: '/c',
+  };
+
+  test('the launcher names the remote and the helper it trusts, both or neither', () => {
+    const remote = {
+      AGENT_GIT_REMOTE_URL: 'https://git.test/agent.git',
+      AGENT_GIT_CREDENTIAL_HELPER: '!git-credential-agent /c',
+    };
+    const started = startup({ ...hosted, ...remote });
+    expect(started.kind === 'configured' && started.value.gitRemote).toEqual({
+      url: 'https://git.test/agent.git',
+      credentialHelper: '!git-credential-agent /c',
+    });
+    const off = startup(hosted);
+    expect(off.kind === 'configured' && off.value.gitRemote).toBeUndefined();
+    expect(
+      startup({ ...hosted, AGENT_GIT_REMOTE_URL: remote.AGENT_GIT_REMOTE_URL })
+    ).toEqual({
+      kind: 'invalid',
+      message: 'AGENT_GIT_CREDENTIAL_HELPER is not set',
+    });
+    for (const url of ['ssh://git.test/a.git', 'https://u:p@git.test/a.git'])
+      expect(
+        startup({ ...hosted, ...remote, AGENT_GIT_REMOTE_URL: url })
+      ).toEqual({
+        kind: 'invalid',
+        message:
+          'AGENT_GIT_REMOTE_URL is not an http(s) URL without credentials',
+      });
   });
 });
 

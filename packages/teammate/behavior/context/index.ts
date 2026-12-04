@@ -88,7 +88,12 @@ import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { stopGraceMs, timedOut } from './shell.ts';
-import { type Configured, type Startup, variables } from './startup.ts';
+import {
+  type Configured,
+  type Startup,
+  type TrustedRemote,
+  variables,
+} from './startup.ts';
 import { state as makeState, type State } from './state.ts';
 import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
@@ -135,6 +140,8 @@ export type Base = {
   readonly effects: Effects;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
+  /** The agent's remote as its launcher set it up (`Startup.gitRemote`): only on a computer, in the agent's own process. */
+  readonly gitRemote?: TrustedRemote;
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
   /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
@@ -737,6 +744,9 @@ export const base = (
               fetch: (request) => fetch(request),
             }),
       sandbox: startup.sandbox,
+      ...(startup.gitRemote === undefined
+        ? {}
+        : { gitRemote: startup.gitRemote }),
       browserEndpoint: startup.browserEndpoint,
       ...(startup.browserBusy === undefined
         ? {}
