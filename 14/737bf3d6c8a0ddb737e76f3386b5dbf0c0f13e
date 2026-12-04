@@ -1,0 +1,24 @@
+crates/agent_language/tests/productions/static_rules.rs
+  s_63213cb608e169::t_a0a63f98c6867e 146,153-155
+crates/agent_language/src/rules/scopes.rs
+  s_63213cb608e169::t_6bc9c7c76efd49 573-576,578-579
+  s_63213cb608e169::t_a0a63f98c6867e 86-88,349,375,395-406,547-548,550-552,557-563
+crates/agent_language/tests/productions/snapshots/productions__static_rules__await_only_inside_async.snap
+  s_63213cb608e169::t_ca98639671b1ee 3,36-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14737bf3d6c8a0ddb737e76f3386b5dbf0c0f13e",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
