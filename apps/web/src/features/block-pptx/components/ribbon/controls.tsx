@@ -7,14 +7,21 @@ import CaretDown from '@icon/system/regular/caret-down.svg';
 import Eyedropper from '@icon/system/regular/eyedropper.svg';
 import { Popover } from '@kobalte/core/popover';
 import { cn } from '@ui';
-import { Button, type ButtonProps } from '@ui/components/Button';
 import {
+  Button,
+  type ButtonProps,
+  type ButtonTooltip,
+} from '@ui/components/Button';
+import {
+  children,
+  createContext,
   createEffect,
   createSignal,
   For,
   type JSX,
   Show,
   splitProps,
+  useContext,
 } from 'solid-js';
 import type { Swatch } from '../../core/palette';
 
@@ -32,16 +39,71 @@ export function RibbonButton(props: ButtonProps) {
   );
 }
 
-/** A button with an icon and a short caption. */
+/**
+ * Whether the ribbon is compact: the open tab's controls don't fit, so
+ * captions beside icons are hidden (`RibbonCaption`). Controls outside a
+ * ribbon (panels, dialogs) are never compact.
+ */
+export const RibbonCompactContext = createContext<() => boolean>(() => false);
+
+/**
+ * A caption the ribbon hides in compact mode; the control keeps its icon,
+ * its accessible name, and gets its tooltip back (`captionTooltip`).
+ */
+export function RibbonCaption(props: { children: JSX.Element }) {
+  return (
+    <span class="group-data-[compact=true]/ribbon:hidden">
+      {props.children}
+    </span>
+  );
+}
+
+/**
+ * A control's tooltip: none while its caption shows (it would only repeat
+ * it), as in PowerPoint; icon-only controls and hidden captions keep it.
+ */
+function captionTooltip(
+  tooltip: ButtonTooltip | undefined,
+  captionShown: boolean
+): ButtonTooltip | undefined {
+  if (tooltip === undefined) return undefined;
+  const options = typeof tooltip === 'string' ? { content: tooltip } : tooltip;
+  return { ...options, disabled: captionShown || options.disabled };
+}
+
+/**
+ * A button with an icon and a short caption. Its box fits its caption
+ * (`sm`, not the square `icon-sm`). Text beside an icon collapses in compact
+ * mode; a caption with no icon always shows.
+ */
 export function RibbonTextButton(props: ButtonProps) {
-  const [local, rest] = splitProps(props, ['class']);
+  const [local, rest] = splitProps(props, ['class', 'children', 'tooltip']);
+  const compact = useContext(RibbonCompactContext);
+  const content = children(() => local.children);
+  const parts = () => content.toArray();
+  const hasIcon = () => parts().some((part) => typeof part !== 'string');
+  const hasCaption = () => parts().some((part) => typeof part === 'string');
   return (
     <Button
       variant="ghost"
-      size="icon-sm"
-      class={cn('h-7 gap-1 rounded-md px-1.5 text-xs', local.class)}
+      size="sm"
+      class={cn('h-7 min-h-0 gap-1 rounded-md px-1.5 text-xs', local.class)}
+      tooltip={captionTooltip(
+        local.tooltip,
+        hasCaption() && !(hasIcon() && compact())
+      )}
       {...rest}
-    />
+    >
+      <For each={parts()}>
+        {(part) =>
+          typeof part === 'string' && hasIcon() ? (
+            <RibbonCaption>{part}</RibbonCaption>
+          ) : (
+            part
+          )
+        }
+      </For>
+    </Button>
   );
 }
 
@@ -64,7 +126,8 @@ export function RibbonGroup(props: { label: string; children: JSX.Element }) {
  */
 export function RibbonPopover(props: {
   label: string;
-  icon: JSX.Element;
+  /** Omitted for a text-only trigger, whose caption never collapses. */
+  icon?: JSX.Element;
   text?: string;
   disabled?: boolean;
   testId?: string;
@@ -73,6 +136,9 @@ export function RibbonPopover(props: {
   children: (close: () => void) => JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
+  const compact = useContext(RibbonCompactContext);
+  const captionShown = () =>
+    !!props.text && !(props.icon !== undefined && compact());
   return (
     <Popover
       open={open()}
@@ -84,15 +150,19 @@ export function RibbonPopover(props: {
         aria-label={props.label}
         as={Button}
         variant="ghost"
-        size="icon-sm"
-        class="h-7 gap-0.5 rounded-md px-1.5 text-xs"
-        tooltip={props.label}
+        size="sm"
+        class="h-7 min-h-0 gap-0.5 rounded-md px-1.5 text-xs"
+        tooltip={captionTooltip(props.label, captionShown())}
         disabled={props.disabled}
         data-testid={props.testId}
       >
         {props.icon}
         <Show when={props.text}>
-          <span>{props.text}</span>
+          {(text) => (
+            <Show when={props.icon !== undefined} fallback={text()}>
+              <RibbonCaption>{text()}</RibbonCaption>
+            </Show>
+          )}
         </Show>
         <CaretDown class="size-2.5 opacity-60" />
       </Popover.Trigger>

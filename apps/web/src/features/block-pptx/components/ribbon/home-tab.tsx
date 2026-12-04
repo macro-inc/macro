@@ -469,11 +469,7 @@ export function HomeTab() {
             </div>
           )}
         </RibbonPopover>
-        <RibbonPopover
-          label="Layout"
-          icon={<span>Layout</span>}
-          disabled={ro()}
-        >
+        <RibbonPopover label="Layout" text="Layout" disabled={ro()}>
           {(close) => (
             <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
               <For each={env.deck()?.layouts ?? []}>

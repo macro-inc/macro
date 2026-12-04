@@ -10,11 +10,14 @@ import type {
   ShapeOutline,
   SlideOutline,
 } from '@core/pptx-engine/types';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import {
   createContext,
+  createEffect,
   createSignal,
   For,
   type JSX,
+  on,
   Show,
   untrack,
   useContext,
@@ -24,6 +27,7 @@ import type { DeckSetup } from '../../primitives/create-deck-setup';
 import type { EditorCommands } from '../../primitives/create-editor-commands';
 import type { EquationEditor } from '../../primitives/create-equation-editor';
 import type { ViewOptionsState } from '../../primitives/create-view-options';
+import { RibbonCompactContext } from './controls';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
 
@@ -128,6 +132,39 @@ export interface RibbonTab {
   content: () => JSX.Element;
 }
 
+/**
+ * Compact mode: while the open tab's controls don't fit the row, captions
+ * beside icons hide (`RibbonCaption`), as header actions drop their labels
+ * first. It holds until the row is as wide as the tab needed, so hiding the
+ * captions never flips it back; a tab change measures again. Whatever still
+ * doesn't fit scrolls.
+ */
+function createRibbonFit(tab: () => string | undefined) {
+  const [row, setRow] = createSignal<HTMLDivElement>();
+  const [content, setContent] = createSignal<HTMLDivElement>();
+  const [rowWidth, setRowWidth] = createSignal(0);
+  const [needed, setNeeded] = createSignal<{ tab: string; width: number }>();
+  const compact = () => {
+    const n = needed();
+    return !!n && n.tab === tab() && rowWidth() < n.width;
+  };
+  const measure = () => {
+    const el = row();
+    const id = tab();
+    if (!el || id === undefined) return;
+    setRowWidth(el.clientWidth);
+    if (!compact() && el.scrollWidth > el.clientWidth + 1)
+      setNeeded({ tab: id, width: el.scrollWidth });
+  };
+  createResizeObserver(() => [row(), content()].filter(isElement), measure);
+  createEffect(on(tab, measure));
+  return { setRow, setContent, compact };
+}
+
+function isElement(el: HTMLElement | undefined): el is HTMLElement {
+  return el !== undefined;
+}
+
 export function Ribbon(props: {
   env: RibbonEnv;
   tabs: RibbonTab[];
@@ -154,6 +191,8 @@ export function Ribbon(props: {
   const current = () =>
     props.tabs.find((t) => t.id === (props.active ?? active())) ??
     props.tabs[0];
+  const fit = createRibbonFit(() => current()?.id);
+  const { setRow, setContent, compact } = fit;
   // Clicks must not move focus out of the text being edited.
   const holdFocus = (e: Event) => {
     const target = e.target as HTMLElement;
@@ -203,15 +242,22 @@ export function Ribbon(props: {
           {props.end}
         </div>
         <div
+          ref={setRow}
           role="toolbar"
           aria-label={current()?.label}
-          class="flex h-10 items-center overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:thin]"
+          data-compact={compact()}
+          data-testid="pptx-ribbon-row"
+          class="group/ribbon flex h-10 items-center overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:thin]"
         >
-          {/* Keyed by id: tab lists rebuilt for a new selection must not
-              remount the open tab (and lose a field being typed in). */}
-          <Show when={current()?.id} keyed>
-            {(_id) => untrack(() => current()?.content())}
-          </Show>
+          <div ref={setContent} class="flex shrink-0 items-center">
+            <RibbonCompactContext.Provider value={compact}>
+              {/* Keyed by id: tab lists rebuilt for a new selection must not
+                  remount the open tab (and lose a field being typed in). */}
+              <Show when={current()?.id} keyed>
+                {(_id) => untrack(() => current()?.content())}
+              </Show>
+            </RibbonCompactContext.Provider>
+          </div>
         </div>
       </div>
     </RibbonContext.Provider>
