@@ -90,13 +90,16 @@ export function SlideStage(props: {
         data-testid="pptx-slide-canvas"
         class="absolute inset-0 size-full"
       />
-      <canvas
-        ref={layerCanvas}
-        data-testid="pptx-layer-canvas"
-        class="pointer-events-none absolute inset-0 size-full origin-top-left will-change-transform"
-        hidden={!layer()}
-        style={{ transform: layerTransform() }}
-      />
+      {/* Clipped to the slide, as the committed render will be. */}
+      <div class="pointer-events-none absolute inset-0 overflow-hidden">
+        <canvas
+          ref={layerCanvas}
+          data-testid="pptx-layer-canvas"
+          class="absolute inset-0 size-full origin-top-left will-change-transform"
+          hidden={!layer()}
+          style={{ transform: layerTransform() }}
+        />
+      </div>
       {props.children}
     </div>
   );

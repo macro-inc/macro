@@ -177,6 +177,16 @@ async function differenceFromRender(
 /** Records main-thread work while the pointer moves. */
 async function recordMainThread(page: Page) {
   await page.evaluate(() => {
+    const existing = (
+      window as unknown as {
+        dragRecord?: { handlers: number[]; long: number[] };
+      }
+    ).dragRecord;
+    if (existing) {
+      existing.handlers.length = 0;
+      existing.long.length = 0;
+      return;
+    }
     const record = { handlers: [] as number[], long: [] as number[], t0: 0 };
     (window as unknown as { dragRecord: typeof record }).dragRecord = record;
     window.addEventListener(
@@ -265,6 +275,7 @@ test('a moved picture is drawn once, under its frame, at frame rate', async ({
   await page.mouse.click(start.x, start.y);
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
   await recordMainThread(page);
+  const begun = Date.now();
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -273,6 +284,25 @@ test('a moved picture is drawn once, under its frame, at frame rate', async ({
     (await screen(page, { x: 0, y: 0 })).x;
   await page.mouse.move(start.x - 60 * k, start.y + 50 * k, { steps: 10 });
   await expect.poll(() => layerMatrix(page, width)).not.toBeNull();
+  const lifted = await mainThread(page);
+  test.info().annotations.push({
+    type: 'lift',
+    description: `layer on screen ${Date.now() - begun} ms after the press; longest handler ${Math.max(...lifted.handlers).toFixed(1)} ms; long tasks ${JSON.stringify(lifted.long)}`,
+  });
+  expect(lifted.long).toEqual([]);
+  // The pointer moving on: nothing but the compositor works. (Sampling the
+  // canvases below runs on the main thread, so it's measured before.)
+  await recordMainThread(page);
+  for (let i = 1; i <= 20; i++) {
+    await page.mouse.move(
+      start.x - (60 + 5 * i) * k,
+      start.y + (50 + 4 * i) * k
+    );
+  }
+  const work = await mainThread(page);
+  expect(work.handlers.length).toBeGreaterThanOrEqual(20);
+  expect(Math.max(...work.handlers)).toBeLessThan(16);
+  expect(work.long).toEqual([]);
   for (let i = 1; i <= 6; i++) {
     await page.mouse.move(
       start.x - (60 + 25 * i) * k,
@@ -290,11 +320,6 @@ test('a moved picture is drawn once, under its frame, at frame rate', async ({
       })
     ).toBeLessThan(2);
   }
-  const work = await mainThread(page);
-  expect(work.handlers.length).toBeGreaterThan(20);
-  expect(Math.max(...work.handlers)).toBeLessThan(16);
-  expect(work.long).toEqual([]);
-
   await page.mouse.up();
   await expectCommitted(page);
   const moved = await shape(page, LOGO);
