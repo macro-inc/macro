@@ -111,6 +111,9 @@ function isSelection(value: unknown): value is PresentationSelection {
 const NEWER_FORMAT =
   'This presentation was saved by a newer version of Macro. Reload the page to edit it.';
 
+const isNewerFormat = (state: PresentationCollabState) =>
+  state.t === 'error' && state.message === NEWER_FORMAT;
+
 const NOWHERE: PresentationSelection = {
   slide: -1,
   shapes: [],
@@ -219,6 +222,14 @@ export function createPresentationCollabSession(
   const unsubscribeManager = manager.onStateChange(() => {
     const current = state();
     if (current.t === 'ready' && current.doc !== manager.doc) {
+      // The new document may already be in a newer layout.
+      const version = presentationFormat(manager.doc);
+      if (version !== undefined && version > PPTX_FORMAT_VERSION) {
+        unwatchFormat();
+        engine.stop();
+        setState({ t: 'error', message: NEWER_FORMAT });
+        return;
+      }
       watchFormat();
       setState({ t: 'ready', doc: manager.doc });
     }
@@ -301,7 +312,8 @@ export function createPresentationCollabSession(
           .then(() => wal.flush())
           .catch((cause: unknown) => {
             console.error('[pptx] collaboration failed to resync', cause);
-            if (!disposed)
+            // A newer layout's message stays: it says what to do.
+            if (!disposed && !isNewerFormat(state()))
               setState({
                 t: 'error',
                 message: 'This presentation could not be opened.',
