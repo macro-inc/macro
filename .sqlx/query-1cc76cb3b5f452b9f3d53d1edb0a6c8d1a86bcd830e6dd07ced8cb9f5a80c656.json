@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.granted_at, c.apps\n        FROM artifact_viewer_consents c\n        WHERE c.document_id = $1 AND c.user_id = $2 AND c.revoked_at IS NULL\n        AND NOT EXISTS (\n            SELECT 1\n            FROM artifact_versions v\n            WHERE v.document_id = c.document_id\n            AND v.created_at > c.granted_at\n            AND v.user_id <> c.user_id\n            AND v.user_id IS DISTINCT FROM (\n                SELECT agreed.user_id\n                FROM artifact_versions agreed\n                WHERE agreed.document_id = c.document_id\n                AND agreed.created_at <= c.granted_at\n                ORDER BY agreed.number DESC\n                LIMIT 1\n            )\n        )\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "granted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "apps",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1cc76cb3b5f452b9f3d53d1edb0a6c8d1a86bcd830e6dd07ced8cb9f5a80c656"
+}
