@@ -14,8 +14,7 @@ events to the `macro.properties` Kafka topic.
   a property or option.
 - `src/domain/service_impl.rs` + `src/domain/ports.rs`: the service and the
   writer/notification/permission ports it composes.
-- `src/domain/model.rs`: `EntityPropertiesKey`, `PropertyTargetKey`, and the
-  CRM team-stage definition constant.
+- `src/domain/model.rs`: `EntityPropertiesKey` and `PropertyTargetKey`.
 - `src/outbound/properties_pg_repo.rs` +
   `src/outbound/*_queries.rs`: the Postgres adapters, one file per concern
   (definitions, options, entity values, metadata, tag promotion).
@@ -80,17 +79,18 @@ events to the `macro.properties` Kafka topic.
 - CRM companies and contacts hold values the same way (`CrmCompany` ↔
   `COMPANY`, `CrmContact` ↔ `CONTACT`): receipts come from `entity_access`'s
   CRM rules (current membership, `crm_access`, hidden records for admins and
-  owners only) and skip the owner lookup. Stage, Owner and Revenue are
-  company-only (`is_property_applicable_to`); custom definitions are team-wide
-  and apply to both. Deals live on pipeline entries now: every value mutator
-  refuses Stage, Owner and Revenue and a team's "Deal Stage" definition
-  (`is_team_deal_stage`: team-owned single-select text, as the copy reads it;
-  a team's own "Deal Stage" of another type is an ordinary property)
-  (`reject_company_deal_field`, for internal callers too), so the values
-  companies hold stay as copied until the cleanup release deletes them.
-  Removing an option of or deleting a "Deal Stage" value on anything but a
-  company (a contact that was given one) stays allowed: the cleanup compares
-  only company values.
+  owners only) and skip the owner lookup. Custom definitions are team-wide
+  and apply to both. Deals live on pipeline entries: Stage, Owner and Revenue
+  (`SystemPropertyKey::COMPANY_DEAL_FIELD_UUIDS`) and a team's "Deal Stage"
+  definition (`is_company_deal_definition`; the team's is single-select text,
+  as the copy reads it, and a team's own "Deal Stage" of another type is an
+  ordinary property) apply to nothing, every value
+  mutator refuses them (`reject_company_deal_field`, for internal callers
+  too), and every read and listing leaves them out, so the values companies
+  hold stay as copied until the cleanup release deletes them. Removing an
+  option of or deleting a "Deal Stage" value on anything but a company (a
+  contact that was given one) stays allowed: the cleanup compares only
+  company values.
   `inbound/axum_router/test/crm_contact_access.rs` exercises the HTTP routes
   against real CRM access.
 

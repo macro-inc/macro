@@ -103,6 +103,131 @@ test.describe('desktop', () => {
   }
 });
 
+test.describe('Escape on a slider', () => {
+  test.use({ viewport: { width: 1280, height: 820 } });
+
+  test('hides the duration value, then asks to discard', async ({ page }) => {
+    await openEditor(page, 'existing');
+    await page.getByLabel('Duration minutes').fill('999');
+    await page.getByRole('button', { name: 'Next' }).click();
+    const slider = page.getByRole('slider');
+    await expect(slider).toBeFocused();
+    const value = page.getByRole('tooltip', { includeHidden: true });
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await expect(slider).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('dialog', { name: 'Discard changes?' })
+    ).toBeVisible();
+  });
+
+  test('hides a booking range value, then closes the editor', async ({
+    page,
+  }) => {
+    await openEditor(page, 'existing');
+    for (const step of [
+      'Location & availability',
+      'Questions',
+      'Booking rules',
+    ]) {
+      await page.getByRole('button', { name: 'Next' }).click();
+      await expect(page.getByRole('heading', { name: step })).toBeVisible();
+    }
+    const slider = page.getByRole('slider', { name: 'Earliest booking time' });
+    await slider.focus();
+    const value = page.getByRole('tooltip', { includeHidden: true });
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await expect(slider).toBeFocused();
+
+    // Hidden until the slider lets go of it, not for good.
+    await slider.blur();
+    await slider.focus();
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  });
+});
+
+test.describe('keyboard', () => {
+  test.use({ viewport: { width: 1280, height: 820 } });
+
+  test('the arrow, Page and Home/End keys step the duration from either box', async ({
+    page,
+  }) => {
+    await openEditor(page, 'existing');
+    const hours = page.getByLabel('Duration hours');
+    const minutes = page.getByLabel('Duration minutes');
+    const press = async (key: string, expected: [string, string]) => {
+      await page.keyboard.press(key);
+      await expect(hours, key).toHaveValue(expected[0]);
+      await expect(minutes, key).toHaveValue(expected[1]);
+    };
+    await expect(hours).toHaveValue('0');
+    await expect(minutes).toHaveValue('30');
+
+    // The hours box keeps the minutes, within 5 minutes to 8 hours.
+    await hours.focus();
+    await press('ArrowUp', ['1', '30']);
+    await press('ArrowDown', ['0', '30']);
+    await press('ArrowDown', ['0', '30']);
+    await press('End', ['8', '0']);
+    await press('ArrowUp', ['8', '0']);
+    await press('Home', ['0', '5']);
+    await press('PageUp', ['8', '0']);
+    await press('PageDown', ['0', '5']);
+    await press('ArrowUp', ['1', '5']);
+
+    // The minutes box borrows from and carries into the hours.
+    await minutes.focus();
+    await press('Home', ['1', '0']);
+    await press('ArrowDown', ['0', '59']);
+    await press('ArrowUp', ['1', '0']);
+    await press('PageUp', ['1', '10']);
+    await press('PageDown', ['1', '0']);
+    await press('End', ['1', '59']);
+    await press('ArrowUp', ['2', '0']);
+    await press('ArrowDown', ['1', '59']);
+
+    // Nothing steps below 5 minutes.
+    await hours.focus();
+    await press('Home', ['0', '59']);
+    await minutes.focus();
+    await press('Home', ['0', '5']);
+    await press('ArrowDown', ['0', '5']);
+
+    // A typed duration past the longest steps only down.
+    await hours.fill('9');
+    await press('ArrowUp', ['9', '5']);
+    await press('ArrowDown', ['8', '5']);
+
+    // Typed minutes past an hour step from the whole duration, and an emptied
+    // box steps from 0.
+    await press('Home', ['0', '5']);
+    await minutes.fill('90');
+    await press('ArrowUp', ['1', '31']);
+    await minutes.fill('');
+    await press('ArrowUp', ['1', '1']);
+
+    // Enter keeps the editor on Details, so the box still has the keyboard.
+    await page.keyboard.press('Enter');
+    await press('ArrowUp', ['1', '2']);
+    await expect(minutes).toBeFocused();
+    await expect(page.getByRole('slider')).toHaveAttribute(
+      'aria-valuenow',
+      '62'
+    );
+  });
+});
+
 test.describe('phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },

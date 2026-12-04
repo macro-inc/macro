@@ -1247,6 +1247,64 @@ describe('executeGraphqlCreate', () => {
     untrack();
   });
 
+  it.each([
+    [
+      'refusal',
+      {
+        status: 'permanently-failed',
+        error: '[GraphQL] the calendar mutation failed transiently; try again',
+        errorCode: 'retryable',
+      },
+      {
+        kind: 'refused',
+        error: {
+          code: 'retryable',
+          message: 'the calendar mutation failed transiently; try again',
+        },
+      },
+    ],
+    ['commit', { status: 'committed' }, { kind: 'committed' }],
+  ] as const)(
+    'hands a queued create the server’s later %s',
+    async (_answer, settlement, expected) => {
+      let settle: ((settlement: MutationSettlement) => void) | undefined;
+      const host = {
+        onMutationSettled: (
+          callback: (settled: MutationSettlement) => void
+        ) => {
+          settle = callback;
+          return () => {};
+        },
+        onCacheGenerationChanged: () => () => {},
+        readRecordsByKeys: vi.fn(async () => ({
+          revision: '1' as never,
+          records: [],
+        })),
+      };
+      const { client } = fakeClient('queued');
+      const { outcome, event, answer } = await executeGraphqlCreate(
+        {
+          title: 'Offline',
+          time: {
+            kind: 'allDay',
+            startDate: '2026-10-07',
+            endDate: '2026-10-08',
+          },
+        },
+        client,
+        host
+      );
+
+      expect(outcome).toEqual({ kind: 'queued' });
+      settle?.({
+        mutationUuid: event?.id,
+        transactionId: 'tx-1',
+        ...settlement,
+      });
+      await expect(answer).resolves.toMatchObject(expected);
+    }
+  );
+
   it('releases a queued create the queue settled before the call returned', async () => {
     let settle: ((settlement: MutationSettlement) => void) | undefined;
     const untrack = trackCalendarCreateSettlements({
@@ -1337,7 +1395,18 @@ describe('executeGraphqlCreate', () => {
 
     const clientId = calls[0]?.optimistic.uuid ?? '';
     expect(accepted).toHaveBeenCalledWith(
-      expect.objectContaining({ id: clientId, title: 'Offsite' })
+      expect.objectContaining({ id: clientId, title: 'Offsite' }),
+      expect.objectContaining({
+        event: expect.objectContaining({ id: clientId, title: 'Offsite' }),
+        occurrence: expect.objectContaining({
+          eventId: clientId,
+          time: {
+            kind: 'allDay',
+            startDate: '2026-11-28',
+            endDate: '2026-11-29',
+          },
+        }),
+      })
     );
     expect(calls[0]?.variables.input).not.toHaveProperty('onAccepted');
     expect(isCalendarEventCreating(clientId)).toBe(true);

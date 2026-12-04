@@ -70,6 +70,7 @@ use graphql_soup::{
     resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
     resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
 };
+use graphql_team_agent_mail::TeamAgentMailSubscriptionRoot;
 use graphql_time_tracking::{GraphqlTimeTracking, TimeTrackingMutationRoot};
 use graphql_work_feed::{
     GraphqlWorkFeedPage, WorkFeedInput, WorkFeedMutationRoot, WorkFeedSubscriptionRoot,
@@ -164,7 +165,7 @@ impl<
 }
 
 /// Root subscription object combining realtime Soup, notification,
-/// activity, work feed and notification inbox adapters.
+/// activity, work feed, notification inbox and agent mailbox adapters.
 #[derive(MergedSubscription)]
 pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
     SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
@@ -173,6 +174,8 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     WorkFeedSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    TeamAgentMailSubscriptionRoot,
+    graphql_passwords::PasswordsSubscriptionRoot,
 )
 where
     R: SoupRealtimeSubscriptionService,
@@ -511,6 +514,8 @@ where
             WorkFeedSubscriptionRoot::default(),
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
+            TeamAgentMailSubscriptionRoot,
+            graphql_passwords::PasswordsSubscriptionRoot,
         ),
     )
     // Authored operations peak at depth 10; retain headroom without unbounded nesting.
@@ -992,13 +997,16 @@ where
 
     /// A page of the authenticated user's planned sessions on a task they can
     /// see, earliest start first, `limit` at a time (50 by default, at most
-    /// 200), continuing `after` a cursor a previous page returned.
+    /// 200), continuing `after` a cursor a previous page returned. With
+    /// `from` (RFC 3339), only the sessions ending after that instant: the
+    /// ones under way or still to come.
     async fn task_planned_sessions(
         &self,
         ctx: &Context<'_>,
         task_id: ID,
         limit: Option<i32>,
         after: Option<String>,
+        from: Option<String>,
     ) -> async_graphql::Result<
         graphql_time_tracking::GraphqlPlannedSessionPage<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     > {
@@ -1008,6 +1016,7 @@ where
             task_id,
             limit,
             after,
+            from,
         )
         .await
     }

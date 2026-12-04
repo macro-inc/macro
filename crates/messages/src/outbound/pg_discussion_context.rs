@@ -110,7 +110,7 @@ impl<
         };
         Ok(DiscussionContext {
             name: basic.name,
-            owner: Some(basic.owner_id.to_string()),
+            owners: vec![basic.owner_id.to_string()],
             file_type: None,
             is_task: false,
             participants: self.documents.participants(parent, root).await?,
@@ -133,17 +133,17 @@ impl<
             .read_crm_parent(parent)
             .await?
             .ok_or_else(|| rootcause::report!("crm record no longer exists"))?;
-        // Contacts have no owner property: a contact's discussion reaches its
-        // company's owner, and a contact without a company has none. This
-        // machine-only read selects notification candidates; delivery
-        // rechecks each candidate's current access.
-        let owner = match record.company_id {
-            Some(company_id) => self.company_owner(company_id).await?,
-            None => None,
+        // A company's discussion reaches the owners of its deals, and a
+        // contact's those of its company's; a contact without a company has
+        // none. This machine-only read selects notification candidates;
+        // delivery rechecks each candidate's current access.
+        let owners = match record.company_id {
+            Some(company_id) => crm.company_deal_owners(company_id).await?,
+            None => vec![],
         };
         Ok(DiscussionContext {
             name: record.name,
-            owner,
+            owners,
             file_type: None,
             is_task: false,
             participants: self.documents.participants(parent, root).await?,
@@ -151,31 +151,6 @@ impl<
             sender_profile_picture: None,
             link_share_access: None,
         })
-    }
-    /// The owner property of a CRM company, if set.
-    async fn company_owner(&self, company_id: Uuid) -> Result<Option<String>, rootcause::Report> {
-        let access = properties::domain::model::ViewReceipt::dangerously_assert_internal_user(
-            &company_id.to_string(),
-            entity_access::domain::models::EntityType::CrmCompany,
-        );
-        Ok(
-            match self
-                .properties
-                .get_system_property_value(
-                    &access,
-                    system_properties::SystemPropertyKey::CompanyOwner,
-                )
-                .await?
-            {
-                Some(models_properties::service::property_value::PropertyValue::EntityRef(
-                    refs,
-                )) => refs
-                    .into_iter()
-                    .find(|reference| reference.entity_type == models_properties::EntityType::User)
-                    .map(|reference| reference.entity_id),
-                _ => None,
-            },
-        )
     }
 }
 
@@ -232,7 +207,7 @@ impl DiscussionContextReader for PgDiscussionContext {
                     .fetch_one(&self.0).await?;
                 DiscussionContext {
                     name: row.name,
-                    owner: Some(row.owner),
+                    owners: vec![row.owner],
                     file_type: row.file_type,
                     is_task: row.is_task,
                     participants: vec![],

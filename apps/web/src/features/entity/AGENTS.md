@@ -42,3 +42,5 @@ From `apps/web`:
 - `bun run type-check`
 - `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`
   for search rows
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
+  for where a channel row shows a member's address

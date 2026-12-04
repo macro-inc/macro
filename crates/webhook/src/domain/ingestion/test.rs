@@ -2228,7 +2228,9 @@ async fn received_agent_mail_reaches_only_the_addressed_agent() {
         traceparent: Some(traceparent.to_owned()),
     }));
 
-    let candidate = agent_mail_stream_candidate(&event).expect("received mail streams");
+    let candidate = agent_mail_stream_candidate(&event)
+        .expect("received mail normalizes")
+        .expect("received mail streams");
     assert_eq!(
         candidate.audience,
         StreamAudience::User {
@@ -2281,4 +2283,32 @@ async fn received_agent_mail_reaches_only_the_addressed_agent() {
             .get("recipientUserId")
             .is_none()
     );
+}
+
+/// A `mail.changed` hint is for the web app's live mailbox view: it streams to
+/// no one, the agent included, and matches no webhook.
+#[tokio::test]
+async fn a_mail_change_hint_reaches_no_webhook_or_stream() {
+    use crate::domain::ingestion::stream::agent_mail_stream_candidate;
+    use agent_mail_events::{AgentMailTopicEvent, MailChangedMetadata};
+
+    let agent = "macro|agent@example.com";
+    let event = Event::new(AgentMailTopicEvent::Changed(MailChangedMetadata {
+        recipient_user_id: user_id(agent),
+        message_ids: vec!["msg-1".to_owned()],
+    }));
+    let access = MockAccessService::with_users(vec![]);
+    let repository = MockRepository::new(vec![agent.to_string()], vec![webhook("wh_agent", agent)]);
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access, repository.clone(), enqueuer.clone());
+
+    let candidate = agent_mail_stream_candidate(&event).expect("the hint is skipped");
+    service
+        .ingest_agent_mail_event(event)
+        .await
+        .expect("the hint is skipped");
+
+    assert!(candidate.is_none());
+    assert!(lock(&repository.state).match_calls.is_empty());
+    assert!(lock(&enqueuer.state).attempted_messages.is_empty());
 }

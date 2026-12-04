@@ -49,6 +49,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Seed values that arrive after a new event's composer opens (suggestions, the person's time zone) only into an untouched draft, re-basing its initial state so it stays clean.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
 - Constrain floating composers with the popover library's pane boundary, flip/shift, and collision padding; cap dimensions to the visible pane independently of viewport-sized library sizing.
+- Put the calendar grid's banners before the grid on every device (`CalendarGridColumn`): a phone's bottom bar floats over the end of the column.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
 - Omit single-occurrence visibility, recurrence, and guest-policy writes without mutating the staged series draft.
 - Compose phone menus as inline choices or pages inside the same sheet, never stacked drawers.
@@ -94,6 +95,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Preserve authorization, protected guests, and read-only team projections through recomposition.
 - Distinguish initial account/range loading from background refresh; never show another range's retained events.
 - Keep the sidebar mini-calendar free of occurrence subscriptions; preserve today, selection, and visible-range markers.
+- Key anything mounted for the open details on the selection (`selectedEventKey`, which only a new choice changes), never the occurrence id: a move or a create's landing replaces the id while the details follow it, and a remount closes what they have open.
 - Nest desktop source rows with ViewSidebar.Branch; keep Team out of office inside Calendars, initially folded, and persist disclosures with the shared user-scoped sidebar storage.
 - Filter cached team overlays by viewer/team member choices; use the shared people picker with stable open ordering and no upcoming area for zero choices.
 - Keep sidebar booking links in a persisted, five-row section; reuse SchedulingHost and existing dialogs for in-place details, editing, and creation.
@@ -103,5 +105,8 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Give each menu or popover in the calendar page's header, sidebar and search `onPointerDownOutside={closeMenuWithoutCreatingEvent}` (`utils/open-event-outside-press.ts`): the press that dismisses it otherwise reaches FullCalendar and opens a new event. A Kobalte popover handles an outside press only while it is the top layer, so one nested in event details or the composer needs its own.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
+- Word a series' repeat rule in the reader's zone wherever it sits beside dates in that zone (`eventRecurrenceDescription`), naming the event's zone only for a rule no wording says there. Read another zone's calendar day through `Intl.DateTimeFormat` parts: under Playwright's fixed clock (`page.clock`) `TZDateMini.tz` reads the local day.
+- The server stores an event's time zone on the event, never on its occurrences: `mapCalendarOccurrence` gives an occurrence without one the series' zone, and event details name it (Original time) only when its clock differs from the reader's and it isn't UTC, which Outlook gives some meetings it imports from another calendar's invitation (one sent in New York time keeps New York).
+- The calendar page's header, sidebar, phone menu, banners and prompts, event details, the teammate card, the Outlook Replace dialog, the composer (an agent's event draft too), Copy availability, the grid's `+N more` task flags and a mentioned event's hover card (its own words; the reference menu every item's card shares stays English) speak the interface language; the email invitation card, the universal input's event draft and Settings → Calendar (its availability times, time zone section and turn-off confirmation) don't yet. A part both kinds render (the guest picker, the repeat choices, the RSVP scope dialog and its errors, reminder labels, the time wheel's names (`AvailabilityPhoneTime` passes the option on), `TurnOffCalendarDialog`, a failed time zone save, Add to calendar) takes an `english` option (`inEnglishWhen`), or an `InEnglish` variant, that the untranslated surface sets.
 - Mount scoped popover content only while open so focus attaches and restores correctly.
 - Keep the agent tool's single proposed time and unsupported visibility read-only; do not invent alternatives.

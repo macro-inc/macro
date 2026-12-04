@@ -16,6 +16,8 @@ export type RecordedStatus = Exclude<CallRecordingStatus, 'off'>;
 export function RecordingStatusDot(props: {
   status: RecordedStatus;
   pending?: boolean;
+  /** Placement and size only, such as the call bar's larger dot. */
+  class?: string;
 }) {
   return (
     <Show
@@ -26,7 +28,8 @@ export function RecordingStatusDot(props: {
           data-call-recording-dot
           class={cn(
             'size-2 shrink-0 rounded-full',
-            props.status === 'recording' ? 'bg-failure' : 'bg-ink-disabled'
+            props.status === 'recording' ? 'bg-failure' : 'bg-ink-disabled',
+            props.class
           )}
         />
       }
@@ -34,7 +37,10 @@ export function RecordingStatusDot(props: {
       <span
         aria-hidden="true"
         data-call-recording-dot
-        class="flex size-2 shrink-0 items-center justify-center"
+        class={cn(
+          'flex size-2 shrink-0 items-center justify-center',
+          props.class
+        )}
       >
         <Spinner size="sm" decorative class="size-3 shrink-0" />
       </span>

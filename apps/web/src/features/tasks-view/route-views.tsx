@@ -17,7 +17,7 @@ import {
   useRouteParams,
   useSplitRouter,
 } from '@app/lib/split-router';
-import { projectDetailRoute, tasksSplitRoute } from '@app/routes/routes';
+import { projectDetailRoute } from '@app/routes/routes';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel } from '@components/app/side-panel';
@@ -177,9 +177,6 @@ export function ProjectDetailRouteView() {
                   discussionId: search.discussionId,
                 }}
                 navigationRequest={navigationRequest()}
-                onDelete={() =>
-                  navigate({ route: tasksSplitRoute, params: {} })
-                }
               />
             </SplitHeaderScope.Pane>
           </SidePanel.Root>

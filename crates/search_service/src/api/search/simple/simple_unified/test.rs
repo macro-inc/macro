@@ -1907,7 +1907,7 @@ fn read(filters: &mut SearchEntityFilters, query: &str) -> Result<ReadQuery, Sea
     read_query(
         filters,
         true,
-        split_search_terms(&[query.to_string()]),
+        split_operator_terms(&[query.to_string()]),
         MatchType::Partial,
         clock(),
         SEARCHER,
@@ -1943,6 +1943,47 @@ fn a_query_without_typed_operators_is_read_as_before() {
 }
 
 #[test]
+fn a_term_typed_in_quotes_is_text_to_find_never_an_operator_or_a_minus() {
+    let query = "launch \"from:me\" “type:doc” \"-plan\"";
+    let mut filters = every_kind_and_sessions();
+
+    let quoted = read(&mut filters, query).unwrap();
+
+    assert_eq!(quoted.terms, ["launch", "from:me", "type:doc", "-plan"]);
+    assert_eq!(quoted.typed.operators, 0);
+    assert!(
+        quoted.excluded_terms.is_empty(),
+        "a quoted minus leaves nothing out"
+    );
+    assert_eq!(quoted.from_me, None);
+    assert!(quoted.include_crm, "nothing was read as a condition");
+    assert!(quoted.conditions.excluded_sub_types.is_empty());
+    assert_eq!(quoted.name_search_term(query), query);
+
+    let mut filters = every_kind_and_sessions();
+    let mail = read(&mut filters, "\"subject:lunch\" “is:unread” launch").unwrap();
+
+    assert_eq!(mail.terms, ["subject:lunch", "is:unread", "launch"]);
+    assert!(filters.email_filters.text_matches.is_empty());
+    assert_eq!(mail.from_me, None);
+
+    let mut filters = every_kind_and_sessions();
+    let alone = read(&mut filters, "\"-plan\"").unwrap();
+
+    assert_eq!(
+        alone.terms,
+        ["-plan"],
+        "a quoted minus alone is a word to find"
+    );
+
+    let mut filters = every_kind_and_sessions();
+    let values = read(&mut filters, "from:\"Ana Lima\" launch -\"team lunch\"").unwrap();
+
+    assert_eq!(values.terms, ["launch"]);
+    assert_eq!(values.excluded_terms, ["team lunch"]);
+}
+
+#[test]
 fn an_or_between_words_is_no_word_to_find_or_mark() {
     let mut filters = every_kind_and_sessions();
 
@@ -1950,7 +1991,7 @@ fn an_or_between_words_is_no_word_to_find_or_mark() {
 
     assert_eq!(words.terms, ["tea", "coffee"]);
     assert_eq!(
-        channel_name_search_term(&words.name_search_term("tea OR coffee")),
+        words.channel_name_search_term("tea OR coffee"),
         "tea coffee",
         "channel names are matched word by word"
     );
@@ -1983,7 +2024,10 @@ fn names_keep_an_or_between_words_as_their_phrase() {
     let wordless = read_query(
         &mut filters,
         true,
-        drop_wordless_terms(split_search_terms(&[query.to_string()]), MatchType::Partial),
+        drop_wordless_terms(
+            split_operator_terms(&[query.to_string()]),
+            MatchType::Partial,
+        ),
         MatchType::Partial,
         clock(),
         SEARCHER,
@@ -2015,9 +2059,9 @@ fn an_or_alone_is_still_searched() {
 
     assert_eq!(alone.terms, ["or"]);
     assert_eq!(alone.name_search_term("or"), "or");
-    assert_eq!(channel_name_search_term("or"), "or");
+    assert_eq!(alone.channel_name_search_term("or"), "or");
     assert_eq!(
-        channel_name_search_term("OR -"),
+        channel_name_search_term(&typed_terms(&["OR -".to_string()])),
         "OR -",
         "a term without a letter or digit is no word to find in its place"
     );
@@ -2034,13 +2078,95 @@ fn an_or_alone_is_still_searched() {
 }
 
 #[test]
+fn a_quoted_or_is_a_word_to_find_in_names_too() {
+    let mut filters = every_kind_and_sessions();
+
+    let words = read(&mut filters, "cloudflare \"OR\" webhook").unwrap();
+
+    assert_eq!(words.terms, ["cloudflare", "OR", "webhook"]);
+    assert_eq!(
+        words.name_search_term("cloudflare \"OR\" webhook"),
+        "cloudflare \"OR\" webhook",
+        "names match the query as typed"
+    );
+    assert_eq!(
+        words.channel_name_search_term("cloudflare \"OR\" webhook"),
+        "cloudflare OR webhook"
+    );
+
+    let mut filters = every_kind_and_sessions();
+    let typed = "type:channel cloudflare “or” webhook";
+    let beside_operator = read(&mut filters, typed).unwrap();
+
+    assert_eq!(beside_operator.terms, ["cloudflare", "or", "webhook"]);
+    assert_eq!(
+        beside_operator.name_search_term(typed),
+        "cloudflare or webhook"
+    );
+    assert_eq!(
+        beside_operator.channel_name_search_term(typed),
+        "cloudflare or webhook",
+        "the quoted word stays beside an operator too"
+    );
+
+    let mut filters = every_kind_and_sessions();
+    let alone = read(&mut filters, "type:doc \"OR\"").unwrap();
+
+    assert_eq!(
+        alone.terms,
+        ["OR"],
+        "a quoted OR is the word an operator needs"
+    );
+}
+
+#[test]
+fn a_quoted_or_after_a_joining_or_stays_in_channel_names() {
+    let mut filters = every_kind_and_sessions();
+    let typed = "type:channel tea OR \"OR\" coffee";
+    let joined = read(&mut filters, typed).unwrap();
+
+    assert_eq!(joined.terms, ["tea", "OR", "coffee"]);
+    assert_eq!(joined.channel_name_search_term(typed), "tea OR coffee");
+
+    let mut filters = every_kind_and_sessions();
+    let typed = "tea OR \"OR\" -draft";
+    let minus = read(&mut filters, typed).unwrap();
+
+    assert_eq!(minus.channel_name_search_term(typed), "tea OR");
+
+    let mut filters = every_kind_and_sessions();
+    let long = "a".repeat(MAX_TERM_CHARS + 5);
+    let typed = format!("type:channel \"OR\" {long}");
+    let cut = read(&mut filters, &typed).unwrap();
+
+    assert_eq!(
+        cut.channel_name_search_term(&typed),
+        format!("OR {}", "a".repeat(MAX_TERM_CHARS)),
+        "a word cut to length can't be found as typed, and the quoted OR stays"
+    );
+}
+
+#[test]
+fn a_phrase_keeps_its_or_in_channel_names() {
+    let mut filters = every_kind_and_sessions();
+
+    let phrase = read(&mut filters, "\"tea or coffee\"").unwrap();
+
+    assert_eq!(phrase.terms, ["tea or coffee"]);
+    assert_eq!(
+        phrase.channel_name_search_term("\"tea or coffee\""),
+        "tea or coffee"
+    );
+}
+
+#[test]
 fn query_syntax_keeps_its_or() {
     let mut filters = every_kind_and_sessions();
 
     let read = read_query(
         &mut filters,
         true,
-        split_search_terms(&["tea OR \"green tea\"".to_string()]),
+        split_operator_terms(&["tea OR \"green tea\"".to_string()]),
         MatchType::Query,
         clock(),
         SEARCHER,
@@ -2417,7 +2543,7 @@ fn a_regexp_search_reads_a_minus_as_syntax() {
     let read = read_query(
         &mut every_kind_and_sessions(),
         true,
-        split_search_terms(&["budget -draft".to_string()]),
+        split_operator_terms(&["budget -draft".to_string()]),
         MatchType::Regexp,
         clock(),
         SEARCHER,

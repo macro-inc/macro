@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { toast } from '@core/component/Toast/Toast';
 import { UserIcon, type UserIconProps } from '@core/component/UserIcon';
@@ -9,7 +10,6 @@ import {
   getInitialsFromName,
 } from '@core/user';
 import { writeClipboardData } from '@core/util/dataTransfer';
-import { plural } from '@core/util/string';
 import { openExternalUrl } from '@core/util/url';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import BellSimpleIcon from '@icon/system/regular/bell-simple.svg';
@@ -61,35 +61,38 @@ import {
   resolveReminderOverrides,
 } from '../utils/event-reminders';
 import {
-  formatEventScheduleInEnglish,
+  formatEventSchedule,
   parseCalendarDate,
 } from '../utils/event-schedule';
 import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
-import { eventRecurrenceDescription } from '../utils/recurrence';
+import {
+  eventRecurrenceDescription,
+  zoneReadsReaderClock,
+} from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
 
 const ATTENDEE_RESPONSE = {
   accepted: {
-    label: 'Accepted',
+    label: () => t('calendar.attendeeAccepted'),
     class: 'text-success',
     icon: CheckIcon,
   },
   declined: {
-    label: 'Declined',
+    label: () => t('calendar.attendeeDeclined'),
     class: 'text-failure',
     icon: XIcon,
   },
   tentative: {
-    label: 'Tentative',
+    label: () => t('calendar.attendeeTentative'),
     class: 'text-warning',
     icon: QuestionMarkIcon,
   },
 } satisfies Record<
   Exclude<AttendeeResponseStatus, 'needs_action'>,
-  { label: string; class: string; icon: typeof CheckIcon }
+  { label: () => string; class: string; icon: typeof CheckIcon }
 >;
 
 function isUsableDisplayName(value: string, email: string) {
@@ -176,8 +179,9 @@ function CalendarUserItem(props: {
             props.nameClass
           )}
         >
-          {props.displayName()}
-          <Show when={props.isSelf}> (you)</Show>
+          {props.isSelf
+            ? t('calendar.attendeeYou', { name: props.displayName() })
+            : props.displayName()}
         </span>
         <Show when={email()}>
           {(address) => (
@@ -213,10 +217,10 @@ function CalendarAttendeeItem(props: {
     attendee.isOrganizer || attendee.isOptional ? (
       <>
         <Show when={attendee.isOrganizer}>
-          <span>Organizer</span>
+          <span>{t('calendar.organizer')}</span>
         </Show>
         <Show when={attendee.isOptional}>
-          <span>Optional</span>
+          <span>{t('calendar.optionalGuest')}</span>
         </Show>
       </>
     ) : undefined;
@@ -228,8 +232,8 @@ function CalendarAttendeeItem(props: {
   const trailing = response ? (
     <span
       role="img"
-      aria-label={response.label}
-      title={response.label}
+      aria-label={response.label()}
+      title={response.label()}
       class={`shrink-0 ${response.class}`}
     >
       <Dynamic component={response.icon} aria-hidden="true" class="size-3.5" />
@@ -372,8 +376,11 @@ function EventRemindersItem(props: {
           <For each={reminders()}>
             {(reminder) => (
               <span>
-                {formatReminderOffset(reminder.minutes)}
-                {reminder.method === REMINDER_METHOD_POPUP ? '' : ' (email)'}
+                {reminder.method === REMINDER_METHOD_POPUP
+                  ? formatReminderOffset(reminder.minutes)
+                  : t('calendar.reminderByEmail', {
+                      reminder: formatReminderOffset(reminder.minutes),
+                    })}
               </span>
             )}
           </For>
@@ -414,7 +421,7 @@ function CalendarSourceItem(props: {
         <Show when={createdBy()}>
           {(name) => (
             <div class="text-xs text-ink-extra-muted sm:text-xxs">
-              Created by: {name()}
+              {t('calendar.createdBy', { name: name() })}
             </div>
           )}
         </Show>
@@ -444,7 +451,7 @@ function CalendarOrganizerItem(props: { organizer: CalendarPerson }) {
           email={props.organizer.email}
           iconProps={iconProps}
           isSelf={props.organizer.isSelf}
-          secondaryLabel="Organizer"
+          secondaryLabel={t('calendar.organizer')}
           secondaryLabelPosition="above"
         />
       </div>
@@ -452,21 +459,48 @@ function CalendarOrganizerItem(props: { organizer: CalendarPerson }) {
   );
 }
 
+/**
+ * Names of UTC itself. Outlook gives some meetings it imports from another
+ * calendar's invitation UTC as their zone, which says nothing of where the
+ * meeting is held, so details name no original time for one.
+ */
+const UTC_ZONES = new Set([
+  'UTC',
+  'Etc/UTC',
+  'Etc/UCT',
+  'UCT',
+  'Etc/Universal',
+  'Universal',
+  'Etc/Zulu',
+  'Zulu',
+  'GMT',
+  'Etc/GMT',
+  'Etc/GMT0',
+  'Etc/GMT+0',
+  'Etc/GMT-0',
+  'GMT0',
+  'Etc/Greenwich',
+  'Greenwich',
+]);
+
 function formatOriginalTimeZone(
   event: CalendarEvent,
   timeFormat: CalendarTimeFormat
 ) {
-  if (event.allDay || !event.timeZone) return undefined;
+  if (event.allDay || !event.timeZone || UTC_ZONES.has(event.timeZone))
+    return undefined;
+  const start = parseCalendarDate(event.start);
+  if (zoneReadsReaderClock(event.timeZone, start)) return undefined;
 
   try {
-    const time = new Intl.DateTimeFormat(undefined, {
+    const time = new Intl.DateTimeFormat(formatLocale(), {
       ...CALENDAR_TIME_FORMAT_OPTIONS[timeFormat],
       timeZone: event.timeZone,
       timeZoneName: 'short',
-    }).format(parseCalendarDate(event.start));
-    return `Original time: ${time} · ${event.timeZone}`;
+    }).format(start);
+    return t('calendar.originalTime', { time, timeZone: event.timeZone });
   } catch {
-    return `Original timezone: ${event.timeZone}`;
+    return t('calendar.originalTimeZone', { timeZone: event.timeZone });
   }
 }
 
@@ -482,12 +516,12 @@ export function EventDetails(props: {
   );
   const conferenceLabel = () =>
     macroMeetingUrl()
-      ? 'Join Macro call'
+      ? t('calendar.joinMacroCall')
       : props.event.conferenceProvider === 'google_meet'
-        ? 'Join Google Meet'
+        ? t('calendar.joinGoogleMeet')
         : props.event.conferenceProvider === 'microsoft_teams'
-          ? 'Join Microsoft Teams'
-          : 'Join meeting';
+          ? t('calendar.joinMicrosoftTeams')
+          : t('calendar.joinMeeting');
   const attribution = createMemo(() => eventAttribution(props.event));
   const originalTimeZone = createMemo(() =>
     formatOriginalTimeZone(props.event, props.timeFormat)
@@ -540,17 +574,16 @@ export function EventDetails(props: {
           {props.event.title}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
-          {formatEventScheduleInEnglish(props.event, props.timeFormat)}
+          {formatEventSchedule(props.event, props.timeFormat)}
         </div>
         <Show when={props.event.eventType === 'out_of_office'}>
           <div class="select-text text-sm text-ink-extra-muted sm:text-xs">
-            Out of office
+            {t('calendar.detailsOutOfOffice')}
           </div>
         </Show>
         <Show when={props.event.isSnapshot}>
           <div class="select-text text-sm text-ink-extra-muted sm:text-xs">
-            Your copy of a shared event. It doesn't update when the organizer
-            changes it.
+            {t('calendar.detailsSnapshot')}
           </div>
         </Show>
         <Show when={recurrenceDescription()}>
@@ -581,15 +614,15 @@ export function EventDetails(props: {
                 <ArrowSquareOutIcon class="size-3.5 shrink-0" />
               </Button>
               <CopyButton
-                aria-label="Copy call link"
-                tooltip="Copy call link"
+                aria-label={t('calendar.copyCallLink')}
+                tooltip={t('calendar.copyCallLink')}
                 variant="ghost"
                 size="icon-sm"
                 class="shrink-0"
                 onClick={async () => {
                   if (await writeClipboardData({ 'text/plain': url() }))
                     return true;
-                  toast.failure('Could not copy call link');
+                  toast.failure(t('calendar.copyCallLinkFailed'));
                   return false;
                 }}
                 icon={<CopyIcon class="size-3.5" />}
@@ -668,8 +701,10 @@ export function EventAttendeesSection(props: {
             <UsersIcon class="size-5 shrink-0 text-ink-extra-muted sm:size-4" />
             <span>
               {props.guestListHidden
-                ? 'Guest list hidden'
-                : `${props.attendees.length} ${plural('attendee', props.attendees.length)}`}
+                ? t('calendar.detailsGuestListHidden')
+                : t('calendar.attendeeCount', {
+                    count: props.attendees.length,
+                  })}
             </span>
             <CaretDownIcon
               aria-hidden="true"

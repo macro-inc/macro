@@ -118,6 +118,14 @@ define_system_properties! {
 }
 
 impl SystemPropertyKey {
+    /// A company's own Stage, Owner and Revenue. Companies no longer hold
+    /// them: deals live on pipeline entries.
+    pub const COMPANY_DEAL_FIELD_UUIDS: [Uuid; 3] = [
+        Self::STAGE_UUID,
+        Self::COMPANY_OWNER_UUID,
+        Self::REVENUE_UUID,
+    ];
+
     /// Returns the property definition IDs that are required (cannot be removed) for a given entity type.
     /// These are fundamental built-in properties that define the entity's core behavior.
     ///
@@ -136,11 +144,6 @@ impl SystemPropertyKey {
                 Self::EFFORT_UUID,
                 Self::STORY_POINTS_UUID,
                 Self::RELEVANT_DOCUMENTS_UUID,
-            ],
-            EntityType::Company => &[
-                Self::STAGE_UUID,
-                Self::COMPANY_OWNER_UUID,
-                Self::REVENUE_UUID,
             ],
             EntityType::Initiative => &[
                 Self::ASSIGNEES_UUID,
@@ -254,11 +257,9 @@ mod tests {
 
     #[test]
     fn test_required_property_ids_for_company() {
-        let required = SystemPropertyKey::required_property_ids_for_entity(EntityType::Company);
-        assert_eq!(required.len(), 3);
-        assert!(required.contains(&SystemPropertyKey::STAGE_UUID));
-        assert!(required.contains(&SystemPropertyKey::COMPANY_OWNER_UUID));
-        assert!(required.contains(&SystemPropertyKey::REVENUE_UUID));
+        assert!(
+            SystemPropertyKey::required_property_ids_for_entity(EntityType::Company).is_empty()
+        );
     }
 
     #[test]

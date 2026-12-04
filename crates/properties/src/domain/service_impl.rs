@@ -58,8 +58,9 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_property_applicable_to, reject_company_deal_field,
-    reject_derived_property, retain_caller_visible_tags,
+    extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
+    is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
+    reject_derived_property, retain_caller_visible_tags, retain_non_deal_properties,
 };
 
 // Database cells must commit with their table version and change journal.
@@ -674,7 +675,7 @@ where
             .authenticated_user()
             .map(|user| user.as_ref())
             .unwrap_or_default();
-        Ok(self
+        let mut properties = self
             .repository
             .get_entity_properties(
                 access.entity_id(),
@@ -682,7 +683,17 @@ where
                 tag_viewer_user_id,
             )
             .await
-            .map_err(anyhow::Error::from)?)
+            .map_err(anyhow::Error::from)?;
+        properties.retain(|property| {
+            !is_company_deal_definition(
+                property.property_definition_id,
+                &property.owner,
+                &property.display_name,
+                property.data_type,
+                property.is_multi_select,
+            )
+        });
+        Ok(properties)
     }
 
     #[tracing::instrument(skip(self, user_id), err)]
@@ -703,6 +714,9 @@ where
         access: &ViewReceipt,
         property_definition_id: Uuid,
     ) -> Result<Option<PropertyValue>, PropertiesErr> {
+        if is_system_company_deal_field(property_definition_id) {
+            return Ok(None);
+        }
         let subject = self.resolve_subject(access).await?;
         Ok(self
             .repository
@@ -721,6 +735,11 @@ where
         access: &ViewReceipt,
         property_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
+        let property_ids: Vec<Uuid> = property_ids
+            .iter()
+            .copied()
+            .filter(|id| !is_system_company_deal_field(*id))
+            .collect();
         if property_ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -731,7 +750,7 @@ where
             .get_entity_property_values(
                 access.entity_id(),
                 subject.storage_entity_type,
-                property_ids,
+                &property_ids,
             )
             .await
             .map_err(anyhow::Error::from)?)
@@ -1584,6 +1603,7 @@ where
 
         Ok(definitions
             .into_iter()
+            .filter(|d| !is_company_deal_property(d))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.id, et))
@@ -1612,6 +1632,7 @@ where
 
         Ok(definitions
             .into_iter()
+            .filter(|d| !is_company_deal_property(&d.definition))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.definition.id, et))
@@ -2275,6 +2296,7 @@ where
             .await
             .map_err(anyhow::Error::from)?;
         retain_caller_visible_tags(&mut properties, access.auth());
+        retain_non_deal_properties(&mut properties);
         Ok(properties)
     }
 
@@ -2364,6 +2386,7 @@ where
                 .remove(&subject.storage_key())
                 .unwrap_or_default();
             retain_caller_visible_tags(&mut properties, receipt.auth());
+            retain_non_deal_properties(&mut properties);
             result.insert(subject.canonical_key, properties);
         }
 

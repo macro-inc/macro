@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -52,16 +53,16 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
       try {
         latest = await availability.refreshRange(rangeKey);
       } catch {
-        if (!disposed) toast.failure('Failed to load availability');
+        if (!disposed) toast.failure(t('calendar.copyAvailabilityLoadToast'));
         return;
       }
       if (disposed) return;
       if (!latest) {
-        toast.alert('Calendar is still syncing. Try again shortly.');
+        toast.alert(t('calendar.copyAvailabilitySyncing'));
         return;
       }
       if (!latest.days.length) {
-        toast.alert('No free time in that range');
+        toast.alert(t('calendar.copyAvailabilityNoFreeTimeToast'));
         return;
       }
 
@@ -77,10 +78,10 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
           setCopiedRange(rangeKey);
           resetCopied = setTimeout(() => setCopiedRange(undefined), 2500);
         } else {
-          toast.failure('Failed to copy availability');
+          toast.failure(t('calendar.copyAvailabilityCopyFailed'));
         }
       } catch {
-        if (!disposed) toast.failure('Failed to copy availability');
+        if (!disposed) toast.failure(t('calendar.copyAvailabilityCopyFailed'));
       }
     } finally {
       if (!disposed) setCopying(undefined);
@@ -97,10 +98,12 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
       <ActionDialogShell>
         <ActionDialogShell.Body>
           <ActionDialogShell.Header class="flex items-start justify-between gap-3">
-            <ActionDialogShell.Title>Copy availability</ActionDialogShell.Title>
+            <ActionDialogShell.Title>
+              {t('calendar.copyAvailability')}
+            </ActionDialogShell.Title>
             <Button
-              aria-label="Close availability dialog"
-              tooltip="Close availability dialog"
+              aria-label={t('calendar.copyAvailabilityClose')}
+              tooltip={t('calendar.copyAvailabilityClose')}
               variant="ghost"
               size="icon-sm"
               onClick={() => props.onOpenChange(false)}
@@ -109,7 +112,9 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
             </Button>
           </ActionDialogShell.Header>
           <section class="space-y-3">
-            <h3 class="text-sm font-medium text-ink">Availability settings</h3>
+            <h3 class="text-sm font-medium text-ink">
+              {t('calendar.copyAvailabilitySettings')}
+            </h3>
             <AvailabilityTimeSettings
               startTime={settings().startTime}
               endTime={settings().endTime}
@@ -119,7 +124,7 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
             />
             <ToggleSwitch
               size="md"
-              label="Exclude weekends"
+              label={t('calendar.copyAvailabilityExcludeWeekends')}
               checked={settings().excludeWeekends}
               onChange={setExcludeWeekends}
             />
@@ -131,13 +136,13 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
               role="alert"
               class="flex w-full items-center justify-between gap-2 text-sm text-ink-muted"
             >
-              Could not load availability.
+              {t('calendar.copyAvailabilityLoadFailed')}
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={availability.retry}
               >
-                Retry
+                {t('calendar.retry')}
               </Button>
             </div>
           </Show>
@@ -151,12 +156,27 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
                 !availability.days()?.[option.key]?.length;
               const reason = () => {
                 if (availability.isError())
-                  return 'Could not check availability';
-                if (!availability.days()) return 'Checking availability…';
-                if (unavailable()) return 'No free time in this range';
+                  return t('calendar.copyAvailabilityCheckFailed');
+                if (!availability.days())
+                  return t('calendar.copyAvailabilityChecking');
+                if (unavailable())
+                  return t('calendar.copyAvailabilityNoFreeTime');
                 return '';
               };
               const isCopying = () => copying() === option.key;
+              const buttonName = (range: string) => {
+                if (isCopying())
+                  return t('calendar.copyAvailabilityCopyingRange', { range });
+                if (copied())
+                  return t('calendar.copyAvailabilityRangeCopied', { range });
+                const why = reason();
+                return why
+                  ? t('calendar.copyAvailabilityForRangeBlocked', {
+                      range,
+                      reason: why,
+                    })
+                  : t('calendar.copyAvailabilityForRange', { range });
+              };
               return (
                 <Tooltip
                   as="span"
@@ -173,13 +193,7 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
                       isCopying() &&
                         'data-disabled:opacity-100 disabled:opacity-100'
                     )}
-                    aria-label={
-                      isCopying()
-                        ? `Copying availability for ${option.label}`
-                        : copied()
-                          ? `${option.label} availability copied`
-                          : `Copy availability for ${option.label}${reason() ? `: ${reason()}` : ''}`
-                    }
+                    aria-label={buttonName(option.label)}
                     aria-busy={isCopying()}
                     disabled={disabled()}
                     onClick={() =>
@@ -216,7 +230,7 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
                             isCopying() && 'animate-spin'
                           )}
                         />
-                        Copying…
+                        {t('calendar.copyAvailabilityCopying')}
                       </span>
                       <span
                         class={cn(
@@ -224,7 +238,7 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
                           copied() && !isCopying() ? 'opacity-100' : 'opacity-0'
                         )}
                       >
-                        Copied
+                        {t('calendar.copyAvailabilityCopied')}
                         <CheckIcon class="size-4 text-success" />
                       </span>
                     </span>
@@ -235,9 +249,9 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
           </For>
           <span role="status" class="sr-only">
             {copying()
-              ? 'Copying availability'
+              ? t('calendar.copyAvailabilityCopyingStatus')
               : copiedRange()
-                ? 'Availability copied'
+                ? t('calendar.copyAvailabilityCopiedStatus')
                 : ''}
           </span>
         </ActionDialogShell.Footer>

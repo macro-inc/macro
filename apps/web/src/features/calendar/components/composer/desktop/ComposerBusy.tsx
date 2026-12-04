@@ -12,7 +12,7 @@ export function ComposerBusy() {
         finish="flat"
         size="md"
         disabled={model.transparencyIsDisabled()}
-        aria-label={t('calendar.availability')}
+        aria-label={t('calendar.composerAvailability')}
       >
         {model.transparency() === 'transparent'
           ? t('calendar.free')

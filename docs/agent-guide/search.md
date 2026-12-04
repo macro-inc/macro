@@ -48,7 +48,13 @@ and a repeated `type:`, `status:` or `priority:` joins as alternatives
 (`type:task type:doc`). Anywhere else `OR` is no search word (the service
 drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
-keep it inside the phrase they match (`more or less`). `type:` also takes plurals, the Search view's names
+keep it inside the phrase they match (`more or less`). Typed in quotes
+(`"OR"`, `“or”`) it is a word to find, joins nothing, and channel names keep
+it (`split_operator_terms`, `splitOperatorTerms`). So is any term typed in
+quotes from its start: `"from:me"`, `“type:doc”` and `"-plan"` are searched
+as text, never drawn, read as an operator or left out, in Search, Mail and a
+channel's find bar; a quote after an operator's name or a minus
+(`tag:"team offsite"`, `-"team lunch"`) still holds its value or phrase. `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,
@@ -78,11 +84,17 @@ among them mail drops out. Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator, unless another operator applies to no
-task: `from:me author:me` finds the events the person organized. With no type,
-operators that share no kind of item (`from:me assignee:me`, `status:open
-from:me`) are all drawn and find nothing, and the empty state says
-`“from:me” and “assignee:me” find different kinds of items.`
-(`searchOperatorsApart`). `in:<name>`
+task: `from:me author:me` finds the events the person organized. Operators
+that share no kind of item, a `type:` among them or not (`from:me
+assignee:me`, `status:open from:me`, `type:task from:me`), are all drawn and
+find nothing, and the empty state says `“from:me” and “assignee:me” find
+different kinds of items.` (`searchOperatorsApart`), ahead of a name among
+them that names nothing; people's names beside them are not looked up. When
+every two share a kind but all of them none, it names the first operator
+that leaves the others none, beside the ones before it that leave it none
+(`“status:open OR status:missed from:me” and “author:me”`, without a
+`tag:` beside them). Search for in `Cmd+K` takes them without a word.
+`in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; Mail's views, the Mail field's own search and a single `-from:`
 beside `type:email` keep Mail's meaning, while a `-from:` joined by `OR`
@@ -123,10 +135,13 @@ the inboxes the person owns; someone who shared their inbox with the person
 is still offered, as `from:me` leaves that inbox out), on desktop and phone
 alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
-within it, keeping the highlighted row in view while the field stays put. The
-Search view lists them above the results, as Mail lists its own
-(`suggestionsHost`, a slot `SoupView` keeps between its header and the list),
-so they move the results down rather than cover them. A press or tap in the
+within it, keeping the highlighted row in view while the field stays put; when
+less than about three rows' room is left, the card scrolls to the highlighted
+row instead. The Search view lists them above the results, as Mail lists its
+own (`suggestionsHost`, a slot `SoupView` keeps between its header and the
+list), so they move the results down rather than cover them; in a split too
+short for all of them they take the room left below the header and scroll,
+keeping the highlighted row in view. A press or tap in the
 results takes focus from the field before its click; the rows stay until that
 click is over, so it lands on the result that was pressed. With
 no row highlighted, Enter and
@@ -359,7 +374,11 @@ Tag, Date, Unread** sit in a horizontal pill row at the top, below the
 status-bar safe area; the query input stays in the bottom dock. A starter writes
 its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
-picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
+picked date, and Unread toggles `is:unread`. A hardware keyboard on a phone or
+tablet walks those rows, then Date's spans, from the field as on desktop: ArrowUp with none highlighted takes the last row and the caret stays,
+ArrowUp on the first goes back to none, and Enter or Tab takes the highlighted
+row (Mail's `moveSuggestionHighlight`); with none highlighted, Enter still runs
+the search, as the keyboard's Search key does. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
 it. Types the search joins as alternatives (`type:task OR type:meeting`) are
 each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
@@ -447,7 +466,8 @@ search (`match_channel_names.sql`, one member probe per channel and address
 word, under a 5 s statement timeout only then), which Search, the SDK's
 `channels.search` and the agent's NameSearch use, with the query's phrase
 quotes left out (`simple_channel::search_names`), so a quoted phrase matches
-as its words; `in:#` names match whole
+as its words; Search and the agent's NameSearch (`/search/channel/name`) drop
+an `OR` between words, as no channel name needs it; `in:#` names match whole
 channel names only (`member_address: None`). The client
 applies the same rule to its local rows with `memberAddressMatch`
 (`core/util/member-address-match.ts`), through `createFreshSearch`'s
@@ -459,8 +479,9 @@ beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
 `EntityTitle`); a DM or a group named after its people doesn't.
 `createSearchState` sets it on both lists it returns, `localFuzzyResults` and
 `serviceSearchResults`, because the Search view builds its rows from those and
-not from the merged `data`. A wide channel row with a latest message draws it
-in its own slot after the 10rem name column (`ChannelWideContent`). Phone
+not from the merged `data`. Every wide channel row draws it in its own slot
+after the 10rem name column, with or without a latest message, so the
+addresses line up (`ChannelWideContent`); narrow rows keep it after the name. Phone
 Search lists Cmd+K's items, which leave it out as Cmd+K does. Local rows
 match a quoted address in part, as they match names loosely, and leave out a
 channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's

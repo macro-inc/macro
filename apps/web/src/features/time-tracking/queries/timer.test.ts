@@ -53,7 +53,15 @@ const [sessionWindow] = windowsOfSpan(session);
 const PLANNED = `PlannedSessionsCacheWrite ${JSON.stringify({
   input: plannedSessionsInput(sessionWindow),
 })}`;
-const TASK_LIST = `TaskPlannedSessionsCacheWrite ${JSON.stringify({ taskId: TASK })}`;
+const NOW = new Date(2026, 11, 8, 11, 30);
+const TASK_LIST = `TaskPlannedSessionsCacheWrite ${JSON.stringify({
+  taskId: TASK,
+  from: new Date(2026, 11, 8).toISOString(),
+})}`;
+/** The task's list as a server from before `from` lists it. */
+const EARLIER_TASK_LIST = `TaskPlannedSessionsWithoutFromCacheWrite ${JSON.stringify(
+  { taskId: TASK }
+)}`;
 const LOGGED = `LoggedTimeCacheWrite ${JSON.stringify({
   input: loggedTimeInput(windowOfDay(DAY)),
 })}`;
@@ -196,7 +204,10 @@ describe('stopTimer', () => {
     const { host, writes } = cache(calendarReads());
     const { client } = server(() => stopReply(SESSION));
 
-    const result = await stopTimer({ timerId: TIMER }, { client, host });
+    const result = await stopTimer(
+      { timerId: TIMER },
+      { client, host, now: () => NOW }
+    );
 
     expect(result._unsafeUnwrap()).toMatchObject({
       kind: 'committed',
@@ -241,6 +252,35 @@ describe('stopTimer', () => {
     });
   });
 
+  it('takes the session it replaced off a task list read from a server from before `from`', async () => {
+    const { host, writes } = cache({
+      [EARLIER_TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    });
+    const { client } = server(() => stopReply(SESSION));
+
+    await stopTimer({ timerId: TIMER }, { client, host, now: () => NOW });
+
+    expect(writes.map(({ list, data }) => [list, data])).toEqual([
+      [
+        EARLIER_TASK_LIST,
+        {
+          user: {
+            id: 'viewer',
+            taskPlannedSessions: { sessions: [], nextCursor: null },
+          },
+        },
+      ],
+    ]);
+  });
+
   it('asks a server from before planned sessions without the replaced session, and still lists the entry', async () => {
     const { host, writes } = cache(calendarReads());
     const { client, sent } = server((operation) =>
@@ -252,7 +292,10 @@ describe('stopTimer', () => {
         : stopReply(null)
     );
 
-    const result = await stopTimer({ timerId: TIMER }, { client, host });
+    const result = await stopTimer(
+      { timerId: TIMER },
+      { client, host, now: () => NOW }
+    );
 
     expect(sent).toEqual(['StopTimer', 'StopTimerWithoutSession']);
     expect(result._unsafeUnwrap()).toMatchObject({
@@ -266,7 +309,7 @@ describe('stopTimer', () => {
     const { host, writes } = cache({}, null);
     const { client } = server(() => stopReply(SESSION));
 
-    await stopTimer({ timerId: TIMER }, { client, host });
+    await stopTimer({ timerId: TIMER }, { client, host, now: () => NOW });
 
     expect(writes).toEqual([]);
   });
@@ -282,7 +325,10 @@ describe('stopTimer', () => {
       }),
     }));
 
-    const result = await stopTimer({ timerId: TIMER }, { client, host });
+    const result = await stopTimer(
+      { timerId: TIMER },
+      { client, host, now: () => NOW }
+    );
 
     expect(result.isErr()).toBe(true);
     expect(writes).toEqual([]);
@@ -344,7 +390,10 @@ describe('startTimer', () => {
       startReply({ stoppedEntry: entry, stoppedReplacedSession: REPLACED })
     );
 
-    await startTimer({ id: 'next-timer', taskId: TASK }, { client, host });
+    await startTimer(
+      { id: 'next-timer', taskId: TASK },
+      { client, host, now: () => NOW }
+    );
 
     expect(writes.map(({ list }) => list).sort()).toEqual(
       [LOGGED, PLANNED, TASK_LIST].sort()
@@ -357,7 +406,7 @@ describe('startTimer', () => {
 
     await startTimer(
       { id: 'restart', taskId: TASK, restoreSession: REPLACED },
-      { client, host }
+      { client, host, now: () => NOW }
     );
 
     expect(
@@ -384,13 +433,71 @@ describe('startTimer', () => {
     });
   });
 
+  it('puts a session it planned again back on a task list read from a server from before `from`', async () => {
+    const { host, writes } = cache({
+      [EARLIER_TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: { sessions: [], nextCursor: null },
+        },
+      },
+    });
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => NOW }
+    );
+
+    expect(writes.map(({ list, data }) => [list, data])).toEqual([
+      [
+        EARLIER_TASK_LIST,
+        {
+          user: {
+            id: 'viewer',
+            taskPlannedSessions: {
+              sessions: [sessionRef(SESSION)],
+              nextCursor: null,
+            },
+          },
+        },
+      ],
+    ]);
+  });
+
+  it('keeps a session it planned again off the task list once that session has ended before today', async () => {
+    const nextDay = new Date(2026, 11, 9, 9);
+    const nextDayList = `TaskPlannedSessionsCacheWrite ${JSON.stringify({
+      taskId: TASK,
+      from: new Date(2026, 11, 9).toISOString(),
+    })}`;
+    const { [PLANNED]: windowRead } = readsWithoutSession();
+    const { host, writes } = cache({
+      [PLANNED]: windowRead,
+      [nextDayList]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: { sessions: [], nextCursor: null },
+        },
+      },
+    });
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => nextDay }
+    );
+
+    expect(writes.map(({ list }) => list)).toEqual([PLANNED]);
+  });
+
   it('leaves the restored session to the push when the cache no longer holds it', async () => {
     const { host, writes } = cache(readsWithoutSession(), null);
     const { client } = server(() => startReply());
 
     await startTimer(
       { id: 'restart', taskId: TASK, restoreSession: REPLACED },
-      { client, host }
+      { client, host, now: () => NOW }
     );
 
     expect(writes).toEqual([]);
@@ -407,7 +514,7 @@ describe('startTimer', () => {
 
     await startTimer(
       { id: 'restart', taskId: TASK, restoreSession: REPLACED },
-      { client, host }
+      { client, host, now: () => NOW }
     );
 
     expect(writes).toEqual([]);
@@ -443,7 +550,7 @@ describe('startTimer', () => {
 
     await startTimer(
       { id: 'restart', taskId: TASK, restoreSession: REPLACED },
-      { client, host }
+      { client, host, now: () => NOW }
     );
 
     expect(reads).toEqual({
@@ -495,7 +602,7 @@ describe('startTimer', () => {
 
     const result = await startTimer(
       { id: 'next-timer', taskId: TASK },
-      { client, host }
+      { client, host, now: () => NOW }
     );
 
     expect(sent).toEqual(['StartTimer', 'StartTimerWithoutSession']);

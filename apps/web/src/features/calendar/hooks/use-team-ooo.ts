@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -43,7 +44,6 @@ const DEFAULT_SHOWN_TEAMMATES = 5;
 const TEAM_OOO_SOURCE_PREFIX = 'team-ooo:';
 
 const TEAM_OOO_COLOR = 'var(--color-ink-muted)';
-const TEAM_OOO_FALLBACK_TITLE = 'Out of office';
 
 /** Visibility-source id for one teammate's out-of-office overlay. */
 export function teamOooSourceId(ownerId: string) {
@@ -166,6 +166,7 @@ export function useHasTeammates(): Accessor<boolean> {
   };
 }
 
+/** A teammate's time off as an event; map it where the interface language is followed, as its untitled title reads it. */
 function mapTeamOooItem(item: TeamOutOfOfficeItem): CalendarEvent {
   const time = item.time;
   const range =
@@ -173,10 +174,11 @@ function mapTeamOooItem(item: TeamOutOfOfficeItem): CalendarEvent {
       ? { allDay: false, start: time.startsAt, end: time.endsAt }
       : { allDay: true, start: time.startDate, end: time.endDate };
   const name = getDisplayName(tryMacroId(item.ownerId));
-  const title = item.title ?? TEAM_OOO_FALLBACK_TITLE;
+  const untitled = t('calendar.teamOutOfOfficeUntitled');
+  const title = item.title ?? untitled;
   const calendar = {
     id: teamOooSourceId(item.ownerId),
-    name: name || TEAM_OOO_FALLBACK_TITLE,
+    name: name || untitled,
     color: TEAM_OOO_COLOR,
   };
 

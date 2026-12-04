@@ -644,14 +644,19 @@ span, more than 24 hours or more than a year ahead each say why instead. B does
 nothing in a text field. The desktop Time popover's field reads **Log or plan
 time…**: a length logs as before, anything else is read the same way and offers
 **Plan …** rows (Enter takes the first). The viewer's planned sessions on the
-task list above the logged entries, by day and earliest first, each with a ⋯
+task from the start of today (`taskPlannedSessions(from:)`, so the next one is
+there however many older ones the task has) list above the logged entries, by
+day and earliest first, each with a ⋯
 menu (**Log it** once it has started, for whoever can edit the task, and
 **Remove**). The pill reads `1h 40m · Fri
 10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
-with only plans, and stays exactly `Time` with neither. On touch the Time sheet
+with only plans, and stays exactly `Time` with neither; an open panel keeps the
+place it opened at when the pill's width changes, and moves with the pill when
+the row's width changes (a resized window). On touch the Time sheet
 adds a **Plan time…** row that opens a page in place (Back, the typed line and
 its readings, Day, Start and Length fields, which show what the line reads as
-until one is changed by hand, Cancel and Plan); planned rows have the same ⋯
+until one is changed by hand, Cancel and Plan, off while the line can't be
+planned until it reads again or a field changes); planned rows have the same ⋯
 menu and swipe left to remove and right to log. A server that cannot answer the
 planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
@@ -1621,7 +1626,8 @@ Copy Link, Share, and permission-aware project actions. On desktop/tablet Overvi
 offers the project's Copy link and Copy ID commands; the task list retains its
 own row commands. In Tasks, an outlined circular search button expands into a
 focused `Search in <project name>` field.
-Close or Escape clears the query and restores focus to the button. The desktop
+Escape leaves the field with the query kept; Close clears the query and
+restores focus to the button. The desktop
 task toolbar keeps one 32px Add task dropdown with New task (C) and Add existing
 tasks; opening the menu alone never creates a task. On phones, the One page
 Tasks heading has Filters and the floating Task control uses MobileCreateMenu.
@@ -1636,7 +1642,10 @@ groups, and scroll position. Project URLs retain identity and section:
 in the project title and Projects row menus, copy `/app/initiative/<project-id>`,
 which opens the project in Tasks; pasting it, or an older
 `/app/component/initiative-view~<project-id>~overview` link, into a markdown
-editor inserts a project mention. A link to a project discussion stays a link.
+editor inserts a project mention. A link to a comment in a project's discussion
+(a comment's Copy link, `initiative-view~<project-id>~overview~<message-id>`,
+or a Tasks project URL with `s<n>.project.discussionId`) inserts a project
+mention carrying `comment_id`, which opens the project at that comment.
 Project properties live in the shared floating information panel and honor
 project access. People who can use CRM (the task panel's audience) also see
 empty **Companies** and **Contacts** rows there, desktop and phone, as on a
@@ -1644,7 +1653,11 @@ task: **Add** opens the company or contact picker, the first pick saves, and
 the panel's **Add property** doesn't offer them; the record's **Projects** tab
 then lists the project (see the CRM guide). Everyone else sees neither row,
 set or not, as on a task. Editors can rename the project; its owner can delete it.
-Deleting a project leaves its tasks in the workspace.
+Deleting a project leaves its tasks in the workspace. Deleted from its own
+title menu, it toasts `Deleted` and its pane goes back to what was open before
+the project (the Projects list when nothing was), and the app's Back and
+Forward no longer reach it in any split; the browser's own Back can still
+reach a section visited before the delete, which shows `Project unavailable`.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

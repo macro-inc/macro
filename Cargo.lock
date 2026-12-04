@@ -954,6 +954,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_mail_realtime"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mail_events",
+ "broadcast",
+ "kafka_util",
+ "macro_event_broker",
+ "macro_user_id",
+ "opentelemetry",
+ "rdkafka",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_mailbox"
 version = "0.1.0"
 dependencies = [
@@ -4291,6 +4310,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "strum 0.27.2",
  "teams",
  "thiserror 2.0.18",
  "tokio",
@@ -7211,6 +7231,7 @@ dependencies = [
  "agent_changes",
  "agent_correlation",
  "agent_credentials",
+ "agent_mail_realtime",
  "agent_session",
  "agent_session_realtime",
  "ai_billing",
@@ -7340,6 +7361,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "password_events",
+ "password_realtime",
  "passwords",
  "project_templates",
  "projects",
@@ -7620,6 +7642,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-sdk-lambda",
+ "aws-sdk-s3",
  "aws-sdk-sqs",
  "aws_lambda_events",
  "bots",
@@ -7639,6 +7662,7 @@ dependencies = [
  "macro_uuid",
  "model",
  "model_owner",
+ "opentelemetry",
  "redis",
  "s3_client",
  "s3_key",
@@ -7648,6 +7672,7 @@ dependencies = [
  "sqs_client",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "urlencoding",
  "workspace-hack",
  "zip",
@@ -10286,12 +10311,18 @@ name = "graphql_passwords"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
+ "async-stream",
+ "broadcast",
  "chrono",
+ "futures",
  "graphql_common",
  "macro_user_id",
+ "password_events",
+ "password_realtime",
  "passwords",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "uuid",
  "workspace-hack",
 ]
@@ -10430,16 +10461,23 @@ dependencies = [
 name = "graphql_team_agent_mail"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
+ "agent_mail_realtime",
  "async-graphql",
+ "async-stream",
  "base64 0.22.1",
+ "broadcast",
  "chrono",
  "entity_access",
+ "futures",
+ "graphql_common",
  "macro_user_id",
  "rootcause",
  "serde_json",
  "team_agents",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "workspace-hack",
 ]
 
@@ -16282,6 +16320,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "password_realtime"
+version = "0.1.0"
+dependencies = [
+ "broadcast",
+ "kafka_util",
+ "macro_event_broker",
+ "opentelemetry",
+ "password_events",
+ "rdkafka",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "passwords"
 version = "0.1.0"
 dependencies = [
@@ -21049,12 +21105,14 @@ dependencies = [
  "aws-sdk-sqs",
  "axum",
  "chrono",
+ "database_env_vars",
  "doppler-config",
  "macro_auth",
  "macro_authorization",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
+ "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
@@ -21067,6 +21125,8 @@ dependencies = [
  "serde",
  "serde_dynamo",
  "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
  "strum_macros 0.27.2",
  "thiserror 2.0.18",
  "tokio",

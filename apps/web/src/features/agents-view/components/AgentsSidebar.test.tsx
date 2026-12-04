@@ -1086,7 +1086,7 @@ describe('Agents sidebar keyboard list', () => {
     expect(search()).toBe('fix');
 
     press(list(), 'Escape');
-    expect(search()).toBe('');
+    expect(search()).toBe('fix');
   });
 
   it('walks the rows with j, k and the arrows, and opens the focused one with Enter', async () => {

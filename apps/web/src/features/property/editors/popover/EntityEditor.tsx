@@ -216,8 +216,6 @@ function EntityEditorSelector(
   const propertiesContext = useMaybePropertiesContext();
   const property = props.draft.property;
 
-  const isCompanyOwner =
-    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.COMPANY_OWNER;
   const isAssignees =
     property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES;
   createEffect(() => {
@@ -227,7 +225,7 @@ function EntityEditorSelector(
     );
   });
   const agents = useAgentAssignees(() => isAssignees);
-  const team = useTeamMembers(() => isCompanyOwner || isAssignees);
+  const team = useTeamMembers(() => isAssignees);
   const viewerId = useUserId();
   const { items: people } = useQuickAccessEntities(() => 'USER');
   const users = createMemo(() => {
@@ -243,7 +241,7 @@ function EntityEditorSelector(
     );
   });
   const showRosterStatus = () => {
-    if (!isCompanyOwner && !isAssignees) return false;
+    if (!isAssignees) return false;
 
     return team.isLoading() || team.isError();
   };
@@ -295,7 +293,7 @@ function EntityEditorSelector(
             excludedIds: props.excludedIds,
             requireTaskEdit:
               property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
-            users: isCompanyOwner || isAssignees ? users : undefined,
+            users: isAssignees ? users : undefined,
             addressLookup: isAssignees ? { invite: props.invite } : undefined,
             fillHeight: props.fillHeight,
             creation,

@@ -7703,7 +7703,7 @@ export interface CreateChannelResponse {
   summary: string;
 }
 /**
- * Add a company to the user's team CRM by name and optional web domain, as New Company in the CRM does. Companies a team emails are usually added automatically, so check ListCompanies first. Set its stage, owner, and other properties afterwards with SetEntityProperty (entity type company).
+ * Add a company to the user's team CRM by name and optional web domain, as New Company in the CRM does. Companies a team emails are usually added automatically, so check ListCompanies first. Set its custom properties afterwards with SetEntityProperty (entity type company), and track a deal with it by adding it to a pipeline with AddToPipeline.
  */
 export interface CreateCompany {
   /**
@@ -10738,7 +10738,7 @@ export interface GetBotWebhooksResponse {
   summary: string;
 }
 /**
- * Fetch one of the team's CRM companies by id, with its domains, contacts, its own Stage / Owner / Revenue properties (not a pipeline deal's), and all attached property values (including custom properties and the valid stage options). Use ListCompanies to find company ids. To change one of the company's own properties (its Stage, Owner, Revenue or a custom property) call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. Deals in a pipeline have their own stage and fields: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries.
+ * Fetch one of the team's CRM companies by id, with its domains, contacts and custom property values (with select options). Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries.
  */
 export interface GetCompany {
   /**
@@ -10783,45 +10783,18 @@ export interface GetCompanyResponse {
    */
   lastInteraction: string;
   /**
-   * The company's own Stage property, if set; separate from any
-   * pipeline entry's stage.
-   */
-  stage?: ToolCompanyStage | null;
-  /**
-   * Macro user id of the company's owner, if set.
-   */
-  ownerUserId?: string | null;
-  /**
-   * The company's revenue (dollars), if set.
-   */
-  revenue?: number | null;
-  /**
    * Contacts attached to this company.
    */
   contacts: CompanyContactItem[];
   /**
-   * All properties attached to this company (builtin Stage / Owner /
-   * Revenue plus custom ones), with current values and select options.
+   * The team's custom properties attached to this company, with current
+   * values and select options.
    */
   properties: CompanyPropertyItem[];
   /**
    * Human-readable summary.
    */
   summary: string;
-}
-/**
- * A company's own Stage property: the select option id currently set plus its
- * human-readable label.
- */
-export interface ToolCompanyStage {
-  /**
-   * The stage property option id (usable with SetEntityProperty).
-   */
-  optionId: string;
-  /**
-   * The stage's display label (e.g. "Lead", "Customer").
-   */
-  label: string;
 }
 /**
  * A contact belonging to the company.
@@ -10897,7 +10870,7 @@ export interface CompanyPropertyOption {
   displayValue: string;
 }
 /**
- * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only tags visible to the user (their own and their team's) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID), this returns the builtin Stage / Owner / Revenue properties (with the team's stage options) plus any custom company properties. For CRM contacts (entity_type=contact, entity_id=the contact UUID), this returns the contact's custom properties.
+ * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only tags visible to the user (their own and their team's) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns the record's custom properties; a company's deals (stage, owner, revenue) live on its pipeline entries (FindPipelineEntries).
  */
 export interface GetEntityProperties {
   /**
@@ -12696,21 +12669,13 @@ export interface CodingAgent {
   model?: string | null;
 }
 /**
- * List the CRM companies tracked by the authenticated user's team, sorted by most recent interaction. Each row includes the company id, name, domains, last interaction time, and the company's own Stage / Owner / Revenue properties when set (not a pipeline deal's). Use the filters to narrow results: `search` for name/domain text, `stage` for the company's own Stage property, `owner_user_id` for companies owned by a user. Use GetCompany for one company's full details (contacts + all properties), and SetEntityProperty with entity_type=company to change the company's own Stage / Owner / Revenue or custom properties. Deals in a pipeline have their own stage and fields, separate from these: use FindPipelineEntries and UpdatePipelineEntries for them. Where GetCompany, SetEntityProperty or the pipeline tools are absent, do the same through ExecuteCode: macro.crm.companyById(), the company's properties() and setProperty(), and the macro.crm.pipelines handles.
+ * List the CRM companies tracked by the authenticated user's team, sorted by most recent interaction. Each row includes the company id, name, domains and last interaction time. Narrow results with `search` (name/domain text). Use GetCompany for one company's full details (contacts + custom properties), and SetEntityProperty with entity_type=company to change a custom property. A company's deals (stage, owner, revenue) live on its pipeline entries: use FindPipelineEntries and UpdatePipelineEntries for them. Where GetCompany, SetEntityProperty or the pipeline tools are absent, do the same through ExecuteCode: macro.crm.companyById(), the company's properties() and setProperty(), and the macro.crm.pipelines handles.
  */
 export interface ListCompanies {
   /**
    * Case-insensitive substring matched against company names and domains (e.g. "acme" matches "Acme Corp" and "acme.com").
    */
   search?: string | null;
-  /**
-   * Filter to companies whose own Stage property (not a pipeline deal's stage) is this. Accepts a stage label matched case-insensitively (e.g. "lead", "Customer" — teams may have custom stage names) or a stage option UUID.
-   */
-  stage?: string | null;
-  /**
-   * Filter to companies whose Owner property is this Macro user id (e.g. "macro|user@example.com"). Use ListTeamMembers to find user ids.
-   */
-  owner_user_id?: string | null;
   /**
    * Also include companies hidden from the CRM. Defaults to false. Requires team admin or owner role.
    */
@@ -12758,19 +12723,6 @@ export interface CompanyListItem {
    * Most recent known email interaction with this company.
    */
   lastInteraction: string;
-  /**
-   * The company's own Stage property, if set; separate from any
-   * pipeline entry's stage.
-   */
-  stage?: ToolCompanyStage | null;
-  /**
-   * Macro user id of the company's owner, if set.
-   */
-  ownerUserId?: string | null;
-  /**
-   * The company's revenue (dollars), if set.
-   */
-  revenue?: number | null;
 }
 /**
  * List every accessible Macro database AND its table tabs, including owned and shared data. A database is a container; its name can differ from a requested table's name. For example, the Tickets table might be inside a database named Product. Search every entry's `tables`, not just database names.
@@ -16545,12 +16497,7 @@ export interface SendEmail {
  * A task can belong to one project:
  * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
  *
- * CRM companies (entity_type='company', entity_id=the company UUID) always have these system properties:
- * - Stage (00000001-0000-0000-0000-000000000010): select_string, single. Use option_id. Default options: Lead (00000001-0000-0000-0010-000000000001), Qualified (...0002), Demo (...0003), Trial (...0004), Negotiation (...0005), Customer (...0006), Churned (...0007). Teams can customize their stages, so prefer calling GetCompany or GetEntityProperties first to get the valid stage option ids. This is the company's own Stage, not a deal's stage in a CRM pipeline: move pipeline deals with UpdatePipelineEntries.
- * - Owner (00000001-0000-0000-0000-000000000011): entity, single. Use entity_ref with entity_type='user' and entity_id='macro|email@domain.com'.
- * - Revenue (00000001-0000-0000-0000-000000000012): number, single. Use number_value (dollars).
- * Any member of the owning team can edit visible company properties; hidden records remain admin/owner-only.
- * CRM contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...) under the same access rules as companies. A person's LinkedIn profile is the contact's own field, not a property.
+ * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...). Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
  *
  * Any entity (task, document, call, ...) can be associated with CRM records through these system properties:
  * - Companies (00000001-0000-0000-0000-00000000000c): entity, multi. Use entity_refs with entity_type='company' and the company UUID.

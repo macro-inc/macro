@@ -1,6 +1,7 @@
 use crate::api::search::simple::{SearchError, simple_channel};
 use crate::api::search::terms::{
-    drop_wordless_terms, record_term_counts, split_search_terms, trimmed_query,
+    channel_name_search_term, drop_wordless_terms, record_term_counts, split_search_terms,
+    trimmed_query, typed_terms,
 };
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
@@ -357,24 +358,14 @@ pub async fn name_handler(
     let user_id = MacroUserId::parse_from_str(&user_context.user_id)
         .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
-    let filters = item_filters::ChannelFilters::default();
     let cursor = query_params
         .cursor
         .as_deref()
         .and_then(SearchMethodCursor::decode)
         .map(|cursor| SearchCursorOption::NotDone(Some(cursor)))
         .unwrap_or_default();
-    let (hits, next_cursor) = simple_channel::search_names(
-        &ctx.db,
-        &user_id,
-        &filters,
-        query.to_string(),
-        &[],
-        req.match_type == MatchType::Exact,
-        page_size,
-        cursor,
-    )
-    .await?;
+    let (hits, next_cursor) =
+        search_names_for(&ctx.db, &user_id, query, req.match_type, page_size, cursor).await?;
     let results = enrich_channel_names(&ctx, user_id.as_ref(), hits).await?;
     let next_cursor = match next_cursor {
         SearchCursorOption::NotDone(Some(cursor)) => cursor.encode(),
@@ -385,6 +376,36 @@ pub async fn name_handler(
         results,
         next_cursor,
     }))
+}
+
+/// The channels `user_id` is in whose names hold the words of `query`,
+/// without the `OR` that joins them, as channel names in `/search` drop it:
+/// a channel's name is matched word by word.
+async fn search_names_for<'a>(
+    db: &sqlx::Pool<sqlx::Postgres>,
+    user_id: &MacroUserId<macro_user_id::lowercased::Lowercase<'a>>,
+    query: &str,
+    match_type: MatchType,
+    page_size: u32,
+    cursor: SearchCursorOption,
+) -> Result<
+    (
+        Vec<opensearch_client::search::model::SearchHit>,
+        SearchCursorOption,
+    ),
+    SearchError,
+> {
+    simple_channel::search_names(
+        db,
+        user_id,
+        &item_filters::ChannelFilters::default(),
+        channel_name_search_term(&typed_terms(&[query.to_string()])),
+        &[],
+        match_type == MatchType::Exact,
+        page_size,
+        cursor,
+    )
+    .await
 }
 
 /// The terms a channel search matches, and how many it dropped as wordless.

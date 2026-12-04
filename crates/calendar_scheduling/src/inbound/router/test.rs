@@ -206,7 +206,7 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
         .await
         .unwrap();
     let start = slots["slots"][0]["startsAt"].as_str().unwrap();
-    let request = serde_json::json!({"startsAt":start,"name":"Test Guest","email":"guest@example.test","timeZone":"UTC","answers":{},"requestId":Uuid::now_v7()});
+    let request = serde_json::json!({"startsAt":start,"name":"Test Guest","email":"guest@example.test","timeZone":"UTC","answers":{},"requestId":Uuid::now_v7(),"language":"de"});
     let booked = client
         .post(format!("{base}/public/{id}/{event}/book"))
         .json(&request)
@@ -281,7 +281,7 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
     let next = slots["slots"][2]["startsAt"].as_str().unwrap();
     let moved: serde_json::Value = client
         .post(format!("{base}/public/bookings/{booking}/reschedule"))
-        .json(&serde_json::json!({"token":token,"startsAt":next}))
+        .json(&serde_json::json!({"token":token,"startsAt":next,"language":"tlh"}))
         .send()
         .await
         .unwrap()
@@ -289,6 +289,15 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
         .await
         .unwrap();
     assert_eq!(moved["booking"]["rescheduleCount"], 1);
+    assert_eq!(
+        service
+            .receipt(booking, Uuid::parse_str(token).unwrap())
+            .await
+            .unwrap()
+            .language,
+        Some(model_user::Language::German),
+        "a page language the server doesn't know keeps the one the guest booked in"
+    );
     assert_eq!(moved["booking"]["hosts"], serde_json::json!([]));
     let cancelled: serde_json::Value = client
         .post(format!("{base}/public/bookings/{booking}/cancel"))

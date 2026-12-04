@@ -65,7 +65,8 @@ legacy workspace intact when the flag is off.
 - Backend-free browser suite:
   `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
   (from `apps/web`). The fixture draws a stand-in sidebar; `?sidebar` mounts
-  the real one (`DriveRedesignSidebarContent`).
+  the real one (`DriveRedesignSidebarContent`). `pdf-detail-frame.html` puts
+  the PDF view's frame in a phone pane under a floating header.
 - Static & code rules: `just check`
 
 ## Gotchas

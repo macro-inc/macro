@@ -12,6 +12,7 @@ import {
 } from '@components/app/side-panel';
 import type { BlockName } from '@core/block';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
+import { FileDisplayFailedPanel } from '@core/component/FileDisplayFailedPanel';
 import { PreviewPendingPanel } from '@core/component/PreviewPendingPanel';
 import {
   getPermissions,
@@ -29,7 +30,6 @@ import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
-import { Button } from '@ui';
 import {
   createContext,
   createEffect,
@@ -40,6 +40,7 @@ import {
   onCleanup,
   type ParentProps,
   type ResourceFetcherInfo,
+  Show,
   Suspense,
   Switch,
   untrack,
@@ -105,34 +106,29 @@ export function FileDetailLayout(props: FileDetailLayoutProps) {
 
 function FileDetailBodyState(props: {
   label: string;
+  downloadDocumentId?: string;
   error?: unknown;
-  actionLabel?: string;
-  onAction?: () => void;
+  onRetry?: () => void;
 }) {
   return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <Switch
-        fallback={
+    <Show
+      when={props.error !== undefined}
+      fallback={
+        <div class="grid size-full place-items-center text-ink-muted">
           <SpinnerIcon
             aria-hidden={false}
             aria-label={`Loading ${props.label}`}
             class="size-5 animate-spin"
           />
-        }
-      >
-        <Match when={props.error !== undefined}>
-          <div
-            class="flex max-w-xl flex-col items-center gap-3 px-6 text-center"
-            role="alert"
-          >
-            <span>This {props.label} couldn’t be displayed.</span>
-            <Button variant="secondary" size="sm" onClick={props.onAction}>
-              {props.actionLabel ?? 'Reset'}
-            </Button>
-          </div>
-        </Match>
-      </Switch>
-    </div>
+        </div>
+      }
+    >
+      <FileDisplayFailedPanel
+        label={props.label}
+        downloadDocumentId={props.downloadDocumentId}
+        onRetry={props.onRetry}
+      />
+    </Show>
   );
 }
 
@@ -143,6 +139,8 @@ export function FileDetailLoadGate<
   /** The block the document opens as, reported on `open_entity`. */
   entityType: BlockName;
   label: string;
+  /** Whether a file that failed to display offers its stored upload. */
+  offersDownload?: boolean;
   load: (documentId: string, parentSpan?: Span) => Promise<T>;
   /** Retires query-adapter credentials before the one identity retry. */
   recover: (documentId: string) => Promise<void>;
@@ -161,6 +159,8 @@ export function FileDetailLoadGate<
 }) {
   const analytics = useAnalytics();
   const authenticated = useIsAuthenticated();
+  const downloadDocumentId = () =>
+    props.offersDownload ? props.documentId : undefined;
   const flow = useFlow();
   const unavailableHeader = useContext(UnavailableHeaderContext);
   // Shown results are released when their content is disposed (after the
@@ -315,9 +315,9 @@ export function FileDetailLoadGate<
               {unavailableHeader?.()}
               <FileDetailBodyState
                 label={props.label}
+                downloadDocumentId={downloadDocumentId()}
                 error={error()}
-                actionLabel="Try again"
-                onAction={() => fireAndForget(refetch(), 'drive-view')}
+                onRetry={() => fireAndForget(refetch(), 'drive-view')}
               />
             </>
           )}
@@ -353,9 +353,9 @@ export function FileDetailLoadGate<
                       {unavailableHeader?.()}
                       <FileDetailBodyState
                         label={props.label}
+                        downloadDocumentId={downloadDocumentId()}
                         error={error}
-                        actionLabel="Try again"
-                        onAction={reset}
+                        onRetry={reset}
                       />
                     </>
                   );

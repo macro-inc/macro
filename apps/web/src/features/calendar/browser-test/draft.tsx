@@ -1,9 +1,13 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { CalendarDraftComposer } from '@core/component/AI/component/tool/calendar/DraftComposer';
+import { initializeLexical } from '@core/component/LexicalMarkdown/init';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { authKeys } from '@queries/auth/keys';
 import { handleRefreshCalendar } from '@queries/calendar/sync';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -19,6 +23,7 @@ declare global {
   }
 }
 window.calendarFixture = { refreshCalendar: handleRefreshCalendar };
+initializeLexical();
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: VIEWER_ID,
@@ -67,9 +72,16 @@ const root = document.getElementById('root');
 if (root)
   render(
     () => (
-      <QueryClientProvider client={queryClient}>
-        <Fixture />
-      </QueryClientProvider>
+      <AnalyticsContextProvider>
+        <QueryClientProvider client={queryClient}>
+          {/* The description's mention menu reads the app's channel directory. */}
+          <ChannelDirectoryProvider
+            directory={staticChannelDirectory(() => [])}
+          >
+            <Fixture />
+          </ChannelDirectoryProvider>
+        </QueryClientProvider>
+      </AnalyticsContextProvider>
     ),
     root
   );

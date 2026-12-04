@@ -1,6 +1,10 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
-import { BookingRejectedError } from '@app/features/scheduling/core/booking-error';
+import {
+  BookingRejectedError,
+  TimeTakenError,
+} from '@app/features/scheduling/core/booking-error';
+import type { BookingRequest } from '@app/features/scheduling/core/types';
 import { interfaceLanguageReady } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal } from 'solid-js';
@@ -50,8 +54,13 @@ const BOOKING_STEP: FormSection = {
 
 /** `?form=plain`: no booking step, so Submit ends on Preview complete. */
 const PLAIN = new URLSearchParams(location.search).get('form') === 'plain';
-/** `?form=live`: a respondent's form, whose host refuses every booking. */
-const LIVE = new URLSearchParams(location.search).get('form') === 'live';
+/**
+ * `?form=live`: a respondent's form, whose host refuses every booking.
+ * `?form=taken`: the same, but someone else takes the first time sent first.
+ */
+const TAKEN = new URLSearchParams(location.search).get('form') === 'taken';
+const LIVE =
+  TAKEN || new URLSearchParams(location.search).get('form') === 'live';
 
 function detail(): FormDetail {
   return {
@@ -115,6 +124,7 @@ function sampleSlots(date: string) {
 
 function Fixture() {
   const [timesFailures, setTimesFailures] = createSignal(0);
+  const [taken, setTaken] = createSignal<string[]>([]);
   let scroller: HTMLDivElement | undefined;
   const { context } = createMockFormContext({
     detail: detail(),
@@ -142,9 +152,19 @@ function Fixture() {
             setTimesFailures((n) => n - 1);
             throw new TypeError('Failed to fetch');
           }
-          return sampleSlots(date);
+          return sampleSlots(date).filter(
+            (slot) => !taken().includes(slot.startsAt)
+          );
         },
-        book: async () => {
+        book: async (
+          _profile: string,
+          _event: string,
+          request: BookingRequest
+        ) => {
+          if (TAKEN && !taken().length) {
+            setTaken([request.startsAt]);
+            throw new TimeTakenError();
+          }
           throw LIVE
             ? new BookingRejectedError()
             : new Error('Preview books nothing');
@@ -166,7 +186,7 @@ function Fixture() {
             : 'Fail loading times'}
         </button>
       </div>
-      <div class="mx-auto w-full max-w-3xl p-4">
+      <div class="mx-auto w-full max-w-3xl">
         <FormProvider value={withSource}>
           <RespondView
             detail={detail()}

@@ -32,6 +32,7 @@ import {
   type ProjectSection,
 } from './core/project';
 import { openProject } from './open-project';
+import { createShownProjectDelete } from './primitives/delete-shown-project';
 import { MobileProjectTitleMenu } from './views/mobile/project-title-menu';
 import { ProjectTitleMenuView } from './views/project-title-menu';
 
@@ -41,7 +42,7 @@ type ProjectTitleMenuProps = {
   commands: ReturnType<ProjectsContext['createCommands']>;
   section: ProjectSection;
   onShare(): void;
-  onDelete(): void;
+  onDelete(projectId: string): void;
 };
 
 export type ProjectTitleMenuActions = Record<
@@ -106,32 +107,23 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
     />
   );
   const DeleteDialog = (dialog: ManagedDialogProps) => {
-    const [error, setError] = createSignal<string>();
-    const deleteProject = async () => {
-      if (!canDeleteProject(props.project)) {
-        setError('Only the project owner can delete it.');
-        return;
-      }
-      const projectId = props.project.id;
-      setError(undefined);
-      try {
-        await props.commands.delete(projectId);
-        if (props.project.id === projectId) props.onDelete();
+    const onDelete = props.onDelete;
+    const deletion = createShownProjectDelete({
+      project: () => props.project,
+      remove: (projectId) => props.commands.delete(projectId),
+      onDeleted: (projectId) => {
         dialog.onOpenChange(false);
-      } catch (error) {
-        if (props.project.id !== projectId) return;
-        setError(
-          error instanceof Error ? error.message : 'Could not delete project.'
-        );
-      }
-    };
+        toast.success(t('entityActions.toastDeleted'));
+        onDelete(projectId);
+      },
+    });
     return (
       <DeleteProjectsDialog
         count={1}
         pending={props.commands.pending()}
-        error={error()}
+        error={deletion.error()}
         onOpenChange={dialog.onOpenChange}
-        onDelete={() => fireAndForget(deleteProject(), 'projects')}
+        onDelete={() => fireAndForget(deletion.run(), 'projects')}
       />
     );
   };
