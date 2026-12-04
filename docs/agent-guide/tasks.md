@@ -1638,10 +1638,12 @@ then lists the project (see the CRM guide). Everyone else sees neither row,
 set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, it toasts `Deleted` and its pane goes back to what was open before
-the project (the Projects list when nothing was), and neither the app's nor
-the browser's Back and Forward reach it again in any split, after a reload
-too, except a browser entry the pane's own Back had already left behind, which
-a reload lets through.
+the project (the Projects list when nothing was), and neither the app's Back
+and Forward nor, on the web, the browser's reach it again in any split, after
+a reload too, except a browser entry the pane's own Back had already left
+behind, which a reload lets through. In the desktop and mobile apps a
+webview's own Back (such as a mouse back button it handles) can still reach
+it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

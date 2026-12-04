@@ -102,13 +102,13 @@ export function createSolidRouterHistory(
   let queued: { location: ExternalLocation; pushed: boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopObserving: (() => void) | undefined;
-  const forgotten = createForgottenEntries(
-    options.storage ?? sessionStorageOf(window)
-  );
-  const passing = createPassOver();
   // The native apps' Back and Forward go through the panes' own histories, so
   // `HashRouter`'s traversals keep their behavior.
   const passesOver = options.mode !== 'hash';
+  const forgotten = createForgottenEntries(
+    passesOver ? (options.storage ?? sessionStorageOf(window)) : undefined
+  );
+  const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
   const landedState = options.landedState ?? (() => window.history.state);

@@ -53,9 +53,11 @@ goes. For the session, a removal's rule also catches entries that no pane
 holds any more. If Back finds nothing before a removed first entry, that
 entry shows where Back started from. The Solid Router adapter does this only
 in path mode: under `HashRouter` (the desktop and mobile apps) Back and
-Forward behave as before, since those apps go back through the panes' own
-histories, which already pass over removed entries. The split layout passes one predicate per removal across splits, so
-email triage doesn't push a deleted project's rule out of the cap.
+Forward behave as before, since those apps' Back and Forward controls go
+through the panes' own histories, which already pass over removed entries; a
+webview's own Back there, such as a mouse back button it handles, still
+reaches them. The split layout passes one predicate per removal across
+splits, so email triage doesn't push a deleted project's rule out of the cap.
 
 ## How it was found
 

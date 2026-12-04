@@ -70,8 +70,10 @@ Back started from instead. Forward returns where it started when no entry is
 known beyond. The adapters keep the ids in the tab's `sessionStorage`, so a
 reload still passes over them; the rules last until a reload. The Solid Router
 adapter passes over only in path mode: under `HashRouter` (the desktop and
-mobile apps) it keeps Back and Forward as they were, since those apps go back
-through the panes' own histories.
+mobile apps) it keeps Back and Forward as they were, since those apps' Back and
+Forward controls go through the panes' own histories. A webview's own Back
+there, such as a mouse back button the webview handles, still reaches removed
+entries.
 
 ## Outlets
 

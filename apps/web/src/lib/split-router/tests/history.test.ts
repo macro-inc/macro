@@ -538,6 +538,7 @@ describe('Solid Router history', () => {
       const back = router.pop(-1);
       expect(back.preventDefault).not.toHaveBeenCalled();
       expect(router.landed()).toBe('/app/project');
+      expect(vi.getTimerCount()).toBe(0);
       expect(seen).toEqual([]);
       expect(changes.map((change) => change.location)).toEqual([
         { path: '/project', search: '', hash: '' },
@@ -553,6 +554,25 @@ describe('Solid Router history', () => {
           state: { __splitRouter: { index: 3, value: stateFor('e4') } },
         },
       ]);
+      dispose();
+    });
+
+    it('undoes a refused Back by writing its entry back over the one Back reached', async () => {
+      const { router, changes, dispose } = hashRouterAt(
+        (location) => location === undefined
+      );
+      router.pop(-1);
+
+      await changes[0]!.revert();
+      expect(router.calls.at(-1)).toEqual([
+        '/mail',
+        {
+          replace: true,
+          scroll: false,
+          state: { __splitRouter: { index: 2, value: stateFor('e3') } },
+        },
+      ]);
+      expect(router.landed()).toBe('/app/mail');
       dispose();
     });
 
@@ -573,7 +593,7 @@ describe('Solid Router history', () => {
       dispose();
     });
 
-    it('holds Forward while a guard decides, and lets it on only when the guard allows', async () => {
+    it('holds Forward while the router answers later, and lets it on only when allowed', async () => {
       const verdicts = [Promise.resolve(false), Promise.resolve(true)];
       const { router, changes, dispose } = hashRouterAt(
         () => verdicts.shift()!
