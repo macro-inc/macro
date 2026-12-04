@@ -16,7 +16,7 @@ import GitCommit from '@icon/system/regular/git-commit.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import type { FileDiffMetadata } from '@pierre/diffs';
 import { Key } from '@solid-primitives/keyed';
-import { Button, cn, Layer, ToggleSwitch } from '@ui';
+import { Badge, Button, cn, Layer, ToggleSwitch } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -198,6 +198,17 @@ export function PrTimelineComment(props: {
             <span class="text-accent">{t('prPage.pendingReview')}</span>
           </Show>
           <PrOpenedDate value={props.comment.createdAt} />
+          <Show
+            when={
+              props.comment.source === 'review_comment' &&
+              props.comment.line == null &&
+              props.comment.originalLine != null
+            }
+          >
+            <Badge variant="outline" size="xs">
+              {t('prPage.outdated')}
+            </Badge>
+          </Show>
         </div>
         <Show when={!diffContext() ? props.comment.path : undefined}>
           {(path) => (
@@ -210,7 +221,9 @@ export function PrTimelineComment(props: {
                 <File class="size-3 shrink-0" />
                 <span class="truncate">
                   {path()}
-                  {props.comment.line ? `:${props.comment.line}` : ''}
+                  <Show when={props.comment.line ?? props.comment.originalLine}>
+                    {(line) => <>:{line()}</>}
+                  </Show>
                 </span>
               </button>
             </div>

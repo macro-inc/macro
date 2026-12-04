@@ -23,6 +23,12 @@ const cases = [
   { title: 'Short captured context', diffs: short, line: 2 },
   { title: 'Absent captured context', diffs: new Map(), line: 2 },
   { title: 'Long captured context', diffs: long, line: 9 },
+  {
+    title: 'Outdated review thread',
+    diffs: new Map(),
+    line: null,
+    originalLine: 2,
+  },
 ];
 
 /** Shared timeline rows own the reference between the author and body. */
@@ -36,6 +42,7 @@ export function PrCommentContextPreview() {
             source: 'review_comment',
             path,
             line: item.line,
+            originalLine: item.originalLine,
             diffSide: 'additions',
             authorLogin: 'example-reviewer',
             authorId: 101,

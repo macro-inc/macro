@@ -170,6 +170,10 @@ crops and rebases one hunk; DiffExcerpt renders it without a new patch request.
 A missing captured anchor leaves a file pill. File pills and code windows appear
 below author headers and above comment bodies. Suggested-change fences render
 as display-only blocks.
+Review comments with no current line but a retained originalLine show a small
+**Outdated** badge in the thread header on desktop and phone. Their file anchor
+keeps the original line; outdatedness never collapses the thread or implies
+resolution. Resolved status is not available yet.
 
 The M2 merge box uses the standard raised Card slots without an outline or
 internal divider lines, retaining the canonical ambient shadow. Its main

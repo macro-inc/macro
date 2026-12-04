@@ -124,6 +124,7 @@ export default {
   commentPlaceholder: 'Leave a comment…',
   reply: 'Reply',
   resolve: 'Resolve',
+  outdated: 'Outdated',
   suggestion: 'Suggested change',
   commitSuggestion: 'Commit suggestion',
   loading: 'Loading pull request…',
