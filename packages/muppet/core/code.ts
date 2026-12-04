@@ -179,7 +179,8 @@ const resultMarker = '\u0000muppet-result\u0000';
 const ExecutedSchema = z.union([
   z.object({
     kind: z.literal('succeeded'),
-    output: z.unknown(),
+    // A main that returns nothing prints no `output` key at all.
+    output: z.unknown().optional(),
     logs: z.string(),
   }),
   z.object({
@@ -265,7 +266,9 @@ export const inSubprocess =
     const logs = [parsed.data.logs, stray]
       .filter((text) => text !== '')
       .join('\n');
-    return { ...parsed.data, logs };
+    return parsed.data.kind === 'succeeded'
+      ? { kind: 'succeeded', output: parsed.data.output, logs }
+      : { ...parsed.data, logs };
   };
 
 export const codeMode = <Context>(
