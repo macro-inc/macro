@@ -31,7 +31,7 @@ In an Auto agent session, the agent answered with its own call written out (`cal
 
 ## Root cause
 
-Gemini (Auto's model for simple prompts) sometimes writes a function call as plain text in its internal syntax instead of a function-call part. The agent loop ends a turn on any reply that calls no tool, so it streamed that text as the answer and ran nothing. In that session every Gemini turn also replayed its tool history unsigned, because the opener line discards replay state, which is a likely trigger.
+Gemini 4 Hydrogen (Auto's model for simple prompts) returned its function call as a text part in its own call syntax, not as a `functionCall` part. The agent loop ends a turn on any reply that calls no tool, so it streamed that text as the answer and ran nothing. The call reached us as text: it streamed as dozens of small text deltas, and it uses Gemini's syntax with the bare tool name rather than the declared `mcp__macro_internal__ExecuteCode`. Our code produces neither. What makes Gemini do it is unknown: 28 replays of the reconstructed requests, unsigned as in production, all returned real calls.
 
 ## Fix
 
@@ -39,7 +39,7 @@ Gemini (Auto's model for simple prompts) sometimes writes a function call as pla
 
 ## How it was found
 
-The session's folded transcript: the turns that failed hold only text with an `end_turn` stop. Production logs for the session show no provider or tool error, and "Gemini history replays unsigned" with `signed_turns: 0` at the start of every Gemini turn.
+The session log shows the turns that failed hold only text, streamed in about 36 deltas over 2.6 s with an `end_turn` stop. Spans show one model call per turn with finish `STOP`, the same declared tools as every other call, and `restored 0, unsigned 10` replay. Replays of the rebuilt request against Gemini returned whole `functionCall` parts every time, which our transport and rig turn into tool calls.
 
 ## Prevention
 
