@@ -10,8 +10,6 @@ import { agentLedger, type CreditsTold, dayAt } from '../../agent/budget.ts';
 import { devToolsAnswer } from '../../context/desktop-ready.ts';
 import { parseLines } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
-import { voiceFile } from '../calls/config.ts';
-import { voiceModel } from '../calls/voices.ts';
 import { readIdentity } from '../identity/index.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { TestLine } from '../jobs/tests.ts';
@@ -21,6 +19,7 @@ import type { ScreenPorts } from '../screen/context.ts';
 import { advisedDrive } from '../screen/control.ts';
 import { refusal } from '../secrets/index.ts';
 import type { SecretsPorts } from '../secrets/ports.ts';
+import { checkoutVoice } from '../settings/context.ts';
 import type { Skills } from '../skills/index.ts';
 import type { LibraryPorts } from './library.ts';
 import type { AboutFacts, AboutPorts } from './picture.ts';
@@ -148,8 +147,7 @@ export const aboutPorts = (
       name,
       tested: tests.length > 0,
     })),
-  voice: async () =>
-    voiceModel(await base.disk.read(base.join(base.config.root, voiceFile))),
+  voice: async () => (await checkoutVoice(base).current()).model,
 });
 
 /** How long Macro's meter, as read for each wake's section, is kept. */

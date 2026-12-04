@@ -8,12 +8,10 @@ shared app GraphQL provider.
 
 - `tasks-view.tsx` + `tasks-view-context.tsx`: composition, filters, saved-view
   selection, and routing (`s0.tasks.savedView`).
-- `queries/use-tasks-query.ts`: the list, board, Gantt, and search query.
+- `queries/use-tasks-query.ts`: list, board, Gantt, and search ([query guide](queries/README.md)).
 - `filters/task-saved-view.ts`: strict capture and permissive decoding over
   `features/saved-views/`.
 - `core/task-due-date.ts`: date buckets and midnight or time zone restarts.
-- `@property/queries/task-dependencies`: normalized task facts and shared
-  batched blocker previews.
 
 ## Boundaries
 
@@ -42,18 +40,6 @@ shared app GraphQL provider.
   and fences completions by account, navigation, and filter edits.
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
   before opening mobile action dialogs (`onCloseAutoFocus`).
-- Hydrate search dependency facts in stable 500-ID arrival-order batches and
-  refresh after every service search refetch, including unchanged IDs.
-- Apply canonical Status, Depends On, and Blocking assignments before filtering.
-  Preserve unrelated properties. Treat an authoritative cleared Status as incomplete.
-- Keep search rows in service order when dependency enrichment fails.
-  Report only primary search errors.
-- Attach dependency hydration to `tasks.dependencies.search`.
-  Read the non-suspending pending accessor for loading state.
-- Decorate authoritative `isBlocked` with `TaskStatusIcon` without changing
-  Status or groups. Suppress badges for Completed and Canceled.
-  Follow [property dependency presentation](../property/README.md) for delayed
-  hover reads, separate relationship cards, and badge overflow.
 
 ## Checks
 
