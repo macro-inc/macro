@@ -9,102 +9,52 @@ alwaysApply: false
 
 # Frontend architecture and TypeScript
 
-Module layout, layering, and TypeScript conventions.
+Contracts and incidents:
+[reference](../../../apps/web/docs/reactivity-and-data-reference.md#architecture).
 
-- **FE-16** Keep modules single-purpose: feature-specific logic out of generic
-  util files, generic/collaboration logic decoupled from feature specifics,
-  styling out of core business logic.
-- **FE-17** Reuse existing shared utilities and primitives before hand-rolling
-  (`removeNodeAndRestoreSelection`, Kobalte components) — re-implementations
-  reintroduce bugs that were already fixed.
-- **FE-18** Within a package, use relative imports — don't route through the
-  package's own barrel file; it adds indirection and invites circular
-  dependencies.
-- **FE-19** Trust `match` narrowing — an exhaustive `ts-pattern` match already
-  narrows the type inside each closure; a manual `Extract<>` alias is redundant.
-- **FE-20** Exhaustive branching uses `match` from `ts-pattern`.
-- **FE-21** No `any` — proper types or `unknown` + type guards.
-- **FE-31** Never cast a string to `ItemType` — parse it with `stringToItemType`
-  from `@service-storage/client`, the one owner of entity-type spellings (email
-  threads alone are stored as `email`, `thread`, and `email_thread`). The same
-  goes for a service's `EntityType`: each service has its own enum, so parse
-  with `parseEntityType` (properties) or type the source rather than casting
-  (`as EntityReference['entity_type']` let `AGENT_SESSION` crash the property
-  editor). Enforced by ast-grep `ts-no-item-type-cast` +
-  `tsx-no-item-type-cast` for `as ItemType`, `as EntityType`, and
-  `as EntityReference['entity_type']`, CI error.
-- **FE-33** New features and feature restructures use the [layered feature
-  architecture](../../../docs/architecture/frontend-features.md), with
-  `features/activity` as the reference. Use `core/` for pure feature types and
-  functions, `queries/` for wire adapters and query factories, `primitives/` for
-  reactive state/actions without JSX, `components/` for presentation from props,
-  and `views/` for use-case composition. `context/` holds feature-owned
-  capability contracts and the provider/consumer, without production imports or
-  fallback. An app-facing entry point constructs real adapters and supplies the
-  provider; missing provider setup fails clearly. Meaningful reactive decisions
-  depend on narrow feature sources, not concrete query adapters or raw clients.
-  Adapters implement those contracts using existing query/cache infrastructure;
-  Solid accessors and ownership remain part of the reactive foundation. Per-host
-  behavior belongs in callback props, and flags gate mounting outside the
-  capability contract. Primitives and adapters depend on feature-owned
-  contracts; views depend on primitives and components, and core stays
-  independent. Components may import context display types only. Keep data
-  availability in source adapters and presentation decisions in primitives;
-  avoid interfaces with no independent behavior to protect. Controllers receive
-  only their named capabilities; production environments and presentation wiring
-  stay in views. Reuse query/mutation infrastructure rather than adding a
-  generic async wrapper. Keep request failures distinct from errors after a
-  successful write, and require promises when callers depend on completion. Use
-  view-state unions when the use case has distinct states; small helpers can
-  return accessors. Test feature behavior through injected capabilities, with
-  shared helpers in `tests/`. Use fake sources for primitive unit tests and fake
-  clients for adapter tests, retaining integration coverage of both. Activity
-  still has combined context/production wiring, raw-client injection, and
-  UI/import-side-effect stubs; these are documented migration gaps. The detailed
-  document covers layer responsibilities, narrow reference exceptions, adoption,
-  and review. Register adopting feature paths in both language variants of every
-  feature rule. Enforced by ast-grep `ts-/tsx-feature-core-pure`,
-  `ts-/tsx-feature-components-presentational`, `ts-/tsx-feature-data-no-ui`,
-  `ts-/tsx-feature-layers-use-context`, warning; each covers only the feature
-  paths in its `files` list.
-  Separate production composition and source-contract inversion still require
-  explicit review; the existing rules do not enforce them.
-- **FE-71** A primitive owns real logic or is shared; one component's local UI state stays in that component.
-- **FE-73** Don't add a directory for a single file: place the file beside its only consumer or in an existing sibling folder, and group related small files in one folder rather than several one-file folders. FE-33 layer directories (`core/`, `queries/`, `primitives/`, `components/`, `views/`, `context/`) are exempt.
-- **FE-34** Treat the legacy block state system as adapter-boundary code, not
-  state management for new or refactored surfaces. Do not add new `useBlock*`,
-  `createBlock*`, block-scoped signal/store/memo/resource, or block permission
-  dependencies. An existing block adapter may read legacy state once and
-  translate it into a feature-owned context or explicit props; descendants and
-  reusable components receive identity, permissions, state, and lifecycle owners
-  through those contracts and must remain mountable without `<Block>`. Never add
-  a `<Block>` wrapper merely to satisfy a missing dependency. If shared code
-  needs an owner or other host capability, expose it through the owning surface
-  context instead of borrowing `BlockContext`.
-- **FE-56** Tauri IPC promises (`invoke`, `listen`, `addPluginListener`,
-  `unregister`, and plugin wrappers) follow FE-13 in teardown too: native
-  resources are often already gone then, so the call rejects. `UnlistenFn` is
-  typed `() => void` but returns the unlisten IPC promise, which the floating
-  promise lint can't see, so start it with `fireAndForget(unlisten(), surface)`
-  or `fireAndForget(unlistenPromise.then((fn) => fn()), surface)`, never a bare
-  call. Channel `onmessage` handlers must never throw, because Tauri then
-  stalls every later message on that channel. Enforced by ast-grep
-  `ts-/tsx-tauri-ipc-promise-handled`, CI error, which also catches IPC chains
-  returned from an `onCleanup` arrow; unlisten calls still need review.
+- **FE-16** Keep modules single-purpose: feature logic out of generic utils, generic and
+  collaboration logic free of feature specifics, styling out of business logic.
+- **FE-17** Reuse shared utilities and primitives (`removeNodeAndRestoreSelection`,
+  Kobalte) before hand-rolling; re-implementations bring back fixed bugs.
+- **FE-18** Within a package, import relatively, never through its own barrel file.
+- **FE-19** Trust `match` narrowing; a manual `Extract<>` alias is redundant.
+- **FE-20** Exhaustive branching uses `match(...).exhaustive()` from `ts-pattern`, never
+  a hand-written `switch`.
+- **FE-21** No `any`: proper types, or `unknown` with type guards.
+- **FE-31** Never cast to `ItemType`, a service `EntityType`, or
+  `EntityReference['entity_type']`: parse with `stringToItemType` or `parseEntityType`
+  (ast-grep `ts-/tsx-no-item-type-cast`, CI error).
+- **FE-33** New features and restructures use the
+  [layered feature architecture](../../../docs/architecture/frontend-features.md)
+  (reference: `features/activity`): `core/` pure types and functions, `queries/` wire
+  adapters and query factories, `primitives/` reactive state and actions without JSX,
+  `components/` presentation from props, `views/` use-case composition, `context/`
+  feature-owned capability contracts. Primitives and adapters depend on those
+  contracts, views on primitives and components; core stays independent. `context/` has
+  no production imports or fallback, a view supplies real adapters, and components
+  import only context display types. Register adopting feature paths in both language
+  variants of every feature rule (ast-grep `ts-/tsx-feature-*`, warnings).
+- **FE-71** A primitive owns real logic or is shared; one component's local UI state
+  stays in that component.
+- **FE-73** No directory for a single file: put it beside its only consumer or in an
+  existing sibling folder, and group small related files in one folder. FE-33 layer
+  directories are exempt.
+- **FE-34** Legacy block state is adapter-boundary code: add no `useBlock*`,
+  `createBlock*`, block-scoped signal, store, memo, resource, or permission dependency.
+  A block adapter reads legacy state once into a feature context or props; never add a
+  `<Block>` wrapper to satisfy a missing dependency: descendants stay mountable without it.
+- **FE-47** Blocks are legacy: `definition.ts` only registers and lazy-loads, the
+  `<name>-block.tsx` adapter translates block state once, and behavior lives in the
+  feature layers. Add no block-level abstractions; move logic out of blocks.
+- **FE-56** Tauri IPC promises follow FE-13 in teardown too: start an unlisten with
+  `fireAndForget(unlisten(), surface)` (its promise is invisible to the lint); a channel
+  `onmessage` handler never throws, or Tauri stalls the channel (ast-grep
+  `ts-/tsx-tauri-ipc-promise-handled`, CI error).
 
 ## TypeScript
 
-- Represent sets of independently enabled UI features with typed arrays instead of parallel boolean props.
-- Import types with `import type` instead of inline `import('module').Type` annotations.
-- Declare TypeScript types and interfaces at module scope, outside functions and component bodies.
-
-- Name module-level value constants in `SCREAMING_SNAKE_CASE`, except schema definitions; keep functions and local variables in `camelCase`.
-- For exhaustive matching use `match(...).exhaustive()` from `ts-pattern`, never
-  a hand-written `switch`.
-- Use early returns or named variables instead of nested ternaries.
-- **FE-47** Blocks are a legacy integration pattern we live with, not an
-  architecture to build on. Keep `definition.ts` to registration and lazy
-  loading, and the `<name>-block.tsx` adapter to translating block state once;
-  put all behavior in the feature layers so it mounts without a block. Don't
-  add block-level abstractions, and prefer moving logic out of a block over
-  extending it.
+- Typed arrays for independently enabled UI features, not parallel boolean props.
+- `import type`, never inline `import('module').Type`; types live at module scope.
+- Module-level value constants are `SCREAMING_SNAKE_CASE` (except schema definitions);
+  functions and locals are `camelCase`.
+- Early returns or named variables, not nested ternaries.
