@@ -704,7 +704,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Resize this session's sandbox and remember the size as the owner's default.
+   * Resize this session's sandbox. The size becomes the owner's default.
    *
    * @write
    * @idempotent
@@ -833,7 +833,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Read the latest captured GitHub pull request changes and capture status.
+   * The latest captured pull request changes. Also returns the capture status.
    *
    * @readonly
    */
@@ -927,7 +927,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   };
 
   /**
-   * Recorded activity caused by this session, lazily paginated newest first; `maxItems` caps the total.
+   * Activity this session caused, newest first. Lazily paginated; `maxItems` caps the total.
    *
    * @readonly
    */
@@ -955,7 +955,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * An inline chip linking to this session.
+   * A chip for it.
    *
    * @readonly
    */
@@ -967,7 +967,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * A card for this session that follows its latest turn.
+   * A card for it. The card follows its latest turn.
    *
    * @readonly
    */
