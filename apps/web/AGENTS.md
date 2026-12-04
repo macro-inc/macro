@@ -577,8 +577,10 @@ shared `ChipCombobox`) shows its focus ring when the keyboard reaches it.
 
 A channel call's row and its call panel (the real `Channel` over synthetic service
 responses) have a backend-free desktop and phone regression: the collapsed row, the
-blank slate, a plain composer bound to the call discussion, explicit quote replies
-and the outside-message popup:
+blank slate, a plain composer bound to the call discussion, explicit quote replies,
+the outside-message popup, and a panel opened over a timeline read before the
+call started, whose live event never came (the panel reads the newest page once
+to find the call's row):
 `bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts`.
 The same fixture exercises the real call panel and resize hosts with empty/populated
 threads, tab changes, and reopening; check composer geometry in the browser, not jsdom.

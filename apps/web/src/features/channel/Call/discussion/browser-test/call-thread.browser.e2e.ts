@@ -62,6 +62,11 @@ const earlier = message(
   'Earlier in the channel',
   { created_at: new Date(Date.parse(STARTED_AT) - 60_000).toISOString() }
 );
+const oldest = message(
+  '00000000-0000-7000-8000-000000000e00',
+  'Oldest in the channel',
+  { created_at: new Date(Date.parse(STARTED_AT) - 60 * 60_000).toISOString() }
+);
 const after = () =>
   message('00000000-0000-7000-8000-000000000a01', 'Posted outside the call', {
     created_at: new Date(Date.now() + 60 * 60_000).toISOString(),
@@ -79,6 +84,18 @@ type Scenario = {
   unread?: boolean;
   theme?: string;
   headerWidth?: number;
+  /** The channel loads before the call starts: its row is not there yet. */
+  startsLater?: boolean;
+  /** The channel has a page of history older than the first one read. */
+  olderPage?: boolean;
+  /** The call's row is on that older page: a call that has run a while. */
+  rootInOlderPage?: boolean;
+  /** Every read of the newest page after the first one fails. */
+  failsReread?: boolean;
+  /** Every read of the older page fails. */
+  failsOlderPage?: boolean;
+  /** The channel opens first and the call's panel from it. */
+  opensFromChannel?: boolean;
 };
 
 async function open(
@@ -93,15 +110,19 @@ async function open(
   }
   const replies = scenario.replies ?? [];
   const posted: unknown[] = [];
-  const entries = [
+  let started = !scenario.startsLater;
+  let newestReads = 0;
+  let olderReads = 0;
+  const callEntry = () => ({
+    type: 'call',
+    message: listItem(root, replies),
+    status: scenario.status,
+  });
+  const entries = () => [
     ...(scenario.outside
       ? [{ type: 'message', message: listItem(after(), []) }]
       : []),
-    {
-      type: 'call',
-      message: listItem(root, replies),
-      status: scenario.status,
-    },
+    ...(started && !scenario.rootInOlderPage ? [callEntry()] : []),
     ...Array.from({ length: scenario.historyCount ?? 1 }, (_, index) => ({
       type: 'message',
       message: listItem(
@@ -124,8 +145,38 @@ async function open(
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname.endsWith('/timeline')) {
+      const selection = JSON.parse(url.searchParams.get('selection') ?? '{}');
+      if (scenario.olderPage && selection.cursor) {
+        olderReads += 1;
+        if (scenario.failsOlderPage) {
+          await route.fulfill({ status: 500, json: {} });
+          return;
+        }
+        await route.fulfill({
+          json: {
+            entries: [
+              ...(scenario.rootInOlderPage ? [callEntry()] : []),
+              { type: 'message', message: listItem(oldest, []) },
+            ],
+            next_cursor: null,
+            previous_cursor: null,
+          },
+        });
+        return;
+      }
+      newestReads += 1;
+      if (scenario.failsReread && newestReads > 1) {
+        await route.fulfill({ status: 500, json: {} });
+        return;
+      }
       await route.fulfill({
-        json: { entries, next_cursor: null, previous_cursor: null },
+        json: {
+          entries: entries(),
+          next_cursor: scenario.olderPage
+            ? { created_at: earlier.created_at, id: earlier.id }
+            : null,
+          previous_cursor: null,
+        },
       });
     } else if (url.pathname.includes(`/threads/${CALL_ID}`)) {
       await route.fulfill({
@@ -173,11 +224,18 @@ async function open(
     ? PATH.replace('call-thread.html', 'call-overlay.html')
     : PATH;
   await page.goto(
-    `${path}?view=${view}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
+    `${path}?view=${view}&openCall=${!!(scenario.startsLater || scenario.opensFromChannel)}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
   );
   // Let the cold entry-module graph mount before timing an interaction.
   await page.getByRole('main').waitFor({ state: 'attached', timeout: 60_000 });
-  return { posted, replies };
+  return {
+    posted,
+    replies,
+    startCall: () => {
+      started = true;
+    },
+    reads: () => ({ newest: newestReads, older: olderReads }),
+  };
 }
 
 /**
@@ -286,6 +344,97 @@ test('sending from the panel replies in the call thread, never to the channel', 
   // The composer stays on the call thread, empty and ready for the next one.
   await expect(page.getByText('Replying in the call thread')).toHaveCount(0);
   await expect(composer).toHaveText('');
+});
+
+for (const olderPage of [false, true]) {
+  test(`a call started after the channel loaded shows its thread without its live event: olderPage=${olderPage}`, async ({
+    page,
+  }, testInfo) => {
+    // The fixture's sockets are closed, so the call's live event never comes.
+    const { posted, startCall } = await open(page, 'messages', {
+      status: { state: 'live' },
+      startsLater: true,
+      olderPage,
+    });
+    await expect(page.getByText('Earlier in the channel')).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(callRow(page)).toHaveCount(0);
+
+    startCall();
+    await page.getByRole('button', { name: 'Open the call' }).click();
+    if (process.env.CALL_REPRO_DIR) {
+      await page.waitForTimeout(3_000);
+      await page.screenshot({
+        path: `${process.env.CALL_REPRO_DIR}/missed-live-event-${olderPage ? 'older-' : ''}${testInfo.project.name}-${process.env.CALL_REPRO_PHASE ?? 'after'}.png`,
+      });
+    }
+
+    const panel = page.getByTestId('call-panel');
+    await expect(
+      panel.locator(`[data-message-id="${CALL_ID}"]`).first()
+    ).toContainText('started a call', { timeout: 30_000 });
+    await expect(
+      panel.getByText('Start the conversation.', { exact: true })
+    ).toBeVisible();
+
+    // The touch composer starts collapsed; its own suite covers opening it.
+    if (testInfo.project.name === 'phone') return;
+    await panel.locator('[data-markdown-editable]').click();
+    await page.keyboard.type('Said while alone');
+    await panel.getByRole('button', { name: /send/i }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ thread_id: CALL_ID });
+    await expect(
+      panel.getByText('Said while alone', { exact: true })
+    ).toBeVisible();
+  });
+}
+
+test('a failed read of the newest page still pages older to a long call', async ({
+  page,
+}) => {
+  const { reads } = await open(page, 'messages', {
+    status: { state: 'live' },
+    opensFromChannel: true,
+    olderPage: true,
+    rootInOlderPage: true,
+    failsReread: true,
+  });
+  await expect(page.getByText('Earlier in the channel')).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByRole('button', { name: 'Open the call' }).click();
+
+  const panel = page.getByTestId('call-panel');
+  await expect(
+    panel.locator(`[data-message-id="${CALL_ID}"]`).first()
+  ).toContainText('started a call', { timeout: 30_000 });
+  // The reread and its one retry failed before the older page was read.
+  expect(reads()).toEqual({ newest: 3, older: 1 });
+});
+
+test('a failed older page is not asked for again and again', async ({
+  page,
+}) => {
+  const { reads } = await open(page, 'messages', {
+    status: { state: 'live' },
+    opensFromChannel: true,
+    olderPage: true,
+    rootInOlderPage: true,
+    failsOlderPage: true,
+  });
+  await expect(page.getByText('Earlier in the channel')).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByRole('button', { name: 'Open the call' }).click();
+
+  // The older page and its one retry fail; nothing asks for it after that.
+  await expect.poll(() => reads().older, { timeout: 15_000 }).toBe(2);
+  await page.waitForTimeout(4_000);
+  expect(reads().older).toBe(2);
 });
 
 test('a thread with messages opens at the newest, and a reply quotes in place', async ({
