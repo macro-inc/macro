@@ -689,7 +689,7 @@ export function SearchbarInput(
     }
     return rows[0];
   };
-  // An arrow the rows don't take goes on to the results, so they close. A
+  // ArrowDown past the last row goes on to the results, so they close. A
   // host that owns the arrows (find in a channel) keeps the keyboard in the
   // field, and the rows with it.
   const leaveRows = () => {
