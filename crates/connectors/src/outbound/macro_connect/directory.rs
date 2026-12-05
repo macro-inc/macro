@@ -141,4 +141,3 @@ impl AppDirectory for ConnectAppDirectory {
         Ok(Vec::new())
     }
 }
-
