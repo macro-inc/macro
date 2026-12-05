@@ -57,16 +57,6 @@ impl PgGithubPullRequestRepo {
                 .iter()
                 .map(|entity| entity.stored_for_auth_entity.clone())
                 .collect::<Vec<_>>();
-            let team_ids = batch
-                .iter()
-                .map(|entity| {
-                    (entity.stored_for_auth_entity == "team")
-                        .then(|| uuid::Uuid::parse_str(&entity.stored_for_id).ok())
-                        .flatten()
-                        .unwrap_or_else(uuid::Uuid::nil)
-                })
-                .collect::<Vec<_>>();
-            let viewer_id = viewer.as_ref().map(|viewer| viewer.as_ref());
             let mut tx = self.pool.begin().await?;
             sqlx::query!("SET LOCAL statement_timeout = '5s'")
                 .execute(&mut *tx)
@@ -78,15 +68,13 @@ impl PgGithubPullRequestRepo {
                        requested.source_id AS "requested_source_id!", requested.source_type AS "requested_source_type!",
                        matched.github_key AS "github_key!", matched.review_decision,
                        matched.requested_reviewer_github_user_ids AS "requested_reviewer_github_user_ids!",
-                       matched.reviews AS "reviews!", matched.code_review_stack,
-                       CASE WHEN visible.allowed THEN matched.review_threads END AS review_threads,
-                       CASE WHEN visible.allowed THEN matched.review_thread_comments END AS review_thread_comments
-                FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::uuid[])
-                    AS requested(github_key, repository_id, number, source_id, source_type, team_id)
+                       matched.reviews AS "reviews!", matched.code_review_stack
+                FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::text[], $5::text[])
+                    AS requested(github_key, repository_id, number, source_id, source_type)
                 CROSS JOIN LATERAL (
-                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack, review_threads, review_thread_comments, review_threads_installation_id
+                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                     FROM (
-                        SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack, review_threads, review_thread_comments, review_threads_installation_id
+                        SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                         FROM github_pull_request
                         WHERE requested.repository_id > 0
                           AND repository_id = requested.repository_id AND number = requested.number
@@ -94,37 +82,16 @@ impl PgGithubPullRequestRepo {
                     ) AS identity
                     WHERE lower(github_key) = lower(requested.github_key)
                     UNION ALL
-                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack, review_threads, review_thread_comments, review_threads_installation_id
+                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                     FROM github_pull_request
                     WHERE requested.repository_id = 0 AND github_key = requested.github_key
                 ) AS matched
-                CROSS JOIN LATERAL (
-                    SELECT EXISTS (
-                        SELECT 1 FROM (
-                            SELECT source_id FROM github_app_installation
-                            WHERE id = matched.review_threads_installation_id::text
-                              AND source_id = requested.source_id
-                              AND source_type = CASE requested.source_type
-                                  WHEN 'user' THEN 'user'::github_app_installation_source_type
-                                  WHEN 'team' THEN 'team'::github_app_installation_source_type
-                              END
-                            LIMIT 1 OFFSET 0
-                        ) installation
-                        WHERE (($7::text IS NOT NULL AND requested.source_type = 'user' AND requested.source_id = $7)
-                               OR (requested.source_type = 'team' AND EXISTS (
-                                   SELECT 1 FROM team_user
-                                   WHERE team_id = requested.team_id AND user_id = $7
-                               )))
-                    ) AS allowed
-                ) visible
                 "#,
                 &keys,
                 &repository_ids,
                 &numbers,
                 &source_ids,
                 &source_types,
-                &team_ids,
-                viewer_id,
             )
             .fetch_all(&mut *tx)
             .await?;
@@ -151,7 +118,8 @@ impl PgGithubPullRequestRepo {
                     entity.stored_for_auth_entity.clone(),
                 )) else {
                     if let Some(metadata) = entity.metadata.as_object_mut() {
-                        metadata.insert("reviewThreads".to_string(), serde_json::Value::Null);
+                        metadata.remove("reviewThreads");
+                        metadata.remove("comments");
                     }
                     continue;
                 };
@@ -215,29 +183,11 @@ impl PgGithubPullRequestRepo {
                     serde_json::json!(row.requested_reviewer_github_user_ids),
                 );
                 metadata.insert("reviews".to_string(), row.reviews.clone());
-                metadata.insert(
-                    "reviewThreads".to_string(),
-                    row.review_threads
-                        .clone()
-                        .unwrap_or(serde_json::Value::Null),
-                );
-                if let Some(comments) = row
-                    .review_thread_comments
-                    .as_ref()
-                    .and_then(serde_json::Value::as_array)
-                {
-                    let mut stored = metadata
-                        .get("comments")
-                        .and_then(serde_json::Value::as_array)
-                        .cloned()
-                        .unwrap_or_default();
-                    stored.retain(|comment| {
-                        comment.get("source").and_then(serde_json::Value::as_str)
-                            != Some("review_comment")
-                    });
-                    stored.extend(comments.iter().cloned());
-                    metadata.insert("comments".to_string(), serde_json::Value::Array(stored));
-                }
+                // Discussion is loaded explicitly by record ID, never fanned out over a page.
+                // Use one projection for list and keyed Soup reads so normalized cache entries
+                // cannot replace complete discussion with partial listing data.
+                metadata.remove("reviewThreads");
+                metadata.remove("comments");
             }
         }
         Ok(())

@@ -112,6 +112,9 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
     #[tracing::instrument(err, skip(self, update), fields(github_key = %update.github_key))]
     async fn upsert_row(&self, update: &GithubPullRequestWrite) -> Result<(), Self::Err> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
         // Lock the key before reading, including when no row exists yet.
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended(lower($1), 0))",

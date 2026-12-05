@@ -37,11 +37,7 @@ fn create_request_for_source(
     stored_for_auth_entity: impl Into<String>,
 ) -> CreateForeignEntity {
     let foreign_entity_source = foreign_entity_source.into();
-    let metadata = if foreign_entity_source == "github_pull_request" {
-        json!({ "origin": "test", "reviewThreads": null })
-    } else {
-        json!({ "origin": "test" })
-    };
+    let metadata = json!({ "origin": "test" });
     CreateForeignEntity {
         foreign_entity_id: foreign_entity_id.into(),
         foreign_entity_source,

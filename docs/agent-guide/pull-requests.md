@@ -74,6 +74,11 @@ state, and time rows. Reviews with bodies show their state beside the body.
 An empty commented review only appears when visible review threads need its
 submission anchor. Hide bots also hides bot review events.
 
+PR identity, status, reviews, and stack metadata remain Soup-owned. Opening a PR
+loads its complete stored discussion separately by record ID; list pages do not
+hydrate thread/comment snapshots. Matching live pushes refresh that discussion
+without copying REST metadata into Soup, and reconnect/focus recover missed updates.
+
 The metadata pills beneath the PR title include linked agent sessions, using the
 agent sparkle icon. A single session shows its name; several sessions show a
 count chip opening a session list. Selecting a session opens it, with Shift-click

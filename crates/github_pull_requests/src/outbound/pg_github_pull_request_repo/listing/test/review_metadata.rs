@@ -278,10 +278,8 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
     repo.hydrate_review_metadata(&mut unknown, None)
         .await
         .unwrap();
-    assert_eq!(
-        unknown[0].metadata.get("reviewThreads"),
-        Some(&serde_json::Value::Null)
-    );
+    assert!(unknown[0].metadata.get("reviewThreads").is_none());
+    assert!(unknown[0].metadata.get("comments").is_none());
     for (source, source_key) in [
         ("macro|viewer@example.com", key),
         ("macro|other@example.com", "OWNER/REPO/pull/7"),
@@ -422,15 +420,11 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
         )
         .await
         .unwrap();
-    assert_eq!(
-        rows[0].metadata["reviewThreads"],
-        serde_json::to_value(&threads).unwrap()
-    );
-    assert_eq!(
-        rows[0].metadata["comments"][1]["body"],
-        "First inline comment"
-    );
-    assert_eq!(rows[0].metadata["comments"][0], "malformed comment");
+    assert!(rows[0].metadata.get("reviewThreads").is_none());
+    assert!(rows[0].metadata.get("comments").is_none());
+    let stored = repo.pull_request_row(key).await.unwrap().unwrap();
+    assert_eq!(stored.review_threads, Some(threads.clone()));
+    assert_eq!(stored.review_thread_comments, Some(comments.clone()));
     repo.acknowledge_review_threads(99, 7, 123, retried_at)
         .await
         .unwrap();
@@ -460,20 +454,16 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
     repo.hydrate_review_metadata(&mut excluded, None)
         .await
         .unwrap();
-    assert_eq!(
-        excluded[0].metadata["reviewThreads"],
-        serde_json::Value::Null
-    );
+    assert!(excluded[0].metadata.get("reviewThreads").is_none());
+    assert!(excluded[0].metadata.get("comments").is_none());
     sqlx::query!("DELETE FROM github_app_installation WHERE id = '123' AND source_id = 'macro|viewer@example.com'")
         .execute(&repo.pool).await.unwrap();
     let mut excluded = rows;
     repo.hydrate_review_metadata(&mut excluded, Some("macro|viewer@example.com"))
         .await
         .unwrap();
-    assert_eq!(
-        excluded[0].metadata["reviewThreads"],
-        serde_json::Value::Null
-    );
+    assert!(excluded[0].metadata.get("reviewThreads").is_none());
+    assert!(excluded[0].metadata.get("comments").is_none());
     repo.update_review_threads(99, 7, 123, &[], &[], now + chrono::Duration::seconds(1))
         .await
         .unwrap();
@@ -537,7 +527,7 @@ async fn review_thread_guards_do_not_hold_data_connections(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn shared_comments_remain_source_scoped_with_duplicate_pr_keys(pool: PgPool) {
+async fn listing_omits_discussion_for_every_source_of_duplicate_pr_keys(pool: PgPool) {
     let foreign = PgForeignEntityRepo::new(pool.clone());
     let repo = PgGithubPullRequestRepo::new(pool.clone());
     let key = "owner/repo/pull/7";
@@ -573,15 +563,11 @@ async fn shared_comments_remain_source_scoped_with_duplicate_pr_keys(pool: PgPoo
     repo.hydrate_review_metadata(&mut records, Some("macro|viewer@example.com"))
         .await
         .unwrap();
-    assert_eq!(
-        records[0].metadata["comments"][0]["body"],
-        "current shared body"
-    );
-    assert!(records[1].metadata["reviewThreads"].is_null());
-    assert!(
-        records[1]
-            .metadata
-            .get("comments")
-            .is_none_or(|value| value.as_array().is_none_or(Vec::is_empty))
-    );
+    for record in records {
+        assert!(record.metadata.get("reviewThreads").is_none());
+        assert!(record.metadata.get("comments").is_none());
+    }
+    let stored = repo.pull_request_row(key).await.unwrap().unwrap();
+    assert_eq!(stored.review_threads, Some(threads));
+    assert_eq!(stored.review_thread_comments, Some(comments));
 }

@@ -202,8 +202,10 @@ A new invalidation never shortens an active retry deadline.
 
 Changed snapshots atomically retain a publication-pending marker until publishing
 succeeds. No-op reads advance only observation fencing, without rewriting thread
-JSON or publishing. Listing and detail hydration expose shared threads and bodies
-only to viewers who belong to a current source of the snapshot's installation.
+JSON or publishing. Soup list and keyed projections omit discussion collections;
+PR detail reads the complete stored discussion separately by record ID. Detail
+reads expose shared threads and bodies only to viewers who belong to a current
+source of the snapshot's installation.
 Legacy source-local review-comment copies disappear on the next source write;
 untouched excluded records remain frozen. Traces retain the admitting trace ID,
 coalesced count, attempt, and classified outcome without comment content or logins.
