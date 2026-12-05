@@ -141,8 +141,6 @@ async fn imap_connect_receive_isolate_and_send() -> Result<(), Report> {
         "roleOverrides": {
         },
         "excludedFolderIds": [
-        ],
-        "watchedFolderIds": [
         ]
     }
     );

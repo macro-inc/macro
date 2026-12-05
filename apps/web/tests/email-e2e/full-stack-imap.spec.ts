@@ -241,11 +241,6 @@ for (const mobile of [false, true]) {
           await expect(syncJunk).toBeChecked();
           await syncJunk.press('Space');
           await expect(syncJunk).not.toBeChecked();
-          await chooseSetting(
-            configured,
-            /^Watch for new mail alongside Inbox\b/,
-            'Sent'
-          );
           await configured
             .getByRole('button', { name: 'Save settings' })
             .click();
@@ -259,11 +254,6 @@ for (const mobile of [false, true]) {
           await expect(
             configured.getByRole('checkbox', { name: 'Sync Junk', exact: true })
           ).not.toBeChecked();
-          await expect(
-            configured.getByRole('button', {
-              name: /^Watch for new mail alongside Inbox\b/,
-            })
-          ).toHaveText('Sent');
 
           await configured
             .getByRole('button', { name: 'Change login details' })
