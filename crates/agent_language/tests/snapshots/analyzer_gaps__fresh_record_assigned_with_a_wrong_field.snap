@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-KIND] 8:46
+      let r: { t: Task } = { t: task }; r = { t: channel };
+                                                 ^^^^^^^
+found: a Channel assigned to `r`, which holds a Task (declared at 8:7)
+why:   a variable keeps one kind of value
+write: declare it with both classes: `let r: Task | Channel`

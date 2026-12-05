@@ -14,6 +14,7 @@
 //! (G2) and where the previous token ended (G1 positions). Keywords commit
 //! with `cut`: an error after one is reported there instead of backtracking.
 
+mod brackets;
 mod expressions;
 mod lexical;
 mod patterns;
@@ -21,7 +22,7 @@ mod statements;
 mod types;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use nom::error::{ErrorKind, ParseError};
 
@@ -192,11 +193,9 @@ pub(crate) struct Parser<'a> {
     /// Those of `missing_semicolons` that follow `return` with the value on
     /// the next line (G2), which get their own wording.
     return_breaks: RefCell<Vec<usize>>,
-    /// Offsets of `(` where the arrow-parameter reading already failed, so it
-    /// is never tried twice (keeps nested parentheses linear).
-    failed_arrows: RefCell<HashSet<usize>>,
-    /// Nonzero while parsing arrow parameters speculatively.
-    speculative: Cell<u32>,
+    /// For each `(` scanned so far, the offset of its `)` (`None`: no match
+    /// found), so arrow parameters are told from expressions in one pass.
+    paren_matches: RefCell<HashMap<usize, Option<usize>>>,
 }
 
 /// Decrements the nesting depth when a production returns.
@@ -209,6 +208,22 @@ impl Drop for DepthGuard<'_> {
     fn drop(&mut self) {
         self.depth.set(self.depth.get().saturating_sub(1));
     }
+}
+
+/// How the bracket scan reads the `(` at byte `open` of `src`: the offset of
+/// its `)` and whether `=>` follows it (`None`: no matching `)` found). For
+/// tests that cross-check the scan against the parser's tree.
+#[doc(hidden)]
+pub fn scan_parenthesis(src: &str, open: usize) -> Option<(usize, bool)> {
+    let parser = Parser::new(src);
+    let arrow = parser.after_matching_paren(open) == brackets::AfterParen::Arrow;
+    let close = parser
+        .paren_matches
+        .borrow()
+        .get(&open)
+        .copied()
+        .flatten()?;
+    Some((close, arrow))
 }
 
 /// Parses `src` into a tree, or returns the first error (all missing
@@ -239,8 +254,7 @@ impl<'a> Parser<'a> {
             depth: Cell::new(0),
             missing_semicolons: RefCell::new(Vec::new()),
             return_breaks: RefCell::new(Vec::new()),
-            failed_arrows: RefCell::new(HashSet::new()),
-            speculative: Cell::new(0),
+            paren_matches: RefCell::new(HashMap::new()),
         }
     }
 

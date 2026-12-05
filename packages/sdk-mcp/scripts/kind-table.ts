@@ -446,7 +446,9 @@ export function buildKindTable(sdk: string): {
     if (type.flags & (PRIMITIVE_FLAGS | ts.TypeFlags.NonPrimitive))
       return 'data';
     if (type.isUnion()) {
-      const members = type.types.filter((member) => !(member.flags & NIL_FLAGS));
+      const members = type.types.filter(
+        (member) => !(member.flags & NIL_FLAGS)
+      );
       if (!members.length) return undefined;
       // `T | undefined` is `T`.
       const [only] = members;
@@ -565,7 +567,8 @@ export function buildKindTable(sdk: string): {
 
   /** A plain object type: properties only, no index, class or call signature. */
   function isPlainObject(type: ts.Type): boolean {
-    if (type.flags & (PRIMITIVE_FLAGS | ts.TypeFlags.NonPrimitive)) return false;
+    if (type.flags & (PRIMITIVE_FLAGS | ts.TypeFlags.NonPrimitive))
+      return false;
     if (type.isIntersection())
       return type.types.every((member) => isPlainObject(member));
     if (!(type.flags & ts.TypeFlags.Object)) return false;
@@ -613,13 +616,9 @@ export function buildKindTable(sdk: string): {
         if (property.name.startsWith('__@')) continue;
         const type = checker.getTypeOfSymbol(property);
         // `steps?: never` says the member has no such field.
-        if (checker.getNonNullableType(type).flags & ts.TypeFlags.Never) continue;
-        const field = kindOf(
-          type,
-          self,
-          `${where}.${property.name}`,
-          depth
-        );
+        if (checker.getNonNullableType(type).flags & ts.TypeFlags.Never)
+          continue;
+        const field = kindOf(type, self, `${where}.${property.name}`, depth);
         fields.set(property.name, field ?? 'data');
       }
       return fields;
@@ -1242,12 +1241,16 @@ export function buildKindTable(sdk: string): {
     (() => {
       const root = program.getSourceFile(`${sdkRoot}src/macro.ts`);
       const symbol = root && checker.getSymbolAtLocation(root);
-      return symbol ? checker.getExportsOfModule(symbol).map((each) => each.name) : [];
+      return symbol
+        ? checker.getExportsOfModule(symbol).map((each) => each.name)
+        : [];
     })()
   );
   for (const name of Object.keys(types))
     if (name !== 'Macro' && !rootExports.has(name))
-      errors.add(`types: ${name} is not exported from the SDK root (src/macro.ts)`);
+      errors.add(
+        `types: ${name} is not exported from the SDK root (src/macro.ts)`
+      );
 
   // Data fields an error from the SDK carries beyond message, name and stack.
   const errorBase = sdkClass(ERROR_BASE);

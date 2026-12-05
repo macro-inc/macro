@@ -29,6 +29,7 @@ fn expressions_and_assignments() {
         "n += 1; n -= 1; n *= 2; n /= 2; n %= 2; n **= 2;",
         "n ||= 1; n &&= 1; n ??= 1;",
         "const o = { k: 1 }; o.k = 2; o['k'] = 3;",
+        "const o = { k: { j: 1 } }; o.k!.j = 2; o.k.j = 3;",
         "for (let i = 0; i < 2; i = i + 1) {}",
     ]);
     insta::assert_snapshot!(reject_bodies(&[
@@ -41,6 +42,11 @@ fn expressions_and_assignments() {
         "n! = 1;",
         "const o = { k: 1 }; o?.k = 2;",
         "a + 1 = 2;",
+        "const o = { k: { j: 1 } }; o?.k.j = 2;",
+        "const o = { k: [1] }; o?.k[0] = 2;",
+        "const o = { k: { j: 1 } }; o?.k!.j = 2;",
+        "const o = { m: () => ({ j: 1 }) }; o?.m().j = 2;",
+        "const o = [{ j: 1 }]; o?.[0].j = 2;",
         "a = 2;",
         "xs = [];",
         "Math = 1;",
@@ -249,10 +255,25 @@ fn object_literals() {
         "const o = { set x(v) {} };",
         "const o = { async m() {} };",
         "const o = { *m() {} };",
+        "const o = { get 'x'() { return 1; } };",
+        "const o = { set 1(v) {} };",
+        "const o = { get [s]() { return 1; } };",
         "const o = { a = 1 };",
         "const o = { this };",
         "const o = { ['constructor']: 1 };",
         "const o = { a: 1 b: 2 };",
         "const o = { a: };",
     ]));
+}
+
+/// Fuzz find (parse_structured): after `(`, an object literal with a computed
+/// key was refused as a destructuring pattern instead of read as an expression.
+#[test]
+fn parenthesized_object_with_computed_key() {
+    accept_bodies(&[
+        "const o = ({ [0]: 0 });",
+        "const o = ({ [s]: 1 } ?? 0);",
+        "const o = ({ [0]: 0 }).x;",
+        "const f = (p = ({ [0]: 0 })) => p;",
+    ]);
 }

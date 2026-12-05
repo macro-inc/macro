@@ -21,10 +21,11 @@ export function runCheckerSmoke(): {
     "CodeExecution.reviews",
     "SessionReview",
     "PropertyDefinition",
+    "AgentVault",
   ];
   const table: CheckerTable = {
     receivers: Object.fromEntries(names.map((name) => [name, { members: {} }])),
-    types: { Task: {}, Document: {}, SessionReview: {} },
+    types: { Task: {}, Document: {}, SessionReview: {}, AgentRunVault: {} },
   };
   const oracle = new CheckerOracle(table);
   if (oracle.missingAmbientTypes.length) {
@@ -123,6 +124,17 @@ export async function main({ macro }: CodeContext) { return { data: null }; }`,
 }`,
       sites: [{ needle: "rename(", keys: ["Task.rename"] }],
     },
+    {
+      // TypeScript can recover an overloaded call as an intersection of
+      // instantiations; it maps to the class each member maps to.
+      src:
+        `async function fetch(vault: AgentVault & AgentRunVault, item: PasswordItem) { await vault.fetchCredential(item, 'password'); }
+export async function main({ macro }: CodeContext) { return { data: null }; }`,
+      sites: [{
+        needle: "fetchCredential(",
+        keys: ["AgentVault.fetchCredential"],
+      }],
+    },
   ];
   let count = 0;
   for (const [index, entry] of cases.entries()) {
@@ -151,7 +163,7 @@ export async function main({ macro }: CodeContext) { return { data: null }; }`,
     const comparisons = oracle.check(program, result);
     if (
       comparisons.length !== entry.sites.length ||
-      comparisons.some((site) => site.status !== "agreement")
+      comparisons.some((site) => site.status !== "agree")
     ) {
       throw new Error(
         `SDK checker integration failed: ${JSON.stringify(comparisons)}`,

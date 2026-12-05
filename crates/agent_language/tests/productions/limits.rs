@@ -109,3 +109,67 @@ fn large_flat_programs_parse_in_linear_time() {
     assert_eq!(codes(&src), Vec::<&str>::new());
     assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 }
+
+/// The fastest of three parses of `src`, in seconds per byte.
+fn seconds_per_byte(src: &str) -> f64 {
+    let fastest = (0..3)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            let _ = agent_language::parse(src);
+            started.elapsed().as_secs_f64()
+        })
+        .fold(f64::INFINITY, f64::min);
+    fastest / src.len() as f64
+}
+
+/// `count` copies of `statement(depth)` in one program, about 200 kB.
+fn repeated(statement: impl Fn(usize) -> String, depth: usize) -> String {
+    let one = statement(depth);
+    let count = 200_000 / one.len() + 1;
+    let body: String = (0..count).map(|_| format!("    {one}\n")).collect();
+    program(&body)
+}
+
+/// Fails when parsing `statement` nested `deep` levels costs much more per
+/// byte than at depth 1.
+fn assert_linear(name: &str, statement: fn(usize) -> String, deep: usize) {
+    let shallow = seconds_per_byte(&repeated(statement, 1));
+    let nested = seconds_per_byte(&repeated(statement, deep));
+    assert!(
+        nested < shallow * 8.0,
+        "{name}: {nested:.2e} s/B at depth {deep} vs {shallow:.2e} s/B at depth 1"
+    );
+}
+
+#[test]
+fn parse_time_per_byte_does_not_grow_with_nesting() {
+    // Parentheses read as arrow parameters or as an expression are decided
+    // once per `(`, so deep nesting costs no more per byte than shallow.
+    assert_linear(
+        "assignment defaults",
+        |d| format!("n = {}0{};", "(n = ".repeat(d), ")".repeat(d)),
+        60,
+    );
+    assert_linear(
+        "object spreads",
+        |d| format!("n = {}0{}.k;", "({ ...xs, k: ".repeat(d), " }).k".repeat(d)),
+        40,
+    );
+}
+
+#[test]
+fn the_depth_limit_is_exact() {
+    on_small_stack(|| {
+        let limit = MAX_DEPTH as usize;
+        // The body's own block is one level, so MAX_DEPTH - 1 more blocks
+        // reach the limit exactly.
+        let blocks = |k: usize| program(&format!("{}{}", "{".repeat(k), "}".repeat(k)));
+        assert_eq!(codes(&blocks(limit - 1)), Vec::<&str>::new());
+        assert_eq!(codes(&blocks(limit)), ["E-DEPTH"]);
+        // A member chain counts one level per link on top of the six levels
+        // around it (two statements, assignment, binary, unary, member).
+        let chain = |k: usize| program(&format!("n = xs{};", ".length".repeat(k)));
+        assert_eq!(codes(&chain(limit - 6)), Vec::<&str>::new());
+        assert_eq!(codes(&chain(limit - 5)), ["E-DEPTH"]);
+    });
+}

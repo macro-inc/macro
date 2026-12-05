@@ -30,10 +30,8 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
 
 - Export every handle class from `src/macro.ts`, at least as a type, or code
   mode's type check fails programs naming it (`tests/root-exports.test.ts`).
-  The same holds for every shape the kind table's `types` lists (results and
-  option types holding handles, such as `RoutineOptions`):
-  `../sdk-mcp/scripts/kind-table.ts` fails generation on one the root
-  doesn't export.
+  So must every kind-table `types` shape (e.g. `RoutineOptions`):
+  `../sdk-mcp/scripts/kind-table.ts` fails generation otherwise.
 - Code mode shows only signatures and the first doc sentence (160 chars): lead
   with the rule an agent must follow, one `@routing` sentence per namespace,
   area rules in `@agent` blocks, never in `crates/prompt`.

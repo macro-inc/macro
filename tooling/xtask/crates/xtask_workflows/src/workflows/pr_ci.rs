@@ -32,16 +32,17 @@ use gh_workflow::{
 use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::{
-    CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckDeployNixSources,
-    CallCheckGenerated, CallCheckNodeModulesNix, CallCheckTauriLockfiles,
-    CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage,
-    CallCodeCheckConventions, CallCodeCheckInfra, CallCodeCheckTranscription, CallDesktopCheck,
-    CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage, CallSdkCheck,
-    CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
+    CallAgentLanguageCheck, CallCargoDeny, CallCargoWorkspaceDependencyCheck,
+    CallCheckDeployNixSources, CallCheckGenerated, CallCheckNodeModulesNix,
+    CallCheckTauriLockfiles, CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy,
+    CallCodeCheckCloudStorage, CallCodeCheckConventions, CallCodeCheckInfra,
+    CallCodeCheckTranscription, CallDesktopCheck, CallObservabilityAws, CallObservabilityCluster,
+    CallObservabilityImage, CallSdkCheck, CallTestMacrodUpdate, CallWebAppCheckMain,
+    DornyPathsFilter,
 };
 use crate::workflows::{
-    cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
-    check_node_modules_nix, check_tauri_lockfiles, check_teammate_runtime_version,
+    agent_language_check, cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources,
+    check_generated, check_node_modules_nix, check_tauri_lockfiles, check_teammate_runtime_version,
     code_check_analytics_proxy, code_check_conventions, code_check_infra, code_check_transcription,
     desktop_check, observability_aws, observability_cluster, observability_image, runners,
     sdk_check, steps, test_macrod_update,
@@ -221,6 +222,13 @@ const CALLS: &[Call] = &[
         name: "Observability cluster",
         workflow: || CallObservabilityCluster::new().job().inherit_secrets(),
         paths: Some(observability_cluster::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "agent-language",
+        name: "Agent language",
+        workflow: || CallAgentLanguageCheck::new().job().inherit_secrets(),
+        paths: Some(agent_language_check::PATHS),
         gating: true,
     },
     Call {

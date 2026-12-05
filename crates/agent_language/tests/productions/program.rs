@@ -19,6 +19,7 @@ fn modules_and_items() {
         "",
         "console.log(1);\nexport async function main({ macro }: CodeContext) {}\n",
         "if (true) {}\nexport async function main({ macro }: CodeContext) {}\n",
+        "async(1);\nexport async function main({ macro }: CodeContext) {}\n",
         "import Handlebars from 'handlebars';\nexport async function main({ macro }: CodeContext) {}\n",
         "import type { Task } from '@macro-inc/sdk';\nexport async function main({ macro }: CodeContext) {}\n",
         "type Item = { id: string };\nexport async function main({ macro }: CodeContext) {}\n",
@@ -63,6 +64,7 @@ fn main_receives_only_the_context_names() {
     ));
     insta::assert_snapshot!(reject_programs(&[
         &main_with("{ macro, token }: CodeContext"),
+        &main_with("{ session, token }: CodeContext"),
         &main_with("ctx: CodeContext"),
         &main_with(""),
         &main_with("{ macro }"),

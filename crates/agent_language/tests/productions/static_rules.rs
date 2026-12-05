@@ -44,6 +44,7 @@ fn names_resolve_statically() {
     insta::assert_snapshot!(reject_programs(&[
         "function helper() { return macro; }\nexport async function main({ macro }: CodeContext) {}\n",
         "export async function main({ macro }: CodeContext) {\n  return { data: LATER };\n}\nconst LATER = 1;\n",
+        "const TOP = missing;\nexport async function main({ macro }: CodeContext) {}\n",
     ]));
 }
 
@@ -76,6 +77,7 @@ fn built_in_names_only_in_their_forms() {
         "const all = Promise.all;",
         "const t = Promise.all(xs, xs);",
         "const t = Promise.resolve();",
+        "const t = Promise.all(...[xs]);",
         "const t = JSON.stringify(xs, null);",
         "const t = Object.defineProperty({}, 'k', {});",
         "Object.setPrototypeOf({}, null);",
