@@ -90,6 +90,9 @@ pub enum RuntimeUpdateOutcome {
     /// The repository's head failed the bundle's revision checks: nothing
     /// changed, and this bundle cannot run it.
     Incompatible,
+    /// An operator ended it before the guest reported any step of it
+    /// (`teammates_admin runtime abandon`): no try of the computer.
+    Abandoned,
 }
 
 impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
@@ -324,6 +327,21 @@ pub trait RuntimeUpdates: Send + Sync {
         result: RuntimeUpdateResult,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
+    /// End unsettled request `id` as [`RuntimeUpdateOutcome::Abandoned`],
+    /// whoever holds its lease, only while the guest has reported no step
+    /// of it (no fence, replacement, restart or online report): stamp
+    /// `finished_at` and release the lease, so it no longer holds its
+    /// computer. A lease holder's later stamps and outcome are then
+    /// ignored, as for any settled request. When a lease ever held it, the
+    /// guest may have been sent it, so what the computer runs is recorded
+    /// as unknown in the same write ([`Self::forget_runtime_version`]).
+    /// Abandoning an abandoned request again answers
+    /// [`RuntimeUpdateAbandoned::Abandoned`].
+    fn abandon_runtime_update(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<RuntimeUpdateAbandoned, Self::Err>> + Send;
+
     /// Under the lease that holds request `id`: record that what its
     /// computer runs is unknown (no release). For a request an earlier
     /// lease may have run on the guest before its outcome was lost: the
@@ -334,6 +352,44 @@ pub trait RuntimeUpdates: Send + Sync {
         holder: Uuid,
         id: Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// Why an operator abandons a runtime update: a closed set, within the
+/// audit log's, never free text.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    strum::IntoStaticStr,
+    strum::EnumString,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum AbandonReason {
+    /// Its computer's agent is removed or recreated, which the update
+    /// holds up.
+    Recreate,
+    /// None of these.
+    Other,
+}
+
+/// What abandoning a runtime update found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeUpdateAbandoned {
+    /// It is abandoned: now, or by an earlier abandon this repeats.
+    Abandoned,
+    /// No such update.
+    NotFound,
+    /// It already ended with another outcome.
+    Settled(RuntimeUpdateOutcome),
+    /// The guest reported a step of it (fenced, replacing or restarted): a
+    /// started transaction finishes or rolls back on the guest.
+    Started,
 }
 
 /// What an operator's request for one computer's runtime update did.
@@ -366,6 +422,13 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
     ) -> impl Future<
         Output = Result<Option<RuntimeUpdateResult>, crate::domain::service::ComputerError>,
     > + Send;
+
+    /// Abandon `id` when its guest has not started it
+    /// ([`RuntimeUpdates::abandon_runtime_update`]).
+    fn abandon(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<RuntimeUpdateAbandoned, crate::domain::service::ComputerError>> + Send;
 }
 
 /// A host's fixed guest runtime update operation.
