@@ -21,6 +21,9 @@ Email: [frontend architecture](architecture/email.md) and
 [backend composition and boundaries](architecture/email-backend.md), including
 the [private IMAP/SMTP engine](architecture/imap-engine.md) and its [port coverage](design/imap-smtp-port-ledger.md).
 
+Public events (webhooks, live streams, SDK): [event streams](architecture/event-streams.md)
+and the [access model](../crates/event_access/ACCESS_MODEL.md).
+
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
 Macro computers: [architecture](architecture/macro-computers.md), the

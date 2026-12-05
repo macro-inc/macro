@@ -721,11 +721,13 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_management::outbound::PgRepository::new(db.clone()),
         );
 
-    let chat_mutation_service =
-        Arc::new(chat::domain::service::ChatServiceImpl::new_without_tools(
+    let chat_mutation_service = Arc::new(
+        chat::domain::service::ChatServiceImpl::new_without_tools(
             chat::outbound::postgres::PgChatRepo::new(db.clone(), owned_entity_registrar.clone()),
             entity_access_management_service.clone(),
-        ));
+        )
+        .with_event_broker(macro_event_broker.clone()),
+    );
 
     let project_service = Arc::new(ProjectServiceImpl::new(
         PgProjectRepo::new(db.clone(), owned_entity_registrar.clone()),
@@ -1257,7 +1259,10 @@ async fn run_server() -> anyhow::Result<()> {
             webhook_http_client.clone(),
             webhook_endpoint_scheme_policy,
             macro_event_broker.clone(),
-        );
+        )
+        .with_preview_flag(Arc::new(
+            event_stream::outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
+        ));
     let webhook_rate_limiter = RateLimitServiceImpl {
         repo: RedisRateLimitAdapter {
             redis: redis_client.clone(),
@@ -1284,53 +1289,104 @@ async fn run_server() -> anyhow::Result<()> {
         contact_lists.clone(),
         contacts::domain::list_reads::ContactListReads::new(flags.clone()),
     ));
-    let webhook_stream_feed = webhook::domain::stream::StreamFeed::new(
-        webhook::domain::stream::WEBHOOK_STREAM_CHANNEL_CAPACITY,
-        webhook::domain::stream::WEBHOOK_STREAM_REPLAY_CAPACITY,
-    );
-    let sse_stream_service = webhook::domain::stream::WebhookEventStreamServiceImpl::new(
-        webhook_stream_feed.clone(),
-        entity_access_service.clone(),
-        webhook_repository.clone(),
-        crate::outbound::stream_contacts::ContactsStreamChecker::new(contact_reads.clone()),
+    // Public event streams: this process consumes the public topics, keeps
+    // the last two minutes for streams that resume (filled from the two
+    // minutes before it started), and fans each event out, resolving its
+    // audience once for all local streams.
+    let event_stream_feed = Arc::new(event_stream::domain::feed::StreamFeed::unfilled(
+        event_stream::domain::feed::FEED_CAPACITY,
+        event_stream::domain::feed::FEED_RETENTION,
+    ));
+    let event_stream_registry = Arc::new(event_stream::domain::registry::Registry::default());
+    let event_audience_resolver: Arc<crate::api::context::DssEventAudienceResolver> =
+        Arc::new(event_stream::domain::access::AudienceResolver::new(
+            event_stream::outbound::entity_access::EntityAccessDirectory::new(
+                entity_access_service.clone(),
+            ),
+            event_stream::outbound::pg_teams::PgTeamDirectory::new(db.clone()),
+            crate::outbound::stream_contacts::ContactsStreamChecker::new(contact_reads.clone()),
+            crate::outbound::event_stream::InstallationClaims::new(
+                github::outbound::pg_installation_claims::PgGithubInstallationClaims::new(
+                    db.clone(),
+                ),
+                PgGithubSyncRepo::new(db.clone()),
+            ),
+            Arc::new(event_stream::domain::access::AccessCaches::default()),
+        ));
+    let event_stream_service = event_stream::domain::stream::StreamService::new(
+        event_stream_registry.clone(),
+        event_audience_resolver.clone(),
+        event_stream_feed.clone(),
+        Arc::new(event_stream::outbound::preview_flag::FeatureFlagPreview::new(flags.clone())),
+        Arc::new(
+            event_stream::outbound::stream_limiter::LeaseStreamLimiter::new(
+                rate_limit::RedisConcurrencyLimitAdapter {
+                    redis: redis_client.clone(),
+                },
+            ),
+        ),
+    )
+    .with_team_agents(Arc::new(
         crate::outbound::stream_team_agents::TeamAgentStreamChecker::new(
             team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         ),
-    );
-    let sse_stream_state = webhook::inbound::stream_router::WebhookStreamRouterState::new(
-        sse_stream_service,
+    ));
+    let sse_stream_state = event_stream::inbound::stream_router::EventStreamRouterState::new(
+        event_stream_service,
+        crate::outbound::event_stream::RepoBotOwners::new(Arc::new(PgBotsRepo::new(db.clone()))),
         authorization_state.clone(),
     );
+    // The email family streams live only once its default-off flag is on.
+    let event_stream_switches = Arc::new(event_stream::domain::switches::StreamSwitches::default());
+    consumer_tracker.spawn(feature_flags::polling::run(
+        Some(flags.clone()),
+        feature_flags::polling::DefaultOffFlag {
+            key: event_stream::domain::switches::PUBLIC_EVENT_STREAM_EMAIL_FLAG,
+            name: "live email event streams",
+            context: feature_flags::ServiceContext::new(
+                event_stream::domain::switches::STREAM_SWITCHES_CONTEXT,
+            ),
+            set: {
+                let switches = event_stream_switches.clone();
+                move |enabled| switches.set_email(enabled)
+            },
+        },
+        consumer_cancellation_token.clone().cancelled_owned(),
+    ));
     consumer_tracker.spawn({
         let brokers = config.kafka_brokers.as_ref().to_string();
-        let feed = webhook_stream_feed;
-        let workspace_resolver = webhook_repository.clone();
+        let fan_out = event_stream::domain::fan_out::FanOut::new(
+            event_stream_registry,
+            event_audience_resolver,
+            event_stream_feed,
+        );
         let cancellation_token = consumer_cancellation_token.clone();
         async move {
+            // Carried across restarts: a restart resumes where the last run
+            // left off.
+            let mut state = event_stream::inbound::stream_consumer::StreamConsumerState::default();
             loop {
-                let result = tokio::select! {
-                    biased;
-                    _ = cancellation_token.cancelled() => break,
-                    result = webhook::inbound::kafka_stream_consumer::run_webhook_stream_consumer(
-                        &brokers,
-                        &feed,
-                        &workspace_resolver,
-                    ) => result,
-                };
-
+                let result = event_stream::inbound::stream_consumer::run_stream_consumer(
+                    &brokers,
+                    &fan_out,
+                    &event_stream_switches,
+                    &mut state,
+                    cancellation_token.cancelled(),
+                )
+                .await;
                 if cancellation_token.is_cancelled() {
                     break;
                 }
                 if let Err(error) = result {
-                    tracing::error!(
-                        error = ?error,
-                        "webhook SSE Kafka consumer stopped"
-                    );
-                    tokio::select! {
-                        biased;
-                        _ = cancellation_token.cancelled() => break,
-                        _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                    tracing::error!(error = ?error, "live event stream consumer stopped");
+                }
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => {
+                        fan_out.close_all(event_stream::domain::models::CloseReason::Shutdown);
+                        break;
                     }
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
                 }
             }
         }
@@ -1339,8 +1395,25 @@ async fn run_server() -> anyhow::Result<()> {
     let webhook_ingestion_service =
         webhook::domain::ingestion::WebhookEventIngestionServiceImpl::new(
             entity_access_service.clone(),
-            webhook_repository,
+            webhook_repository.clone(),
             webhook_event_queue.clone(),
+        )
+        .with_interest(Arc::new(webhook::domain::interest::CachedInterest::new(
+            webhook_repository,
+        )))
+        .with_preview_flag(Arc::new(
+            event_stream::outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
+        ))
+        .with_audience_directories(
+            Arc::new(event_stream::outbound::pg_teams::PgTeamDirectory::new(
+                db.clone(),
+            )),
+            Arc::new(crate::outbound::event_stream::InstallationClaims::new(
+                github::outbound::pg_installation_claims::PgGithubInstallationClaims::new(
+                    db.clone(),
+                ),
+                PgGithubSyncRepo::new(db.clone()),
+            )),
         );
     let webhook_delivery_repository =
         webhook::outbound::PgWebhookDeliveryRepository::new(db.clone());
@@ -2879,16 +2952,7 @@ async fn run_server() -> anyhow::Result<()> {
 
     let owned_purge_state = DssOwnedPurgeState::new(
         document_purger.clone(),
-        Arc::new(
-            chat::domain::service::ChatServiceImpl::new_without_tools(
-                chat::outbound::postgres::PgChatRepo::new(
-                    db.clone(),
-                    owned_entity_registrar.clone(),
-                ),
-                entity_access_management_service.clone(),
-            )
-            .with_event_broker(macro_event_broker.clone()),
-        ),
+        chat_mutation_service.clone(),
         project_service.clone(),
     );
 
