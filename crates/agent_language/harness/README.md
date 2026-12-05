@@ -77,8 +77,11 @@ The full recipe checks raw inputs and `main`-wrapped bodies (`--wrap`), because
 almost every raw upstream program lacks G5's entry point. Wrapping is an
 explicit fixture transformation, not a claim that the original conformance test
 is valid. This opt-in/network-dependent run is intended for nightly work. The
-short recipe needs no corpus download and is suitable for PR CI. Workflow wiring
-is external to this harness.
+short recipe needs no corpus download. PR CI runs it (`Agent language
+check`), and the nightly workflow runs the full corpora (`Agent language
+nightly`); both are generated from
+`tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_*.rs` and
+described in `../TESTING.md`.
 
 ## Analyzer oracles
 
@@ -187,9 +190,13 @@ own pattern default, parameter default, `for…of` iterable, outside a nested
 function) are E-NAME; reserved words are not type names; `export` precedes
 `async`; `(await e) ** n` is E-PAREN.
 
-## Verification snapshot
+## Harness self-check
 
-On Deno 2.9.6, before the Rust CLI was available:
+On Deno 2.9.6, while the harness was built (the first figures against a
+protocol stub, before the Rust CLI was integrated; the checker figures against
+the CLI). They validate the harness and its fixtures; the agreement results for
+the Rust parser and analyzer on the final commit are in `../TESTING.md` under
+Results.
 
 - Curated sample plus cases: 516 inputs, 218 expected-code checks, 246 accepted
   tree comparisons; all agree using the explicitly labelled protocol stub.
@@ -210,8 +217,4 @@ On Deno 2.9.6, before the Rust CLI was available:
   requests, 16 rewrite-classifier cases, checker site classification, killed
   infinite-loop handling, deep parser input and pinned-runtime elision behavior.
 
-These figures validate the independent harness and fixtures. They are not Rust
-parser/analyzer agreement results; run the recipes against the integrated CLI
-before enabling its CI gate. `just check` currently reports unused dependencies
-in the pre-existing `agent_language` skeleton; harness typecheck/lint and the
-privacy gate pass.
+The harness's typecheck, lint and the privacy gate pass.

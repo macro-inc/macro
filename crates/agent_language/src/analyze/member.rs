@@ -269,6 +269,24 @@ impl Analyzer<'_> {
         joined
     }
 
+    /// G7, again where a literal key becomes a member name (the parser checks
+    /// the written forms; this also catches any form it does not see, such as
+    /// a parenthesized key). Returns whether the name is banned.
+    pub(super) fn banned_key(&mut self, name: &str, span: Span) -> bool {
+        if !crate::parser::is_banned(name) {
+            return false;
+        }
+
+        self.error(
+            ErrorCode::Banned,
+            span,
+            format!("`{name}`, a property name that cannot be used"),
+            "`constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor",
+            Some("this name cannot be used".to_string()),
+        );
+        true
+    }
+
     /// E-HIDDEN.
     pub(super) fn hidden(&mut self, receiver: &str, property: &Ident) {
         let usable = super::messages::member_list(&self.table, &[receiver], "");
@@ -337,6 +355,9 @@ impl Analyzer<'_> {
                 name: key.to_string_lossy(),
                 span: index.span,
             };
+            if self.banned_key(&property.name, index.span) {
+                return None;
+            }
             return self.read_member(object.span, &object_kind, &property);
         }
 

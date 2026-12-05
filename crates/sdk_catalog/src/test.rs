@@ -361,6 +361,24 @@ fn the_loader_refuses_what_the_grammar_rules_out() {
     extra["receivers"]["Task"]["owner"] = json!("x");
     assert!(matches!(load(&extra), Err(KindTableError::Format(_))));
 
+    let mut free_promise = small();
+    free_promise["receivers"]["tasks"]["members"]["byId"]["call"]["returns"] =
+        json!({ "promise": { "object": ["Task"] } });
+    assert_eq!(
+        load(&free_promise),
+        Err(KindTableError::FreeRequest {
+            key: "tasks.byId".to_owned()
+        })
+    );
+    let mut free_stream = small();
+    free_stream["receivers"]["Task"]["members"]["id"]["prop"]["kind"] = json!({ "stream": "data" });
+    assert_eq!(
+        load(&free_stream),
+        Err(KindTableError::FreeRequest {
+            key: "Task.id".to_owned()
+        })
+    );
+
     for name in [
         "toJSON",
         "valueOf",
@@ -386,7 +404,7 @@ fn one_of_is_joined_field_by_field_or_read_as_opaque() {
             { "record": { "entity": { "object": ["Task"] } } },
             { "record": { "entity": { "object": ["tasks"] }, "channel": { "object": ["macro"] } } }
         ] } },
-        "request": false
+        "request": true, "hint": "read"
     } });
     joined["receivers"]["tasks"]["members"]["mixed"] = json!({ "call": {
         "returns": { "oneOf": ["data", { "object": ["Task"] }] },

@@ -52,6 +52,13 @@ fn banned_property_names() {
         "const t = [].constructor.constructor('return globalThis')();",
         "const t = macro.tasks['__defineSetter__'];",
         "const t = s.__lookupGetter__;",
+        "const t = xs[(\"__proto__\")];",
+        "const o = {}; o[((\"__proto__\"))] = 1;",
+        "const t = xs[('constructor')];",
+        "const t = xs[(`prototype`)];",
+        "const t = xs['__proto__'!];",
+        "const t = xs['__proto__' as string];",
+        "const o = { [(\"__proto__\")]: 1 };",
     ]));
 }
 

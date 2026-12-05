@@ -568,4 +568,27 @@ pub const GAPS: &[Case] = &[
         "const n = count(ids);",
         &[],
     ),
+    // rule: K-FLOAT: a promise dropped in a branch of a statement.
+    refuse(
+        "K-FLOAT",
+        "promise_dropped_after_and",
+        "",
+        "flag && task.rename('x');",
+        ErrorCode::Float,
+    ),
+    refuse(
+        "K-FLOAT",
+        "promise_dropped_in_a_conditional_statement",
+        "",
+        "flag ? task.rename('x') : 'n';",
+        ErrorCode::Float,
+    ),
+    // rule: K-THEN: both callbacks.
+    accept(
+        "K-THEN",
+        "fulfilled_and_rejected",
+        "",
+        "const n = await task.name().then((x) => x, () => null);",
+        &["Task.name"],
+    ),
 ];

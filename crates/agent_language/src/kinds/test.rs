@@ -141,9 +141,11 @@ proptest! {
         if element != other {
             prop_assert!(!Kind::list(element.clone()).fits(&Kind::list(other.clone()))
                 || Kind::list(element.clone()) == Kind::list(other.clone()));
-            prop_assert!(!Kind::stream(element.clone()).fits(&Kind::stream(other.clone())));
-            prop_assert!(!Kind::tuple(vec![element.clone(), Kind::Opaque])
-                .fits(&Kind::tuple(vec![other.clone(), Kind::Opaque])));
+            prop_assert!(!Kind::stream(element.clone()).fits(&Kind::stream(other.clone()))
+                || Kind::stream(element.clone()) == Kind::stream(other.clone()));
+            let left = Kind::tuple(vec![element.clone(), Kind::Opaque]);
+            let right = Kind::tuple(vec![other.clone(), Kind::Opaque]);
+            prop_assert!(!left.fits(&right) || left == right);
         }
     }
 }

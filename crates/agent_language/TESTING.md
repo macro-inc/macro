@@ -96,7 +96,36 @@ runs about 3,500 inputs a second, the structured targets 40 to 200 (each
 input generates and renders a program of up to 3,000 tokens and parses it
 several times).
 
-## Results (2026-12-04)
+## Results
+
+Measured 2026-12-05 on commit cedd701007 (after review 1's fixes), inside
+`nix develop` with `DENO` = Deno 2.9.6. "Unexplained" means a disagreement
+that is not a named, explained category; every run below has 0.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Crate tests | `cargo test -p agent_language -p sdk_catalog` | all green (15 binaries); `sdk_catalog --no-default-features` green |
+| Lints | `cargo clippy -p agent_language -p sdk_catalog --all-targets --all-features -- -D warnings`, `just check` | clean |
+| Curated + hand cases vs TypeScript judges | `just agent-language-differential` | 564 programs, 564 agree (0 soundness, 0 exactness, 0 tree); codes 236/236; Deno-transpiler trees 268/268 |
+| Upstream corpora (TypeScript v5.9.3 conformance + compiler, Test262; raw and wrapped in `main`) | `just agent-language-differential-full` | 141,678 inputs, 141,678 agree (0/0/0); 767 accepted, Deno-transpiler trees 761 exact + 6 explained (5 hygienic renames, 1 trailing binding elision by the older deno_ast in @deno/emit) |
+| Generated + mutated programs | `just agent-language-generated 5000` | 10,000 programs, 10,000 agree (0/0/0); 5,603 accepted; Deno-transpiler leg 3,018 exact + 2,585 explained SWC rewrites, 0 unexplained |
+| Runtime-recording oracle, generated SDK programs, fixture table | `just agent-language-oracles-generated 1000` | 4,000 runs, 0 soundness bugs (recorded request keys always within the report) |
+| Runtime-recording oracle, generated SDK programs, real generated table | `just agent-language-oracles-generated 1000 <kinds.json>` | 4,000 runs, 11,496 request keys observed, 0 soundness bugs |
+| TypeScript-checker oracle (real SDK declarations) | same recipes | fixture table: 5,229 sites, 5,222 agree, 7 unresolved by TS, 0 mismatch; real table: 4,967 sites, 4,947 agree, 1 over-report explained (subclass), 19 unresolved, 0 mismatch |
+| Section 8 examples (type-correct copies) | `just agent-language-oracles crates/agent_language/tests/fixtures/tables/sdk.json crates/agent_language/tests/fixtures/examples-typed` | runtime 0 soundness bugs; checker 57 sites, 56 agree, 1 over-report explained (no narrowing), 0 mismatch |
+| Fuzzing | `just agent-language-fuzz 60` | 4 targets x 60 s, 0 crashes |
+
+Not rerun on this commit: mutation testing (machine too loaded for a full
+run; latest numbers below: parser 84% caught of viable, 91% with timeouts;
+rules 92%; analyzer about 76% after the gap tests, most remaining misses in
+the data-method and built-in tables or equivalent mutants) and coverage
+(92.5% lines, 88.7% branches before the review fixes).
+
+## Earlier measurements (2026-12-04)
+
+Taken while the work was in progress, before the review fixes; they show how
+the finds and test gaps below were found. The numbers for the shipped code
+are under Results.
 
 ### Fuzzing
 
@@ -108,8 +137,8 @@ recorded:
 | --- | --- | --- | --- | --- | --- |
 | `parse_bytes` | 3,030,338 | 308 s | 8,192 / 27,185 | 3,740 | 0 |
 | `parse_structured` | 161,164 | 304 s | 6,828 / 34,185 | 3,224 | 0 |
-| `analyze_structured` | 67,038 | 305 s | 11,643 / 51,085 | 4,134 | 0 new (the `.then()` find's seed) |
-| `roundtrip` | 21,967 | 301 s | 12,157 / 49,371 | 3,600 | 1: the `.then()` find again |
+| `analyze_structured` | 67,038 | 305 s | 11,643 / 51,085 | 4,134 | 0 new (the `.then()` find's seed, before its fix) |
+| `roundtrip` | 21,967 | 301 s | 12,157 / 49,371 | 3,600 | 1: the `.then()` find again, before its fix |
 
 An earlier 5-minute round of each (3.75 M, 229 k, 119 k and 47 k inputs) is
 where the finds came from. Finds, each with a seed (`seed-find-*`) and a
@@ -118,17 +147,17 @@ regression test:
 | Find | Target | Owner | Test |
 | --- | --- | --- | --- |
 | `({ [0]: 0 })`: a parenthesized object literal with a computed key was refused as a destructuring pattern (E-SYNTAX). Fixed in the parser. | `parse_structured` | parser | `tests/productions/expressions.rs` `parenthesized_object_with_computed_key` |
-| `.then()`, `.catch()`, `.finally()` with no callback: E-ARG at a default span (line 0, column 0) saying "more arguments than `.then` takes". Open. | `analyze_structured`, `roundtrip` | analyzer | `tests/messages.rs` `promise_method_without_a_callback_points_at_the_call` (ignored until fixed) |
+| `.then()`, `.catch()`, `.finally()` with no callback: E-ARG at a default span (line 0, column 0) saying "more arguments than `.then` takes". Fixed in the analyzer (a92de2224f): the diagnostic points at the call. | `analyze_structured`, `roundtrip` | analyzer | `tests/messages.rs` `promise_method_without_a_callback_points_at_the_call` |
 
-Until the `.then()` fix lands, `just agent-language-fuzz` reports a crash on
-its seed in `parse_bytes` and `analyze_structured`. The first round's wall-clock
-budget also tripped on three inputs that take 3 to 7 ms; the budget now
-counts thread CPU time.
+Both finds are fixed and their seeds pass, so `just agent-language-fuzz` and
+the CI fuzz step run clean. The first round's wall-clock budget also tripped
+on three inputs that take 3 to 7 ms; the budget now counts thread CPU time.
 
 ### Mutation testing
 
-`just agent-language-mutants` (16 jobs, 35 min wall time on the busy
-machine, base `d0fb58e292`, before the computed-key parser fix): 2,173
+Before the gap work below: `just agent-language-mutants` (16 jobs, 35 min
+wall time on the busy machine, base `d0fb58e292`, before the computed-key
+parser fix): 2,173
 mutants, **1,147 caught, 394 missed, 631 unviable, 1 timeout**. cargo-mutants
 exits 3 when any mutant is missed.
 
@@ -170,6 +199,29 @@ Survivors that are test gaps (sent to the builders):
   (integer literals over 127 bits), `parser/statements.rs:180, 603`,
   `rules/angles.rs:144, 156, 178` (G4 in parameters, binding targets, array
   elements), `rules/context.rs:115, 165`.
+
+After the gap work (tests only, plus the bracket scan that replaced the
+speculative arrow parsing), the same configuration over the parser and rules
+at `750efe64ad` (`brackets.rs` at `956d1b1e3a`, after its unit tests) and over
+the analyzer files the gaps named at `42b3458e11` (with
+`tests/analyzer_gaps.rs`):
+
+| Area | Caught | Missed | Timeout | Caught / viable | With timeouts |
+| --- | --- | --- | --- | --- | --- |
+| `src/parser*` (at `750efe64ad`) | 785 | 84 | 71 | 84% | 91% |
+| `src/rules*` | 150 | 12 | 1 | 92% | 93% |
+| `analyze/methods.rs` | 72 | 23 | 0 | 76% | 76% |
+| `analyze/expect.rs` | 30 | 19 | 0 | 61% | 61% |
+| `analyze/builtins.rs` | 38 | 19 | 0 | 67% | 67% |
+| `analyze/annot.rs` | 10 | 5 | 0 | 67% | 67% |
+| `analyze/scope.rs` | 7 | 0 | 0 | 100% | 100% |
+
+Parser files: `expressions.rs` 98%, `lexical.rs` 97%, `patterns.rs` and
+`statements.rs` 100%, `parser.rs` 90%, `types.rs` 86%; `brackets.rs` 60%
+(97% with timeouts: index mutants that make the scan loop forever) after its
+unit tests. Most remaining parser survivors cannot change behaviour
+(`PError::or` is never consulted; `|` and `^` on zero bits). A rerun after
+the review fixes goes under Results.
 
 ### Coverage
 

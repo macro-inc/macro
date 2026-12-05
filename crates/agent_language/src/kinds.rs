@@ -72,12 +72,26 @@ impl Kind {
     }
 
     /// `Tuple(κ₁…κₙ)`; a tuple whose positions are all data-like is `Data`.
+    /// A position is stored, so an empty array in it is `Data` (see [`Kind::stored`]).
     pub fn tuple(positions: Vec<Kind>) -> Kind {
         if positions.iter().all(Kind::is_data_like) {
             return Kind::Data;
         }
 
+        let positions: Vec<Kind> = positions.into_iter().map(Kind::stored).collect();
         Kind::Tuple(positions.into())
+    }
+
+    /// The kind of a value once it is stored where other names can reach it
+    /// (a tuple position, a promise, a parameter, a function's result):
+    /// `Empty` becomes `Data`. `Empty ⊑ List(κ)` holds only for an array
+    /// nothing else can see yet (a literal `[]`, a pending binding), so a
+    /// stored empty array must not be viewed as a list of SDK objects.
+    pub fn stored(self) -> Kind {
+        match self {
+            Kind::Empty => Kind::Data,
+            other => other,
+        }
     }
 
     /// `Record{…}` of the non-data fields; with none left it is `Data`.
@@ -94,14 +108,14 @@ impl Kind {
         Kind::Record(Arc::new(fields))
     }
 
-    /// `Promise(κ)`.
+    /// `Promise(κ)`; awaiting a promise twice gives the same value, so it is stored.
     pub fn promise(inner: Kind) -> Kind {
-        Kind::Promise(Arc::new(inner))
+        Kind::Promise(Arc::new(inner.stored()))
     }
 
     /// `Stream(κ)`.
     pub fn stream(inner: Kind) -> Kind {
-        Kind::Stream(Arc::new(inner))
+        Kind::Stream(Arc::new(inner.stored()))
     }
 
     /// "Data-like": `Nil`, `Num`, `Data` or `Empty`.

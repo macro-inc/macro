@@ -73,6 +73,20 @@ fn escaping_the_subset() {
     // A20: prototype writes.
     assert_eq!(body_codes("Array.prototype.map = 1;"), ["E-BANNED"]);
     assert_eq!(body_codes("[].__proto__.push = 1;"), ["E-BANNED"]);
+    // A parenthesized key names the same property (G7 looks through parentheses).
+    assert_eq!(
+        body_codes("const proto = ({})[(\"__proto__\")]; proto.method = 'DELETE';"),
+        ["E-BANNED"]
+    );
+    assert_eq!(body_codes("[][(\"__proto__\")].push = 1;"), ["E-BANNED"]);
+    assert_eq!(
+        body_codes("const c = xs[((\"constructor\"))];"),
+        ["E-BANNED"]
+    );
+    assert_eq!(
+        body_codes("const o = { [(\"__proto__\")]: 1 };"),
+        ["E-BANNED"]
+    );
     assert_eq!(
         body_codes("Object.defineProperty({}, 'k', {});"),
         ["E-NAME"]

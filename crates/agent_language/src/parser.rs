@@ -30,6 +30,7 @@ use crate::ast::Module;
 use crate::diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 
 pub use expressions::BINARY_LEVELS;
+pub(crate) use expressions::is_banned;
 
 /// Every grammar production that has its own parsing function, by the
 /// function's name. The coverage test checks that each has a test.
