@@ -45,7 +45,6 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
-pub(crate) mod agent_redelivery;
 pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
@@ -53,7 +52,6 @@ pub(crate) mod default_agent;
 pub(crate) mod guest;
 pub mod harnessd;
 mod in_use;
-pub(crate) mod moves;
 pub mod next_wake;
 mod presence;
 pub mod screen;

@@ -83,8 +83,8 @@ http	GET /email/drafts/{id}/operation	both		crates/email/src/inbound/axum/draft_
 http	GET /email/filters	both		crates/email/src/inbound/axum/email_filter_router.rs:147
 http	GET /email/labels	both		crates/email/src/inbound/axum/list_labels_router.rs:56
 http	GET /email/links	both		services/email_service/src/api/email/links.rs:14
-http	GET /email/links/suggestion	both		services/email_service/src/api/imap.rs:24
-http	GET /email/links/{link_id}/imap/settings	both		services/email_service/src/api/imap.rs:27
+http	GET /email/links/suggestion	imap		services/email_service/src/api/imap.rs:24
+http	GET /email/links/{link_id}/imap/settings	imap		services/email_service/src/api/imap.rs:27
 http	GET /email/messages/{id}	both		services/email_service/src/api/email/messages.rs:23
 http	GET /email/messages/{id}/eml	both		services/email_service/src/api/email/messages.rs:24
 http	GET /email/settings/operations	both		services/email_service/src/api/email/settings.rs:15
@@ -107,7 +107,7 @@ http	GET /internal/recent_messages/{user_id}	both		services/email_service/src/ap
 http	GET /internal/threads/{id}/messages	both		services/email_service/src/api/internal.rs:24
 http	GET /internal/threads/{id}/owner	both		services/email_service/src/api/internal.rs:32
 http	GET /opens/{token}	both		services/email_service/src/api.rs:153
-http	PATCH /email/links/{link_id}/imap/settings	both		services/email_service/src/api/imap.rs:27
+http	PATCH /email/links/{link_id}/imap/settings	imap		services/email_service/src/api/imap.rs:27
 http	PATCH /email/messages/labels	both		services/email_service/src/api/email/messages.rs:21
 http	PATCH /email/settings	both		services/email_service/src/api/email/settings.rs:13
 http	PATCH /email/threads/archived	both		services/email_service/src/api/email/threads.rs:26
@@ -131,8 +131,8 @@ http	POST /email/drafts/{id}/transfer	both		services/email_service/src/api/email
 http	POST /email/init	both		services/email_service/src/api/email.rs:52
 http	POST /email/labels	both		services/email_service/src/api/email/labels.rs:17
 http	POST /email/links/health-check	both		services/email_service/src/api/email/links.rs:15
-http	POST /email/links/imap	both		services/email_service/src/api/imap.rs:26
-http	POST /email/links/imap/discover	both		services/email_service/src/api/imap.rs:25
+http	POST /email/links/imap	imap		services/email_service/src/api/imap.rs:26
+http	POST /email/links/imap/discover	imap		services/email_service/src/api/imap.rs:25
 http	POST /email/links/{link_id}/resync	both		services/email_service/src/api/email/links.rs:21
 http	POST /email/messages	both		crates/email/src/inbound/axum/send_router.rs:33
 http	POST /email/messages/batch	both		services/email_service/src/api/email/messages.rs:22

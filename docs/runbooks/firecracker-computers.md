@@ -232,34 +232,31 @@ files around the move operation.
    processes and agent sessions end. It does not wait for macrod idleness or
    park prompts during cutover, so avoid active work and new prompts until
    verification completes. Keep both hosts available throughout the operation.
-3. With the approved internal API client, send this request to the control
-   plane driving both hosts. Authentication requires its
-   `x-internal-auth-key` header; load the credential from the approved secret
-   source rather than pasting it into shell history or an incident report.
+3. Start the move through the control plane driving both hosts, with that
+   environment's `agent-harness-service` `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY`
+   loaded from the approved secret source (never pasted into shell history
+   or an incident report); the destination's id is in `teammates_admin
+   hosts list`:
 
-   ```http
-   POST /internal/computers/<computer-id>/move
-   Content-Type: application/json
-
-   {"toHost":"<destination-host-id>"}
+   ```sh
+   teammates_admin computers move <computer-id> --to-host <destination-host-id>
    ```
 
-   HTTP 201 returns the move record, not a completed migration. HTTP 409
-   refuses a same-host move, an already moving or still provisioning computer,
-   a target without a move listener, or insufficient capacity. HTTP 404
-   means the computer was not found; storage unavailability returns 503, and
-   other request failures return 500 and are logged as errors. Read the
+   It prints the move record, not a completed migration. A conflict refuses
+   a same-host move, an already moving or still provisioning computer, a
+   target without a move listener, or insufficient capacity; not found means
+   the computer was not found; storage unavailability is unavailable, and
+   other failures are internal and logged as errors. Read the
    refusal, check the current move history, and fix the prerequisite
    before retrying; do not launch a second move to clear an error.
-4. Read progress through the same authenticated client:
+4. Read progress the same way:
 
-   ```http
-   GET /internal/computers/<computer-id>/moves
+   ```sh
+   teammates_admin computers moves <computer-id>
    ```
 
-   The response lists moves newest first and omits move tickets. Track
-   the specific returned move ID, `stage`, `rounds`, `lastRoundBytes` and
-   `error`. The operator advances work every five seconds. Failed steps keep
+   It lists moves newest first and omits move tickets. Track the specific
+   returned move ID, stage, rounds and error. The operator advances work every five seconds. Failed steps keep
    their latest `error` and retry indefinitely on later passes; release is
    the terminal give-up condition. The same error across repeated reads
    indicates stalled progress requiring diagnosis, not manual guest startup.
@@ -327,12 +324,14 @@ the agent. The command prints whether it was handed over and fails if not.
   Its repository token and the computer's browser network key are single
   credentials and are replaced at once: if the command says the environment
   was not handed over, run it again once macrod is back.
-- 409 means the computer can't take it now: not running, macrod not
+- A conflict means the computer can't take it now: not running, macrod not
   connected (hibernated computers wake on a prompt), a move, image upgrade
   or runtime update holds it, its agent's first start isn't over (that
   start hands the environment over itself), or another redelivery of it is
-  under way (wait for it, up to three minutes when unanswered). 404: no such computer or agent.
-- Trace: `computer.agent.redeliver` (`outcome`) on the harness, then
+  under way (wait for it, up to three minutes when unanswered). Not found:
+  no such computer or agent.
+- Trace: `teammates.admin` (`area = computers`), then
+  `computer.agent.redeliver` (`outcome`) on the harness, then
   `computer.agent.deliver` (`redelivery = true`, `delivered`) on the replica
   holding macrod's socket and the auth service's
   `team_agents.redeliver_enrollment`.
