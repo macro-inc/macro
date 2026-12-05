@@ -51,6 +51,7 @@ mod routine_code;
 mod routine_sessions;
 mod runtime_commands;
 mod runtime_gauges;
+mod runtime_operations;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
@@ -443,6 +444,18 @@ pub async fn run() -> anyhow::Result<()> {
             admission.clone(),
         ),
     );
+    let reply_writer = Arc::new(email_reply_writer::domain::ReplyWriterService::new(
+        email_reply_writer::outbound::AgentReplyModel::new(recorder.clone()),
+        email_reply_writer::domain::ModelCatalog {
+            free: chat::domain::models::FREE_MODEL,
+            offered: chat::domain::models::model_access::CHAT_MODELS,
+            current: chat::domain::models::model_access::current_model,
+        },
+        Arc::new(scheduling::EntitlementPlans(
+            ai_billing::composition::pg_entitlement_source(pool.clone()),
+        )),
+        admission.clone(),
+    ));
     let lifecycle_publisher = Arc::new(BrokerLifecyclePublisher::new(broker.clone()));
     // Shared with every replica: runtime command forwarding, model probes,
     // and the agent session log stream.
@@ -863,6 +876,7 @@ pub async fn run() -> anyhow::Result<()> {
                     endpoints: code_mode::sdk_endpoints()?,
                     scopes: Arc::clone(&session_scopes),
                 }),
+                Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
             )),
         }),
         None => None,
@@ -1827,13 +1841,13 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
+            computers::release_rollout(&config, &pool).await?,
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
             )
             .await,
-            config.environment,
             &computer_tasks,
             service_shutdown.clone(),
         );
@@ -1957,6 +1971,14 @@ pub async fn run() -> anyhow::Result<()> {
         .with_notifications(Arc::new(
             agent_session::outbound::notifications::PgNotificationStore(pool.clone()),
         ))
+        .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
+            Arc::new(agent_code_mode::outbound::reviews::PgReviewStore(
+                pool.clone(),
+                Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+                    pool.clone(),
+                )),
+            )),
+        )))
         .with_conversation_turns(conversation_turns)
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
@@ -2353,6 +2375,7 @@ pub async fn run() -> anyhow::Result<()> {
         voices: Arc::new(team_agents::domain::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
+            agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2362,6 +2385,13 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
+    let runtime_operations = runtime_operations::router(
+        &config,
+        &pool,
+        computer_operator.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .await;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2625,6 +2655,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_capabilities(capabilities)
             .with_voices(voices)
             .with_browser_network(browser_network)
+            .with_runtime_operations(runtime_operations)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
@@ -2653,6 +2684,12 @@ pub async fn run() -> anyhow::Result<()> {
                     ),
                 ),
             )
+            .with_email_reply(email_reply_writer::inbound::reply_writer_router(
+                email_reply_writer::inbound::ReplyWriterRouterState::new(
+                    reply_writer,
+                    MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                ),
+            ))
             .with_scheduling(scheduling_router)
             .with_preview(preview_router)
             .with_agent_git(agent_git_router)

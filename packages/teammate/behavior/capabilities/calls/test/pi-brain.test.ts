@@ -37,8 +37,11 @@ const rig = async ({
   guards = [],
   costPerAnswer = 0,
   budgetUsd,
+  backOnVoice = true,
 }: {
   readonly guards?: readonly Guard[];
+  /** What the call answers when the voice changes: whether it comes straight back with it. */
+  readonly backOnVoice?: boolean;
   /** What each of the model's answers costs, in USD. */
   readonly costPerAnswer?: number;
   readonly budgetUsd?: number;
@@ -46,6 +49,7 @@ const rig = async ({
   const toolSpans: { tool: string; outcome: string }[] = [];
   const jobCalls: (readonly string[])[] = [];
   const handedOff: { readonly id: string; readonly label: string }[] = [];
+  const voiceCalls: (readonly unknown[])[] = [];
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: 'anthropic',
@@ -146,6 +150,28 @@ const rig = async ({
         };
       },
       place: async () => ({ ok: true, rule: 'allowed' }),
+      voices: {
+        list: async () => [
+          {
+            model: 'aura-2-thalia-en',
+            name: 'Thalia',
+            description: 'American, clear and confident',
+          },
+          {
+            model: 'aura-2-draco-en',
+            name: 'Draco',
+            description: 'British, warm and calm',
+          },
+        ],
+        set: async (model) => {
+          voiceCalls.push(['set', model]);
+          return { voice: 'Draco', model };
+        },
+        samples: async (input) => {
+          voiceCalls.push(['samples', input]);
+          return { messageId: 'm1', voices: input.voices.length };
+        },
+      },
       postChat: async (call, text) => {
         posted.push({ callId: call, text });
       },
@@ -153,11 +179,16 @@ const rig = async ({
     },
     {
       callId,
+      channel: 'channel-1',
       emit: (type, data) => {
         events.push({ type, ...(data === undefined ? {} : { data }) });
       },
       onHangUp: () => hungUp.push(callId),
       onHandOff: (job) => handedOff.push(job),
+      onVoiceChanged: () => {
+        voiceCalls.push(['changed']);
+        return backOnVoice;
+      },
       speakerName: () => 'Wolf',
       ...(budgetUsd === undefined ? {} : { budgetUsd }),
     }
@@ -168,6 +199,7 @@ const rig = async ({
     toolSpans,
     jobCalls,
     handedOff,
+    voiceCalls,
     events,
     posted,
     hungUp,
@@ -437,4 +469,80 @@ test("a call's session is kept as a wake's is: closing copies it, scrubbed, to w
   const copied = events.find(({ type }) => type === 'brain.transcript')?.data;
   expect(copied?.redactions).toBeGreaterThan(0);
   expect(copied?.entries).toBeGreaterThan(0);
+});
+
+test("asked to change its voice, the brain offers the voices, posts samples in the call's chat, then changes it and the call brings it back in the new one", async () => {
+  const { brain, faux, voiceCalls } = await rig();
+  let offered = '';
+  let told = '';
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    fauxAssistantMessage(fauxToolCall('list_voices', {}), {
+      stopReason: 'toolUse',
+    }),
+    (context) => {
+      offered = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage(
+        fauxToolCall('voice_samples', {
+          voices: ['aura-2-thalia-en', 'aura-2-draco-en'],
+          text: 'Thalia, then Draco.',
+        }),
+        { stopReason: 'toolUse' }
+      );
+    },
+    fauxAssistantMessage('Two samples are in the chat.'),
+    fauxAssistantMessage(
+      fauxToolCall('change_voice', { voice: 'aura-2-draco-en' }),
+      { stopReason: 'toolUse' }
+    ),
+    (context) => {
+      told = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage('');
+    },
+  ]);
+
+  await brain.start();
+  await collect(
+    brain.ask(1, 'Wolf [u1] says to you: can you change your voice?')
+  );
+  await collect(brain.ask(2, 'Wolf [u1] says to you: Draco, please'));
+  await brain.close();
+
+  expect(offered).toContain('Draco (aura-2-draco-en): British, warm and calm');
+  expect(voiceCalls).toEqual([
+    [
+      'samples',
+      {
+        voices: ['aura-2-thalia-en', 'aura-2-draco-en'],
+        channelId: 'channel-1',
+        text: 'Thalia, then Draco.',
+      },
+    ],
+    ['set', 'aura-2-draco-en'],
+    ['changed'],
+  ]);
+  expect(told).toContain('coming straight back');
+});
+
+test('a call that keeps its voice (one it placed, or only agents on it) changes it for the next call and says so', async () => {
+  const { brain, faux, voiceCalls } = await rig({ backOnVoice: false });
+  let told = '';
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    fauxAssistantMessage(
+      fauxToolCall('change_voice', { voice: 'aura-2-draco-en' }),
+      { stopReason: 'toolUse' }
+    ),
+    (context) => {
+      told = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage('Done; you will hear it next call.');
+    },
+  ]);
+
+  await brain.start();
+  await collect(brain.ask(1, 'Wolf [u1] says to you: switch to Draco'));
+  await brain.close();
+
+  expect(voiceCalls).toEqual([['set', 'aura-2-draco-en'], ['changed']]);
+  expect(told).toContain('your next call uses the new one');
 });

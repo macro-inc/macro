@@ -34,6 +34,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import { mobileListExits } from './mobile-list-exits';
 import { useEmailListNavigation } from './use-email-list-navigation';
 import { registerEmailHotkeys } from './util/emailHotkeys';
 import { EmailThread } from './views/email-thread';
@@ -154,7 +155,7 @@ export function EmailBlockAdapter(props: {
       content: () => previous,
     });
     if (backId === originId) {
-      return { onDeleted: handle.goBack };
+      return mobileListExits(previous.id, handle.goBack);
     }
   };
 

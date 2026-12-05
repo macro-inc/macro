@@ -42,9 +42,16 @@ export type PublisherPorts = {
    * Throws when the harness didn't take it.
    */
   readonly post: (
-    body: { readonly line: string | null; readonly kind: LineKind },
+    body: {
+      readonly line: string | null;
+      readonly kind: LineKind;
+      /** The end of the listening session running now (RFC 3339), or null. */
+      readonly listening_until: string | null;
+    },
     span: TraceSpan
   ) => Promise<Watching>;
+  /** The end of the listening session running now, if one is. */
+  readonly listeningUntil: () => string | undefined;
   /** Asks the status model (the `quick` role) for a line: its answer's text, or throws. */
   readonly complete: (request: {
     readonly system: string;
@@ -97,6 +104,8 @@ export const publisher = (ports: PublisherPorts): Publisher => {
   // What the harness was last told, and the revision a working line is of.
   let posted: { readonly line: string; readonly kind: LineKind } | undefined;
   let postedRevision: number | undefined;
+  // The listening session's end as last posted with a line: null when none ran.
+  let postedListening: string | null = null;
   // The last decided line (the model's, or the structured one when the
   // model's failed): the revision it is for, and when the model was asked.
   // Kept so a line whose post failed goes up on the next round without
@@ -130,9 +139,19 @@ export const publisher = (ports: PublisherPorts): Publisher => {
     // working line back over the idle one.
     if (stopped && kind === 'working')
       throw new Error('the status line has stopped');
+    // The harness stores a listening session only with a line: when only
+    // the session changed, the line up goes again with it.
+    const listening = ports.listeningUntil() ?? null;
+    const sent =
+      line === null && listening !== postedListening
+        ? (posted?.line ?? null)
+        : line;
     let watching: Watching;
     try {
-      watching = await ports.post({ line, kind }, span);
+      watching = await ports.post(
+        { line: sent, kind, listening_until: listening },
+        span
+      );
     } catch (error) {
       postFailed = true;
       throw error;
@@ -140,6 +159,8 @@ export const publisher = (ports: PublisherPorts): Publisher => {
     span.set('status.watched', watching.watched);
     span.set('status.screen', watching.screen);
     span.set('status.dm', watching.dm);
+    span.set('status.listening', listening !== null);
+    if (sent !== null) postedListening = listening;
     if (line !== null) {
       posted = { line, kind };
       postedRevision = revision;
@@ -194,7 +215,13 @@ export const publisher = (ports: PublisherPorts): Publisher => {
   ): Promise<Outcome> => {
     const line = idleLine(await ports.upcoming(), now, ports.timeZone, checks);
     composed = undefined;
-    if (posted?.kind === 'idle' && posted.line === line) return 'unchanged';
+    const listening = ports.listeningUntil() ?? null;
+    if (
+      posted?.kind === 'idle' &&
+      posted.line === line &&
+      postedListening === listening
+    )
+      return 'unchanged';
     await tell(span, line, 'idle', undefined);
     return 'idle';
   };
@@ -322,7 +349,8 @@ export const publisher = (ports: PublisherPorts): Publisher => {
             ports.timeZone,
             checks
           );
-          await ports.post({ line, kind: 'idle' }, span);
+          // A stopping agent's listening session ends with its process.
+          await ports.post({ line, kind: 'idle', listening_until: null }, span);
           span.set('status.outcome', 'idle');
         } catch (error) {
           recordError(span, error);

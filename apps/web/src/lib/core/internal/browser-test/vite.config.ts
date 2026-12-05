@@ -96,15 +96,6 @@ export default defineConfig({
         )
           return `${webDirectory}/src/lib/core/context/quickAccess/context.ts`;
         if (
-          importer?.endsWith('/crm/filter-adapter.tsx') &&
-          [
-            '@app/preferences/make-flagged-persisted',
-            '@components/app/split-layout/entry-state',
-            '@core/user/util',
-          ].includes(source)
-        )
-          return `${directory}/soup-filter-adapters.tsx`;
-        if (
           importer?.endsWith('/queries/contacts/recipient-source.ts') &&
           [
             '@core/context/channels',
@@ -123,10 +114,7 @@ export default defineConfig({
           ].includes(source)
         )
           return `${directory}/calendar-adapters.tsx`;
-        if (
-          importer?.includes('/next-soup/filters/') ||
-          importer?.endsWith('/crm/collection-filters.ts')
-        ) {
+        if (importer?.includes('/next-soup/filters/')) {
           if (source === '@entity')
             return `${directory}/filter-entity-adapters.ts`;
           if (source === '@notifications')

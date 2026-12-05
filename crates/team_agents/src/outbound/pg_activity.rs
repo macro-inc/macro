@@ -55,11 +55,13 @@ fn activity(
     line: String,
     kind: ActivityKind,
     at: DateTime<Utc>,
+    listening_until: Option<DateTime<Utc>>,
 ) -> Result<Activity, PgActivityError> {
     Ok(Activity {
         line: ActivityLine::try_new(&line).map_err(|_| PgActivityError::Malformed)?,
         kind,
         at,
+        listening_until,
     })
 }
 
@@ -72,8 +74,10 @@ impl ActivityStore for PgActivityStore {
         agent: &MacroUserIdStr<'_>,
         line: &ActivityLine,
         kind: ActivityKind,
+        listening_until: Option<DateTime<Utc>>,
     ) -> Result<Option<Activity>, Self::Err> {
-        // The upsert returns a row only when the line or kind changed, and
+        // The upsert returns a row only when the line, kind or listening
+        // session changed, and
         // only then notifies: an unchanged report writes and sends nothing.
         // The notification carries this span's context, so every replica's
         // relay joins the report's trace.
@@ -81,14 +85,20 @@ impl ActivityStore for PgActivityStore {
         let row = sqlx::query!(
             r#"
             WITH written AS (
-                INSERT INTO team_agent_activity AS stored (user_id, line, kind, updated_at)
-                VALUES ($1, $2, $3, now())
+                INSERT INTO team_agent_activity AS stored
+                    (user_id, line, kind, listening_until, updated_at)
+                VALUES ($1, $2, $3, $6, now())
                 ON CONFLICT (user_id) DO UPDATE
-                SET line = EXCLUDED.line, kind = EXCLUDED.kind, updated_at = EXCLUDED.updated_at
-                WHERE (stored.line, stored.kind) IS DISTINCT FROM (EXCLUDED.line, EXCLUDED.kind)
-                RETURNING user_id, line, kind, updated_at
+                SET line = EXCLUDED.line,
+                    kind = EXCLUDED.kind,
+                    listening_until = EXCLUDED.listening_until,
+                    updated_at = EXCLUDED.updated_at
+                WHERE (stored.line, stored.kind, stored.listening_until)
+                    IS DISTINCT FROM (EXCLUDED.line, EXCLUDED.kind, EXCLUDED.listening_until)
+                RETURNING user_id, line, kind, listening_until, updated_at
             )
-            SELECT written.line, written.kind AS "kind: ActivityKind", written.updated_at
+            SELECT written.line, written.kind AS "kind: ActivityKind", written.updated_at,
+                   written.listening_until
             FROM written
             CROSS JOIN LATERAL pg_notify(
                 $4,
@@ -97,7 +107,8 @@ impl ActivityStore for PgActivityStore {
                     'activity', json_build_object(
                         'line', written.line,
                         'kind', written.kind,
-                        'at', written.updated_at
+                        'at', written.updated_at,
+                        'listeningUntil', written.listening_until
                     ),
                     'traceparent', $5::text
                 )::text
@@ -108,11 +119,12 @@ impl ActivityStore for PgActivityStore {
             kind.as_ref(),
             ACTIVITY_CHANGED_CHANNEL,
             traceparent,
+            listening_until,
         )
         .fetch_optional(&self.pool)
         .await?;
 
-        row.map(|row| activity(row.line, row.kind, row.updated_at))
+        row.map(|row| activity(row.line, row.kind, row.updated_at, row.listening_until))
             .transpose()
     }
 
@@ -120,7 +132,7 @@ impl ActivityStore for PgActivityStore {
     async fn read(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<Activity>, Self::Err> {
         let row = sqlx::query!(
             r#"
-            SELECT line, kind AS "kind: ActivityKind", updated_at
+            SELECT line, kind AS "kind: ActivityKind", updated_at, listening_until
             FROM team_agent_activity
             WHERE user_id = $1
             "#,
@@ -129,7 +141,7 @@ impl ActivityStore for PgActivityStore {
         .fetch_optional(&self.pool)
         .await?;
 
-        row.map(|row| activity(row.line, row.kind, row.updated_at))
+        row.map(|row| activity(row.line, row.kind, row.updated_at, row.listening_until))
             .transpose()
     }
 }

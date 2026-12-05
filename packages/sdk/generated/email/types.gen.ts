@@ -1115,6 +1115,83 @@ export type CreateLabelResponse = {
 };
 
 /**
+ * A model a person chose for drafts: a `provider/model` id from the chat
+ * catalog. Whether their plan offers it is the writer's call.
+ */
+export type DraftModelId = string;
+
+/**
+ * A refused request: `code` is what clients branch on.
+ */
+export type DraftReplyErrorBody = {
+    code: string;
+    error: string;
+};
+
+/**
+ * A reply draft Macro wrote, as the thread shows it.
+ */
+export type DraftReplyOrigin = {
+    /**
+     * The draft.
+     */
+    draft_id: string;
+    /**
+     * Who asked for it.
+     */
+    trigger: DraftReplyTrigger;
+};
+
+/**
+ * The reply drafts Macro wrote in a thread.
+ */
+export type DraftReplyOrigins = {
+    origins: Array<DraftReplyOrigin>;
+};
+
+/**
+ * The draft a request saved or found.
+ */
+export type DraftReplyResponse = {
+    /**
+     * The draft; none when nothing was written ahead of time, or another
+     * request is still writing it.
+     */
+    draft_id?: string | null;
+    /**
+     * What happened.
+     */
+    outcome: DraftReplyResult;
+    /**
+     * Why nothing was written ahead of time.
+     */
+    reason?: string | null;
+};
+
+/**
+ * What a draft request did.
+ */
+export type DraftReplyResult = 'created' | 'existing' | 'skipped';
+
+/**
+ * A person's Draft reply settings. An absent model means the free model,
+ * recorded but never billed.
+ */
+export type DraftReplySettings = {
+    /**
+     * Whether Focus threads that need a reply are drafted ahead of time.
+     */
+    ahead_enabled: boolean;
+    ahead_model?: null | DraftModelId;
+    click_model?: null | DraftModelId;
+};
+
+/**
+ * Who asked for a draft.
+ */
+export type DraftReplyTrigger = 'click' | 'ahead';
+
+/**
  * Publication coverage for an opted-in delete.
  */
 export type EmailFilterDeletePushStatus = {
@@ -2949,6 +3026,44 @@ export type UnblockSenderResponses = {
 
 export type UnblockSenderResponse = UnblockSenderResponses[keyof UnblockSenderResponses];
 
+export type GetDraftReplySettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/email/draft-reply/settings';
+};
+
+export type GetDraftReplySettingsErrors = {
+    403: DraftReplyErrorBody;
+};
+
+export type GetDraftReplySettingsError = GetDraftReplySettingsErrors[keyof GetDraftReplySettingsErrors];
+
+export type GetDraftReplySettingsResponses = {
+    200: DraftReplySettings;
+};
+
+export type GetDraftReplySettingsResponse = GetDraftReplySettingsResponses[keyof GetDraftReplySettingsResponses];
+
+export type PutDraftReplySettingsData = {
+    body: DraftReplySettings;
+    path?: never;
+    query?: never;
+    url: '/email/draft-reply/settings';
+};
+
+export type PutDraftReplySettingsErrors = {
+    403: DraftReplyErrorBody;
+};
+
+export type PutDraftReplySettingsError = PutDraftReplySettingsErrors[keyof PutDraftReplySettingsErrors];
+
+export type PutDraftReplySettingsResponses = {
+    200: DraftReplySettings;
+};
+
+export type PutDraftReplySettingsResponse = PutDraftReplySettingsResponses[keyof PutDraftReplySettingsResponses];
+
 export type RecoverDraftTransferData = {
     body?: never;
     path: {
@@ -4147,6 +4262,62 @@ export type GetThreadCalendarInvitationsResponses = {
 };
 
 export type GetThreadCalendarInvitationsResponse = GetThreadCalendarInvitationsResponses[keyof GetThreadCalendarInvitationsResponses];
+
+export type DraftReplyData = {
+    body?: never;
+    path: {
+        /**
+         * A thread in one of the caller's own inboxes
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/email/threads/{thread_id}/draft-reply';
+};
+
+export type DraftReplyErrors = {
+    /**
+     * AI usage limit reached
+     */
+    402: DraftReplyErrorBody;
+    403: DraftReplyErrorBody;
+    404: DraftReplyErrorBody;
+    422: DraftReplyErrorBody;
+    503: DraftReplyErrorBody;
+    504: DraftReplyErrorBody;
+};
+
+export type DraftReplyError = DraftReplyErrors[keyof DraftReplyErrors];
+
+export type DraftReplyResponses = {
+    200: DraftReplyResponse;
+};
+
+export type DraftReplyResponse2 = DraftReplyResponses[keyof DraftReplyResponses];
+
+export type DraftReplyOriginsData = {
+    body?: never;
+    path: {
+        /**
+         * A thread in one of the caller's own inboxes
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/email/threads/{thread_id}/draft-reply/origins';
+};
+
+export type DraftReplyOriginsErrors = {
+    403: DraftReplyErrorBody;
+};
+
+export type DraftReplyOriginsError = DraftReplyOriginsErrors[keyof DraftReplyOriginsErrors];
+
+export type DraftReplyOriginsResponses = {
+    200: DraftReplyOrigins;
+};
+
+export type DraftReplyOriginsResponse = DraftReplyOriginsResponses[keyof DraftReplyOriginsResponses];
 
 export type CopyThreadCalendarInvitationData = {
     body: CopyCalendarEventRequest;

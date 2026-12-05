@@ -5,6 +5,8 @@ export default {
   hide: 'Hide teammate details',
   panes: 'Teammate details',
   statusOnline: 'Online',
+  /** Online, in a listening session: hearing its computer's sound. */
+  statusListening: 'Online · Listening',
   statusNotAdded: 'Not added yet',
   draftTitle: 'Nothing here yet',
   draftDescription:
@@ -67,6 +69,14 @@ export default {
   mailSent: 'Sent',
   mailDate: 'Date',
   mailMore: 'Show older mail',
+  /** A send the agent queued past its send cap; `time` is when it goes out. */
+  mailQueued: 'Queued, sends at {{time}}',
+  /** A send the mail provider refused for good. */
+  mailNotSent: 'Not sent',
+  /** The mail provider's pattern match says the mail may try to instruct the agent. */
+  mailInjectionRisk: 'Possible prompt injection',
+  /** An opened message that left the mailbox, e.g. a queued send that went out. */
+  mailGone: 'This message is no longer in the mailbox.',
   mailShowQuoted: 'Show quoted text',
   copyAddress: 'Copy address',
 

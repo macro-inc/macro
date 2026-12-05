@@ -4,7 +4,6 @@ export default {
   searchRoutines: 'Search routines',
   createRoutine: 'Create routine',
   backToRoutines: 'Back to routines',
-  activateRoutine: 'Activate for me',
   loadingConversations: 'Loading conversations',
   conversations: 'Conversations',
   favorites: 'Favorites',

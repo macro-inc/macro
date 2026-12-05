@@ -31,10 +31,23 @@ vi.mock('@core/auth/session-refresh', () => ({
 const readSentWorkingCopy = vi.hoisted(() => vi.fn());
 vi.mock('@queries/email/send-queue', () => ({ readSentWorkingCopy }));
 vi.mock('@macro-inc/observability', () => ({ Telemetry: { error: vi.fn() } }));
+const bus = vi.hoisted(() => new Set<(message: unknown) => void>());
 vi.mock('@core/cross-tab/cross-tab-bus', () => ({
-  createCrossTabBus: () => ({ publish() {}, subscribe: () => () => {} }),
+  createCrossTabBus: () => ({
+    publish: (message: unknown) => {
+      for (const handler of bus) handler(message);
+    },
+    subscribe: (handler: (message: unknown) => void) => {
+      bus.add(handler);
+      return () => bus.delete(handler);
+    },
+  }),
 }));
 
+import {
+  publishDraftDeleted,
+  publishDraftSent,
+} from '@queries/email/draft-lifecycle-events';
 import { emailDraftLifecycleSource } from './draft-lifecycle';
 
 const identity = { draftId: 'draft', threadId: 'thread', inboxId: 'inbox' };
@@ -234,6 +247,26 @@ it('still marks a missing thread unavailable with bearer authentication', async 
     type: 'missing',
     ...identity,
   });
+});
+
+it('reads its draft again when another surface deletes it, but not when its send is delivered', async () => {
+  fetchThread.mockResolvedValue(thread(false));
+  const { lifecycle } = observe();
+  await waitFor(() => expect(lifecycle.state()?.type).toBe('editing'));
+  const reads = fetchThread.mock.calls.length;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    publishDraftSent('draft', 'inbox');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchThread).toHaveBeenCalledTimes(reads);
+
+    publishDraftDeleted('draft', 'inbox');
+    await vi.waitFor(() =>
+      expect(fetchThread).toHaveBeenCalledTimes(reads + 1)
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('does not republish cached state when a strict refresh rejects', async () => {

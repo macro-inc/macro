@@ -1,8 +1,8 @@
 export { EntityKeyProperties } from './entity-key-properties';
 
 export {
-  buildCompanyDefaultProperties,
   buildCrmRecordDefaultProperties,
+  buildDueDateDefaultProperty,
   buildStartDateDefaultProperty,
   buildTaskProjectDefaultProperty,
   soupPropertyToProperty,

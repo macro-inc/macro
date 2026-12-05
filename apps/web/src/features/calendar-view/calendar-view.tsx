@@ -199,7 +199,8 @@ export function CalendarView(props: CalendarViewProps) {
 
   const setFocusedEventId = (
     eventId: string | undefined,
-    landedOccurrenceKey?: string
+    landedOccurrenceKey?: string,
+    movedElsewhere?: true
   ) => {
     const next = eventId ?? '';
     if (aimingEventId !== undefined) {
@@ -213,11 +214,12 @@ export function CalendarView(props: CalendarViewProps) {
         const openedByLink =
           !panel.isInlinePreview &&
           contentTarget().focusRequestId === undefined;
-        if (openedByLink) markEventRead(next);
+        if (openedByLink && !movedElsewhere) markEventRead(next);
         return;
       }
     }
-    if (eventId) markEventRead(eventId);
+    // A move made elsewhere can land while nobody looks at these details.
+    if (eventId && !movedElsewhere) markEventRead(eventId);
     // Inline, a dismissed popover is not a destination change: the host's
     // selection still names this event, and clearing it would make the next
     // request for the same event a navigation.

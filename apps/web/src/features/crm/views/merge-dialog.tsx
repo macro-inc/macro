@@ -1335,13 +1335,13 @@ function ReviewSections(props: {
                   <span class="min-w-0 truncate text-ink-muted">
                     {conflict.propertyName}
                   </span>
-                  <span class="min-w-0 text-ink">
+                  <span class="min-w-0 wrap-break-word text-ink">
                     {label(conflict.propertyId, conflict.kept)}
                   </span>
                   <span class="min-w-0 text-ink-muted">
                     <For each={conflict.dropped}>
                       {(dropped) => (
-                        <span class="block">
+                        <span class="block wrap-break-word">
                           <s>{label(conflict.propertyId, dropped.value)}</s>{' '}
                           <span class="text-xs text-ink-extra-muted touch:block">
                             {sourceName(dropped.recordId)}

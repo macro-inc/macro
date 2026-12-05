@@ -7,7 +7,6 @@ import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { openThreadId, rowIds, seenRequestsInFlight } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
-import { notice } from './harness/send';
 import {
   commandAction,
   deliverAll,
@@ -92,10 +91,6 @@ for (const provider of PROVIDERS) {
         await expect.poll(seenInFlight).toBe(0);
         await page.getByRole('heading', { name: subject, level: 1 }).click();
         await page.keyboard.press('u');
-        const unreadNotice = notice(page, 'Marked as unread');
-        await expect(unreadNotice).toBeVisible();
-        await unreadNotice.getByRole('button', { name: 'Close' }).click();
-        await expect(unreadNotice).toHaveCount(0);
         await expect.poll(read(subject)).toBe(false);
         await expect(
           header.getByRole('button', { name: 'Mark as read' })

@@ -40,7 +40,7 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        screen, persona, skill settings, and model role overrides
+config/                        screen, persona, behavior settings, skill settings, and model role overrides
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
 MIGRATIONS.md, .migrations/    brain migrations it answered: .migrations/<NN>/{MIGRATION.md,main.ts}, the record, written by applyMigration or declineMigration
 state/
@@ -120,8 +120,12 @@ or an error nothing caught, ended it) → `browser.request` → `browser.step`
 (the agent's process again: `browser.step`, `browser.host`,
 `computer.outcome`, `browser.tab_index`/`tab_count`,
 `browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
-`browser.target_id` on a `page` step), and `browser.with_page` (the
-script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`browser.target_id` on a `page` step; `browser.screenshot_area`
+(`page`, `region`, `element`, `screen`), `_bytes`, `_width`, `_height` and
+`_masked` on a screenshot), and `browser.with_page` (the script's,
+`browser.target_id`). A message sent with screenshots is a
+`chat.screenshots.send` span (`chat.screenshots.to`: `post`, `reply` or
+`dm`; `.count`, `.bytes`). CAPTCHA spans (`captcha.*`) carry
 `captcha.run_id` and `captcha.outcome`. A command's process flushes its
 spans before it exits, however it ends; a script past its time limit is
 asked to stop (SIGTERM to its process group, through bwrap) and killed

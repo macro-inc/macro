@@ -19,7 +19,6 @@ export default {
   callViews: 'Call views',
   reviewViews: 'Review views',
   agentViews: 'Agent views',
-  monthCalendar: 'Month calendar',
   vaultViews: 'Vault views',
   calendarOwner: 'Calendar owner',
   schedulingViews: 'Scheduling views',
@@ -147,6 +146,7 @@ export default {
   searchAssigneesLabel: 'Search assignees',
   loadingTeamMembers: 'Loading team members…',
   teamMembersUnavailable: 'Team members could not be loaded.',
+  outsideYourTeam: 'Outside your team',
   addAddress: 'Add {{email}}',
   inviteAddress: 'Invite {{email}}',
   addressWithoutAccountDescription:

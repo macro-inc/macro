@@ -1,3 +1,4 @@
+import { MAX_PROFILE_CHARS } from '@app/features/agent-creator/core/character';
 import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { cn } from '@ui';
@@ -5,9 +6,6 @@ import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 
 /** How the teammate is doing, as one dot colour. */
 export type TeammateTone = 'live' | 'busy' | 'idle' | 'attention';
-
-/** Longest role, in characters; matches the server's limit. */
-const MAX_ROLE_CHARS = 4000;
 
 /** What an owner or admin can change from the head. */
 export type TeammateIdentityEdits = {
@@ -167,7 +165,7 @@ function RoleEditor(props: { role: string; onChange: (role: string) => void }) {
           data-teammate-role-input
           aria-label={t('teammateSidebar.role')}
           placeholder={t('teammateSidebar.rolePlaceholder')}
-          maxLength={MAX_ROLE_CHARS}
+          maxLength={MAX_PROFILE_CHARS}
           rows={1}
           value={draft() ?? ''}
           class="block w-full resize-none overflow-hidden rounded-md bg-hover px-1 text-center text-sm text-ink-muted outline-none placeholder:text-ink-extra-muted focus-visible:outline-2 focus-visible:outline-accent"

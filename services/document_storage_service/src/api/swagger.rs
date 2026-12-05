@@ -293,6 +293,11 @@ use email_policy::EmailPolicySchemas;
         passwords::inbound::agent_router::pending,
         passwords::inbound::agent_router::resolve,
         passwords::inbound::agent_router::revoke,
+        passwords::inbound::agent_router::request_credential,
+        passwords::inbound::agent_router::credential_request_state,
+        passwords::inbound::agent_router::credential_request_view,
+        passwords::inbound::agent_router::answer_credential_request,
+        passwords::inbound::agent_router::decline_credential_request,
 
         dictation::inbound::axum_router::transcribe_handler,
         health::health_handler,
@@ -567,6 +572,7 @@ use email_policy::EmailPolicySchemas;
         projects_hex::inbound::axum_router::revert_delete_project::revert_delete_project_handler,
 
         entity::get_entity_permission::handler,
+        entity::get_outside_team_people::handler,
 
         // favorites
         favorites::inbound::axum_router::list_favorites_handler,
@@ -833,6 +839,7 @@ use email_policy::EmailPolicySchemas;
         crm::inbound::axum_router::member_access::handler,
         crm::inbound::axum_router::team_settings::get_handler,
         crm::inbound::axum_router::team_settings::update_handler,
+        crm::inbound::axum_router::stages::get_handler,
         crm::inbound::axum_router::stages::replace_handler,
         crm::inbound::axum_router::stages::reset_handler,
     ),
@@ -1366,6 +1373,7 @@ use email_policy::EmailPolicySchemas;
             models_permissions::share_permission::channel_share_permission::ChannelSharePermission,
             models_permissions::share_permission::channel_share_permission::UpdateChannelSharePermission, // Channel share permissions
             entity::get_entity_permission::EntityPermissionResponse,
+            entity::get_outside_team_people::OutsideTeamPeopleResponse,
             entity_access::domain::models::EntityPermission,
             entity_access::domain::models::ParticipantRole,
 

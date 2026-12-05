@@ -30,7 +30,7 @@ use crate::domain::{
         TimeEntryPage, TimeEntryPageRequest, TimeEntrySource, TimeTrackingError, TimerEnding,
         TimerState, finish_timer, may_change_entry, timer_start,
     },
-    planned::MISSING_SESSION,
+    planned::{MISSING_SESSION, SessionSpan},
     ports::{
         Clock, DeleteEntryOutcome, InsertEntryOutcome, PreviousTimer, RepositoryError,
         StartTimerOutcome, StopTimerOutcome, SystemClock, TimeTrackingChange,
@@ -266,14 +266,14 @@ where
         &self,
         user_id: &MacroUserIdStr<'static>,
         saved: Option<&LoggedTime>,
-        replaced_session: Option<Uuid>,
+        sessions_changed: bool,
     ) {
         self.updates.changed(
             user_id,
             TimeTrackingChange {
                 timer: true,
                 task_id: saved.map(|logged| logged.entry.task_id.clone()),
-                planned_sessions: replaced_session.is_some(),
+                planned_sessions: sessions_changed,
             },
         );
     }
@@ -517,6 +517,7 @@ where
             task_id = %receipt.entity().entity_id,
             timer_id = Empty,
             from_session = start.planned_session_id.is_some(),
+            restores_session = start.restore_session.is_some(),
             stopped_previous = Empty,
             dropped_previous = Empty,
             replaced_session = Empty,
@@ -533,11 +534,23 @@ where
         self.require_enabled(user_id).await?;
 
         let now = self.clock.now();
+        let restore = match start.restore_session {
+            Some(_) if start.planned_session_id.is_some() => {
+                return Err(TimeTrackingError::InvalidInput(
+                    "send a planned session to start from or one to restore, not both".to_owned(),
+                ));
+            }
+            Some(session) => Some(SessionSpan::new(session.starts_at, session.ends_at, now)?),
+            None => None,
+        };
         let timer = RunningTimer {
             id: start.id.unwrap_or_else(Uuid::now_v7),
             task_id: receipt.entity().entity_id.clone(),
             started_at: timer_start(start.started_at, now)?,
-            planned_session_id: start.planned_session_id,
+            planned_session_id: start
+                .restore_session
+                .map(|session| session.id)
+                .or(start.planned_session_id),
         };
         tracing::Span::current().record("timer_id", tracing::field::display(timer.id));
 
@@ -556,7 +569,7 @@ where
                 return Ok(StartedTimer {
                     timer: current.clone(),
                     stopped: None,
-                    stopped_replaced_session_id: None,
+                    stopped_replaced_session: None,
                 });
             }
 
@@ -586,13 +599,13 @@ where
 
             let outcome = self
                 .repo
-                .start_timer(user_id, &timer, previous)
+                .start_timer(user_id, &timer, previous, restore)
                 .await
                 .map_err(repository)?;
             match outcome {
                 StartTimerOutcome::Started {
                     stopped,
-                    replaced_session_id,
+                    replaced_session,
                 } => {
                     let span = tracing::Span::current();
                     span.record("outcome", "started");
@@ -601,15 +614,19 @@ where
                         "dropped_previous",
                         matches!(previous, Some(PreviousTimer::Drop(_))),
                     );
-                    span.record("replaced_session", replaced_session_id.is_some());
+                    span.record("replaced_session", replaced_session.is_some());
                     if let Some(logged) = &stopped {
                         self.publish_logged(logged);
                     }
-                    self.timer_changed(user_id, stopped.as_ref(), replaced_session_id);
+                    self.timer_changed(
+                        user_id,
+                        stopped.as_ref(),
+                        replaced_session.is_some() || restore.is_some(),
+                    );
                     return Ok(StartedTimer {
                         timer,
                         stopped,
-                        stopped_replaced_session_id: replaced_session_id,
+                        stopped_replaced_session: replaced_session,
                     });
                 }
                 StartTimerOutcome::TimerChanged => continue,
@@ -683,7 +700,7 @@ where
                         .map_err(repository)?;
                     if removed {
                         span.record("outcome", "too_short");
-                        self.timer_changed(user_id, None, None);
+                        self.timer_changed(user_id, None, false);
                         return Ok(StoppedTimer {
                             logged: None,
                             replaced_session_id: None,
@@ -701,7 +718,11 @@ where
                             span.record("outcome", "stopped");
                             span.record("replaced_session", replaced_session_id.is_some());
                             self.publish_logged(&logged);
-                            self.timer_changed(user_id, Some(&logged), replaced_session_id);
+                            self.timer_changed(
+                                user_id,
+                                Some(&logged),
+                                replaced_session_id.is_some(),
+                            );
                             return Ok(StoppedTimer {
                                 logged: Some(logged),
                                 replaced_session_id,
@@ -759,7 +780,7 @@ where
             .discard_timer(user_id, timer_id)
             .await
             .map_err(repository)?;
-        self.timer_changed(user_id, None, None);
+        self.timer_changed(user_id, None, false);
         Ok(())
     }
 }

@@ -46,7 +46,7 @@ http_client = ["dep:reqwest", "ports"]
 inbound = ["ports"]
 outbound = ["dep:calendar_events", "dep:entity_access_db_utils", "dep:sqlx", "ports"]
 sqs = ["dep:models_email", "dep:sqs_client", "ports"]
-ports = ["crm/ports", "dep:chrono-tz", "dep:tokio", "frecency/ports"]
+ports = ["crm/ports", "dep:chrono-tz", "dep:tokio", "dep:upstream_error", "frecency/ports"]
 # The S3 adapter for staged draft attachments.
 s3 = ["dep:aws-sdk-s3", "ports"]
 
@@ -66,6 +66,7 @@ anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 aws-sdk-s3 = { workspace = true, optional = true }
 base64 = { workspace = true }
+html-escape = { workspace = true }
 lexical_client = { path = "../lexical_client" }
 email_validator = { path = "../email_validator", optional = true }
 entity_access = { path = "../entity_access" }
@@ -119,6 +120,7 @@ tokio = { workspace = true, features = ["macros", "time"], optional = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
+upstream_error = { path = "../upstream_error", default-features = false, optional = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }

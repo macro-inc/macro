@@ -31,7 +31,7 @@ use super::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionPolicyError, CheckedStepProblems,
     CreatedItem, DispatchEvent, InProgressExecution, ListScope, ListedAction, ListedRun,
     MAX_DESCRIPTION_CHARS, OwnerNotUserError, Requester, RoutineCheck, RunCaller, RunningRun,
-    ScheduledAction, SubRoutine, SubRoutineKey,
+    ScheduledAction, SpawnSubRoutine, SubRoutine, SubRoutineKey,
 };
 use super::nul_characters::refuse_nul;
 use super::ports::{
@@ -43,7 +43,8 @@ use super::routine_limit::RoutineLimit;
 
 mod sub_routines;
 use super::run_stops::RunStops;
-use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
+use super::target_validation::{ModelOnlyTargets, keep_inputs, require_explicit_selection};
+use sub_routines::check_definitions;
 
 #[cfg(test)]
 pub(crate) mod test;
@@ -424,6 +425,38 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Ok(())
     }
 
+    /// A task that brings sub-routine definitions or inputs `previous` (the
+    /// stored task, on an edit) didn't hold needs the owner's rollout; a
+    /// flag that cannot be read counts as off. Until then replicas that
+    /// can't read them may still be serving.
+    async fn check_sub_routines(
+        &self,
+        task: &serde_json::Value,
+        previous: Option<&serde_json::Value>,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()>
+    where
+        Rollout: EventRoutineRollout,
+    {
+        if !sub_routines::uses_sub_routines(task)
+            || previous.is_some_and(sub_routines::holds_sub_routines)
+        {
+            return Ok(());
+        }
+        let enabled = self
+            .rollout
+            .sub_routines_enabled_for(owner)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, "feature flags unavailable; sub-routines stay off");
+            })
+            .unwrap_or(false);
+        if !enabled {
+            return Err(ActionPolicyError::SubRoutinesDisabled.into());
+        }
+        Ok(())
+    }
+
     fn check_conditions(&self, trigger: &ActionTrigger) -> Result<()> {
         if trigger
             .event_filters()
@@ -477,6 +510,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         suggestion_id: Option<Uuid>,
         sub_routine: Option<SubRoutine>,
         requester: Requester,
+        checked: Option<&serde_json::Value>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
@@ -511,10 +545,13 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let description = description(&input.description)?;
         self.check_event_management(&input.trigger, owner_user)
             .await?;
+        self.check_sub_routines(&input.task, None, owner_user)
+            .await?;
         self.check_conditions(&input.trigger)?;
         self.check_inboxes(&input.trigger, owner_user).await?;
         self.targets.validate_task(&input.task, owner_user).await?;
-        let task = checked_task(self.code.as_ref(), &input.task, None).await?;
+        check_definitions(&input.task)?;
+        let task = checked_task(self.code.as_ref(), &input.task, checked).await?;
         if input.enabled {
             self.check_github(&input.trigger, owner_user).await?;
         }
@@ -577,8 +614,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
                 .map_or(Ok(()), check_pick)
                 .map_err(anyhow::Error::from),
             self.check_event_management(&input.trigger, owner).await,
+            self.check_sub_routines(&input.task, None, owner).await,
             self.check_conditions(&input.trigger),
             self.targets.validate_task(&input.task, owner).await,
+            check_definitions(&input.task).map_err(anyhow::Error::from),
         ];
         for result in found {
             if let Err(error) = result {
@@ -761,7 +800,11 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             return Err(ActionPolicyError::OwnerIdentityNeedsPerson.into());
         }
         let was_enabled = action.enabled;
-        let updated = self.replace_one(action, input, false).await?;
+        // An edit keeps a spawned routine's inputs; a keyed create or spawn
+        // replaces the task whole, so it never inherits them.
+        let mut input = input;
+        input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
+        let updated = self.replace_one(action, input, false, None).await?;
         if updated.sub_routine.is_none() && updated.enabled != was_enabled {
             self.follow_parent(&updated, requester).await;
         }
@@ -854,6 +897,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         mut action: ScheduledAction,
         mut input: ActionConfiguration,
         with_parent: bool,
+        spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
@@ -885,6 +929,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             let owner = action.owner_user()?;
             self.check_event_management(&action.trigger, owner).await?;
             self.check_event_management(&input.trigger, owner).await?;
+            self.check_sub_routines(&input.task, Some(&action.task), owner)
+                .await?;
             self.check_conditions(&input.trigger)?;
             // Only a changed trigger: a disconnected inbox mustn't block other edits.
             if trigger_changed {
@@ -899,6 +945,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             self.targets
                 .validate_task(&input.task, action.owner_user()?)
                 .await?;
+            check_definitions(&input.task)?;
             self.refuse_owner_identity_over_a_rewrite(&action, &input.task)
                 .await?;
             input.task = checked_task(self.code.as_ref(), &input.task, Some(&action.task)).await?;
@@ -949,7 +996,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         }
 
         let activation = self.activation_limit(was_active, &action).await?;
-        let updated = self.repo.update_action(action, activation).await?;
+        let updated = self
+            .repo
+            .update_action(action, activation, spawned_by)
+            .await?;
         self.dispatcher_tx
             .send(DispatchEvent::Update(updated.clone()))
             .await
@@ -1082,29 +1132,42 @@ fn check_problem(error: anyhow::Error) -> Result<String> {
     }
 }
 
-/// Failing code steps by their place among `task`'s steps; the checker
-/// counts code steps alone.
+/// Failing code steps by their place among the steps of `task` or of the
+/// sub-routine they belong to; the checker counts code steps alone.
 pub(crate) fn step_positions(
     task: &serde_json::Value,
     failing: Vec<StepProblems>,
 ) -> Vec<CheckedStepProblems> {
-    let positions: Vec<usize> = routine_program::RoutineProgram::from_task(task)
-        .map(|program| {
-            program
-                .steps
-                .iter()
-                .enumerate()
-                .filter(|(_, step)| matches!(step, routine_program::Step::Code(_)))
-                .map(|(index, _)| index)
-                .collect()
-        })
-        .unwrap_or_default();
+    use routine_program::Step;
+    let code_positions = |steps: &[Step]| -> Vec<usize> {
+        steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| matches!(step, Step::Code(_)))
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let program = routine_program::RoutineProgram::from_task(task).ok();
     failing
         .into_iter()
-        .map(|step| CheckedStepProblems {
-            index: positions.get(step.index).copied().unwrap_or(step.index),
-            title: step.title,
-            problems: step.problems,
+        .map(|step| {
+            let steps = program
+                .as_ref()
+                .and_then(|program| match &step.sub_routine {
+                    None => Some(program.steps.as_slice()),
+                    Some(id) => program
+                        .sub_routines
+                        .iter()
+                        .find(|definition| definition.id == *id)
+                        .map(|definition| definition.steps.as_slice()),
+                });
+            let positions = steps.map(code_positions).unwrap_or_default();
+            CheckedStepProblems {
+                index: positions.get(step.index).copied().unwrap_or(step.index),
+                sub_routine: step.sub_routine.map(String::from),
+                title: step.title,
+                problems: step.problems,
+            }
         })
         .collect()
 }
@@ -1253,6 +1316,7 @@ where
             None,
             None,
             Requester::Program,
+            None,
         )
         .await
     }
@@ -1279,7 +1343,8 @@ where
         }
         let saved = match self.creating_run(principal, caller).await? {
             Some(run) => {
-                self.create_sub_routine(principal, input, run, key, caller.requester)
+                sub_routines::record_creating_run(&span, &run);
+                self.create_sub_routine(principal, input, run, key, caller.requester, None)
                     .await
             }
             None if key.is_some() => Err(ActionPolicyError::KeyOutsideRun.into()),
@@ -1292,6 +1357,7 @@ where
                     None,
                     None,
                     caller.requester,
+                    None,
                 )
                 .await
                 .map(SavedAction::Created),
@@ -1313,6 +1379,15 @@ where
             span.record("routine.id", tracing::field::display(id));
         }
         saved
+    }
+
+    async fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> Result<SavedAction> {
+        self.spawn_from_definition(principal, request, caller).await
     }
 
     async fn detach_action(
@@ -1370,6 +1445,7 @@ where
             None,
             None,
             requester,
+            None,
         )
         .await
     }
@@ -1390,6 +1466,7 @@ where
                 Some(suggestion_id),
                 None,
                 requester,
+                None,
             )
             .await?;
         // Accepts by who suggested, kind and surface, for the suggestions

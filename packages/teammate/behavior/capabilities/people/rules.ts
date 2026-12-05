@@ -5,6 +5,7 @@
  * file.
  */
 import { z } from 'zod';
+import { MacroUserId } from '../../context/user-id.ts';
 
 /** The ids the rules treat specially: the agent itself, who is nobody's acquaintance, and its owner, whose orders hold. `name` is what the agent is called. */
 export type Who = {
@@ -17,8 +18,8 @@ export type Who = {
 export const isPerson = (
   id: string | undefined | null,
   { me }: Pick<Who, 'me'>
-): id is string =>
-  typeof id === 'string' && id !== '' && id !== me && id.startsWith('macro|');
+): id is MacroUserId =>
+  typeof id === 'string' && id !== me && MacroUserId.safeParse(id).success;
 
 export const dimensions = ['like', 'trust', 'respect'] as const;
 export type Dimension = (typeof dimensions)[number];
@@ -376,6 +377,3 @@ export const detailAllowed = (
     };
   return { keep: true };
 };
-
-/** Reflect again once this much importance has added up since the last time (the trigger of Park et al.'s generative agents, scaled to these importances). */
-export const reflectAfter = 5;

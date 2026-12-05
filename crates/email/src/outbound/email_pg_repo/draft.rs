@@ -1,8 +1,12 @@
 use super::{client_id_mapping, message, thread};
+use crate::domain::draft_reply::{
+    AHEAD_DRAFTS_PER_DAY, ClaimedWrite, DraftReplyTrigger, MacroDraftInsert, MacroDraftOrigin,
+    WRITE_CLAIM_SECONDS, WriteClaim,
+};
 use crate::domain::models::{
     EmailErr, ResolvedDraftInput, SettledDraftIds, ThreadRow, UpsertedContacts,
 };
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -84,6 +88,266 @@ pub(crate) async fn insert_message(
         tx.commit().await.map_err(anyhow::Error::from)?;
     }
     Ok(settled)
+}
+
+/// Hold the replied-to message's lock for the rest of the transaction: the
+/// lock Macro's reply writes claim a message under and save their draft under.
+async fn lock_replied_message(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    replying_to_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('email_macro_reply_draft:' || $1::uuid::text, 0))",
+        replying_to_id,
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Claim a replied-to message for one of Macro's reply writes, as
+/// `DraftReplyStore::claim_write` describes. A draft written ahead of time
+/// takes the person's cap lock first, then the message's lock: always in that
+/// order. The save takes the message's lock, then (ahead of time) its
+/// thread's, and never the person's.
+#[tracing::instrument(name = "email.draft_reply.claim", skip(pool, user_id), err)]
+pub(crate) async fn claim_macro_reply_write(
+    pool: &PgPool,
+    user_id: &str,
+    claim: WriteClaim,
+) -> Result<ClaimedWrite, sqlx::Error> {
+    let mut tx = super::begin(pool).await?;
+    if claim.trigger == DraftReplyTrigger::Ahead {
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('email_draft_reply_cap:' || $1::text, 0))",
+            user_id,
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    lock_replied_message(&mut tx, claim.replying_to_id).await?;
+    if let Some(draft) =
+        message::get_draft_replying_to(&mut *tx, claim.link_id, claim.replying_to_id).await?
+    {
+        return Ok(ClaimedWrite::Existing(Some(draft.db_id)));
+    }
+    // A reply of Macro's on its way out still answers the message; one that
+    // was discarded doesn't.
+    let sending = sqlx::query_scalar!(
+        r#"
+        SELECT o.draft_id
+        FROM email_draft_reply_origins o
+        JOIN email_messages m ON m.id = o.draft_id
+        WHERE o.replying_to_id = $1
+          AND (m.is_sent OR NOT (
+              COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+              OR EXISTS (
+                  SELECT 1 FROM email_mailbox_drafts d
+                  WHERE d.message_id = m.id AND d.delete_requested
+              )
+          ))
+        "#,
+        claim.replying_to_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(draft_id) = sending {
+        return Ok(ClaimedWrite::Existing(Some(draft_id)));
+    }
+    let running = sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM email_draft_reply_writes
+            WHERE replying_to_id = $1 AND finished_at IS NULL AND started_at > $2
+        ) AS "running!"
+        "#,
+        claim.replying_to_id,
+        claim.now - TimeDelta::seconds(WRITE_CLAIM_SECONDS),
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if running {
+        return Ok(ClaimedWrite::Existing(None));
+    }
+    if claim.trigger == DraftReplyTrigger::Ahead {
+        let written = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*) AS "count!"
+            FROM email_draft_reply_writes
+            WHERE user_id = $1 AND trigger = 'ahead' AND started_at > $2
+            "#,
+            user_id,
+            claim.now - TimeDelta::days(1),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if written >= i64::from(AHEAD_DRAFTS_PER_DAY) {
+            return Ok(ClaimedWrite::DailyCap);
+        }
+    }
+    // Nothing reads a write past a day.
+    sqlx::query!(
+        "DELETE FROM email_draft_reply_writes WHERE user_id = $1 AND started_at < $2",
+        user_id,
+        claim.now - TimeDelta::days(2),
+    )
+    .execute(&mut *tx)
+    .await?;
+    let write_id = Uuid::now_v7();
+    let trigger: &str = claim.trigger.into();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_draft_reply_writes (id, user_id, replying_to_id, trigger, started_at)
+        VALUES ($1, $2, $3, $4, $5)
+        "#,
+        write_id,
+        user_id,
+        claim.replying_to_id,
+        trigger,
+        claim.now,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(ClaimedWrite::Claimed(write_id))
+}
+
+/// End one of Macro's reply writes; the row stays for the daily cap.
+pub(crate) async fn finish_macro_reply_write(
+    pool: &PgPool,
+    write_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE email_draft_reply_writes SET finished_at = NOW() WHERE id = $1",
+        write_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Insert a reply draft Macro wrote, with its origin row, unless the message
+/// already has an unsent reply draft in the inbox, or, for a draft written
+/// ahead of time, the thread has any unsent draft. Runs under the replied-to
+/// message's lock, and the draft lookups run again under it, so a person's
+/// save that committed first is kept.
+#[tracing::instrument(skip(pool, input, contacts, new_thread, origin), err)]
+pub(crate) async fn insert_macro_reply_draft(
+    pool: &PgPool,
+    input: &ResolvedDraftInput,
+    contacts: &UpsertedContacts,
+    link_id: Uuid,
+    new_thread: Option<ThreadRow>,
+    origin: &MacroDraftOrigin,
+) -> Result<MacroDraftInsert, EmailErr> {
+    let mut tx = super::begin(pool).await.map_err(anyhow::Error::from)?;
+    lock_replied_message(&mut tx, origin.replying_to_id)
+        .await
+        .map_err(anyhow::Error::from)?;
+    if let Some(existing) = message::get_draft_replying_to(&mut *tx, link_id, origin.replying_to_id)
+        .await
+        .map_err(anyhow::Error::from)?
+    {
+        return Ok(MacroDraftInsert::Existing(existing.db_id));
+    }
+    if origin.trigger == DraftReplyTrigger::Ahead {
+        // Two drafts written ahead of time for different messages of one
+        // thread check the thread one after the other: the message's lock,
+        // then the thread's, always in that order.
+        sqlx::query!(
+            r#"
+            SELECT pg_advisory_xact_lock(hashtextextended('email_macro_reply_thread:' || thread_id::text, 0))
+            FROM email_messages WHERE id = $1
+            "#,
+            origin.replying_to_id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        let thread_has_draft = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM email_messages d
+                WHERE d.thread_id = (SELECT thread_id FROM email_messages WHERE id = $1)
+                  AND d.is_draft
+                  AND NOT d.is_sent
+                  AND NOT COALESCE((d.mailbox_state->>'provider_missing')::boolean, false)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM email_mailbox_drafts md
+                      WHERE md.message_id = d.id AND md.delete_requested
+                  )
+            ) AS "has_draft!"
+            "#,
+            origin.replying_to_id,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if thread_has_draft {
+            return Ok(MacroDraftInsert::ThreadHasDraft);
+        }
+    }
+    // A draft of Macro's to this message that was discarded (a provider
+    // tombstone, or a delete on its way) frees the message for this one.
+    sqlx::query!(
+        r#"
+        DELETE FROM email_draft_reply_origins o
+        USING email_messages m
+        WHERE o.replying_to_id = $1
+          AND m.id = o.draft_id
+          AND NOT m.is_sent
+          AND (
+              COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+              OR EXISTS (
+                  SELECT 1 FROM email_mailbox_drafts d
+                  WHERE d.message_id = m.id AND d.delete_requested
+              )
+          )
+        "#,
+        origin.replying_to_id,
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+
+    let Some(settled) =
+        insert_message_in_transaction(&mut tx, input, contacts, link_id, new_thread, true).await?
+    else {
+        return Ok(MacroDraftInsert::Rejected);
+    };
+    let trigger: &str = origin.trigger.into();
+    let recorded = sqlx::query_scalar!(
+        r#"
+        INSERT INTO email_draft_reply_origins
+            (draft_id, replying_to_id, link_id, user_id, trigger, model)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (replying_to_id) DO NOTHING
+        RETURNING draft_id
+        "#,
+        settled.message_db_id,
+        origin.replying_to_id,
+        link_id,
+        origin.user_id,
+        trigger,
+        origin.model,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+    if recorded.is_none() {
+        // Macro already wrote a reply to this message that is no longer an
+        // unsent draft (sending it is still on its way): write no second one.
+        let earlier = sqlx::query_scalar!(
+            "SELECT draft_id FROM email_draft_reply_origins WHERE replying_to_id = $1",
+            origin.replying_to_id,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        return Ok(MacroDraftInsert::Existing(earlier));
+    }
+    tx.commit().await.map_err(anyhow::Error::from)?;
+    Ok(MacroDraftInsert::Inserted(settled))
 }
 
 pub(super) async fn insert_message_in_transaction(

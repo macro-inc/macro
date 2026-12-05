@@ -150,7 +150,7 @@ export type {
 export { InputGroup, inputGroupVariants } from './components/InputGroup';
 export { InvertUtil } from './components/InvertUtil';
 export { Item, type ItemProps } from './components/Item';
-export { Layer } from './components/Layer';
+export { Layer, MenuLayer } from './components/Layer';
 export { LogoProgress } from './components/LogoProgress';
 export type { NavRowProps } from './components/NavRow';
 export { NavRow } from './components/NavRow';

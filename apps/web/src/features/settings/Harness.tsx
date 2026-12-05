@@ -135,7 +135,6 @@ export function Harness(
     try {
       await deleteHarnessMutation.mutateAsync({ harnessId: current.id });
       setRemovingHarness(undefined);
-      toast.success('Machine removed');
     } catch (error) {
       if (thrownResultErrorHasCode(error, 'NOT_FOUND')) {
         // Already gone, e.g. removed elsewhere: the list just needs to catch up.
@@ -179,7 +178,6 @@ export function Harness(
     try {
       await disconnectCursor.mutateAsync();
       setCursorApiKey('');
-      toast.success('Cursor disconnected');
     } catch (error) {
       toast.failure(failureMessage(error, 'Failed to disconnect Cursor'));
     }

@@ -1,6 +1,9 @@
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
+import type {
+  ReferredFrom,
+  SplitContent,
+} from '@components/app/split-layout/layoutManager';
 import type { SearchOperatorBinding } from './core/search-operators';
 import type { Query } from './filters/filter-store';
 import type { SetPredicatesInput } from './filters/filter-store/predicates-store';
@@ -21,12 +24,9 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
   ) => {
     const active = globalSplitManager()?.activeSplit();
     const content = active?.content();
-    if (
-      !newSplit &&
-      content?.type === 'component' &&
-      content.id === 'search' &&
-      active
-    ) {
+    const activeShowsSearch =
+      content?.type === 'component' && content.id === 'search';
+    if (!newSplit && activeShowsSearch && active) {
       const controller = getSearchSplit(active.id);
       if (controller) {
         controller.applyOverrides(search);
@@ -34,19 +34,33 @@ export function createGlobalSearchOpener(referredFrom: ReferredFrom) {
         return;
       }
     }
-    openWithSplit(
-      {
-        type: 'component',
-        id: 'search',
-        preserveParams: true,
-        params: {
-          initialQuery: search.query,
-          initialBindings: search.bindings,
-          initialFilters: search.filters,
-          initialClientFilters: search.clientFilters,
-        },
+    const searchContent: SplitContent = {
+      type: 'component',
+      id: 'search',
+      preserveParams: true,
+      params: {
+        initialQuery: search.query,
+        initialBindings: search.bindings,
+        initialFilters: search.filters,
+        initialClientFilters: search.clientFilters,
       },
-      { referredFrom, preferNewSplit: newSplit, allowDuplicate: true }
-    );
+    };
+    const result = openWithSplit(searchContent, {
+      referredFrom,
+      preferNewSplit: newSplit,
+      // A Search open in another split takes the search. Only a new split
+      // that fits where it opens, or the active Search before its view
+      // registers, gets an entry of its own: the router hands any other visit
+      // to the open one.
+      allowDuplicate: activeShowsSearch,
+      duplicateWhenRoom: true,
+    });
+    if (result.status !== 'reused' || !result.split) return;
+    const controller = getSearchSplit(result.split.id);
+    if (controller) {
+      controller.applyOverrides(search);
+      return;
+    }
+    result.split.replace({ next: searchContent, referredFrom });
   };
 }

@@ -117,6 +117,15 @@ export function isFeatureEnabled(flag: Flag): boolean {
 }
 
 /**
+ * Imperative snapshot that tells "off" from "not answered yet": `undefined`
+ * until PostHog has an answer for the flag. Env/`default` override wins.
+ */
+export function featureFlagAnswer(flag: RemoteFlag): boolean | undefined {
+  if (flag.override !== undefined) return flag.override;
+  return analytics.posthog.isFeatureEnabled(flag.key);
+}
+
+/**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
  */
@@ -157,6 +166,15 @@ export const enableAgentTeammates = defineFlag({
   env: 'ENABLE_AGENT_TEAMMATES',
   default: DEV_MODE_ENV || undefined,
 });
+
+/**
+ * The teammate sidebar's People pane, a mock over invented people until
+ * teammates expose their relationship records. Never on outside dev builds.
+ */
+export const ENABLE_TEAMMATE_PEOPLE = defineFlag({
+  env: 'ENABLE_TEAMMATE_PEOPLE',
+  default: DEV_MODE_ENV,
+}).enabled;
 
 /**
  * Auto in the agent composer's mode switch: the agent harness picks Chat or
@@ -596,6 +614,15 @@ export const enableEmailWideSearch = defineFlag({
 export const enableEmailFocus = defineFlag({
   key: 'enable-email-focus',
   env: 'ENABLE_EMAIL_FOCUS',
+  default: onInDev,
+});
+
+// Draft reply in Mail: a thread's reply row writes an AI reply to its latest
+// message as a saved draft, and Settings → Email can have Focus threads
+// drafted ahead of time. The email service reads the same flag per person.
+export const enableEmailDraftReply = defineFlag({
+  key: 'enable-email-draft-reply',
+  env: 'ENABLE_EMAIL_DRAFT_REPLY',
   default: onInDev,
 });
 
@@ -1066,6 +1093,18 @@ export const enableFigViewer = defineFlag({
 export const enableAiEditor = defineFlag({
   key: 'enable-ai-editor',
   env: 'ENABLE_AI_EDITOR',
+  default: onInDev,
+});
+
+/**
+ * Slides (`block-canvas`): New deck in the create menus, a canvas's Slides
+ * view, and importing Claude decks. Off keeps a canvas on its board, as
+ * before, and refuses deck imports; Claude design canvases still import. On
+ * in dev; deployed environments follow PostHog.
+ */
+export const enableSlides = defineFlag({
+  key: 'enable-slides',
+  env: 'ENABLE_SLIDES',
   default: onInDev,
 });
 
