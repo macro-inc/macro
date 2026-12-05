@@ -1,6 +1,6 @@
 ---
 pr: 0
-title: "fix(calendar): pass browser fixtures reliably"
+title: "fix(calendar): preserve grid clicks and teammate picker focus"
 date: 2026-12-05
 area: "calendar"
 crates:
@@ -23,7 +23,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(calendar): pass browser fixtures reliably
+# fix(calendar): preserve grid clicks and teammate picker focus
 
 Pending merge.
 
@@ -42,14 +42,15 @@ on open, then its selector focused search again after the user could have tabbed
 to an action.
 
 The menu test escaped a nested tree three times, which also closed the composer
-host. Another test matched direct text on an item whose Organizer label is in a
-child span. Its fixture overlapped the submenu with the trigger as it opened,
-intercepting the hover. The axis test required a wider gutter even when CI's
+host. Kobalte closed the whole tree on Escape before and after the surface
+stacking change. Another test matched direct text on an item whose Organizer
+label is in a child span. Its fixture overlapped the submenu with the trigger
+as it opened, intercepting the hover. The axis test required a wider gutter even when CI's
 fallback fonts fit within 46 px. The fixture Vite configurations omitted the
 sandboxed-frame plugin, so dependency discovery could invalidate module URLs
 during navigation. The details test could sample placement before Floating UI
 finished shifting it. The guest editor fixture could press the grid before the
-editor began handling outside presses. The color fixture directed input to the
+editor began handling outside presses. The color fixture also typed into the
 hex field while the picker could still be assigning initial focus.
 
 ## Fix
@@ -66,7 +67,11 @@ before interacting. Verify that the calendar color was saved and painted.
 
 Browser failure logs showed the exact selectors, width, placement and paint
 assertions. A cold local browser trace captured stale Vite module responses, and
-an ordered pointer-event test reproduced the stale suppression.
+an ordered pointer-event test reproduced the stale suppression. The teammate
+picker regression lost focus on Select all when run without the autofocus fix.
+With fallback fonts, both localized gutter cases passed the fit and alignment
+checks and failed at the old width assertion. The exact color mismatch from CI
+did not reproduce locally.
 [Failing workflow run](https://github.com/macro-inc/macro/actions/runs/47467795221)
 
 ## Prevention
