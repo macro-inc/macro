@@ -1,0 +1,23 @@
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_c8cd1a478013ea::t_f7b51facd69a9e 113
+apps/web/.gitignore
+  s_c8cd1a478013ea::t_d3a289b40d9488 100-101
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_c8cd1a478013ea::t_3e8885af22c7c7 1,22,27,29,236-238,249-251,253,257,417-418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a994ef93cebb1afbabc36c9b9777d857903f287e",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
