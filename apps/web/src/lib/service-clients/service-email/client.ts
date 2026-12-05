@@ -28,6 +28,10 @@ import type { SetTimeZoneSettingsBody } from '@service-calendar/generated/schema
 import type { TeamCalendarSharingBody } from '@service-calendar/generated/schemas/teamCalendarSharingBody';
 import type { TimeZoneSettings } from '@service-calendar/generated/schemas/timeZoneSettings';
 import type { Result } from 'neverthrow';
+import {
+  type AI_USAGE_LIMIT_ERROR,
+  readAiUsageLimitError,
+} from '../ai-usage-limit';
 import type {
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
@@ -35,6 +39,9 @@ import type {
   ApiPaginatedThreadCursor,
   CreateDraftRequest,
   CreateDraftResponse,
+  DraftReplyOrigins,
+  DraftReplyResponse,
+  DraftReplySettings,
   EmailFilterDeletePushStatus,
   GetAttachmentDocumentIDResponse,
   GetAttachmentResponse,
@@ -154,6 +161,40 @@ function emailFetch<T extends ObjectLike = never>(
   | Promise<Result<T, ResultError<FetchWithTokenErrorCode>[]>>
   | Promise<Result<void, ResultError<FetchWithTokenErrorCode>[]>> {
   return fetchWithToken<T>(`${emailHost}${url}`, init);
+}
+
+/** Codes the Draft reply route refuses with, besides AI usage limits. */
+export type DraftReplyErrorCode =
+  | 'rollout_disabled'
+  | 'thread_not_found'
+  | 'nothing_to_reply'
+  | 'model_refused'
+  | 'timeout'
+  | 'ai_billing_unavailable'
+  | 'HTTP_ERROR';
+
+const DRAFT_REPLY_CODES: readonly DraftReplyErrorCode[] = [
+  'rollout_disabled',
+  'thread_not_found',
+  'nothing_to_reply',
+  'model_refused',
+  'timeout',
+  'ai_billing_unavailable',
+];
+
+/** A usage limit as every metered route reports it; otherwise the route's own code. */
+async function draftReplyErrorResponseHandler(response: Response) {
+  const limit = await readAiUsageLimitError(response);
+  if (limit) return limit;
+  const body: unknown = await response.json().catch(() => null);
+  const code =
+    typeof body === 'object' && body !== null && 'code' in body
+      ? DRAFT_REPLY_CODES.find((known) => known === body.code)
+      : undefined;
+  return {
+    code: code ?? ('HTTP_ERROR' as const),
+    message: `HTTP error! status: ${response.status}`,
+  };
 }
 
 /**
@@ -564,6 +605,44 @@ export const emailClient = {
         };
       },
     });
+  },
+
+  /** Write a reply draft to the thread's latest message, unless it has one. */
+  async draftReply(threadId: string, parentSpan?: Span) {
+    return fetchWithToken<
+      DraftReplyResponse,
+      typeof AI_USAGE_LIMIT_ERROR | DraftReplyErrorCode
+    >(
+      `${emailHost}/email/threads/${encodeURIComponent(threadId)}/draft-reply`,
+      {
+        method: 'POST',
+        trace: { parentSpan },
+        errorResponseHandler: draftReplyErrorResponseHandler,
+      }
+    );
+  },
+
+  async draftReplyOrigins(threadId: string) {
+    return (
+      await emailFetch<DraftReplyOrigins>(
+        `/email/threads/${encodeURIComponent(threadId)}/draft-reply/origins`
+      )
+    ).map((result) => result);
+  },
+
+  async getDraftReplySettings() {
+    return (
+      await emailFetch<DraftReplySettings>('/email/draft-reply/settings')
+    ).map((result) => result);
+  },
+
+  async putDraftReplySettings(settings: DraftReplySettings) {
+    return (
+      await emailFetch<DraftReplySettings>('/email/draft-reply/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings),
+      })
+    ).map((result) => result);
   },
 
   async deleteLink(args: { linkId: string }) {

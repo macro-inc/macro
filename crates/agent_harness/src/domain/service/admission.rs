@@ -92,7 +92,7 @@ where
             return Ok(None);
         }
         let session = self.sessions.get_session(session_id).await?;
-        if AgentKind::for_session(session.bot_id, &session.harness) != AgentKind::External {
+        if AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External {
             return Ok(None);
         }
         let facts = self
@@ -183,7 +183,7 @@ where
     }
 
     pub(super) async fn admit_session(&self, session: &AgentSession) -> Result<()> {
-        let kind = AgentKind::for_session(session.bot_id, &session.harness);
+        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
         if !macro_funded(kind) {
             return Ok(());
         }
@@ -316,7 +316,7 @@ where
         harness: &str,
         owner: &MacroUserIdStr<'static>,
     ) -> Result<()> {
-        if !macro_funded(AgentKind::for_session(bot, harness)) {
+        if !macro_funded(AgentKind::for_session(bot, harness)?) {
             return Ok(());
         }
         self.admit_agent_session(bot, owner).await
