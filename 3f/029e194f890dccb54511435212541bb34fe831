@@ -1,0 +1,24 @@
+Cargo.toml
+  s_b463fef64282d1::t_09252c1b989fe9 76-79,510
+  s_b463fef64282d1::t_1313c6f6b9e463 242,381
+.github/workspace-dep-closures.json
+  s_b463fef64282d1::t_f9294495439eae 5320-5349
+Cargo.lock
+  s_b463fef64282d1::t_30628f59e9f637 5522-5646,11714,15874,16416,17781,17801,17994,18032,18824,18826,18861,18863,24872
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f029e194f890dccb54511435212541bb34fe831",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
