@@ -5,6 +5,7 @@
  * their names, never one that starts another (so typing always resolves).
  */
 
+import type { MachineDef, Transition } from '@macro-inc/machine';
 import { match } from 'ts-pattern';
 
 /** PowerPoint's tab KeyTips. */
@@ -163,65 +164,66 @@ export function matchKeyTip(
     : { kind: 'none' };
 }
 
-/** Where KeyTips are: off, on the tabs, a tab's commands, or an open menu. */
-export type KeyTipLevel = 'tabs' | 'commands' | 'menu';
+/**
+ * Where KeyTips are: off, on the tabs, a tab's commands, or an open menu
+ * (`depth` counts submenus, so each opens as a new state and is measured).
+ */
 export type KeyTipState =
   | { t: 'off' }
-  | {
-      t: KeyTipLevel /** Letters typed toward a two-letter KeyTip. */;
-      typed: string;
-    };
+  | { t: 'tabs' }
+  | { t: 'commands' }
+  | { t: 'menu'; depth: number };
+
+export type KeyTipLevel = Exclude<KeyTipState['t'], 'off'>;
 
 export type KeyTipEvent =
   /** Alt tapped, or F10: on from off, off from on. */
   | { t: 'toggle' }
-  /** A letter that starts a KeyTip (the view checks it against the badges). */
-  | { t: 'type'; key: string }
-  | { t: 'backspace' }
-  /** Escape: clears what was typed, else goes up a level (off from the tabs). */
-  | { t: 'back' }
   /** A KeyTip ran and opened the next level. */
-  | { t: 'opened'; level: KeyTipLevel }
+  | { t: 'opened'; level: 'commands' | 'menu' }
+  /** Escape: up a level (off from the tabs). */
+  | { t: 'back' }
   | { t: 'close' };
 
-const OFF: KeyTipState = { t: 'off' };
-const PARENT: Record<KeyTipLevel, KeyTipLevel | 'off'> = {
-  tabs: 'off',
-  commands: 'tabs',
-  menu: 'commands',
+type Step = Transition<KeyTipState, never> | undefined;
+const OFF: Step = { state: { t: 'off' } };
+
+/** Where `opened` leads from a level; a menu inside a menu goes one deeper. */
+function open(level: 'commands' | 'menu', depth: number): Step {
+  return {
+    state: level === 'menu' ? { t: 'menu', depth } : { t: 'commands' },
+  };
+}
+
+export const keyTipsDef: MachineDef<KeyTipState, KeyTipEvent> = {
+  off: {
+    on: (_, e) =>
+      match(e)
+        .with({ t: 'toggle' }, (): Step => ({ state: { t: 'tabs' } }))
+        .with({ t: 'opened' }, { t: 'back' }, { t: 'close' }, () => undefined)
+        .exhaustive(),
+  },
+  tabs: {
+    on: (_, e) =>
+      match(e)
+        .with({ t: 'opened' }, ({ level }) => open(level, 0))
+        .with({ t: 'toggle' }, { t: 'back' }, { t: 'close' }, () => OFF)
+        .exhaustive(),
+  },
+  commands: {
+    on: (_, e) =>
+      match(e)
+        .with({ t: 'opened' }, ({ level }) => open(level, 0))
+        .with({ t: 'back' }, (): Step => ({ state: { t: 'tabs' } }))
+        .with({ t: 'toggle' }, { t: 'close' }, () => OFF)
+        .exhaustive(),
+  },
+  menu: {
+    on: (s, e) =>
+      match(e)
+        .with({ t: 'opened' }, ({ level }) => open(level, s.depth + 1))
+        .with({ t: 'back' }, (): Step => ({ state: { t: 'commands' } }))
+        .with({ t: 'toggle' }, { t: 'close' }, () => OFF)
+        .exhaustive(),
+  },
 };
-
-/** Applies `change` to a level's state; off stays off. */
-function whileOn(
-  state: KeyTipState,
-  change: (on: Exclude<KeyTipState, { t: 'off' }>) => KeyTipState
-): KeyTipState {
-  return state.t === 'off' ? state : change(state);
-}
-
-export function nextKeyTipState(
-  state: KeyTipState,
-  event: KeyTipEvent
-): KeyTipState {
-  return match(event)
-    .with(
-      { t: 'toggle' },
-      (): KeyTipState => (state.t === 'off' ? { t: 'tabs', typed: '' } : OFF)
-    )
-    .with({ t: 'close' }, () => OFF)
-    .with({ t: 'opened' }, ({ level }) => ({ t: level, typed: '' }))
-    .with({ t: 'type' }, ({ key }) =>
-      whileOn(state, (on) => ({ ...on, typed: on.typed + key.toUpperCase() }))
-    )
-    .with({ t: 'backspace' }, () =>
-      whileOn(state, (on) => ({ ...on, typed: on.typed.slice(0, -1) }))
-    )
-    .with({ t: 'back' }, () =>
-      whileOn(state, (on): KeyTipState => {
-        if (on.typed) return { ...on, typed: '' };
-        const parent = PARENT[on.t];
-        return parent === 'off' ? OFF : { t: parent, typed: '' };
-      })
-    )
-    .exhaustive();
-}

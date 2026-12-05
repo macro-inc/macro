@@ -1,10 +1,11 @@
+import { simulate, step } from '@macro-inc/machine';
 import { describe, expect, it } from 'vitest';
 import {
   assignKeyTips,
   type KeyTipEvent,
   type KeyTipState,
+  keyTipsDef,
   matchKeyTip,
-  nextKeyTipState,
 } from './keytips';
 
 /** No KeyTip may start another, or typing it would stop short. */
@@ -51,36 +52,41 @@ describe('assigning KeyTips', () => {
 });
 
 describe('KeyTip levels', () => {
-  const run = (events: KeyTipEvent[]) =>
-    events.reduce<KeyTipState>(nextKeyTipState, { t: 'off' });
+  const levels = (events: KeyTipEvent[]) =>
+    simulate(keyTipsDef, { t: 'off' }, events).steps.map((s) =>
+      s.result === 'ignored' ? 'ignored' : s.result.state.t
+    );
   it('Alt shows the tabs; a tab opens its commands, a command its menu', () => {
-    expect(run([{ t: 'toggle' }])).toEqual({ t: 'tabs', typed: '' });
     expect(
-      run([
+      levels([
         { t: 'toggle' },
         { t: 'opened', level: 'commands' },
-        { t: 'type', key: 's' },
+        { t: 'opened', level: 'menu' },
       ])
-    ).toEqual({ t: 'commands', typed: 'S' });
+    ).toEqual(['tabs', 'commands', 'menu']);
   });
-  it('Escape clears what was typed, then goes up a level, then off', () => {
-    const typed = run([
-      { t: 'toggle' },
-      { t: 'opened', level: 'menu' },
-      { t: 'type', key: 'a' },
-    ]);
-    const steps = [typed];
-    for (let i = 0; i < 4; i++)
-      steps.push(nextKeyTipState(steps[i], { t: 'back' }));
-    expect(steps.map((s) => s.t)).toEqual([
-      'menu',
-      'menu',
-      'commands',
-      'tabs',
-      'off',
-    ]);
+  it('a submenu is a new menu state, so its KeyTips are measured again', () => {
+    const menu: KeyTipState = { t: 'menu', depth: 0 };
+    expect(
+      step(keyTipsDef, menu, { t: 'opened', level: 'menu' })?.state
+    ).toEqual({ t: 'menu', depth: 1 });
   });
-  it('typing does nothing while KeyTips are off', () => {
-    expect(run([{ t: 'type', key: 'h' }])).toEqual({ t: 'off' });
+  it('Escape goes up a level at a time, to off', () => {
+    expect(
+      levels([
+        { t: 'toggle' },
+        { t: 'opened', level: 'commands' },
+        { t: 'opened', level: 'menu' },
+        { t: 'back' },
+        { t: 'back' },
+        { t: 'back' },
+      ])
+    ).toEqual(['tabs', 'commands', 'menu', 'commands', 'tabs', 'off']);
+  });
+  it('nothing but Alt or F10 starts them', () => {
+    expect(
+      step(keyTipsDef, { t: 'off' }, { t: 'opened', level: 'commands' })
+    ).toBeUndefined();
+    expect(step(keyTipsDef, { t: 'off' }, { t: 'back' })).toBeUndefined();
   });
 });

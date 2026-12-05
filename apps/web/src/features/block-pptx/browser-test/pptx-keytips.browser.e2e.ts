@@ -120,3 +120,22 @@ test('Escape goes back a level; letters never reach the slide', async ({
   await page.getByTestId('pptx-stage').click({ position: { x: 5, y: 5 } });
   await expect(level(page)).toHaveCount(0);
 });
+
+test('Alt held for a click, or with a shortcut, shows no KeyTips', async ({
+  page,
+}) => {
+  await open(page);
+  await selectTitle(page);
+  // Alt-drag (free moves, symmetric crops) ends with no KeyTips up.
+  await page.keyboard.down('Alt');
+  await page.getByTestId('pptx-stage').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.up('Alt');
+  await expect(level(page)).toHaveCount(0);
+
+  // A shortcut pressed while they show puts them away and still runs.
+  await page.keyboard.press('Alt');
+  await expect(level(page)).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(level(page)).toHaveCount(0);
+  await expect(page.getByTestId('pptx-find')).toBeVisible();
+});
