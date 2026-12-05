@@ -2,6 +2,7 @@ import {
   EntityIcon,
   type EntityIconSelector,
 } from '@core/component/EntityIcon';
+import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { cn } from '@ui';
 import {
@@ -10,8 +11,10 @@ import {
   onCleanup,
   type ParentProps,
   Show,
+  useContext,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { ViewShellReturnToListContext } from '../../view-shell/view-shell-context';
 import { SidePanel, useSidePanel } from '../side-panel';
 import { SplitBackButton } from '../split-layout/components/SplitBackButton';
 import {
@@ -147,11 +150,18 @@ function Title(props: {
   );
 }
 
-/** Use the shell's history-aware Back action and canonical caret. */
+/** Prefer the owning list's Back action, then shell history, with the canonical caret. */
 function Back(props: { onBack?: () => void } = {}) {
+  const returnToList = useContext(ViewShellReturnToListContext);
+  const backToList = () => {
+    const back = returnToList?.();
+    if (back) fireAndForget(back(), 'workspace-back');
+  };
   return (
     <MobileHeaderIsland class="size-10 justify-center !px-0">
-      <SplitBackButton onBack={props.onBack} />
+      <SplitBackButton
+        onBack={props.onBack ?? (returnToList?.() ? backToList : undefined)}
+      />
     </MobileHeaderIsland>
   );
 }

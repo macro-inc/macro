@@ -22,6 +22,7 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
   reviewers); a supplied empty reviewer list clears requests, and only a confirmed open
   status clears merge/close attribution, which lives in foreign-entity metadata. Merge
   settings, auto-merge and the queue are live GitHub reads, never stored.
+- Preserve omitted checks only for matching or unknown incoming heads; a known new head clears omitted checks even when the stored head is absent. Supplied checks replace old runs, and comments merge independently.
 - Code-review stacks are snapshots in `github_pull_request.code_review_stack`. Provider
   reads hold repository-scoped advisory transaction locks on a separate five-connection
   pool with bounded acquisition and lock waits.

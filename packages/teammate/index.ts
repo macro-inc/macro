@@ -39,6 +39,7 @@ import {
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -63,7 +64,6 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { childEnvironment } from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';

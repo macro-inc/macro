@@ -1,6 +1,7 @@
 import {
   prMergeabilityQueryKey,
   prMergeOptionsQueryKey,
+  prSourceContextQueryKey,
 } from '@app/features/block-pr/data/keys';
 import type { QueryClient, QueryKey } from '@tanstack/solid-query';
 
@@ -20,7 +21,8 @@ export async function invalidateActivePrGithubQueries(
   client: QueryClient,
   id: string,
   isCurrent: () => boolean = () => true,
-  githubKey?: string
+  githubKey?: string,
+  sourceContext = false
 ): Promise<void> {
   if (!isCurrent()) return;
   const queries = client.getQueryCache().findAll({
@@ -61,6 +63,15 @@ export async function invalidateActivePrGithubQueries(
         prMergeOptionsQueryKey(memberId),
         isCurrent
       ),
+      ...(sourceContext
+        ? [
+            invalidateActivePrQuery(
+              client,
+              prSourceContextQueryKey(memberId),
+              isCurrent
+            ),
+          ]
+        : []),
     ])
   );
 }

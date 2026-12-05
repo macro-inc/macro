@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isEditableInput } from '@core/util/isEditableInput';
 import { createEffect, on, onCleanup } from 'solid-js';
 import { type PagerDirection, usePager } from './Pager';
 
@@ -19,7 +20,7 @@ interface ActiveGesture {
 
 /** Options for adding mobile swipe input to a generic pager. */
 export interface PagerSwipeGesturesProps {
-  /** Allows a consumer to reject a touch based on its initial event. */
+  /** Allows a consumer to reject a touch after shared admission checks. */
   canStart?: (event: TouchEvent) => boolean;
   /** Ignores touches beginning within this distance of either pager edge. */
   edgeInset?: number;
@@ -29,6 +30,36 @@ export interface PagerSwipeGesturesProps {
   activationDistance?: number;
   /** Release velocity in pixels per millisecond that can commit a page change. */
   velocityThreshold?: number;
+}
+
+/** Reject nested gesture owners; a pager can still live inside a modal itself. */
+export function canStartPagerSwipe(event: TouchEvent, boundary?: Element) {
+  const path = event.composedPath();
+  if (path.length === 0 && event.target instanceof Element) {
+    let element: Element | null = event.target;
+    while (element) {
+      path.push(element);
+      element = element.parentElement;
+    }
+  }
+  for (const target of path) {
+    if (target === boundary) break;
+    if (!(target instanceof Element)) continue;
+    if (
+      isEditableInput(target) ||
+      target.matches(
+        'input, textarea, select, [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="dialog"], [aria-modal="true"], [data-corvu-drawer-content], [data-corvu-drawer-overlay], [data-drawer-scroll-body], [data-pager-swipe-ignore]'
+      )
+    )
+      return false;
+    const overflow = getComputedStyle(target).overflowX;
+    if (
+      target.scrollWidth > target.clientWidth + 1 &&
+      (overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay')
+    )
+      return false;
+  }
+  return true;
 }
 
 /** Adds touch-only horizontal swipe input to the nearest `Pager.Root`. */
@@ -69,7 +100,12 @@ export function PagerSwipeGestures(props: PagerSwipeGesturesProps) {
         if (pager.phase() !== 'idle') return;
 
         const touch = event.touches[0];
-        if (!touch || props.canStart?.(event) === false) return;
+        if (
+          !touch ||
+          !canStartPagerSwipe(event, viewport) ||
+          props.canStart?.(event) === false
+        )
+          return;
 
         const edgeInset = props.edgeInset ?? 0;
         const viewportBounds = viewport.getBoundingClientRect();

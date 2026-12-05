@@ -162,9 +162,23 @@ vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalBlockOrchestrator: () => ({}),
   useGlobalNotificationSource: () => ({}),
 }));
-vi.mock('@components/app/mobile/float-regions/float-region-state', () => ({
-  FloatRegions: { hostHeight: () => 0, registerScope: () => () => {} },
-}));
+vi.mock(
+  '@components/app/mobile/float-regions/float-region-state',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@components/app/mobile/float-regions/float-region-state')
+      >();
+    return {
+      ...actual,
+      FloatRegions: {
+        ...actual.FloatRegions,
+        hostHeight: () => 0,
+        registerScope: () => () => {},
+      },
+    };
+  }
+);
 vi.mock('@components/app/PreviewPanel', () => ({ PreviewPanel: () => null }));
 vi.mock('@components/app/previewTarget', () => ({
   previewBlockTarget: () => ({}),

@@ -38,6 +38,15 @@ const OPENABLE_PROTOCOLS: ReadonlySet<string> = new Set([
   'x-apple.systempreferences:',
 ]);
 
+const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
+
+/** Validate saved external destinations without accepting relative or local URLs. */
+export function getAllowedHttpUrl(url?: string | null): string | undefined {
+  if (!url || !isAllowedLinkUrl(url, HTTP_PROTOCOLS) || !isAbsoluteUrl(url))
+    return;
+  return url;
+}
+
 /**
  * Registers a handler consulted by {@link openExternalUrl} before its default handling.
  * Interceptors are tried in registration order and the first to return true takes ownership of the URL.

@@ -38,6 +38,7 @@ export function usePrFileOperations(
       .all()
       .filter((action) => !action.disabledReason)
       .map((action) => ({
+        id: `pr-lifecycle-${action.key}`,
         label: action.label,
         icon: action.icon,
         action: action.run,

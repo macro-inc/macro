@@ -128,6 +128,34 @@ describe('normalizeGithubMarkdown', () => {
     );
   });
 
+  it('unwraps preview sections without changing literal code', () => {
+    expect(
+      normalizeGithubMarkdown(
+        '<details title="x > y"><summary><b>Reason</b></summary>\n\nUse `<details>` and <code>&lt;summary&gt;</code>.\n\n```html\n<details>literal</details>\n```\n</details>',
+        { unwrapHtml: true }
+      )
+    ).toBe(
+      '**Reason**\n\nUse `<details>` and `<summary>`.\n\n```html\n<details>literal</details>\n```'
+    );
+  });
+
+  it('unwraps nested preview sections inside blockquotes', () => {
+    expect(
+      normalizeGithubMarkdown(
+        '> <details title="x > y">\n> <summary>Nested</summary>\n>\n> Body\n> </details>',
+        { unwrapHtml: true }
+      )
+    ).toBe('Nested\n\nBody');
+  });
+
+  it('unwraps inline preview formatting and preserves line breaks', () => {
+    expect(
+      normalizeGithubMarkdown('<u>underlined</u> and x<sup>2</sup><br>next', {
+        unwrapHtml: true,
+      })
+    ).toBe('underlined and x2\nnext');
+  });
+
   it('keeps content images and links them when inline', () => {
     expect(
       normalizeGithubMarkdown(

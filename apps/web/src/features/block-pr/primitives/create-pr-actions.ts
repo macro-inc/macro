@@ -101,7 +101,8 @@ export function createPrActions(
     owner: Owner | null
   ) => Promise<boolean>,
   mergeability: Accessor<GithubPullRequestMergeability | undefined> = () =>
-    undefined
+    undefined,
+  mergeBlockedReason?: Accessor<string | undefined>
 ): PrActions {
   const owner = getOwner();
   const refresh = (id?: string) => {
@@ -135,11 +136,21 @@ export function createPrActions(
       // A completed sibling write also supersedes the older confirmation intent.
       const revision = otherWriteRevision;
       const confirmed = await confirmMerge(target, owner);
-      return confirmed && revision === otherWriteRevision;
+      const current = detail();
+      return (
+        confirmed &&
+        revision === otherWriteRevision &&
+        !mergeBlockedReason?.() &&
+        !!current &&
+        current.id === target.foreignEntityId &&
+        current.prRef.owner === target.owner &&
+        current.prRef.repo === target.repo &&
+        current.prRef.number === target.number
+      );
     },
     onMerged: (target) => refresh(target.foreignEntityId),
     canMerge: (target) => {
-      if (otherWritePending()) return false;
+      if (otherWritePending() || mergeBlockedReason?.()) return false;
       const current = detail();
       if (
         !current ||
@@ -149,6 +160,7 @@ export function createPrActions(
         current.prRef.number !== target.number
       )
         return false;
+      if (mergeBlockedReason) return !mergeBlockedReason();
       return pullRequestReadyToMerge({
         status: current.pullRequest.status,
         draft: current.pullRequest.draft,
@@ -161,8 +173,15 @@ export function createPrActions(
 
   const mergeCurrent = async (method?: GithubMergeMethod) => {
     const data = detail();
-    if (!data || pending() || mergeability() === 'conflicting') return;
     if (
+      !data ||
+      pending() ||
+      mergeability() === 'conflicting' ||
+      mergeBlockedReason?.()
+    )
+      return;
+    if (
+      !mergeBlockedReason &&
       !pullRequestReadyToMerge({
         status: data.pullRequest.status,
         draft: data.pullRequest.draft,
@@ -295,6 +314,8 @@ export function createPrActions(
       let disabledReason: string | undefined;
       if (mergeability() === 'conflicting') {
         disabledReason = t('entityActions.prMergeConflictsTooltip');
+      } else if (mergeBlockedReason) {
+        disabledReason = mergeBlockedReason();
       } else if (
         !pullRequestReadyToMerge({
           status: pullRequest.status,

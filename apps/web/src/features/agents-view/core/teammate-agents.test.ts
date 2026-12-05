@@ -1,3 +1,4 @@
+import { plainMessageLine } from '@core/util/plain-message-line';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,6 +12,17 @@ import {
 } from './teammate-agents';
 
 const label = (presence: TeammatePresence) => `<${presence}>`;
+
+describe('plainMessageLine', () => {
+  it('flattens nested quote prefixes while preserving comparison text', () => {
+    expect(
+      plainMessageLine('> > **Nested** [comment](https://example.com)')
+    ).toBe('Nested comment');
+    expect(plainMessageLine('> > ## Compare value > limit')).toBe(
+      'Compare value > limit'
+    );
+  });
+});
 
 describe('teammateRows', () => {
   it('reads badge and line from the agent and its DM, newest first', () => {

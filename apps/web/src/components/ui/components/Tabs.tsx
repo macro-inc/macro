@@ -4,6 +4,7 @@ import {
   type Component,
   createSignal,
   For,
+  type JSX,
   Match,
   Show,
   Switch,
@@ -28,6 +29,10 @@ export type TabOption<T extends string> = {
   icon?: Component<{ class?: string }>;
   /** Shown after the label in muted figures; strings retain caller formatting. */
   count?: number | string;
+  /** Non-interactive metadata beside the label, hidden for icon-only tabs. */
+  accessory?: JSX.Element;
+  /** Keep the full label; show count/accessory only when they fit beside it. */
+  prioritizeLabel?: boolean;
   /**
    * A small attention dot after the label; `violet` where what is new was
    * picked by AI, as the app's violet means.
@@ -79,9 +84,14 @@ function tabContentClasses(size: TabsSize) {
 /**
  * Desktop joins options inside one segmented frame. Touch keeps the treatment each
  * surface already had: a sliding pill, a bordered inset track, divided
- * segments, or separate pills.
+ * segments, separate pills, or an explicitly grouped frame.
  */
-export type TabsTouchStyle = 'pill' | 'inset' | 'segmented' | 'pills';
+export type TabsTouchStyle =
+  | 'pill'
+  | 'inset'
+  | 'segmented'
+  | 'pills'
+  | 'grouped';
 
 export type TabsProps<T extends string> = {
   'aria-label': string;
@@ -136,7 +146,7 @@ export type TabsProps<T extends string> = {
  * @do Use `iconOnly` to collapse a narrow header; keep `label` as the name.
  * @do Use `size` to match neighbouring controls: `md` beside 32px buttons.
  * @do Set `touch` to the look the surface had on touch: `pill` (sliding),
- *   `inset`, `segmented`, or `pills` for separate pills.
+ *   `inset`, `segmented`, `pills` for separate pills, or `grouped` for a shared frame.
  * @dont Do not build tabs from Buttons, a ButtonGroup, or HeaderActionGroup.
  * @dont Do not put Tabs inside a HeaderActionGroup or ButtonGroup.
  * @dont Do not use Tabs for tabs that own panels or a dynamic collection; use TabSelector.
@@ -158,7 +168,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
 
   return (
     <KSegmentedControl
-      ref={props.ref}
+      ref={(element) => props.ref?.(element)}
       aria-label={props['aria-label']}
       value={props.value ?? ''}
       onChange={select}
@@ -226,7 +236,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         </Match>
         <Match
           when={
-            !isTouchDevice() &&
+            (!isTouchDevice() || touchStyle() === 'grouped') &&
             !props.wrap &&
             (props.variant === undefined || props.variant === 'grouped')
           }
@@ -234,9 +244,11 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
           <div
             class={cn(
               'inline-flex min-w-0 items-stretch overflow-hidden rounded-full border border-edge-button bg-control gap-0.5',
-              props.size === 'composer'
-                ? 'px-1 py-0 text-sm leading-[inherit]'
-                : 'p-0.5',
+              touchStyle() === 'grouped'
+                ? 'p-0'
+                : props.size === 'composer'
+                  ? 'px-1 py-0 text-sm leading-[inherit]'
+                  : 'p-0.5',
               labeledControlFrames[props.size ?? 'md'],
               props.fullWidth && 'w-full'
             )}
@@ -300,12 +312,40 @@ function OptionContent<T extends string>(props: {
           </span>
         )}
       </Show>
-      <span class={cn('truncate', iconOnly() && 'sr-only')}>
-        {props.option.label}
-      </span>
-      <Show when={props.option.count !== undefined && !props.iconOnly}>
-        <span class="text-ink-extra-muted tabular-nums">
-          {props.option.count}
+      <Show
+        when={props.option.prioritizeLabel && !props.iconOnly}
+        fallback={
+          <>
+            <span class={cn('truncate', iconOnly() && 'sr-only')}>
+              {props.option.label}
+            </span>
+            <Show when={props.option.count !== undefined && !props.iconOnly}>
+              <span class="text-ink-extra-muted tabular-nums">
+                {props.option.count}
+              </span>
+            </Show>
+            <Show when={!props.iconOnly}>{props.option.accessory}</Show>
+          </>
+        }
+      >
+        {/* The hidden label reserves its intrinsic width and line height. The
+            overlaid flex row wraps metadata as one unit below the clipping edge,
+            without removing that metadata from the accessible name. */}
+        <span class="relative grid min-w-max flex-1 gap-[inherit]">
+          <span aria-hidden="true" class="invisible">
+            {props.option.label}
+          </span>
+          <span class="absolute inset-0 flex flex-wrap content-start justify-center gap-[inherit] overflow-hidden">
+            <span class="shrink-0">{props.option.label}</span>
+            <span class="inline-flex shrink-0 items-center gap-[inherit] empty:hidden">
+              <Show when={props.option.count !== undefined}>
+                <span class="text-ink-extra-muted tabular-nums">
+                  {props.option.count}
+                </span>
+              </Show>
+              {props.option.accessory}
+            </span>
+          </span>
         </span>
       </Show>
       <Show when={props.option.dot && !iconOnly()}>
@@ -361,7 +401,7 @@ function PillOption<T extends string>(props: {
           ? 'group/choice h-6 touch:h-11 border-transparent text-ink-muted'
           : pillStateClasses(props.joined ?? false, props.ink ?? false),
         props.filledChoices && 'h-7',
-        'shadow-none has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus',
+        'shadow-none has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2',
         'data-disabled:pointer-events-none data-disabled:opacity-50',
         !props.joined &&
           !props.choices &&
@@ -374,7 +414,7 @@ function PillOption<T extends string>(props: {
       )}
     >
       <KSegmentedControl.ItemInput
-        class="pointer-events-none absolute inset-0"
+        class="pointer-events-none absolute inset-0 outline-none"
         aria-description={props.option.tooltip}
       />
       <KSegmentedControl.ItemLabel
@@ -445,14 +485,13 @@ function Track<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative z-1 inline-flex h-full min-w-0 items-center rounded-full',
-              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
-              // Equal shares can get too narrow for icon and name; each option
-              // then drops its icon and side padding to keep the name whole.
+              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-50',
+              // Preserve responsive icon/padding collapse within equal-width options.
               props.fullWidth && 'flex-1 @container/track-option'
             )}
           >
             <KSegmentedControl.ItemInput
-              class="pointer-events-none absolute inset-0"
+              class="pointer-events-none absolute inset-0 outline-none"
               aria-description={option.tooltip}
             />
             <KSegmentedControl.ItemLabel
@@ -498,7 +537,7 @@ function TouchPill<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative z-1 inline-flex min-w-0 items-center rounded-full',
-              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
+              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-50',
               props.iconOnly && option.icon !== undefined
                 ? iconControlSizes[size()]
                 : labeledControlFrames[size()],
@@ -515,7 +554,7 @@ function TouchPill<T extends string>(props: TabsProps<T>) {
             )}
           >
             <KSegmentedControl.ItemInput
-              class="pointer-events-none absolute inset-0"
+              class="pointer-events-none absolute inset-0 outline-none"
               aria-description={option.tooltip}
             />
             <KSegmentedControl.ItemLabel

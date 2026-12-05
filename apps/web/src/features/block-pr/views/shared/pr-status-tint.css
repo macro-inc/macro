@@ -1,0 +1,89 @@
+.pr-status-tint {
+  --pr-tint-length: 450px;
+  --peak: calc(var(--peak-dark) * var(--pr-tint-dark, 1) + var(--peak-light) * var(--pr-tint-light, 0));
+  --pr-tint-image: linear-gradient(in oklch 180deg,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.70), transparent) 12%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.46), transparent) 25%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.25), transparent) 40%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.11), transparent) 55%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.04), transparent) 70%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 85%);
+  --pr-tint-extension: color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent);
+}
+
+.pr-status-tint[data-pr-status='open'] {
+  --tint: var(--color-success);
+  --peak-dark: 22%;
+  --peak-light: 24%;
+}
+
+.pr-status-tint[data-pr-status='merged'] {
+  --tint: var(--color-note);
+  --peak-dark: 23%;
+  --peak-light: 21%;
+}
+
+.pr-status-tint[data-pr-status='draft'] {
+  --tint: var(--color-ink-muted);
+  --peak-dark: 17%;
+  --peak-light: 15%;
+}
+
+.pr-status-tint:is([data-pr-status='changes-requested'], [data-pr-status='checks-failing'], [data-pr-status='closed']) {
+  --tint: var(--color-failure);
+  --peak-dark: 24%;
+  --peak-light: 21%;
+}
+
+/* Theme flags inherit from the nearest boundary, including nested gallery themes. */
+:where([data-theme-light='false']) {
+  --pr-tint-dark: 1;
+  --pr-tint-light: 0;
+}
+
+:where([data-theme-light='true']) {
+  --pr-tint-dark: 0;
+  --pr-tint-light: 1;
+}
+
+.pr-status-tint--phone {
+  --pr-tint-image: radial-gradient(ellipse 102.56% var(--pr-tint-length) at 50% 0 in oklch,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.72), transparent) 20%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.42), transparent) 40%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.18), transparent) 60%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.05), transparent) 80%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 100%);
+  /* At y=0 the ellipse radius is 102.56% of pane width. Mirror its 20% and 40% stops. */
+  --pr-tint-extension: linear-gradient(in oklch 90deg,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.18), transparent) -11.536%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.42), transparent) 8.976%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.72), transparent) 29.488%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 50%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.72), transparent) 70.512%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.42), transparent) 91.024%,
+    color-mix(in oklab, var(--tint) calc(var(--peak) * 0.18), transparent) 111.536%);
+}
+
+.pr-status-tint [data-pr-status-fade] {
+  height: min(var(--pr-tint-length), 100%);
+  background-image: var(--pr-tint-image);
+  background-size: 100% var(--pr-tint-length);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+}
+
+.pr-status-tint [data-pr-status-fade='strip'] {
+  height: 100%;
+  background-position: 0 calc(-1 * (var(--pr-tint-pin-offset, 0px) + var(--pr-tint-top, 0px)));
+}
+
+.pr-status-tint [data-pr-status-fade='page']::before {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 200px;
+  background: var(--pr-tint-extension);
+  content: '';
+}

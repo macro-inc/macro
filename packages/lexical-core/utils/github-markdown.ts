@@ -139,7 +139,11 @@ function pairedTag(
   return current;
 }
 
-function convertHtml(prose: string, saved: string[]): string {
+function convertHtml(
+  prose: string,
+  saved: string[],
+  unwrapHtml: boolean
+): string {
   let text = prose
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<img(\s[^>]*)?\/?>/gi, (_tag, attributes: string | undefined) =>
@@ -173,6 +177,17 @@ function convertHtml(prose: string, saved: string[]): string {
     return PLACEHOLDER(saved.length - 1);
   });
   text = pairedTag(text, 'ins', (content) => `<u>${content}</u>`);
+
+  if (unwrapHtml) {
+    // Code is protected above; unwrap only the HTML our renderer preserves.
+    text = text.replace(
+      /<\/?(details|summary|blockquote|br|sup|sub|u)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi,
+      (_tag, name: string) => {
+        if (['sup', 'sub', 'u'].includes(name.toLowerCase())) return '';
+        return '\n';
+      }
+    );
+  }
 
   return (
     text
@@ -243,8 +258,14 @@ function protectCodeSpans(prose: string, saved: string[]): string {
   );
 }
 
-function convertProse(prose: string, saved: string[]): string {
-  return convertLines(convertHtml(protectCodeSpans(prose, saved), saved));
+function convertProse(
+  prose: string,
+  saved: string[],
+  unwrapHtml: boolean
+): string {
+  return convertLines(
+    convertHtml(protectCodeSpans(prose, saved), saved, unwrapHtml)
+  );
 }
 
 /**
@@ -296,7 +317,7 @@ const QUOTED_BLOCK =
  * transformer imports as Markdown, with its own content normalized first. A
  * GitHub alert's `[!NOTE]` marker becomes its bold label.
  */
-function liftBlockquotes(markdown: string): string {
+function liftBlockquotes(markdown: string, unwrapHtml: boolean): string {
   const output: string[] = [];
   let quote: string[] = [];
   let fence: string | null = null;
@@ -312,7 +333,7 @@ function liftBlockquotes(markdown: string): string {
       output.push(
         '',
         '<blockquote>',
-        normalizeGithubMarkdown(inner.join('\n')),
+        normalizeGithubMarkdown(inner.join('\n'), { unwrapHtml }),
         '</blockquote>',
         ''
       );
@@ -342,12 +363,19 @@ function liftBlockquotes(markdown: string): string {
   return output.join('\n');
 }
 
-export function normalizeGithubMarkdown(markdown: string): string {
+/** Set unwrapHtml for text previews; rendered Markdown keeps its HTML wrappers. */
+export function normalizeGithubMarkdown(
+  markdown: string,
+  options: { unwrapHtml?: boolean } = {}
+): string {
   const saved: string[] = [];
-  const lifted = liftBlockquotes(markdown.replace(/\r\n?/g, '\n'));
+  const unwrapHtml = options.unwrapHtml ?? false;
+  const lifted = liftBlockquotes(markdown.replace(/\r\n?/g, '\n'), unwrapHtml);
   const normalized = splitFences(lifted)
     .map((part) =>
-      part.code ? `\n${part.text}\n` : convertProse(part.text, saved)
+      part.code
+        ? `\n${part.text}\n`
+        : convertProse(part.text, saved, unwrapHtml)
     )
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
