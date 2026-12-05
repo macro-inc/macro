@@ -3,6 +3,7 @@
 //! adapters and reads only the config it needs. See `AGENTS.md` for the
 //! layout and the rules every subcommand keeps.
 
+mod agents;
 mod channels;
 mod computers;
 mod confirm;
@@ -36,6 +37,9 @@ enum Command {
     /// Residential browser proxies leased by agent teammates.
     #[command(subcommand)]
     Proxies(proxies::ProxyCommandLine),
+    /// Agent teammates: list, show, remove on the owner's behalf, restart.
+    #[command(subcommand)]
+    Agents(agents::AgentCommandLine),
     /// Firecracker hosts: register one, and its admission and overcommit.
     #[command(subcommand)]
     Hosts(hosts::HostCommandLine),
@@ -56,6 +60,7 @@ async fn main() -> ExitCode {
         #[cfg(feature = "mail")]
         Command::Mail(command) => mail::run(command).await,
         Command::Proxies(command) => proxies::run(command).await,
+        Command::Agents(command) => agents::run(command).await,
         Command::Hosts(command) => hosts::run(command).await,
         Command::Computers(command) => computers::run(command).await,
         Command::Channels(command) => channels::run(command).await,

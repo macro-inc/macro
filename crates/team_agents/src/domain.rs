@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod admission;
+pub mod agent_admin;
 pub mod browser_network;
 pub mod browser_proxies;
 pub mod models;

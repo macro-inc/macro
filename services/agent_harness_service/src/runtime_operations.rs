@@ -1,6 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`
-//! and `proxies`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`,
+//! `proxies` and `agents`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -22,13 +22,19 @@ use hosted_runtimes::inbound::operator_router::{
 use hosted_runtimes::outbound::pg::{PgComputerRepo, PgReleaseChannels};
 use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use macro_service_urls::EmailServiceUrl;
 use sqlx::PgPool;
+use team_agents::domain::agent_admin::AgentAdmin;
 use team_agents::domain::proxy_admin::ProxyAdmin;
+use team_agents::outbound::email_service_mail::EmailServiceMailReader;
+use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use teammates_control::domain::ControlPlane;
 use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
 use teammates_control::outbound::PgAdminAudit;
 
+use crate::agent_removals::AuthAgentRemovals;
 use crate::browser_proxies::BrowserProxies;
+use crate::browser_proxies::agent_computers;
 use crate::computers::Operator;
 use crate::config::Config;
 
@@ -40,7 +46,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
     operator: Option<Arc<Operator>>,
     proxies: Arc<BrowserProxies>,
     authorization_state: MacroAuthorizationState<Auth>,
-) -> Router {
+) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
         macro_aws_config::s3_client().await,
         config.teammate_runtime_bucket.clone(),
@@ -58,7 +64,19 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             )
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
             .with_computers(ComputerAdmin::new(operator.clone()))
-            .with_proxies(ProxyAdmin::new(proxies)),
+            .with_proxies(ProxyAdmin::new(Arc::clone(&proxies)))
+            .with_agents(AgentAdmin {
+                repository: PgTeamAgentsRepo::new(pool.clone()),
+                computers: agent_computers(pool),
+                removals: AuthAgentRemovals::new(&config.internal_api_key)?,
+                mail: EmailServiceMailReader::new(
+                    &EmailServiceUrl::new()?,
+                    config.internal_api_key.clone(),
+                )
+                .map_err(|report| anyhow::anyhow!("{report}"))?,
+                pool: proxies,
+                operations: operator.clone(),
+            }),
         ),
         operator_key: OperatorKey::new(config.teammates_operator_key.as_ref().to_owned()),
     });
@@ -71,11 +89,11 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
         authorization_state: authorization_state.clone(),
     })
     .merge(control_plane);
-    match operator {
+    Ok(match operator {
         Some(updates) => channels.merge(runtime_updates_router(RuntimeUpdatesRouterState {
             updates,
             authorization_state,
         })),
         None => channels,
-    }
+    })
 }

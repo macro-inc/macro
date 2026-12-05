@@ -718,3 +718,25 @@ impl AttemptRow {
         })
     }
 }
+
+impl crate::domain::computer_admin::ComputerRuntimeVersions for PgComputerRepo {
+    type Err = PgComputerError;
+
+    async fn runtime_version(
+        &self,
+        computer: ComputerId,
+    ) -> Result<Option<semver::Version>, PgComputerError> {
+        let stored = sqlx::query_scalar!(
+            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
+            computer.as_uuid(),
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        stored
+            .map(|text| {
+                parse_version(&text).map_err(|error| PgComputerError::Corrupt(error.to_string()))
+            })
+            .transpose()
+    }
+}

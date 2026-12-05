@@ -4,5 +4,6 @@
 //! ([`hosted_runtimes::domain::computer_admin`]).
 
 pub use hosted_runtimes::domain::computer_admin::{
-    ComputerCommand, ComputerCommandKind, ComputerOutcome, MoveState, Teammate, WakeFound,
+    ComputerCommand, ComputerCommandKind, ComputerFacts, ComputerOutcome, MoveState, Teammate,
+    WakeFound,
 };

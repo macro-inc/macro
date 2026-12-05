@@ -5,7 +5,7 @@ use std::future::Future;
 
 use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 
-use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::domain::areas::agents::{AgentCommand, AgentOutcome};
 use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
@@ -72,8 +72,8 @@ pub trait AgentsArea: Send + Sync + 'static {
     /// Run one agents command.
     fn run(
         &self,
-        command: AgentsCommand,
-    ) -> impl Future<Output = Result<AgentsOutcome, AdminError>> + Send;
+        command: AgentCommand,
+    ) -> impl Future<Output = Result<AgentOutcome, AdminError>> + Send;
 }
 
 /// Runs an operator's command: the control plane, as the route sees it.

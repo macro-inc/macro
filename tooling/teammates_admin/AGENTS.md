@@ -1,6 +1,6 @@
 # teammates_admin
 
-The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
+The one operator CLI for agent teammates: `agents`, `mail` (agent mailboxes), `proxies`
 (browser proxies), `hosts` and `computers` (Firecracker), `channels` (runtime
 release channels) and `runtime` (the desired runtime, one computer's update);
 all but `mail` and `channels` via `src/control_plane.rs`: `POST

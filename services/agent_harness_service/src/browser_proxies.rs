@@ -42,7 +42,7 @@ pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(60);
 /// Agents' computers as the pool reads them: which computer is an agent's,
 /// and whether it sleeps. Computers are sold by authentication_service, so
 /// this computer service sells none ([`NoComputerSales`]).
-type AgentComputers = HostedRuntimesComputers<
+pub(crate) type AgentComputers = HostedRuntimesComputers<
     PgComputerRepo,
     NoComputerSales,
     SystemClock,
@@ -60,13 +60,26 @@ pub(crate) type BrowserProxies = BrowserProxyServiceImpl<
     AgentAddresses,
 >;
 
+/// Agents' computers, read through a computer service that sells none.
+pub(crate) fn agent_computers(pool: &PgPool) -> AgentComputers {
+    let computers = PgComputerRepo::new(pool.clone());
+    HostedRuntimesComputers::new(
+        Arc::new(ComputerService::new(
+            computers.clone(),
+            NoComputerSales,
+            SystemClock,
+            computers.clone(),
+        )),
+        computers,
+    )
+}
+
 /// The pool, with its sign-ins under `AGENT_BROWSER_PROXY_KMS_KEY_ID`.
 pub(crate) fn service(
     pool: &PgPool,
     kms: aws_sdk_kms::Client,
     config: &Config,
 ) -> anyhow::Result<BrowserProxies> {
-    let computers = PgComputerRepo::new(pool.clone());
     Ok(BrowserProxyServiceImpl::new(
         PgBrowserProxyStore::new(pool.clone()),
         KmsProxyCredentials::new(AwsKmsCiphertexts::new(
@@ -75,15 +88,7 @@ pub(crate) fn service(
         )),
         HttpProxyProber::new()?,
         PgTeamAgentsRepo::new(pool.clone()),
-        HostedRuntimesComputers::new(
-            Arc::new(ComputerService::new(
-                computers.clone(),
-                NoComputerSales,
-                SystemClock,
-                computers.clone(),
-            )),
-            computers,
-        ),
+        agent_computers(pool),
         AgentAddresses {
             environment: config.environment,
         },
