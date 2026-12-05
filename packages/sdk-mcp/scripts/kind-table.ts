@@ -172,6 +172,45 @@ export function summaryOf(text: string) {
   return sentence?.[1] ?? plain;
 }
 
+/** `EmailThread` → `email thread`, `CRMCompany` → `crm company`. */
+function classNoun(name: string) {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase();
+}
+
+/**
+ * An inherited member's summary, naming the class that exposes it: on a
+ * Task, Document's "Rename the document." reads "Rename the task.", and
+ * FavoritableEntity's "Add this entity to the user's favorites." reads
+ * "Add this task to the user's favorites.". Only "the"/"this"/"a
+ * soft-deleted" + the base class's noun (or its last word) changes; "a
+ * markdown document" stays.
+ */
+export function inheritedSummary(
+  summary: string,
+  declaredIn: string,
+  exposedBy: string
+) {
+  const exposing = classNoun(exposedBy);
+  const base = classNoun(declaredIn);
+  const nouns = [...new Set([base, base.split(' ').at(-1) ?? base])];
+  return nouns.reduce(
+    (text, noun) =>
+      exposing === noun || exposing.endsWith(` ${noun}`)
+        ? text
+        : text.replace(
+            new RegExp(
+              `\\b(the|this|an? [a-z]+-[a-z]+) ${noun}\\b`,
+              'gi'
+            ),
+            (_, determiner: string) => `${determiner} ${exposing}`
+          ),
+    summary
+  );
+}
+
 /**
  * A class's entity: its MCP group, except that a class MCP puts in `core`
  * gets its own directory (`entities/passwords` → `passwords`).
@@ -1050,7 +1089,6 @@ export function buildKindTable(sdk: string): {
 
       const type = checker.getTypeOfSymbol(symbol);
       const signatures = type.getCallSignatures();
-      const summary = summaryOf(description(symbol));
       const declaring = declaration.parent;
       const declaredIn =
         owner &&
@@ -1059,6 +1097,14 @@ export function buildKindTable(sdk: string): {
         declaring !== owner
           ? classKey(declaring)
           : undefined;
+      const summary =
+        owner && declaredIn
+          ? inheritedSummary(
+              summaryOf(description(symbol)),
+              declaredIn,
+              className(owner)
+            )
+          : summaryOf(description(symbol));
       const isMethod =
         ts.isMethodDeclaration(declaration) ||
         ts.isMethodSignature(declaration);
@@ -1398,6 +1444,10 @@ export function kindTableSnapshot(
             member.call.request ? 'request' : 'free',
             member.call.hint ?? '',
             member.call.declaredIn ? `<${member.call.declaredIn}>` : '',
+            // Inherited summaries are rewritten per class: review sees them.
+            member.call.declaredIn && member.call.summary
+              ? JSON.stringify(member.call.summary)
+              : '',
           ]
             .filter(Boolean)
             .join(' ')
