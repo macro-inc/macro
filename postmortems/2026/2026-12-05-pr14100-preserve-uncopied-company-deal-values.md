@@ -18,7 +18,7 @@ paths:
   - "apps/docs/concepts/properties.mdx"
   - "apps/docs/product/crm.mdx"
   - "apps/web/src/features/crm/queries/companies.ts"
-  - "apps/web/src/features/crm/queries/company-visibility.test.tsx"
+  - "apps/web/src/features/crm/queries/company-visibility.test.ts"
   - "apps/web/src/features/crm/queries/visibility-refresh.test.ts"
   - "apps/web/src/features/crm/queries/visibility-refresh.ts"
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"
