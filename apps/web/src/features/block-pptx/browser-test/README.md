@@ -33,7 +33,12 @@ bunx playwright test --config src/features/block-pptx/browser-test/playwright.co
 They cover rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, dragging and resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
-local changes, and read-only viewing. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+local changes, and read-only viewing. `pptx-ribbon-layout.browser.e2e.ts`
+opens every ribbon tab, contextual ones included, at the widths of a 1440px
+window at 100%, 140% and 200% zoom and a narrow split, and fails on a caption
+spilling out of its button, an icon drawn 0px wide, overlapping controls, or a
+control cut off at the row's start; it also checks that groups drop their
+captions to icons, rightmost first, when a tab doesn't fit. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
