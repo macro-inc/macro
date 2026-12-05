@@ -233,8 +233,8 @@ crm_core = {workspace = true, features = ["call_link"], default-features = true}
 crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup"], default-features = true}
 database_sql_runner_core = {workspace = true, features = ["ai_tools"], default-features = false}
 database_sql_runner_inbound = {workspace = true, features = ["ai_tools"], default-features = false}
-email_core = {workspace = true, features = ["attachment", "gmail_senders", "sqs"], default-features = false}
-email_inbound = {workspace = true, default-features = false, features = ["attachment", "gmail_senders", "sqs"]}
+email_core = {workspace = true, features = ["attachment"], default-features = false}
+email_inbound = {workspace = true, default-features = false, features = ["attachment"]}
 email_outbound = {workspace = true, features = ["attachment", "gmail_senders", "gmail_token", "sqs"], default-features = false}
 entity_access_core = {workspace = true,  default-features = true}
 entity_access_inbound = {workspace = true,  default-features = true}
