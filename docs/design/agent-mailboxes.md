@@ -199,6 +199,8 @@ provider webhook (message.received, signed)
   links on the expected domain (or a subdomain) in its browser, enter its
   code and press the sign-up or confirm button. Paying, deleting, another
   domain's link, a raw request, a skill rerun and secrets stay refused.
+  A new teammate capability that writes, posts, contacts someone or spends
+  goes in the guard's `deniedFunctions` too.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted
