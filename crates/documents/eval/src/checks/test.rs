@@ -287,3 +287,38 @@ fn page_numbers() {
         assert_eq!(page_number(no), None, "{no}");
     }
 }
+
+#[test]
+fn no_overlap_allows_a_badge_on_a_card_clear_of_its_text() {
+    let blank = pptx_engine::blank::blank_deck().unwrap();
+    let slide = Deck::open(&blank).unwrap().outline().slides[0].id;
+    let check = |badge_y: f32| {
+        let add: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+            {"op": "addShape", "slide": slide, "shape": {"kind": "shape", "preset": "rect", "text": "File in the expense app"}, "x": 300, "y": 150, "w": 250, "h": 250},
+            {"op": "addShape", "slide": slide, "shape": {"kind": "shape", "preset": "ellipse", "text": "1"}, "x": 320, "y": badge_y, "w": 40, "h": 40}
+        ]))
+        .unwrap();
+        let mut pres = Presentation::open(blank.clone()).unwrap();
+        pres.apply(&add, FontDb::global()).unwrap();
+        let ids: Vec<u32> = pres.outline().unwrap().slides[0]
+            .shapes
+            .iter()
+            .filter(|s| s.placeholder.is_none())
+            .map(|s| s.id)
+            .collect();
+        let fill: Vec<EditOp> = serde_json::from_value(serde_json::json!(ids
+            .iter()
+            .map(|id| serde_json::json!({"op": "setFill", "slide": slide, "shape": id, "fill": {"kind": "solid", "color": "1D4ED8"}}))
+            .collect::<Vec<_>>()))
+        .unwrap();
+        pres.apply(&fill, FontDb::global()).unwrap();
+        let after = pres.save().unwrap();
+        let check: Check = serde_json::from_value(serde_json::json!({"kind": "no_overlap"})).unwrap();
+        let before = Deck::open(&blank).unwrap();
+        evaluate(&[check], &before, &mut Deck::open(&after).unwrap(), None).remove(0)
+    };
+    let clear = check(165.0);
+    assert!(clear.passed, "{}", clear.detail);
+    let covering = check(260.0);
+    assert!(covering.detail.contains("overlap"), "{}", covering.detail);
+}

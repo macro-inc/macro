@@ -1037,8 +1037,17 @@ type Rect = [f32; 4];
 /// out text itself (a title box is often far taller than its line); else the
 /// shape's box.
 fn visible_rect(d: &mut Deck, number: usize, s: &ShapeOutline) -> Result<Rect, String> {
+    if s.fill.is_some() {
+        return Ok([s.x, s.y, s.x + s.w, s.y + s.h]);
+    }
+    ink_rect(d, number, s)
+}
+
+/// Where a shape's text is laid out (the shape's box for a rotated shape, or
+/// one with no text, such as a picture or chart).
+fn ink_rect(d: &mut Deck, number: usize, s: &ShapeOutline) -> Result<Rect, String> {
     let bounds = [s.x, s.y, s.x + s.w, s.y + s.h];
-    if s.fill.is_some() || s.rotation != 0.0 || shape_text(s).trim().is_empty() {
+    if s.rotation != 0.0 || shape_text(s).trim().is_empty() {
         return Ok(bounds);
     }
     let Some(layout) = d
@@ -1066,20 +1075,47 @@ fn visible_rect(d: &mut Deck, number: usize, s: &ShapeOutline) -> Result<Rect, S
     Ok(if rect[0] <= rect[2] { rect } else { bounds })
 }
 
-/// Pairs of content shapes on a slide that overlap, by id.
+/// Whether two boxes overlap past the tolerance along both axes.
+fn intersect(a: &Rect, b: &Rect) -> bool {
+    let dx = a[2].min(b[2]) - a[0].max(b[0]);
+    let dy = a[3].min(b[3]) - a[1].max(b[1]);
+    dx > OVERLAP_TOLERANCE_PT && dy > OVERLAP_TOLERANCE_PT
+}
+
+/// A content shape for the overlap check.
+struct Placed {
+    id: u32,
+    /// The shape's box.
+    bounds: Rect,
+    /// Where its text (or picture, chart...) shows.
+    ink: Rect,
+    /// It hides what is behind its box: a fill, or a picture, chart, table.
+    opaque: bool,
+}
+
+/// Pairs of content shapes on a slide that overlap, by id: their text (or
+/// other content) runs into each other's, or the upper one's opaque box
+/// covers the lower one's text. A numbered badge on a card, clear of the
+/// card's text, is fine.
 fn overlapping(d: &mut Deck, number: usize) -> Result<Vec<(u32, u32)>, String> {
     let slide = d.slide(number)?.clone();
     let mut shapes = Vec::new();
     for s in all_shapes(&slide.shapes).filter(|s| !s.hidden && shows_content(s) && !is_chrome(s)) {
-        shapes.push((s.id, visible_rect(d, number, s)?));
+        shapes.push(Placed {
+            id: s.id,
+            bounds: [s.x, s.y, s.x + s.w, s.y + s.h],
+            ink: ink_rect(d, number, s)?,
+            opaque: s.fill.is_some() || shape_text(s).trim().is_empty(),
+        });
     }
     let mut pairs = Vec::new();
-    for (i, (a, ra)) in shapes.iter().enumerate() {
-        for (b, rb) in &shapes[i + 1..] {
-            let dx = ra[2].min(rb[2]) - ra[0].max(rb[0]);
-            let dy = ra[3].min(rb[3]) - ra[1].max(rb[1]);
-            if dx > OVERLAP_TOLERANCE_PT && dy > OVERLAP_TOLERANCE_PT {
-                pairs.push(((*a).min(*b), (*a).max(*b)));
+    // Back to front: `upper` is drawn over `lower`.
+    for (i, lower) in shapes.iter().enumerate() {
+        for upper in &shapes[i + 1..] {
+            if intersect(&lower.ink, &upper.ink)
+                || (upper.opaque && intersect(&upper.bounds, &lower.ink))
+            {
+                pairs.push((lower.id.min(upper.id), lower.id.max(upper.id)));
             }
         }
     }
