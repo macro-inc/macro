@@ -35,14 +35,13 @@ free of sqlx, axum and AWS (so this crate is outside workspace-hack).
 
 ## Checks
 
-`cargo test -p teammates_admin` (also `--no-default-features`, whose updater
-double is `src/guest/test-runtime-update`, and `--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
-`--all-features`) and `hosted_runtimes`.
+`cargo test -p teammates_admin` (also `--no-default-features`, updater double
+`src/guest/test-runtime-update`, and `--features release`); use cases are
+tested in `agent_mailbox`, `team_agents` (`--all-features`), `hosted_runtimes`.
 
 ## Gotchas
 
-- One environment per run, from its own Doppler config; prod needs explicit
-  permission.
+- One environment per run, from its Doppler config; prod needs permission.
 - Print ids, times and counts only: never mail, prompts, secrets, guest frames
   or content.
 - A destructive command refuses anything this environment doesn't own and

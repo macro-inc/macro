@@ -136,8 +136,9 @@ The gate is that preview:
   `imported.generated.ts` before deploying.
 
 Only then deploy: `pulumi up` locally, or **Actions → "deploy pulumi service"**
-with `pulumi-service-name: monitoring`, `environment: prod` (that action already
-exports the DD keys from repo secrets).
+with `pulumi-service-name: monitoring`, `environment: prod` (that action
+exports the DD keys from org secrets; see [Credentials](#credentials) for the
+scopes its app key needs).
 
 ## Why nothing here deploys by accident
 
@@ -152,10 +153,21 @@ and no `dev` counterpart. (`deploy-pulumi-stack.yml` names the stack
 
 ## Credentials
 
-None to add. `deploy-cloud-storage-pulumi` already exports `DD_API_KEY`,
-`DD_APP_KEY`, and `DD_HOST=https://api.us5.datadoghq.com/`, which is all the
-Datadog provider reads. Do not set `datadog:validate: "false"` here — a missing
-key should fail the deploy rather than silently no-op.
+`deploy-cloud-storage-pulumi` exports `DD_API_KEY`, `DD_APP_KEY`, and
+`DD_HOST=https://api.us5.datadoghq.com/`, which is all the Datadog provider
+reads. Do not set `datadog:validate: "false"` here — a missing key should fail
+the deploy rather than silently no-op.
+
+The CI `DD_APP_KEY` is a scoped Datadog application key (`DOPPLER_CI`), shared
+by every service deploy. A scope it lacks fails that resource's create, update
+or read with `403 Failed permission authorization checks`. Deploying this stack
+from Actions needs these scopes on it: `monitors_read`, `monitors_write`,
+`monitors_downtime`, `dashboards_read`, `dashboards_write`, `synthetics_read`,
+`synthetics_write`, `apm_read`, `apm_generate_metrics`,
+`apm_retention_filter_read`, `apm_retention_filter_write`, `logs_read_config`,
+`logs_generate_metrics`, `create_webhooks`, `integrations_read` and
+`manage_integrations`. A local `pulumi up` with an unscoped key needs none of
+this.
 
 ## Where transcription is most likely to be wrong
 
