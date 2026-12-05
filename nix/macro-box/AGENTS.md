@@ -42,7 +42,7 @@ Docs: `docs/architecture/firecracker-computers.md`,
   restart) and refuses once the agent ran or a runtime is selected.
 - Update `outputHash` in `_agent-runtime.nix` on `packages/teammate/bun.lock` edits;
   starter deps or `muppetApi` bumps need a new runtime major; never edit published records.
-- `_home.nix` provides teammate Home Manager (`flake-registry` pins `nixpkgs`/
-  `home-manager`/`macro-base`; `~/.nix-profile/bin` last on PATH; `home-activate`
-  writes `needs-switch` after image updates; verify `macro-box-home`).
+- Teammate Home Manager (`_home.nix`, `_macro-base/`, `home-*` units):
+  `docs/architecture/teammate-home-manager.md`; verify `macro-box-home`.
 - Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.
+- Guest daemon: `macro.box.agent.guest.enable` (off, dark); its Rust transaction shares the script's files; verify `macro-box-guest`.

@@ -195,6 +195,8 @@ export type OnboardingContext = {
    * `skipped` records that the user left without going through the steps.
    */
   completeOnboarding(options: { skipped: boolean }): Promise<CompletionResult>;
+  /** Where the app opens, for leaving without a deep link: the sidebar's top item. */
+  defaultPage(): string;
   /** Routine suggestions are on: the flow ends with the routines step. */
   routineSuggestionsEnabled: Accessor<boolean>;
   /**

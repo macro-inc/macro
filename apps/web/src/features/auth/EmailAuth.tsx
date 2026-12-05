@@ -1,4 +1,3 @@
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
 import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
 import { AdminConsentRequiredDialog } from '@app/features/inbox/AdminConsentRequiredDialog';
 import { ShareInboxConflictDialog } from '@app/features/inbox/ShareInboxConflictDialog';
@@ -7,6 +6,7 @@ import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import { t } from '@app/lib/i18n';
 import { useFlow, usePending } from '@app/observability/flow';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { updateUserAuth } from '@core/auth';
 import { redirectToEmailAuth } from '@core/auth/email';
 import { publishLoginSuccess } from '@core/auth/login-events';
@@ -143,12 +143,13 @@ function EmailSignupCallback(props: Pick<EmailAuthParams, 'successPath'>) {
 }
 
 /**
- * Where the callback lands when there is no layout to restore: the app's home
- * view with the Connections settings page docked beside it, so a user who just
+ * Where the callback lands when there is no layout to restore: the default
+ * page with the Connections settings page docked beside it, so a user who just
  * granted access still sees the result. Only reachable when the stash is
  * missing — storage blocked, or a callback URL opened outside its own flow.
  */
-const POST_LINK_FALLBACK_ROUTE = `${DEFAULT_ROUTE}/~/settings/${settingsTabToSlug('Connected')}`;
+const postLinkFallbackRoute = () =>
+  `${defaultPage().href}/~/settings/${settingsTabToSlug('Connected')}`;
 
 /**
  * The `email_link_notice` the auth service sends an administrator back with
@@ -411,7 +412,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       navigateToSuccess();
       return;
     }
-    navigate(POST_LINK_FALLBACK_ROUTE, { replace: true });
+    navigate(postLinkFallbackRoute(), { replace: true });
   };
 
   // A task of the view flow, so the flow stays open until the outcome is on it.

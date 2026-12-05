@@ -9,6 +9,7 @@ pub mod enrollment;
 pub mod first_runtime;
 #[cfg(test)]
 pub(crate) mod fakes;
+pub mod guest;
 pub mod ids;
 pub mod image;
 pub mod image_upgrade;

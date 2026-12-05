@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# At boot, as the teammate (macro-home-rebuild.service), after
+# home-activate: when the newest Home Manager generation is not on this
+# image's disk (an image update replaced the store), switches to the
+# brain's configuration again, on this image's nixpkgs, so the teammate's
+# tools are back without it doing anything. Mostly downloads from the
+# binary cache. Writes `active` to ~/.local/state/macro-home/status on
+# success, or `switch-failed` with the switch's output in rebuild.log, and
+# appends a `rebuild` record to activations.jsonl either way.
+set -euo pipefail
+
+state="$HOME/.local/state/macro-home"
+status="$state/status"
+flake="$AGENT_WORKSPACE/home"
+
+[ "$(cat "$status" 2>/dev/null)" = needs-switch ] || exit 0
+if [ ! -f "$flake/flake.nix" ]; then
+  echo "macro-home: no $flake/flake.nix to rebuild from"
+  exit 0
+fi
+
+exec 9>"$state/lock"
+flock 9
+# For the runtime's agent.home.rebuild span (and the activation's record).
+export MACRO_HOME_SOURCE=rebuild
+record() {
+  printf '{"kind":"rebuild","outcome":"%s","at":%s,"durationMs":%s}\n' \
+    "$1" "$(date +%s%3N)" "$(($(date +%s%3N) - started))" >>"$state/activations.jsonl"
+}
+started=$(date +%s%3N)
+if home-manager switch --flake "$flake#macro" >"$state/rebuild.log" 2>&1; then
+  echo active >"$status"
+  record rebuilt
+  echo "macro-home: rebuilt and activated in $((($(date +%s%3N) - started) / 1000)) s"
+else
+  echo switch-failed >"$status"
+  record failed
+  echo "macro-home: the rebuild failed after $((($(date +%s%3N) - started) / 1000)) s; the end of $state/rebuild.log:"
+  tail -n 20 "$state/rebuild.log"
+  exit 1
+fi

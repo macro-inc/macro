@@ -23,7 +23,7 @@ channels, the release rollout and runtime updates.
 - Alerts key on log text: `computer needs an operator`, `agent invite undo
   abandoned`, `rollout.halted = true` (`monitoring/monitors/computers.ts`).
 - Admission fails closed without a fresh memory report. A hibernated computer
-  is `Running` to the lifecycle: guest execs skip it (`awake_computers`).
+  is `Running`: guest execs skip it (`awake_computers`), else `is_not_running`.
 - An open move, image upgrade or runtime-update lease holds a computer against
   reconcile and the others. The operator leases effects only for hosts it
   drives; a rollout pass starts updates only on those hosts too.
@@ -53,4 +53,5 @@ channels, the release rollout and runtime updates.
   logs. Halting evidence older than `resumed_at` is ignored.
 - A bundle runs only if `valid` against the deployment's
   `TeammateRuntimeBucketUrl` origin, the one enrollment and the updater accept.
-- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`.
+- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`. Guest claims take the
+  enrollment guard; `RevokeHarness` revokes `mgc_`.

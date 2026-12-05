@@ -7,6 +7,7 @@ pub mod events;
 pub mod models;
 pub mod overview;
 pub mod ports;
+pub mod property_visibility;
 #[cfg(feature = "realtime")]
 pub mod realtime;
 #[cfg(feature = "reads")]
