@@ -16,7 +16,7 @@ import { useFavoriteDisplayName } from '@app/util/favorites';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
-import { isEntityDragData } from '@entity';
+import { isEntityDragData, OwnerLabel } from '@entity';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
@@ -568,14 +568,20 @@ function FolderSearchRow(props: {
   const folder = () => props.row.folder;
   const dropTarget = props.createDropTarget?.(() => folder().id);
   // Only folders that share a name show where they are, so rows stay short.
-  const location = () => {
-    const path = props.row.ancestors.map((parent) => parent.name).join(' / ');
-    if (path) return path;
-    return props.shared ? t('drive.sharedFolders') : t('drive.myFolders');
-  };
+  const path = () =>
+    props.row.ancestors.map((parent) => parent.name).join(' / ');
   const fullPath = () =>
     [...props.row.ancestors, folder()].map((item) => item.name).join(' / ');
   let label: HTMLSpanElement | undefined;
+  let rowButton: HTMLButtonElement | undefined;
+  // An inline field that closes takes focus with it: give it back to the
+  // row so the arrow keys keep working, unless focus has gone elsewhere.
+  const refocusRow = () =>
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      if (rowButton?.isConnected) rowButton.focus();
+    });
 
   return (
     <>
@@ -592,6 +598,7 @@ function FolderSearchRow(props: {
               )}
             >
               <ViewSidebar.Item
+                ref={rowButton}
                 active={props.active}
                 // The app hides focus outlines; mark the keyboard row as
                 // Chat's search results do.
@@ -620,7 +627,25 @@ function FolderSearchRow(props: {
                     {folder().name}
                     <Show when={props.row.sharesName}>
                       <span class="ml-1.5 text-xs text-ink-subtle">
-                        {location()}
+                        <Show
+                          when={path()}
+                          fallback={
+                            <Show
+                              when={props.shared}
+                              fallback={t('drive.myFolders')}
+                            >
+                              {/* No parent to show: whose folder it is
+                                  tells shared ones apart. */}
+                              <OwnerLabel
+                                ownerId={folder().userId}
+                                textOnly
+                                suppressClick
+                              />
+                            </Show>
+                          }
+                        >
+                          {path()}
+                        </Show>
                       </span>
                     </Show>
                   </span>
@@ -637,10 +662,14 @@ function FolderSearchRow(props: {
             isFolder
             ariaLabel={t('drive.renameInputLabel', { name: folder().name })}
             disabled={inlineEdit.isPending()}
-            onCommit={(nextName) =>
-              props.edits.commitRename(folder().id, nextName)
-            }
-            onCancel={inlineEdit.cancelRename}
+            onCommit={async (nextName) => {
+              await props.edits.commitRename(folder().id, nextName);
+              refocusRow();
+            }}
+            onCancel={() => {
+              inlineEdit.cancelRename();
+              refocusRow();
+            }}
           />
         </div>
       </Show>
@@ -656,8 +685,14 @@ function FolderSearchRow(props: {
               placeholder={t('drive.folderNamePlaceholder')}
               ariaLabel={t('drive.newFolderInputLabel')}
               disabled={inlineEdit.isPending()}
-              onCommit={(name) => props.edits.commitCreate(folder().id, name)}
-              onCancel={inlineEdit.cancelCreateFolder}
+              onCommit={async (name) => {
+                await props.edits.commitCreate(folder().id, name);
+                refocusRow();
+              }}
+              onCancel={() => {
+                inlineEdit.cancelCreateFolder();
+                refocusRow();
+              }}
             />
           </div>
         </ViewSidebar.Branch>
@@ -675,6 +710,7 @@ function DriveFolderSearchResults(props: {
   query: string;
   results: FlatFolderResult<DriveFolderMetadata>[];
   ref: (element: HTMLDivElement) => void;
+  onRowFocus: (row: HTMLElement) => void;
   onClearQuery: () => void;
   onLeaveTop: () => void;
   onClose: () => void;
@@ -704,9 +740,12 @@ function DriveFolderSearchResults(props: {
     if (!(target instanceof HTMLElement)) return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
       return;
+    // A menu opened from a row is elsewhere in the DOM: its keys are its own.
+    if (!list?.contains(target)) return;
     const onRow = target.matches('[data-folder-search-row]');
-    if (!onRow && target !== list) return;
     if (event.key === 'Escape') {
+      // An inline name field cancels itself.
+      if (target instanceof HTMLInputElement) return;
       event.preventDefault();
       event.stopPropagation();
       props.onClose();
@@ -741,6 +780,14 @@ function DriveFolderSearchResults(props: {
       }}
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      onFocusIn={(event) => {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          target.matches('[data-folder-search-row]')
+        )
+          props.onRowFocus(target);
+      }}
       class="flex min-w-0 grow flex-col outline-none"
     >
       <FoldersLoadGate>
@@ -834,6 +881,9 @@ export function DriveRedesignSidebar(props: {
   let root: HTMLElement | undefined;
   let searchInput: HTMLInputElement | undefined;
   let resultList: HTMLDivElement | undefined;
+  // The row the arrow keys last reached, so going back to the results
+  // returns to it, as Chat's do. A new query starts from the top.
+  let lastRow: HTMLElement | undefined;
   const searchButton = () =>
     [
       ...(root?.querySelectorAll<HTMLElement>(
@@ -851,6 +901,10 @@ export function DriveRedesignSidebar(props: {
   };
 
   const focusResults = () => {
+    if (lastRow?.isConnected && resultList?.contains(lastRow)) {
+      lastRow.focus();
+      return;
+    }
     const first = resultList?.querySelector<HTMLElement>(
       '[data-folder-search-row]'
     );
@@ -876,7 +930,10 @@ export function DriveRedesignSidebar(props: {
             }}
             label={t('drive.searchFolders')}
             value={folderSearch.query()}
-            onValueChange={folderSearch.setQuery}
+            onValueChange={(query) => {
+              lastRow = undefined;
+              folderSearch.setQuery(query);
+            }}
             focusResults={focusResults}
             hasResults={() => results().length > 0}
           />
@@ -913,7 +970,11 @@ export function DriveRedesignSidebar(props: {
             }}
             query={folderSearch.query()}
             results={results()}
+            onRowFocus={(row) => {
+              lastRow = row;
+            }}
             onClearQuery={() => {
+              lastRow = undefined;
               folderSearch.setQuery('');
               searchInput?.focus();
             }}

@@ -1,7 +1,7 @@
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { NotificationSource } from '@notifications';
-import { authKeys, type UserInfoData } from '@queries/auth/user-info';
+import { authKeys } from '@queries/auth/user-info';
 import { MutationUndoProvider } from '@queries/undo';
 import '@fontsource-variable/inter';
 import '@app/index.css';
@@ -455,7 +455,7 @@ function DriveRedesignFixture() {
       authenticated: true,
       id: ALICE_ID,
       permissions: [],
-    } as unknown as UserInfoData);
+    });
   const router = createSplitRouter({
     routes: {
       definitions: [

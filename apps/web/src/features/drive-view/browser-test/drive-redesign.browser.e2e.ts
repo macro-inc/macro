@@ -453,6 +453,16 @@ test('desktop sidebar search opens from the header and lists owned and shared fo
   await expect(tree.getByText('Product', { exact: true })).toBeVisible();
   await searchButton.click();
   await expect(field).toHaveValue('');
+
+  // Escape from the empty state's button closes the search too.
+  await field.fill('nothing like this');
+  await page
+    .getByRole('button', { name: 'Clear search' })
+    .filter({ hasText: 'Clear search' })
+    .focus();
+  await page.keyboard.press('Escape');
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(tree.getByText('Product', { exact: true })).toBeVisible();
 });
 
 test('desktop sidebar search keeps the list search keys and Escape restores the sidebar', async ({
@@ -478,6 +488,10 @@ test('desktop sidebar search keeps the list search keys and Escape restores the 
   const fill = (index: number) =>
     rows.nth(index).evaluate((row) => getComputedStyle(row).backgroundColor);
   expect(await fill(1)).not.toBe(await fill(0));
+  // Back in the field, Escape returns to the row the keys last reached.
+  await field.focus();
+  await field.press('Escape');
+  await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press('End');
   await expect(rows.last()).toBeFocused();
   await page.keyboard.press('Home');
@@ -539,6 +553,16 @@ test('desktop sidebar search results rename a folder and start a subfolder in pl
   await rename.press('Enter');
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toHaveText('Q3 Launch Plan');
+  // The closed field hands focus back to its row, so the keys keep working.
+  await expect(rows.nth(0)).toBeFocused();
+
+  await rows.nth(0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.getByLabel('Rename Q3 Launch Plan')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(rows.nth(0)).toHaveText('Q3 Launch Plan');
+  await expect(rows.nth(0)).toBeFocused();
+  await expect(field).toBeVisible();
 
   await rows.nth(0).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'New subfolder' }).click();
@@ -548,6 +572,7 @@ test('desktop sidebar search results rename a folder and start a subfolder in pl
   await create.press('Enter');
   await expect(create).toHaveCount(0);
   await expect(rows.filter({ hasText: 'Q3 Retro' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Q3 Launch Plan' })).toBeFocused();
 });
 
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({

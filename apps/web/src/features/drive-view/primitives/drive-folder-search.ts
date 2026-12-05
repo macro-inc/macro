@@ -72,10 +72,5 @@ export function searchFoldersFlat<T extends DriveFolder>(
     },
     getName: (row) => row.folder.name,
     getTimestamp: () => ({}),
-  })(rows, term)
-    .toSorted(
-      (a, b) =>
-        b.nameMatchRank - a.nameMatchRank || b.combinedScore - a.combinedScore
-    )
-    .map(({ item }) => item);
+  })(rows, term).map(({ item }) => item);
 }
