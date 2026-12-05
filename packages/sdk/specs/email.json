@@ -149,6 +149,75 @@
         }
       }
     },
+    "/email/agent-mailbox/expectations": {
+      "post": {
+        "tags": ["Agent mailbox"],
+        "summary": "Expect mail from a domain until a time (at most an hour from now; later\nis cut to that): meanwhile automated mail from it or a subdomain (a\nsign-up's verification code from a no-reply sender) wakes the caller,\nwhich it otherwise never does. High-risk mail stays screened. Safe to\nrepeat; registering the domain again never shortens the wait.",
+        "operationId": "expect_agent_mailbox_mail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectMailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Expected until `until`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailExpectation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a domain, or `until` is past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many open expectations (`too_many_expectations`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider is unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/agent-mailbox/me/snapshots": {
       "post": {
         "tags": ["Agent mailbox"],
@@ -5412,6 +5481,7 @@
           "not_in_channel",
           "send_queue_full",
           "send_in_progress",
+          "too_many_expectations",
           "invalid",
           "provider_rejected",
           "provider_unavailable",
@@ -7704,6 +7774,22 @@
         "description": "Visibility of event details.",
         "enum": ["default", "public", "private", "confidential"]
       },
+      "ExpectMailRequest": {
+        "type": "object",
+        "description": "Mail the agent expects: automated mail from `fromDomain` or a subdomain\nof it wakes the agent until `until`.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The sender's domain, such as `example.com`; a leading `www.` is dropped."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When to stop expecting it; at most an hour from now, and later\ntimes are cut to that."
+          }
+        }
+      },
       "FolderRole": {
         "type": "string",
         "description": "Physical folder purpose, resolved by the engine.",
@@ -8627,6 +8713,22 @@
       },
       "MacroUserIdStr": {
         "type": "string"
+      },
+      "MailExpectation": {
+        "type": "object",
+        "description": "Mail an agent expects from a domain until a time.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The domain the mail comes from; its subdomains count too."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the expectation closes."
+          }
+        }
       },
       "MailMessage": {
         "type": "object",
@@ -10375,6 +10477,10 @@
             "type": "string",
             "format": "uuid",
             "description": "The `mail.received` event's id; also the cursor for the next page."
+          },
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from, when only that let\nthis automated mail wake it; absent otherwise."
           },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",

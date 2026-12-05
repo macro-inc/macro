@@ -42,6 +42,7 @@ import type {
   EmlFile,
   EmptyResponse,
   ErrorResponse,
+  ExpectMailRequest,
   ForwardCalendarEventError,
   ForwardCalendarEventRequest,
   ForwardCalendarEventResponse,
@@ -74,6 +75,7 @@ import type {
   ListLinksResponse,
   MailboxOperation,
   MailboxSettingsOperation,
+  MailExpectation,
   MailMessage,
   MailSnapshot,
   MailSnapshotCreated,
@@ -306,6 +308,82 @@ export const getAgentMailboxSendCaps = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxSendCapsResponse;
+};
+
+/**
+ * @summary Expect mail from a domain until a time (at most an hour from now; later
+is cut to that): meanwhile automated mail from it or a subdomain (a
+sign-up's verification code from a no-reply sender) wakes the caller,
+which it otherwise never does. High-risk mail stays screened. Safe to
+repeat; registering the domain again never shortens the wait.
+ */
+export type expectAgentMailboxMailResponse200 = {
+  data: MailExpectation;
+  status: 200;
+};
+
+export type expectAgentMailboxMailResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type expectAgentMailboxMailResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type expectAgentMailboxMailResponse429 = {
+  data: AgentMailboxErrorBody;
+  status: 429;
+};
+
+export type expectAgentMailboxMailResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type expectAgentMailboxMailResponseSuccess =
+  expectAgentMailboxMailResponse200 & {
+    headers: Headers;
+  };
+export type expectAgentMailboxMailResponseError = (
+  | expectAgentMailboxMailResponse400
+  | expectAgentMailboxMailResponse403
+  | expectAgentMailboxMailResponse429
+  | expectAgentMailboxMailResponse503
+) & {
+  headers: Headers;
+};
+
+export type expectAgentMailboxMailResponse =
+  | expectAgentMailboxMailResponseSuccess
+  | expectAgentMailboxMailResponseError;
+
+export const getExpectAgentMailboxMailUrl = () => {
+  return `/email/agent-mailbox/expectations`;
+};
+
+export const expectAgentMailboxMail = async (
+  expectMailRequest: ExpectMailRequest,
+  options?: RequestInit
+): Promise<expectAgentMailboxMailResponse> => {
+  const res = await fetch(getExpectAgentMailboxMailUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(expectMailRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: expectAgentMailboxMailResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as expectAgentMailboxMailResponse;
 };
 
 /**
