@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
+use computer_types::EnrollmentGeneration;
 use firecracker_host_api::GuestImage;
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
 use teammate_guest_protocol::frame::{Build, Hello, HomeStatus, PROTOCOL_VERSION};
 
 /// The image this boot runs, which `macro-restore` writes from MMDS.

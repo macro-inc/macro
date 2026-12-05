@@ -7,8 +7,8 @@ use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
-use hosted_runtimes::domain::ids::ComputerId;
+use computer_id::ComputerId;
+use computer_types::EnrollmentGeneration;
 use nom::Parser;
 use nom::bytes::complete::{tag, take_while_m_n};
 use nom::combinator::all_consuming;

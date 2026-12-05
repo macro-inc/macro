@@ -759,9 +759,9 @@
 
       # The teammate guest daemon (`teammates_admin guest serve`), baked into
       # the Macro computer image beside macrod. Its own pruned workspace and
-      # deps: it builds without `mail` (no Kafka), which one cargo run with
-      # macrod's default features can't express, and macrod's cached deps
-      # stay as they are.
+      # deps: it builds with no features, so without the operator
+      # subcommands and the harness's domain crates (no sqlx, axum or AWS),
+      # which one cargo run with macrod's default features can't express.
       teammateGuestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
         name = "macro-box-teammate-guest";
         root = ../.;
@@ -794,13 +794,6 @@
         teammateGuestCommonArgs
         // {
           pname = "macro-box-teammate-guest";
-          # agent_git (through team_agents) embeds the starter agent.
-          src = pkgs.runCommand "macro-box-teammate-guest-src" { } ''
-            cp -rT ${teammateGuestWorkspace.src} $out
-            chmod -R +w $out
-            mkdir -p $out/packages
-            cp -rT ${starterAgentSrc} $out/packages/starter-agent
-          '';
           cargoArtifacts = teammateGuestCargoArtifacts;
           installPhaseCommand = ''
             install -Dm0755 target/release/teammates_admin "$out/bin/teammates_admin"

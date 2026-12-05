@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
+use computer_id::ComputerId;
+use computer_types::EnrollmentGeneration;
 use firecracker_host_api::mmds;
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
-use hosted_runtimes::domain::ids::ComputerId;
 use nom::Parser;
 use nom::branch::alt;
 use nom::bytes::complete::tag;

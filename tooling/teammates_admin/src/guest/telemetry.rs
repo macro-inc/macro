@@ -15,6 +15,18 @@ const SERVICE_NAME: &str = "teammate-guest";
 const COMPUTER_HEADER: &str = "x-macro-computer-id";
 const SPAN_PREFIX: &str = "teammates.guest.";
 
+/// The current span's W3C context on an outbound request, as
+/// `macro_tower_layers::inject_trace_headers` does; not that crate itself,
+/// which would bring tower and axum into the guest's build.
+pub(crate) fn inject_trace_headers(headers: &mut http::HeaderMap) {
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+
+    let context = tracing::Span::current().context();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject_context(&context, &mut opentelemetry_http::HeaderInjector(headers));
+    });
+}
+
 /// Flushes the exporter when dropped.
 pub(crate) struct Telemetry(Option<SdkTracerProvider>);
 

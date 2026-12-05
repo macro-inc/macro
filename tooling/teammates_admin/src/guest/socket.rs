@@ -3,8 +3,8 @@
 //! and closed after the silence limit. Frames can carry credentials, so
 //! their text is never logged.
 
+use computer_id::ComputerId;
 use futures::{SinkExt as _, StreamExt as _};
-use hosted_runtimes::domain::ids::ComputerId;
 use teammate_guest_protocol::frame::{GuestFrame, HarnessFrame, Hello};
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
@@ -167,7 +167,7 @@ async fn dial(target: &Target<'_>, hello: &Hello, timing: &Timing) -> Result<Soc
         })?;
     bearer.set_sensitive(true);
     request.headers_mut().insert(header::AUTHORIZATION, bearer);
-    macro_tower_layers::inject_trace_headers(request.headers_mut());
+    super::telemetry::inject_trace_headers(request.headers_mut());
 
     let connected = tokio::time::timeout(timing.dial, tokio_tungstenite::connect_async(request))
         .await

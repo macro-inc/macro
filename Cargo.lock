@@ -5385,7 +5385,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -5422,7 +5421,6 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "utoipa",
- "workspace-hack",
 ]
 
 [[package]]
@@ -9167,7 +9165,6 @@ dependencies = [
  "tokio-tungstenite 0.28.0",
  "tracing",
  "utoipa",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -16263,7 +16260,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -22033,7 +22029,6 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -22064,10 +22059,13 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "computer_id",
+ "computer_types",
  "feature_flags",
  "firecracker_host_api",
  "futures",
  "hosted_runtimes",
+ "http 1.4.0",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
@@ -22075,6 +22073,7 @@ dependencies = [
  "macro_user_id",
  "nom 8.0.0",
  "opentelemetry",
+ "opentelemetry-http",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "rand 0.9.4",
@@ -22098,7 +22097,6 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "workspace-hack",
  "zeroize",
 ]
 
