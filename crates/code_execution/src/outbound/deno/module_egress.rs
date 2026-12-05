@@ -43,12 +43,14 @@ const MACRO_ADDRESSES_TTL: Duration = Duration::from_secs(5 * 60);
 /// Longest wait for one of Macro's hosts to resolve.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// Resolves a name and port to socket addresses.
+type ResolveFn =
+    dyn Fn(String, u16) -> BoxFuture<'static, std::io::Result<Vec<SocketAddr>>> + Send + Sync;
+
 /// How the proxy resolves a module's host names: the system's resolver,
 /// or a fixed table in tests.
 #[derive(Clone)]
-struct NameResolver(
-    Arc<dyn Fn(String, u16) -> BoxFuture<'static, std::io::Result<Vec<SocketAddr>>> + Send + Sync>,
-);
+struct NameResolver(Arc<ResolveFn>);
 
 impl NameResolver {
     fn system() -> Self {

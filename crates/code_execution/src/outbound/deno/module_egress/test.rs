@@ -131,7 +131,9 @@ const TEST_LIMITS: ModuleEgressLimits = ModuleEgressLimits {
 
 /// Every module request span's fields, in order, as text.
 #[derive(Clone, Default)]
-struct Spans(Arc<std::sync::Mutex<Vec<(tracing::span::Id, HashMap<String, String>)>>>);
+struct Spans(Arc<std::sync::Mutex<Vec<(tracing::span::Id, SpanFields)>>>);
+
+type SpanFields = HashMap<String, String>;
 
 struct FieldText<'a>(&'a mut HashMap<String, String>);
 
@@ -315,7 +317,7 @@ async fn upstream(bytes: usize) -> String {
                 Body::from_stream(chunks)
             }),
         )
-        .route("/hang", get(|| std::future::pending::<&'static str>()))
+        .route("/hang", get(std::future::pending::<&'static str>))
         .fallback(|| async { "ok" });
     let (port, _task) = super::super::egress::listen(app).await.unwrap();
     format!("http://127.0.0.1:{port}")
