@@ -1,0 +1,19 @@
+packages/model-engine/harness/e2e/polish.pw.ts
+  s_fac9d866fc83a5::t_871b23fe93ed54 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aa205e37364e1b8ec6b2ddd459bdddb0cb10079f",
+  "prompts": {},
+  "sessions": {
+    "s_fac9d866fc83a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6145325e-ceab-470f-8d20-7a6ba3ab07ec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
