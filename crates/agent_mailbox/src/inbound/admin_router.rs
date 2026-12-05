@@ -9,12 +9,6 @@ mod test;
 
 use std::sync::Arc;
 
-use crate::domain::admin::{
-    AgentMailboxRecords, MailAdminRefusal, MailCommand, MailOutcome, MailboxAdmin,
-    MailboxAdminError,
-};
-use crate::domain::models::AgentMailboxError;
-use crate::domain::ports::{MailProvider, MailboxInventory};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRef, State};
 use axum::http::StatusCode;
@@ -24,6 +18,13 @@ use axum::{Json, Router};
 use macro_authorization::{
     InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
 };
+
+use crate::domain::admin::{
+    AgentMailboxRecords, MailAdminRefusal, MailCommand, MailOutcome, MailboxAdmin,
+    MailboxAdminError,
+};
+use crate::domain::models::AgentMailboxError;
+use crate::domain::ports::{MailProvider, MailboxInventory};
 
 /// Router state.
 pub struct MailAdminRouterState<Records, Provider, Auth> {
