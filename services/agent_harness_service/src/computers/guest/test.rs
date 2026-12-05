@@ -12,7 +12,8 @@ use hosted_runtimes::domain::guest::{
 };
 use hosted_runtimes::domain::runtime_update::RuntimeBundle;
 use teammate_guest_protocol::command::{
-    Capability, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+    Capabilities, Capability, GuestCommand, GuestOutcome, HomeOutcome, RuntimeCommand,
+    RuntimeOutcome, ScreenCommand, ScreenOutcome,
 };
 use teammate_guest_protocol::frame::{Build, HomeStatus, PROTOCOL_VERSION, Progress};
 use teammate_guest_protocol::runtime::{
@@ -105,18 +106,29 @@ struct CommandRow {
     acked: u32,
 }
 
-/// The commands sent to `COMPUTER`, by id.
-#[derive(Default)]
-struct FakeCommands(Arc<Mutex<HashMap<Uuid, CommandRow>>>);
+/// The commands sent to `COMPUTER`, by id, and the sockets whose presence
+/// a command is sent to: the one held for `COMPUTER`, serving `screen.identify`.
+struct FakeCommands(Arc<Mutex<HashMap<Uuid, CommandRow>>>, Arc<GuestSockets>);
 
 impl GuestCommandStore for FakeCommands {
     type Err = FakeError;
 
-    async fn presence(&self, _computer_id: ComputerId) -> Result<Option<GuestPresence>, FakeError> {
-        Ok(None)
+    async fn presence(&self, computer_id: ComputerId) -> Result<Option<GuestPresence>, FakeError> {
+        Ok(self
+            .1
+            .connection_of(computer_id)
+            .map(|connection| GuestPresence {
+                replica: self.1.replica,
+                connection,
+                capabilities: vec![Capability::ScreenIdentify],
+            }))
     }
 
-    async fn record_sent(&self, _command: &SentCommand) -> Result<Sent, FakeError> {
+    async fn record_sent(&self, command: &SentCommand) -> Result<Sent, FakeError> {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(command.id, CommandRow::default());
         Ok(Sent::Pending)
     }
 
@@ -181,19 +193,26 @@ impl GuestCommandStore for FakeCommands {
     }
 }
 
-/// Keeps what is published; nothing is forwarded or subscribed here.
+/// Keeps what is published, and forwards to the sockets it is given as the
+/// runtime bus would to this replica; nothing is subscribed here.
 #[derive(Default)]
-struct FakeBus(Arc<Mutex<Vec<(Uuid, CommandEvent)>>>);
+struct FakeBus(
+    Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
+    Option<Arc<GuestSockets>>,
+);
 
 impl GuestCommandBus for FakeBus {
     type Err = FakeError;
 
     async fn forward(
         &self,
-        _computer_id: ComputerId,
-        _presence: &GuestPresence,
-        _envelope: Envelope,
+        computer_id: ComputerId,
+        presence: &GuestPresence,
+        envelope: Envelope,
     ) -> Result<(), FakeError> {
+        if let Some(sockets) = &self.1 {
+            sockets.send(computer_id, presence.connection, envelope);
+        }
         Ok(())
     }
 
@@ -241,17 +260,28 @@ struct Served {
     revoked: Arc<Mutex<bool>>,
     commands: Arc<Mutex<HashMap<Uuid, CommandRow>>>,
     published: Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
+    /// The computers whose harness was asked for, in order.
+    harness_asked: Arc<Mutex<Vec<ComputerId>>>,
 }
+
+/// `COMPUTER`'s harness.
+const HARNESS: HarnessId =
+    HarnessId::new_from_uuid(Uuid::from_u128(0x0197_0000_0000_7000_8000_0000_0000_0a01));
 
 async fn serve(verdict: ClaimVerdict) -> Served {
     let credential = GuestCredential::generate();
     let raw = credential.expose().to_owned();
     let revoked = Arc::new(Mutex::new(false));
-    let commands = FakeCommands::default();
-    let bus = FakeBus::default();
+    let sockets = Arc::new(GuestSockets::new(HarnessReplica::from_uuid(
+        Uuid::from_u128(7),
+    )));
+    let commands = FakeCommands(Arc::default(), Arc::clone(&sockets));
+    let bus = FakeBus(Arc::default(), Some(Arc::clone(&sockets)));
     let rows = Arc::clone(&commands.0);
     let published = Arc::clone(&bus.0);
     let presence = Arc::new(RecordedPresence::default());
+    let harness_asked = Arc::new(Mutex::new(Vec::new()));
+    let asked = Arc::clone(&harness_asked);
     let routes = GuestRoutes {
         commands: Arc::new(GuestCommandService::new(commands, bus)),
         guests: Arc::new(GuestService::new(FakeGuests {
@@ -265,9 +295,7 @@ async fn serve(verdict: ClaimVerdict) -> Served {
             revoked: Arc::clone(&revoked),
             connections: Mutex::new(HashMap::new()),
         })),
-        sockets: Arc::new(GuestSockets::new(HarnessReplica::from_uuid(
-            Uuid::from_u128(7),
-        ))),
+        sockets,
         claims: Arc::new(DialBudget::new(
             std::num::NonZeroU32::new(2).unwrap(),
             Duration::from_secs(60),
@@ -280,6 +308,10 @@ async fn serve(verdict: ClaimVerdict) -> Served {
         },
         presence: Some(Arc::clone(&presence) as Arc<dyn GuestPresenceEvents>),
         desired_runtime: None,
+        harness_of: Some(Arc::new(move |computer_id| {
+            asked.lock().unwrap().push(computer_id);
+            Box::pin(async move { Ok((computer_id == COMPUTER).then_some(HARNESS)) })
+        })),
     };
     let app = router(routes.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -293,6 +325,7 @@ async fn serve(verdict: ClaimVerdict) -> Served {
         revoked,
         commands: rows,
         published,
+        harness_asked,
     }
 }
 
@@ -327,7 +360,11 @@ fn hello_frame(protocol: u16, generation: u64) -> tungstenite::Message {
                 version: "0.1.0".to_owned(),
                 commit: "abc123".to_owned(),
             },
-            capabilities: vec![Capability::AgentDeliver],
+            // A newer daemon's capability rides along, unknown here.
+            capabilities: Capabilities {
+                known: vec![Capability::AgentDeliver],
+                unknown: vec!["browserLease".to_owned()],
+            },
             image: None,
             generation,
             runtime: None,
@@ -404,6 +441,8 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     assert_eq!(connected["protocol"], PROTOCOL_VERSION.to_string());
     assert_eq!(connected["build.commit"], "abc123");
     assert_eq!(connected["capability_count"], "1");
+    assert_eq!(connected["unknown_capability_count"], "1");
+    assert_eq!(connected["unknown_capabilities"], "browserLease");
 
     let recorded = served.routes.sockets.live();
     assert_eq!(recorded.len(), 1);
@@ -605,6 +644,62 @@ async fn a_forwarded_command_reaches_the_guest_and_its_outcome_is_recorded_then_
     );
 }
 
+/// An agent computer runs no harnessd, so its guest is what tells the agent
+/// its harness: on every connect of a guest serving `screen.identify`, and
+/// never one that doesn't.
+#[tokio::test]
+async fn a_guest_serving_screen_identify_is_told_its_harness_on_connect() {
+    let served = serve(ClaimVerdict::Granted).await;
+    let mut older = dial(&served).await;
+    older.send(hello_frame(PROTOCOL_VERSION, 1)).await.unwrap();
+    pinged(&mut older).await;
+
+    let mut client = dial(&served).await;
+    client
+        .send(guest_frame(&GuestFrame::Hello {
+            hello: Hello {
+                protocol: PROTOCOL_VERSION,
+                build: Build {
+                    version: "0.1.0".to_owned(),
+                    commit: "abc123".to_owned(),
+                },
+                capabilities: vec![Capability::AgentDeliver, Capability::ScreenIdentify].into(),
+                image: None,
+                generation: 1,
+                runtime: Some("4".repeat(40)),
+                home: HomeStatus::Active,
+            },
+        }))
+        .await
+        .unwrap();
+    let HarnessFrame::Command { envelope } = harness_frame(&mut client).await else {
+        panic!("expected a command");
+    };
+    assert_eq!(
+        envelope.command,
+        GuestCommand::Screen(ScreenCommand::Identify {
+            harness_id: HARNESS.as_uuid(),
+        })
+    );
+    client
+        .send(guest_frame(&GuestFrame::Outcome {
+            id: envelope.id,
+            outcome: GuestOutcome::Screen(ScreenOutcome::Identified {}),
+        }))
+        .await
+        .unwrap();
+    assert_eq!(
+        harness_frame(&mut client).await,
+        HarnessFrame::Ack { id: envelope.id }
+    );
+    assert_eq!(
+        served.commands.lock().unwrap()[&envelope.id].outcome,
+        Some(GuestOutcome::Screen(ScreenOutcome::Identified {}))
+    );
+    // Only the guest that serves it was looked up for.
+    assert_eq!(*served.harness_asked.lock().unwrap(), [COMPUTER]);
+}
+
 #[tokio::test]
 async fn a_command_for_a_socket_this_replica_no_longer_holds_is_undelivered() {
     let served = serve(ClaimVerdict::Granted).await;
@@ -690,7 +785,7 @@ impl GuestCommandStore for AnsweredCommands {
         Ok(Some(GuestPresence {
             replica: HarnessReplica::from_uuid(Uuid::from_u128(7)),
             connection: GuestConnectionId::from_uuid(Uuid::from_u128(9)),
-            capabilities: vec![Capability::RuntimeInstall],
+            capabilities: vec![Capability::RuntimeInstall, Capability::HomeRebuild],
         }))
     }
 
@@ -808,5 +903,44 @@ async fn an_applied_first_install_is_recorded_as_the_computers_release() {
     assert_eq!(
         *sent.lock().unwrap(),
         vec![Capability::RuntimeInstall, Capability::RuntimeInstall]
+    );
+}
+
+/// A guest whose last switch failed is sent `home.rebuild`, once per
+/// computer and image on a replica.
+#[tokio::test]
+async fn a_failed_switch_is_rebuilt_once_per_image() {
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let commands = GuestCommandService::new(
+        AnsweredCommands {
+            outcome: GuestOutcome::Home(HomeOutcome::Rebuilt {}),
+            sent: Arc::clone(&sent),
+        },
+        FakeBus::default(),
+    );
+    assert_eq!(
+        rebuild_home(&commands, COMPUTER).await,
+        Some(GuestOutcome::Home(HomeOutcome::Rebuilt {}))
+    );
+    assert_eq!(*sent.lock().unwrap(), vec![Capability::HomeRebuild]);
+
+    let sockets = GuestSockets::new(HarnessReplica::from_uuid(Uuid::from_u128(7)));
+    let image = Some("macro-box:1".to_owned());
+    assert!(sockets.first_home_rebuild(COMPUTER, image.clone()));
+    assert!(!sockets.first_home_rebuild(COMPUTER, image));
+    assert!(sockets.first_home_rebuild(COMPUTER, Some("macro-box:2".to_owned())));
+}
+
+#[test]
+fn unknown_capability_names_are_bounded_for_a_span() {
+    let names: Vec<String> = (0..20)
+        .map(|index| format!("{index}{}", "x".repeat(80)))
+        .collect();
+    let recorded = unknown_names(&names);
+    assert_eq!(recorded.split(',').count(), MAX_UNKNOWN_NAMES);
+    assert!(
+        recorded
+            .split(',')
+            .all(|name| name.chars().count() == MAX_UNKNOWN_NAME_CHARS)
     );
 }
