@@ -24,7 +24,7 @@ source: written
 
 # fix(teammates): a removal a runtime update holds is busy, not a failure
 
-[#14174](https://github.com/macro-inc/macro/pull/14174), merged YYYY-MM-DD.
+[#14174](https://github.com/macro-inc/macro/pull/14174), merged 2026-12-05.
 
 ## Symptom
 
