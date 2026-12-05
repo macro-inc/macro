@@ -1,5 +1,6 @@
-//! `screen.take` and `screen.release`: whether a person drives the agent's
-//! screen, in the files the harness's exec scripts wrote before.
+//! `screen.take`, `screen.release` and `screen.identify`: whether a person
+//! drives the agent's screen, and where its owner opens it, in the files the
+//! harness's exec scripts wrote before.
 //!
 //! - `<display gate>/driver`: while it is there, the display's and the
 //!   browser DevTools' gates (`macro-agent-xgate.py`, `macro-agent-cdpgate.py`)
@@ -7,6 +8,9 @@
 //! - `state/screen-drive.json`: the latest drive, as the agent's runtime reads
 //!   it (`packages/teammate/behavior/capabilities/screen/control.ts`).
 //! - `state/screen-driver`: the advisory `human:<driveId>:<takenAtMs>`.
+//! - `state/harness-id`: the computer's harness id and a newline, from which
+//!   the agent builds its owner's take-over link
+//!   (`packages/teammate/behavior/capabilities/captcha/index.ts`).
 //!
 //! A take-over shuts the gate first, then writes the record and the
 //! advisory. A hand-back writes the record and removes the advisory, then
@@ -15,6 +19,7 @@
 
 use chrono::{DateTime, SecondsFormat};
 use teammate_guest_protocol::command::{HandBack, ScreenCommand, ScreenDrive, ScreenOutcome};
+use uuid::Uuid;
 
 use super::{
     AgentHomeConfig, open_beneath, open_directory, open_home, read_small, remove, replace, touch,
@@ -30,6 +35,10 @@ const ADVISORY_FILE: &str = "screen-driver";
 const DRIVER_CONTENTS: &str = "human";
 /// The most of the advisory read.
 const MAX_ADVISORY_BYTES: u64 = 256;
+/// The computer's harness id.
+const HARNESS_ID_FILE: &str = "harness-id";
+/// The most of the harness id file read: more than an id and a newline.
+const MAX_HARNESS_ID_BYTES: u64 = 64;
 
 pub(super) fn run(config: &AgentHomeConfig, command: &ScreenCommand) -> ScreenOutcome {
     let span = tracing::Span::current();
@@ -41,6 +50,35 @@ pub(super) fn run(config: &AgentHomeConfig, command: &ScreenCommand) -> ScreenOu
         ScreenCommand::Release { drive, hand_back } => {
             span.record("drive_id", drive.id.as_str());
             release(config, drive, hand_back)
+        }
+        ScreenCommand::Identify { harness_id } => {
+            span.record("harness_id", tracing::field::display(harness_id));
+            identify(config, *harness_id)
+        }
+    }
+}
+
+/// Write `harness_id` and a newline to `state/harness-id`, unless it says
+/// that already.
+fn identify(config: &AgentHomeConfig, harness_id: Uuid) -> ScreenOutcome {
+    let contents = format!("{harness_id}\n");
+    let written = (|| {
+        let state = open_home(config).and_then(|home| open_beneath(&home, &config.state))?;
+        let current = read_small(&state, HARNESS_ID_FILE, MAX_HARNESS_ID_BYTES)?;
+        let changed = current.as_deref() != Some(contents.as_bytes());
+        if changed {
+            replace(&state, HARNESS_ID_FILE, contents.as_bytes(), config)?;
+        }
+        Ok::<_, std::io::Error>(changed)
+    })();
+    match written {
+        Ok(changed) => {
+            tracing::Span::current().record("changed", changed);
+            ScreenOutcome::Identified {}
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "the agent's harness id could not be written");
+            ScreenOutcome::Failed {}
         }
     }
 }

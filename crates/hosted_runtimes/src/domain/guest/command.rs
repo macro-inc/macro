@@ -319,6 +319,7 @@ pub fn outcome_kind(outcome: &GuestOutcome) -> &'static str {
         GuestOutcome::Screen(ScreenOutcome::Taken {}) => "screen.taken",
         GuestOutcome::Screen(ScreenOutcome::Released {}) => "screen.released",
         GuestOutcome::Screen(ScreenOutcome::Superseded {}) => "screen.superseded",
+        GuestOutcome::Screen(ScreenOutcome::Identified {}) => "screen.identified",
         GuestOutcome::Screen(ScreenOutcome::Failed {}) => "screen.failed",
         GuestOutcome::Clipboard(ClipboardOutcome::Clear {}) => "clipboard.clear",
         GuestOutcome::Clipboard(ClipboardOutcome::Secret {}) => "clipboard.secret",

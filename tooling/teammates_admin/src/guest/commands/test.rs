@@ -527,6 +527,28 @@ async fn a_take_over_and_its_hand_back_write_the_drive_files() {
 }
 
 #[tokio::test]
+async fn an_identify_writes_the_agents_harness_id() {
+    let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
+    computer.commands.receive(envelope(
+        FIRST_ID,
+        GuestCommand::Screen(ScreenCommand::Identify {
+            harness_id: Uuid::parse_str("01970000-0000-7000-8000-000000000a01").unwrap(),
+        }),
+    ));
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(FIRST_ID).unwrap(),
+            outcome: GuestOutcome::Screen(ScreenOutcome::Identified {}),
+        }
+    );
+    assert_eq!(
+        std::fs::read_to_string(computer.path("agent/state/harness-id")).unwrap(),
+        "01970000-0000-7000-8000-000000000a01\n"
+    );
+}
+
+#[tokio::test]
 async fn a_clipboard_check_answers_from_the_marks() {
     let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
     let marks = computer.path("agent/state/shared/clipboard-secrets");

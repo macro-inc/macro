@@ -131,6 +131,85 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
     );
 }
 
+/// An agent computer runs no macrod, whose connect recorded a person's
+/// computer's harness: its guest's claim records the live harness its
+/// enrollment paired, and a refused claim records nothing.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_granted_claim_records_the_computers_live_harness(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let guests = PgGuests::new(pool.clone());
+    let secret = GuestSecret::generate();
+    repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), secret.hash())
+        .await
+        .unwrap();
+    // The enrollment's pairing: a released harness of the computer, and its
+    // live one.
+    sqlx::query!(
+        r#"
+        INSERT INTO harnesses (id, name, owner_user_id, created_by, computer_id, deleted_at)
+        VALUES
+            ('00000000-0000-7000-8000-0000000000a0', 'Released', 'macro|owner@example.com',
+                'macro|owner@example.com', $1, now()),
+            ('00000000-0000-7000-8000-0000000000a1', 'Live', 'macro|owner@example.com',
+                'macro|owner@example.com', $1, NULL)
+        "#,
+        computer.id.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let recorded = || {
+        sqlx::query_scalar!(
+            "SELECT harness_id FROM hosted_runtime WHERE id = $1",
+            computer.id.as_uuid()
+        )
+        .fetch_one(&pool)
+    };
+
+    assert_eq!(
+        guests
+            .claim(claim_of(
+                &computer,
+                1,
+                &GuestSecret::generate(),
+                &GuestCredential::generate()
+            ))
+            .await
+            .unwrap(),
+        ClaimVerdict::WrongSecret
+    );
+    assert_eq!(recorded().await.unwrap(), None);
+
+    assert_eq!(
+        guests
+            .claim(claim_of(
+                &computer,
+                1,
+                &secret,
+                &GuestCredential::generate()
+            ))
+            .await
+            .unwrap(),
+        ClaimVerdict::Granted
+    );
+    assert_eq!(
+        recorded().await.unwrap(),
+        Some(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00a1))
+    );
+    assert_eq!(
+        repo.find_by_harness(HarnessId::new_from_uuid(Uuid::from_u128(
+            0x0000_0000_0000_7000_8000_0000_0000_00a1
+        )))
+        .await
+        .unwrap()
+        .map(|found| found.id),
+        Some(computer.id)
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_claim_during_an_enrollment_is_busy_and_changes_nothing(pool: PgPool) {
     insert_team(&pool).await;
