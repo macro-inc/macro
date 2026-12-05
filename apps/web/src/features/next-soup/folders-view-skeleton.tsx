@@ -7,9 +7,9 @@ export function FoldersViewSkeleton() {
     <Skeleton.Root
       label="Loading folders"
       delay={0}
-      class="flex size-full min-h-0 flex-col bg-panel touch:pt-(--mobile-content-inset-top)"
+      class="flex size-full min-h-0 flex-col bg-panel"
     >
-      <span class="flex h-12 shrink-0 items-center gap-2 px-3 touch:hidden">
+      <span class="flex h-12 shrink-0 items-center gap-2 px-3">
         <span class="mr-auto text-sm font-semibold text-ink">Folders</span>
         <ViewSkeleton.Control control={2} />
         <ViewSkeleton.Control control={1} />
