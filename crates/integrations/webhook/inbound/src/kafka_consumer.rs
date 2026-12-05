@@ -3,19 +3,21 @@
 //! Subscribes to every public topic ([`DeclaredMacroEvent`]) and hands every
 //! decoded event envelope to a [`WebhookEventIngestionService`].
 //!
-//! Delivery is at-least-once: an event's offset is committed only after the
-//! ingestion service accepted it or permanently rejected it. Transient
-//! ingestion failures (e.g. the database being briefly unavailable while
-//! resolving entity access) are retried in-process with exponential backoff;
-//! if a transient failure outlives every attempt the consumer exits with an
-//! error *without* committing, so the supervising restart loop redelivers the
-//! event and retries durably. Undecodable messages are logged and skipped
+//! Delivery is at-least-once: an event is marked handled only after the
+//! ingestion service accepted it or permanently rejected it, and `kafka_util`
+//! commits the marks. Transient ingestion failures (e.g. the database being
+//! briefly unavailable while resolving entity access) are retried in-process
+//! with exponential backoff; if a transient failure outlives every attempt the
+//! consumer exits with an error *without* marking it, so the supervising
+//! restart loop redelivers the event and retries durably, unless its partition
+//! has no committed offset yet: the group starts those at the partition's end
+//! (`Latest`). Undecodable messages are logged and skipped
 //! rather than wedging the partition. The transport mirrors
 //! `KafkaEventPublisher`: plaintext for
 //! `ENVIRONMENT=local`, TLS + SASL/OAUTHBEARER with MSK IAM otherwise.
 //!
 //! For local testing, run with `RUST_LOG=webhook=trace` to see every received
-//! message, decoded event, ingestion attempt, and offset commit.
+//! message, decoded event, ingestion attempt, and mark.
 
 #[cfg(test)]
 mod test;
@@ -70,8 +72,8 @@ fn ingest_retry_strategy() -> impl Iterator<Item = Duration> {
 /// backoff.
 ///
 /// Returns `Ok(())` when the event was ingested or permanently rejected (both
-/// safe to commit) and `Err` when a transient failure survived every attempt —
-/// the caller must exit without committing so the event is redelivered.
+/// safe to mark handled) and `Err` when a transient failure survived every
+/// attempt — the caller must exit without marking it so it is redelivered.
 async fn ingest_with_retry<S: WebhookEventIngestionService>(
     service: &S,
     event: &DeclaredMacroEvent,
@@ -227,12 +229,13 @@ async fn ingest_with_retry<S: WebhookEventIngestionService>(
 ///
 /// Connects to `brokers` and subscribes to the topics of
 /// [`DeclaredMacroEvent`] under the `webhook-event-ingestion` consumer group. Every decoded event is fed to
-/// `service`, committing each offset only
+/// `service`, marking each event handled only
 /// after ingestion succeeds (see `ingest_with_retry` for the retry policy).
 /// Returns an error when the consumer cannot be created or subscribed, or when
 /// a transient ingestion failure exhausts its in-process retries; callers
-/// should treat that as fatal and restart, which redelivers the uncommitted
-/// event. Pass `std::future::pending()` as `shutdown` to run until the process
+/// should treat that as fatal and restart, which redelivers the unmarked
+/// event (not on a partition with no committed offset yet; see the module
+/// doc). Pass `std::future::pending()` as `shutdown` to run until the process
 /// exits.
 pub async fn run_webhook_event_consumer<S>(
     brokers: &str,

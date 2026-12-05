@@ -164,7 +164,7 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   its coordinator isn't answering.
   Make handlers insert-if-absent or full-state, or dedupe on `event_id`. A group
   that starts new partitions at `Latest` has no committed offset until its first
-  commit, so a member that dies before then resumes at the newest record and
+  commit, so a member that dies before then resumes at the partition's end and
   skips what it had received.
 - **Cancellation.** Select on the shutdown future around both `recv` and the
   work; leave an interrupted event unmarked.
