@@ -532,9 +532,10 @@ fn registry_entries_past_the_bound_are_not_watched() {
             .collect()
     };
 
+    observer.hear(ids(&["heard-of-before"]));
     observe_at(&mut observer, start, entries(GATEWAY_OBSERVED_CAPACITY + 1));
     assert_eq!(observer.seen.len(), GATEWAY_OBSERVED_CAPACITY);
-    observer.hear(ids(&["heard-of"]));
+    observer.hear(ids(&["heard-of-after"]));
     assert!(observer.heard_of.is_empty());
 
     let later = observe_until(&mut observer, start, start + GATEWAY_DEAD_AFTER, || {
