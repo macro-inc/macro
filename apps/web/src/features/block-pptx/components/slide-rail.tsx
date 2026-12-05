@@ -100,7 +100,8 @@ export function SlideRail(props: SlideRailProps) {
         }
       : { ArrowUp: -1, ArrowDown: 1 };
     const mod = event.metaKey || event.ctrlKey;
-    if (event.key in step) {
+    // Modified arrows are the editor's shortcuts (Ctrl+Up moves the slide).
+    if (event.key in step && !mod && !event.altKey) {
       event.preventDefault();
       const to = Math.min(
         props.slides.length - 1,

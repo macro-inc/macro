@@ -8,12 +8,13 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import type {
   CollabEntries,
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   type PptxEditorContext,
@@ -222,18 +223,34 @@ function Fixture() {
   );
 }
 
+/**
+ * The app's hotkey root and global scope, as `Root` and `Layout` mount them;
+ * like the app's, the root stays off on touch devices.
+ */
+function HotkeyHost(props: { children: JSX.Element }) {
+  useHotKeyRoot();
+  return (
+    <div class="contents" ref={(el) => attachGlobalDOMScope(el)}>
+      {props.children}
+    </div>
+  );
+}
+
 const params = new URLSearchParams(location.search);
 render(
-  () =>
-    params.has('socket') ? (
-      <CollabFixture
-        params={params}
-        deckUrl={
-          CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
-        }
-      />
-    ) : (
-      <Fixture />
-    ),
+  () => (
+    <HotkeyHost>
+      {params.has('socket') ? (
+        <CollabFixture
+          params={params}
+          deckUrl={
+            CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
+          }
+        />
+      ) : (
+        <Fixture />
+      )}
+    </HotkeyHost>
+  ),
   document.getElementById('root')!
 );

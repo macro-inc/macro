@@ -31,8 +31,10 @@ import {
   lineEdge,
   logicalArrow,
   moveHorizontal,
+  moveParagraph,
   moveVertical,
   moveWord,
+  orderRange,
   positionAt,
   textEnd,
   textInRange,
@@ -902,6 +904,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
     }
     let focus = selection.focus;
     let goalX: number | undefined;
+    // Ctrl+Up/Down (Option on a Mac) moves by paragraph; Cmd+Up/Down and
+    // Ctrl+Home/End go to the start or end of all the text.
+    const vertical = key === 'up' || key === 'down';
+    const edge = key === 'home' || key === 'end';
+    const toTextEdge = (vertical && opts.line) || (edge && opts.word);
+    if (toTextEdge || (vertical && opts.word)) {
+      const forward = key === 'down' || key === 'end';
+      const start = { paragraph: 0, offset: 0 };
+      if (!toTextEdge) focus = moveParagraph(layout, focus, forward ? 1 : -1);
+      else focus = forward ? textEnd(layout) : start;
+      setEditingSelection({
+        anchor: opts.extend ? selection.anchor : focus,
+        focus,
+      });
+      return;
+    }
     switch (key) {
       case 'left':
       case 'right': {
@@ -994,6 +1012,29 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   /** Applies formatting to the edited range, or to every selected text shape. */
+  /** Applies a command built for the selected text, then selects what it says. */
+  async function editSelection(
+    build: (
+      target: TextTarget,
+      layout: TextLayoutInfo,
+      range: [TextPos, TextPos]
+    ) => { ops: EditOp[]; select: TextSelection } | null
+  ) {
+    await editReady;
+    const edit = editing();
+    const t = edit && target(edit);
+    if (!edit?.layout || !t || isCollapsed(edit.selection)) return;
+    const command = build(
+      t,
+      edit.layout,
+      orderRange(edit.selection.anchor, edit.selection.focus)
+    );
+    if (!command || command.ops.length === 0) return;
+    await session.apply(command.ops);
+    await refreshEditing();
+    setEditingSelection(command.select);
+  }
+
   async function formatWith(
     build: (target: TextTarget, range: [TextPos, TextPos] | null) => EditOp
   ) {
@@ -1090,6 +1131,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     moveCaret,
     selectAllText,
     selectText,
+    editSelection,
     selectedText,
     formatWith,
     formatSource,
