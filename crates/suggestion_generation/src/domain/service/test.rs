@@ -256,6 +256,8 @@ struct FakeRoutines {
     found_for: Mutex<Vec<Uuid>>,
     /// The (session, generation) routines were drawn from mail for.
     mined: Mutex<Vec<(Uuid, Uuid)>>,
+    /// How many routines each drawing keeps.
+    kept: AtomicUsize,
 }
 
 impl RoutineSuggestionApi for FakeRoutines {
@@ -315,7 +317,7 @@ impl RoutineSuggestionApi for FakeRoutines {
     ) -> anyhow::Result<Mined> {
         self.mined.lock().unwrap().push((session, generation));
         Ok(Mined {
-            kept: 2,
+            kept: self.kept.load(Ordering::SeqCst),
             ..Mined::default()
         })
     }
@@ -1118,6 +1120,7 @@ fn build_finding(
         finding: finding.unwrap_or(Finding::Fails),
         found_for: Mutex::new(Vec::new()),
         mined: Mutex::new(Vec::new()),
+        kept: AtomicUsize::new(2),
     });
     let sessions = Arc::new(FakeSessions {
         repo: Arc::clone(&repo),
@@ -1401,6 +1404,27 @@ async fn finding_the_work_draws_routines_from_mail_once_per_run() {
     assert!(off.routines.mined.lock().unwrap().is_empty());
 }
 
+/// Routines drawn from mail are a generation's result like a session's:
+/// with every session failing, keeping some leaves the generation partial
+/// and the week's routine suggestions done, and keeping none fails it.
+#[tokio::test(start_paused = true)]
+async fn routines_drawn_from_mail_count_toward_the_generation_and_its_week() {
+    for (kept, status, weeks) in [
+        (2, GenerationStatus::Partial, 1),
+        (0, GenerationStatus::Failed, 0),
+    ] {
+        let h = build_finding(true, true, all_fail, Some(true), Some(Finding::Found(6)));
+        h.routines.kept.store(kept, Ordering::SeqCst);
+        h.onboard().await.unwrap();
+        assert_eq!(h.repo.only().status, status, "kept {kept}");
+        assert_eq!(
+            h.repo.routines_ok.load(Ordering::SeqCst),
+            weeks,
+            "kept {kept}"
+        );
+    }
+}
+
 /// A long list is drafted for only as far as its first streams.
 #[tokio::test(start_paused = true)]
 async fn only_the_first_streams_found_are_drafted_for() {
@@ -1553,7 +1577,8 @@ async fn every_session_is_deleted_however_a_generation_that_found_the_work_ends(
     for (script, ending, status) in [
         (finishes as Script, Ending::Runs, GenerationStatus::Ready),
         (drafts_fail, Ending::Runs, GenerationStatus::Partial),
-        (all_fail, Ending::Runs, GenerationStatus::Failed),
+        // The routines drawn from mail are kept though every session fails.
+        (all_fail, Ending::Runs, GenerationStatus::Partial),
         (drafts_hang, Ending::Stopped, GenerationStatus::Cancelled),
         (
             drafts_hang,

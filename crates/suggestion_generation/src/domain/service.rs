@@ -791,16 +791,14 @@ where
             };
             let routines = async {
                 if run.routines {
-                    let (groups, ()) =
-                        tokio::join!(self.routine_sessions(&run, stop), self.mine(&run, stop));
-                    groups
+                    tokio::join!(self.routine_sessions(&run, stop), self.mine(&run, stop))
                 } else {
-                    Vec::new()
+                    (Vec::new(), 0)
                 }
             };
             tokio::join!(suggestions, routines)
         };
-        let (suggestions, routines) = tokio::select! {
+        let (suggestions, (routines, mined)) = tokio::select! {
             ended = sessions => ended,
             never = self.heartbeat(run.generation, &lost) => match never {},
         };
@@ -821,6 +819,12 @@ where
                 changed: ended.work.any(),
                 cut_short: must_finish && ended.ending == SessionEnding::Cancelled,
             })
+            // Routines drawn from mail and kept count as a finished part.
+            .chain((mined > 0).then_some(SessionResult {
+                finished: true,
+                changed: true,
+                cut_short: false,
+            }))
             .collect();
         let event = conclude(&results, shutdown.is_cancelled());
         let outcome = event.entered();
@@ -842,9 +846,10 @@ where
         });
         futures::future::join_all(deferred).await;
         let now = Utc::now();
-        if routines
-            .iter()
-            .any(|group| routines_ok(group.ended.ending, group.ended.work))
+        if (mined > 0
+            || routines
+                .iter()
+                .any(|group| routines_ok(group.ended.ending, group.ended.work)))
             && let Err(error) = self
                 .repo
                 .routines_ok(&run.user, run.timezone.name(), now)
@@ -1057,11 +1062,12 @@ where
 
     /// With finding the work on, Email routines drawn from what the person
     /// did to their month of mail, kept as a session of their own that no
-    /// agent runs in, beside the routines sessions. A failure keeps nothing
-    /// and fails no session: Email then shows nothing.
-    async fn mine(&self, run: &Run, stop: Stop<'_>) {
+    /// agent runs in, beside the routines sessions: how many were kept. A
+    /// failure keeps nothing and fails no session: Email then shows nothing.
+    /// Any kept count toward the generation's end and its week's success.
+    async fn mine(&self, run: &Run, stop: Stop<'_>) -> usize {
         if !run.find_work {
-            return;
+            return 0;
         }
         let session = AgentSessionId::new();
         let span = tracing::info_span!(
@@ -1101,17 +1107,19 @@ where
                         rules = mined.rules,
                         kept = mined.kept,
                     );
+                    mined.kept
                 }
                 Err(outcome) => {
                     span.record("routine.mine.outcome", outcome);
                     if outcome != "cancelled" {
                         span.record("otel.status_code", "ERROR");
                     }
+                    0
                 }
             }
         }
         .instrument(span.clone())
-        .await;
+        .await
     }
 
     /// The streams of work in the person's month of mail, for drafting
