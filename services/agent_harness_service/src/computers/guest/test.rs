@@ -84,12 +84,13 @@ impl GuestStore for FakeGuests {
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), FakeError> {
+    ) -> Result<bool, FakeError> {
         let mut connections = self.connections.lock().unwrap();
-        if connections.get(&computer_id) == Some(&connection) {
+        let current = connections.get(&computer_id) == Some(&connection);
+        if current {
             connections.remove(&computer_id);
         }
-        Ok(())
+        Ok(current)
     }
 }
 
@@ -206,7 +207,31 @@ impl GuestCommandBus for FakeBus {
     }
 }
 
+/// What the computer lifecycle heard, in order.
+#[derive(Default)]
+struct RecordedPresence {
+    heard: Mutex<Vec<(&'static str, ComputerId)>>,
+    disconnected: tokio::sync::Notify,
+}
+
+impl GuestPresenceEvents for RecordedPresence {
+    fn connected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()> {
+        self.heard.lock().unwrap().push(("connected", computer_id));
+        Box::pin(async {})
+    }
+
+    fn disconnected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()> {
+        self.heard
+            .lock()
+            .unwrap()
+            .push(("disconnected", computer_id));
+        self.disconnected.notify_one();
+        Box::pin(async {})
+    }
+}
+
 struct Served {
+    presence: Arc<RecordedPresence>,
     base: String,
     credential: String,
     routes: GuestRoutes<FakeGuests, FakeCommands, FakeBus>,
@@ -223,6 +248,7 @@ async fn serve(verdict: ClaimVerdict) -> Served {
     let bus = FakeBus::default();
     let rows = Arc::clone(&commands.0);
     let published = Arc::clone(&bus.0);
+    let presence = Arc::new(RecordedPresence::default());
     let routes = GuestRoutes {
         commands: Arc::new(GuestCommandService::new(commands, bus)),
         guests: Arc::new(GuestService::new(FakeGuests {
@@ -249,12 +275,15 @@ async fn serve(verdict: ClaimVerdict) -> Served {
             heartbeat: Duration::from_millis(100),
             silence: Duration::from_secs(30),
         },
+        presence: Some(Arc::clone(&presence) as Arc<dyn GuestPresenceEvents>),
+        desired_runtime: None,
     };
     let app = router(routes.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await });
     Served {
+        presence,
         base: format!("127.0.0.1:{}", address.port()),
         credential: raw,
         routes,
@@ -384,6 +413,24 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     let live = served.routes.sockets.live();
     assert_eq!(live.len(), 1);
     assert_ne!(live[0].connection, recorded[0].connection);
+
+    // The replaced socket's close was no disconnection of the computer;
+    // the last socket's is.
+    second.close(None).await.unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        served.presence.disconnected.notified(),
+    )
+    .await
+    .expect("the computer's disconnection");
+    assert_eq!(
+        *served.presence.heard.lock().unwrap(),
+        [
+            ("connected", COMPUTER),
+            ("connected", COMPUTER),
+            ("disconnected", COMPUTER)
+        ]
+    );
 }
 
 #[tokio::test]

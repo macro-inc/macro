@@ -1500,24 +1500,36 @@ pub async fn run() -> anyhow::Result<()> {
     // Each dial also reports which sessions its runtime still serves, which
     // the harness loads once it exists below.
     let (live_sessions, mut live_session_reports) = tokio::sync::mpsc::unbounded_channel();
+    // The commands agent computers' guest daemons are sent, and the outcomes
+    // they answer, whichever replica holds their socket.
+    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_commands = Arc::new(
+        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+            guest_store.clone(),
+            computers::guest::RedisGuestCommandBus::new(redis.clone()),
+        ),
+    );
     // Macro computers: the fleet operator (when this deployment drives a
     // fleet) and presence that turns macrod connects into lifecycle events.
     let computer_operator = computers::operator(
         &config,
         computer_fleet,
         &pool,
-        Arc::new(computers::harness_service(&pool)),
-        Arc::new(computers::default_agent::BotDefaultAgents::new(
-            bots::domain::service::BotServiceImpl::new(
+        computers::HostedHarnesses::new(
+            Arc::new(computers::harness_service(&pool)),
+            Arc::new(computers::default_agent::BotDefaultAgents::new(
+                bots::domain::service::BotServiceImpl::new(
+                    PgBotsRepo::new(pool.clone()),
+                    broker.clone(),
+                    computers::harness_service(&pool),
+                ),
                 PgBotsRepo::new(pool.clone()),
-                broker.clone(),
-                computers::harness_service(&pool),
-            ),
-            PgBotsRepo::new(pool.clone()),
-            pool.clone(),
-        )),
+                pool.clone(),
+            )),
+            redis.clone(),
+        ),
         Arc::clone(&notifications),
-        redis.clone(),
+        Arc::clone(&guest_commands) as hosted_runtimes::domain::guest::command::SharedGuestCommands,
     )
     .await?;
     // Agent teammates' computers, woken for messages, mentions and mail.
@@ -1765,15 +1777,7 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
-    // Agent computers' guest daemons: their credential claim, socket and
-    // commands, dark until something sends them commands.
-    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
-    let guest_commands = Arc::new(
-        hosted_runtimes::domain::guest::command::GuestCommandService::new(
-            guest_store.clone(),
-            computers::guest::RedisGuestCommandBus::new(redis.clone()),
-        ),
-    );
+    // Agent computers' guest daemons: their credential claim and socket.
     let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
         guest_store,
     ));
@@ -1797,13 +1801,22 @@ pub async fn run() -> anyhow::Result<()> {
             })
         })
     };
+    // The runtime a guest with none installs, where this service drives a fleet.
+    let guest_desired_runtime = match &computer_operator {
+        Some(_) => Some(computers::desired_runtime(&config, &pool).await),
+        None => None,
+    };
     let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
         guests: guest_service,
-        commands: guest_commands,
-        sockets: guest_sockets,
+        commands: Arc::clone(&guest_commands),
+        sockets: Arc::clone(&guest_sockets),
         claims: Arc::default(),
         dials: Arc::default(),
         timings: computers::guest::GuestTimings::default(),
+        presence: computer_operator
+            .clone()
+            .map(|operator| operator as Arc<dyn computers::guest::GuestPresenceEvents>),
+        desired_runtime: guest_desired_runtime.clone(),
     });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
@@ -2154,8 +2167,11 @@ pub async fn run() -> anyhow::Result<()> {
     let runtime_command_redis = redis.clone();
     let runtime_command_harness = harness.clone();
     let runtime_command_runtimes = Arc::clone(&runtimes);
-    // The replica holding an agent computer's socket issues its agent's
-    // environment; it never crosses the runtime bus. The authentication
+    let runtime_command_guest_sockets = Arc::clone(&guest_sockets);
+    let runtime_command_guest_commands = Arc::clone(&guest_commands);
+    let runtime_command_desired_runtime = guest_desired_runtime.clone();
+    // The replica holding an agent computer's guest socket issues its
+    // agent's environment; the hand-off on the runtime bus carries none. The authentication
     // service checks its own internal key, not ours. Only a deployment that
     // drives a fleet hands agents over, so nothing here can fail startup
     // without one.
@@ -2191,33 +2207,54 @@ pub async fn run() -> anyhow::Result<()> {
                     runtime_command_models.clone(),
                     runtime_commands::ComputerBusHandlers {
                         deliver_agent: {
-                        let runtimes = Arc::clone(&runtime_command_runtimes);
+                        let sockets = Arc::clone(&runtime_command_guest_sockets);
+                        let commands = Arc::clone(&runtime_command_guest_commands);
+                        let desired = runtime_command_desired_runtime.clone();
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
                         let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
-                                tracing::warn!(computer_id = %request.computer_id,
+                                tracing::warn!(computer_id = %request.deliver_agent_computer,
                                     "an agent hand-off reached a deployment without a fleet; ignoring it");
                                 return Box::pin(async {});
                             };
-                            let connection_of = {
-                                let runtimes = Arc::clone(&runtimes);
-                                Arc::new(move |harness| runtimes.connection_of(harness))
+                            let connection_of: runtime_commands::GuestConnectionOf = {
+                                let sockets = Arc::clone(&sockets);
+                                Arc::new(move |computer| sockets.connection_of(computer))
                             };
+                            // The guest installs its first runtime before its
+                            // agent's environment, so the agent starts on it.
                             let send: runtime_commands::SendAgent = {
-                                let runtimes = Arc::clone(&runtimes);
-                                Arc::new(move |harness, environment, traceparent| {
-                                    let runtimes = Arc::clone(&runtimes);
+                                let sockets = Arc::clone(&sockets);
+                                let commands = Arc::clone(&commands);
+                                let desired = desired.clone();
+                                Arc::new(move |computer, enrollment| {
+                                    let sockets = Arc::clone(&sockets);
+                                    let commands = Arc::clone(&commands);
+                                    let desired = desired.clone();
                                     Box::pin(async move {
-                                        runtimes
-                                            .apply_agent(harness, environment, traceparent)
+                                        let Some(runtime) = sockets.runtime_of(computer) else {
+                                            return false;
+                                        };
+                                        computers::guest::ensure_runtime(
+                                            &commands,
+                                            computer,
+                                            &runtime,
+                                            desired.as_ref(),
+                                        )
+                                        .await
+                                            && computers::guest::deliver_agent(
+                                                &commands,
+                                                computer,
+                                                &enrollment,
+                                            )
                                             .await
                                     })
                                 })
                             };
                             let redelivery = request.redelivery;
-                            let delivering = runtime_commands::deliver_agent_to_runtime(
+                            let delivering = runtime_commands::deliver_agent_to_guest(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
