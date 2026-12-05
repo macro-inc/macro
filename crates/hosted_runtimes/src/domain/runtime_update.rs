@@ -303,7 +303,7 @@ pub trait GuestRuntimeUpdate: Send + Sync {
     /// A transport error leaves the result unknown and the lease intact.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Run the image's updater and wait for verification or rollback,
+    /// Run the guest daemon's `runtime.update` and wait for verification or rollback,
     /// sending each step the guest reports to `progress` as it happens.
     fn update_guest_runtime(
         &self,

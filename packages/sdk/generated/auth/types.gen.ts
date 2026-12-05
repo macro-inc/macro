@@ -943,7 +943,7 @@ export type ErrorResponse = {
  * Why a computer gave up, in terms the team may see. The full error
  * stays in the logs and the operator page.
  */
-export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started';
 
 export type GenerateEmailLinkRequest = {
     /**

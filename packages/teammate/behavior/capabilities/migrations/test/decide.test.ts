@@ -453,7 +453,7 @@ test('what its owner decided, or was asked about, is not told back to them', asy
 /**
  * The guest's runtime updater refuses while the behavior the agent runs
  * differs from HEAD outside `state/` ("the live behavior differs from HEAD",
- * `nix/macro-box/files/agent-runtime-update`): the diff it takes, between
+ * `tooling/teammates_admin/src/guest/transaction`): the diff it takes, between
  * the revision the agent booted on and HEAD.
  */
 const behaviorChanges = async (box: Sandbox, booted: string) =>

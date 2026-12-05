@@ -1,7 +1,7 @@
 //! A bundle's archive: its digest, and its bounded extraction
 //! (`runtime.tar.zst`: plain files, directories and symlinks that stay
-//! inside it, at most 2 GiB unpacked), as the script's
-//! `agent-runtime-files.py` extracts with Python's `data` filter. Blocking.
+//! inside it, at most 2 GiB unpacked), as Python's tarfile `data` filter
+//! would extract it. Blocking.
 
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt as _;

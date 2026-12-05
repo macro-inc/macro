@@ -5,8 +5,9 @@
 //! daemon trades it, once per enrollment generation, for a [`GuestCredential`]
 //! (`mgc_…`) it dials `GET /computers/guest/ws` with. The harness stores only
 //! hashes. A claim of a newer generation revokes the older credentials, and so
-//! does destroying the computer. Dark for now: the socket records presence and
-//! the hello's facts, and nothing in the lifecycle reacts to it. [`command`]
+//! does destroying the computer. The socket records presence and the hello's
+//! facts, and is an agent computer's presence in its lifecycle
+//! (`GuestConnected`, `GuestDisconnected`). [`command`]
 //! sends the guest commands and records their outcomes.
 
 use std::collections::HashSet;
@@ -333,12 +334,13 @@ pub trait GuestStore: Send + Sync + 'static {
         live: Vec<(ComputerId, GuestConnectionId)>,
     ) -> impl Future<Output = Result<Vec<GuestConnectionId>, Self::Err>> + Send;
 
-    /// Forget `connection` unless another socket replaced it.
+    /// Forget `connection` unless another socket replaced it; whether it
+    /// was still its computer's socket.
     fn disconnected(
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 }
 
 /// Why a socket is closed, as the close code the guest reads.
@@ -480,12 +482,13 @@ impl<Store: GuestStore> GuestService<Store> {
         self.store.connected(connection).await.map_err(internal)
     }
 
-    /// Forget a closed socket.
+    /// Forget a closed socket; whether it was still its computer's socket
+    /// (a socket another one replaced was not).
     pub async fn disconnected(
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
         self.store
             .disconnected(computer_id, connection)
             .await
