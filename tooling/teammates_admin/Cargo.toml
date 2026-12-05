@@ -26,6 +26,10 @@ operator = [
   "dep:teammates_control",
   "dep:team_agents",
 ]
+# `runtime publish`: the release bucket over the AWS SDK. Only the release
+# workflow's build enables it; every other build holds no AWS.
+release = ["operator", "hosted_runtimes/release-bucket"]
+
 [dependencies]
 chrono = { workspace = true, optional = true }
 clap = { workspace = true }

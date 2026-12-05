@@ -1699,6 +1699,14 @@ export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
 };
 
+/**
+ * The owner's time zone, as the agent reads it: calendar settings' answer
+ * without the owner's own prompt switch.
+ */
+export type OwnerTimeZone = {
+    timeZone?: null | ResolvedTimeZone;
+};
+
 export type PasswordRequest = {
     /**
      * The email to login with
@@ -2159,6 +2167,20 @@ export type ResendFusionauthVerifyUserEmailRequest = {
      * The email address to resend the verification email to
      */
     email: string;
+};
+
+/**
+ * The one answer to "what is this person's time zone", for every reader.
+ */
+export type ResolvedTimeZone = {
+    /**
+     * Where it came from.
+     */
+    source: TimeZoneSource;
+    /**
+     * The IANA zone.
+     */
+    timeZone: string;
 };
 
 /**
@@ -3090,6 +3112,11 @@ export type TeamWithMembers = {
      */
     team: Team;
 };
+
+/**
+ * Where a person's time zone came from.
+ */
+export type TimeZoneSource = 'setting' | 'primaryCalendar';
 
 /**
  * Response for the toggle auto-join domain endpoint.
@@ -5929,6 +5956,28 @@ export type ReportTeamAgentOnlineResponses = {
 };
 
 export type ReportTeamAgentOnlineResponse = ReportTeamAgentOnlineResponses[keyof ReportTeamAgentOnlineResponses];
+
+export type GetTeamAgentOwnerTimeZoneData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/owner_time_zone';
+};
+
+export type GetTeamAgentOwnerTimeZoneErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentOwnerTimeZoneError = GetTeamAgentOwnerTimeZoneErrors[keyof GetTeamAgentOwnerTimeZoneErrors];
+
+export type GetTeamAgentOwnerTimeZoneResponses = {
+    200: OwnerTimeZone;
+};
+
+export type GetTeamAgentOwnerTimeZoneResponse = GetTeamAgentOwnerTimeZoneResponses[keyof GetTeamAgentOwnerTimeZoneResponses];
 
 export type DeleteTeamAgentData = {
     body?: never;
