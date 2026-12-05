@@ -1,0 +1,21 @@
+crates/soup/src/outbound/pg_soup_repo/expanded/dynamic/test.rs
+  s_0361b4f6e44796::t_376e2d4a1f85ad 795-835
+crates/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs
+  s_0361b4f6e44796::t_9788d49c921c99 161-162,165,167-168,175,177,179,181,1425,1437,3747-3764,3766,3769,3807-3812,4534-4539
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ddf95a7b2c3bc018fa30d09f01d37b233fa069ba",
+  "prompts": {},
+  "sessions": {
+    "s_0361b4f6e44796": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7c5d04b-f93e-4e1b-ad56-7bfddc661dcf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
