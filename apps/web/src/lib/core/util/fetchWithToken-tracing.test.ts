@@ -164,7 +164,6 @@ it('propagates the IMAP interaction through the four email endpoints after an as
       expectedRevision: 0,
       roleOverrides: {},
       excludedFolderIds: [],
-      watchedFolderIds: [],
     },
     signal,
     action

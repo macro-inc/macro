@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
@@ -48,9 +49,9 @@ export function EmailProviderDialog(
       open={props.open}
       onOpenChange={props.onOpenChange}
       position="center"
-      class="w-120 max-w-[calc(100vw-2rem)]"
+      class={isMobile() ? undefined : 'w-128 max-w-[calc(100vw-2rem)]'}
     >
-      <Panel depth={2} class="rounded-xl">
+      <Panel depth={2} class={isMobile() ? undefined : 'rounded-xl'}>
         <Panel.Header class="px-6">
           <Dialog.Title class="text-ink text-sm font-semibold">
             <Show
@@ -61,7 +62,10 @@ export function EmailProviderDialog(
             </Show>
           </Dialog.Title>
         </Panel.Header>
-        <Panel.Body class="p-6 font-sans flex flex-col gap-3">
+        <Panel.Body
+          scroll={!isMobile()}
+          class="p-6 font-sans flex flex-col gap-3"
+        >
           <Dialog.Description class="text-ink-muted text-sm/tight">
             <Show
               when={props.imapAvailable || props.loading || props.failed}
@@ -124,6 +128,8 @@ export function EmailProviderDialog(
               </Button>
             </Show>
           </Show>
+        </Panel.Body>
+        <Dialog.Footer class="justify-end px-6 py-3">
           <Button
             variant="ghost"
             disabled={props.disabled}
@@ -131,7 +137,7 @@ export function EmailProviderDialog(
           >
             {t('imap.cancel')}
           </Button>
-        </Panel.Body>
+        </Dialog.Footer>
       </Panel>
     </Dialog>
   );

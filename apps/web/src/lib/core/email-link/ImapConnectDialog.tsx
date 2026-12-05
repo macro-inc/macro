@@ -1,11 +1,16 @@
-import { type TranslationKey, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { TraceFlow, useFlow } from '@app/observability/flow';
-import { startUiOperation } from '@app/observability/ui-operation';
+import {
+  startUiOperation,
+  type UiOperation,
+} from '@app/observability/ui-operation';
 import { useEmail } from '@core/context/user';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { catchToResult } from '@core/util/result';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Collapsible } from '@kobalte/core/collapsible';
+import { createSolidMachine } from '@macro-inc/machine/solid';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   currentQueryAccount,
@@ -31,28 +36,30 @@ import {
   Panel,
   SecretInput,
   Select,
+  Spinner,
 } from '@ui';
 import {
   createEffect,
   createMemo,
   createSignal,
   createUniqueId,
+  type JSX,
   type Owner,
   onCleanup,
   onMount,
   Show,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { ExternalHelpLink } from './external-help-link';
 import { imapHelpUrl } from './help-url';
-
-type ConnectOutcome =
-  | { type: 'connected'; linkId: string }
-  | { type: 'payment_required' }
-  | {
-      type: 'oauth';
-      provider: Exclude<UserProvider, typeof UserProvider.IMAP>;
-      emailAddress: string;
-    };
+import {
+  type ConnectOutcome,
+  type ConnectRefusal,
+  type ImapConnectCommand,
+  type ImapConnectEvent,
+  type ImapConnectState,
+  imapConnectDef,
+} from './imap-connect-machine';
 
 function consentProvider(steer: Discovery['steer']) {
   return match(steer ?? undefined)
@@ -89,6 +96,7 @@ function EndpointFields(props: {
   discoveredEndpoint?: Endpoint;
   disabled?: boolean;
   onChange: (endpoint: Endpoint) => void;
+  children?: JSX.Element;
 }) {
   const implicit = props.protocol === 'IMAP' ? 993 : 465;
   const startTls = props.protocol === 'IMAP' ? 143 : 587;
@@ -113,11 +121,16 @@ function EndpointFields(props: {
       ),
     }))
   );
+  const headingId = createUniqueId();
   return (
-    <fieldset class="flex min-w-0 flex-col gap-2">
-      <legend class="mb-1 text-sm font-semibold">
+    <div
+      role="group"
+      aria-labelledby={headingId}
+      class="flex min-w-0 flex-col gap-2"
+    >
+      <span id={headingId} class="text-sm font-semibold">
         {props.protocol === 'IMAP' ? t('imap.incoming') : t('imap.outgoing')}
-      </legend>
+      </span>
       <label class="grid gap-1 text-sm">
         {t('imap.serverName')}
         <Input
@@ -176,17 +189,14 @@ function EndpointFields(props: {
           }
         />
       </label>
-    </fieldset>
+      {props.children}
+    </div>
   );
 }
 
 function connectionRefusal(code?: ImapConnectionErrorCode) {
   return match(code)
-    .returnType<{
-      message: TranslationKey;
-      retrySameRequest?: boolean;
-      requiresPayment?: boolean;
-    }>()
+    .returnType<ConnectRefusal>()
     .with(ImapConnectionErrorCode.person_required, () => ({
       message: 'imap.personRequired',
     }))
@@ -253,6 +263,17 @@ function connectionRefusal(code?: ImapConnectionErrorCode) {
     .exhaustive();
 }
 
+const DISCOVERY_BUDGET_MS = 20_000;
+// The internal client caps verification at 90 seconds.
+const VERIFICATION_BUDGET_MS = 95_000;
+const INACCESSIBLE_SETTINGS: readonly string[] = [
+  ImapConnectionErrorCode.forbidden,
+  ImapConnectionErrorCode.person_required,
+  ImapConnectionErrorCode.not_found,
+  ImapConnectionErrorCode.connection_changed,
+  'UNAUTHORIZED',
+];
+
 type ImapConnectProps = ManagedDialogProps & {
   emailAddress?: string;
   linkId?: string;
@@ -277,215 +298,202 @@ function ConnectForm(props: ImapConnectProps) {
   const viewerEmail = useEmail();
   const email =
     (props.linkId ? props.emailAddress : undefined) ?? viewerEmail() ?? '';
-  const [ready, setReady] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<TranslationKey>();
-  const [discovery, setDiscovery] = createSignal<Discovery>();
-  const [oauthAvailable, setOauthAvailable] = createSignal(false);
   const [passwordSelected, setPasswordSelected] = createSignal(false);
   const [imap, setImap] = createSignal(blankEndpoint(email, 993));
   const [smtp, setSmtp] = createSignal(blankEndpoint(email, 465));
   const [separatePassword, setSeparatePassword] = createSignal(false);
-  const [confirmed, setConfirmed] = createSignal(false);
   const [manual, setManual] = createSignal(false);
   const formId = createUniqueId();
   const passwordId = createUniqueId();
   const smtpPasswordId = createUniqueId();
   const [password, setPassword] = createSignal('');
   const [smtpPassword, setSmtpPassword] = createSignal('');
-  let controller: AbortController | undefined;
-  let requestId = crypto.randomUUID();
 
   function clearPasswords() {
     setPassword('');
     setSmtpPassword('');
   }
 
-  onCleanup(() => {
-    controller?.abort();
-    clearPasswords();
+  async function readSettings(
+    signal: AbortSignal,
+    parent: Span
+  ): Promise<ImapConnectEvent<UiOperation> | undefined> {
+    const result = props.linkId
+      ? (await getImapMailboxSettings(props.linkId, signal, parent)).map(
+          ({ imap, smtp, provider, helpUrl }): Discovery => ({
+            imap,
+            smtp,
+            provider,
+            helpUrl,
+            hostConfirmationRequired: true,
+          })
+        )
+      : await imapDiscover(signal, parent);
+    if (signal.aborted) return;
+    if (result.isErr()) {
+      parent.error('discovery_failed');
+      const inaccessible = result.error.some(({ code }) =>
+        INACCESSIBLE_SETTINGS.includes(code)
+      );
+      return {
+        t: 'discovery-failed',
+        error: connectionRefusal(imapRefusalCode(result.error)).message,
+        manual: !!props.linkId && !inaccessible,
+      };
+    }
+    const discovery = result.value;
+    const provider = consentProvider(discovery?.steer);
+    if (props.linkId || !provider)
+      return { t: 'discovered', servers: { discovery, oauthAvailable: false } };
+    const providers = await catchToResult(() =>
+      fetchEmailConnectionProviders()
+    );
+    if (providers.isErr()) {
+      // Provider consent is optional here; an unavailable capability read
+      // keeps the app-password route without authorizing an OAuth flow.
+      parent.setAttr('email.oauth_capability', 'unavailable');
+      return { t: 'discovered', servers: { discovery, oauthAvailable: false } };
+    }
+    return {
+      t: 'discovered',
+      servers: {
+        discovery,
+        oauthAvailable: providers.value[provider.capability],
+      },
+    };
+  }
+
+  const machine = createSolidMachine<
+    ImapConnectState<UiOperation>,
+    ImapConnectEvent<UiOperation>,
+    ImapConnectCommand<UiOperation>
+  >({
+    initial: { t: 'discovering', requestId: crypto.randomUUID() },
+    def: imapConnectDef<UiOperation>(),
+    scopes: {
+      discovering: (_state, dispatch) => {
+        const request = new AbortController();
+        const timer = setTimeout(() => {
+          request.abort();
+          flow.span.error('request_timeout');
+          dispatch({
+            t: 'discovery-failed',
+            error: 'imap.timedOut',
+            manual: !!props.linkId,
+          });
+        }, DISCOVERY_BUDGET_MS);
+        const discover = async () => {
+          const event = await flow.task('email.imap.discover', (span) =>
+            readSettings(request.signal, span)
+          );
+          if (event && !request.signal.aborted) dispatch(event);
+        };
+        fireAndForget(discover(), 'imap-discovery');
+        return () => {
+          clearTimeout(timer);
+          request.abort();
+        };
+      },
+      verifying: (state, dispatch) => {
+        const request = new AbortController();
+        const span = state.operation.span;
+        const timer = setTimeout(() => {
+          request.abort();
+          span.error('request_timeout');
+          dispatch({ t: 'timed-out' });
+        }, VERIFICATION_BUDGET_MS);
+        const verify = async () => {
+          const result = await state.operation.run(() =>
+            imapConnect(
+              {
+                requestId: state.requestId,
+                linkId: props.linkId,
+                ...state.submission,
+              },
+              request.signal,
+              span
+            )
+          );
+          if (request.signal.aborted) return;
+          if (result.isOk()) {
+            span.setAttr('email.link_id', result.value.linkId);
+            dispatch({ t: 'connected', linkId: result.value.linkId });
+            return;
+          }
+          dispatch({
+            t: 'refused',
+            refusal: connectionRefusal(imapRefusalCode(result.error)),
+            requestId: crypto.randomUUID(),
+          });
+        };
+        fireAndForget(verify(), 'imap-connection');
+        return () => {
+          clearTimeout(timer);
+          request.abort();
+        };
+      },
+    },
+    execute: (command) =>
+      match(command)
+        .with({ t: 'fill' }, ({ discovery }) => {
+          setPasswordSelected(false);
+          setImap(discovery?.imap ?? blankEndpoint(email, 993));
+          setSmtp(discovery?.smtp ?? blankEndpoint(email, 465));
+          setManual(!discovery?.imap || !discovery?.smtp);
+        })
+        .with({ t: 'clear-passwords' }, clearPasswords)
+        .with({ t: 'settle' }, ({ operation, outcome }) =>
+          match(outcome)
+            .with('success', () => operation.afterPaint())
+            .with('error', () => operation.finish('error'))
+            .with('cancelled', () => operation.cancel())
+            .exhaustive()
+        )
+        .with({ t: 'result' }, ({ outcome }) => props.onResult(outcome))
+        .with({ t: 'close' }, () => props.onOpenChange(false))
+        .exhaustive(),
   });
 
+  onCleanup(clearPasswords);
   createEffect(() => {
-    if (!isCurrentQueryAccount(viewer)) {
-      controller?.abort();
-      clearPasswords();
-      props.onOpenChange(false);
-    }
+    if (!isCurrentQueryAccount(viewer)) machine.dispatch({ t: 'cancel' });
   });
+  onMount(() => props.onSetupFlow?.(flow.span));
+
+  const busy = () =>
+    !!machine.matches('discovering') || !!machine.matches('verifying');
+  const servers = () => {
+    const state = machine.state();
+    return state.t === 'editing' ||
+      state.t === 'verifying' ||
+      state.t === 'finished'
+      ? state.servers
+      : undefined;
+  };
+  const error = () => {
+    const state = machine.state();
+    return state.t === 'editing' || state.t === 'unavailable'
+      ? state.error
+      : undefined;
+  };
+  const discovery = () => servers()?.discovery;
+  const steer = () => discovery()?.steer;
+  const oauthProvider = () => {
+    if (props.linkId || !servers()?.oauthAvailable) return;
+    return consentProvider(steer());
+  };
+  const canUsePassword = () =>
+    !!servers() &&
+    steer() !== 'none' &&
+    (!oauthProvider() || passwordSelected());
+  const hosts = () => [...new Set([imap().host, smtp().host])];
 
   function changeSettings() {
-    setConfirmed(false);
-    clearPasswords();
-    setError(undefined);
-    requestId = crypto.randomUUID();
+    machine.dispatch({ t: 'edit', requestId: crypto.randomUUID() });
   }
 
-  function startRequest(
-    budgetMs: number,
-    parent: Span,
-    onTimeout?: () => void
-  ) {
-    controller?.abort();
-    const request = new AbortController();
-    controller = request;
-    const timer = setTimeout(() => {
-      if (request.signal.aborted || !isCurrentQueryAccount(viewer)) return;
-      request.abort();
-      clearPasswords();
-      setBusy(false);
-      setError('imap.timedOut');
-      parent.error('request_timeout');
-      onTimeout?.();
-    }, budgetMs);
-    const finish = () => clearTimeout(timer);
-    request.signal.addEventListener('abort', finish, { once: true });
-    return { request, finish };
-  }
-
-  function cancel() {
-    controller?.abort();
-    clearPasswords();
-    setBusy(false);
-    props.onOpenChange(false);
-  }
-
-  function showServerSettings(found?: Discovery, consentAvailable = false) {
-    setOauthAvailable(consentAvailable);
-    setPasswordSelected(false);
-    setDiscovery(found);
-    setImap(found?.imap ?? blankEndpoint(email, 993));
-    setSmtp(found?.smtp ?? blankEndpoint(email, 465));
-    setManual(!found?.imap || !found?.smtp);
-    setReady(true);
-  }
-
-  async function discover(parent: Span) {
-    if (busy() || !isCurrentQueryAccount(viewer)) return;
-    setBusy(true);
-    setError(undefined);
-    // Discovery has a five-second provider budget; allow capability lookup too.
-    const { request: read, finish } = startRequest(
-      20_000,
-      parent,
-      props.linkId ? showServerSettings : undefined
-    );
-    try {
-      const result = props.linkId
-        ? (await getImapMailboxSettings(props.linkId, read.signal, parent)).map(
-            ({ imap, smtp, provider, helpUrl }): Discovery => ({
-              imap,
-              smtp,
-              provider,
-              helpUrl,
-              hostConfirmationRequired: true,
-            })
-          )
-        : await imapDiscover(read.signal, parent);
-      if (read.signal.aborted || !isCurrentQueryAccount(viewer)) return;
-      if (result.isErr()) {
-        parent.error('discovery_failed');
-        const code = imapRefusalCode(result.error);
-        setError(connectionRefusal(code).message);
-        const inaccessible = result.error.some(({ code }) =>
-          [
-            ImapConnectionErrorCode.forbidden,
-            ImapConnectionErrorCode.person_required,
-            ImapConnectionErrorCode.not_found,
-            ImapConnectionErrorCode.connection_changed,
-            'UNAUTHORIZED',
-          ].includes(code)
-        );
-        if (props.linkId && !inaccessible) showServerSettings();
-        return;
-      }
-      const found = result.value;
-      let consentAvailable = false;
-      const provider = consentProvider(found?.steer);
-      if (!props.linkId && provider) {
-        try {
-          const providers = await fetchEmailConnectionProviders();
-          consentAvailable = providers[provider.capability];
-        } catch {
-          // Provider consent is optional here; an unavailable capability read
-          // keeps the app-password route without authorizing an OAuth flow.
-          parent.setAttr('email.oauth_capability', 'unavailable');
-        }
-      }
-      if (read.signal.aborted || !isCurrentQueryAccount(viewer)) return;
-      showServerSettings(found, consentAvailable);
-    } catch (cause) {
-      if (!read.signal.aborted) throw cause;
-    } finally {
-      finish();
-      if (!read.signal.aborted) setBusy(false);
-    }
-  }
-
-  function loadSettings() {
-    fireAndForget(flow.task('email.imap.discover', discover), 'imap-discovery');
-  }
-
-  onMount(() => {
-    props.onSetupFlow?.(flow.span);
-    loadSettings();
-  });
-
-  async function connect(parent: Span) {
-    if (
-      busy() ||
-      !confirmed() ||
-      !isCurrentQueryAccount(viewer) ||
-      !ready() ||
-      password() === '' ||
-      (separatePassword() && smtpPassword() === '')
-    )
-      return;
-    setBusy(true);
-    setError(undefined);
-    // The internal client caps verification at 90 seconds. Preserve the
-    // request id after a timeout so a retry can recover a completed connect.
-    const { request: attempt, finish } = startRequest(95_000, parent);
-    try {
-      const result = await imapConnect(
-        {
-          requestId,
-          linkId: props.linkId,
-          imap: { endpoint: imap(), password: password() },
-          smtp: {
-            endpoint: smtp(),
-            password: separatePassword() ? smtpPassword() : password(),
-          },
-          confirmedHosts: [...new Set([imap().host, smtp().host])],
-        },
-        attempt.signal,
-        parent
-      );
-      if (attempt.signal.aborted || !isCurrentQueryAccount(viewer)) return;
-      if (result.isOk()) {
-        parent.setAttr('email.link_id', result.value.linkId);
-        props.onResult({ type: 'connected', linkId: result.value.linkId });
-        return;
-      }
-      const refusal = connectionRefusal(imapRefusalCode(result.error));
-      if (refusal.requiresPayment) props.onResult({ type: 'payment_required' });
-      else setError(refusal.message);
-
-      // A definitive refusal starts a new verification on the next submit.
-      // Keep the id after ambiguous failures to recover a completed connect.
-      if (!refusal.retrySameRequest) requestId = crypto.randomUUID();
-    } catch (cause) {
-      if (!attempt.signal.aborted) throw cause;
-    } finally {
-      finish();
-      if (!attempt.signal.aborted && controller === attempt) {
-        clearPasswords();
-        setBusy(false);
-      }
-    }
-  }
-
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
+    if (!machine.matches('editing') || !isCurrentQueryAccount(viewer)) return;
     const operation = flow.span.run(() =>
       startUiOperation('email.imap.connect', {
         event,
@@ -494,34 +502,36 @@ function ConnectForm(props: ImapConnectProps) {
           : undefined,
       })
     );
-    try {
-      await operation.run(() => connect(operation.span));
-      if (error()) operation.finish('error');
-      else operation.afterPaint();
-    } catch (e) {
-      operation.finish('error');
-      throw e;
-    }
+    machine.dispatch({
+      t: 'submit',
+      operation,
+      submission: {
+        imap: { endpoint: imap(), password: password() },
+        smtp: {
+          endpoint: smtp(),
+          password: separatePassword() ? smtpPassword() : password(),
+        },
+        // Submitting with the hosts shown confirms them.
+        confirmedHosts: hosts(),
+      },
+    });
   }
-
-  const steer = () => discovery()?.steer;
-  const oauthProvider = () => {
-    if (props.linkId || !oauthAvailable()) return;
-    return consentProvider(steer());
-  };
-  const canUsePassword = () => {
-    return (
-      ready() && steer() !== 'none' && (!oauthProvider() || passwordSelected())
-    );
-  };
 
   const actions = () => (
     <div class="flex justify-end gap-2">
-      <Button type="button" variant="ghost" onClick={cancel}>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => machine.dispatch({ t: 'cancel' })}
+      >
         {t('imap.cancel')}
       </Button>
-      <Show when={!ready() && !busy() && error()}>
-        <Button type="button" variant="secondary" onClick={loadSettings}>
+      <Show when={machine.matches('unavailable')}>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => machine.dispatch({ t: 'retry' })}
+        >
           {t('imap.retry')}
         </Button>
       </Show>
@@ -530,8 +540,7 @@ function ConnectForm(props: ImapConnectProps) {
           type="submit"
           form={formId}
           variant="primary"
-          loading={busy()}
-          disabled={!confirmed()}
+          loading={!!machine.matches('verifying')}
         >
           {t(props.linkId ? 'imap.reconnectAction' : 'imap.connectInbox')}
         </Button>
@@ -546,7 +555,7 @@ function ConnectForm(props: ImapConnectProps) {
         if (open || !busy()) props.onOpenChange(open);
       }}
       position="center"
-      class={isMobile() ? undefined : 'w-140 max-w-[calc(100vw-2rem)]'}
+      class={isMobile() ? undefined : 'w-128 max-w-[calc(100vw-2rem)]'}
     >
       <Panel
         depth={2}
@@ -563,7 +572,7 @@ function ConnectForm(props: ImapConnectProps) {
             class="ph-no-capture flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              fireAndForget(submit(event), 'imap-connection');
+              submit(event);
             }}
           >
             <fieldset disabled={busy()} class="flex flex-col gap-4">
@@ -571,12 +580,16 @@ function ConnectForm(props: ImapConnectProps) {
                 {t('imap.emailAddress')}
                 <Input type="email" readOnly value={email} />
               </label>
-              <Show when={!ready() && busy()}>
-                <p role="status" class="text-sm text-ink-muted">
+              <Show when={machine.matches('discovering')}>
+                <div
+                  role="status"
+                  class="flex items-center gap-2 text-sm text-ink-muted"
+                >
+                  <Spinner decorative />
                   {t('imap.discovering')}
-                </p>
+                </div>
               </Show>
-              <Show when={ready()}>
+              <Show when={servers()}>
                 <Show when={oauthProvider()}>
                   {(provider) => (
                     <Button
@@ -624,6 +637,35 @@ function ConnectForm(props: ImapConnectProps) {
                       {discovery()?.provider}
                     </span>
                   </Show>
+                  <div class="grid gap-1 text-sm">
+                    <label for={passwordId}>{t('imap.password')}</label>
+                    <SecretInput
+                      id={passwordId}
+                      required
+                      disabled={busy()}
+                      autocomplete="off"
+                      value={password()}
+                      onValueChange={setPassword}
+                    />
+                  </div>
+                  <Show when={imapHelpUrl(discovery()?.helpUrl)}>
+                    {(url) => (
+                      <ExternalHelpLink
+                        url={url()}
+                        label={t('imap.appPasswordHelp')}
+                      />
+                    )}
+                  </Show>
+                  <Show when={imap().host && smtp().host}>
+                    <p class="text-sm text-ink-muted">
+                      {hosts().length === 1
+                        ? t('imap.connectsToServer', { server: imap().host })
+                        : t('imap.connectsToServers', {
+                            incoming: imap().host,
+                            outgoing: smtp().host,
+                          })}
+                    </p>
+                  </Show>
                   <Collapsible
                     forceMount
                     open={manual()}
@@ -633,7 +675,7 @@ function ConnectForm(props: ImapConnectProps) {
                       as={Button}
                       type="button"
                       variant="ghost"
-                      class="group justify-start"
+                      class="group self-start"
                     >
                       {t('imap.serverSettings')}
                       <CaretDownIcon class="size-3 group-data-expanded:rotate-180" />
@@ -659,84 +701,40 @@ function ConnectForm(props: ImapConnectProps) {
                             changeSettings();
                             setSmtp(value);
                           }}
-                        />
+                        >
+                          <Checkbox
+                            disabled={busy()}
+                            checked={separatePassword()}
+                            onChange={(checked) => {
+                              setSmtpPassword('');
+                              setSeparatePassword(checked);
+                            }}
+                            class="text-sm"
+                          >
+                            <Checkbox.Control />
+                            <Checkbox.Label>
+                              {t('imap.separatePassword')}
+                            </Checkbox.Label>
+                          </Checkbox>
+                          <Show when={separatePassword()}>
+                            <div class="grid gap-1 text-sm">
+                              <label for={smtpPasswordId}>
+                                {t('imap.outgoingPassword')}
+                              </label>
+                              <SecretInput
+                                id={smtpPasswordId}
+                                required
+                                disabled={busy()}
+                                autocomplete="off"
+                                value={smtpPassword()}
+                                onValueChange={setSmtpPassword}
+                              />
+                            </div>
+                          </Show>
+                        </EndpointFields>
                       </div>
                     </Collapsible.Content>
                   </Collapsible>
-                  <Checkbox
-                    required
-                    disabled={busy() || !imap().host || !smtp().host}
-                    checked={confirmed()}
-                    onChange={(checked) => {
-                      setConfirmed(checked);
-                      clearPasswords();
-                    }}
-                    class="items-start text-sm"
-                  >
-                    <Checkbox.Control />
-                    <Checkbox.Label>
-                      {imap().host === smtp().host
-                        ? t('imap.trustServer', {
-                            server: imap().host || t('imap.incomingServer'),
-                          })
-                        : t('imap.trustServers', {
-                            incoming: imap().host || t('imap.incomingServer'),
-                            outgoing: smtp().host || t('imap.outgoingServer'),
-                          })}
-                    </Checkbox.Label>
-                  </Checkbox>
-                  <Show when={imapHelpUrl(discovery()?.helpUrl)}>
-                    {(url) => (
-                      <a
-                        class="text-sm text-accent hover:underline"
-                        href={url()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {t('imap.appPasswordHelp')}
-                      </a>
-                    )}
-                  </Show>
-                  <div class="grid gap-1 text-sm">
-                    <label for={passwordId}>{t('imap.password')}</label>
-                    <SecretInput
-                      id={passwordId}
-                      required
-                      disabled={!confirmed() || busy()}
-                      autocomplete="off"
-                      value={password()}
-                      onValueChange={setPassword}
-                    />
-                  </div>
-                  <Checkbox
-                    disabled={busy()}
-                    checked={separatePassword()}
-                    onChange={(checked) => {
-                      setSmtpPassword('');
-                      setSeparatePassword(checked);
-                    }}
-                    class="text-sm"
-                  >
-                    <Checkbox.Control />
-                    <Checkbox.Label>
-                      {t('imap.separatePassword')}
-                    </Checkbox.Label>
-                  </Checkbox>
-                  <Show when={separatePassword()}>
-                    <div class="grid gap-1 text-sm">
-                      <label for={smtpPasswordId}>
-                        {t('imap.outgoingPassword')}
-                      </label>
-                      <SecretInput
-                        id={smtpPasswordId}
-                        required
-                        disabled={!confirmed() || busy()}
-                        autocomplete="off"
-                        value={smtpPassword()}
-                        onValueChange={setSmtpPassword}
-                      />
-                    </div>
-                  </Show>
                 </Show>
               </Show>
               <div class="min-h-[3lh] text-sm">

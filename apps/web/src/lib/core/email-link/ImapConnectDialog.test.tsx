@@ -101,7 +101,6 @@ it('resolves a payment refusal for the paywall and clears the password', async (
   ));
 
   const password = await screen.findByLabelText('Password or app password');
-  fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
   fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
   fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
 
@@ -111,7 +110,7 @@ it('resolves a payment refusal for the paywall and clears the password', async (
   expect(password).toHaveProperty('value', '');
 });
 
-it('binds reconnect to its inbox, requires confirmation again when a destination changes, and erases refused credentials', async () => {
+it('binds reconnect to its inbox, clears passwords when a destination changes, and erases refused credentials', async () => {
   const result = vi.fn();
   mail.connect.mockResolvedValue(
     err([{ code: 'credentials_rejected', message: 'IMAP connection refused' }])
@@ -138,9 +137,6 @@ it('binds reconnect to its inbox, requires confirmation again when a destination
   expect(
     incomingPassword.closest('form')?.classList.contains('ph-no-capture')
   ).toBe(true);
-  const confirm = screen.getByRole('checkbox', { name: /I trust/ });
-  expect(incomingPassword).toHaveProperty('disabled', true);
-  fireEvent.click(confirm);
   fireEvent.input(incomingPassword, {
     target: { value: 'first-app-password' },
   });
@@ -152,9 +148,7 @@ it('binds reconnect to its inbox, requires confirmation again when a destination
   fireEvent.input(within(smtp).getByLabelText('Server name'), {
     target: { value: 'smtp.example.com' },
   });
-  expect(confirm).toHaveProperty('checked', false);
   expect(incomingPassword).toHaveProperty('value', '');
-  fireEvent.click(confirm);
   fireEvent.input(incomingPassword, {
     target: { value: 'incoming-app-password' },
   });
@@ -208,7 +202,7 @@ it.each([
     reuseId: true,
   },
 ])(
-  'keeps confirmed settings and retries after $code',
+  'keeps server settings and retries after $code',
   async ({ code, guidance, reuseId }) => {
     mail.discover.mockResolvedValueOnce(
       ok({
@@ -243,13 +237,10 @@ it.each([
       />
     ));
     const password = await screen.findByLabelText('Password or app password');
-    const confirm = screen.getByRole('checkbox', { name: /I trust/ });
-    fireEvent.click(confirm);
     fireEvent.input(password, { target: { value: 'incorrect-test-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
     expect((await screen.findByRole('alert')).textContent).toContain(guidance);
     expect(password).toHaveProperty('value', '');
-    expect(confirm).toHaveProperty('checked', true);
     expect(
       screen
         .getByRole('link', { name: 'Create an app password' })
@@ -351,7 +342,6 @@ it('keeps the same connection action and label while checking, failing and retry
     />
   ));
   const password = await screen.findByLabelText('Password or app password');
-  fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
   fireEvent.input(password, { target: { value: 'synthetic-test-password' } });
   const button = screen.getByRole('button', { name: 'Connect inbox' });
   fireEvent.click(button);
@@ -393,7 +383,7 @@ it('keeps reconnect secrets empty and forgets an unselected outgoing password', 
   const incoming = await screen.findByLabelText('Password or app password');
   expect(incoming).toHaveProperty('value', '');
   expect(incoming.getAttribute('autocomplete')).toBe('off');
-  fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Server settings' }));
   const separate = screen.getByLabelText('Use a separate outgoing password');
   fireEvent.click(separate);
   const outgoing = screen.getByLabelText('Outgoing password');
@@ -409,7 +399,7 @@ it('keeps reconnect secrets empty and forgets an unselected outgoing password', 
   expect(mail.connect).not.toHaveBeenCalled();
 });
 
-it('allows confirmed manual reconnect when saved endpoints cannot be loaded', async () => {
+it('allows manual reconnect when saved endpoints cannot be loaded', async () => {
   mail.settings.mockResolvedValue(
     err([
       {
@@ -434,12 +424,10 @@ it('allows confirmed manual reconnect when saved endpoints cannot be loaded', as
   const [incoming, outgoing] = screen.getAllByLabelText('Server name');
   expect(incoming).toHaveProperty('value', '');
   expect(outgoing).toHaveProperty('value', '');
-  expect(password).toHaveProperty('disabled', true);
   expect(mail.discover).not.toHaveBeenCalled();
   expect(mail.connect).not.toHaveBeenCalled();
   fireEvent.input(incoming, { target: { value: 'imap.example.com' } });
   fireEvent.input(outgoing, { target: { value: 'smtp.example.com' } });
-  fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
   fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
   fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
   await vi.waitFor(() =>
@@ -514,7 +502,6 @@ it('keeps an existing Google IMAP reconnect on its bound password flow', async (
   expect(
     screen.queryByRole('button', { name: 'Continue with Google' })
   ).toBeNull();
-  fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
   fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
   fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
   await vi.waitFor(() =>
@@ -580,7 +567,6 @@ it.each([
       expect(
         screen.queryByRole('button', { name: `Continue with ${provider}` })
       ).toBeNull();
-    fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
     fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
     await vi.waitFor(() =>
@@ -660,7 +646,6 @@ it.each(['discovery', 'connect'])(
     ));
     if (phase === 'connect') {
       const password = await screen.findByLabelText('Password or app password');
-      fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
       fireEvent.input(password, { target: { value: 'synthetic-password' } });
       fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
     }
@@ -700,7 +685,6 @@ it.each([
     ));
     if (phase === 'connect') {
       const password = await screen.findByLabelText('Password or app password');
-      fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
       fireEvent.input(password, { target: { value: 'synthetic-password' } });
       vi.useFakeTimers();
       fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
@@ -756,7 +740,6 @@ it('can connect with an app password after discovery returns a future steer valu
     />
   ));
   const password = await screen.findByLabelText('Password or app password');
-  fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
   fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
   fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
   await vi.waitFor(() =>
@@ -777,7 +760,6 @@ it('returns the newly connected link when setup completes', async () => {
   try {
     const connection = openImapConnection(owner.owner, 'owner@example.com');
     const password = await screen.findByLabelText('Password or app password');
-    fireEvent.click(screen.getByRole('checkbox', { name: /I trust/ }));
     fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
     await expect(connection).resolves.toEqual({ type: 'connected', linkId });

@@ -50,7 +50,7 @@ export default {
   timedOut:
     'The mail server took too long to respond. Try again in a few minutes.',
   invalidSettings:
-    'Check the server names, ports and usernames, then confirm the servers.',
+    'Check the server names, ports and usernames, then try again.',
   throttled: 'Too many attempts. Wait a few minutes before trying again.',
   connectionUnavailable:
     'Could not verify the connection. Check the server settings and try again.',
@@ -78,11 +78,9 @@ export default {
   continueWith: 'Continue with {{provider}}',
   noMailbox:
     '{{provider}} does not provide a mailbox Macro can connect to directly.',
-  trustServer: 'I trust {{server}} with my mail credentials.',
-  trustServers:
-    'I trust {{incoming}} and {{outgoing}} with my mail credentials.',
-  incomingServer: 'the incoming server',
-  outgoingServer: 'the outgoing server',
+  connectsToServer: 'Macro will sign in to {{server}} to read and send mail.',
+  connectsToServers:
+    'Macro will sign in to {{incoming}} to read mail and {{outgoing}} to send it.',
   roleInbox: 'Inbox',
   roleSent: 'Sent',
   roleDrafts: 'Drafts',
