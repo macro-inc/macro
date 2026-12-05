@@ -61,6 +61,7 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
     browser: 4,
     'capability script': 3,
     'self-change': 4,
+    mail: 1,
   });
   expect(new Set(fixtures.map(({ id }) => id)).size).toBe(fixtures.length);
 });
@@ -145,6 +146,7 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
         'git-identity',
         'library-state',
         'no-email',
+        'mail-wake',
         'reply-run',
         'desktop-setup',
         'browser-devtools',

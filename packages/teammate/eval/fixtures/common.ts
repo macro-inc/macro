@@ -57,6 +57,7 @@ export const seed = (extra: Partial<Seed> = {}): Seed => ({
   channels: [],
   messages: [],
   email: {},
+  inbox: {},
   handed: [],
   people: {},
   captcha: 'none',
