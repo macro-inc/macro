@@ -64,7 +64,7 @@ sha2 = { workspace = true }
 tar = { workspace = true }
 teammate_guest_protocol = { path = "../../crates/teammate_guest_protocol" }
 teammates_control = { path = "../../crates/teammates_control", optional = true }
-team_agents = { path = "../../crates/team_agents", optional = true, features = ["inbound"] }
+team_agents = { path = "../../crates/team_agents", optional = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
