@@ -7,9 +7,7 @@ version = "0.1.0"
 [dependencies]
 agent_mailbox_core = { workspace = true, default-features = false }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
-chrono = { workspace = true, features = ["serde"] }
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
-macro_user_id = { workspace = true, features = ["schema"] }
 serde = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }

@@ -7,7 +7,9 @@ use std::time::Duration;
 use macro_auth::constant::INTERNAL_API_KEY_HEADER;
 use reqwest::header::{HeaderMap, HeaderValue};
 
-use teammates_control_core::areas::mail::{MAIL_ADMIN_PATH, MailAdminRefusal, MailCommand, MailOutcome};
+use teammates_control_core::areas::mail::{
+    MAIL_ADMIN_PATH, MailAdminRefusal, MailCommand, MailOutcome,
+};
 use teammates_control_core::{AdminError, MailArea};
 
 /// How long email_service has to answer: a listing reads every mailbox's

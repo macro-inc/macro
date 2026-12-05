@@ -1676,7 +1676,6 @@ dependencies = [
  "rootcause",
  "serde",
  "strum 0.27.2",
- "teammates_control_core",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -1729,8 +1728,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "strum 0.27.2",
- "teammates_control_core",
- "teammates_control_inbound",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -27566,9 +27563,8 @@ dependencies = [
 name = "teammates_control_core"
 version = "0.1.0"
 dependencies = [
- "chrono",
+ "agent_mailbox_core",
  "hosted_runtimes_core",
- "macro_user_id",
  "serde",
  "strum 0.27.2",
  "thiserror 2.0.18",

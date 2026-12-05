@@ -9,9 +9,6 @@ mod test;
 
 use std::sync::Arc;
 
-use agent_mailbox_core::admin::{AgentMailboxRecords, MailboxAdmin, MailboxAdminError};
-use agent_mailbox_core::models::AgentMailboxError;
-use agent_mailbox_core::ports::{MailProvider, MailboxInventory};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRef, State};
 use axum::http::StatusCode;
