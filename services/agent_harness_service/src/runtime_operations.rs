@@ -62,7 +62,6 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
             .with_computers(ComputerAdmin::new(operator.clone()))
             .with_proxies(ProxyAdmin::new(proxies))
-
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,

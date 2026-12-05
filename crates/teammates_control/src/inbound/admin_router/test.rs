@@ -29,7 +29,8 @@ use crate::domain::areas::proxies::{
     ProxyCommand, ProxyCommandKind, ProxyCounts, ProxyLines, ProxyOutcome,
 };
 use crate::domain::{
-    AdminAudit, AdminCommandKind, AuditRecord, ComputersArea, ControlPlane, HostsArea, MailArea, ProxiesArea, RuntimeArea,
+    AdminAudit, AdminCommandKind, AuditRecord, ComputersArea, ControlPlane, HostsArea, MailArea,
+    ProxiesArea, RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
