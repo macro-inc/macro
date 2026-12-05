@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress,
-    RuntimeUpdates,
+    RuntimeBundle, RuntimeRefusal, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
 };
 
 /// A running agent computer on a Firecracker host, one with a connection.
@@ -122,7 +122,7 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
         None
     );
     assert!(
-        repo.finish_runtime_update(holder, id, RuntimeUpdateOutcome::Applied)
+        repo.finish_runtime_update(holder, id, RuntimeUpdateOutcome::Applied.into())
             .await
             .unwrap()
     );
@@ -159,7 +159,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
         .unwrap()
     );
     assert!(
-        repo.finish_runtime_update(holder, older, RuntimeUpdateOutcome::RolledBack)
+        repo.finish_runtime_update(holder, older, RuntimeUpdateOutcome::RolledBack.into())
             .await
             .unwrap()
     );
@@ -202,7 +202,7 @@ async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
         .unwrap()
     );
     assert!(
-        repo.finish_runtime_update(holder, update, RuntimeUpdateOutcome::RollbackFailed)
+        repo.finish_runtime_update(holder, update, RuntimeUpdateOutcome::RollbackFailed.into())
             .await
             .unwrap()
     );
@@ -235,19 +235,69 @@ async fn a_busy_or_incompatible_update_is_recorded_as_such(pool: PgPool) {
             .unwrap()
             .unwrap();
         assert!(
-            repo.finish_runtime_update(holder, update, outcome)
+            repo.finish_runtime_update(holder, update, outcome.into())
                 .await
                 .unwrap()
         );
         assert_eq!(
             repo.runtime_update_outcome(update).await.unwrap(),
-            Some(outcome)
+            Some(outcome.into())
         );
     }
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_guest_refusal_is_recorded_with_its_reason(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let update = repo
+        .request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = Uuid::now_v7();
+    repo.claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let refused = RuntimeUpdateResult {
+        outcome: RuntimeUpdateOutcome::Refused,
+        refusal: Some(RuntimeRefusal::NoReadinessReceipt),
+    };
+    assert!(
+        repo.finish_runtime_update(holder, update, refused)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.runtime_update_outcome(update).await.unwrap(),
+        Some(refused)
+    );
+    let stored = sqlx::query_scalar!(
+        "SELECT refusal FROM agent_runtime_update WHERE id = $1",
+        update
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.as_deref(), Some("noReadinessReceipt"));
+
+    // A reason is only ever a refusal's.
+    let applied_with_reason = sqlx::query!(
+        "UPDATE agent_runtime_update SET outcome = 'applied' WHERE id = $1",
+        update
+    )
+    .execute(&pool)
+    .await;
+    assert!(applied_with_reason.is_err());
+}
+
 /// Another running agent computer like `first`, for teammate `n`.
-async fn another_agent_computer(pool: &PgPool, first: ComputerId, n: u128) -> ComputerId {
+pub(super) async fn another_agent_computer(
+    pool: &PgPool,
+    first: ComputerId,
+    n: u128,
+) -> ComputerId {
     let user = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_1000 + n);
     let email = format!("agent-{n}@agents.macro.invalid");
     sqlx::query!(
@@ -383,7 +433,7 @@ async fn settle(
         .unwrap();
     assert_eq!(claimed.computer, computer);
     assert!(
-        repo.finish_runtime_update(holder, claimed.id, outcome)
+        repo.finish_runtime_update(holder, claimed.id, outcome.into())
             .await
             .unwrap()
     );
@@ -480,6 +530,7 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             back_online_at: None,
             deferred: false,
             superseded: false,
+            before_image: false,
         }
     );
     assert!(busy.finished_at.is_some());
@@ -498,7 +549,7 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             batch: 1,
         })
     );
-    repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied)
+    repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied.into())
         .await
         .unwrap();
 
@@ -691,10 +742,11 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
         ),
         vec![ChannelComputer {
             id: first,
-            runtime_version: None,
+            running: None,
             ready: true,
             driven: true,
             held_since: None,
+            guest_busy: false,
         }]
     );
     assert_eq!(
@@ -704,10 +756,11 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             .unwrap(),
         vec![ChannelComputer {
             id: second,
-            runtime_version: None,
+            running: None,
             ready: false,
             driven: true,
             held_since: None,
+            guest_busy: false,
         }]
     );
 
@@ -715,20 +768,41 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     // canary's only computer sleeps, so it has none.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&canary, false, &release, None, &[microvm])
+            .rollout_pending(
+                &canary,
+                false,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     on_release(&pool, first, &release).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -744,7 +818,14 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .unwrap();
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -777,13 +858,27 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     // after it.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, held_since, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                held_since,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -844,7 +939,14 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(3, "refused", true).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -852,7 +954,14 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(4, "refused", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -862,14 +971,28 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(5, "busy", false).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     finished(6, "incompatible", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -976,13 +1099,27 @@ async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, Some(resumed_at), &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                Some(resumed_at),
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -1015,7 +1152,14 @@ async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
 
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -1118,7 +1262,14 @@ async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(po
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[elsewhere])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[elsewhere]
+            )
             .await
             .unwrap()
     );
@@ -1144,7 +1295,14 @@ async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(po
     );
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[home])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[home]
+            )
             .await
             .unwrap()
     );
@@ -1293,12 +1451,31 @@ async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPoo
     );
 }
 
-/// Record `computer` as running `release`, as an applied update of it does.
+/// The bundle these tests publish as `release`.
+fn release_bundle(release: &semver::Version) -> crate::domain::runtime_update::BundleIdentity {
+    crate::domain::runtime_update::BundleIdentity {
+        commit: format!(
+            "{:0>40}",
+            format!("{}{}{}", release.major, release.minor, release.patch)
+        ),
+        digest: "b".repeat(64),
+    }
+}
+
+/// Record `computer` as running `release`'s bundle, as an applied update of
+/// it does.
 async fn on_release(pool: &PgPool, computer: ComputerId, release: &semver::Version) {
+    let bundle = release_bundle(release);
     sqlx::query!(
-        "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
+        r#"
+        UPDATE hosted_runtime
+        SET runtime_version = $2, runtime_bundle = $3, runtime_digest = $4
+        WHERE id = $1
+        "#,
         computer.as_uuid(),
         release.to_string(),
+        bundle.commit,
+        bundle.digest,
     )
     .execute(pool)
     .await
@@ -1401,7 +1578,7 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
         .await
         .unwrap();
     assert!(
-        repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied)
+        repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied.into())
             .await
             .unwrap()
     );
@@ -1448,6 +1625,88 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
     .await
     .unwrap();
     assert_eq!(marker().await, None);
+}
+
+/// One computer's attempts of a rollout, read both ways, oldest first.
+async fn own_attempts(
+    repo: &PgComputerRepo,
+    rollout: &crate::domain::release_rollout::RolloutScope,
+    computer: ComputerId,
+) -> Vec<crate::domain::release_rollout::RolloutAttempt> {
+    let mut own = repo
+        .computer_rollout_attempts(&rollout.channel, &rollout.version, computer)
+        .await
+        .unwrap();
+    own.sort_by_key(|attempt| attempt.id);
+    let mut all = repo
+        .rollout_attempts(&rollout.channel, &rollout.version)
+        .await
+        .unwrap();
+    all.retain(|attempt| attempt.computer == computer);
+    all.sort_by_key(|attempt| attempt.id);
+    assert_eq!(own, all);
+    own
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    channels_rolling(&pool).await;
+    let rollout = scope(&pool, "stable").await;
+    for _ in 0..crate::domain::release_rollout::MAX_GUEST_REFUSALS {
+        repo.request_rollout_updates(
+            &rollout,
+            1,
+            4,
+            &[start(&pool, &rollout, computer, 1).await],
+            &[microvm],
+        )
+        .await
+        .unwrap();
+        settle(&repo, microvm, computer, RuntimeUpdateOutcome::Refused).await;
+    }
+    let refused = own_attempts(&repo, &rollout, computer).await;
+    let mut own: Vec<&crate::domain::release_rollout::RolloutAttempt> = refused.iter().collect();
+    own.sort_by_key(|attempt| attempt.id);
+    assert_eq!(
+        crate::domain::release_rollout::exclusion(&own),
+        Some(crate::domain::release_rollout::Exclusion::Refused)
+    );
+
+    // The same image again changes nothing; a new one boots its own runtime.
+    let image = sqlx::query_scalar!(
+        "SELECT image FROM hosted_runtime WHERE id = $1",
+        computer.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    if let Some(image) = image {
+        repo.record_image(
+            computer,
+            &crate::domain::image::GuestImage::try_new(&image).unwrap(),
+        )
+        .await
+        .unwrap();
+        assert!(
+            own_attempts(&repo, &rollout, computer)
+                .await
+                .iter()
+                .all(|attempt| !attempt.before_image)
+        );
+    }
+    repo.record_image(
+        computer,
+        &crate::domain::image::GuestImage::try_new("macro-box-agent/2099-01-01").unwrap(),
+    )
+    .await
+    .unwrap();
+    let reimaged = own_attempts(&repo, &rollout, computer).await;
+    assert!(reimaged.iter().all(|attempt| attempt.before_image));
+    let mut own: Vec<&crate::domain::release_rollout::RolloutAttempt> = reimaged.iter().collect();
+    own.sort_by_key(|attempt| attempt.id);
+    assert_eq!(crate::domain::release_rollout::exclusion(&own), None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -1503,7 +1762,7 @@ async fn finishing_an_update_and_starting_the_next_never_deadlock(pool: PgPool) 
             .unwrap();
         let next = bundle(&format!("{:f>40}", round));
         let (finished, started) = tokio::join!(
-            repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied),
+            repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied.into()),
             repo.request_runtime_update(computer, &next, &hosts),
         );
         assert!(finished.unwrap(), "round {round}");
@@ -1600,4 +1859,65 @@ async fn a_claim_after_a_pass_halted_the_channel_sees_the_halt(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert!(claimed.halted);
+}
+
+/// A computer's guest is busy while a runtime command it was sent has no
+/// outcome and its deadline has not passed; other commands don't count.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn channel_computers_say_whose_guest_runs_a_runtime_command(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let busy = || async {
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .guest_busy
+    };
+    let send = |capability: &'static str, deadline_ms: i64| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query!(
+                "INSERT INTO hosted_runtime_guest_command (id, computer_id, capability, deadline_ms)
+                 VALUES ($1, $2, $3, $4)",
+                id,
+                computer.as_uuid(),
+                capability,
+                deadline_ms,
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            id
+        }
+    };
+
+    assert!(!busy().await);
+    // Not a runtime command.
+    send("agentDeliver", 60_000).await;
+    assert!(!busy().await);
+    // A runtime command whose deadline passed with no outcome: lost.
+    send("runtimeInstall", 0).await;
+    assert!(!busy().await);
+
+    let install = send("runtimeInstall", 900_000).await;
+    assert!(busy().await);
+    sqlx::query!(
+        r#"UPDATE hosted_runtime_guest_command
+           SET outcome = '{"area": "runtime"}', outcome_at = now() WHERE id = $1"#,
+        install,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!busy().await);
+
+    send("runtimeUpdate", 900_000).await;
+    assert!(busy().await);
 }

@@ -15,8 +15,8 @@ use serde_json::{Map, Value, json};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
+use webhook::domain::mcp::models::MCP_EVENT_NAMES;
 use webhook::domain::mcp::models::McpTtlRequest;
-use webhook::domain::models::WEBHOOK_EVENT_NAMES;
 use webhook_signature::standard::SigningSecret;
 
 /// The extension's identifier in `capabilities.extensions`.
@@ -234,7 +234,7 @@ const UNKNOWN: &str = "unknown";
 
 /// Records `name` as the request's event name when Macro defines it.
 fn record_event_name(name: &str) {
-    let known = name == QUERY_EVENT || WEBHOOK_EVENT_NAMES.contains(&name);
+    let known = name == QUERY_EVENT || MCP_EVENT_NAMES.contains(&name);
     tracing::Span::current().record("mcp.event.name", if known { name } else { UNKNOWN });
 }
 

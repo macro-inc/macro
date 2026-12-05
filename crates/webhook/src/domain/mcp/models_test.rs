@@ -163,3 +163,16 @@ fn ciphertext_travels_as_base64() {
         ciphertext
     );
 }
+
+#[test]
+fn every_mcp_event_is_a_stable_public_event() {
+    for name in MCP_EVENT_NAMES {
+        let entry = event_stream::domain::catalog::entry(name)
+            .unwrap_or_else(|| panic!("{name} is not in the event catalog"));
+        assert_eq!(
+            entry.stage,
+            macro_event_broker::access::Stage::Stable,
+            "{name} is not stable"
+        );
+    }
+}

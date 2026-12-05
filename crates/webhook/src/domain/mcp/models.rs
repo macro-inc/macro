@@ -13,6 +13,59 @@ use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 use webhook_signature::standard::SigningSecret;
 
+/// Event types MCP Events offers: stable public events (each is a
+/// `Stage::Stable` entry of `event_stream`'s catalog, a test checks), held
+/// to this list so a newly public event is offered only once it is
+/// described to clients.
+pub const MCP_EVENT_NAMES: &[&str] = &[
+    "document.created",
+    "document.updated",
+    "document.deleted",
+    "document.copied",
+    "document.interaction",
+    "channel.created",
+    "channel.updated",
+    "channel.deleted",
+    "channel.participant_added",
+    "channel.participant_removed",
+    "channel.access_requested",
+    "channel.picture_changed",
+    "message.posted",
+    "message.patched",
+    "message.deleted",
+    "message.attachment_created",
+    "message.attachment_removed",
+    "message.mentioned",
+    "webhook.created",
+    "webhook.updated",
+    "webhook.deleted",
+    "webhook.validated",
+    "agent_trigger.new",
+    "agent_trigger.existing",
+    "agent_session.opened",
+    "agent_session.turn_started",
+    "agent_session.turn_ended",
+    "agent_session.command_rejected",
+    "agent_session.settled",
+    "agent_session.waiting_for_input",
+    "agent_session.input_received",
+    "agent_session.stopped",
+    "agent_session.renamed",
+    "agent_session.deleted",
+    "user.picture_changed",
+    "call.started",
+    "call.ended",
+    "call.participant_joined",
+    "call.participant_left",
+    "call.recording_ready",
+    "call.summarized",
+    "call.ringing",
+    "call.answered",
+    "call.declined",
+    "call.invited",
+    "passwords.access_request.resolved",
+];
+
 /// Prefix of a derived subscription id.
 const SUBSCRIPTION_ID_PREFIX: &str = "sub_";
 /// Bytes of the key digest kept in a subscription id (128 bits).

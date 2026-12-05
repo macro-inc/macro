@@ -83,8 +83,9 @@ pub enum GuestFrame {
 }
 
 /// The version of this protocol a guest speaks. The harness closes a socket
-/// whose hello names another.
-pub const PROTOCOL_VERSION: u16 = 1;
+/// whose hello names another, rather than misread its frames. 2: a runtime
+/// command's `result` is an object carrying a refusal's reason.
+pub const PROTOCOL_VERSION: u16 = 2;
 
 /// A guest's first frame.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,6 +1,6 @@
 //! The document storage service's side of MCP Events: its internal
 //! subscription routes (`webhook::inbound::mcp_router`) and its live event
-//! stream (`GET /webhook/events/stream`), called as the subscriber with the
+//! stream (`POST /events/stream`), called as the subscriber with the
 //! internal key.
 
 use futures::StreamExt as _;
@@ -23,8 +23,8 @@ pub(super) const SUBSCRIBE_PATH: &str = "internal/mcp/event_subscriptions";
 /// `MCP_EVENT_UNSUBSCRIBE_PATH`, likewise.
 const UNSUBSCRIBE_PATH: &str = "internal/mcp/event_subscriptions/unsubscribe";
 /// The live event stream webhooks' SSE clients read.
-pub(super) const STREAM_PATH: &str = "webhook/events/stream";
-/// The stream's heartbeat event, `webhook::domain::stream::STREAM_HEARTBEAT_EVENT`.
+pub(super) const STREAM_PATH: &str = "events/stream";
+/// The stream's heartbeat event, `event_stream::domain::models::STREAM_HEARTBEAT_EVENT`.
 const HEARTBEAT_EVENT: &str = "heartbeat";
 /// Connecting to the service.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);

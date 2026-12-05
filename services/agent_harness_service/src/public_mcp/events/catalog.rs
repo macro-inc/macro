@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 use webhook::domain::mcp::catalog::event_description;
 use webhook::domain::mcp::filter::{MAX_VALUE_LEN, MAX_VALUES, McpEventFilter};
-use webhook::domain::models::WEBHOOK_EVENT_NAMES;
+use webhook::domain::mcp::models::MCP_EVENT_NAMES;
 
 /// The type that takes a request in words.
 pub(crate) const QUERY_EVENT: &str = "macro.events";
@@ -95,11 +95,7 @@ pub(crate) fn selection(name: &str, arguments: &Value) -> Result<Selection, Even
             filter,
         });
     }
-    let Some(name) = WEBHOOK_EVENT_NAMES
-        .iter()
-        .copied()
-        .find(|known| *known == name)
-    else {
+    let Some(name) = MCP_EVENT_NAMES.iter().copied().find(|known| *known == name) else {
         return Err(EventsError::UnknownEvent);
     };
     let EventArguments { ids } = serde_json::from_value(arguments.clone())
@@ -152,7 +148,7 @@ pub(crate) static EVENT_TYPES: LazyLock<Vec<Value>> = LazyLock::new(|| {
         },
         "payloadSchema": payload_schema(),
     })];
-    types.extend(WEBHOOK_EVENT_NAMES.iter().map(|name| {
+    types.extend(MCP_EVENT_NAMES.iter().map(|name| {
         json!({
             "name": name,
             "description": event_description(name).unwrap_or_default(),

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO imap_folder_state (link_id, folder_id, uid_validity, scan_after, scan_uid_next,\n            scan_messages, scan_highest_modseq, scan_kind, scan_changed_since, rescan_required,\n            repair_due_at, unreadable_due_at, repair_after, backfill_after, rebuilding,\n            last_pass_at, status_checked_at, scan_window_end)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)\n        ON CONFLICT (link_id, folder_id) DO UPDATE SET\n            uid_validity = EXCLUDED.uid_validity,\n            uid_next = CASE WHEN imap_folder_state.uid_validity = EXCLUDED.uid_validity\n                THEN imap_folder_state.uid_next END,\n            messages = CASE WHEN imap_folder_state.uid_validity = EXCLUDED.uid_validity\n                THEN imap_folder_state.messages END,\n            highest_modseq = CASE WHEN imap_folder_state.uid_validity = EXCLUDED.uid_validity\n                THEN imap_folder_state.highest_modseq END,\n            last_full_sync_at = CASE WHEN imap_folder_state.uid_validity = EXCLUDED.uid_validity\n                THEN imap_folder_state.last_full_sync_at END,\n            full_sync_due_at = CASE WHEN imap_folder_state.uid_validity = EXCLUDED.uid_validity\n                THEN imap_folder_state.full_sync_due_at END,\n            scan_after = EXCLUDED.scan_after,\n            scan_uid_next = EXCLUDED.scan_uid_next,\n            scan_messages = EXCLUDED.scan_messages,\n            scan_highest_modseq = EXCLUDED.scan_highest_modseq,\n            scan_kind = EXCLUDED.scan_kind,\n            scan_changed_since = EXCLUDED.scan_changed_since,\n            rescan_required = EXCLUDED.rescan_required,\n            repair_due_at = EXCLUDED.repair_due_at,\n            unreadable_due_at = EXCLUDED.unreadable_due_at,\n            repair_after = EXCLUDED.repair_after,\n            backfill_after = EXCLUDED.backfill_after,\n            rebuilding = EXCLUDED.rebuilding,\n            last_pass_at = EXCLUDED.last_pass_at,\n            status_checked_at = EXCLUDED.status_checked_at,\n            scan_window_end = EXCLUDED.scan_window_end\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0ae7a46800ec7e5eaf86fbbe086c8e05ac18baf03a6fdc37bc7ff6298b97c9c2"
+}

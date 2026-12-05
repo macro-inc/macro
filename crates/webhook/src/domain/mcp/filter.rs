@@ -13,8 +13,8 @@
 #[path = "filter_test.rs"]
 mod test;
 
-use crate::domain::mcp::models::MAX_FILTER_BYTES;
-use crate::domain::models::{WEBHOOK_EVENT_NAMES, WebhookFilter};
+use crate::domain::mcp::models::{MAX_FILTER_BYTES, MCP_EVENT_NAMES};
+use crate::domain::models::WebhookFilter;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -241,6 +241,7 @@ impl McpEventFilter {
                     source: WebhookFilter {
                         events: filter.event_names(),
                         ids,
+                        entity_types: None,
                     },
                     filter,
                 }
@@ -274,7 +275,7 @@ impl McpFilterClause {
         if let Some(unknown) = self
             .events
             .iter()
-            .find(|event| !WEBHOOK_EVENT_NAMES.contains(&event.as_str()))
+            .find(|event| !MCP_EVENT_NAMES.contains(&event.as_str()))
         {
             return Err(McpFilterError::UnknownEvent(unknown.clone()));
         }
