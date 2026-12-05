@@ -12,7 +12,6 @@ pub fn is_own_inbox(owner: &MacroUserIdStr<'_>, caller: &str) -> bool {
 }
 
 /// Whether this email link needs a provider calendar grant.
-#[cfg(feature = "mailbox")]
 pub fn calendar_permission_required(
     provider: email_types::service::link::UserProvider,
     granted_scopes: &[String],

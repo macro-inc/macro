@@ -9,9 +9,7 @@ use crate::computer_admin::{ComputerOperations, WakeFound};
 use crate::ids::{ComputerId, HostId};
 use crate::models::ComputerStatusKind;
 use crate::moves::{ComputerMove, ComputerMoves, HostMoves};
-use crate::ports::{
-    ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices, UsageHistory,
-};
+use crate::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices, UsageHistory};
 use crate::service::{Clock, ComputerError};
 
 impl<Repo, Machines, Registry, Time, SetupNotifier> ComputerOperations

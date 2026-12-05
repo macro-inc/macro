@@ -15,7 +15,7 @@ use hosted_runtimes_core::computer_admin::{
 };
 use hosted_runtimes_core::ids::{ComputerId, HostId};
 use macro_user_id::user_id::MacroUserIdStr;
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::confirm;
 use crate::control_plane::ControlPlane;

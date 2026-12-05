@@ -6,17 +6,16 @@ version = "0.1.0"
 
 [features]
 calendar_invitations = ["email_core/calendar_invitations"]
-mailbox = ["dep:email_api_client_core", "dep:email_types", "email_core/mailbox"]
+mailbox = ["dep:email_api_client_core", "email_core/mailbox"]
 attachment = ["email_core/attachment"]
 ai_tools = ["email_core/ai_tools"]
 gmail_senders = [
   "gmail_token",
   "dep:gmail_client",
-  "dep:email_types",
 ]
 gmail_token = ["dep:authentication_service_client", "dep:google_token", "dep:redis"]
 http_client = ["dep:reqwest"]
-sqs = ["dep:email_types", "dep:sqs_client"]
+sqs = ["dep:sqs_client"]
 s3 = ["dep:aws-sdk-s3"]
 
 [dependencies]
@@ -30,7 +29,7 @@ either = { workspace = true }
 email_api_client_core = { workspace = true, optional = true  }
 email_core = { workspace = true, default-features = false  }
 email_db_client = { workspace = true }
-email_types = { workspace = true, optional = true }
+email_types = { workspace = true }
 email_utils = { workspace = true }
 entity_access_db_utils = {workspace = true}
 entity_kind = { workspace = true }
