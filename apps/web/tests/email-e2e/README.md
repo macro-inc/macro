@@ -24,8 +24,9 @@ Redis, an ElasticMQ and a Kafka broker in `EMAIL_E2E_*`), the repository's
 `bun install`, and Chromium (`bunx playwright install chromium`, or
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). `EMAIL_E2E_BROWSER_WORKERS` sets how
 many tests run at once (4); each runs three services and a browser, and half
-as many stacks again wait started for the next tests (about 0.5 GB, 40
-Postgres connections and one Redis database each).
+as many stacks again wait started for the next tests (about 0.5 GB and one
+Redis database each; a waiting stack holds about 25 Postgres connections, one
+running a test about 50).
 
 On a shared host, run builds and suites under `ionice -c3 nice -n10` with
 `CARGO_BUILD_JOBS=2`, `EMAIL_E2E_BROWSER_WORKERS=1` and `EMAIL_E2E_STACK_POOL=0`.
