@@ -6,6 +6,9 @@
 //! `document_storage_service` and exported as SDL.
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
+// The merged mutation root nests one async future per adapter; its layout
+// passes the default limit, as in `document_storage_service`.
+#![recursion_limit = "256"]
 
 /// Cross-domain fields composed onto Soup entities.
 mod edges;
