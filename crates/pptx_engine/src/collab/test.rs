@@ -598,3 +598,66 @@ fn entry_changes_keep_their_json() {
         serde_json::from_str(r#"{"container":"pptxMeta","key":"format","value":"1"}"#).unwrap();
     assert!(matches!(parsed, CollabChange::Entry(_)));
 }
+
+/// An upgrade not yet written stands when a format-1 change from another
+/// peer comes in first.
+#[test]
+fn an_upgrade_survives_remote_changes_before_it_is_written() {
+    let (_, mut a, mut b) = peers();
+    let slide = b.slides()[1].id;
+    let from_b = edit(
+        &mut b,
+        serde_json::json!([{ "op": "setText", "slide": slide, "shape": 2, "text": "From B" }]),
+    );
+    a.upgrade_collab_layout().unwrap();
+    a.apply_collab_changes(&from_b).unwrap();
+    assert_eq!(a.collab_layout(), Some(Layout::Text));
+    let changes = a.collab_changes().unwrap();
+    assert!(
+        changes.contains(
+            &EntryChange {
+                container: container::META.into(),
+                key: "format".into(),
+                value: Some("2".into()),
+            }
+            .into()
+        )
+    );
+    b.apply_collab_changes(&changes).unwrap();
+    assert_eq!(texts(&mut b), [vec!["Title", "Body"], vec!["From B"]]);
+    assert_eq!(a.collab_entries(), b.collab_entries());
+}
+
+/// Concurrent edits can leave a shared text that the codec never writes:
+/// empty, or without its final paragraph end. The body stays valid and
+/// nobody owes a change for it.
+#[test]
+fn texts_left_odd_by_concurrent_edits_stay_valid_and_owe_nothing() {
+    let (entries, mut a, _) = text_peers();
+    let key = "/ppt/slides/slide1.xml|3|3";
+    let mut empty = entries.text(key).unwrap().clone();
+    empty.body.chars.clear();
+    let mut unended = entries.text(key).unwrap().clone();
+    unended.body.chars.pop();
+    for (entry, expected) in [(empty, ""), (unended, "Body")] {
+        a.apply_collab_changes(&[CollabChange::Text(TextChange {
+            text: key.into(),
+            edit: TextEdit::Set { entry },
+        })])
+        .unwrap();
+        assert_eq!(texts(&mut a)[0][1], expected);
+        assert_valid(&mut a);
+        // An edit elsewhere on the slide writes only itself.
+        let slide = a.slides()[0].id;
+        let changes = edit(
+            &mut a,
+            serde_json::json!([{ "op": "insertText", "slide": slide, "shape": 2,
+                "at": { "paragraph": 0, "offset": 0 }, "text": "x" }]),
+        );
+        let typed: Vec<&str> = text_changes(&changes)
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect();
+        assert_eq!(typed, ["/ppt/slides/slide1.xml|2|2"], "{changes:#?}");
+    }
+}

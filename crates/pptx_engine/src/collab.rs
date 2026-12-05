@@ -49,7 +49,9 @@ use text_body::{DeltaOp, TextBody};
 pub const FORMAT_VERSION: u32 = 2;
 
 /// How the shared maps hold a presentation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+///
+/// Ordered oldest first: a presentation never moves back to an older layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Layout {
     /// Format 1: every shape whole, its text included.
     #[default]
@@ -485,6 +487,10 @@ impl Diff<'_> {
             let key = scoped(prefix, &item);
             match self.entries.text(&key) {
                 Some(old) if old.body == split.body => {}
+                // The shared text as the codec writes and reads it back (it
+                // normalizes a few shapes concurrent edits can leave, like
+                // a missing final paragraph end): owes nothing either.
+                Some(old) if text_layout::read_back(old).as_ref() == Some(&split.body) => {}
                 Some(old) if old.body.tag == split.body.tag => {
                     let head = (old.body.head != split.body.head).then(|| split.body.head.clone());
                     let delta = text_body::to_utf16(&old.body.chars, &old.body.diff(&split.body));
@@ -756,6 +762,10 @@ impl Presentation {
 
     /// Applies entry changes made by other peers (or by undo/redo of the
     /// shared maps), rebuilding the parts they touch.
+    ///
+    /// On an error nothing changes here, but the shared maps already hold
+    /// the changes: the caller should reopen from them
+    /// ([`Presentation::from_entries`]) rather than keep editing.
     pub fn apply_collab_changes(&mut self, changes: &[CollabChange]) -> Result<EditResult> {
         let Some(mirror) = self.collab.clone() else {
             return Err(Error::InvalidEdit(
@@ -769,8 +779,10 @@ impl Presentation {
         // Another peer may have moved the maps to a layout this engine
         // can't read (refused), or to format 2 (followed from now on).
         let layout = next.entries.layout()?;
+        // An upgrade this peer hasn't written yet (the maps still say
+        // format 1) stands.
         if next.entries.is_seeded() {
-            next.layout = layout;
+            next.layout = next.layout.max(layout);
         }
         let main = assemble::main_part(&next.entries).unwrap_or_else(|| self.main_part.clone());
         let mut affected = BTreeSet::new();

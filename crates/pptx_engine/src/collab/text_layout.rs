@@ -42,11 +42,13 @@ fn shape_bodies(doc: &XmlDoc) -> Vec<(NodeId, String)> {
         .filter(|&n| doc.is(n, Ns::P, "txBody"))
         .filter_map(|body| {
             let sp = doc.parent(body).filter(|&p| doc.is(p, Ns::P, "sp"))?;
+            // The key separator never appears in an item (ids are numbers
+            // in valid files).
             let id = doc
                 .path(sp, Ns::P, &["nvSpPr", "cNvPr"])
                 .and_then(|n| doc.attr(n, "id"))
                 .unwrap_or("x")
-                .to_owned();
+                .replace(super::KEY_SEPARATOR, "_");
             let mut item = id.clone();
             let mut n = 2;
             while !seen.insert(item.clone()) {
@@ -77,10 +79,22 @@ pub(super) fn split(doc: &mut XmlDoc) -> Vec<SplitBody> {
     out
 }
 
-/// The XML a shared text writes: its raw XML while its content is
-/// unchanged.
-pub(super) fn body_xml(entry: &TextEntry) -> String {
-    entry.body.guarded_xml(&entry.raw, &entry.hash)
+/// A shared text's body element, parsed: its raw XML while its content is
+/// unchanged and that XML is a text body, else its content written fresh.
+fn body_doc(entry: &TextEntry) -> Option<XmlDoc> {
+    let is_body = |doc: &XmlDoc| doc.local(doc.root()) == "txBody";
+    let guarded = entry.body.guarded_xml(&entry.raw, &entry.hash);
+    XmlDoc::parse(guarded.as_bytes(), "txBody")
+        .ok()
+        .filter(is_body)
+        .or_else(|| XmlDoc::parse(entry.body.to_xml().as_bytes(), "txBody").ok())
+        .filter(is_body)
+}
+
+/// A shared text's content as the engine reads it back once written.
+pub(super) fn read_back(entry: &TextEntry) -> Option<TextBody> {
+    let doc = body_doc(entry)?;
+    TextBody::from_xml(&doc, doc.root())
 }
 
 /// Puts the shared bodies back into a shape fragment stored under
@@ -93,12 +107,11 @@ pub(super) fn join(doc: &mut XmlDoc, shape_key: &str, entries: &Entries) {
         .filter_map(|n| Some((n, doc.attr(n, PLACEHOLDER_ATTR)?.to_owned())))
         .collect();
     for (placeholder, item) in placeholders {
-        let xml = entries
+        let body = entries
             .text(&scoped(shape_key, &item))
-            .map_or_else(|| EMPTY_BODY.to_owned(), body_xml);
-        let parsed = XmlDoc::parse(xml.as_bytes(), "txBody")
-            .or_else(|_| XmlDoc::parse(EMPTY_BODY.as_bytes(), "txBody"));
-        let Ok(body) = parsed else {
+            .and_then(body_doc)
+            .or_else(|| XmlDoc::parse(EMPTY_BODY.as_bytes(), "txBody").ok());
+        let Some(body) = body else {
             continue;
         };
         let node = doc.import_verbatim(&body, body.root());

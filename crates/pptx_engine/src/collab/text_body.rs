@@ -268,6 +268,11 @@ impl TextBody {
             write_paragraph(&mut out, &self.chars[i..end], self.chars.get(end));
             i = end + 1;
         }
+        // A body has at least one paragraph (concurrent deletes can empty
+        // the text).
+        if self.chars.is_empty() {
+            out.push_str("<a:p/>");
+        }
         out.push_str(&format!("</{}>", self.tag));
         out
     }
