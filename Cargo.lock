@@ -1009,6 +1009,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
+ "teammates_control",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -22164,14 +22165,11 @@ dependencies = [
 name = "teammates_admin"
 version = "0.1.0"
 dependencies = [
- "agent_credentials",
- "agent_mailbox",
  "axum",
  "chrono",
  "clap",
  "computer_id",
  "computer_types",
- "feature_flags",
  "firecracker_host_api",
  "futures",
  "hosted_runtimes",
@@ -22195,7 +22193,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sqlx",
  "tar",
  "team_agents",
  "teammate_guest_protocol",
@@ -22219,9 +22216,14 @@ name = "teammates_control"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "constant_time_eq 0.3.1",
  "hosted_runtimes",
+ "macro_authorization",
  "macro_db_migrator",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
  "semver",
  "serde",
  "serde_json",
@@ -22233,6 +22235,7 @@ dependencies = [
  "tracing",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
  "zeroize",
 ]
