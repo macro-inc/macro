@@ -1,0 +1,61 @@
+crates/code_execution/src/domain/service.rs
+  s_d441da060e347c::t_f089a746b6277c 107,209-212,399-400,440-444,454-457
+crates/code_execution/src/outbound/deno/test/backstop.rs
+  s_d441da060e347c::t_7652346d7518c9 1-306
+crates/code_execution/src/domain/models.rs
+  s_d441da060e347c::t_0a052e82ac89d5 3,31-57,354-356
+crates/agent_code_mode/src/domain/service.rs
+  s_d441da060e347c::t_f0b7a2439171f6 543
+crates/code_execution/src/domain/service/test.rs
+  s_d441da060e347c::t_8594eb9cf24f64 146
+  s_d441da060e347c::t_f0b7a2439171f6 47,78,272,698,715
+  s_d441da060e347c::t_211d7cd80702e6 127,243
+services/agent_harness_service/src/code_mode/test.rs
+  s_d441da060e347c::t_f0b7a2439171f6 963
+  s_d441da060e347c::t_211d7cd80702e6 974
+crates/agent_code_mode/src/inbound/toolset/test.rs
+  s_d441da060e347c::t_f0b7a2439171f6 420
+  s_d441da060e347c::t_211d7cd80702e6 432
+crates/code_execution/src/domain/ports.rs
+  s_d441da060e347c::t_0a052e82ac89d5 1-3,32-49
+  s_d441da060e347c::t_9b342ef34841db 50
+crates/agent_code_mode/src/domain/user.rs
+  s_d441da060e347c::t_f0b7a2439171f6 164
+crates/code_execution/src/outbound/deno/exit/test.rs
+  s_d441da060e347c::t_211d7cd80702e6 224,285
+  s_d441da060e347c::t_f0b7a2439171f6 214,275
+crates/code_execution/src/outbound/deno/backstop.mjs
+  s_d441da060e347c::t_d0410d5ec27495 132,135-151,153-154,156-157,175-176,189-190,214,323-324,333,336
+  s_d441da060e347c::t_21fd429e5d916c 1-131,133-134,152,155,158-174,177-188,191-213,215-322,325-332,334-335,337-340
+crates/code_execution/src/outbound/deno/test/module.rs
+  s_d441da060e347c::t_f0b7a2439171f6 42
+services/agent_harness_service/src/routine_code.rs
+  s_d441da060e347c::t_f0b7a2439171f6 355
+crates/code_execution/src/domain/service/program.rs
+  s_d441da060e347c::t_0a052e82ac89d5 21,32-42,53,57,69-70
+crates/code_execution/src/outbound/deno.rs
+  s_d441da060e347c::t_14acf4dc03ee2b 24,287-295,409-414,420-421,511-514,710-713,764-849,864-865,880,907-908,932-938,955
+  s_d441da060e347c::t_8898c8333ddc11 859
+crates/code_execution/src/outbound/deno/test.rs
+  s_d441da060e347c::t_f0b7a2439171f6 73,188,287,343,411,619,861,890,1018,1065,1128,1430,1506,1763,1818,1878,1912,1939,1988,2046,2088
+  s_d441da060e347c::t_211d7cd80702e6 54
+  s_d441da060e347c::t_8898c8333ddc11 3
+crates/code_execution/src/outbound/deno/bootstrap.mjs
+  s_d441da060e347c::t_c2925ca3b22106 22-26,205-208,281-284,337-352,391-393
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8ba8f72f04cf4f181b6dd0ddb5704a9d6e60b1ec",
+  "prompts": {},
+  "sessions": {
+    "s_d441da060e347c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c556b27-f761-46ed-9efe-e63dc967d34b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
