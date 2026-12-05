@@ -17,16 +17,17 @@
 //!    and record its checksum. Build `.#macro-box-firecracker` at the image
 //!    commit and publish the compressed files and digests to the cache bucket.
 //!    Reuse the manifest for an already published version from that commit.
-//! 4. `roll out`: in the `teammates-<env>` GitHub environment, whose
-//!    `TEAMMATES_OPERATOR_KEY` secret is its only credential (no database,
-//!    Doppler or AWS access, and its rules gate prod): `images publish`,
+//! 4. `roll out`: with only the environment's `TEAMMATES_OPERATOR_KEY`, read
+//!    from agent-harness-service's Doppler config (`dev` or `prd`; no
+//!    database or AWS access; prod only from `main` by a repository admin or
+//!    maintainer, checked in `validate`): `images publish`,
 //!    `images wait-staged` until every admitting host has staged it, then
 //!    `images set-desired` for the agent and regular families. The control
 //!    plane converges every computer; no computer list or batch size.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
-    Concurrency, Env, Environment, Event, Job, Level, Permissions, Run, Schedule, Step, Workflow,
+    Concurrency, Env, Event, Job, Level, Permissions, Run, Schedule, Step, Workflow,
     WorkflowDispatch, WorkflowInput,
 };
 
@@ -208,7 +209,9 @@ fn validate() -> Job {
                     "IMAGE_VERSION",
                     RESOLVE.outputs.image_version.read(),
                 ))
-                .add_env(Env::new("SOURCE_SHA", RESOLVE.outputs.source_sha.read())),
+                .add_env(Env::new("SOURCE_SHA", RESOLVE.outputs.source_sha.read()))
+                // To read the dispatcher's role for a prod rollout.
+                .add_env(Env::new("GH_TOKEN", github().token())),
         )
 }
 
@@ -310,11 +313,6 @@ fn roll_out() -> Job {
             VALIDATE.outputs.environment.read()
         ))
         .needs(vec![VALIDATE.to_string(), BUILD.to_string()])
-        // The environment holds the operator key, and its rules gate prod.
-        .environment(Environment {
-            name: format!("teammates-{}", VALIDATE.outputs.environment.read()),
-            url: None,
-        })
         .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(STAGE_TIMEOUT_MINUTES + 30)
         .add_env(("FILES_DIR", FILES_PATH.as_str()))
@@ -332,10 +330,7 @@ fn roll_out() -> Job {
                 .shell("bash")
                 .add_env(("CLI_SHA256", BUILD.outputs.cli_sha256.read()))
                 .add_env(("STAGE_TIMEOUT_MINUTES", STAGE_TIMEOUT_MINUTES.to_string()))
-                .add_env(Env::new(
-                    "TEAMMATES_OPERATOR_KEY",
-                    vars::TEAMMATES_OPERATOR_KEY,
-                ))
+                .add_env(Env::new("DOPPLER_TOKEN", vars::DOPPLER_TOKEN))
                 .add_env(Env::new(
                     "RUN_URL",
                     format!(

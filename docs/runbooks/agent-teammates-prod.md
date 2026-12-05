@@ -338,9 +338,9 @@ created from; an image upgrade stages it`.
 The harness's image upgrade pass runs in every environment, and an upgrade
 may name no computers: it stages the image and builds its goldens on every
 admitting host, so a new production fleet can get its first golden. The
-**Firecracker image rollout** workflow takes `prod`: it runs in the
-`teammates-prod` GitHub environment with its operator key and rolls out
-through the images commands. The `image-upgrade` CLI's `Environment` still
+**Firecracker image rollout** workflow takes `prod` (dispatched from `main`
+by a repository admin or maintainer): it reads the `prd` operator key from
+Doppler and rolls out through the images commands. The `image-upgrade` CLI's `Environment` still
 accepts only `dev`.
 
 1. Choose an image already proven on dev. Read its version and source commit

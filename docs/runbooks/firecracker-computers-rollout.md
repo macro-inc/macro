@@ -153,8 +153,9 @@ not shared across `zfs send`.
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds `teammates_admin`. Its roll-out job, in the
-  `teammates-<env>` GitHub environment with only its `TEAMMATES_OPERATOR_KEY`,
+  cache bucket, and builds `teammates_admin`. Its roll-out job, with only the
+  environment's `TEAMMATES_OPERATOR_KEY` (from agent-harness-service's Doppler
+  `dev` or `prd`; prod only from `main` by a repository admin or maintainer),
   verifies the CLI's checksum, then runs `images publish`, `images
   wait-staged` and `images set-desired` for both families.
   Subsequent rollouts of the same version and source commit reuse its

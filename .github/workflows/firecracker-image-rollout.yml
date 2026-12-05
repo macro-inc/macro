@@ -80,9 +80,15 @@ jobs:
             exit 1
           }
 
-          # Prod is gated by the teammates-prod GitHub environment's reviewers and its
-          # main-only rule; anything else is refused here.
           [[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+          # Prod only from main, by a repository admin or maintainer (`role_name`: the
+          # legacy `permission` field reports maintain as write).
+          if [[ $ENVIRONMENT == prod ]]; then
+            [[ $GITHUB_REF == refs/heads/main ]] || fail "a prod rollout is dispatched from main"
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
+            [[ $role == admin || $role == maintain ]] \
+              || fail "a prod rollout needs a repository admin or maintainer; $GITHUB_ACTOR is $role"
+          fi
 
           # Immutable versions only: a name, a date and a letter. Never a branch,
           # 'latest' or 'main'.
@@ -110,6 +116,7 @@ jobs:
           ENVIRONMENT: ${{ steps.resolve.outputs.environment }}
           IMAGE_VERSION: ${{ steps.resolve.outputs.image_version }}
           SOURCE_SHA: ${{ steps.resolve.outputs.source_sha }}
+          GH_TOKEN: ${{ github.token }}
   check-teammate:
     needs:
       - validate
@@ -411,8 +418,6 @@ jobs:
       - build
     name: Roll out (${{ needs.validate.outputs.environment }})
     runs-on: namespace-profile-linux-small
-    environment:
-      name: teammates-${{ needs.validate.outputs.environment }}
     env:
       FILES_DIR: target/firecracker-image
       CLI_DIR: target/firecracker-image-cli
@@ -431,11 +436,11 @@ jobs:
           path: target/firecracker-image-cli
       - name: Publish the image, wait until it is staged, set it desired
         run: |
-          # In the teammates-<env> GitHub environment: publish the image through the
-          # environment's teammates control plane, wait until every admitting host has
-          # staged it, then make it the desired image of both families. The harness
-          # converges every computer onto it. The only credential is the environment's
-          # TEAMMATES_OPERATOR_KEY; teammates_admin sends GITHUB_RUN_ID as the actor.
+          # Publish the image through the environment's teammates control plane, wait
+          # until every admitting host has staged it, then make it the desired image of
+          # both families. The harness converges every computer onto it. The CLI's only
+          # credential is the environment's TEAMMATES_OPERATOR_KEY, read from
+          # agent-harness-service's Doppler config; it sends GITHUB_RUN_ID as the actor.
           set -euo pipefail
 
           fail() {
@@ -444,8 +449,6 @@ jobs:
           }
 
           [[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
-          [[ -n ${TEAMMATES_OPERATOR_KEY:-} ]] \
-            || fail "the teammates-$ENVIRONMENT GitHub environment has no TEAMMATES_OPERATOR_KEY secret"
 
           bin="$CLI_DIR/teammates_admin"
           [[ ${CLI_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || fail "the rollout CLI checksum is missing or invalid"
@@ -456,6 +459,23 @@ jobs:
 
           files="$FILES_DIR/files.json"
           [ -s "$files" ] || fail "the build job's digests are missing"
+
+          case $ENVIRONMENT in
+            dev) config=dev ;;
+            prod) config=prd ;;
+          esac
+          secrets=$(mktemp -d "$RUNNER_TEMP/image-rollout.XXXXXX")
+          chmod 700 "$secrets"
+          trap 'rm -rf "$secrets"' EXIT
+          curl --fail --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $DOPPLER_TOKEN" \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=$config&format=json&secrets=TEAMMATES_OPERATOR_KEY" \
+            >"$secrets/harness.json" || fail "agent-harness-service/$config's operator key could not be read from Doppler"
+          operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json") \
+            || fail "agent-harness-service/$config has no TEAMMATES_OPERATOR_KEY in Doppler"
+          echo "::add-mask::$operator_key"
+          unset DOPPLER_TOKEN
+          export TEAMMATES_OPERATOR_KEY=$operator_key
 
           "$bin" images publish --version "$IMAGE_VERSION" --manifest "$files" --by "$RUN_URL" \
             | tee -a "$GITHUB_STEP_SUMMARY"
@@ -470,7 +490,7 @@ jobs:
         env:
           CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}
           STAGE_TIMEOUT_MINUTES: '180'
-          TEAMMATES_OPERATOR_KEY: ${{ secrets.TEAMMATES_OPERATOR_KEY }}
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ENVIRONMENT: ${{ needs.validate.outputs.environment }}
           IMAGE_VERSION: ${{ needs.validate.outputs.image_version }}

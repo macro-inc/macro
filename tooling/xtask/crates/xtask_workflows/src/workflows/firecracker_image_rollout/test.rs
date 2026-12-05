@@ -389,15 +389,23 @@ fn run_script(script: &str, bin: &Path, vars: &[(&str, &str)]) -> std::process::
     command.output().expect("run the script")
 }
 
-/// A downloaded `teammates_admin` that logs each call and the variables it
-/// was given, and the image's `files.json`, in a fresh directory.
+/// A downloaded `teammates_admin` that logs each call and the credentials it
+/// was given, a Doppler that answers `STUB_DOPPLER_KEY` for the config asked
+/// (logged), and the image's `files.json`, in a fresh directory.
 fn roll_out_fixture() -> (tempfile::TempDir, String) {
     let temp = tempfile::tempdir().expect("fixture directory");
     stub(
         temp.path(),
         "teammates_admin",
-        r#"printf '%s|key=%s|aws=%s\n' "$*" "$TEAMMATES_OPERATOR_KEY" "${AWS_ACCESS_KEY_ID:-none}" >> "$CLI_DIR/calls"
+        r#"printf '%s|key=%s|doppler=%s\n' "$*" "$TEAMMATES_OPERATOR_KEY" "${DOPPLER_TOKEN:-none}" >> "$CLI_DIR/calls"
 [ "$1 $2" != "images wait-staged" ] || [ -z "${STUB_NOT_STAGED:-}" ] || { echo 'not staged in time' >&2; exit 1; }"#,
+    );
+    stub(
+        temp.path(),
+        "curl",
+        r#"[[ "$*" == *"Authorization: Bearer doppler-token"* ]] || exit 22
+url=${@: -1}; config=${url#*config=}; echo "${config%%&*}" >> "$CLI_DIR/doppler"
+printf '{"TEAMMATES_OPERATOR_KEY":"%s"}' "$STUB_DOPPLER_KEY""#,
     );
     let sha = "1".repeat(64);
     let files: Vec<_> = ["vmlinux", "rootfs.ext4", "boot_args"]
@@ -420,7 +428,9 @@ fn roll_out(directory: &Path, digest: &str, extra: &[(&str, &str)]) -> std::proc
         ("CLI_DIR", directory),
         ("FILES_DIR", directory),
         ("CLI_SHA256", digest),
-        ("TEAMMATES_OPERATOR_KEY", "operator-key"),
+        ("DOPPLER_TOKEN", "doppler-token"),
+        ("STUB_DOPPLER_KEY", "operator-key"),
+        ("RUNNER_TEMP", directory),
         ("IMAGE_VERSION", VERSION),
         ("STAGE_TIMEOUT_MINUTES", "180"),
         ("RUN_URL", "https://example.invalid/run/1"),
@@ -447,22 +457,37 @@ fn the_roll_out_publishes_waits_for_staging_then_sets_both_families_with_only_th
     let (temp, digest) = roll_out_fixture();
     let output = roll_out(temp.path(), &digest, &[]);
     assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join("doppler")).expect("doppler asked"),
+        "dev\n"
+    );
     let manifest = temp.path().join("files.json");
     assert_eq!(
         calls(temp.path()),
         [
             format!(
-                "images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|aws=none",
+                "images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|doppler=none",
                 manifest.display()
             ),
-            format!("images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|aws=none"),
+            format!("images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|doppler=none"),
             format!(
-                "images set-desired agent {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|aws=none"
+                "images set-desired agent {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
             ),
             format!(
-                "images set-desired regular {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|aws=none"
+                "images set-desired regular {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
             ),
         ]
+    );
+}
+
+#[test]
+fn a_prod_roll_out_reads_the_prd_key() {
+    let (temp, digest) = roll_out_fixture();
+    let output = roll_out(temp.path(), &digest, &[("ENVIRONMENT", "prod")]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join("doppler")).expect("doppler asked"),
+        "prd\n"
     );
 }
 
@@ -485,8 +510,12 @@ fn the_roll_out_refuses_without_the_operator_key_or_a_verified_cli() {
     let mismatch = sha256_hex(b"other bytes");
     for (extra, message) in [
         (
-            vec![("TEAMMATES_OPERATOR_KEY", "")],
-            "the teammates-dev GitHub environment has no TEAMMATES_OPERATOR_KEY secret",
+            vec![("STUB_DOPPLER_KEY", "")],
+            "agent-harness-service/dev has no TEAMMATES_OPERATOR_KEY in Doppler",
+        ),
+        (
+            vec![("DOPPLER_TOKEN", "wrong")],
+            "agent-harness-service/dev's operator key could not be read from Doppler",
         ),
         (
             vec![("CLI_SHA256", "xyz")],
@@ -562,7 +591,7 @@ fn a_dispatch_rolls_out_its_inputs_and_the_schedule_rolls_todays_main_out_to_dev
 }
 
 #[test]
-fn the_roll_out_job_runs_in_the_teammates_environment_without_database_doppler_or_aws_access() {
+fn the_roll_out_job_has_no_database_or_aws_access_and_reads_its_key_from_doppler() {
     let yaml = super::firecracker_image_rollout()
         .to_string()
         .expect("render rollout workflow");
@@ -574,13 +603,12 @@ fn the_roll_out_job_runs_in_the_teammates_environment_without_database_doppler_o
     );
 
     let rollout = yaml.split("\n  roll-out:\n").nth(1).expect("rollout job");
-    assert!(rollout.contains("name: teammates-${{ needs.validate.outputs.environment }}"));
-    assert!(rollout.contains("TEAMMATES_OPERATOR_KEY: ${{ secrets.TEAMMATES_OPERATOR_KEY }}"));
+    assert!(rollout.contains("DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}"));
     assert!(rollout.contains("CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}"));
     for forbidden in [
+        "environment:",
         "secretsmanager",
         "macro-db",
-        "DOPPLER",
         "AWS_",
         "DATABASE",
         "cargo ",

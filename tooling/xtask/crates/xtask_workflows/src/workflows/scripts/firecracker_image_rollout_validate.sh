@@ -7,9 +7,15 @@ fail() {
   exit 1
 }
 
-# Prod is gated by the teammates-prod GitHub environment's reviewers and its
-# main-only rule; anything else is refused here.
 [[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+# Prod only from main, by a repository admin or maintainer (`role_name`: the
+# legacy `permission` field reports maintain as write).
+if [[ $ENVIRONMENT == prod ]]; then
+  [[ $GITHUB_REF == refs/heads/main ]] || fail "a prod rollout is dispatched from main"
+  role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
+  [[ $role == admin || $role == maintain ]] \
+    || fail "a prod rollout needs a repository admin or maintainer; $GITHUB_ACTOR is $role"
+fi
 
 # Immutable versions only: a name, a date and a letter. Never a branch,
 # 'latest' or 'main'.
