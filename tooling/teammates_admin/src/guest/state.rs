@@ -1,7 +1,8 @@
 //! The daemon's state, root's and masked from the agent's sandbox:
 //! `credential` (0600, `mgc_…`), `generation` (the enrollment generation it
-//! was claimed for) and `deployment.json` (where to dial with it), in a 0700
-//! directory on the data disk.
+//! was claimed for), `deployment.json` (where to dial with it) and
+//! `outcomes/<command id>.json` (each command outcome the harness hasn't
+//! acked), in a 0700 directory on the data disk.
 
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
@@ -14,7 +15,9 @@ use nom::bytes::complete::{tag, take_while_m_n};
 use nom::combinator::all_consuming;
 use rootcause::prelude::ResultExt as _;
 use serde::{Deserialize, Serialize};
+use teammate_guest_protocol::command::GuestOutcome;
 use url::Url;
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 /// Where the image keeps it.
@@ -22,6 +25,8 @@ pub(crate) const DEFAULT_DIRECTORY: &str = "/home/.system/teammate-guest";
 const CREDENTIAL: &str = "credential";
 const GENERATION: &str = "generation";
 const DEPLOYMENT: &str = "deployment.json";
+const OUTCOMES: &str = "outcomes";
+const OUTCOME_EXTENSION: &str = "json";
 
 /// Lowercase hex digits only.
 pub(crate) fn is_lower_hex(value: &str) -> bool {
@@ -121,13 +126,7 @@ impl StateDirectory {
 
     /// Store a claimed credential, replacing an older one.
     pub fn store(&self, stored: &Stored) -> Result<(), rootcause::Report> {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.0)
-            .context("could not create the state directory")?;
-        std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700))
-            .context("could not restrict the state directory")?;
+        create_private_directory(&self.0)?;
 
         // Without a generation, the old credential stops counting before
         // the new one replaces it.
@@ -149,6 +148,82 @@ impl StateDirectory {
         )?;
         Ok(())
     }
+}
+
+impl StateDirectory {
+    /// Keep a command's outcome until the harness acks it.
+    pub fn store_outcome(&self, id: Uuid, outcome: &GuestOutcome) -> Result<(), rootcause::Report> {
+        let outcomes = self.0.join(OUTCOMES);
+        create_private_directory(&self.0)?;
+        create_private_directory(&outcomes)?;
+        write_private(
+            &outcomes
+                .join(id.to_string())
+                .with_extension(OUTCOME_EXTENSION),
+            &serde_json::to_vec(outcome)?,
+        )
+    }
+
+    /// Forget an acked outcome.
+    pub fn remove_outcome(&self, id: Uuid) -> Result<(), rootcause::Report> {
+        let path = self
+            .0
+            .join(OUTCOMES)
+            .join(id.to_string())
+            .with_extension(OUTCOME_EXTENSION);
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            removed => Ok(removed.context("could not remove an acked outcome")?),
+        }
+    }
+
+    /// The outcomes not acked yet, oldest command first. One unreadable
+    /// file is skipped, not the rest.
+    pub fn load_outcomes(&self) -> Result<Vec<(Uuid, GuestOutcome)>, rootcause::Report> {
+        let entries = match std::fs::read_dir(self.0.join(OUTCOMES)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.context("could not list the stored outcomes")?,
+        };
+        let mut outcomes = Vec::new();
+        for entry in entries {
+            let path = entry.context("could not list the stored outcomes")?.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some(OUTCOME_EXTENSION)
+            {
+                continue;
+            }
+            let Some(id) = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| Uuid::parse_str(stem).ok())
+            else {
+                tracing::warn!("a stored outcome's name is not a command id");
+                continue;
+            };
+            let outcome: Result<GuestOutcome, rootcause::Report> = std::fs::read(&path)
+                .map_err(rootcause::Report::from)
+                .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?));
+            match outcome {
+                Ok(outcome) => outcomes.push((id, outcome)),
+                Err(error) => {
+                    tracing::warn!(command_id = %id, error = %error, "a stored outcome is unreadable");
+                }
+            }
+        }
+        outcomes.sort_by_key(|(id, _)| *id);
+        Ok(outcomes)
+    }
+}
+
+/// Make `path` a 0700 directory, with any missing parents.
+fn create_private_directory(path: &Path) -> Result<(), rootcause::Report> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+        .context(format!("could not create {}", path.display()))?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+        .context(format!("could not restrict {}", path.display()))?;
+    Ok(())
 }
 
 /// Write `contents` to `path` as root's 0600 file, replacing it whole.

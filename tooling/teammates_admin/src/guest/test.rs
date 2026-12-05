@@ -9,14 +9,19 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use computer_id::ComputerId;
 use computer_types::EnrollmentGeneration;
-use teammate_guest_protocol::frame::{GuestFrame, Hello, HomeStatus, PROTOCOL_VERSION};
+use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
+use teammate_guest_protocol::frame::{
+    GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
+};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 use uuid::Uuid;
 
+use super::commands::test::{FIRST_ID, SECOND_ID, VERSION, status};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
+use super::runtime::UpdaterScript;
 use super::socket::socket_url;
 use super::state::{Credential, StateDirectory, Stored, StoredDeployment};
 use super::{Backoff, Daemon, Step, Timing, next_step};
@@ -265,13 +270,13 @@ fn the_hello_reports_the_machine() {
         home_status: directory.path().join("status"),
     };
 
-    let hello = machine.hello(EnrollmentGeneration::new(9));
+    let hello = machine.hello(EnrollmentGeneration::new(9), None);
     assert_eq!(
         hello,
         Hello {
             protocol: PROTOCOL_VERSION,
             build: build(),
-            capabilities: Vec::new(),
+            capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus],
             image: None,
             generation: 9,
             runtime: None,
@@ -288,7 +293,7 @@ fn the_hello_reports_the_machine() {
         ("switch-failed\n", HomeStatus::SwitchFailed),
     ] {
         std::fs::write(&machine.home_status, word).unwrap();
-        let hello = machine.hello(EnrollmentGeneration::new(9));
+        let hello = machine.hello(EnrollmentGeneration::new(9), None);
         assert_eq!(hello.home, status);
         assert_eq!(
             hello.image.as_deref(),
@@ -297,7 +302,10 @@ fn the_hello_reports_the_machine() {
     }
 
     std::fs::write(&machine.image, "not an image; rm -rf /").unwrap();
-    assert_eq!(machine.hello(EnrollmentGeneration::new(9)).image, None);
+    assert_eq!(
+        machine.hello(EnrollmentGeneration::new(9), None).image,
+        None
+    );
 }
 
 #[test]
@@ -327,6 +335,11 @@ enum Seen {
         connection: u32,
         hello: Hello,
     },
+    Outcome {
+        connection: u32,
+        id: Uuid,
+        outcome: GuestOutcome,
+    },
     Ping {
         connection: u32,
     },
@@ -342,8 +355,8 @@ struct FakeHarness {
     claims: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     answered_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
     connections: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    /// Replace the second connection (4409).
-    replace_second: std::sync::Arc<tokio::sync::Notify>,
+    /// Replace the open connection (4409), from the second on.
+    replace: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl FakeHarness {
@@ -395,13 +408,19 @@ async fn fake_socket(
     upgrade.on_upgrade(move |socket| serve_fake(socket, harness, connection))
 }
 
-/// The first connection is replaced (4409) once it has pinged; the second
-/// when the test says; later ones stay open.
+async fn send_frame(socket: &mut WebSocket, frame: HarnessFrame) {
+    let text = serde_json::to_string(&frame).unwrap();
+    socket.send(Message::Text(text.into())).await.unwrap();
+}
+
+/// The first connection is replaced (4409) once it has pinged; later ones
+/// when the test says. The second asks for the runtime's status and acks
+/// nothing; the third acks that outcome and asks again.
 async fn serve_fake(mut socket: WebSocket, harness: FakeHarness, connection: u32) {
     loop {
         let message = tokio::select! {
             message = socket.recv() => message,
-            () = harness.replace_second.notified(), if connection == 2 => {
+            () = harness.replace.notified(), if connection >= 2 => {
                 let close = Message::Close(Some(CloseFrame {
                     code: 4409,
                     reason: "replaced".into(),
@@ -414,15 +433,34 @@ async fn serve_fake(mut socket: WebSocket, harness: FakeHarness, connection: u32
             return;
         };
         match message {
-            Message::Text(text) => {
-                let GuestFrame::Hello { hello } = serde_json::from_str(&text).unwrap() else {
-                    panic!("the guest's first frame is not a hello");
-                };
-                harness
-                    .seen
-                    .send(Seen::Hello { connection, hello })
-                    .unwrap();
-            }
+            Message::Text(text) => match serde_json::from_str(&text).unwrap() {
+                GuestFrame::Hello { hello } => {
+                    harness
+                        .seen
+                        .send(Seen::Hello { connection, hello })
+                        .unwrap();
+                    if connection == 2 {
+                        let envelope = status(FIRST_ID);
+                        send_frame(&mut socket, HarnessFrame::Command { envelope }).await;
+                    }
+                }
+                GuestFrame::Outcome { id, outcome } => {
+                    harness
+                        .seen
+                        .send(Seen::Outcome {
+                            connection,
+                            id,
+                            outcome,
+                        })
+                        .unwrap();
+                    if connection == 3 && id == Uuid::parse_str(FIRST_ID).unwrap() {
+                        send_frame(&mut socket, HarnessFrame::Ack { id }).await;
+                        let envelope = status(SECOND_ID);
+                        send_frame(&mut socket, HarnessFrame::Command { envelope }).await;
+                    }
+                }
+                frame => panic!("the guest sent {frame:?} unasked"),
+            },
             Message::Ping(_) => {
                 harness.seen.send(Seen::Ping { connection }).unwrap();
                 if connection == 1 {
@@ -442,16 +480,16 @@ async fn serve_fake(mut socket: WebSocket, harness: FakeHarness, connection: u32
 }
 
 #[tokio::test]
-async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_credential() {
+async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     let (seen, mut events) = mpsc::unbounded_channel();
     let harness = FakeHarness {
         seen,
         claims: Default::default(),
         answered_busy: Default::default(),
         connections: Default::default(),
-        replace_second: Default::default(),
+        replace: Default::default(),
     };
-    let replace_second = harness.replace_second.clone();
+    let replace = harness.replace.clone();
     let app = axum::Router::new()
         .route("/computers/{computer}/guest/claim", post(fake_claim))
         .route("/computers/guest/ws", get(fake_socket))
@@ -473,6 +511,10 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
     };
     std::fs::write(&machine.image, "macro-box:test\n").unwrap();
     std::fs::write(&machine.home_status, "active\n").unwrap();
+    // The updater selected VERSION.
+    let bundles = directory.path().join("bundles");
+    std::fs::create_dir(&bundles).unwrap();
+    std::os::unix::fs::symlink(VERSION, bundles.join("current")).unwrap();
     let state = directory.path().join("state");
     let timing = Timing {
         heartbeat: Duration::from_millis(50),
@@ -487,6 +529,7 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
         machine,
+        UpdaterScript::new(directory.path().join("updater"), bundles),
         timing,
     )
     .unwrap();
@@ -535,7 +578,11 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
     assert_eq!(hello.build, build());
     assert_eq!(hello.image.as_deref(), Some("macro-box:test"));
     assert_eq!(hello.home, HomeStatus::Active);
-    assert!(hello.capabilities.is_empty());
+    assert_eq!(
+        hello.capabilities,
+        [Capability::RuntimeUpdate, Capability::RuntimeStatus]
+    );
+    assert_eq!(hello.runtime.as_deref(), Some(VERSION));
     let mode = std::fs::metadata(state.join("credential"))
         .unwrap()
         .permissions()
@@ -545,7 +592,7 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
     assert!(matches!(next().await, Seen::Ping { connection: 1 }));
 
     // Replaced (4409): it dials again with the stored credential, without
-    // claiming again.
+    // claiming again. That connection asks for the runtime's status.
     let Seen::Hello {
         connection: 2,
         hello,
@@ -554,12 +601,55 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
         panic!("the guest did not reconnect after 4409");
     };
     assert_eq!(hello.generation, 7);
+    let selected = GuestOutcome::Runtime(RuntimeOutcome::Selected {
+        version: Some(VERSION.to_owned()),
+    });
+    let Seen::Outcome {
+        connection: 2,
+        id,
+        outcome,
+    } = next().await
+    else {
+        panic!("the guest did not answer the status");
+    };
+    assert_eq!(id, Uuid::parse_str(FIRST_ID).unwrap());
+    assert_eq!(outcome, selected);
+    assert!(state.join(format!("outcomes/{FIRST_ID}.json")).exists());
+
+    // Unacked, it is replayed right after the next hello. Acked there, the
+    // file goes before the next command (frames are taken in order).
+    replace.notify_one();
+    let Seen::Hello { connection: 3, .. } = next().await else {
+        panic!("the guest did not reconnect");
+    };
+    let Seen::Outcome {
+        connection: 3,
+        id,
+        outcome,
+    } = next().await
+    else {
+        panic!("the guest did not replay the unacked outcome");
+    };
+    assert_eq!(id, Uuid::parse_str(FIRST_ID).unwrap());
+    assert_eq!(outcome, selected);
+    let Seen::Outcome {
+        connection: 3,
+        id,
+        outcome,
+    } = next().await
+    else {
+        panic!("the guest did not answer the second status");
+    };
+    assert_eq!(id, Uuid::parse_str(SECOND_ID).unwrap());
+    assert_eq!(outcome, selected);
+    assert!(!state.join(format!("outcomes/{FIRST_ID}.json")).exists());
 
     // The credential is lost (as if the daemon died between the claim's
     // answer and its write): with the enrollment still there, it claims the
-    // same generation again, and dials with the new credential.
+    // same generation again, and dials with the new credential. Only the
+    // unacked outcome is replayed.
     std::fs::remove_dir_all(&state).unwrap();
-    replace_second.notify_one();
+    replace.notify_one();
     let Seen::Claim { body, .. } = next().await else {
         panic!("the guest did not claim again without a credential");
     };
@@ -568,7 +658,7 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
         serde_json::json!({ "generation": 7, "secret": SECRET })
     );
     let Seen::Hello {
-        connection: 3,
+        connection: 4,
         hello,
     } = next().await
     else {
@@ -579,6 +669,13 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
         std::fs::read_to_string(state.join("credential")).unwrap(),
         format!("{NEWER_CREDENTIAL}\n")
     );
+    let Seen::Outcome {
+        connection: 4, id, ..
+    } = next().await
+    else {
+        panic!("the guest did not replay the unacked outcome");
+    };
+    assert_eq!(id, Uuid::parse_str(SECOND_ID).unwrap());
 
     cancel.cancel();
     running.await.unwrap();

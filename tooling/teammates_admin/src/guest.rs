@@ -1,12 +1,15 @@
 //! `guest serve`: the teammate guest daemon on an agent teammate's computer
 //! (`docs/design/teammates-control-plane.md`, "The teammate guest daemon").
 //! It runs as root, claims this computer's credential with its enrollment's
-//! one-time secret, and holds one socket to the harness. Dark for now: its
-//! hello lists no capability, so the harness sends it no command.
+//! one-time secret, and holds one socket to the harness, on which it serves
+//! `runtime.update` and `runtime.status`. Dark: the harness sends commands
+//! to no computer yet.
 
 mod claim;
+mod commands;
 mod enrollment;
 mod hello;
+mod runtime;
 mod socket;
 mod state;
 mod telemetry;
@@ -14,13 +17,16 @@ mod telemetry;
 mod test;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Args, Subcommand};
 use tokio_util::sync::CancellationToken;
 
+use commands::Commands;
 use enrollment::{EnrollmentSource, GuestEnrollment};
 use hello::Machine;
+use runtime::{RuntimeTransaction, UpdaterScript};
 use socket::{SessionEnd, Target};
 use state::{StateDirectory, Stored, StoredDeployment};
 
@@ -41,6 +47,12 @@ pub struct ServeArgs {
     /// The daemon's state: its credential and the generation it was claimed for.
     #[arg(long, default_value = state::DEFAULT_DIRECTORY)]
     state: PathBuf,
+    /// The image's runtime updater, `macro-agent-runtime-update`.
+    #[arg(long, default_value = runtime::DEFAULT_UPDATER)]
+    runtime_updater: PathBuf,
+    /// The updater's bundles directory, which holds its selection.
+    #[arg(long, default_value = runtime::DEFAULT_BUNDLES)]
+    runtime_bundles: PathBuf,
 }
 
 pub async fn run(command: GuestCommand) -> Result<(), rootcause::Report> {
@@ -57,6 +69,7 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
         args.from,
         StateDirectory::new(args.state),
         Machine::default(),
+        UpdaterScript::new(args.runtime_updater, args.runtime_bundles),
         Timing::DEFAULT,
     )?;
     // Spans need the deployment's telemetry intake, which a computer learns
@@ -166,24 +179,27 @@ enum RoundEnd {
     Connection { established: bool, end: SessionEnd },
 }
 
-pub(crate) struct Daemon {
+pub(crate) struct Daemon<Transaction> {
     source: EnrollmentSource,
     state: StateDirectory,
     machine: Machine,
+    commands: Arc<Commands<Transaction>>,
     timing: Timing,
     harness: reqwest::Client,
     mmds: reqwest::Client,
 }
 
-impl Daemon {
+impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
     pub fn new(
         source: EnrollmentSource,
         state: StateDirectory,
         machine: Machine,
+        transaction: Transaction,
         timing: Timing,
     ) -> Result<Self, rootcause::Report> {
         Ok(Self {
             source,
+            commands: Arc::new(Commands::new(transaction, state.clone())),
             state,
             machine,
             timing,
@@ -289,13 +305,14 @@ impl Daemon {
             },
         };
 
-        let hello = self.machine.hello(stored.generation);
+        let runtime = self.commands.transaction().selected();
+        let hello = self.machine.hello(stored.generation, runtime);
         let target = Target {
             computer_id: &stored.deployment.computer_id,
             harness: &stored.deployment.agent_harness_url,
             credential: &stored.credential,
         };
-        let session = socket::connect(&target, &hello, &self.timing, attempt).await;
+        let session = socket::connect(&target, &hello, &self.timing, attempt, &self.commands).await;
         Ok(RoundEnd::Connection {
             established: session.established,
             end: session.end,

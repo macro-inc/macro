@@ -73,9 +73,9 @@ teammate_guest_protocol = { path = "../../crates/teammate_guest_protocol" }
 teammates_control = { path = "../../crates/teammates_control", optional = true }
 team_agents = { path = "../../crates/team_agents", optional = true, features = ["inbound"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "net", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
-tokio-util = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
