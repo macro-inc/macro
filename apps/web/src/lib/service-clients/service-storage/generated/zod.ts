@@ -31917,6 +31917,8 @@ export const copyPresentationBodyOperationsItemShapeMinNine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinNine = 0;
 
+export const copyPresentationBodyOperationsItemShapeSeriesItemPlotMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeItemsItemLevelMin = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinOnezero = 0;
@@ -32028,6 +32030,8 @@ export const copyPresentationBodyOperationsItemSlideMinTwoeight = 0;
 export const copyPresentationBodyOperationsItemSlideMinTwonine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreezero = 0;
+
+export const copyPresentationBodyOperationsItemSeriesItemPlotMin = 0;
 
 export const copyPresentationBodyOperationsItemShapeMinThreefour = 0;
 
@@ -33070,10 +33074,31 @@ export const copyPresentationBody = zod
                                 name: zod
                                   .string()
                                   .describe('Series name (legend text).'),
+                                plot: zod
+                                  .number()
+                                  .min(
+                                    copyPresentationBodyOperationsItemShapeSeriesItemPlotMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                                  ),
+                                sizes: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                                  ),
                                 values: zod
                                   .array(zod.number().nullable())
                                   .describe(
-                                    'One value per category (`null` for a blank).'
+                                    "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                                  ),
+                                x: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                                   ),
                               })
                               .describe('One series of chart data.')
@@ -33731,10 +33756,31 @@ export const copyPresentationBody = zod
                         name: zod
                           .string()
                           .describe('Series name (legend text).'),
+                        plot: zod
+                          .number()
+                          .min(
+                            copyPresentationBodyOperationsItemSeriesItemPlotMin
+                          )
+                          .nullish()
+                          .describe(
+                            "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                          ),
+                        sizes: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                          ),
                         values: zod
                           .array(zod.number().nullable())
                           .describe(
-                            'One value per category (`null` for a blank).'
+                            "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                          ),
+                        x: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                           ),
                       })
                       .describe('One series of chart data.')
@@ -35985,6 +36031,8 @@ export const editPresentationBodyOperationsItemShapeMinNine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinNine = 0;
 
+export const editPresentationBodyOperationsItemShapeSeriesItemPlotMin = 0;
+
 export const editPresentationBodyOperationsItemShapeItemsItemLevelMin = 0;
 
 export const editPresentationBodyOperationsItemSlideMinOnezero = 0;
@@ -36096,6 +36144,8 @@ export const editPresentationBodyOperationsItemSlideMinTwoeight = 0;
 export const editPresentationBodyOperationsItemSlideMinTwonine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreezero = 0;
+
+export const editPresentationBodyOperationsItemSeriesItemPlotMin = 0;
 
 export const editPresentationBodyOperationsItemShapeMinThreefour = 0;
 
@@ -37134,10 +37184,31 @@ export const editPresentationBody = zod
                                 name: zod
                                   .string()
                                   .describe('Series name (legend text).'),
+                                plot: zod
+                                  .number()
+                                  .min(
+                                    editPresentationBodyOperationsItemShapeSeriesItemPlotMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                                  ),
+                                sizes: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                                  ),
                                 values: zod
                                   .array(zod.number().nullable())
                                   .describe(
-                                    'One value per category (`null` for a blank).'
+                                    "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                                  ),
+                                x: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                                   ),
                               })
                               .describe('One series of chart data.')
@@ -37795,10 +37866,31 @@ export const editPresentationBody = zod
                         name: zod
                           .string()
                           .describe('Series name (legend text).'),
+                        plot: zod
+                          .number()
+                          .min(
+                            editPresentationBodyOperationsItemSeriesItemPlotMin
+                          )
+                          .nullish()
+                          .describe(
+                            "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                          ),
+                        sizes: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                          ),
                         values: zod
                           .array(zod.number().nullable())
                           .describe(
-                            'One value per category (`null` for a blank).'
+                            "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                          ),
+                        x: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                           ),
                       })
                       .describe('One series of chart data.')
