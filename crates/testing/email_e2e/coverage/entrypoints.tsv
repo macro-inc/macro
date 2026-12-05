@@ -141,7 +141,7 @@ http	POST /email/threads/{id}/seen	both		services/email_service/src/api/email/th
 http	POST /email/threads/{thread_id}/draft-reply	both		services/email_service/src/api.rs:142
 http	POST /email/threads/{thread_id}/messages/{message_id}/calendar-invitations/{invitation_id}/copy	both		services/email_service/src/api.rs:130
 http	POST /gmail/webhook	gmail		services/email_service/src/api/gmail.rs:8
-http	POST /internal/admin/mail	both		crates/agents/agent_mailbox/inbound/src/admin_router.rs:65
+http	POST /internal/admin/mail	both		crates/agents/agent_mailbox/inbound/src/admin_router.rs:69
 http	POST /internal/backfill/provider/gmail	gmail		services/email_service/src/api/internal.rs:28
 http	POST /internal/messages/batch	both		services/email_service/src/api/internal.rs:18
 http	POST /internal/messages/senders	both		services/email_service/src/api/internal.rs:22
