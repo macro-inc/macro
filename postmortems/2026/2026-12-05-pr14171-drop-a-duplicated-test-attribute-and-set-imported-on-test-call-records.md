@@ -12,8 +12,6 @@ paths:
   - "crates/activity/src/domain/events/test.rs"
   - "crates/models_soup/src/call_record/test.rs"
   - "crates/scheduled_action/AGENTS.md"
-  - "crates/scheduled_action/src/outbound/event_content/routine_event/test.rs"
-  - "crates/scheduled_action/src/outbound/event_content/test.rs"
   - "crates/soup/src/domain/service/tests.rs"
 severity: ci
 source: written
@@ -35,14 +33,13 @@ did not compile, so no Rust tests ran. The conventions check also failed on
   `crates/activity/src/domain/events/test.rs`; its squash merge with main left
   two `#[test]` attributes on one existing test, and `-D warnings` turns
   `duplicate_macro_attributes` into an error.
-- `CallRecord` gained the required `imported` field, but four test
-  initializers in `models_soup`, `soup` and `scheduled_action` were not
-  updated, so `E0063` stopped those crates' test builds.
+- `CallRecord` gained the required `imported` field, but test
+  initializers in `models_soup` and `soup` were not updated, so `E0063` stopped those crates' test builds.
 - A later edit grew the `scheduled_action` guide past the line budget.
 
 ## Fix
 
-Remove the extra attribute, set `imported: false` in the four test records,
+Remove the extra attribute, set `imported: false` in the two test records,
 and trim the guide to 50 lines.
 
 ## How it was found

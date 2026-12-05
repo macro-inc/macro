@@ -91,7 +91,6 @@ fn ended_call(transcript: Vec<CallRecordTranscriptSegment>) -> CallRecord {
         summary: None,
         team_share_access_level: None,
         share_with_team: false,
-        imported: false,
         is_active: false,
         status: None,
         user_access_level: None,
