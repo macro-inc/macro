@@ -1159,12 +1159,13 @@ impl AccessRepository for PgAccessRepository {
         channel_id: &Uuid,
         user_id: &MacroUserId<Lowercase<'_>>,
     ) -> Result<ChannelRoleResult, AccessError> {
-        Ok(queries::channel_role::get_channel_relationship_role(
+        queries::channel_role::get_channel_relationship_role(
             &self.pool,
             channel_id,
             user_id.as_ref(),
         )
-        .await?)
+        .await
+        .map_err(access_error)
     }
 
     #[tracing::instrument(err, skip(self))]
