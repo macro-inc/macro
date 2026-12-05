@@ -346,7 +346,8 @@ in
   #   in the span metrics, which count every span before sampling, errors or
   #   not. The new-issue alert also waits a day per service: a service that
   #   starts exporting finds its old errors new (2026-12-04, four prod
-  #   services at once). Starts again after an hour without spans.
+  #   services at once). Carried only while the service has spans in the
+  #   last hour, so a service back after an hour without them starts again.
   #
   # All three keep only remembered issues: prod remembers at most 4000, every
   # other environment together 1000. An issue is remembered from its first
@@ -420,7 +421,11 @@ in
             }
             {
               record = serviceStarted;
-              expr = ''min_over_time(${serviceStarted}[1h]) or (max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=""}[10m])) * 0 + time())'';
+              expr =
+                let
+                  spans = ''max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=""}[1h]))'';
+                in
+                "(min_over_time(${serviceStarted}[1h]) and on (deployment_environment, service) ${spans}) or (${spans} * 0 + time())";
             }
           ];
       }

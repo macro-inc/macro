@@ -538,8 +538,8 @@ let
         kind = "new";
         title = "New error issue";
         summary = "New error in {{ $labels.service }}, issue {{ $labels.issue }}";
-        description = "First tracked in the last 15 minutes, after at least 24 hours of the service's telemetry, and not seen in the 30 days before. Quiet for a service's first day of spans, when every issue it has is new.";
-        expr = noText "(last_over_time(${firstSeen}{${f}}[10m]) > time() - 900) and on () (time() - min(last_over_time(${started}[10m])) > 86400) and on (deployment_environment, service) (time() - last_over_time(${serviceStarted}{${f}}[10m]) > 86400)";
+        description = "First tracked in the last 15 minutes, and not seen in the 30 days before. Quiet for a service's first day of spans, when every issue it has is new (a service with no spans only waits for the tracker's own first day).";
+        expr = noText "(last_over_time(${firstSeen}{${f}}[10m]) > time() - 900) and on () (time() - min(last_over_time(${started}[10m])) > 86400) unless on (deployment_environment, service) (time() - last_over_time(${serviceStarted}{${f}}[10m]) <= 86400)";
       })
       (rule {
         inherit env;

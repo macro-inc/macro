@@ -146,9 +146,9 @@ let
       for = "0s";
       # Every counter is published each minute, so no data means the worker
       # isn't publishing, or no samples for a percentile: nothing to judge.
-      # Checks with `noData = "Alerting"` fire on it, as critical: restarts,
-      # for a worker that stopped, and consumer lag, for a group MSK stopped
-      # reporting.
+      # Checks with `noData = "Alerting"` fire on it, as critical: the
+      # heartbeat, for a worker that stopped, and consumer lag, for a group
+      # MSK stopped reporting.
       noDataState = if severity == "critical" then check.noData or "OK" else "OK";
       execErrState = "Error";
       isPaused = false;
@@ -423,7 +423,8 @@ in
     # dd-4876245 read a log notification-service no longer writes
     # (datadog/logs.nix). The rest are shadows of retired Datadog monitors
     # (the rollout-era GraphQL soup capacity ones and the email backfill
-    # depth anomaly), the link maintenance age's dropped warning, and
+    # depth anomaly), dropped warning bands (link maintenance age, DSS 5xx and
+    # SES sends), and
     # `rds-storage-utilization` for the four MacroDB instances, whose storage
     # autoscales past the size the rule divided by (datadog/rds.nix).
     deleteRules =
@@ -459,6 +460,9 @@ in
             "dd-72a2745db8c3-crit"
             # sqs-link-maintenance-age's warning
             "dd-966546e0837b-warn"
+            # graphql-soup-dss-5xx's and ses-high-email-sends' warnings
+            "dd-62f0debe358f-warn"
+            "dd-2ac9f2f73291-warn"
           ]
           ++ lib.concatMap
             (

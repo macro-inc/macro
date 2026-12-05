@@ -7,8 +7,8 @@
 # every counter goes out each minute, 0 when idle. An input can read another
 # namespace instead, with its own `namespace` and `dimensions` (a function of
 # the environment): the lag check reads MSK's. Each check becomes a
-# critical and a warning rule (`<uid>-crit`, `<uid>-warn`) in the "Email Focus"
-# group and one panel. The rules notify through GoAlert and never page: they
+# critical and a warning rule (`<uid>-crit`, `<uid>-warn`; a check without
+# `warning` only the critical one) in the "Email Focus" group and one panel. The rules notify through GoAlert and never page: they
 # tell whoever runs the rollout to hold the next step. There are no Datadog
 # copies; Grafana is where the rollout is watched.
 #

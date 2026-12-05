@@ -48,7 +48,7 @@ in
         critical = 0.045;
         warning = 0.025;
       };
-      translation = "The account's reputation metric: 0.0247 here when Datadog showed 0.0246.";
+      translation = "The account's reputation metric: 0.0247 here when Datadog showed 0.0246. While the critical rule holds between its threshold and its recovery threshold, the warning rule fires too, where Datadog shows critical alone.";
       comparison = "Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: both start in the warning Datadog opened on 2026-11-10 21:15 UTC; Datadog ended it at 11-16 15:18 and Grafana a minute later, and neither fired again. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.";
     })
     (monitor {
