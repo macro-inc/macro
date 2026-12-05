@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KEY] 10:24
+      const k = 'x'; tasks[k] = task;
+                           ^
+found: `[k]` with a key that is not a number
+why:   an array of SDK objects is written by numeric index
+write: use `[Number(k)]`

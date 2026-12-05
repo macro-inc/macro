@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ASSIGN] 10:3
+      task.count++;
+      ^^^^^^^^^^
+found: a write into a Task (`task`)
+why:   no member of an SDK object, an array literal of mixed kinds, a built-in, the module or a function is ever assigned
+write: use the SDK method that changes it

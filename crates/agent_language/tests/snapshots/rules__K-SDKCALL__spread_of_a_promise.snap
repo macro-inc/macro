@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SPREAD] 10:25
+      await channel.send(...task.name());
+                            ^^^^^^^^^^^
+found: `...` on a promise
+why:   only plain data, lists and objects of data can be spread
+write: await it first: `...(await task.name())`
