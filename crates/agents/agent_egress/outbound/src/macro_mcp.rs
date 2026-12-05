@@ -347,8 +347,8 @@ impl MacroApiTokenSigner {
         lifetime_seconds: usize,
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
-        scope: Option<agent_attribution::scope::SessionScope>,
         run: Option<RoutineRun>,
+        scope: Option<agent_attribution::scope::SessionScope>,
     ) -> Result<String, EgressError> {
         let claims = SignedClaims::routine(agent_id, routine_id, run, scope);
         self.sign(owner, lifetime_seconds, claims).await

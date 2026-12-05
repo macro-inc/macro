@@ -113,7 +113,7 @@ pub async fn handler(
             // Programs are refused above, so these claims are empty here; they
             // are still copied so a relaxed refusal could never shed them.
             routine_id: agent_attribution::context::current_routine(),
-            routine_run: agent_correlation_core::context::current_routine_run().map(|run| {
+            routine_run: agent_attribution::context::current_routine_run().map(|run| {
                 macro_auth::macro_api_token::RoutineRun {
                     routine_id: run.routine_id,
                     run_id: run.run_id,

@@ -632,7 +632,7 @@ pub async fn build(
     // What an agent session's or a routine step's code spends through these
     // endpoints counts toward the session or run its credential proves.
     let recorder = ai_usage_core::for_requests(recorder, || ai_usage_core::RequestAttribution {
-        agent_session_id: agent_correlation_core::context::current_session(),
+        agent_session_id: agent_attribution::context::current_session(),
         routine: crate::routine_code::current_run(),
     });
 
