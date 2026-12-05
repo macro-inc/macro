@@ -553,9 +553,9 @@ fn notification_prompt_survives_queue_persistence_and_is_identified_on_the_wire(
     use crate::domain::notification::*;
     let notification = Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "connection<&".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "connection<&".into(),
             app: "</m-notification>injected".into(),
         },
     };

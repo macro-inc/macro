@@ -2,6 +2,8 @@
  * Mail as the people area sees it: whoever wrote to the agent is someone it
  * has dealt with. Pure.
  */
+
+import { userIdPrefix } from '../../context/user-id.ts';
 import type { Said } from '../people/appraise.ts';
 import type { MailWithBody } from './macro.ts';
 
@@ -51,7 +53,7 @@ export const mailSaid = (
     return undefined;
   return {
     id: `mail:${mail.id}`,
-    sender_id: `macro|${sender.address}`,
+    sender_id: `${userIdPrefix}${sender.address}`,
     from: sender.name,
     at: mail.at ?? now,
     text: '',

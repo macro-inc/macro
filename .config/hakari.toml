@@ -136,6 +136,18 @@ workspace-members = [
     # disables the native-only default `models` feature, so the crate itself
     # does not pull workspace-hack into wasm dependency traversal.
     "soup-filter-cache-adapter",
+    # The teammate guest daemon (`teammates_admin` without its `operator`
+    # feature) and the leaf crates it is built from: its build in the Macro
+    # computer image must stay free of sqlx, axum and AWS, which the
+    # workspace-hack dep would bring into every member's tree. Cheap, as the
+    # agent_fold chain above: what they add to the union (serde, uuid,
+    # strum, chrono, tokio, reqwest) other members add anyway.
+    "teammates_admin",
+    "teammate_guest_protocol",
+    "computer_id",
+    "computer_types",
+    "pairing_id",
+    "firecracker_host_api",
 ]
 
 # Xtask extension (the hakari engine ignores this table; `cargo x deps` in

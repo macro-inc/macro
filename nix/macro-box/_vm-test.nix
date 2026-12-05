@@ -9,11 +9,22 @@
   guest,
   macrod,
   harnessd,
-  # This tree's agent runtime, not the image's pinned release, so the test
-  # runs today's teammate on today's starter.
+  # The teammate guest daemon, which an agent's computer runs.
+  teammateGuest,
+  # This tree's agent runtime, so the test runs today's teammate on today's
+  # starter. The image carries none: the test selects it as the daemon's
+  # `runtime.install` would.
   runtime,
 }:
 let
+  runtimeVersion = "0123456789abcdef0123456789abcdef01234567";
+  runtimeBundle = pkgs.runCommand "macro-agent-runtime-bundle" { } ''
+    mkdir $out
+    for entry in ${runtime}/*; do
+      ln -s "$entry" $out/
+    done
+    echo ${runtimeVersion}:test > $out/identity
+  '';
   # A prebuilt glibc binary as an agent would download it: generic loader,
   # no Nix rpath.
   downloadedBinary = pkgs.runCommand "downloaded-hello" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
@@ -31,7 +42,7 @@ let
       neededForBoot = true;
     };
   };
-  # A fake agent environment as `macrod enroll` writes it (systemd's quoted
+  # A fake agent environment as the harness issues it (systemd's quoted
   # KEY="value" lines). Macro itself is unreachable but for the gateway and
   # the agent harness service's browser network
   # (files/test-browser-network.py); the repo is the in-VM git server.
@@ -124,7 +135,6 @@ pkgs.testers.runNixOSTest {
       dataDisk
     ];
     macro.box.macrod = macrod;
-    macro.box.agent.runtime = runtime;
     macro.box.harnessd.package = harnessd;
     virtualisation.memorySize = 4096;
     virtualisation.cores = 4;
@@ -144,7 +154,6 @@ pkgs.testers.runNixOSTest {
       dataDisk
     ];
     macro.box.macrod = macrod;
-    macro.box.agent.runtime = runtime;
     macro.box.harnessd.package = harnessd;
     virtualisation.memorySize = 4096;
     virtualisation.diskSize = 4096;
@@ -165,7 +174,7 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
-      agent.runtime = runtime;
+      agent.guest.package = teammateGuest;
       agentMode = true;
       dataDisk = null;
       # The guest's interactive tools are incidental to this node's checks.
@@ -231,7 +240,6 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
-      agent.runtime = runtime;
       dataDisk = null;
       enrollFrom = "file:/etc/macro-box-test/enrollment.json";
     };
@@ -278,12 +286,8 @@ pkgs.testers.runNixOSTest {
           machine.wait_until_fails("systemctl is-active --quiet macrod-enroll.service")
           machine.succeed("journalctl -u macrod-enroll.service | grep -F 'enrollment file /run/macro/enrollment.json is missing'")
 
-      with subtest("a person's image has no agent inbox"):
-          machine.fail("test -e /run/macro-agent-inbox")
-          # Nor says it keeps the browser network's key: macrod doesn't
-          # list it, so Macro never sends it one.
-          machine.fail("test -e /etc/macro-box/keeps-browser-network-key")
-          machine.fail("systemctl cat macro-agent-apply.service")
+      with subtest("a person's image has no teammate guest daemon"):
+          machine.fail("systemctl cat teammate-guest.service")
 
       with subtest("macrod runs as macro after enrollment"):
           after = machine.succeed("systemctl show macrod.service --property=After --value")
@@ -404,23 +408,46 @@ pkgs.testers.runNixOSTest {
           agent.fail("su - macro -c 'sudo -n true'")
           agent.fail("su - macro -c 'docker info'")
 
-      with subtest("an agent image has the agent's inbox from boot"):
-          # It says it keeps the browser network's key from the agent, which
-          # macrod tells Macro when it dials.
-          agent.succeed("test -f /etc/macro-box/keeps-browser-network-key")
+      with subtest("an agent image runs the teammate guest daemon, never macrod"):
           # Its role is the image's, as on a Docker computer: no restore
-          # decides it.
-          agent.succeed("stat -c '%U %G %a' /run/macro-agent-inbox | grep -x 'macro macro 700'")
-          # One unit per call: with several, is-active succeeds when any is active.
+          # decides it. One unit per call: with several, is-active succeeds
+          # when any is active.
           agent.succeed("systemctl is-active --quiet macro-agent.target")
-          agent.succeed("systemctl is-active --quiet macro-agent-apply.path")
-          # Restarts and the runtime updater's switch share a lock only root reaches.
+          agent.wait_for_unit("teammate-guest.service")
+          # The host's enrollment restart names macrod's units on every
+          # computer: here they skip themselves.
+          for unit in ["macrod-enroll.service", "macrod.service", "harnessd.service"]:
+              agent.succeed(f"systemctl start {unit}")
+              agent.fail(f"systemctl is-active --quiet {unit}")
+          # Restarts and the runtime transaction's switch share a lock only root reaches.
           agent.succeed("stat -c '%U %G %a' /run/macro-agent-restart | grep -x 'root root 700'")
+          # The daemon's first start recorded this image; the image carries
+          # no runtime, so none is selected.
+          agent.wait_until_succeeds("test -e /home/.macro-agent-runtime/image-system")
+          agent.fail("test -e /home/.macro-agent-runtime/current")
+
+      # What `agent.deliver` writes: the browser network's file (root's, with
+      # the computer's key) first, then agent.env without the key. Always
+      # rewritten here, as the daemon writes a changed environment.
+      def deliver(environment):
+          agent.succeed(
+              "grep -E '^(MACRO_BROWSER_NETWORK_KEY|OVERRIDE_AGENT_HARNESS_SERVICE_URL|MACRO_GATEWAY|OVERRIDE_AGENT_HARNESS_EGRESS_URL|MACRO_API_KEY)=' "
+              + f"{environment} > /var/lib/macrod/browser-network.env.staged"
+              + " && chmod 0600 /var/lib/macrod/browser-network.env.staged"
+              + " && mv /var/lib/macrod/browser-network.env.staged /var/lib/macrod/browser-network.env"
+          )
+          agent.succeed(
+              f"grep -v '^MACRO_BROWSER_NETWORK_KEY=' {environment} > /var/lib/macrod/agent.env.staged"
+              + " && chown macro:macro /var/lib/macrod/agent.env.staged && chmod 0600 /var/lib/macrod/agent.env.staged"
+              + " && mv /var/lib/macrod/agent.env.staged /var/lib/macrod/agent.env"
+          )
 
       with subtest("the agent does not run without an agent environment"):
           agent.succeed("systemctl is-active --quiet macro-agent.path")
           agent.fail("systemctl is-active --quiet macro-agent.service")
           agent.succeed("[ $(systemctl show macro-agent.service --property=ConditionResult --value) = no ]")
+          # The daemon's `runtime.install`, as it leaves the runtime.
+          agent.succeed("ln -s ${runtimeBundle} /home/.macro-agent-runtime/${runtimeVersion} && ln -s ${runtimeVersion} /home/.macro-agent-runtime/current")
 
       # As a process on the agent's desktop: in its units' view of the files
       # (only :1 in /tmp), with macro's uid, the agent's group and environment.
@@ -536,21 +563,16 @@ pkgs.testers.runNixOSTest {
               + " && git -C /tmp/seed push --quiet /srv/git/repo.git main"
           )
           agent.wait_for_open_port(8080)
-          # Enrollment writes the file; the path unit starts the agent.
+          # `agent.deliver` writes the file; the path unit starts the agent.
           agent.succeed("install -m 0600 -o macro -g macro ${credentialedAgentEnvironment} /var/lib/macrod/agent.env")
           agent.wait_until_succeeds("journalctl -u macro-agent.service | grep -F 'MACRO_REPO_URL must be an HTTP(S) URL without credentials'")
           agent.fail("test -e /home/macro/agent/workspace")
           # Rejected before git sends any request.
           agent.fail("test -e /srv/git/traceparents")
 
-      with subtest("an environment staged in the inbox restarts the agent, which clones and runs"):
-          # What macrod does with ApplyAgent, as macro: written aside, renamed in whole.
-          agent.succeed("runuser -u macro -- sh -c 'umask 077 && cat ${goodAgentEnvironment} > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
-          # The previous environment had the credentialed URL.
-          agent.wait_until_succeeds("grep -Fx 'MACRO_REPO_URL=\"http://127.0.0.1:8080/repo.git\"' /var/lib/macrod/agent.env")
+      with subtest("a delivered environment restarts the agent, which clones and runs"):
+          deliver("${goodAgentEnvironment}")
           agent.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
-          # Removed just after the install.
-          agent.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
           # The computer's browser network key never reaches agent.env: it
           # is in the browser network's own credential, root's alone.
           agent.fail("grep -F MACRO_BROWSER_NETWORK_KEY /var/lib/macrod/agent.env")
@@ -565,7 +587,7 @@ pkgs.testers.runNixOSTest {
           agent.succeed("[ $(systemctl show macro-agent.service --property=User --value) = macro ]")
           agent.succeed("[ $(stat -c %U /home/macro/agent/workspace) = macro ]")
           # The runtime's packages, with muppet and the SDK beside them.
-          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = ${runtime}/node_modules ]")
+          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = /home/.macro-agent-runtime/${runtimeVersion}/node_modules ]")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/sdk/dist/src/macro.js")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/muppet/package.json")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/observability/src/core.ts")
@@ -583,10 +605,8 @@ pkgs.testers.runNixOSTest {
           agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F MACRO_API_KEY")
           agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx MUPPET_CREDENTIALS_FILE=/run/credentials/macro-agent.service/agent.env")
           agent.succeed(f"nsenter -t {pid} -m -- test -r /run/credentials/macro-agent.service/agent.env")
-          # Where macrod stages the environment, key and all, is masked from
-          # the agent, which runs as macro too.
-          agent.fail(f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups ls /run/macro-agent-inbox")
-          agent.succeed("runuser -u macro -- ls /run/macro-agent-inbox")
+          # The daemon's state is masked from the agent, which runs as macro.
+          agent.fail(f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups ls /home/.system/teammate-guest")
 
       with subtest("the teammate unit has no Claude sign-in setup"):
           agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F HARNESSD_STATE_DIRECTORY")
@@ -702,13 +722,6 @@ pkgs.testers.runNixOSTest {
           assert " en-US" in page and "Europe/Berlin" not in page, page
           agent.succeed(f"[ $({tunnels}) -eq {before} ]")
 
-      # What macrod does with ApplyAgent: the environment, staged in the
-      # inbox, installed by macro-agent-apply with the browser network's key
-      # split out of it.
-      def enroll(environment):
-          agent.succeed(f"runuser -u macro -- sh -c 'umask 077 && cat {environment} > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
-          agent.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
-
       # On a residential IP: the site goes through pool <port>.
       def browsing_residential(port):
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: residential (DE)'", timeout=120)
@@ -731,9 +744,9 @@ pkgs.testers.runNixOSTest {
 
       with subtest("agent.env arriving reads a residential lease: the site goes through the pool, Macro's hosts don't, and the agent can't read the proxy's credentials"):
           agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 1} /run/test-browser-network.json")
-          # Re-enrollment rewrites agent.env, which restarts the browser
+          # A redelivery rewrites agent.env, which restarts the browser
           # network and the browser on it.
-          enroll("${goodAgentEnvironment}")
+          deliver("${goodAgentEnvironment}")
           browsing_residential(3128)
           agent.succeed(f"{net} | grep -F 'browser network: residential (DE), pool reachable'")
           assert "where:" in agent.succeed(f"{browse} http://macro.test:8091/")
@@ -929,7 +942,7 @@ pkgs.testers.runNixOSTest {
           fell = int(agent.succeed(statuses).strip())
           agent.succeed("touch /run/test-browser-network-down")
           before = agent.succeed(invocation).strip()
-          enroll("${goodAgentEnvironment}")
+          deliver("${goodAgentEnvironment}")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           agent.wait_until_succeeds(f"[ $({statuses}) -gt {fell} ]")
           browsing_directly()
@@ -966,7 +979,7 @@ pkgs.testers.runNixOSTest {
           agent.fail("systemctl is-active --quiet macro-agent-browser-net.service")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'", timeout=60)
           browsing_directly()
-          enroll("${goodAgentEnvironment}")
+          deliver("${goodAgentEnvironment}")
           browsing_residential(3130)
 
       with subtest("the switcher's request is only a signal: root never writes, moves or removes what the agent puts there"):
