@@ -31,6 +31,22 @@ async function confirm(page: Page) {
   await page.getByRole('button', { name: 'Confirm booking' }).click();
 }
 
+/** Text a person reads or hears on the page that calls a booking link an event type. */
+async function eventTypeWording(page: Page) {
+  return page.evaluate(() =>
+    [
+      document.body.innerText,
+      ...[...document.querySelectorAll('[aria-label], [placeholder], [title]')]
+        .filter((element) => element.getClientRects().length > 0)
+        .flatMap((element) =>
+          ['aria-label', 'placeholder', 'title'].map((name) =>
+            element.getAttribute(name)
+          )
+        ),
+    ].filter((text) => text && /event types?\b/i.test(text))
+  );
+}
+
 test('a booking whose answer was lost finishes by itself', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await details(page);
@@ -904,11 +920,11 @@ test('a search typed for a team neither hides the personal prompt nor gets the s
   await shortcut.click();
   await expect(status).toHaveText('Search shortcut focused the search');
   await page.keyboard.type('zzz');
-  await expect(page.getByText('No matching event types')).toBeVisible();
+  await expect(page.getByText('No matching booking links')).toBeVisible();
 
   await owners.getByRole('button', { name: 'Personal' }).click();
   await expect(prompt).toBeVisible();
-  await expect(page.getByText('No matching event types')).toHaveCount(0);
+  await expect(page.getByText('No matching booking links')).toHaveCount(0);
   await shortcut.click();
   await expect(status).toHaveText('Search shortcut found no search');
 
@@ -918,6 +934,40 @@ test('a search typed for a team neither hides the personal prompt nor gets the s
     .click();
   await shortcut.click();
   await expect(page.getByLabel('Search bookings')).toBeFocused();
+});
+
+test('Scheduling calls a booking link a booking link, also when deleting one', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(fixture);
+  const tabs = page.getByRole('navigation', { name: 'Booking tabs' });
+
+  await page
+    .getByRole('button', { name: /^Options for / })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(
+    page.getByText('Delete this booking link? Existing bookings are kept.')
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Delete booking link' })
+  ).toBeVisible();
+  expect(await eventTypeWording(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Keep' }).click();
+
+  for (const [tab, filters] of [
+    ['Bookings', 'Booking filters'],
+    ['Insights', 'Insights filters'],
+  ]) {
+    await tabs.getByRole('button', { name: tab }).click();
+    expect(await eventTypeWording(page)).toEqual([]);
+    await page.getByRole('button', { name: filters }).click();
+    await expect(page.getByLabel('Filter by booking link')).toBeVisible();
+    expect(await eventTypeWording(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+  }
 });
 
 test.describe('a German browser', () => {
