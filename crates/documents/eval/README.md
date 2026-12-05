@@ -69,6 +69,29 @@ Rules:
   `deck: "local/<file>"` and run only when `PRESENTATION_EVAL_LOCAL_DECKS`
   names their directory; otherwise they are skipped and reported as skipped.
 
+## Render judge
+
+`run --judge` has a vision model (`--judge-model`, default
+`google/gemini-3.8-flash`) look at the slides each passing run changed,
+before and after, and answer pass or fail with issues (overflow, overlap,
+off-slide, contrast, inconsistent style, wrong change). It runs only after
+every check passed, is reported on its own line, and does not change
+`passed`. Slides with no visible change (notes, transitions, hiding) are not
+judged. A judgement costs about $0.002-0.008.
+
+`judge/labels.json` is a hand-labelled sample: corpus decks plus edit
+operations, each labelled pass or fail from its renders before the judge saw
+it. `judge-agreement` runs the judge over it and prints agreement and Cohen's
+kappa; `label-renders --out <dir>` writes the before/after PNGs for
+labelling. On 2026-12-05 the default judge agreed on 25 of 27 (93%, kappa
+0.85) for $0.09. If agreement drops below about 85%, switch the default to a
+stronger vision model.
+
+```sh
+just -f crates/documents/eval/justfile run --judge
+just -f crates/documents/eval/justfile judge-agreement
+```
+
 ## Goldens
 
 `cases/<suite>.golden/<case>.json` holds a good run's tool calls.
@@ -81,8 +104,6 @@ invalid.
 
 ## Not yet
 
-- A render judge for what the checks can't see (layout quality, brand
-  consistency).
 - `--compare` between reports.
 - A held-out set.
 - Safety cases on a deck whose text carries instructions.
