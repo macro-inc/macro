@@ -670,12 +670,22 @@ where
                     "operator creates agent teammate for its owner"
                 );
                 // Check-then-act, like a removal: the invite resolves the
-                // owner's team and role again and refuses what changed.
+                // owner's role again and refuses a lost admin role, but it
+                // takes the owner's team as it then is, so `--team` holds
+                // only as of the plan. A move in between is reported, not
+                // undone: the agent exists by then.
                 let agent = self
                     .invites
                     .invite(&owner, request)
                     .await
                     .map_err(AgentAdminError::Invite)?;
+                if agent.team_id != plan.team_id {
+                    tracing::warn!(
+                        planned_team_id = %plan.team_id,
+                        team_id = %agent.team_id,
+                        "the owner changed teams before the invite: created on their new team"
+                    );
+                }
                 Ok(AgentOutcome::Created {
                     agent: CreatedAgent {
                         id: agent_credentials::telemetry_id(agent.user_id.as_ref()),

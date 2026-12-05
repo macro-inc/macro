@@ -50,6 +50,10 @@ fn the_invite_routes_refusals_keep_their_kind_and_message() {
     ));
     assert!(matches!(
         refusal(StatusCode::UNAUTHORIZED, b"unauthorized"),
-        AgentInviteError::Upstream(message) if message.contains("401")
+        AgentInviteError::Refused(message) if message.contains("not an admin of a team")
+    ));
+    assert!(matches!(
+        refusal(StatusCode::BAD_GATEWAY, b""),
+        AgentInviteError::Upstream(message) if message.contains("502")
     ));
 }

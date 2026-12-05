@@ -140,6 +140,11 @@ fn refusal(status: StatusCode, body: &[u8]) -> AgentInviteError {
             AgentInviteError::Invalid(message)
         }
         StatusCode::FORBIDDEN => AgentInviteError::Refused(message),
+        // The route's team extractor answers 401 for an owner who is no
+        // longer a team admin; a refused internal key does too.
+        StatusCode::UNAUTHORIZED => AgentInviteError::Refused(format!(
+            "the owner is not an admin of a team, or authentication_service refused the harness's key: {message}"
+        )),
         StatusCode::CONFLICT => AgentInviteError::Conflict(message),
         status => AgentInviteError::Upstream(format!("auth service answered {status}: {message}")),
     }
