@@ -1,5 +1,6 @@
 //! Who ran an admin command, and the append-only record of it.
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 /// Who sent a command: a GitHub Actions run, or an operator at a terminal.
@@ -32,6 +33,18 @@ impl Actor {
             Self::Operator => None,
         }
     }
+}
+
+/// A command's `Requested` record, as read back: who sent it, why and
+/// when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditedRequest {
+    /// Who sent it.
+    pub actor: Actor,
+    /// Why, for the commands that say.
+    pub reason: Option<String>,
+    /// When it was recorded.
+    pub at: DateTime<Utc>,
 }
 
 /// One append-only audit record. A command gets a `Requested` record before

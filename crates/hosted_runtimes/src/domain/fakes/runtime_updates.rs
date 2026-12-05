@@ -9,8 +9,9 @@ use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::ChannelName;
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_update::{
-    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeRefusal, RuntimeUpdate, RuntimeUpdateDowntime,
-    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeRefusal, RuntimeUpdate, RuntimeUpdateAbandoned,
+    RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult,
+    RuntimeUpdates,
 };
 
 /// One stored request and its timing stamps.
@@ -386,6 +387,38 @@ impl RuntimeUpdates for FakeRepo {
                 update.finished_at = Some(now());
             })
             .is_some())
+    }
+
+    async fn abandon_runtime_update(&self, id: Uuid) -> Result<RuntimeUpdateAbandoned, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let Some(update) = updates.iter_mut().find(|update| update.id == id) else {
+            return Ok(RuntimeUpdateAbandoned::NotFound);
+        };
+        match update.outcome {
+            Some(RuntimeUpdateOutcome::Abandoned) => return Ok(RuntimeUpdateAbandoned::Abandoned),
+            Some(outcome) => return Ok(RuntimeUpdateAbandoned::Settled(outcome)),
+            None => {}
+        }
+        let started = update.fenced_at.is_some()
+            || update.restarted_at.is_some()
+            || update.back_online_at.is_some()
+            || update.from_version.is_some();
+        if started {
+            return Ok(RuntimeUpdateAbandoned::Started);
+        }
+        let leased = update.lease_holder.is_some() || update.attempted;
+        update.outcome = Some(RuntimeUpdateOutcome::Abandoned);
+        update.lease_holder = None;
+        update.finished_at = Some(now());
+        let computer = update.computer;
+        drop(updates);
+        if leased {
+            self.runtime_versions_forgotten
+                .lock()
+                .unwrap()
+                .push(computer);
+        }
+        Ok(RuntimeUpdateAbandoned::Abandoned)
     }
 
     async fn forget_runtime_version(&self, holder: Uuid, id: Uuid) -> Result<bool, FakeError> {

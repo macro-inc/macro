@@ -192,3 +192,51 @@ async fn a_dry_run_is_marked_on_its_requested_row(pool: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_first_command_that_finished_ok_is_read_back_with_who_and_why(pool: PgPool) {
+    let audit = PgAdminAudit::new(pool.clone());
+    let target = Uuid::from_u128(7).to_string();
+    // Refused, then done by a run, then repeated by an operator.
+    for (actor, reason, outcome) in [
+        (Actor::Operator, "other", "refused"),
+        (Actor::GithubRun { run_id: 42 }, "recreate", "ok"),
+        (Actor::Operator, "other", "ok"),
+    ] {
+        let command_id = Uuid::now_v7();
+        audit
+            .record(AuditRecord::Requested {
+                command_id,
+                actor,
+                area: "runtime",
+                command: "abandon",
+                target: Some(target.clone()),
+                reason: Some(reason),
+                dry_run: false,
+            })
+            .await
+            .unwrap();
+        audit
+            .record(AuditRecord::Finished {
+                command_id,
+                outcome,
+            })
+            .await
+            .unwrap();
+    }
+
+    let done = audit
+        .first_done("runtime", "abandon", &target)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(done.actor, Actor::GithubRun { run_id: 42 });
+    assert_eq!(done.reason.as_deref(), Some("recreate"));
+    assert_eq!(
+        audit
+            .first_done("runtime", "abandon", &Uuid::from_u128(8).to_string())
+            .await
+            .unwrap(),
+        None
+    );
+}
