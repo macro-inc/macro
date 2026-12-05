@@ -3,15 +3,17 @@ import { t } from '@app/lib/i18n';
 import { pipedreamOutageBanner } from '@core/constant/featureFlags';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import XIcon from '@phosphor/x.svg';
-import { Button, cn } from '@ui';
+import { Button } from '@ui/components/Button';
+import { cn } from '@ui/utils/classname';
 import { type Accessor, Show } from 'solid-js';
 import { type OutageFlag, useOutageDismissal } from './outage-dismissal';
 
 /**
- * A calm notice on Agents and at the top of Integrations while third-party
- * integrations are down; it goes away when the PostHog flag is switched off.
- * Integrations keeps it while the outage lasts; with `dismissible` (Agents) it
- * has a close button, and the dismissal lasts until the next outage.
+ * A calm notice on Agents, agent sessions, Home and at the top of Integrations
+ * while third-party integrations are down; it goes away when the PostHog flag
+ * is switched off. Integrations keeps it while the outage lasts; with
+ * `dismissible` it has a close button, and dismissing any dismissible notice
+ * hides all of them until the next outage.
  */
 export function ConnectorsOutageBanner(props: {
   class?: string;
