@@ -52,6 +52,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
+use harness_id::HarnessId;
 use hosted_runtimes::domain::enrollment::GuestSecret;
 use hosted_runtimes::domain::guest::command::{
     GuestCommandBus, GuestCommandService, GuestCommandStore, GuestCommands as _, outcome_kind,
@@ -61,7 +62,6 @@ use hosted_runtimes::domain::guest::{
     GuestConnection, GuestConnectionId, GuestCredential, GuestIdentity, GuestService, GuestStore,
     HELLO_DEADLINE, HarnessReplica, LiveGuest, admit_hello,
 };
-use harness_id::HarnessId;
 use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::DesiredBundle;
 use hosted_runtimes::domain::runtime_update::{
