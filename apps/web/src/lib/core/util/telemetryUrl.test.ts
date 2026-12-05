@@ -170,3 +170,27 @@ describe('meeting URL telemetry', () => {
     expect(redactLinkTokenProperties(properties).details).toBe(details);
   });
 });
+
+describe('teammate People telemetry', () => {
+  it.each([
+    [
+      'https://dev.macro.com/agent-harness/teammates/macro%7Catlas%40agents.macro.invalid/people',
+      'https://dev.macro.com/agent-harness/teammates/:agent/people',
+    ],
+    [
+      '/teammates/macro%7Catlas%40agents.macro.invalid/people/d47e361c094cd4cf',
+      '/teammates/:agent/people/:person',
+    ],
+  ])(
+    'keeps the route of %s without the agent or the person',
+    (url, redacted) => {
+      expect(telemetryUrl(url)).toBe(redacted);
+    }
+  );
+
+  it('leaves the teammate’s other routes as they were', () => {
+    expect(redactLinkTokens('/teammates/macro%7Cx/connectors')).toBe(
+      '/teammates/macro%7Cx/connectors'
+    );
+  });
+});
