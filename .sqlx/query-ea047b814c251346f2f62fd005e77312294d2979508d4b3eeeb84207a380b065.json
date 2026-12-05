@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT uid, message_id, flags, modseq, gmail_labels, needs_refresh\n            FROM imap_message_locations\n            WHERE link_id = $1\n                AND folder_id = $2\n                AND uid_validity = $3\n                AND uid = ANY ($4::bigint[])\n                AND vanished_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uid",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "flags",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "gmail_labels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "needs_refresh",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "ea047b814c251346f2f62fd005e77312294d2979508d4b3eeeb84207a380b065"
+}

@@ -1,7 +1,14 @@
 import { t } from '@app/lib/i18n';
+import {
+  beginInteraction,
+  TraceFlow,
+  usePending,
+} from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import ArrowsDownUpIcon from '@icon/system/regular/arrows-down-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import { queryReadyGate } from '@queries/gate';
+import { useAgentOwner } from '@queries/team-agents/agent-owner';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { useQuery } from '@tanstack/solid-query';
 import { Dropdown } from '@ui';
@@ -18,9 +25,10 @@ import {
   type PersonSummary,
   sortPeople,
 } from '../../core/people';
+import { harnessPeopleSourceFor } from '../../queries/harness-people-source';
 import { peopleListQueryOptions } from '../../queries/people';
-import { fixturePeopleSourceFor } from '../../queries/people-fixture';
 import { PaneError, PaneLoading, PaneMessage } from './pane-states';
+import { PeopleNotReady } from './people-not-ready';
 import { PersonView } from './person-view';
 
 function sortLabel(sort: PeopleSort): string {
@@ -32,18 +40,18 @@ function sortLabel(sort: PeopleSort): string {
 
 /**
  * Who the teammate knows and how it feels about them, for its owner, read
- * only. The records stay on the agent's computer; until teammates expose
- * them, the pane reads invented people (`queries/people-fixture.ts`).
+ * only: the harness reads the records on the teammate's computer
+ * (`queries/harness-people-source.ts`). The owner is the teammate's creator
+ * while they are on the team, else the team's owner, as the harness decides.
  */
 export function PeoplePane(props: { agent: TeamAgent }) {
   const viewer = useUserId();
-  const isOwner = () =>
-    Boolean(props.agent.createdBy) && props.agent.createdBy === viewer();
+  const owner = useAgentOwner(() => props.agent.userId);
+  const ownerId = owner.ownerId;
 
   return (
     <div data-teammate-people class="flex min-h-0 flex-1 flex-col">
-      <Show
-        when={isOwner()}
+      <Switch
         fallback={
           <PaneMessage
             title={t('teammatePeople.ownerOnlyTitle', {
@@ -55,12 +63,21 @@ export function PeoplePane(props: { agent: TeamAgent }) {
           />
         }
       >
-        <PeopleSourceProvider
-          source={fixturePeopleSourceFor(props.agent.userId)}
-        >
-          <PeopleBrowser agent={props.agent} />
-        </PeopleSourceProvider>
-      </Show>
+        <Match when={!ownerId() && owner.loading()}>
+          <PaneLoading rows={5} />
+        </Match>
+        <Match when={ownerId() !== undefined && ownerId() === viewer()}>
+          <Show when={props.agent.userId} keyed>
+            {(agentUserId) => (
+              <PeopleSourceProvider
+                source={harnessPeopleSourceFor(agentUserId)}
+              >
+                <PeopleBrowser agent={props.agent} />
+              </PeopleSourceProvider>
+            )}
+          </Show>
+        </Match>
+      </Switch>
     </div>
   );
 }
@@ -70,6 +87,12 @@ function PeopleBrowser(props: { agent: TeamAgent }) {
   const [openId, setOpenId] = createSignal<string>();
   // The order outlives a visit to a person.
   const [sort, setSort] = createSignal<PeopleSort>('closeness');
+  const open = (personId: string) => {
+    // One trace from the click until the person has been read.
+    const interaction = beginInteraction('teammate.people.open_person');
+    setOpenId(personId);
+    interaction.end();
+  };
   return (
     <Show
       when={openId()}
@@ -78,16 +101,18 @@ function PeopleBrowser(props: { agent: TeamAgent }) {
           agent={props.agent}
           sort={sort()}
           onSort={setSort}
-          onOpen={setOpenId}
+          onOpen={open}
         />
       }
     >
       {(personId) => (
-        <PersonView
-          agent={props.agent}
-          personId={personId()}
-          onBack={() => setOpenId(undefined)}
-        />
+        <TraceFlow name="teammate.people.person" key={personId}>
+          <PersonView
+            agent={props.agent}
+            personId={personId()}
+            onBack={() => setOpenId(undefined)}
+          />
+        </TraceFlow>
       )}
     </Show>
   );
@@ -103,8 +128,13 @@ function PeopleList(props: {
   const people = useQuery(() =>
     peopleListQueryOptions(source, props.agent.userId)
   );
-  const everyone = (): readonly PersonSummary[] =>
-    people.isPending ? [] : (people.data ?? []);
+  usePending('teammate.people.list', () => people.isPending);
+  // Kept through a failed refetch (FE-48).
+  const read = () => (queryReadyGate(people) ? people.data : undefined);
+  const everyone = (): readonly PersonSummary[] => {
+    const current = read();
+    return current?.state === 'ready' ? current.value : [];
+  };
   const now = new Date();
 
   return (
@@ -112,11 +142,20 @@ function PeopleList(props: {
       <Match when={people.isPending}>
         <PaneLoading rows={5} />
       </Match>
-      <Match when={people.isError && everyone().length === 0}>
+      <Match when={people.isError && !read()}>
         <PaneError
           title={t('teammatePeople.failed', { name: props.agent.name })}
           onRetry={() => people.refetch()}
         />
+      </Match>
+      <Match when={read()?.state !== 'ready' && read()}>
+        {(current) => (
+          <PeopleNotReady
+            read={current()}
+            agentName={props.agent.name}
+            onRetry={() => people.refetch()}
+          />
+        )}
       </Match>
       <Match when={everyone().length === 0}>
         <PaneMessage

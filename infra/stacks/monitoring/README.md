@@ -114,11 +114,19 @@ The gate is that preview:
   way. `dss-errors-prod` also changes its query and critical threshold
   (150 → 800), and `rds-low-freeable-memory` its query and thresholds
   (critical 2 GB → 250 MB, warning 3 GB → 500 MB) so 2 GiB instances stop
-  alerting at their normal level.
+  alerting at their normal level. `ses-bounce-rate` gains recovery thresholds
+  (critical 4.5%, warning 2.5%), and `ses-high-email-sends` drops its warning
+  and changes `message` to notify instead of page. Its recovery then closes
+  only the Notify alert: if it is alerting at deploy, close its Paging alert
+  in GoAlert by hand. `macrodb-free-storage-forecast` changes `name`,
+  `query`, threshold and `message` (used bytes against the autoscaling cap),
+  and the MacroDB dashboard its graph.
 - **Already-deployed monitors update their `message`** (GoAlert handles instead
   of the channel), and the GraphQL soup volume, websocket upgrade, gateway
   connections and task count monitors their `query` and thresholds (volume
-  and websocket upgrades also gain recovery thresholds).
+  and websocket upgrades also gain recovery thresholds). The DSS target group
+  5xx monitor becomes a rate (`name`, `query`, thresholds, no warning) and the
+  operation error-rate monitor reads `trace.graphql.server.request`.
 - **125 resources to create**: 85 monitors (41 prod threshold and anomaly, 19 GraphQL soup, 9
   notification retention, 10 WhatsApp session, 1 native call push, 2 harness
   presence, 3 OAuth), 2 webhooks,
@@ -131,13 +139,24 @@ The gate is that preview:
 - **1 downtime to create**, muting `[PROD] Notification consumer: no
   telemetry`, which fires by design until the DSS consumer health
   instrumentation ships. Delete it then.
+- **The 2026-12-05 alert cleanup**: adopted `alb-high-response-time` (prod
+  only, without the legacy compare and convert ALBs), `rds-connection-anomaly`
+  (without macro-db-prod) and `dynamodb-read-capacity` (without the on-demand
+  connection-gateway tables) change their `query`; `sqs-work-queue-age` its
+  `query` (no retired AI projection queue) and `sqs-link-maintenance-age` its
+  thresholds (no warning); `graphql-soup-db-connections`, `-dss-cpu`,
+  `-dss-tasks`, `-alb-bytes`, `-alb-connections` and
+  `sqs-email-backfill-backlog-anomaly` are deleted (none adopted, so none
+  `protect`ed); `dss-cpu-at-capacity` and `gateway-alb-rejected-connections`
+  are created; the queue alerts dashboard updates.
 - **Any other update, a replace, or a delete** — the hand-written code in
   `monitors/*.ts` drifted from the live monitor. Reconcile against
   `imported.generated.ts` before deploying.
 
 Only then deploy: `pulumi up` locally, or **Actions → "deploy pulumi service"**
-with `pulumi-service-name: monitoring`, `environment: prod` (that action already
-exports the DD keys from repo secrets).
+with `pulumi-service-name: monitoring`, `environment: prod` (that action
+exports the DD keys from org secrets; see [Credentials](#credentials) for the
+scopes its app key needs).
 
 ## Why nothing here deploys by accident
 
@@ -152,10 +171,21 @@ and no `dev` counterpart. (`deploy-pulumi-stack.yml` names the stack
 
 ## Credentials
 
-None to add. `deploy-cloud-storage-pulumi` already exports `DD_API_KEY`,
-`DD_APP_KEY`, and `DD_HOST=https://api.us5.datadoghq.com/`, which is all the
-Datadog provider reads. Do not set `datadog:validate: "false"` here — a missing
-key should fail the deploy rather than silently no-op.
+`deploy-cloud-storage-pulumi` exports `DD_API_KEY`, `DD_APP_KEY`, and
+`DD_HOST=https://api.us5.datadoghq.com/`, which is all the Datadog provider
+reads. Do not set `datadog:validate: "false"` here — a missing key should fail
+the deploy rather than silently no-op.
+
+The CI `DD_APP_KEY` is a scoped Datadog application key (`DOPPLER_CI`), shared
+by every service deploy. A scope it lacks fails that resource's create, update
+or read with `403 Failed permission authorization checks`. Deploying this stack
+from Actions needs these scopes on it: `monitors_read`, `monitors_write`,
+`monitors_downtime`, `dashboards_read`, `dashboards_write`, `synthetics_read`,
+`synthetics_write`, `apm_read`, `apm_generate_metrics`,
+`apm_retention_filter_read`, `apm_retention_filter_write`, `logs_read_config`,
+`logs_generate_metrics`, `create_webhooks`, `integrations_read` and
+`manage_integrations`. A local `pulumi up` with an unscoped key needs none of
+this.
 
 ## Where transcription is most likely to be wrong
 
@@ -258,11 +288,11 @@ not activate these alerts.
 
 ## GraphQL soup rollout coverage
 
-`monitors/graphql-soup.ts` declares 19 monitors for GraphQL soup, added for
+`monitors/graphql-soup.ts` declares 16 monitors for GraphQL soup, added for
 its rollout: GraphQL latency, errors and volume, per-operation errors and latency,
-unauthenticated mutations, websocket upgrades, cloud-storage-service capacity
-and 5xx, macro-db-prod connections and CPU, the gateway ALB, and web-app cache
-logs.
+unauthenticated mutations, websocket upgrades, cloud-storage-service memory,
+5xx and CPU at its task cap, macro-db-prod CPU, gateway ALB connection
+rejections, and web-app cache logs.
 
 Resolver errors still return HTTP 200, so the endpoint error monitors are
 proxies; the per-operation monitors read the `graphql.execute` span instead.
@@ -462,3 +492,29 @@ and preserve the existing adopted-resource constraints above. An offline Pulumi
 mock run checks resource definitions and routing but does not validate Datadog
 query syntax or inspect production drift. No monitor deployment is implied by
 merging this code.
+
+## IMAP saved credential recovery
+
+`monitors/imap-credentials.ts` declares two span counters, a dashboard and two non-paging monitors: five verified damage classifications in ten minutes, or any five-percent fleet-guard activation. Counts are classification attempts, not distinct accounts. The engine guard itself uses distinct accounts. Only env is a metric dimension; credentials, mailbox ids, key ARNs and contexts never appear. These resources are new and are not deployed by this PR. See [recovery and triage](../../../docs/architecture/imap-engine.md#saved-credential-recovery).
+
+## IMAP host catch-up
+
+`monitors/imap-host-catchup.ts` declares two span counters, one dashboard and
+two non-paging monitors. One counts callback attempts still pending after five
+minutes; the other counts catch-up pages with failed rows or deferred work aged
+at least five minutes. The ten-minute window can outlast recovery. These are
+repeated attempts, not distinct accounts, and only env is a metric dimension.
+They are code-only resources, not deployed by this PR. See
+[host catch-up triage](../../../docs/architecture/imap-engine.md#host-catch-up-after-restart).
+
+## Mailbox work backlog
+
+`monitors/imap-mailbox-backlog.ts` declares span counters and age
+distributions, one dashboard and non-paging monitors for mailbox work that
+waits: commands, drafts and projection events a claim could not decode and
+deferred unchanged (one monitor fires on any deferral in 30 minutes, another
+when the oldest has waited a day); IMAP Sent copies left unresolved round after
+round; and IMAP sends whose outcome has stayed Unknown for over an hour. Counts are claim attempts, not distinct
+mailboxes, and only env is a metric dimension. They are code-only resources,
+not deployed by this PR. See the
+[mailbox worker architecture](../../../docs/architecture/email-backend.md#imap-integration).

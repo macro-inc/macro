@@ -1053,13 +1053,108 @@ const stop = await macro.events.listen();
 // later: stop();
 ```
 
-`listen()` opens `GET /webhook/events/stream` with the same `WebhookFilters`
+`listen()` opens `GET /events/stream` (falling back to the original
+`GET /webhook/events/stream` on older servers) with the same `WebhookFilters`
 model as persisted webhooks. If you omit `filters`, it derives one filter from
 the event names already registered with `.on()`. Pass `scope: 'team'` for a
-team workspace (defaults to `'user'`). Delivery is best-effort: there is no
-replay if you disconnect. Reconnecting sends `Last-Event-ID`, but the service
-replays only for clients that also ask `resume=true`, which `listen()` does
-not, so a reconnected listener gets the live stream as before.
+team workspace (defaults to `'user'`). It reconnects by itself; see
+[guarantees](#delivery-guarantees) for what a reconnect can miss.
+
+```ts
+const stop = await macro.events.listen({
+  resume: { lastEventId: await loadLastEventId() }, // optional: replay a gap
+  onEventId: (id) => saveLastEventId(id),           // after the handlers ran
+  onDrop: (at) => markGap(at),                      // once per drop
+  onOpen: (at) => resyncSinceGap(),                 // first open and each reopen
+  onHandlerError: (error) => log(error),            // the stream goes on
+  onError: (error) => log(error),                   // the listener stopped
+});
+```
+
+- `onOpen` is told each time the stream opens (the first time, and again after
+  each drop); `onDrop` once per drop, however many reconnect attempts fail
+  before it is back. Resync from history after a reopen, not at the drop: an
+  event published between a resync and the reopen would reach neither.
+- Every reconnect asks the server (`resume=true` with `Last-Event-ID`) to
+  replay the events after the last one the stream saw; `resume.lastEventId`
+  (one `onEventId` stored before a restart) does the same on the first
+  connection; a reconnect before the first event replays from when the
+  stream opened. The server replays the events it still holds from shortly
+  before that id was minted, at most the last two minutes, and doesn't say
+  when a gap was longer, so resync as well. The stream drops the repeats a
+  replay brings; after a restart, drop repeats by id yourself. Persisted
+  webhooks are the durable path.
+- `onEventId` is told each event's SSE id (its broker event id) once its
+  handlers are done, whether or not they succeeded, so an event that always
+  fails is not replayed forever.
+- A handler that throws goes to `onHandlerError` (logged otherwise) and the
+  stream goes on. `onError` is told once if the listener stops on its own.
+  Callbacks must not throw; one that does is ignored.
+- Streams open with an `: open` comment and hear `event: heartbeat` (data
+  `{}`, no id) about every 20 seconds; the SDK skips both, and neither moves
+  the cursor.
+
+### Subscribe (beta)
+
+`macro.events.subscribe()` is the primitive `on()`/`listen()` are built on: an
+async iterator of hydrated events, with a `cursor` (the last event's id) you
+save to resume after a restart.
+
+```ts
+const stream = macro.events.subscribe({
+  events: ['document.*', 'message.posted'], // names, family wildcards, or '*'
+  ids: [channel],                           // optional: only these items
+  entityTypes: ['document'],                // optional
+  cursor: await load(),                     // optional: resume
+  signal,                                   // optional: stop
+});
+for await (const event of stream) {
+  if (event.event_type === 'document.created') console.log(event.document.id);
+  await save(stream.cursor);
+}
+```
+
+- `event.event_type` narrows `event.metadata` and the hydrated handles. A
+  family the SDK has no hydrator for still arrives, with its raw `metadata`.
+- The stream reconnects with backoff and resumes after its cursor
+  (`resume=true` with `Last-Event-ID`), and never yields the same `event_id`
+  twice within one stream (after a restart from a saved cursor, dedupe by
+  `event_id` yourself). When the server reports the stream fell behind
+  (`lagged`, with the last event it delivered) it reconnects at once from
+  there.
+- Replay covers at most the last two minutes, and a longer gap is not
+  reported: resync through the list APIs, or use persisted webhooks for
+  durable delivery.
+- The loop ends without an error when `signal` aborts, you `break`, you call
+  `stream.close()`, or the server revokes the credential
+  (`stream.closeReason === 'revoked'`; reconnect with a fresh credential).
+  `listen()` instead reconnects by itself when the credential is a token
+  function (`auth: { type: 'user', token: () => getFreshToken() }`), which it
+  resolves again on every reconnect. It stops and reports
+  `EventStreamRevokedError` (with its `reason`) to `listen({ onError })`
+  (logged otherwise) with a fixed token, when its bot was deleted, or after 3
+  revoked closes in a row that each came within 2 minutes of connecting, with
+  no event between them (its refreshed tokens are rejected too).
+- `macro.events.catalog()` lists the events your credential can receive, with
+  their entity types, who receives them and their stage.
+
+`subscribe()` and `catalog()` are beta. Family wildcards, the catalog and the
+`preview` families need the `public-event-stream` feature flag. Without it
+`'*'` matches every stable event but family wildcards match nothing, preview
+events are not delivered, and `catalog()` answers 404; resuming works either
+way. A bot listens as the user it acts for.
+
+### Delivery guarantees
+
+- Order: events of one item arrive in order. There is no order across items
+  or families.
+- Streams: at least once across a gap of up to two minutes when you resume
+  with your cursor (reconnects always do; `listen({ resume })` after a
+  restart); best effort beyond it, and without either. Persisted webhooks: at
+  least once.
+- Upstream, Macro publishes an event after the change commits, at most once:
+  a committed change can have no event. If you need certainty, reconcile with
+  the list APIs.
 
 Handlers receive the same hydrated payloads as webhook deliveries — ORM
 handles for every entity the event names. When the listener is
@@ -1068,8 +1163,16 @@ span in the trace of the request that published the event, so a handler can
 continue that trace. Other listeners, webhook deliveries and older servers
 leave it undefined, and it is unvalidated.
 
-Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
-and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
+Stable families: `document.*`, `channel.*`, `call.*` notifications,
+`message.*`, `user.*` and `agent_session.*`. Preview families (behind the
+`public-event-stream` beta, thin payloads you hydrate through the handles):
+`project.*`, `chat.*`, `database.*`, `form.*`, `initiative.*`,
+`entity_property.*`/`entity_properties.*`, `property.*`/`property_option.*`,
+`call.record_*`, `github_pull_request.*`, `document.content_changed` and
+`document.appearance_changed`, and your own `email.*`, `calendar_event.*`,
+`activity.*`, `notification.*`, `mention.*`, `team.*`, `bot.*` and
+`github_webhook.*`. `macro.events.catalog()` is the authoritative list for
+your credential. Message events (`posted`, `patched`, `deleted`, `mentioned`,
 `attachment_created`, `attachment_removed`, `reaction_added`,
 `reaction_removed`) cover channel messages, document comments and other
 discussions alike: `metadata.parent` names the channel, document, call, CRM
@@ -1211,8 +1314,12 @@ entries as well as uncovered endpoints.
 
 Event names and payloads are **generated from the backend**: the Rust webhook
 crate exposes a `WebhookEvent` union in the storage OpenAPI spec, and
-`src/events/types.ts` derives `EventName` / `EventPayload` from it. SSE
-(`listen()`) and persisted webhooks (`webhook()`) dispatch the same union.
+`src/events/types.ts` derives `EventName` / `EventPayload` from it. A family
+joins the union through `public_event_registry!` in
+`crates/event_stream/src/domain/catalog.rs`. `subscribe()`, SSE (`listen()`)
+and persisted webhooks (`webhook()`) dispatch the same union; one hydrator per
+family in `src/events/hydrate/` attaches handles, and a family without one is
+delivered raw.
 
 ### AI generation and decisions
 

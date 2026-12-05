@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH requested AS MATERIALIZED (\n                SELECT DISTINCT message_id\n                FROM unnest($2::text[]) AS ids(message_id)\n            )\n            SELECT\n                found.folder_id AS \"folder_id!\",\n                found.uid_validity AS \"uid_validity!\",\n                found.uid AS \"uid!\",\n                found.message_id,\n                found.fingerprint,\n                found.flags AS \"flags!\",\n                found.modseq,\n                found.gmail_labels,\n                found.fresh_since,\n                found.vanished_at\n            FROM requested\n            CROSS JOIN LATERAL (\n                SELECT folder_id, uid_validity, uid, message_id, fingerprint, flags, modseq,\n                    gmail_labels, fresh_since, vanished_at\n                FROM imap_message_locations\n                WHERE link_id = $1\n                    AND message_id = requested.message_id\n                ORDER BY vanished_at NULLS FIRST, folder_id, uid_validity, uid\n                LIMIT $3\n            ) found\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "uid!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fingerprint",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "flags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "gmail_labels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "fresh_since",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "vanished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5466c2a3863a367d9cd4195f04fb4bc732d20f593ccd6ec551bdb43304d035e4"
+}
