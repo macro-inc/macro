@@ -8,6 +8,7 @@ mod computers;
 mod confirm;
 #[cfg(feature = "mail")]
 mod environment;
+mod guest;
 mod harness;
 #[cfg(feature = "mail")]
 mod mail;
@@ -43,6 +44,9 @@ enum Command {
     /// The runtime every teammate runs, and one computer's update.
     #[command(subcommand)]
     Runtime(runtime::RuntimeCommandLine),
+    /// The teammate guest daemon, on an agent teammate's computer.
+    #[command(subcommand)]
+    Guest(guest::GuestCommand),
 }
 
 #[tokio::main]
@@ -54,6 +58,7 @@ async fn main() -> ExitCode {
         Command::Computers(command) => computers::run(command).await,
         Command::Channels(command) => channels::run(command).await,
         Command::Runtime(command) => runtime::run(command).await,
+        Command::Guest(command) => guest::run(command).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

@@ -4,7 +4,10 @@ The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
 (teammate runtime release channels) and `runtime` (the desired runtime, and
 one computer's update, through the control plane's `POST /internal/admin`,
-`crates/teammates_control`). Add provisioning and removal under `agents`. Feature `mail` (default)
+`crates/teammates_control`), and `guest serve`, the teammate guest daemon
+that runs as root on an agent computer (`src/guest.rs`; design:
+`docs/design/teammates-control-plane.md`, image unit:
+`macro.box.agent.guest` in `nix/macro-box/_agent.nix`). Add provisioning and removal under `agents`. Feature `mail` (default)
 links Kafka's C library; without it the binary builds musl-static, as the Agent
 runtime rollout workflow builds it.
 
@@ -40,6 +43,11 @@ runtime rollout workflow builds it.
 `team_agents` (both `--all-features`) and `hosted_runtimes`.
 
 ## Gotchas
+
+- `guest serve` holds the computer's credential (`/home/.system/teammate-guest`,
+  root 0600): never log frames, the credential or the enrollment's secret.
+  Its enrollment read takes only the fields it uses until `hosted_runtimes`'
+  `Enrollment` carries `guest_secret`. It serves no command yet (dark).
 
 - One environment per run, from its own Doppler config; never accept a second
   environment's credentials. Running against prod needs explicit permission.
