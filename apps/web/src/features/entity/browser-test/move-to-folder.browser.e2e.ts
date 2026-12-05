@@ -245,6 +245,8 @@ test('picks a folder with the keyboard alone, starting on the items’ folder', 
   await expect(selected).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('ArrowRight');
   await expect(selected).toHaveAccessibleName('Assets');
+  // Inside the items' own folder, yet a place they can go.
+  await expect(selected).toBeEnabled();
   await expect(picker.moveButton).toBeEnabled();
   await page.keyboard.press('ArrowLeft');
   await expect(selected).toHaveAccessibleName('Q4 launch');
@@ -267,7 +269,7 @@ test('picks a folder with the keyboard alone, starting on the items’ folder', 
   expect(movedTo(picker.moves)).toEqual(DOCUMENTS.map((id) => [id, ID.specs]));
   expect(await picker.outcome()).toEqual({
     kind: 'moved',
-    folder: { id: ID.specs, name: 'Specs' },
+    folder: { id: ID.specs, name: 'Specs', count: 2 },
   });
 });
 
@@ -283,7 +285,7 @@ test('moves items out of their folders into My Drive', async ({ page }) => {
   expect(movedTo(picker.moves)).toEqual(DOCUMENTS.map((id) => [id, null]));
   expect(await picker.outcome()).toEqual({
     kind: 'moved',
-    folder: { id: null, name: 'My Drive' },
+    folder: { id: null, name: 'My Drive', count: 2 },
   });
 });
 
@@ -298,7 +300,6 @@ test('never moves a folder into itself or a folder inside it', async ({
   await expect(selected).toHaveAccessibleName('My Drive');
   await expect(selected).toHaveAccessibleDescription('Current');
   await expect(projects).toHaveAccessibleDescription('Being moved');
-  await expect(projects).toHaveAttribute('aria-disabled', 'true');
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -307,7 +308,9 @@ test('never moves a folder into itself or a folder inside it', async ({
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(selected).toHaveAccessibleName('Archive');
-  await expect(selected).toHaveAttribute('aria-disabled', 'true');
+  await expect(selected).toHaveAccessibleDescription(
+    'Inside a folder being moved'
+  );
   await expect(picker.moveButton).toBeDisabled();
   await page.keyboard.press('Enter');
   await tree
@@ -367,6 +370,24 @@ test('creates a folder inside the chosen one and moves there', async ({
   expect(movedTo(picker.moves)).toEqual(
     DOCUMENTS.map((id) => [id, ID.created])
   );
+});
+
+test('Cancel with a new folder’s name typed creates nothing', async ({
+  page,
+}) => {
+  const picker = await openPicker(page);
+  const { dialog } = picker;
+
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await dialog
+    .getByRole('textbox', { name: 'New folder name' })
+    .fill('Half typed');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await expect(dialog).toBeHidden();
+  expect(await picker.outcome()).toEqual({ kind: 'cancelled' });
+  expect(picker.creates).toEqual([]);
+  expect(picker.moves).toEqual([]);
 });
 
 test('typing switches to a flat list that tells same-named folders apart', async ({
