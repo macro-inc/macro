@@ -1,0 +1,21 @@
+connect/tooling/import/records/test_records.py
+  s_ff57d7599db574::t_6c136bb963c71d 267-272
+connect/tooling/import/records/records.py
+  s_ff57d7599db574::t_451fb1f225f482 55-57,427-430,458-460,543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e3f2d1c650c2c76ca9b21c55a6e75d4a8194e6d",
+  "prompts": {},
+  "sessions": {
+    "s_ff57d7599db574": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f17ceb-8914-438d-b76b-0e9fbf427ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
