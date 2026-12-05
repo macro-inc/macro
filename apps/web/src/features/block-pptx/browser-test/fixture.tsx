@@ -66,6 +66,7 @@ function Fixture() {
   const params = new URLSearchParams(location.search);
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
+  const failSaves = params.has('failsave');
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
@@ -132,6 +133,7 @@ function Fixture() {
     engine: e,
     persist: async (bytes) => {
       await new Promise((r) => setTimeout(r, 150));
+      if (failSaves) throw new Error('The presentation could not be saved.');
       stored = bytes.slice();
       setSaved(bytes);
       setSaves((n) => n + 1);

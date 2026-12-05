@@ -89,9 +89,9 @@ test('types into a placeholder, undoes, and autosaves', async ({ page }) => {
       async () => (await shapeOn(page, 0, TITLE.shape))?.paragraphs?.[0]?.text
     )
     .toBe('Q3 FY2024 Earnings Review (draft)');
-  await expect(page.getByTestId('pptx-save-state')).toHaveText('Saved');
-  const saves = await page.evaluate(() => window.pptxFixture.saves());
-  expect(saves).toBeGreaterThan(0);
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.saves()))
+    .toBeGreaterThan(0);
   const saved = await page.evaluate(() =>
     Array.from(window.pptxFixture.saved()?.slice(0, 2) ?? [])
   );
@@ -225,9 +225,12 @@ test('keeps unsaved edits when the stored file changes elsewhere', async ({
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
-  await expect(page.getByTestId('pptx-save-state')).toHaveText(
-    'Unsaved changes'
-  );
+  await expect
+    .poll(
+      async () => (await shapeOn(page, 0, TITLE.shape))?.paragraphs?.[0]?.text
+    )
+    .toBe('Q3 FY2024 Earnings Review!');
+  expect(await page.evaluate(() => window.pptxFixture.saves())).toBe(0);
   await page.evaluate(
     ({ subtitle }) =>
       window.pptxFixture.externalEdit([
@@ -245,6 +248,22 @@ test('keeps unsaved edits when the stored file changes elsewhere', async ({
   );
   const title = await shapeOn(page, 0, TITLE.shape);
   expect(title?.paragraphs?.[0]?.text).toBe('Q3 FY2024 Earnings Review!');
+});
+
+test('shows no save status, and reports a failed save', async ({ page }) => {
+  await open(page, KITCHEN_SINK, '&failsave');
+  await expect(page.getByTestId('pptx-toolbar')).not.toContainText('Saved');
+  const at = await center(page, TITLE);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.errors()))
+    .toContain('The presentation could not be saved.');
+  await expect(page.getByTestId('pptx-toolbar')).not.toContainText(
+    /Saving|Save failed|Unsaved/
+  );
 });
 
 test('opens real-world decks', async ({ page }) => {

@@ -1102,7 +1102,7 @@ Layout and test hooks:
   `pptx-tab-picture-format`, `pptx-tab-table-design`,
   `pptx-tab-table-layout`, `pptx-tab-chart-design`,
   `pptx-tab-smartart-design`). Undo/Redo sit left of the
-  tabs; the save state (`pptx-save-state`), Download, and **Present**
+  tabs; Print, Export, Download, and **Present**
   (`pptx-present`) sit right. Home: clipboard and **Format Painter**
   (`pptx-format-painter`: click, then click a shape or select text to paint
   the selection's look and text formatting; double-click keeps it armed until
@@ -1582,8 +1582,8 @@ Layout and test hooks:
 - **Speaker notes** (`pptx-notes`) sit below the slide.
 
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
-and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
-changes**, **Saving…**, or **Save failed**. Each save stores the whole file as a
+and when the editor closes, with no saved indicator; a save that fails shows
+a failure toast with the reason. Each save stores the whole file as a
 new document version through `PUT /documents/{id}/simple_save` (limit
 100 MB). Viewers without edit access get the same view with editing disabled.
 
