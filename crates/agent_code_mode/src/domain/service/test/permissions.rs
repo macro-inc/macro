@@ -568,3 +568,45 @@ async fn a_program_that_doesnt_type_check_fails_before_anyone_is_asked() {
     assert_eq!(gated.runner.count(), 0);
     assert_eq!(gated.minted(), 0);
 }
+
+/// A program waiting for its owner holds no admission slot: a replica's
+/// whole budget of unanswered cards still lets other sessions' code run,
+/// flag-off TypeScript included.
+#[tokio::test]
+async fn held_programs_leave_the_admission_budget_to_everyone_else() {
+    let gated = std::sync::Arc::new(gated());
+    gated.set("Task.rename", PermissionState::Ask);
+    let budget = Limits::default().max_running + Limits::default().max_queued;
+    let mut waiting = Vec::new();
+    for _ in 0..budget {
+        let held = std::sync::Arc::clone(&gated);
+        waiting.push(tokio::spawn(
+            async move { held.run(sdk("@Task.rename")).await },
+        ));
+        gated.holds.wait_held().await;
+    }
+    assert_eq!(gated.holds.count(), budget);
+
+    // Another session, whose turn reads the flag as off: plain TypeScript.
+    gated.flag.set(false);
+    let other = test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+    let receipt = gated
+        .service
+        .execute(
+            &other,
+            ExecutionId::mint(),
+            ai_toolset::actor::ToolActor::Owner,
+            macro_uuid::Uuid::from_u128(1),
+            super::request(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(receipt.status, ExecutionStatus::Succeeded);
+
+    // (A held program taking a slot back once approved is every ask test's
+    // path.)
+    for handle in waiting {
+        handle.abort();
+    }
+}

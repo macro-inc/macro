@@ -81,23 +81,39 @@ fn unavailable() -> Vec<Diagnostic> {
     }]
 }
 
+#[async_trait]
 impl SdkAnalyzer for LanguageAnalyzer {
-    fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>> {
+    async fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>> {
         let Some(table) = self.table else {
             return Err(unavailable());
         };
-        // On its own thread with a known stack, so a deeply nested program
-        // gets the analyzer's depth diagnostic, never a stack overflow on a
-        // runtime worker's smaller stack.
-        let analyzed = std::thread::scope(|scope| {
-            std::thread::Builder::new()
-                .name("agent-language".into())
-                .stack_size(ANALYZER_STACK_BYTES)
-                .spawn_scoped(scope, || agent_language::analyze(sdk, table))
-                .map(|handle| handle.join())
-        });
-        match analyzed {
-            Ok(Ok(Ok(analysis))) => Ok(Analysis {
+        // On a thread of its own with a known stack, so a deeply nested
+        // program gets the analyzer's depth diagnostic, never a stack
+        // overflow on a runtime worker's smaller stack; awaited, so no
+        // runtime worker waits on it.
+        let (sent, analyzed) = tokio::sync::oneshot::channel();
+        let source = sdk.to_owned();
+        let started = std::thread::Builder::new()
+            .name("agent-language".into())
+            .stack_size(ANALYZER_STACK_BYTES)
+            .spawn(move || {
+                let analyzed = agent_language::analyze(&source, table).map_err(|diagnostics| {
+                    diagnostics
+                        .iter()
+                        .map(|diagnostic| Diagnostic {
+                            rendered: diagnostic.render(&source),
+                        })
+                        .collect::<Vec<_>>()
+                });
+                // The caller may have gone (its turn stopped); nothing to do.
+                let _ = sent.send(analyzed);
+            });
+        if let Err(error) = started {
+            tracing::error!(error = ?error, "could not start the SDK language analyzer");
+            return Err(unavailable());
+        }
+        match analyzed.await {
+            Ok(Ok(analysis)) => Ok(Analysis {
                 methods: analysis
                     .methods
                     .into_iter()
@@ -105,18 +121,9 @@ impl SdkAnalyzer for LanguageAnalyzer {
                     .collect(),
                 module_functions: analysis.module_functions,
             }),
-            Ok(Ok(Err(diagnostics))) => Err(diagnostics
-                .iter()
-                .map(|diagnostic| Diagnostic {
-                    rendered: diagnostic.render(sdk),
-                })
-                .collect()),
-            Ok(Err(_)) => {
+            Ok(Err(diagnostics)) => Err(diagnostics),
+            Err(_) => {
                 tracing::error!("the SDK language analyzer stopped unexpectedly");
-                Err(unavailable())
-            }
-            Err(error) => {
-                tracing::error!(error = ?error, "could not start the SDK language analyzer");
                 Err(unavailable())
             }
         }

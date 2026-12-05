@@ -20,8 +20,9 @@ pub(crate) const UNREADABLE: &str = "UNREADABLE";
 /// refuses one containing [`UNREADABLE`] with two diagnostics.
 pub(crate) struct FakeAnalyzer;
 
+#[async_trait]
 impl SdkAnalyzer for FakeAnalyzer {
-    fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>> {
+    async fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>> {
         if sdk.contains(UNREADABLE) {
             return Err(vec![
                 Diagnostic {

@@ -197,6 +197,10 @@ async fn a_denied_method_blocks_the_program_in_the_session() {
     let receipt = gated.in_session(sdk("@Task.delete")).await.unwrap();
     assert_eq!(receipt.status, ExecutionStatus::Failed);
     assert_eq!(permission(&receipt)["status"], "blocked");
+    // This host lists no permission tools, so the agent is pointed at Macro.
+    let error = receipt.error.as_deref().unwrap_or_default();
+    assert!(error.contains("Settings > Agents"), "{error}");
+    assert!(!error.contains("ShowPermissions"), "{error}");
     assert_eq!(gated.runner.count(), 0);
     assert_eq!(gated.minted(), 0);
 }

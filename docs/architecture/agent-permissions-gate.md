@@ -91,3 +91,10 @@ reach the agent rendered). If the table doesn't load, every flag-on program
 is refused and nothing runs. After the
 analyzer, the program is type-checked (`check_program`, with its module)
 before anyone is asked or a credential is minted.
+
+## What the gate doesn't cover
+
+The policy governs SDK methods called from `ExecuteCode` programs. Native
+tools a turn still offers outside code mode (routines, notifications,
+bookings, imports, `ConnectMcpServer`, connected apps) are not checked against
+it, so a deny on an SDK method says nothing about them.

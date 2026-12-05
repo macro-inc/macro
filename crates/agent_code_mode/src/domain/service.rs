@@ -173,6 +173,7 @@ impl CodeModeService {
         mut identity: ExecutionIdentity,
         execution: ExecutionId,
         planned: Planned,
+        permit: &mut Option<tokio::sync::OwnedSemaphorePermit>,
         cancel: CancellationToken,
     ) -> Result<(ExecutionReceipt, Option<MacroUserIdStr<'static>>), CodeModeError> {
         let mut record = ExecutionRecord {
@@ -266,7 +267,7 @@ impl CodeModeService {
                 gate,
                 timeout_ms,
             } => {
-                let methods = match gate.analyze(program) {
+                let methods = match gate.analyze(program).await {
                     Ok(methods) => {
                         approved = methods.iter().cloned().collect();
                         methods
@@ -316,11 +317,27 @@ impl CodeModeService {
         };
         if let Planned::Permissions { program, gate, .. } = &planned {
             if !asked.is_empty() {
-                match gate
+                // A program waiting for its owner runs nothing: it gives its
+                // admission slot back while it waits, so unanswered cards
+                // never starve other sessions' code, and takes one again
+                // once it may run.
+                drop(permit.take());
+                let held = gate
                     .hold(&identity, program, &asked, &cancel)
                     .instrument(gate_span.clone())
-                    .await
-                {
+                    .await;
+                if held.is_ok() {
+                    match Arc::clone(&self.0.admission).try_acquire_owned() {
+                        Ok(readmitted) => *permit = Some(readmitted),
+                        Err(_) => {
+                            record.status = ExecutionStatus::Failed;
+                            record.error = Some(CodeModeError::Busy.to_string());
+                            self.0.store.save(identity.session, &record).await?;
+                            return Err(CodeModeError::Busy);
+                        }
+                    }
+                }
+                match held {
                     Ok((permission, approval_id)) => {
                         if let Some(id) = approval_id {
                             gate_span.record("approval_id", id.as_str());
@@ -841,8 +858,12 @@ impl SessionCodeMode for CodeModeService {
         tokio::spawn(genai_telemetry::withhold_content_if(
             withheld,
             async move {
-                let _permit = permit;
-                let mut result = service.run(identity, execution, planned, cancel).await;
+                // Held for the run and the image reads after it; a permissions
+                // program gives it back while it waits for its owner.
+                let mut permit = Some(permit);
+                let mut result = service
+                    .run(identity, execution, planned, &mut permit, cancel)
+                    .await;
                 // Image reads stay inside the admission budget, and show only
                 // files the account the execution acted as owns.
                 if let Ok((receipt, acting_user)) = &mut result {
@@ -864,6 +885,7 @@ impl SessionCodeMode for CodeModeService {
                         tracing::error!(?error, "could not finish code execution journal");
                     }
                 }
+                drop(permit);
                 result
             }
             .instrument(span.or_current()),
