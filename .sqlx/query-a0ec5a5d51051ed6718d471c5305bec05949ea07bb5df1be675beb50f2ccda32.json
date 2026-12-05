@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE release_channel\n            SET runtime_version = $2, candidate_runtime_version = NULL,\n                set_at = $3, updated_at = $3\n            WHERE channel = $1 AND runtime_version IS NOT DISTINCT FROM $4\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
+  "query": "\n            UPDATE release_channel\n            SET runtime_version = $2, candidate_runtime_version = NULL, major = $5,\n                set_at = $3, updated_at = $3\n            WHERE channel = $1 AND runtime_version IS NOT DISTINCT FROM $4\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -84,7 +84,8 @@
         "Text",
         "Text",
         "Timestamptz",
-        "Text"
+        "Text",
+        "Int2"
       ]
     },
     "nullable": [
@@ -105,5 +106,5 @@
       false
     ]
   },
-  "hash": "67eedd1b9be364d08255071c1a1c24ab356eff26eee8bcedc658f89f7b554f5e"
+  "hash": "a0ec5a5d51051ed6718d471c5305bec05949ea07bb5df1be675beb50f2ccda32"
 }

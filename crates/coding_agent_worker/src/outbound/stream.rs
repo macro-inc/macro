@@ -28,12 +28,10 @@ use webhook::domain::models::{
     STREAM_HEARTBEAT_EVENT, STREAM_HEARTBEAT_HEADER, WebhookFilter, WebhookScope,
 };
 
-use crate::config::{HarnessCredentials, MacroApi};
+use crate::config::{HARNESS_TOKEN_HEADER, HarnessCredentials, MacroApi};
 
 #[cfg(test)]
 mod test;
-
-const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
 
 /// How long the service has to answer a lookup (owner, bound agents, presence)
 /// or to start answering the event stream, so a stalled request fails and is
