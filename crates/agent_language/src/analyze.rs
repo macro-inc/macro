@@ -190,6 +190,9 @@ pub(crate) struct Analyzer<'a> {
     declaring: Option<String>,
     /// The span and key(s) of the last SDK call, for E-FLOAT's message.
     last_sdk_call: Option<(Span, String)>,
+    /// Parameters are being bound: they are never pending (K-PENDING is for
+    /// declarations), since a caller's array may be what they hold.
+    binding_parameters: bool,
     /// Some rule produced no kind. Every such rule reports a diagnostic; if
     /// one ever did not, the program is refused anyway (see `finish`).
     failed: bool,
@@ -209,6 +212,7 @@ impl<'a> Analyzer<'a> {
             reported_spans: HashSet::new(),
             declaring: None,
             last_sdk_call: None,
+            binding_parameters: false,
             failed: false,
         }
     }

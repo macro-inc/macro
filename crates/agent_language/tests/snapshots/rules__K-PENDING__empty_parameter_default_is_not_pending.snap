@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KIND] 1:40
+    function f(xs = [], t: Task) { xs.push(t); }
+                                           ^
+found: a Task pushed into `xs`, which holds plain data (declared at 1:12)
+why:   an array holds SDK objects or plain data, not both
+write: push the data you need (`xs.push({ id: t.id })`), or use a second array for tasks: `const tasks: Task[] = [];`

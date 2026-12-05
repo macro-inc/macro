@@ -296,7 +296,9 @@ impl Analyzer<'_> {
                 self.expect(init, kind, &Expectation::Default { parameter });
             }
 
+            self.binding_parameters = true;
             self.destructure(&param.target, Some(kind.clone()), param.span, false);
+            self.binding_parameters = false;
         }
     }
 

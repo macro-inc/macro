@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MODULEARG] 10:23
+      await module.render(task.name());
+                          ^^^^^^^^^^^
+found: a promise passed to `module.render`
+why:   the module has no Macro access; only plain data crosses
+write: await it first: `await module.render(await task.name())`

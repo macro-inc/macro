@@ -737,7 +737,9 @@ impl Analyzer<'_> {
                 );
                 Slot::Poisoned
             }
-            Some(start @ (Kind::Nil | Kind::Empty)) => Slot::Pending { start },
+            Some(start @ (Kind::Nil | Kind::Empty)) if !self.binding_parameters => {
+                Slot::Pending { start }
+            }
             Some(Kind::Num) if mutable && self.non_numeric_writes.contains(&ident.name) => {
                 Slot::Value {
                     kind: Kind::Data,

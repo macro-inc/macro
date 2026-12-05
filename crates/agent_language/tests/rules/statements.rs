@@ -480,4 +480,13 @@ pub const GAPS: &[Case] = &[
         "const image = await macro.documents.byId('d').canvas().render(); if (flag) { return { data: 1, images: [] }; } return { data: 1, images: [image, null] };",
         &["Document.canvas.render"],
     ),
+    // rule: K-PENDING: a parameter is never pending; a caller's array may be what it holds.
+    refuse("K-PENDING", "empty_parameter_default_is_not_pending", "function f(xs = [], t: Task) { xs.push(t); }", "", ErrorCode::Kind),
+    refuse(
+        "K-PENDING",
+        "a_callee_cannot_fill_a_callers_empty_array",
+        "function fill(xs = [], t: Task) { xs.push(t); }",
+        "const out = []; fill(out, task); await out[0].delete();",
+        ErrorCode::Kind,
+    ),
 ];

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTVALUE] 10:15
+      ids.forEach(Boolean);
+                  ^^^^^^^
+found: `Boolean` used as a value
+why:   a built-in name is not a value; `Boolean` is used only as `Boolean(value)`, `.map(Boolean)`
+write: write one of those forms: `Boolean(value)`, `.map(Boolean)`
