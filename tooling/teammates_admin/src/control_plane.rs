@@ -8,10 +8,9 @@
 use std::time::Duration;
 
 use macro_env_var::{env_vars, maybe_env_vars};
-use service_urls::AgentHarnessServiceUrl;
-use service_urls::macro_env::Environment;
 use reqwest::header::{HeaderMap, HeaderValue};
 use service_urls::AgentHarnessServiceUrl;
+use service_urls::macro_env::Environment;
 use teammates_control_core::wire::{GITHUB_RUN_HEADER, OPERATOR_KEY_HEADER};
 use teammates_control_core::{AdminCommand, AdminError, AdminOutcome};
 

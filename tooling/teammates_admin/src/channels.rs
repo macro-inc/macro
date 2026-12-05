@@ -98,7 +98,7 @@ pub enum ChannelCommand {
 /// Run one `channels` subcommand.
 pub async fn run(
     command: ChannelCommand,
-    env: macro_service_urls::macro_env::Environment,
+    env: service_urls::macro_env::Environment,
 ) -> Result<(), rootcause::Report> {
     let harness = Harness::new(REQUEST_TIMEOUT, env)?;
     match command {
