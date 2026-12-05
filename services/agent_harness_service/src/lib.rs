@@ -19,6 +19,7 @@ pub mod cognition;
 pub mod product_analytics;
 
 mod agent_git;
+mod agent_invites;
 mod agent_removals;
 mod agent_runtime_directory;
 mod anthropic_gateway;
@@ -2472,6 +2473,7 @@ pub async fn run() -> anyhow::Result<()> {
         &pool,
         computer_operator.clone(),
         proxy_admin,
+        entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
     .await?;
