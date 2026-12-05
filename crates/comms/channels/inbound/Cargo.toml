@@ -48,7 +48,6 @@ utoipa = {workspace = true}
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
-macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 pagination_types = {workspace = true, features = ["axum"]}
 rootcause = { workspace = true }

@@ -12,7 +12,6 @@ worker = ["dep:tokio"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
-agent_mail_events = {workspace = true, features = ["schema"]}
 anyhow = { workspace = true }
 axum = {workspace = true}
 axum-extra = {workspace = true}
@@ -22,7 +21,6 @@ futures = { workspace = true, optional = true }
 kafka_util = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 model_error_response = {workspace = true}
-password_events = {workspace = true, features = ["schema"]}
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -51,8 +49,6 @@ rate_limit_core = { workspace = true, features = ["testing"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 model_user = { workspace = true }
-opentelemetry = { workspace = true, features = ["trace"] }
-opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
 tower = { workspace = true }
 uuid = { workspace = true }

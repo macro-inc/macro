@@ -19,7 +19,6 @@ databases_core = { workspace = true }
 documents_core = { workspace = true, features = ["schema"] }
 email_core = { workspace = true }
 event_access = { workspace = true }
-feature_flags_core = { workspace = true }
 folder_core = { workspace = true }
 forms_core = { workspace = true }
 futures = { workspace = true }
