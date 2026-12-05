@@ -147,7 +147,7 @@ export function PhoneGuestsGroup() {
                     permissions.change(permission.key, checked)
                   }
                 >
-                  <Checkbox.Control />
+                  <Checkbox.Control class="text-ink-muted data-checked:border-edge-muted data-checked:bg-ink/6 peer-focus-visible:outline-edge-muted" />
                   <Checkbox.Label>{t(permission.label)}</Checkbox.Label>
                 </Checkbox>
               </SheetRow>
