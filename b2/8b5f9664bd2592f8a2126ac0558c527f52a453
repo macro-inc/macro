@@ -1,0 +1,84 @@
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-246
+apps/web/src/features/channel/Channel/create-channel-hotkeys.ts
+  s_d089da20931f64::t_d4f553e177e5c1 25-28,257-266
+  s_d089da20931f64::t_8456855a5c187a 267-269
+apps/web/src/lib/i18n/locales/en/find-bar.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-19
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-492
+apps/web/src/features/channel/Channel/find-browser-test/find.html
+  s_d089da20931f64::t_d4f553e177e5c1 1-5
+apps/web/src/features/channel/Channel/find-browser-test/playwright.config.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-28
+apps/web/src/lib/core/component/find-highlights.test.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-89
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_d089da20931f64::t_d4f553e177e5c1 5,55-61,263-451
+  s_d089da20931f64::t_34e26c04a88c09 452
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_d089da20931f64::t_d4f553e177e5c1 113
+crates/opensearch_client/src/search/channels.rs
+  s_d089da20931f64::t_d4f553e177e5c1 79,126-133,148-151,260-262,299-309
+docs/agent-guide/channels.md
+  s_d089da20931f64::t_d4f553e177e5c1 1190-1225
+apps/web/src/lib/core/component/FindBarLive.test.tsx
+  s_d089da20931f64::t_d4f553e177e5c1 1-75
+crates/search_service/src/api/search/channel/test.rs
+  s_d089da20931f64::t_d4f553e177e5c1 1012
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_d089da20931f64::t_d4f553e177e5c1 189-199
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-766
+apps/web/src/lib/queries/soup/search.ts
+  s_d089da20931f64::t_d4f553e177e5c1 52-53,249-251,289-291,316-317,319,321-323,338-340
+crates/opensearch_client/src/search/channels/test.rs
+  s_d089da20931f64::t_d4f553e177e5c1 271-303
+  s_d089da20931f64::t_e3b7a4dc102c64 270
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_d089da20931f64::t_d4f553e177e5c1 13-15,19,55-59,62,155,394,796-839,926-929,1039,1067-1072,1082,1086,1088-1124,1312-1314,1456
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_d089da20931f64::t_d4f553e177e5c1 715-727
+apps/web/.gitignore
+  s_d089da20931f64::t_d4f553e177e5c1 100-101
+crates/search_service/src/api/search/channel.rs
+  s_d089da20931f64::t_d4f553e177e5c1 421-422,427,432,443,503
+apps/web/src/lib/core/component/FindBarLive.tsx
+  s_d089da20931f64::t_d4f553e177e5c1 1-113
+apps/web/src/lib/i18n/locales/en.ts
+  s_d089da20931f64::t_d4f553e177e5c1 36,121
+apps/web/src/lib/core/component/find-highlights.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-214
+apps/web/src/features/channel/Channel/find-browser-test/find.tsx
+  s_d089da20931f64::t_d4f553e177e5c1 1-123
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-938
+apps/web/src/features/channel/Message/SenderName.tsx
+  s_d089da20931f64::t_d4f553e177e5c1 8,23-26,33-54,59
+apps/web/src/lib/core/context/quickAccess/context.ts
+  s_d089da20931f64::t_d4f553e177e5c1 17-21
+apps/web/src/features/channel/Channel/find-browser-test/synthetic-channel.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-307
+apps/web/src/lib/core/hotkey/tokens.ts
+  s_d089da20931f64::t_d4f553e177e5c1 378
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_d089da20931f64::t_d4f553e177e5c1 1-208
+apps/web/src/index.css
+  s_d089da20931f64::t_3aa47941a95f4c 2035-2043
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b28b5f9664bd2592f8a2126ac0558c527f52a453",
+  "prompts": {},
+  "sessions": {
+    "s_d089da20931f64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8632ef3-2f11-45db-81a7-89442e6eee87",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
