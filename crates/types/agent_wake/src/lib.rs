@@ -1,6 +1,6 @@
 #![deny(missing_docs)]
 //! An agent teammate's wake id: one run of its brain, named by its runtime
-//! in [`WAKE_HEADER`] as a UUIDv7. The vault (`crates/accounts/passwords`) and
+//! in [`WAKE_HEADER`] as a UUIDv7. The vault (`crates/passwords/passwords`) and
 //! teammate billing (`crates/billing/teammate_billing`) read it the same way, here.
 //! It is untrusted correlation: it authorizes nothing.
 

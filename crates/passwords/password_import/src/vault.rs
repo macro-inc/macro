@@ -1,5 +1,5 @@
 //! The vault's limits: one item, a team's folders, and one import batch.
-//! `crates/accounts/passwords` validates with these constants, imports apply the item
+//! `crates/passwords/passwords` validates with these constants, imports apply the item
 //! limits before the preview so its counts are what the vault will accept, and
 //! the web client reads them from `password_import_wasm`'s `limits.json`.
 

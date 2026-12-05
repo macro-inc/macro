@@ -84,7 +84,6 @@
     "account_manager_outbound": [
       "crates/accounts/account_manager/core",
       "crates/accounts/account_manager/outbound",
-      "crates/accounts/password_events",
       "crates/accounts/user_api_key/core",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
@@ -92,6 +91,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_env",
@@ -232,7 +232,6 @@
       "crates/workspace_hack"
     ],
     "agent_changes_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -254,6 +253,7 @@
       "crates/entities/shared_entity_registry",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -309,7 +309,6 @@
       "crates/workspace_hack"
     ],
     "agent_changes_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -333,6 +332,7 @@
       "crates/entities/shared_entity_registry",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -393,7 +393,6 @@
       "crates/workspace_hack"
     ],
     "agent_changes_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -416,6 +415,7 @@
       "crates/entities/shared_entity_registry",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -471,7 +471,6 @@
       "crates/workspace_hack"
     ],
     "agent_code_mode_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/agent_code_mode/core",
@@ -522,6 +521,7 @@
       "crates/integrations/connectors/core",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -584,7 +584,6 @@
       "crates/workspace_hack"
     ],
     "agent_code_mode_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/agent_code_mode/core",
@@ -638,6 +637,7 @@
       "crates/integrations/connectors/inbound",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -704,7 +704,6 @@
       "crates/workspace_hack"
     ],
     "agent_code_mode_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -773,6 +772,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -874,7 +874,6 @@
       "crates/workspace_hack"
     ],
     "agent_egress_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -895,6 +894,7 @@
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
       "crates/integrations/connectors/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -951,7 +951,6 @@
       "crates/workspace_hack"
     ],
     "agent_egress_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -973,6 +972,7 @@
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
       "crates/integrations/connectors/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -1029,7 +1029,6 @@
       "crates/workspace_hack"
     ],
     "agent_egress_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -1076,6 +1075,7 @@
       "crates/macro_db/macro_db_client",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -1322,7 +1322,6 @@
       "crates/workspace_hack"
     ],
     "agent_harness_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/codex_cloud_agents/core",
       "crates/ai/cloud_agents/codex_connection/core",
@@ -1357,6 +1356,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
@@ -1417,7 +1417,6 @@
       "crates/workspace_hack"
     ],
     "agent_harness_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/codex_cloud_agents/core",
       "crates/ai/cloud_agents/codex_connection/core",
@@ -1458,6 +1457,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
@@ -1522,7 +1522,6 @@
       "crates/workspace_hack"
     ],
     "agent_harness_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/codex_cloud_agents/core",
@@ -1592,6 +1591,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
@@ -1670,7 +1670,6 @@
       "crates/accounts/onboarding/core",
       "crates/accounts/onboarding/inbound",
       "crates/accounts/onboarding/outbound",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -1953,6 +1952,7 @@
       "crates/notifications/notification/core",
       "crates/notifications/notification/inbound",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/inbound",
       "crates/platform/agent_correlation/outbound",
@@ -2093,7 +2093,6 @@
     ],
     "agent_inmem_core": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -2291,6 +2290,7 @@
       "crates/notifications/notification/core",
       "crates/notifications/notification/inbound",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/egress_guard",
@@ -2409,7 +2409,6 @@
     ],
     "agent_inmem_inbound": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -2609,6 +2608,7 @@
       "crates/notifications/notification/core",
       "crates/notifications/notification/inbound",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/egress_guard",
@@ -2727,7 +2727,6 @@
     ],
     "agent_inmem_outbound": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -2929,6 +2928,7 @@
       "crates/notifications/notification/core",
       "crates/notifications/notification/inbound",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/egress_guard",
@@ -3295,7 +3295,6 @@
       "crates/workspace_hack"
     ],
     "agent_session_cli": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -3334,6 +3333,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -3399,7 +3399,6 @@
       "crates/workspace_hack"
     ],
     "agent_session_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -3417,6 +3416,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -3476,7 +3476,6 @@
       "crates/types/macro_uuid"
     ],
     "agent_session_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -3502,6 +3501,7 @@
       "crates/entities/frecency/core",
       "crates/entities/roles_and_permissions/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -3563,7 +3563,6 @@
       "crates/workspace_hack"
     ],
     "agent_session_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -3601,6 +3600,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -3666,7 +3666,6 @@
       "crates/workspace_hack"
     ],
     "agent_session_realtime_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -3685,6 +3684,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -3740,7 +3740,6 @@
       "crates/workspace_hack"
     ],
     "agent_session_realtime_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -3760,6 +3759,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -3816,7 +3816,6 @@
     ],
     "agent_tools": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -4012,6 +4011,7 @@
       "crates/notifications/notification/core",
       "crates/notifications/notification/inbound",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/egress_guard",
@@ -4129,7 +4129,6 @@
       "crates/workspace_hack"
     ],
     "agent_trigger_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -4152,6 +4151,7 @@
       "crates/entities/frecency/core",
       "crates/entities/roles_and_permissions/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
@@ -4209,7 +4209,6 @@
       "crates/workspace_hack"
     ],
     "agent_trigger_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -4243,6 +4242,7 @@
       "crates/entities/roles_and_permissions/core",
       "crates/entities/shared_entity_registry",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
@@ -4306,7 +4306,6 @@
     ],
     "agent_trigger_service": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/outbound",
       "crates/ai/cloud_agents/bots/core",
@@ -4383,6 +4382,7 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/outbound",
       "crates/platform/broadcast",
@@ -4899,7 +4899,6 @@
       "crates/workspace_hack"
     ],
     "attention_feed_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/ai/teammates/harnessd_protocol",
       "crates/calendar/calendar_events/core",
@@ -4928,6 +4927,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -4998,10 +4998,6 @@
       "crates/accounts/native_app_service/outbound",
       "crates/accounts/onboarding/core",
       "crates/accounts/onboarding/outbound",
-      "crates/accounts/password_events",
-      "crates/accounts/password_import",
-      "crates/accounts/passwords/core",
-      "crates/accounts/passwords/outbound",
       "crates/accounts/system_status/core",
       "crates/accounts/system_status/inbound",
       "crates/accounts/system_status/outbound",
@@ -5148,6 +5144,10 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
+      "crates/passwords/password_import",
+      "crates/passwords/passwords/core",
+      "crates/passwords/passwords/outbound",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/inbound",
       "crates/platform/agent_correlation/outbound",
@@ -5294,7 +5294,6 @@
       "crates/types/cowlike"
     ],
     "bots_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/teammates/harnessd_protocol",
@@ -5304,6 +5303,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -5353,7 +5353,6 @@
       "crates/workspace_hack"
     ],
     "bots_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/inbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -5366,6 +5365,7 @@
       "crates/entities/entity_access/inbound",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/genai_telemetry",
@@ -5425,7 +5425,6 @@
       "crates/workspace_hack"
     ],
     "bots_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -5439,6 +5438,7 @@
       "crates/entities/entity_registry/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_authorization/core",
@@ -5565,7 +5565,6 @@
       "crates/workspace_hack"
     ],
     "cache-bench": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -5600,6 +5599,7 @@
       "crates/local_cache/soup_filter_cache_adapter",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -5686,7 +5686,6 @@
       "crates/types/subsequence_match"
     ],
     "cache-diff-fuzz": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -5723,6 +5722,7 @@
       "crates/local_cache/soup_filter_projection",
       "crates/local_cache/turso_opfs",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -5814,7 +5814,6 @@
       "crates/types/subsequence_match"
     ],
     "cache-wasm": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -5851,6 +5850,7 @@
       "crates/local_cache/soup_filter_projection",
       "crates/local_cache/turso_opfs",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -6325,7 +6325,6 @@
       "crates/workspace_hack"
     ],
     "call_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/agent_loop",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -6344,6 +6343,7 @@
       "crates/entities/frecency/core",
       "crates/entities/share_permission_db_utils",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -6495,7 +6495,6 @@
     ],
     "channel_bots_outbound": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -6693,6 +6692,7 @@
       "crates/notifications/notification/core",
       "crates/notifications/notification/inbound",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/egress_guard",
@@ -6889,13 +6889,13 @@
       "crates/workspace_hack"
     ],
     "channels_core": [
-      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -6941,7 +6941,6 @@
       "crates/workspace_hack"
     ],
     "channels_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
       "crates/comms/channels/core",
@@ -6952,6 +6951,7 @@
       "crates/entities/entity_access/inbound",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/genai_telemetry",
@@ -7008,7 +7008,6 @@
       "crates/workspace_hack"
     ],
     "channels_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/teammates/harnessd_protocol",
       "crates/aws/macro_aws_config",
       "crates/clients/services/connection_gateway_client",
@@ -7027,6 +7026,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -7312,7 +7312,6 @@
       "crates/workspace_hack"
     ],
     "comms_db_client": [
-      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/comms_db_client",
       "crates/comms/mention_utils",
@@ -7320,6 +7319,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -7365,10 +7365,6 @@
       "crates/workspace_hack"
     ],
     "complete_graph": [
-      "crates/accounts/password_events",
-      "crates/accounts/password_import",
-      "crates/accounts/password_realtime/core",
-      "crates/accounts/passwords/core",
       "crates/accounts/user_api_key/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -7466,6 +7462,10 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification_inbox/core",
+      "crates/passwords/password_events",
+      "crates/passwords/password_import",
+      "crates/passwords/password_realtime/core",
+      "crates/passwords/passwords/core",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/outbound",
       "crates/platform/broadcast",
@@ -8241,7 +8241,6 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_cli": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/cursor_cloud_agents/cli",
       "crates/ai/cloud_agents/cursor_cloud_agents/core",
@@ -8265,6 +8264,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -8322,7 +8322,6 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/cursor_cloud_agents/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -8341,6 +8340,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -8396,7 +8396,6 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/cursor_cloud_agents/core",
       "crates/ai/cloud_agents/cursor_cloud_agents/inbound",
@@ -8416,6 +8415,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -8471,7 +8471,6 @@
       "crates/workspace_hack"
     ],
     "cursor_cloud_agents_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/cursor_cloud_agents/core",
       "crates/ai/cloud_agents/cursor_cloud_agents/outbound",
@@ -8493,6 +8492,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -8592,7 +8592,6 @@
       "crates/types/notification_state"
     ],
     "database_sql_runner_core": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -8620,6 +8619,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -8679,7 +8679,6 @@
       "crates/workspace_hack"
     ],
     "database_sql_runner_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
@@ -8709,6 +8708,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -9370,13 +9370,6 @@
       "crates/accounts/account_manager/inbound",
       "crates/accounts/account_manager/outbound",
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
-      "crates/accounts/password_import",
-      "crates/accounts/password_realtime/core",
-      "crates/accounts/password_realtime/inbound",
-      "crates/accounts/passwords/core",
-      "crates/accounts/passwords/inbound",
-      "crates/accounts/passwords/outbound",
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
@@ -9673,6 +9666,13 @@
       "crates/notifications/notification/outbound",
       "crates/notifications/notification_inbox/core",
       "crates/notifications/notification_inbox/outbound",
+      "crates/passwords/password_events",
+      "crates/passwords/password_import",
+      "crates/passwords/password_realtime/core",
+      "crates/passwords/password_realtime/inbound",
+      "crates/passwords/passwords/core",
+      "crates/passwords/passwords/inbound",
+      "crates/passwords/passwords/outbound",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/inbound",
       "crates/platform/agent_correlation/outbound",
@@ -9918,7 +9918,6 @@
       "services/document_text_extractor_service"
     ],
     "document_upload_finalizer_handler": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -9964,6 +9963,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_authorization/core",
@@ -10035,7 +10035,6 @@
       "services/document_upload_finalizer_service"
     ],
     "documents_cli": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/sessions/agent_runtime_protocol/core",
       "crates/ai/sessions/dynamic_ui",
@@ -10077,6 +10076,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_authorization/core",
@@ -10201,7 +10201,6 @@
       "crates/workspace_hack"
     ],
     "documents_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/system_skills",
@@ -10246,6 +10245,7 @@
       "crates/entities/shared_entity_registry",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/genai_telemetry",
@@ -10312,7 +10312,6 @@
       "crates/workspace_hack"
     ],
     "documents_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/sessions/agent_runtime_protocol/core",
       "crates/ai/sessions/dynamic_ui",
@@ -10353,6 +10352,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_authorization/core",
@@ -10424,7 +10424,6 @@
       "crates/engines/pptx_engine"
     ],
     "docx_unzip_handler": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -10472,6 +10471,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_authorization/core",
@@ -11400,7 +11400,6 @@
     ],
     "email_service": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/accounts/user_api_key/core",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
@@ -11484,6 +11483,7 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/inbound",
       "crates/platform/agent_correlation/outbound",
@@ -11989,7 +11989,6 @@
       "crates/workspace_hack"
     ],
     "event_stream_core": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -12044,6 +12043,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
@@ -12121,7 +12121,6 @@
       "crates/workspace_hack"
     ],
     "event_stream_inbound": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -12176,6 +12175,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
@@ -12260,7 +12260,6 @@
       "crates/workspace_hack"
     ],
     "event_stream_outbound": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -12315,6 +12314,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
@@ -13667,7 +13667,6 @@
       "crates/workspace_hack"
     ],
     "graphql_channel": [
-      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
@@ -13676,6 +13675,7 @@
       "crates/entities/frecency/core",
       "crates/graphql/graphql_channel",
       "crates/graphql/graphql_common",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_auth",
@@ -13766,7 +13766,6 @@
       "crates/workspace_hack"
     ],
     "graphql_crm": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -13812,6 +13811,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -13880,7 +13880,6 @@
       "crates/workspace_hack"
     ],
     "graphql_databases": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -13925,6 +13924,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14077,7 +14077,6 @@
       "crates/workspace_hack"
     ],
     "graphql_entity_mutation": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -14120,6 +14119,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14188,7 +14188,6 @@
       "crates/workspace_hack"
     ],
     "graphql_favorite": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -14232,6 +14231,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14300,7 +14300,6 @@
       "crates/workspace_hack"
     ],
     "graphql_initiative": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -14345,6 +14344,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14454,7 +14454,6 @@
       "crates/workspace_hack"
     ],
     "graphql_notification_inbox": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -14502,6 +14501,7 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification_inbox/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14572,12 +14572,12 @@
       "crates/workspace_hack"
     ],
     "graphql_passwords": [
-      "crates/accounts/password_events",
-      "crates/accounts/password_import",
-      "crates/accounts/password_realtime/core",
-      "crates/accounts/passwords/core",
       "crates/graphql/graphql_common",
       "crates/graphql/graphql_passwords",
+      "crates/passwords/password_events",
+      "crates/passwords/password_import",
+      "crates/passwords/password_realtime/core",
+      "crates/passwords/passwords/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_auth",
@@ -14660,7 +14660,6 @@
       "crates/workspace_hack"
     ],
     "graphql_registered_work": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -14703,6 +14702,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14771,7 +14771,6 @@
       "crates/workspace_hack"
     ],
     "graphql_scheduled_action": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -14823,6 +14822,7 @@
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -14891,7 +14891,6 @@
       "crates/workspace_hack"
     ],
     "graphql_soup": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -14933,6 +14932,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -15080,7 +15080,6 @@
       "crates/workspace_hack"
     ],
     "graphql_time_tracking": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -15123,6 +15122,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -15192,7 +15192,6 @@
       "crates/workspace_hack"
     ],
     "graphql_work_feed": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -15239,6 +15238,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -15858,7 +15858,6 @@
       "crates/workspace_hack"
     ],
     "import_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -15899,6 +15898,7 @@
       "crates/integrations/connectors/core",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -16046,7 +16046,6 @@
       "crates/workspace_hack"
     ],
     "import_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -16088,6 +16087,7 @@
       "crates/integrations/connectors/core",
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -16274,7 +16274,6 @@
       "crates/workspace_hack"
     ],
     "import_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -16339,6 +16338,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -16937,7 +16937,6 @@
       "crates/types/macro_uuid"
     ],
     "macrod": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -16973,6 +16972,7 @@
       "crates/entities/frecency/core",
       "crates/entities/roles_and_permissions/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
@@ -17405,13 +17405,13 @@
       "crates/workspace_hack"
     ],
     "name_search": [
-      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -17720,7 +17720,6 @@
     "notification_service": [
       "crates/accounts/last_online_tracker/core",
       "crates/accounts/last_online_tracker/outbound",
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -17799,6 +17798,7 @@
       "crates/notifications/notification/outbound",
       "crates/notifications/notification_db_client",
       "crates/notifications/notification_inbox/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/agent_correlation/inbound",
       "crates/platform/agent_correlation/outbound",
@@ -18043,7 +18043,7 @@
       "crates/types/pairing_id"
     ],
     "password_events": [
-      "crates/accounts/password_events",
+      "crates/passwords/password_events",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
       "crates/platform/macro_event_topics",
@@ -18054,15 +18054,15 @@
       "crates/workspace_hack"
     ],
     "password_import": [
-      "crates/accounts/password_import"
+      "crates/passwords/password_import"
     ],
     "password_import_wasm": [
-      "crates/accounts/password_import",
-      "crates/accounts/password_import_wasm"
+      "crates/passwords/password_import",
+      "crates/passwords/password_import_wasm"
     ],
     "password_realtime_core": [
-      "crates/accounts/password_events",
-      "crates/accounts/password_realtime/core",
+      "crates/passwords/password_events",
+      "crates/passwords/password_realtime/core",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -18074,9 +18074,9 @@
       "crates/workspace_hack"
     ],
     "password_realtime_inbound": [
-      "crates/accounts/password_events",
-      "crates/accounts/password_realtime/core",
-      "crates/accounts/password_realtime/inbound",
+      "crates/passwords/password_events",
+      "crates/passwords/password_realtime/core",
+      "crates/passwords/password_realtime/inbound",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/kafka_util",
@@ -18092,17 +18092,17 @@
       "crates/workspace_hack"
     ],
     "passwords_core": [
-      "crates/accounts/password_import",
-      "crates/accounts/passwords/core",
+      "crates/passwords/password_import",
+      "crates/passwords/passwords/core",
       "crates/types/agent_wake",
       "crates/types/cowlike",
       "crates/types/macro_user_id",
       "crates/workspace_hack"
     ],
     "passwords_inbound": [
-      "crates/accounts/password_import",
-      "crates/accounts/passwords/core",
-      "crates/accounts/passwords/inbound",
+      "crates/passwords/password_import",
+      "crates/passwords/passwords/core",
+      "crates/passwords/passwords/inbound",
       "crates/platform/macro_auth",
       "crates/platform/macro_authorization/core",
       "crates/platform/macro_authorization/inbound",
@@ -18119,9 +18119,6 @@
       "crates/workspace_hack"
     ],
     "passwords_outbound": [
-      "crates/accounts/password_import",
-      "crates/accounts/passwords/core",
-      "crates/accounts/passwords/outbound",
       "crates/accounts/user_api_key/core",
       "crates/ai/teammates/agent_credentials",
       "crates/clients/vendors/openbao_client",
@@ -18131,6 +18128,9 @@
       "crates/entities/entity_registry_db_utils",
       "crates/entities/shared_entity_registry",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_import",
+      "crates/passwords/passwords/core",
+      "crates/passwords/passwords/outbound",
       "crates/platform/feature_flags/core",
       "crates/platform/macro_authorization/core",
       "crates/platform/macro_tower_layers",
@@ -18902,7 +18902,6 @@
       "crates/workspace_hack"
     ],
     "routine_program": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/routines/routine_program",
@@ -18913,6 +18912,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -18962,7 +18962,6 @@
       "crates/workspace_hack"
     ],
     "routines_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/routines/routine_program",
@@ -18974,6 +18973,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -19023,7 +19023,6 @@
       "crates/workspace_hack"
     ],
     "routines_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/primitives/ai_toolset",
@@ -19037,6 +19036,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/genai_telemetry",
@@ -19089,7 +19089,6 @@
       "crates/workspace_hack"
     ],
     "routines_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/routines/routine_program",
@@ -19102,6 +19101,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_auth",
@@ -19183,7 +19183,6 @@
       "crates/workspace_hack"
     ],
     "scheduled_action_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -19234,6 +19233,7 @@
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -19302,7 +19302,6 @@
       "crates/workspace_hack"
     ],
     "scheduled_action_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -19358,6 +19357,7 @@
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -19433,7 +19433,6 @@
     ],
     "scheduled_action_outbound": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -19513,6 +19512,7 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -19595,13 +19595,13 @@
       "crates/workspace_hack"
     ],
     "search_freshness_probe": [
-      "crates/accounts/password_events",
       "crates/comms/channels/core",
       "crates/comms/mention_utils",
       "crates/comms/messages/core",
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_config",
@@ -19659,7 +19659,6 @@
       "services/search_freshness_probe_service"
     ],
     "search_processing_service": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/bots/outbound",
       "crates/ai/cloud_agents/harnesses/core",
@@ -19730,6 +19729,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/ensure_exists",
@@ -19849,7 +19849,6 @@
       "crates/workspace_hack"
     ],
     "search_service_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -19875,6 +19874,7 @@
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -19937,7 +19937,6 @@
       "crates/workspace_hack"
     ],
     "search_service_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -19973,6 +19972,7 @@
       "crates/entities/shared_entity_registry",
       "crates/macro_db/macro_db_client",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -20049,7 +20049,6 @@
       "crates/workspace_hack"
     ],
     "search_service_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -20094,6 +20093,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/event_access",
@@ -20227,7 +20227,6 @@
     ],
     "seed_cli": [
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/attachment",
       "crates/ai/sessions/agent_runtime_protocol/core",
@@ -20291,6 +20290,7 @@
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
       "crates/notifications/notification/outbound",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/egress_guard",
@@ -20467,7 +20467,6 @@
       "crates/workspace_hack"
     ],
     "skills_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/skills/core",
@@ -20485,6 +20484,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -20534,7 +20534,6 @@
       "crates/workspace_hack"
     ],
     "skills_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/skills/core",
@@ -20554,6 +20553,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/genai_telemetry",
@@ -20611,7 +20611,6 @@
       "crates/workspace_hack"
     ],
     "skills_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/skills/core",
@@ -20663,6 +20662,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -20732,7 +20732,6 @@
       "crates/workspace_hack"
     ],
     "slack_import_worker": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -20811,6 +20810,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/event_access",
@@ -20942,7 +20942,6 @@
       "crates/workspace_hack"
     ],
     "slack_integration_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -21009,6 +21008,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -21088,7 +21088,6 @@
       "crates/workspace_hack"
     ],
     "soup-filter-cache-adapter": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -21122,6 +21121,7 @@
       "crates/local_cache/soup_filter_cache_adapter",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -21185,7 +21185,6 @@
       "crates/workspace_hack"
     ],
     "soup-filter-projection": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -21214,6 +21213,7 @@
       "crates/local_cache/predicate_index",
       "crates/local_cache/soup_filter_projection",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -21271,7 +21271,6 @@
       "crates/workspace_hack"
     ],
     "soup_core": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/calendar/calendar_events/core",
       "crates/comms/call/core",
@@ -21297,6 +21296,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -21354,7 +21354,6 @@
       "crates/workspace_hack"
     ],
     "soup_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/folds/agent_fold/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/attachment",
@@ -21388,6 +21387,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -21456,7 +21456,6 @@
       "crates/workspace_hack"
     ],
     "soup_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/primitives/attachment",
       "crates/ai/teammates/harnessd_protocol",
       "crates/calendar/calendar_events/core",
@@ -21488,6 +21487,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -21566,7 +21566,6 @@
       "crates/workspace_hack"
     ],
     "soup_realtime_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -21613,6 +21612,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -21689,7 +21689,6 @@
       "crates/workspace_hack"
     ],
     "soup_realtime_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -21707,6 +21706,7 @@
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
       "crates/entities/shared_entity_registry",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/feature_flags/core",
@@ -21983,7 +21983,6 @@
       "crates/types/subsequence_match"
     ],
     "suggestion_generation_core": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -22035,6 +22034,7 @@
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -22103,7 +22103,6 @@
       "crates/workspace_hack"
     ],
     "suggestion_generation_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -22156,6 +22155,7 @@
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -22228,7 +22228,6 @@
       "crates/workspace_hack"
     ],
     "suggestion_generation_outbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -22281,6 +22280,7 @@
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -22366,7 +22366,6 @@
       "crates/workspace_hack"
     ],
     "suggestions_inbound": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/folds/agent_fold/core",
@@ -22415,6 +22414,7 @@
       "crates/integrations/git_patch",
       "crates/integrations/github_pull_requests/core",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
       "crates/platform/event_access",
@@ -22656,7 +22656,6 @@
       "crates/workspace_hack"
     ],
     "system_skills": [
-      "crates/accounts/password_events",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
       "crates/ai/code_mode/system_skills",
@@ -22669,6 +22668,7 @@
       "crates/entities/entity_access/core",
       "crates/entities/entity_mutation/core",
       "crates/entities/frecency/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/event_access",
       "crates/platform/macro_event_broker/core",
@@ -23124,7 +23124,6 @@
       "crates/workspace_hack"
     ],
     "teammate_dm_backfill": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/accounts/teams/outbound",
       "crates/ai/teammates/harnessd_protocol",
@@ -23159,6 +23158,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/broadcast",
       "crates/platform/datastore_env_vars",
       "crates/platform/event_access",
@@ -24016,7 +24016,6 @@
       "crates/workspace_hack"
     ],
     "webhook_core": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -24072,6 +24071,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
@@ -24149,7 +24149,6 @@
       "crates/workspace_hack"
     ],
     "webhook_inbound": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -24206,6 +24205,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
@@ -24290,7 +24290,6 @@
       "crates/workspace_hack"
     ],
     "webhook_outbound": [
-      "crates/accounts/password_events",
       "crates/accounts/teams/core",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses/core",
@@ -24349,6 +24348,7 @@
       "crates/notifications/github_pr_notification_types",
       "crates/notifications/model_notifications",
       "crates/notifications/notification/core",
+      "crates/passwords/password_events",
       "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/egress_guard",
@@ -24813,8 +24813,8 @@
       "crates/types/natural_time"
     ],
     "password_import_wasm": [
-      "crates/accounts/password_import",
-      "crates/accounts/password_import_wasm"
+      "crates/passwords/password_import",
+      "crates/passwords/password_import_wasm"
     ],
     "pptx_engine": [
       "crates/engines/pptx_engine",

@@ -83,6 +83,7 @@ paths = [
   "crates/search/**",
   "crates/projects/**",
   "crates/accounts/**",
+  "crates/passwords/**",
   "crates/notifications/**",
   "crates/integrations/**",
   "crates/importers/**",

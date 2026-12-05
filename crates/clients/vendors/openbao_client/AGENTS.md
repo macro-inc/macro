@@ -32,4 +32,4 @@ capture provenance, mounts and commands.
 - `nix develop --command crates/clients/vendors/openbao_client/regen.sh` twice with no drift;
   it compiles a temporary Cargo workspace, so take the project build slot.
 - `python3 -m unittest discover -s crates/clients/vendors/openbao_client/spec -p 'test_*.py'`
-- Real-provider fixtures: `crates/accounts/passwords/AGENTS.md`.
+- Real-provider fixtures: `crates/passwords/passwords/AGENTS.md`.

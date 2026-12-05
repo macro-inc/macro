@@ -53,7 +53,7 @@ nice -n 19 ionice -c3 nix develop --command bash -c '
   cargo test -p passwords_outbound import_performance -- --ignored --nocapture --test-threads=1
 ' > /private/fixture/bench.log 2>&1
 
-python3 crates/accounts/passwords/outbound/src/postgres/import/test/summarize.py \
+python3 crates/passwords/passwords/outbound/src/postgres/import/test/summarize.py \
   --runs /private/fixture/bench.log --audit /private/fixture/audit.log
 ```
 

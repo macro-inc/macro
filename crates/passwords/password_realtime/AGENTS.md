@@ -4,7 +4,7 @@ Keeps the web vault live: consumes `macro.password_vault` hints (ids only) and f
 out to this process's GraphQL subscribers, keyed by vault. Starts no tasks itself; DSS
 runs the consumer. What a hint means → `crates/graphql/graphql_passwords` (re-reads each id
 through `passwords`); publishing → `crates/passwords` (`VaultChangeSink`); event types
-→ `crates/accounts/password_events`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md).
+→ `crates/passwords/password_events`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md).
 
 ## Gotchas
 
