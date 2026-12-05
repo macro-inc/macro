@@ -3,6 +3,7 @@ import {
   createContext,
   For,
   type JSX,
+  onCleanup,
   type ParentProps,
   Show,
   useContext,
@@ -34,10 +35,68 @@ export type SkeletonRootProps = ParentProps<{
   class?: string;
 }>;
 
+/** `--skeleton-delay` in `index.css`. */
+const DEFAULT_DELAY_MS = 150;
+/** How long after a shown skeleton unmounts the next one still takes over. */
+const HANDOFF_MS = 100;
+
+/*
+ * Skeletons that replace each other (a Suspense fallback, then a Show
+ * fallback) must not blink: a Root that mounts while another shown Root is
+ * mounted, or just after one unmounts, appears at once with no fade.
+ */
+let shownRoots = 0;
+let lastShownUnmountAt = Number.NEGATIVE_INFINITY;
+
+function takesOver() {
+  const sinceUnmount = Date.now() - lastShownUnmountAt;
+  return shownRoots > 0 || (sinceUnmount >= 0 && sinceUnmount < HANDOFF_MS);
+}
+
+/** Counts this Root as shown once its delay passes, until it unmounts. */
+function trackShown(delay: number) {
+  let shown = false;
+  const markShown = () => {
+    shown = true;
+    shownRoots += 1;
+  };
+  const timeout = delay > 0 ? window.setTimeout(markShown, delay) : undefined;
+  if (timeout === undefined) markShown();
+  onCleanup(() => {
+    window.clearTimeout(timeout);
+    if (!shown) return;
+    shownRoots -= 1;
+    lastShownUnmountAt = Date.now();
+  });
+}
+
+function LiveRegion(props: SkeletonRootProps) {
+  const instant = takesOver();
+  trackShown(instant ? 0 : (props.delay ?? DEFAULT_DELAY_MS));
+  return (
+    <span
+      role="status"
+      aria-busy="true"
+      aria-label={props.label}
+      data-reveal={instant ? 'instant' : 'delayed'}
+      class={cn(!instant && 'skeleton-reveal', 'block', props.class)}
+      style={
+        props.delay === undefined || instant
+          ? undefined
+          : { '--skeleton-delay': `${props.delay}ms` }
+      }
+    >
+      <span class="sr-only">{props.label}</span>
+      {props.children}
+    </span>
+  );
+}
+
 /**
  * The live region and reveal timing. Layout is reserved from the first frame;
- * the skeleton is invisible for `delay`, then fades in. A Root inside another
- * Root is a plain wrapper, so one region announces one load.
+ * the skeleton is invisible for `delay`, then fades in, unless it replaces a
+ * skeleton that was already showing. A Root inside another Root is a plain
+ * wrapper, so one region announces one load.
  */
 function Root(props: SkeletonRootProps) {
   const nested = useContext(InsideRoot);
@@ -49,20 +108,7 @@ function Root(props: SkeletonRootProps) {
           <span class={cn('block', props.class)}>{props.children}</span>
         }
       >
-        <span
-          role="status"
-          aria-busy="true"
-          aria-label={props.label}
-          class={cn('skeleton-reveal block', props.class)}
-          style={
-            props.delay === undefined
-              ? undefined
-              : { '--skeleton-delay': `${props.delay}ms` }
-          }
-        >
-          <span class="sr-only">{props.label}</span>
-          {props.children}
-        </span>
+        <LiveRegion {...props} />
       </Show>
     </InsideRoot.Provider>
   );

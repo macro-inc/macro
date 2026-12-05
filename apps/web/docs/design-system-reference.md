@@ -42,7 +42,9 @@ composed to the loaded layout, at the same height:
 - `Skeleton.Root` is the only live region (`role="status"`, `aria-busy`,
   required `label`). It reserves layout from the first frame, stays invisible
   for 150 ms (`delay`; `0` only for route frames with real chrome), then fades
-  in. Under reduced motion it is a static fill with no fade.
+  in. A Root that mounts while another shown Root is mounted, or within
+  100 ms of one unmounting, appears at once, so chained fallbacks never
+  blink. Under reduced motion it is a static fill with no fade.
 - Atoms (`Line`, `Text`, `Circle`, `Box`) are `aria-hidden` and must render
   inside a Root (a dev error otherwise). `Line` heights follow the type scale.
 - Presets (`Row`, `List`, `Pane`, `Table`, `Board`, `DocPage`, `EditorFrame`,
