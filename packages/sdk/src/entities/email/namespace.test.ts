@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { MacroClient } from '../../utils/client';
 import { Document } from '../documents/document';
 import { EmailDraft } from './draft';
+import { Label } from './label';
 import { Link } from './link';
 import { EmailMessage } from './message';
 import { EmailNamespace } from './namespace';
@@ -195,6 +196,90 @@ describe('EmailDraft.send', () => {
     expect(request.headers).toEqual({ 'X-Email-Link-Id': 'work-link' });
     expect(request.body.user_confirmation).toBe('send it');
     expect(Date.parse(request.body.send_time)).toBeGreaterThan(before);
+  });
+});
+
+describe('email labels', () => {
+  test('creates a label in the inbox it is given, else the primary', async () => {
+    const requests: Array<{
+      body: { label_name: string };
+      headers?: Record<string, string>;
+    }> = [];
+    const deletes: Array<{ headers?: Record<string, string> }> = [];
+    const client = {
+      email: {
+        createLabel: async (request: (typeof requests)[number]) => {
+          requests.push(request);
+          const linkId = request.headers?.['X-Email-Link-Id'] ?? 'primary-link';
+          return {
+            data: {
+              label: { id: `label-${requests.length}`, link_id: linkId },
+            },
+          };
+        },
+        deleteLabel: async (request: (typeof deletes)[number]) => {
+          deletes.push(request);
+          return { data: {} };
+        },
+      },
+    } as unknown as MacroClient;
+    const email = new EmailNamespace(client);
+
+    const inWork = await email.createLabel(
+      'Receipts',
+      Link.byId(client, 'work-link'),
+    );
+    const inPrimary = await email.createLabel('Receipts');
+    await inWork.delete();
+
+    expect(requests).toEqual([
+      {
+        body: { label_name: 'Receipts' },
+        headers: { 'X-Email-Link-Id': 'work-link' },
+      },
+      { body: { label_name: 'Receipts' }, headers: undefined },
+    ]);
+    expect(inWork.id).toBe('label-1');
+    expect(inPrimary.id).toBe('label-2');
+    expect(deletes.map((request) => request.headers)).toEqual([
+      { 'X-Email-Link-Id': 'work-link' },
+    ]);
+  });
+
+  test('deletes a label from its own inbox, and an unlisted one from the primary', async () => {
+    const deletes: Array<{
+      path: { id: string };
+      headers?: Record<string, string>;
+    }> = [];
+    const client = {
+      email: {
+        listLabels: async () => ({
+          data: {
+            labels: [
+              { id: 'primary-label', linkId: 'primary-link' },
+              { id: 'work-label', linkId: 'work-link' },
+            ],
+          },
+        }),
+        deleteLabel: async (request: (typeof deletes)[number]) => {
+          deletes.push(request);
+          return { data: {} };
+        },
+      },
+    } as unknown as MacroClient;
+
+    const email = new EmailNamespace(client);
+
+    await email.deleteLabel(Label.byId(client, 'work-label'));
+    await email.deleteLabel(Label.byId(client, 'label-being-deleted'));
+
+    expect(deletes).toEqual([
+      {
+        path: { id: 'work-label' },
+        headers: { 'X-Email-Link-Id': 'work-link' },
+      },
+      { path: { id: 'label-being-deleted' }, headers: undefined },
+    ]);
   });
 });
 
