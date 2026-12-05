@@ -30,6 +30,7 @@ type Titled<'a> = Box<dyn Fn(&str) -> String + 'a>;
 
 /// The knob holding where a forward goes.
 const FORWARD_TO: &str = "forwardTo";
+const LABEL_KNOB: &str = "label";
 
 /// How a reply draft reads unless its owner says otherwise.
 const REPLY_STYLE: &str = "Keep it as short as a reply I would write myself, friendly and direct.";
@@ -76,14 +77,14 @@ pub fn routine(rule: &MinedRule, owner: &str) -> Result<MinedSuggestion, serde_j
     } = rule.replay;
     let (name, description, step_title, summary, source, knobs, sentence, did) = match &rule.act {
         Act::Label(label) => (
-            Box::new(move |who: &str| format!("Label {who} mail as {label}")) as Titled<'_>,
-            format!("Labels new email from these senders as {label}, as you did."),
+            Box::new(|who: &str| format!("Label {who} mail")) as Titled<'_>,
+            "Labels new email from these senders, as you did.".to_owned(),
             "Label their mail",
             "Gives new email from these senders your label, and archives it when you skip the inbox. It never archives a thread you have written in.",
             LABEL.to_owned(),
             json!([
                 senders_knob,
-                { "type": "text", "name": "label", "label": "Label", "value": label },
+                { "type": "text", "name": LABEL_KNOB, "label": "Label", "value": label },
                 { "type": "boolean", "name": "skipInbox", "label": "Skip the inbox", "value": rule.skip_inbox },
             ]),
             "Label new email from {senders} as {label}, and skip the inbox: {skipInbox}.",
@@ -202,26 +203,32 @@ pub fn routine(rule: &MinedRule, owner: &str) -> Result<MinedSuggestion, serde_j
 }
 
 /// What makes two mined routines the same suggestion from one month to the
-/// next: what they do (their description, which names the label) and where
-/// a forward goes, not whom from, which drifts.
+/// next: what they do (their description), the label they give and where a
+/// forward goes, not whom from, which drifts. The title and description name
+/// no knob value, so an edited knob never leaves them stale.
 pub fn identity(routine: &ActionConfiguration) -> String {
-    let forward_to = serde_json::from_value::<RoutineProgram>(routine.task.clone())
+    let values = serde_json::from_value::<RoutineProgram>(routine.task.clone())
         .ok()
         .and_then(|program| {
             program.steps.iter().find_map(|step| match step {
-                Step::Code(step) => step
-                    .knob_values()
-                    .get(FORWARD_TO)
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+                Step::Code(step) => Some(step.knob_values()),
                 Step::Agent(_) => None,
             })
         })
         .unwrap_or_default();
+    let value = |name: &str| {
+        values
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+    };
     format!(
-        "{}\n{}",
+        "{}\n{}\n{}",
         routine.description.trim().to_lowercase(),
-        forward_to.trim().to_lowercase()
+        value(LABEL_KNOB),
+        value(FORWARD_TO)
     )
 }
 

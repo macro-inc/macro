@@ -213,3 +213,35 @@ fn a_title_names_as_many_senders_as_fit() {
         "Archive these senders"
     );
 }
+
+#[test]
+fn titles_and_descriptions_stay_true_when_a_value_changes_on_the_card() {
+    let senders = [("billing@vendor.test", "Vendor Billing")];
+    let (receipts, _) = built(&rule(Act::Label("Receipts".to_owned()), &senders));
+    let (invoices, _) = built(&rule(Act::Label("Invoices".to_owned()), &senders));
+    let (forward, _) = built(&rule(
+        Act::Forward("books@accounting.example".to_owned()),
+        &senders,
+    ));
+    for suggestion in [&receipts, &forward] {
+        for text in [&suggestion.title, &suggestion.routine.description] {
+            assert!(
+                !text.contains("Receipts") && !text.contains("books@"),
+                "{text}"
+            );
+        }
+    }
+    // The evidence still names what the person did.
+    assert!(
+        receipts.reason.contains("as Receipts"),
+        "{}",
+        receipts.reason
+    );
+    // Routines giving different labels stay different suggestions.
+    assert_ne!(identity(&receipts.routine), identity(&invoices.routine));
+    let (again, _) = built(&rule(
+        Act::Label("receipts ".to_owned()),
+        &[("other@vendor.test", "Other")],
+    ));
+    assert_eq!(identity(&receipts.routine), identity(&again.routine));
+}

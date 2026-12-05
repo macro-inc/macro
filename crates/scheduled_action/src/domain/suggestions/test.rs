@@ -1680,7 +1680,11 @@ async fn mail_a_person_labels_alike_becomes_one_switched_off_email_routine_with_
         panic!("a mined suggestion is a drafted routine");
     };
     assert!(!routine.enabled);
-    assert!(routine.name.contains("Suppliers"), "{}", routine.name);
+    assert!(
+        suggestion.reason.contains("Suppliers"),
+        "{}",
+        suggestion.reason
+    );
     // The routines dialog shows it; the Suggestions feed doesn't.
     assert!(repo.cards.lock().unwrap().is_empty());
 
