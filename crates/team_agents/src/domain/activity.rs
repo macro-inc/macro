@@ -129,6 +129,15 @@ pub struct Activity {
     pub kind: ActivityKind,
     /// When the line was written.
     pub at: DateTime<Utc>,
+    /// Until when the agent listens to its computer's sound, while a
+    /// listening session runs: every viewer shows it listening until then.
+    /// An agent that stops reporting stops showing as listening on its own.
+    #[serde(
+        rename = "listeningUntil",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub listening_until: Option<DateTime<Utc>>,
 }
 
 /// An agent's changed line, as every replica hears it.
@@ -152,6 +161,8 @@ pub struct ActivityReport {
     pub line: Option<ActivityLine>,
     /// Whether a wake is running.
     pub kind: ActivityKind,
+    /// The end of the listening session running now, if one is.
+    pub listening_until: Option<DateTime<Utc>>,
 }
 
 /// Who sees the agent's line.
@@ -193,8 +204,11 @@ pub struct Reported {
 /// A changed line, pushed to the people viewing one of the agent's 1:1
 /// direct messages: realtime message `team_agent_activity`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "inbound", schema(as = TeamAgentActivityPush))]
 pub struct DmActivity {
     /// The agent (its user id, the team agent's id).
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub team_agent_id: MacroUserIdStr<'static>,
     /// The direct message.
     pub channel_id: Uuid,
@@ -234,13 +248,15 @@ pub trait ActivityStore: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Store the agent's line and kind unless they are what is stored, and
-    /// tell every replica. The stored activity when it changed.
+    /// Store the agent's line, kind and listening session unless they are
+    /// what is stored, and tell every replica. The stored activity when it
+    /// changed.
     fn write(
         &self,
         agent: &MacroUserIdStr<'_>,
         line: &ActivityLine,
         kind: ActivityKind,
+        listening_until: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<Option<Activity>, Self::Err>> + Send;
 
     /// The agent's last line, if it ever wrote one.
@@ -327,7 +343,7 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
         let changed = match &report.line {
             Some(line) => self
                 .store
-                .write(agent, line, report.kind)
+                .write(agent, line, report.kind, report.listening_until)
                 .await
                 .map_err(internal)?,
             None => None,

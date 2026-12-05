@@ -85,6 +85,8 @@ export type EmailThreadState = {
      *  opened. A reply the reader sends from here folds the ones they saw
      *  above it, as it always has. */
     shownExpanded: (message: OpenTargetMessage) => boolean;
+    /** Seen above a reply the reader sent from here. */
+    aboveSentReply: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
     focusedId: Accessor<string | undefined>;
@@ -176,7 +178,8 @@ export type EmailThreadState = {
 
 export function createEmailThreadState(
   threadContext: EmailThreadContext,
-  host: EmailThreadHost = {}
+  host: EmailThreadHost = {},
+  keptDrafts?: Accessor<readonly string[]>
 ): EmailThreadState {
   const threadSnapshot = createThreadSnapshot(threadContext.source);
   const selected = createMemo(() => {
@@ -417,7 +420,7 @@ export function createEmailThreadState(
       : navigationTarget().messageId;
   const hasHandledTarget = () => handledTarget() === navigationTarget();
 
-  const threadDrafts = createThreadDrafts(selected);
+  const threadDrafts = createThreadDrafts(selected, keptDrafts);
   // A reply to a sent message answers the server's id, even while the thread
   // still shows that message under the id it was sent under. It belongs to
   // the card that copy stands in for, as an open reply does.
@@ -567,6 +570,8 @@ export function createEmailThreadState(
         !aboveOwnReply().includes(message.db_id) &&
         (keptFromFirstShown(firstShown()?.expanded, message) ||
           keptFromFirstShown(firstShown()?.unread, message)),
+      aboveSentReply: (message) =>
+        !!message.db_id && aboveOwnReply().includes(message.db_id),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread

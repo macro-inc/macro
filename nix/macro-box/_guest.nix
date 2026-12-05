@@ -108,6 +108,7 @@ in
   imports = [
     ./_agent.nix
     ./_agent-inbox.nix
+    ./_home.nix
   ];
 
   options.macro.box = {
@@ -281,30 +282,11 @@ in
       cfg.chromeDevtoolsMcp
       herdr
     ]
+    # The everyday tools, which a teammate's Home Manager also gets by default.
+    ++ import ./_macro-base/tools.nix pkgs
     ++ (with pkgs; [
       chromium
-      nodejs_24
-      python3
-      uv
       git
-      gcc
-      gnumake
-      pkg-config
-      openssl
-      curl
-      wget
-      jq
-      unzip
-      zip
-      xz
-      zstd
-      file
-      tmux
-      rsync
-      htop
-      lsof
-      psmisc
-      vim
       openbox
       tigervnc
       xterm
@@ -324,7 +306,8 @@ in
       };
     };
 
-    # Agents install with `nix shell` and `nix profile install`.
+    # Agents try tools with `nix shell`; a teammate keeps its own with Home
+    # Manager (`_home.nix`).
     nix.settings = {
       experimental-features = [
         "nix-command"

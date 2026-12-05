@@ -32,7 +32,21 @@ query PlannedSessions($input: PlannedSessionsInput!) {
   }
 }
 
-query TaskPlannedSessions($taskId: ID!) {
+query TaskPlannedSessions($taskId: ID!, $from: String!) {
+  user {
+    id
+    taskPlannedSessions(taskId: $taskId, limit: 50, from: $from) {
+      sessions {
+        ...PlannedSessionFields
+      }
+      nextCursor
+    }
+  }
+}
+
+# For a server from before `from`, which refuses a document passing it: the
+# task's first 50 sessions from any day.
+query TaskPlannedSessionsWithoutFrom($taskId: ID!) {
   user {
     id
     taskPlannedSessions(taskId: $taskId, limit: 50) {
@@ -53,6 +67,66 @@ query LoggedTime($input: LoggedTimeInput!) {
       }
       tasks {
         ...SoupItemPreviewFields
+      }
+      complete
+    }
+  }
+}
+
+# Local cache entrypoints only, never sent: the lists above by identity, so a
+# timer write's reply can take the session it replaced off them and list its
+# entry without rewriting any session's or entry's own fields. The arguments
+# match the reads above, so they name the same cached lists.
+query PlannedSessionsCacheWrite($input: PlannedSessionsInput!) {
+  user {
+    id
+    plannedSessions(input: $input) {
+      sessions {
+        __typename
+        id
+      }
+      complete
+    }
+  }
+}
+
+query TaskPlannedSessionsCacheWrite($taskId: ID!, $from: String!) {
+  user {
+    id
+    taskPlannedSessions(taskId: $taskId, limit: 50, from: $from) {
+      sessions {
+        __typename
+        id
+      }
+      nextCursor
+    }
+  }
+}
+
+query TaskPlannedSessionsWithoutFromCacheWrite($taskId: ID!) {
+  user {
+    id
+    taskPlannedSessions(taskId: $taskId, limit: 50) {
+      sessions {
+        __typename
+        id
+      }
+      nextCursor
+    }
+  }
+}
+
+query LoggedTimeCacheWrite($input: LoggedTimeInput!) {
+  user {
+    id
+    loggedTime(input: $input) {
+      entries {
+        __typename
+        id
+      }
+      tasks {
+        __typename
+        id
       }
       complete
     }

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH entry AS MATERIALIZED (\n                   SELECT r.id AS row_id, r.table_id, ep.property_definition_id\n                   FROM entity_properties ep\n                   JOIN database_rows r\n                     ON r.id = (CASE\n                         WHEN ep.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'\n                         THEN ep.entity_id\n                     END)::uuid\n                   WHERE ep.entity_type = 'DATABASE_ROW'\n                     AND ep.values ->> 'type' = 'EntityReference'\n                     AND ep.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1::uuid::text))\n               )\n               SELECT DISTINCT owner_ref ->> 'entity_id' AS \"owner!\"\n               FROM entry\n               JOIN crm_pipeline_entities p ON p.table_id = entry.table_id\n               JOIN database_columns pc\n                 ON pc.id = p.primary_column_id\n                AND pc.property_definition_id = entry.property_definition_id\n               CROSS JOIN LATERAL (\n                   SELECT cell.values -> 'value' AS refs\n                   FROM database_columns c\n                   JOIN property_definitions d ON d.id = c.property_definition_id\n                   JOIN entity_properties cell\n                     ON cell.entity_type = 'DATABASE_ROW'\n                    AND cell.entity_id = entry.row_id::text\n                    AND cell.property_definition_id = d.id\n                   WHERE c.table_id = entry.table_id AND d.data_type = 'ENTITY'\n                     AND lower(coalesce(c.display_name, d.display_name)) = 'owner'\n                   ORDER BY c.position, c.id\n                   LIMIT 1\n               ) owner_cell\n               CROSS JOIN LATERAL jsonb_array_elements(\n                   CASE WHEN jsonb_typeof(owner_cell.refs) = 'array' THEN owner_cell.refs ELSE '[]' END\n               ) owner_ref\n               WHERE p.record_type = 'company' AND p.trashed_at IS NULL\n                 AND p.team_id = (SELECT c.team_id FROM crm_companies c WHERE c.id = $1)\n                 AND owner_ref ->> 'entity_type' = 'USER'\n                 AND coalesce(owner_ref ->> 'entity_id', '') <> ''",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "894fe7d4a7a6e10d5307188b7745a0178a2333c33db83871d81a11ebbd4c5119"
+}

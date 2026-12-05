@@ -18,7 +18,7 @@ vi.mock('@queries/soup/search', () => ({
     text.replaceAll('"', '').trim().length > 0,
 }));
 
-import type { ChannelEntity } from '@entity/types/entity';
+import type { ChannelEntity, EntityData } from '@entity/types/entity';
 import { isSearchEntity } from '@entity/types/search';
 import type { SoupSearchPoolEntry } from './context';
 import { createSearchState, soupSearchMatchType } from './create-search-state';
@@ -336,4 +336,65 @@ it("lists channels a member's address finds, naming it beside a name that doesn'
   );
   expect(byNameAndAddress.get('launch')).toBe(undefined);
   expect(byNameAndAddress.has('launch')).toBe(true);
+});
+
+it("names a member's address on the name and service rows Search lists, not only on the merged ones", () => {
+  const viewer = 'macro|viewer@example.com';
+  const ana = 'macro|ana@example.com';
+  const launch: ChannelEntity = {
+    type: 'channel',
+    id: 'launch',
+    name: 'Launch',
+    ownerId: viewer,
+    channelType: 'public',
+    participantIds: [viewer, ana],
+  };
+  const roadmap: ChannelEntity = { ...launch, id: 'roadmap', name: 'Roadmap' };
+  // The service sends a channel without its members.
+  const { participantIds: _, ...roadmapFound } = roadmap;
+  const roadmapFromService = {
+    ...roadmapFound,
+    search: {
+      nameHighlight: null,
+      senderHighlightTerms: null,
+      contentHitData: null,
+      source: 'service' as const,
+    },
+  };
+  const [text, setText] = createSignal('');
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createSearchState({
+      surface: () => 'search',
+      text,
+      localPool: () => [{ data: launch }, { data: roadmap }],
+      viewerId: () => viewer,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    }),
+    dispose,
+  }));
+  const addresses = (entities: EntityData[]) =>
+    new Map(
+      entities.map((entity) => [
+        entity.id,
+        isSearchEntity(entity) ? entity.search.memberAddress : 'none',
+      ])
+    );
+
+  setText('ana@example');
+  vi.advanceTimersByTime(300);
+  setQuery({ isSuccess: true, isFetching: false, data: [roadmapFromService] });
+  const local = addresses(state.localFuzzyResults());
+  const service = addresses(state.serviceSearchResults());
+  dispose();
+
+  expect(local).toEqual(
+    new Map([
+      ['launch', 'ana@example.com'],
+      ['roadmap', 'ana@example.com'],
+    ])
+  );
+  expect(service).toEqual(new Map([['roadmap', 'ana@example.com']]));
 });

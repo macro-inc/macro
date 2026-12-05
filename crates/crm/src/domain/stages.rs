@@ -1,6 +1,8 @@
-//! Team deal stages: the role-gated write path over the team's stage definition.
+//! A team's default stages: the stages its new pipelines start with, edited
+//! in CRM settings behind the team's `edit_stages_role`. Changing them changes
+//! no existing pipeline and no company.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use entity_access::domain::models::MemberTeamRole;
 use system_properties::StageOption;
@@ -8,13 +10,16 @@ use uuid::Uuid;
 
 use crate::domain::{
     auth::CrmTeamReceipt,
-    model::{CrmError, CrmTeamSettings, CrmTeamSettingsPatch},
+    model::{CrmError, CrmTeamSettings, CrmTeamSettingsPatch, TeamStage},
 };
 
 #[cfg(test)]
 mod test;
 
-/// Name of the team-scoped stage definition; `Stage` is reserved by a trigger.
+/// Name of the team-scoped definition that customized teams' companies held
+/// their own Stage on; `Stage` is reserved by a trigger. Nothing reads or
+/// writes it since deals moved to pipeline entries; it stays, frozen, until
+/// the cleanup release drops it.
 pub use system_properties::CRM_TEAM_STAGE_DEFINITION_NAME;
 
 /// Maximum stages in one pipeline.
@@ -23,24 +28,56 @@ pub const MAX_STAGES: usize = 50;
 /// Maximum stage label length.
 pub const MAX_STAGE_LABEL_CHARS: usize = 100;
 
-/// One stage of a team's custom pipeline.
+/// Macro's default stages, in order; a team without its own uses these.
+const MACRO_STAGES: [StageOption; 7] = [
+    StageOption::Lead,
+    StageOption::Qualified,
+    StageOption::Demo,
+    StageOption::Trial,
+    StageOption::Negotiation,
+    StageOption::Customer,
+    StageOption::Churned,
+];
+
+/// A team's default stages, in pipeline order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TeamStage {
-    /// Property option id, stored on companies as their stage value.
-    pub id: Uuid,
-    /// Display label.
-    pub label: String,
-    /// Pipeline position.
-    pub display_order: i32,
+pub struct DefaultStages {
+    /// Whether the team chose its own; otherwise these are Macro's.
+    pub customized: bool,
+    /// Stages first to last.
+    pub stages: Vec<TeamStage>,
 }
 
-/// A team's custom stage set.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TeamStageSet {
-    /// Team-scoped stage definition id.
-    pub definition_id: Uuid,
-    /// Stages in pipeline order.
-    pub stages: Vec<TeamStage>,
+impl DefaultStages {
+    /// The default stages a team stored, Macro's when it stored none.
+    pub fn from_stored(stored: Option<Vec<TeamStage>>) -> Self {
+        match stored {
+            Some(stages) => Self {
+                customized: true,
+                stages,
+            },
+            None => Self {
+                customized: false,
+                stages: macro_stages(),
+            },
+        }
+    }
+
+    /// The labels a new pipeline's Stage field starts with.
+    pub fn labels(self) -> Vec<String> {
+        self.stages.into_iter().map(|stage| stage.label).collect()
+    }
+}
+
+/// Macro's default stages, identified by the system Stage options.
+fn macro_stages() -> Vec<TeamStage> {
+    MACRO_STAGES
+        .iter()
+        .map(|option| TeamStage {
+            id: option.uuid(),
+            label: option.display_value().to_owned(),
+        })
+        .collect()
 }
 
 /// One requested stage: an existing id to keep, or `None` to add.
@@ -52,66 +89,13 @@ pub struct StageInput {
     pub label: String,
 }
 
-/// A stage kept through a replace, with its label and position afterwards.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StageRewrite {
-    /// The stage to keep.
-    pub id: Uuid,
-    /// Label after the replace.
-    pub label: String,
-    /// Position after the replace.
-    pub display_order: i32,
-}
-
-/// A stage added by a replace.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StageInsert {
-    /// Label of the new stage.
-    pub label: String,
-    /// Position of the new stage.
-    pub display_order: i32,
-}
-
-/// A whole-set change to a team's stages, applied atomically.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct StageReplacePlan {
-    /// Stages to remove.
-    pub delete: Vec<Uuid>,
-    /// Stages to keep, renamed or moved.
-    pub rewrite: Vec<StageRewrite>,
-    /// Stages to add.
-    pub insert: Vec<StageInsert>,
-}
-
-/// Outbound port over the caller's team stage definition.
-pub trait StageDefinitionStore: Send + Sync + 'static {
-    /// The team's custom stage set, `None` on the system defaults.
-    fn get_team_stage_set(
+/// Outbound port over the stages a team's new pipelines start with.
+pub trait DefaultStageStore: Send + Sync + 'static {
+    /// The team's default stages, `None` while it uses Macro's.
+    fn default_stages(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> impl Future<Output = Result<Option<TeamStageSet>, CrmError>> + Send;
-
-    /// Create the definition with one option per label, in order, atomically.
-    fn create_team_stage_set(
-        &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
-        labels: &[String],
-    ) -> impl Future<Output = Result<TeamStageSet, CrmError>> + Send;
-
-    /// Apply a plan to an existing definition in one transaction.
-    fn replace_stages(
-        &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
-        definition_id: Uuid,
-        plan: StageReplacePlan,
-    ) -> impl Future<Output = Result<TeamStageSet, CrmError>> + Send;
-
-    /// Delete the definition and its options.
-    fn delete_team_stage_set(
-        &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
-        definition_id: Uuid,
-    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+    ) -> impl Future<Output = Result<Option<Vec<TeamStage>>, CrmError>> + Send;
 }
 
 /// The team's CRM settings, as the stage service needs them.
@@ -130,40 +114,39 @@ pub trait TeamSettingsStore: Send + Sync + 'static + super::auth::CrmMemberAcces
     ) -> impl Future<Output = Result<CrmTeamSettings, CrmError>> + Send;
 }
 
-/// Team stage mutations, gated on the team's `edit_stages_role`.
+/// A team's default stages: read by any member with CRM access, changed
+/// under the team's `edit_stages_role`.
 pub trait CrmStageService: Send + Sync + 'static {
-    /// Replace the team's stage set; created on first use, diffed afterwards.
+    /// The team's default stages, Macro's when it has none of its own.
+    fn default_stages(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> impl Future<Output = Result<DefaultStages, CrmError>> + Send;
+
+    /// Replace the team's default stages, keeping the ids it names.
     fn replace_stages(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         stages: Vec<StageInput>,
-    ) -> impl Future<Output = Result<TeamStageSet, CrmError>> + Send;
+    ) -> impl Future<Output = Result<DefaultStages, CrmError>> + Send;
 
-    /// Delete the custom stage set; no-op on the defaults.
+    /// Go back to Macro's default stages.
     fn reset_stages(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 }
 
-/// [`CrmStageService`] over team settings and a [`StageDefinitionStore`].
+/// [`CrmStageService`] over the team's CRM settings.
 #[derive(Clone, Debug)]
-pub struct CrmStageServiceImpl<TS, SD> {
+pub struct CrmStageServiceImpl<TS> {
     team_settings: TS,
-    stage_definitions: SD,
 }
 
-impl<TS, SD> CrmStageServiceImpl<TS, SD>
-where
-    TS: TeamSettingsStore,
-    SD: StageDefinitionStore,
-{
+impl<TS: TeamSettingsStore> CrmStageServiceImpl<TS> {
     /// Create the service.
-    pub fn new(team_settings: TS, stage_definitions: SD) -> Self {
-        Self {
-            team_settings,
-            stage_definitions,
-        }
+    pub fn new(team_settings: TS) -> Self {
+        Self { team_settings }
     }
 
     async fn require_edit_stages_role(
@@ -182,42 +165,20 @@ where
         }
     }
 
-    /// Drop closed entries that point at stages no longer in `set`; write
-    /// `legacy` when given.
-    async fn prune_closed_stage_ids(
-        &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
-        settings: &CrmTeamSettings,
-        set: &TeamStageSet,
-        legacy: Option<BTreeMap<Uuid, Uuid>>,
-    ) -> Result<(), CrmError> {
-        let live: Vec<Uuid> = set.stages.iter().map(|stage| stage.id).collect();
-        let closed = settings.closed_stage_ids.as_ref().map(|closed| {
-            closed
-                .iter()
-                .copied()
-                .filter(|id| live.contains(id))
-                .collect()
-        });
-        self.write_stage_settings(access, settings, closed, legacy)
-            .await
-    }
-
-    /// Patch `closed_stage_ids` and, when given, `legacy_stage_ids`, skipping
-    /// fields that already match.
+    /// Write `stages` and `closed`, skipping fields that already match.
     async fn write_stage_settings(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         settings: &CrmTeamSettings,
+        stages: Option<Vec<TeamStage>>,
         closed: Option<Vec<Uuid>>,
-        legacy: Option<BTreeMap<Uuid, Uuid>>,
     ) -> Result<(), CrmError> {
         let patch = CrmTeamSettingsPatch {
+            default_stages: (settings.default_stages != stages).then_some(stages),
             closed_stage_ids: (settings.closed_stage_ids != closed).then_some(closed),
-            legacy_stage_ids: legacy.filter(|legacy| *legacy != settings.legacy_stage_ids),
             ..Default::default()
         };
-        if patch.closed_stage_ids.is_none() && patch.legacy_stage_ids.is_none() {
+        if patch.default_stages.is_none() && patch.closed_stage_ids.is_none() {
             return Ok(());
         }
         self.team_settings
@@ -225,18 +186,6 @@ where
             .await?;
         Ok(())
     }
-}
-
-/// System stage id to team stage id for seeded stages named like a default.
-fn legacy_stage_ids_for(set: &TeamStageSet) -> BTreeMap<Uuid, Uuid> {
-    set.stages
-        .iter()
-        .filter_map(|stage| {
-            StageOption::try_from(stage.label.to_lowercase().as_str())
-                .ok()
-                .map(|option| (option.uuid(), stage.id))
-        })
-        .collect()
 }
 
 fn validate_stage_inputs(stages: Vec<StageInput>) -> Result<Vec<StageInput>, CrmError> {
@@ -286,112 +235,89 @@ fn validate_stage_inputs(stages: Vec<StageInput>) -> Result<Vec<StageInput>, Crm
     Ok(normalized)
 }
 
-impl<TS, SD> CrmStageService for CrmStageServiceImpl<TS, SD>
-where
-    TS: TeamSettingsStore,
-    SD: StageDefinitionStore,
-{
+impl<TS: TeamSettingsStore> CrmStageService for CrmStageServiceImpl<TS> {
+    #[tracing::instrument(skip(self, access), err)]
+    async fn default_stages(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<DefaultStages, CrmError> {
+        access.check_access(&self.team_settings).await?;
+        let settings = self
+            .team_settings
+            .read_team_settings(&access.team_id())
+            .await?;
+        Ok(DefaultStages::from_stored(settings.default_stages))
+    }
+
     #[tracing::instrument(skip(self, access, stages), err)]
     async fn replace_stages(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         stages: Vec<StageInput>,
-    ) -> Result<TeamStageSet, CrmError> {
+    ) -> Result<DefaultStages, CrmError> {
         let settings = self.require_edit_stages_role(access).await?;
         let requested = validate_stage_inputs(stages)?;
 
-        let Some(current) = self.stage_definitions.get_team_stage_set(access).await? else {
+        let Some(current) = &settings.default_stages else {
             if let Some(stage) = requested.iter().find(|stage| stage.id.is_some()) {
                 return Err(CrmError::InvalidRequest(format!(
                     "stage {} does not exist: the team has no custom stages yet",
                     stage.id.unwrap_or_default()
                 )));
             }
-            let labels: Vec<String> = requested.into_iter().map(|stage| stage.label).collect();
-            let set = self
-                .stage_definitions
-                .create_team_stage_set(access, &labels)
+            let stages: Vec<TeamStage> = requested
+                .into_iter()
+                .map(|stage| TeamStage {
+                    id: macro_uuid::generate_uuid_v7(),
+                    label: stage.label,
+                })
+                .collect();
+            // Closed ids named Macro's stages, which the team no longer uses.
+            self.write_stage_settings(access, &settings, Some(stages.clone()), None)
                 .await?;
-            self.write_stage_settings(access, &settings, None, Some(legacy_stage_ids_for(&set)))
-                .await?;
-            return Ok(set);
+            return Ok(DefaultStages {
+                customized: true,
+                stages,
+            });
         };
 
-        let existing: HashMap<Uuid, &TeamStage> = current
-            .stages
-            .iter()
-            .map(|stage| (stage.id, stage))
-            .collect();
+        let existing: HashMap<Uuid, &TeamStage> =
+            current.iter().map(|stage| (stage.id, stage)).collect();
         if let Some(unknown) = requested
             .iter()
             .filter_map(|stage| stage.id)
             .find(|id| !existing.contains_key(id))
         {
             return Err(CrmError::InvalidRequest(format!(
-                "stage {unknown} does not belong to the team's pipeline"
+                "stage {unknown} is not one of the team's default stages"
             )));
         }
-
-        // Backfill a map the first settings write never landed, from the pre-edit labels.
-        let legacy = settings
-            .legacy_stage_ids
-            .is_empty()
-            .then(|| legacy_stage_ids_for(&current));
-
-        let kept: HashSet<Uuid> = requested.iter().filter_map(|stage| stage.id).collect();
-        let mut plan = StageReplacePlan {
-            delete: current
-                .stages
+        let stages: Vec<TeamStage> = requested
+            .into_iter()
+            .map(|stage| TeamStage {
+                id: stage.id.unwrap_or_else(macro_uuid::generate_uuid_v7),
+                label: stage.label,
+            })
+            .collect();
+        let closed = settings.closed_stage_ids.as_ref().map(|closed| {
+            closed
                 .iter()
-                .map(|stage| stage.id)
-                .filter(|id| !kept.contains(id))
-                .collect(),
-            ..Default::default()
-        };
-        for (index, stage) in requested.into_iter().enumerate() {
-            let display_order = i32::try_from(index)
-                .map_err(|_| CrmError::InvalidRequest("too many stages".into()))?;
-            match stage.id {
-                Some(id) => {
-                    let unchanged = existing.get(&id).is_some_and(|current| {
-                        current.label == stage.label && current.display_order == display_order
-                    });
-                    if !unchanged {
-                        plan.rewrite.push(StageRewrite {
-                            id,
-                            label: stage.label,
-                            display_order,
-                        });
-                    }
-                }
-                None => plan.insert.push(StageInsert {
-                    label: stage.label,
-                    display_order,
-                }),
-            }
-        }
-
-        let set = if plan == StageReplacePlan::default() {
-            current
-        } else {
-            self.stage_definitions
-                .replace_stages(access, current.definition_id, plan)
-                .await?
-        };
-        self.prune_closed_stage_ids(access, &settings, &set, legacy)
+                .copied()
+                .filter(|id| stages.iter().any(|stage| stage.id == *id))
+                .collect()
+        });
+        self.write_stage_settings(access, &settings, Some(stages.clone()), closed)
             .await?;
-        Ok(set)
+        Ok(DefaultStages {
+            customized: true,
+            stages,
+        })
     }
 
     #[tracing::instrument(skip(self, access), err)]
     async fn reset_stages(&self, access: &CrmTeamReceipt<MemberTeamRole>) -> Result<(), CrmError> {
         let settings = self.require_edit_stages_role(access).await?;
-        if let Some(current) = self.stage_definitions.get_team_stage_set(access).await? {
-            self.stage_definitions
-                .delete_team_stage_set(access, current.definition_id)
-                .await?;
-        }
-        self.write_stage_settings(access, &settings, None, Some(BTreeMap::new()))
+        self.write_stage_settings(access, &settings, None, None)
             .await
     }
 }
@@ -401,11 +327,18 @@ where
 pub struct NoOpCrmStageService;
 
 impl CrmStageService for NoOpCrmStageService {
+    async fn default_stages(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<DefaultStages, CrmError> {
+        unimplemented!("NoOpCrmStageService.default_stages")
+    }
+
     async fn replace_stages(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _stages: Vec<StageInput>,
-    ) -> Result<TeamStageSet, CrmError> {
+    ) -> Result<DefaultStages, CrmError> {
         unimplemented!("NoOpCrmStageService.replace_stages")
     }
 

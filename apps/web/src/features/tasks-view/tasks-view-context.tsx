@@ -125,6 +125,8 @@ export type TasksViewProviderProps = ContextProviderProps & {
   onCreateTask?: (options?: TaskCreateOptions) => void;
   /** Hides each task's project when every task shares the host's project. */
   hideTaskProject?: boolean;
+  /** Hides each task's assignees when every task has the host's assignee. */
+  hideTaskAssignees?: boolean;
   savedViewTeam?: Accessor<{ id: string; name: string } | undefined>;
   /** Main Tasks supplies independent queries; embedded lists leave them out. */
   savedViewsSource?: () => SavedViewsSource;
@@ -172,6 +174,7 @@ export type TasksViewContext = {
   facetContext: Accessor<TaskFacetContext>;
   createTask?: TasksViewProviderProps['onCreateTask'];
   showTaskProject: Accessor<boolean>;
+  showTaskAssignees: Accessor<boolean>;
   showProjectFilter: Accessor<boolean>;
   ganttEnabled: Accessor<boolean>;
   setState: SetStoreFunction<TasksViewState>;
@@ -851,6 +854,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     calendar,
     wholeDayZone,
     showTaskProject,
+    showTaskAssignees: () => !props.hideTaskAssignees,
     showProjectFilter: () => !props.hideTaskProject,
     ganttEnabled,
     setState: setStateWithSearch,

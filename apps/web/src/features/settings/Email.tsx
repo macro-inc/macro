@@ -294,6 +294,7 @@ export function EmailCard(props: { class?: string } = {}) {
       <TurnOffCalendarDialog
         target={turnOffCalendarTarget()}
         onClose={() => setTurnOffCalendarTarget(null)}
+        english
       />
 
       <Dialog

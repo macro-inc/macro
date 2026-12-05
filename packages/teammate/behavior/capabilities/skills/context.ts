@@ -5,9 +5,11 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { z } from 'zod';
 import packageJson from '../../../package.json' with { type: 'json' };
 import { guideFile, guides } from '../../../skills/guides.ts';
 import { packageSkills } from '../../../skills/index.ts';
+import { parseLines } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import type { Side } from '../../context/side.ts';
 import type { BrowserContext } from '../browser/context.ts';
@@ -41,6 +43,9 @@ import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
 import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
+
+/** A log line, as far as reading by time needs it. */
+const Dated = z.looseObject({ at: z.iso.datetime({ offset: true }) });
 
 export const skillsContext = (
   base: Base,
@@ -77,30 +82,17 @@ export const skillsContext = (
   });
   const { disk, join, clock } = base;
   const changesPath = join(base.state.memory(selfOwner), changesFile);
-  /** JSON lines of a file at or after `since`; a line that isn't JSON is skipped. */
+  /** JSON lines of a file at or after `since`; a line that isn't JSON with an `at` is skipped. */
   const linesSince = async (
     path: string,
     since: string
-  ): Promise<readonly unknown[]> =>
-    ((await disk.read(path)) ?? '').split('\n').flatMap((line) => {
-      if (line.trim() === '') return [];
-      try {
-        const entry: unknown = JSON.parse(line);
-        const at =
-          typeof entry === 'object' && entry !== null
-            ? Reflect.get(entry, 'at')
-            : undefined;
-        return typeof at === 'string' &&
-          Temporal.Instant.compare(
-            Temporal.Instant.from(at),
-            Temporal.Instant.from(since)
-          ) >= 0
-          ? [entry]
-          : [];
-      } catch {
-        return [];
-      }
-    });
+  ): Promise<readonly unknown[]> => {
+    const start = Temporal.Instant.from(since);
+    return parseLines(Dated, await disk.read(path)).filter(
+      (entry) =>
+        Temporal.Instant.compare(Temporal.Instant.from(entry.at), start) >= 0
+    );
+  };
   const changesSince = async (since: string) =>
     (await linesSince(changesPath, since)).flatMap((entry) => {
       const change = SelfChange.safeParse(entry);

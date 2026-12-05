@@ -2,12 +2,15 @@ import { rangeTimeZoneLabel } from '../availability/zone-label';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import { calendarDescriptionText } from './calendar-description';
 import { type CalendarPerson, findOrganizer } from './event-attribution';
-import { formatEventSchedule, parseCalendarDate } from './event-schedule';
+import {
+  formatEventScheduleInEnglish,
+  parseCalendarDate,
+} from './event-schedule';
 import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from './macro-call-link';
-import { eventRecurrenceDescription } from './recurrence';
+import { eventRecurrenceDescriptionInEnglish } from './recurrence';
 
 /** What an event is called in a file name or an email subject. */
 export function eventDisplayTitle(event: Pick<CalendarEvent, 'title'>) {
@@ -31,14 +34,14 @@ export function eventForwardSummary(
   timeFormat: CalendarTimeFormat
 ): string {
   const content = removeCalendarMacroCall(event, calendarMacroCallUrl(event));
-  const schedule = formatEventSchedule(event, timeFormat);
+  const schedule = formatEventScheduleInEnglish(event, timeFormat);
   const zone = event.allDay
     ? undefined
     : rangeTimeZoneLabel([
         parseCalendarDate(event.start),
         parseCalendarDate(event.end),
       ]);
-  const recurrence = eventRecurrenceDescription(event);
+  const recurrence = eventRecurrenceDescriptionInEnglish(event);
   const location = content.location.trim();
   const organizer = findOrganizer(event);
   const lines = [

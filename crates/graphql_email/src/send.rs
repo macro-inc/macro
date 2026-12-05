@@ -1,5 +1,5 @@
 //! GraphQL adapters for the email domain's replay-safe delivery capability.
-use crate::mutation::{draft_input_from_graphql, draft_mutation_error};
+use crate::mutation::{draft_input_from_graphql, draft_mutation_error, run_on_own_task};
 use crate::{
     EmailThreadMutationOutput, GraphqlSoupEmailMessage, SaveEmailDraftInput,
     loaders::EmailContentMessage,
@@ -156,10 +156,13 @@ impl<S: EmailSendService + 'static, O: EmailThreadMutationOutput> GraphqlEmailSe
             restore_body_text: input.restore_body_text,
             restore_body_macro: input.restore_body_macro,
         };
-        let result = ctx
-            .data::<Arc<S>>()?
-            .send_email(actor.clone(), link, attempt, snapshot)
-            .await
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let sender = actor.clone();
+        let result =
+            run_on_own_task(
+                async move { service.send_email(sender, link, attempt, snapshot).await },
+            )
+            .await?
             .map_err(|error| draft_mutation_error(&error))?;
         payload::<O>(ctx, actor, result).await
     }
@@ -172,14 +175,15 @@ impl<S: EmailSendService + 'static, O: EmailThreadMutationOutput> GraphqlEmailSe
         input: EmailSendAttemptInput,
     ) -> async_graphql::Result<SendEmailAttemptPayload<O>> {
         let actor = require_authenticated_user(ctx)?;
-        let result = ctx
-            .data::<Arc<S>>()?
-            .cancel_email_send(
-                actor.clone(),
-                parse_id(input.link_id, "linkId")?,
-                SendAttemptId(parse_id(input.attempt_id, "attemptId")?),
+        let link = parse_id(input.link_id, "linkId")?;
+        let attempt = SendAttemptId(parse_id(input.attempt_id, "attemptId")?);
+        let service = Arc::clone(ctx.data::<Arc<S>>()?);
+        let canceller = actor.clone();
+        let result =
+            run_on_own_task(
+                async move { service.cancel_email_send(canceller, link, attempt).await },
             )
-            .await
+            .await?
             .map_err(|error| draft_mutation_error(&error))?;
         payload::<O>(ctx, actor, result).await
     }

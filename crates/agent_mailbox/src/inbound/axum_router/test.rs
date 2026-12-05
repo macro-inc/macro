@@ -122,9 +122,12 @@ impl AgentMailboxUseCases for Recording {
     async fn indexed_messages(
         &self,
         agent: &MacroUserIdStr<'_>,
-        _: Option<&crate::domain::models::IndexCursor>,
+        after: Option<&crate::domain::models::IndexCursor>,
     ) -> Result<crate::domain::models::IndexPage, AgentMailboxError> {
-        self.record(format!("indexed {agent}"));
+        self.record(match after {
+            None => format!("indexed {agent}"),
+            Some(after) => format!("indexed {agent} after {} {}", after.at, after.message_id.0),
+        });
         Ok(crate::domain::models::IndexPage {
             messages: vec![],
             next: None,
@@ -562,6 +565,8 @@ async fn the_read_only_views_admit_only_internal_callers() {
         format!("/user/{agent}"),
         format!("/user/{agent}/messages"),
         format!("/user/{agent}/messages/m-1"),
+        format!("/user/{agent}/index"),
+        format!("/user/{agent}/index/m-1"),
     ] {
         let service = Arc::new(Recording::default());
 
@@ -677,4 +682,55 @@ async fn only_the_team_admins_read_carries_html() {
     let replyless = as_admins["replylessHtmlBody"].as_str().unwrap();
     assert!(replyless.contains("Spend is up."), "{replyless}");
     assert!(!replyless.contains("Add NAT?"), "{replyless}");
+}
+
+/// The index views page by the last message's time and id, both or neither,
+/// and an unknown message is a typed not found.
+#[tokio::test]
+async fn the_index_pages_after_a_message_and_reads_one() {
+    let service = Arc::new(Recording::default());
+    let agent = urlencoding::encode(AGENT).into_owned();
+    let get = |path: String| {
+        Request::get(path)
+            .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let first = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/index")))
+        .await
+        .unwrap();
+    let next = internal_router_for(service.clone())
+        .oneshot(get(format!(
+            "/user/{agent}/index?afterAt=2026-12-02T10:00:00Z&afterId=m-9"
+        )))
+        .await
+        .unwrap();
+    let half = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/index?afterId=m-9")))
+        .await
+        .unwrap();
+    let one = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/index/m-1")))
+        .await
+        .unwrap();
+
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(first).await,
+        serde_json::json!({ "messages": [], "next": null })
+    );
+    assert_eq!(next.status(), StatusCode::OK);
+    assert_eq!(half.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(one.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_body(one).await["code"], "not_found");
+    assert_eq!(
+        service.calls(),
+        vec![
+            format!("indexed {AGENT}"),
+            format!("indexed {AGENT} after 2026-12-02 10:00:00 UTC m-9"),
+            format!("indexed {AGENT} m-1"),
+        ]
+    );
 }

@@ -229,6 +229,36 @@ describe('an items list', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('shows a channel message through its channel, as a row that opens it', () => {
+    setSoupRows([]);
+    setPreviews({
+      'channel-1': {
+        loading: false,
+        access: 'access',
+        id: 'channel-1',
+        type: 'channel',
+        name: 'Support',
+        rawName: 'Support',
+      },
+    });
+    render(() => (
+      <List
+        source={{
+          kind: 'items',
+          entities: [
+            {
+              id: 'message-1',
+              type: 'channel_message',
+              channelId: 'channel-1',
+            },
+          ],
+        }}
+      />
+    ));
+    expect(shownCount()).toBe('1');
+    expect(screen.getByRole('button', { name: /Support/ })).toBeTruthy();
+  });
+
   it('draws nothing for an items list with no refs', () => {
     render(() => <List source={{ kind: 'items', entities: [] }} />);
     expect(screen.queryByTestId('collection')).toBeNull();

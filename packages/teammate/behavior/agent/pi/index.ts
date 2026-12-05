@@ -31,6 +31,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
+import { traceparentVariable } from '../../context/telemetry.ts';
 import { wakeHeader } from '../../context/wake-header.ts';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
@@ -38,13 +39,13 @@ import {
   desktopStatusAttribute,
   type ScreenDriver,
 } from '../computer.ts';
-import type { Guard } from '../guard.ts';
+import { type Guard, scriptTool } from '../guard.ts';
 import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   answerText,
   type Billing,
-  cancelledError,
+  cancelledWake,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -61,15 +62,10 @@ import {
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
-import { guardCall, hostToolDefinitions } from './tools.ts';
+import { guardCall, hostToolDefinitions, unmaskedHostTools } from './tools.ts';
 
 /** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
-const unmaskedTools: readonly string[] = [
-  'read',
-  'write',
-  'edit',
-  'RunCapabilityScript',
-];
+const unmaskedTools: readonly string[] = [...unmaskedHostTools, scriptTool];
 
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
@@ -388,8 +384,13 @@ export const agentPi = ({
       roles.brain;
     span.set('gen_ai.conversation.id', where.id);
     span.set('agent.session.kind', where.kind);
+    const parent = span.traceparent();
     const env = Object.fromEntries(
-      Object.entries(await environment()).flatMap(([name, value]) =>
+      Object.entries({
+        ...(await environment()),
+        // A `bin/agent` the wake's shell runs joins the wake's trace.
+        ...(parent === undefined ? {} : { [traceparentVariable]: parent }),
+      }).flatMap(([name, value]) =>
         value === undefined ? [] : [[name, value]]
       )
     );
@@ -667,39 +668,34 @@ export const agentPi = ({
           ms: clock.now().since(started).total('milliseconds'),
         })
       );
-      return (
-        match(outcome)
-          .with({ kind: 'done' }, ({ reply }) => ({
-            kind: 'done' as const,
-            reply,
-          }))
-          .with({ kind: 'budget' }, () => ({
-            kind: 'failed' as const,
-            error: `stopped at the run's budget of $${budgetUsd}`,
-          }))
-          .with({ kind: 'turns' }, () => ({
-            kind: 'failed' as const,
-            error: `stopped at the run's ${maxTurns} turns`,
-          }))
-          .with({ kind: 'timeout' }, () => ({
-            kind: 'failed' as const,
-            error: `timed out after ${timeoutMs}ms`,
-          }))
-          // Muppet's wake has no kind for it: a failure nothing reads as one.
-          .with({ kind: 'cancelled' }, () => ({
-            kind: 'failed' as const,
-            error: cancelledError,
-          }))
-          .with({ kind: 'provider_error' }, ({ error }) => ({
-            kind: 'failed' as const,
-            error: `provider_error: ${error}`,
-          }))
-          .with({ kind: 'no_reply' }, () => ({
-            kind: 'failed' as const,
-            error: 'session ended without a reply',
-          }))
-          .exhaustive()
-      );
+      return match(outcome)
+        .with({ kind: 'done' }, ({ reply }) => ({
+          kind: 'done' as const,
+          reply,
+        }))
+        .with({ kind: 'budget' }, () => ({
+          kind: 'failed' as const,
+          error: `stopped at the run's budget of $${budgetUsd}`,
+        }))
+        .with({ kind: 'turns' }, () => ({
+          kind: 'failed' as const,
+          error: `stopped at the run's ${maxTurns} turns`,
+        }))
+        .with({ kind: 'timeout' }, () => ({
+          kind: 'failed' as const,
+          reason: 'timed_out' as const,
+          error: `timed out after ${timeoutMs}ms`,
+        }))
+        .with({ kind: 'cancelled' }, () => cancelledWake)
+        .with({ kind: 'provider_error' }, ({ error }) => ({
+          kind: 'failed' as const,
+          error: `provider_error: ${error}`,
+        }))
+        .with({ kind: 'no_reply' }, () => ({
+          kind: 'failed' as const,
+          error: 'session ended without a reply',
+        }))
+        .exhaustive();
     } catch (error) {
       // What it spent before it failed still counts toward the day.
       await record(

@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Scroll, TextField } from '@ui';
 import { type ComponentProps, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
@@ -7,6 +8,7 @@ import {
   calendarDescriptionToEditorHtml,
   exportCalendarDescription,
 } from '../../../utils/calendar-description';
+import { focusNextComposerControl } from '../../../utils/composer-focus';
 
 export type ComposerDescriptionEditorProps = Pick<
   ComponentProps<typeof MarkdownTextarea>,
@@ -23,6 +25,7 @@ export function ComposerDescriptionEditor(
 ) {
   const model = useCalendarComposer();
   let loaded: string | undefined;
+  let field: HTMLDivElement | undefined;
   const editor = () => (
     <MarkdownTextarea
       type="calendar"
@@ -40,7 +43,18 @@ export function ComposerDescriptionEditor(
       resolveAppLink={props.resolveAppLink}
       placeholder={t('calendar.addDescription')}
       portalScope="local"
+      // A form field: Tab and Shift+Tab move to the next or previous control
+      // instead of indenting, and Escape steps out to the next control
+      // instead of blurring onto the page. On touch, Escape (Android's Back)
+      // only puts the keyboard away.
+      onTab={() => true}
+      onUnclaimedEscape={() =>
+        !isTouchDevice() &&
+        field !== undefined &&
+        focusNextComposerControl(field)
+      }
       domRef={(element) => {
+        field = element;
         element.setAttribute('aria-label', t('calendar.description'));
         props.inputRef?.(element);
       }}

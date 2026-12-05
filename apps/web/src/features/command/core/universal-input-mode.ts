@@ -8,7 +8,7 @@ import {
   readsAsSearchOperator,
   type SearchOperatorBinding,
   searchOperatorSpans,
-  splitSearchTerms,
+  splitOperatorTerms,
 } from '@app/features/next-soup/core/search-operators';
 
 const UNIVERSAL_INPUT_CHARACTERS = 34;
@@ -45,7 +45,7 @@ export function shouldUseUniversalInputForSearch(
   const words = tokensAndSpaces(rest)
     .filter((part) => {
       if (/^\s*$/.test(part)) return true;
-      const term = splitSearchTerms(part)[0] ?? part;
+      const term = splitOperatorTerms(part)[0] ?? part;
       return (
         !isUnfinishedSearchOperator(term) &&
         !readsAsSearchOperator(part) &&
