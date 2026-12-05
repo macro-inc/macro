@@ -30,6 +30,8 @@ pub struct ComputerRuntime {
     pub held_since: Option<DateTime<Utc>>,
     /// Its guest is running a runtime command.
     pub guest_busy: bool,
+    /// Its daemon is disconnected.
+    pub daemon_disconnected: bool,
 }
 
 /// Channels by name, and the computers that exist.
@@ -337,6 +339,7 @@ impl ReleaseChannels for FakeReleaseChannels {
                 driven: runtime.host.is_none_or(|host| hosts.contains(&host)),
                 held_since: runtime.held_since,
                 guest_busy: runtime.guest_busy,
+                daemon_connected: !runtime.daemon_disconnected,
             })
             .collect();
         computers.sort_by_key(|computer| computer.id.as_uuid());

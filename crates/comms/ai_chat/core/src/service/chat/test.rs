@@ -641,10 +641,7 @@ async fn create_resolves_share_permission_from_team_default() {
 }
 
 #[tokio::test]
-async fn create_uses_chat_default_without_team() {
-    use permissions_types::share_permission::LinkShare;
-    use permissions_types::share_permission::access_level::AccessLevel;
-
+async fn create_disables_link_share_without_team() {
     let repo = StubChatRepo::default();
     let service = build_service(repo.clone(), RecordingEventBroker::default());
 
@@ -665,8 +662,8 @@ async fn create_uses_chat_default_without_team() {
         .unwrap()
         .clone()
         .unwrap();
-    assert_eq!(permission.link_share, Some(LinkShare::Public));
-    assert_eq!(permission.link_share_access_level, Some(AccessLevel::View));
+    assert_eq!(permission.link_share, None);
+    assert_eq!(permission.link_share_access_level, None);
 }
 
 #[tokio::test]

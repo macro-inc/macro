@@ -15,7 +15,7 @@ use tower::ServiceExt;
 use super::*;
 use hosted_runtimes_core::fakes::{FakeReleaseCatalog, FakeReleaseChannels, FixedClock};
 use hosted_runtimes_core::runtime_release::release_key;
-use hosted_runtimes_core::runtime_update::RuntimeUpdateResult;
+use hosted_runtimes_core::runtime_update::{RuntimeUpdateAbandoned, RuntimeUpdateResult};
 
 const INTERNAL_KEY: &str = "internal-key";
 const PRESIGNED: &str = "https://fixture.s3.amazonaws.com/agent-runtime-bundles/cccccccccccccccccccccccccccccccccccccccc/runtime.tar.zst?X-Amz-Signature=secret-signature";
@@ -301,6 +301,10 @@ impl RuntimeUpdateAdmin for Updates {
 
     async fn outcome(&self, id: Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
         Ok((id == Uuid::from_u128(7)).then_some(RuntimeUpdateOutcome::Applied.into()))
+    }
+
+    async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
+        Ok(RuntimeUpdateAbandoned::NotFound)
     }
 }
 

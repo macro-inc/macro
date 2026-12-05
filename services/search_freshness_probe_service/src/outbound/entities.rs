@@ -9,8 +9,10 @@
 
 use std::collections::HashSet;
 
+use channels_core::models::{CreateChannelRequest, CreateChannelType};
 use messages_core::models::PostMessage;
 use messages_core::ports::MessagePatch;
+use model::project::request::{CreateProjectRequest, PatchProjectRequestV2};
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -290,7 +292,7 @@ impl Messages {
                 Call::new(Method::POST, "/dss/channels", "/dss/channels".to_owned()),
                 Some(&CreateChannelRequest {
                     name: Some(MARKER.to_owned()),
-                    channel_type: ChannelType::Private,
+                    channel_type: CreateChannelType::Private,
                     team_id: None,
                     auto_join_team: false,
                     participants: HashSet::new(),

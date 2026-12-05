@@ -1351,6 +1351,7 @@ impl Modify for StableTags {
             channels_core::models::GetOrCreateAction,
             messages_core::models::SimpleMention,
             channels_core::models::CreateChannelRequest,
+            channels_core::models::CreateChannelType,
             channels_core::models::CreateChannelResponse,
             channels_core::models::GetOrCreateDmRequest,
             channels_core::models::GetOrCreatePrivateRequest,

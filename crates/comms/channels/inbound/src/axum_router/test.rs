@@ -1,4 +1,14 @@
 use super::*;
+use channels_core::models::{
+    Activity, ActivityType, ChannelAttachment, ChannelParticipant, CreateChannelType,
+    GetOrCreateChannelResponse, GetOrCreateDmRequest, GetOrCreatePrivateRequest, ParticipantRole,
+    PatchChannelRequest, ReferenceShareOutcome, ReferenceShareResult, ReferencedShareItem,
+    ReferencedShareItemType, RemoveParticipantsRequest, Sender,
+};
+use channels_core::ports::{
+    ChannelAttachmentsPage, ChannelMessagesErr, ChannelMutationErr, ChannelPictureAccess,
+    ChannelService,
+};
 use axum::{
     Router,
     body::Body,
@@ -575,6 +585,7 @@ struct RecordingMutationService {
     joins: Arc<Mutex<Vec<(Sender, Uuid)>>>,
     shares: Arc<Mutex<Vec<(String, Uuid, Vec<ReferencedShareItem>)>>>,
     share_outcome: Option<ReferenceShareOutcome>,
+    creates: Arc<Mutex<Vec<CreateChannelRequest>>>,
 }
 
 impl ChannelService for RecordingMutationService {
@@ -638,8 +649,9 @@ impl ChannelService for RecordingMutationService {
         &self,
         _actor: Sender,
         _actor_org_id: Option<i64>,
-        _req: CreateChannelRequest,
+        req: CreateChannelRequest,
     ) -> Result<CreateChannelResponse, ChannelMutationErr> {
+        self.creates.lock().unwrap().push(req);
         Ok(CreateChannelResponse {
             id: Uuid::new_v4().to_string(),
         })
@@ -1815,4 +1827,57 @@ async fn share_endpoint_requires_channel_participation() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert!(shares.lock().unwrap().is_empty());
+}
+
+fn create_channel_request(channel_type: &str) -> Request<Body> {
+    Request::post("/")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "name": "general",
+                "channel_type": channel_type,
+                "participants": [],
+            })
+            .to_string(),
+        ))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn create_channel_rejects_public_channels() {
+    let service = RecordingMutationService::default();
+    let creates = service.creates.clone();
+    let app = channels_router(ChannelsRouterState::new(
+        service,
+        TestAccessService::allow(),
+        authorization_state(),
+    ))
+    .layer(axum::middleware::map_request(attach_bearer));
+
+    let response = app.oneshot(create_channel_request("public")).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(creates.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn create_channel_accepts_private_channels() {
+    let service = RecordingMutationService::default();
+    let creates = service.creates.clone();
+    let app = channels_router(ChannelsRouterState::new(
+        service,
+        TestAccessService::allow(),
+        authorization_state(),
+    ))
+    .layer(axum::middleware::map_request(attach_bearer));
+
+    let response = app
+        .oneshot(create_channel_request("private"))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let creates = creates.lock().unwrap();
+    assert_eq!(creates.len(), 1);
+    assert_eq!(creates[0].channel_type, CreateChannelType::Private);
 }

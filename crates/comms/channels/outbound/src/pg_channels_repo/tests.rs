@@ -2,8 +2,8 @@ use crate::pg_channels_repo::PgChannelsRepo;
 use channels_core::ThreadId;
 use channels_core::models::{
     AttachmentEntityReference, BotId, BotSenderProfile, ChannelType, ChannelWithParticipants,
-    CreateChannelRequest, CreateEntityMentionOptions, GetChannelsParams, GetChannelsRequest,
-    GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
+    CreateChannelRequest, CreateChannelType, CreateEntityMentionOptions, GetChannelsParams,
+    GetChannelsRequest, GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
 };
 use channels_core::ports::{ChannelListRepo, ChannelRepo};
 use chrono::{DateTime, Utc};
@@ -939,7 +939,7 @@ async fn create_channel_persists_auto_join_team_and_adds_current_members(pool: P
             None,
             CreateChannelRequest {
                 name: Some("enabled".to_string()),
-                channel_type: ChannelType::Team,
+                channel_type: CreateChannelType::Team,
                 team_id: Some(TEAM_A),
                 auto_join_team: true,
                 participants: HashSet::new(),
@@ -953,7 +953,7 @@ async fn create_channel_persists_auto_join_team_and_adds_current_members(pool: P
             None,
             CreateChannelRequest {
                 name: Some("disabled".to_string()),
-                channel_type: ChannelType::Team,
+                channel_type: CreateChannelType::Team,
                 team_id: Some(TEAM_A),
                 auto_join_team: false,
                 participants: HashSet::new(),
@@ -1035,7 +1035,7 @@ async fn maybe_get_dm_finds_channel_regardless_of_argument_order(pool: Pool<Post
             None,
             CreateChannelRequest {
                 name: None,
-                channel_type: ChannelType::DirectMessage,
+                channel_type: CreateChannelType::DirectMessage,
                 team_id: None,
                 auto_join_team: false,
                 participants: HashSet::from([user_b.clone()]),
@@ -3192,7 +3192,7 @@ async fn delete_channel_cascades_contacts_backfill_outbox_rows(pool: Pool<Postgr
             None,
             CreateChannelRequest {
                 name: Some("delete-with-outbox".to_string()),
-                channel_type: ChannelType::Private,
+                channel_type: CreateChannelType::Private,
                 team_id: None,
                 auto_join_team: false,
                 participants: HashSet::new(),

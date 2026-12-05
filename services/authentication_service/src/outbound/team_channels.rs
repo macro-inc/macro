@@ -6,7 +6,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use teams_core::team_channels::TeamChannels;
 use uuid::Uuid;
 use {
-    channels_core::models::ChannelType, channels_core::models::CreateChannelRequest,
+    channels_core::models::CreateChannelRequest, channels_core::models::CreateChannelType,
     channels_core::models::Sender, channels_core::ports::ChannelMutationErr,
     channels_core::ports::ChannelService,
 };
@@ -27,7 +27,7 @@ fn team_channel_request(
 ) -> CreateChannelRequest {
     CreateChannelRequest {
         name: Some(name),
-        channel_type: ChannelType::Team,
+        channel_type: CreateChannelType::Team,
         team_id: Some(team_id),
         auto_join_team: true,
         participants: HashSet::from([owner]),

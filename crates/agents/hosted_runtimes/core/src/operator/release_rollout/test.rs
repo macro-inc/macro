@@ -1325,3 +1325,56 @@ async fn a_computer_is_on_a_release_by_its_bundle() {
 
     assert_eq!(running(&rollout), vec![computer(2)]);
 }
+
+/// Whether `computer`'s daemon is disconnected.
+fn set_daemon_disconnected(rollout: &Rollout, computer: ComputerId, disconnected: bool) {
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer)
+        .unwrap()
+        .daemon_disconnected = disconnected;
+}
+
+/// A running computer whose daemon is gone gets no update (it would sit
+/// unsettled to its deadline) and blocks nothing; once the daemon is back,
+/// the rollout updates it.
+#[tokio::test]
+async fn a_computer_whose_daemon_is_disconnected_sits_the_rollout_out() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    set_daemon_disconnected(&rollout, computer(2), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass(DRIVEN).await.unwrap();
+    assert!(running(&rollout).is_empty());
+    assert_eq!(updates(&rollout).len(), 1);
+
+    set_daemon_disconnected(&rollout, computer(2), false);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+}
+
+/// The rollout's own update on a computer whose daemon then drops still
+/// counts: its batch waits for its outcome.
+#[tokio::test]
+async fn a_daemon_dropping_mid_update_keeps_the_rollouts_update_counted() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    set_daemon_disconnected(&rollout, computer(1), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_ne!(channel(&rollout).target, Some(version("1.1.0")));
+}

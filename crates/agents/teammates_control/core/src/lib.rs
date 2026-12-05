@@ -19,7 +19,7 @@ mod proxies_area;
 mod runtime_area;
 pub mod wire;
 
-pub use audit::{Actor, AuditRecord};
+pub use audit::{Actor, AuditRecord, AuditedRequest};
 pub use command::{AdminCommand, AdminCommandKind, AdminOutcome};
 pub use control_plane::{ControlPlane, Unbuilt};
 pub use error::AdminError;

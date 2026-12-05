@@ -33,7 +33,10 @@ use crate::{
     },
     rate_limit_config::RATE_LIMIT_CONFIG,
 };
-use entity_kind::EntityType;
+use channels_core::{
+    models::{CreateChannelRequest, CreateChannelType},
+    ports::ChannelService,
+};
 use favorites_core::ports::FavoritesService;
 use fusionauth::error::FusionAuthClientError;
 use macro_user_id::{
@@ -49,6 +52,7 @@ use {
     channels_core::models::ChannelType, channels_core::models::CreateChannelRequest,
     channels_core::ports::ChannelService,
 };
+use entity_kind::EntityType;
 
 /// Macro team members added to every new user's support channel.
 const MACRO_SUPPORT_EMAILS: [&str; 15] = [
@@ -664,7 +668,7 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
                     owner_id.clone(),
                     CreateChannelRequest {
                         name: Some(support_channel_name),
-                        channel_type: ChannelType::Private,
+                        channel_type: CreateChannelType::Private,
                         team_id: None,
                         auto_join_team: false,
                         participants,

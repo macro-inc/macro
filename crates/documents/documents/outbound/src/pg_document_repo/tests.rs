@@ -1345,7 +1345,12 @@ async fn test_create_document_writes_link_share_fields(pool: Pool<Postgres>) {
     let document = repo
         .create_document(
             create_document_args(TEST_DOCUMENT_OWNER_ID, false, None),
-            md_share_permission(),
+            SharePermissionV2::from_link_share_state(
+                permissions_types::share_permission::LinkShareState::On {
+                    scope: permissions_types::share_permission::LinkShare::Public,
+                    level: permissions_types::share_permission::access_level::AccessLevel::Edit,
+                },
+            ),
         )
         .await
         .unwrap();

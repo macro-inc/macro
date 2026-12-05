@@ -1470,3 +1470,58 @@ async fn no_project_grant_when_thread_has_no_project(pool: PgPool) -> anyhow::Re
 }
 
 mod member_access;
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn relationship_access_never_counts_a_public_link(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER, "owner@corp.test").await;
+    let thread_id = create_thread(
+        &pool,
+        OWNER,
+        "alice@client.test",
+        &[("bob@client.test", "TO")],
+    )
+    .await;
+    insert_thread_share_permission(
+        &pool,
+        thread_id,
+        OWNER,
+        Some("PUBLIC"),
+        Some(AccessLevel::Edit),
+    )
+    .await;
+    let requester = user(REQUESTER);
+    let sources = SourceIds(vec![REQUESTER.to_string()]);
+
+    // The link opens the thread for anyone, but is no relationship with it.
+    assert_eq!(
+        access_as_requester(&pool, &thread_id).await,
+        Some(AccessLevel::Edit)
+    );
+    assert_eq!(
+        get_thread_relationship_access(&pool, &thread_id, &sources, &requester).await?,
+        None
+    );
+    assert_eq!(
+        get_thread_relationship_access(&pool, &thread_id, &SourceIds(vec![]), &requester).await?,
+        None
+    );
+
+    // A direct share counts at its own level, and the inbox owner owns it.
+    insert_entity_access(&pool, thread_id, REQUESTER, AccessLevel::Comment).await;
+    assert_eq!(
+        get_thread_relationship_access(&pool, &thread_id, &sources, &requester).await?,
+        Some(AccessLevel::Comment)
+    );
+    let owner = user(OWNER);
+    assert_eq!(
+        get_thread_relationship_access(
+            &pool,
+            &thread_id,
+            &SourceIds(vec![OWNER.to_string()]),
+            &owner
+        )
+        .await?,
+        Some(AccessLevel::Owner)
+    );
+    Ok(())
+}

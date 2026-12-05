@@ -23,6 +23,31 @@ impl RuntimeUpdateAdmin for NoUpdates {
     async fn outcome(&self, _id: Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
         Ok(None)
     }
+
+    async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
+        Ok(RuntimeUpdateAbandoned::NotFound)
+    }
+}
+
+/// Answers every abandon with what storage found.
+struct Abandons(RuntimeUpdateAbandoned);
+
+impl RuntimeUpdateAdmin for Abandons {
+    async fn request(
+        &self,
+        _computer: ComputerId,
+        _bundle: &RuntimeBundle,
+    ) -> Result<RuntimeUpdateRequested, ComputerError> {
+        Ok(RuntimeUpdateRequested::Ineligible)
+    }
+
+    async fn outcome(&self, _id: Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
+        Ok(None)
+    }
+
+    async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
+        Ok(self.0)
+    }
 }
 
 type Admin = RuntimeAdmin<FakeReleaseChannels, FakeReleaseCatalog, FixedClock, NoUpdates>;
@@ -257,4 +282,73 @@ async fn the_desired_release_is_the_desired_version_with_its_record() {
         .unwrap()
         .unwrap();
     assert_eq!(release.version(), &version("1.2.0"));
+}
+
+#[tokio::test]
+async fn an_abandon_needs_the_update_typed_and_is_refused_once_its_guest_started_it() {
+    let id = Uuid::from_u128(7);
+    let abandon = |confirm| RuntimeCommand::Abandon {
+        id,
+        reason: AbandonReason::Recreate,
+        confirm,
+    };
+    let answering = |found| {
+        RuntimeAdmin::new(
+            FakeReleaseChannels::default(),
+            FakeReleaseCatalog::default(),
+            FixedClock,
+            Some(Arc::new(Abandons(found))),
+        )
+    };
+
+    let abandoned = answering(RuntimeUpdateAbandoned::Abandoned);
+    assert!(matches!(
+        abandoned.run(abandon(Uuid::from_u128(8))).await,
+        Err(RuntimeAdminError::Unconfirmed(_))
+    ));
+    assert_eq!(
+        abandoned.run(abandon(id)).await.unwrap(),
+        RuntimeOutcome::Abandoned { id }
+    );
+    assert!(matches!(
+        answering(RuntimeUpdateAbandoned::Started)
+            .run(abandon(id))
+            .await,
+        Err(RuntimeAdminError::Started(_))
+    ));
+    assert!(matches!(
+        answering(RuntimeUpdateAbandoned::Settled(
+            RuntimeUpdateOutcome::Applied
+        ))
+        .run(abandon(id))
+        .await,
+        Err(RuntimeAdminError::AlreadyEnded {
+            outcome: RuntimeUpdateOutcome::Applied,
+            ..
+        })
+    ));
+    assert!(matches!(
+        answering(RuntimeUpdateAbandoned::NotFound)
+            .run(abandon(id))
+            .await,
+        Err(RuntimeAdminError::UnknownUpdate(_))
+    ));
+    // Where this service runs no computers, there is nothing to abandon.
+    assert!(matches!(
+        admin(FakeReleaseChannels::default()).run(abandon(id)).await,
+        Err(RuntimeAdminError::NoFleet)
+    ));
+}
+
+#[test]
+fn an_abandon_names_its_update_and_reason_for_the_audit_log() {
+    let id = Uuid::from_u128(7);
+    let command = RuntimeCommand::Abandon {
+        id,
+        reason: AbandonReason::Recreate,
+        confirm: id,
+    };
+    assert_eq!(command.target(), Some(id.to_string()));
+    assert_eq!(command.reason(), Some("recreate"));
+    assert_eq!(RuntimeCommand::Desired {}.reason(), None);
 }

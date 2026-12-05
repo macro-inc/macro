@@ -2,6 +2,8 @@ use super::{
     ChannelToolContext, channel_mutation_error, channel_name, parse_participants,
     participant_id_strings,
 };
+use channels_core::models::{CreateChannelRequest, CreateChannelType};
+use channels_core::ports::ChannelService;
 use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolCallError,
     ToolResult,
@@ -26,10 +28,10 @@ pub enum NewChannelType {
 }
 
 impl NewChannelType {
-    fn to_domain(self) -> ChannelType {
+    fn to_domain(self) -> CreateChannelType {
         match self {
-            Self::Private => ChannelType::Private,
-            Self::Team => ChannelType::Team,
+            Self::Private => CreateChannelType::Private,
+            Self::Team => CreateChannelType::Team,
         }
     }
 }

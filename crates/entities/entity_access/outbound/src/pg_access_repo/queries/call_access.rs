@@ -4,7 +4,7 @@ use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
-use crate::pg_access_repo::queries::SourceIds;
+use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
 #[cfg(feature = "explain_binary")]
@@ -22,8 +22,32 @@ pub async fn get_call_access(
     call_id: &uuid::Uuid,
     source_ids: &SourceIds,
 ) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+    call_access(pool, call_id, source_ids, PublicLinks::Grant).await
+}
+
+/// The highest level a signed-in user holds on a call through a relationship
+/// with it, as [`get_call_access`] decides it with anyone-with-the-link
+/// shares left out.
+#[tracing::instrument(err, skip(pool, source_ids))]
+pub async fn get_call_relationship_access(
+    pool: &PgPool,
+    call_id: &uuid::Uuid,
+    source_ids: &SourceIds,
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+    call_access(pool, call_id, source_ids, PublicLinks::Ignore).await
+}
+
+async fn call_access(
+    pool: &PgPool,
+    call_id: &uuid::Uuid,
+    source_ids: &SourceIds,
+    public_links: PublicLinks,
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     // Check share permission access only
     if source_ids.0.is_empty() {
+        if public_links == PublicLinks::Ignore {
+            return Ok(None);
+        }
         let access_level = sqlx::query_scalar!(
             r#"
             SELECT
@@ -64,7 +88,7 @@ pub async fn get_call_access(
             ) call_item ON call_item.share_permission_id = share_permission.id
             WHERE share_permission."linkShareAccessLevel" IS NOT NULL
               AND (
-                  share_permission."linkShare" = 'PUBLIC'
+                  (share_permission."linkShare" = 'PUBLIC' AND $3::boolean)
                   OR (
                       share_permission."linkShare" = 'TEAM'
                       AND EXISTS (
@@ -79,6 +103,7 @@ pub async fn get_call_access(
         "#,
         call_id,
         &source_ids.0,
+        public_links.grants(),
     )
     .fetch_all(pool)
     .await?;

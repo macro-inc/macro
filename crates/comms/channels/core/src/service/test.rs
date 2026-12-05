@@ -5,7 +5,7 @@ use crate::{
     events::ChannelEvent,
     models::{
         Activity, ActivityType, ChannelAttachment, ChannelAttachmentType, ChannelInfo,
-        ChannelMetadata, ChannelParticipant, ChannelType, CreateChannelRequest,
+        ChannelMetadata, ChannelParticipant, ChannelType, CreateChannelRequest, CreateChannelType,
         CreateEntityMentionOptions, CreatedChannel, EntityMention, GetOrCreateDmRequest,
         ParticipantRole, PatchChannelRequest, ReferencedShareItem, Sender,
     },
@@ -909,7 +909,7 @@ async fn create_system_channel_event_uses_system_actor() {
         macro_id("macro|owner@test.com"),
         crate::models::CreateChannelRequest {
             name: Some("Macro Support x owner".to_string()),
-            channel_type: ChannelType::Private,
+            channel_type: CreateChannelType::Private,
             team_id: None,
             auto_join_team: false,
             participants: HashSet::from([macro_id("macro|teo@macro.com")]),
@@ -944,7 +944,7 @@ async fn create_channel_on_behalf_attributes_created_to_the_bot() {
         bot_id::MACRO_AI_BOT_ID,
         crate::models::CreateChannelRequest {
             name: Some("Planning".to_string()),
-            channel_type: ChannelType::Private,
+            channel_type: CreateChannelType::Private,
             team_id: None,
             auto_join_team: false,
             participants: HashSet::from([macro_id("macro|teo@macro.com")]),
@@ -981,7 +981,7 @@ async fn signup_support_channel_via_user_create_channel_attributes_created_to_ow
         None,
         crate::models::CreateChannelRequest {
             name: Some("Macro Support x owner".to_string()),
-            channel_type: ChannelType::Private,
+            channel_type: CreateChannelType::Private,
             team_id: None,
             auto_join_team: false,
             participants: HashSet::from([macro_id("macro|teo@macro.com")]),
@@ -1011,7 +1011,7 @@ async fn create_channel_event_carries_channel_name() {
         None,
         crate::models::CreateChannelRequest {
             name: Some("general".to_string()),
-            channel_type: ChannelType::Private,
+            channel_type: CreateChannelType::Private,
             team_id: None,
             auto_join_team: false,
             participants: HashSet::from([macro_id("macro|recipient@test.com")]),
@@ -1241,7 +1241,7 @@ async fn create_private_channel_allows_no_invited_participants() {
         None,
         crate::models::CreateChannelRequest {
             name: Some("private notes".to_string()),
-            channel_type: ChannelType::Private,
+            channel_type: CreateChannelType::Private,
             team_id: None,
             auto_join_team: false,
             participants: HashSet::new(),
@@ -1270,7 +1270,7 @@ async fn create_auto_join_team_channel_event_includes_current_team_members() {
         None,
         CreateChannelRequest {
             name: Some("general".to_string()),
-            channel_type: ChannelType::Team,
+            channel_type: CreateChannelType::Team,
             team_id: Some(Uuid::new_v4()),
             auto_join_team: true,
             participants: HashSet::from([macro_id("macro|placeholder-actor@example.com")]),
@@ -1314,7 +1314,7 @@ async fn create_channel_rejects_auto_join_for_non_team_channel() {
             None,
             CreateChannelRequest {
                 name: Some("private notes".to_string()),
-                channel_type: ChannelType::Private,
+                channel_type: CreateChannelType::Private,
                 team_id: None,
                 auto_join_team: true,
                 participants: HashSet::new(),

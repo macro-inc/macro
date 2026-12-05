@@ -756,6 +756,7 @@ export * from './createChannelScopedBotRequestTokenExpiresAt';
 export * from './createChannelScopedBotRequestTokenLabel';
 export * from './createChannelScopedBotResponse';
 export * from './createChannelSectionParams';
+export * from './createChannelType';
 export * from './createCrmCompanyRequest';
 export * from './createCrmCompanyRequestDomain';
 export * from './createCrmContactRequest';

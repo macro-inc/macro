@@ -31,7 +31,11 @@ fn admin_error<Err: std::error::Error + Send + Sync + 'static>(
         RuntimeAdminError::Unconfirmed(_) | RuntimeAdminError::Malformed => {
             AdminError::Invalid { message }
         }
-        RuntimeAdminError::Changed { .. } => AdminError::Conflict { message },
+        RuntimeAdminError::Changed { .. } | RuntimeAdminError::AlreadyEnded { .. } => {
+            AdminError::Conflict { message }
+        }
+        RuntimeAdminError::UnknownUpdate(_) => AdminError::NotFound { message },
+        RuntimeAdminError::Started(_) => AdminError::Refused { message },
         RuntimeAdminError::NoRelease
         | RuntimeAdminError::Refused(
             PromoteRefusal::NotReleased(_) | PromoteRefusal::WrongMajor { .. },

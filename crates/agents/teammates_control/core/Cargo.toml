@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+chrono = { workspace = true }
 team_agents_core = { workspace = true, default-features = false }
 agent_mailbox_core = { workspace = true, default-features = false }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

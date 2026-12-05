@@ -25,7 +25,7 @@ workspace-hack).
 - Commands that change what computers run ask for the typed channel name or computer id; the harness
   refuses an `edit` from stale settings. `runtime set-desired <version|newest>` sends the desired
   version it read (`--expected`) and is refused if it changed; `runtime update`'s `{version, digest,
-  url}` request file is read and never printed
+  url}` request file is read and never printed; `runtime abandon` ends only an unstarted update
   ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
 - `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
   workflow's: CI's bucket key and `GH_TOKEN`, no control plane.

@@ -10,6 +10,7 @@ use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
+use hosted_runtimes_core::runtime_update::AbandonReason;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use semver::Version;
@@ -50,6 +51,15 @@ impl AdminAudit for RecordingAudit {
     async fn record(&self, record: AuditRecord) -> Result<(), Self::Err> {
         self.0.lock().unwrap().push(record);
         Ok(())
+    }
+
+    async fn first_done(
+        &self,
+        _area: &'static str,
+        _command: &'static str,
+        _target: &str,
+    ) -> Result<Option<teammates_control_core::AuditedRequest>, Self::Err> {
+        Ok(None)
     }
 }
 
@@ -247,6 +257,11 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
         },
         RuntimeCommandKind::Status => RuntimeCommand::Status {
             id: Uuid::from_u128(7),
+        },
+        RuntimeCommandKind::Abandon => RuntimeCommand::Abandon {
+            id: Uuid::from_u128(7),
+            reason: AbandonReason::Recreate,
+            confirm: Uuid::from_u128(7),
         },
     }
 }

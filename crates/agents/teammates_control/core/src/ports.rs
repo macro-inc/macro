@@ -11,7 +11,7 @@ use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
 use crate::areas::proxies::{ProxyCommand, ProxyOutcome};
-use crate::{Actor, AdminCommand, AdminError, AdminOutcome, AuditRecord};
+use crate::{Actor, AdminCommand, AdminError, AdminOutcome, AuditRecord, AuditedRequest};
 
 /// The `runtime` area.
 pub trait RuntimeArea: Send + Sync + 'static {
@@ -93,4 +93,13 @@ pub trait AdminAudit: Send + Sync + 'static {
 
     /// Append `record`.
     fn record(&self, record: AuditRecord) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The first `command` of `area` on `target` that finished `ok`, as
+    /// requested; `None` when none did.
+    fn first_done(
+        &self,
+        area: &'static str,
+        command: &'static str,
+        target: &str,
+    ) -> impl Future<Output = Result<Option<AuditedRequest>, Self::Err>> + Send;
 }

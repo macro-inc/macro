@@ -660,6 +660,45 @@ where
         })
     }
 
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn generate_relationship_access_receipt<T: RequiredPermission>(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+    ) -> Result<EntityAccessReceipt<T>, AccessError> {
+        let entity_permission = match entity_type {
+            EntityType::Channel => channel_role_result_to_permission(
+                self.repo
+                    .get_channel_relationship_role(entity_id, user_id)
+                    .await?,
+            )?,
+            EntityType::Document | EntityType::EmailThread | EntityType::Call => {
+                let access_level = self
+                    .repo
+                    .get_relationship_access(entity_id, entity_type, user_id)
+                    .await?
+                    .ok_or(AccessError::Unauthorized)?;
+                EntityPermission::AccessLevel { access_level }
+            }
+            _ => return Err(AccessError::BadRequest("Unsupported entity type")),
+        };
+
+        if !entity_permission.satisfies::<T>() {
+            return Err(AccessError::Unauthorized);
+        }
+
+        Ok(EntityAccessReceipt {
+            auth: EntityAccessAuth::Authenticated(MacroUserIdStr(user_id.clone().into_owned())),
+            entity: Entity {
+                entity_id: entity_id.to_string(),
+                entity_type,
+            },
+            entity_permission,
+            _marker: PhantomData,
+        })
+    }
+
     #[tracing::instrument(err(level = Level::DEBUG), skip_all, fields(document_count = document_ids.len()))]
     async fn generate_document_view_access_receipts(
         &self,

@@ -4,7 +4,7 @@ use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
-use crate::pg_access_repo::queries::SourceIds;
+use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
 #[cfg(feature = "explain_binary")]
@@ -24,8 +24,42 @@ pub async fn get_document_access(
     source_ids: &SourceIds,
     user_id: Option<&MacroUserId<Lowercase<'_>>>,
 ) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+    document_access(pool, document_id, source_ids, user_id, PublicLinks::Grant).await
+}
+
+/// The highest level a signed-in user holds on a document through a
+/// relationship with it, as [`get_document_access`] decides it with
+/// anyone-with-the-link shares left out, including those of a parent
+/// document whose discussion attaches it.
+#[tracing::instrument(err, skip(pool, source_ids, user_id))]
+pub async fn get_document_relationship_access(
+    pool: &PgPool,
+    document_id: &uuid::Uuid,
+    source_ids: &SourceIds,
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+    document_access(
+        pool,
+        document_id,
+        source_ids,
+        Some(user_id),
+        PublicLinks::Ignore,
+    )
+    .await
+}
+
+async fn document_access(
+    pool: &PgPool,
+    document_id: &uuid::Uuid,
+    source_ids: &SourceIds,
+    user_id: Option<&MacroUserId<Lowercase<'_>>>,
+    public_links: PublicLinks,
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     // Check share permission access only
     if source_ids.0.is_empty() {
+        if public_links == PublicLinks::Ignore {
+            return Ok(None);
+        }
         let access_level = sqlx::query_scalar!(
             r#"
             SELECT
@@ -93,7 +127,7 @@ pub async fn get_document_access(
             WHERE document.id = $3
               AND share_permission."linkShareAccessLevel" IS NOT NULL
               AND (
-                  share_permission."linkShare" = 'PUBLIC'
+                  (share_permission."linkShare" = 'PUBLIC' AND $5::boolean)
                   OR (
                       share_permission."linkShare" = 'TEAM'
                       AND EXISTS (
@@ -176,7 +210,7 @@ pub async fn get_document_access(
                   OR (
                       sp."linkShareAccessLevel" IS NOT NULL
                       AND (
-                          sp."linkShare" = 'PUBLIC'
+                          (sp."linkShare" = 'PUBLIC' AND $5::boolean)
                           OR (
                               sp."linkShare" = 'TEAM'
                               AND EXISTS (
@@ -194,6 +228,7 @@ pub async fn get_document_access(
         &source_ids.0,
         &document_id.to_string(),
         user_id_str,
+        public_links.grants(),
     )
     .fetch_all(pool)
     .await?;
