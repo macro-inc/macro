@@ -1,0 +1,70 @@
+packages/model-engine/harness/src/perf/clock.ts
+  s_8758fe4b5c0d3f::t_f4a4513d36840b 1-84
+packages/model-engine/package.json
+  s_8758fe4b5c0d3f::t_7fcbf4ac7c0493 21-22
+packages/model-engine/src/viewer/types.ts
+  s_8758fe4b5c0d3f::t_a378b3dc551d70 17,31-35
+packages/model-engine/harness/perf/types.ts
+  s_8758fe4b5c0d3f::t_0beb33ab618de8 1-86
+packages/model-engine/src/viewer/create-viewer.ts
+  s_8758fe4b5c0d3f::t_a378b3dc551d70 100
+packages/model-engine/harness/index.html
+  s_8758fe4b5c0d3f::t_a49a74a292d045 22
+packages/model-engine/harness/src/perf/fingerprint.ts
+  s_8758fe4b5c0d3f::t_f52106bcaa4561 1-84
+packages/model-engine/harness/perf/trace.ts
+  s_8758fe4b5c0d3f::t_1cff7ee66366bd 1-54
+packages/model-engine/harness/perf/report.ts
+  s_8758fe4b5c0d3f::t_d64cc827230d7b 8,12
+  s_8758fe4b5c0d3f::t_1d1300bdd79e88 1-7,9-11,13-178,188-192,194-199,201-206,208-214,216-222,224-229,231-236,238-242,244-248,250-256,258-262,264-268,270-336
+  s_8758fe4b5c0d3f::t_512e729c873c0f 179-187,193,200,207,215,223,230,237,243,249,257,263,269
+packages/model-engine/harness/src/models.ts
+  s_8758fe4b5c0d3f::t_5bb900c8b428b7 1-67
+packages/model-engine/harness/src/style.css
+  s_8758fe4b5c0d3f::t_a49a74a292d045 42-57
+packages/model-engine/tests/perf-report.test.ts
+  s_8758fe4b5c0d3f::t_b1d0c347ce1437 1-17,19-55,57-81,83-95,97-158,160-192
+  s_8758fe4b5c0d3f::t_c551cd9f15c760 18,56,82,96,159
+packages/model-engine/harness/src/perf/scenarios.ts
+  s_8758fe4b5c0d3f::t_70f7a05d225a7c 1-20,27-31,35-38,41-49,51-233,272-338,344-364,366-368,383-388,392,400-414,422-423,425-429,431-449,451-559,561-564,566-600,606-699,704,708-711,713-715,717-724,729-752
+  s_8758fe4b5c0d3f::t_bacdf5175ff32b 234-243,365,424,565
+  s_8758fe4b5c0d3f::t_f552d6bf8080e9 21-26,39-40,50,339-343,601-605
+  s_8758fe4b5c0d3f::t_a2668a7efefe06 369-372,374-377,381-382,393-399,415-421,430,450,703,705-707,712,716,725
+  s_8758fe4b5c0d3f::t_bf5045e35cab95 244-271
+  s_8758fe4b5c0d3f::t_baeef873100821 32-34,373,378-380,389-391,560,700-702,726-728
+packages/model-engine/harness/src/perf/panel.ts
+  s_8758fe4b5c0d3f::t_cd694bc85b1f5a 1-10,12-18,26-61,63,65-118,120-161,163,166-180
+  s_8758fe4b5c0d3f::t_f552d6bf8080e9 11,19-25,62,64,119,162,164-165
+packages/model-engine/harness/src/main.ts
+  s_8758fe4b5c0d3f::t_a49a74a292d045 4-5,8,13-14,50-54,119-122,125,141-153,157-158
+  s_8758fe4b5c0d3f::t_5178ba9e535aa9 159
+packages/model-engine/harness/vite.config.ts
+  s_8758fe4b5c0d3f::t_a49a74a292d045 1,7-18,21-23,27
+  s_8758fe4b5c0d3f::t_bacdf5175ff32b 31-32
+  s_8758fe4b5c0d3f::t_23424439ac5ec5 28-30
+packages/model-engine/src/viewer/index.ts
+  s_8758fe4b5c0d3f::t_a378b3dc551d70 2
+packages/model-engine/harness/perf/run.ts
+  s_8758fe4b5c0d3f::t_f1e1b9df0bc8e5 13-14,79,127,234-237,239
+  s_8758fe4b5c0d3f::t_b80293e916429b 1-12,15-17,20-33,35-78,80-119,124-126,128-133,138-189,191-192,197-209,214-233,240-255,257-351
+  s_8758fe4b5c0d3f::t_bacdf5175ff32b 190,193-196,210-213
+  s_8758fe4b5c0d3f::t_6a909fd999cc9f 18-19,120-123
+  s_8758fe4b5c0d3f::t_7fcbf4ac7c0493 134-137
+  s_8758fe4b5c0d3f::t_fa24e5552063da 34,238,256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b6550376e34e202458114915980a3b94c4e89393",
+  "prompts": {},
+  "sessions": {
+    "s_8758fe4b5c0d3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21e93db7-b2fb-456a-9a8f-e5458594d5de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
