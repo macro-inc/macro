@@ -182,6 +182,11 @@ export type FindJumpState =
       readonly hit: ListFindHit;
       /** Pages loaded for this jump so far. */
       readonly pages: number;
+      /**
+       * The step came hard on the one before (a held key): load the list
+       * toward it only if stepping pauses here.
+       */
+      readonly settle: boolean;
     }
   | {
       readonly t: 'extending';
@@ -191,7 +196,7 @@ export type FindJumpState =
     };
 
 export type FindJumpEvent =
-  | { readonly t: 'jump'; readonly hit: ListFindHit }
+  | { readonly t: 'jump'; readonly hit: ListFindHit; readonly settle: boolean }
   /** Enter passed the last loaded match: look in the pages below. */
   | { readonly t: 'extend'; readonly from: number }
   /** A page loaded; look for the row again. */
@@ -207,7 +212,9 @@ const onJumpOrExtend = (
   event: FindJumpEvent
 ): { state: FindJumpState } | undefined => {
   if (event.t === 'jump') {
-    return { state: { t: 'seeking', hit: event.hit, pages: 0 } };
+    return {
+      state: { t: 'seeking', hit: event.hit, pages: 0, settle: event.settle },
+    };
   }
   if (event.t === 'extend') {
     return {

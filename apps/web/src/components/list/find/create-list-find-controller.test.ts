@@ -275,11 +275,17 @@ describe('createListFindController', () => {
 
     harness.find.next();
     expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(2);
+    // Fast steps load nothing on the way; the list loads toward the match
+    // where stepping pauses, one page that brings it.
+    harness.list.loadMore.mockImplementation(async () => {
+      harness.list.setRows([...ROWS, { id: 'd', title: 'Plan B' }]);
+    });
     harness.find.next();
     harness.find.next();
+    expect(harness.list.loadMore).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(harness.list.loadMore).toHaveBeenCalledTimes(1);
     expect(harness.list.loadMore).toHaveBeenCalledWith({ key: 'd' });
-    harness.list.setRows([...ROWS, { id: 'd', title: 'Plan B' }]);
-    await vi.advanceTimersByTimeAsync(0);
     expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(4);
     expect(harness.list.refresh).not.toHaveBeenCalled();
     harness.dispose();

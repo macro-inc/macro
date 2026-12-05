@@ -42,6 +42,12 @@ const NEXT_PAGE: ListFindHit = { key: '' };
 const READ_DELAY_MS = 120;
 
 /**
+ * Steps closer together than this are a held key (or fast presses): the list
+ * loads toward a match below its rows only where stepping pauses.
+ */
+const STEP_SETTLE_MS = 120;
+
+/**
  * How close to the end of the known matches a step asks for the next page,
  * so the page has usually landed by the time the steps reach it.
  */
@@ -385,8 +391,17 @@ export function createListFindController<TRow>(
         });
         let live = true;
         let loading = false;
+        // A step in a fast run waits to see whether stepping pauses here
+        // before it loads anything; a lone step loads at once.
+        const [settled, setSettled] = createSignal(
+          !state.settle || state.pages > 0
+        );
+        const timer = settled()
+          ? undefined
+          : setTimeout(() => setSettled(true), STEP_SETTLE_MS);
         onCleanup(() => {
           live = false;
+          clearTimeout(timer);
           cancelLoadThrough(state.hit);
           span.end();
         });
@@ -409,7 +424,7 @@ export function createListFindController<TRow>(
             dispatch({ t: 'done' });
             return;
           }
-          if (loading) return;
+          if (loading || !settled()) return;
           if (!untrack(() => options.paging?.hasMore(state.hit))) {
             span.setAttr('find.revealed', false);
             dispatch({ t: 'done' });
@@ -435,6 +450,21 @@ export function createListFindController<TRow>(
           await options.paging?.loadMore(NEXT_PAGE);
           if (live) dispatch({ t: 'paged' });
         };
+
+        // Stepping waits here for the next page: load the list down to the
+        // match it waits on, which a fast run of steps left unloaded.
+        const waitingOn = untrack(() => matches()[state.from - 1]);
+        const loadAhead = options.paging?.loadThrough;
+        if (
+          loadAhead &&
+          waitingOn &&
+          untrack(() => !rowIndexByKey().has(waitingOn.key))
+        ) {
+          fireAndForget(
+            loadThrough(loadAhead, waitingOn),
+            'list-find.load-through'
+          );
+        }
 
         createEffect(() => {
           const found = matches();
@@ -478,11 +508,15 @@ export function createListFindController<TRow>(
     return Math.max(0, index);
   };
 
+  let lastJumpAt = Number.NEGATIVE_INFINITY;
   const jumpTo = (index: number) => {
     const hit = matches()[index];
     if (!hit) return;
+    const now = performance.now();
+    const settle = now - lastJumpAt < STEP_SETTLE_MS;
+    lastJumpAt = now;
     setActiveKey(hit.key);
-    jumpMachine.dispatch({ t: 'jump', hit });
+    jumpMachine.dispatch({ t: 'jump', hit, settle });
     prefetchFrom(index);
   };
 

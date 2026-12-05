@@ -22,6 +22,7 @@ type Counters = {
   gapPages: number;
   gapLoads: number;
   gapLoadsMax: number;
+  gapLoadsStarted: number;
   listRefreshes: number;
   findRequests: FindRequest[];
   highlightLatency: number[];
@@ -214,12 +215,16 @@ test('S6 stepping through 500 matches reads a page per hundred, ahead of the ste
     step_max_ms: Math.max(...waits),
     list_pages: result.listPages,
     gap_pages: result.gapPages,
+    far_loads_started: result.gapLoadsStarted,
   });
   // Five pages hold the 500 matches. A sixth is read only if the rows the
   // jumps loaded hold fewer than five matches past the 500th by then.
   expect(completed).toBeGreaterThanOrEqual(Math.ceil(500 / 100));
   expect(completed).toBeLessThanOrEqual(Math.ceil(500 / 100) + 1);
   expect(Math.max(...waits)).toBeLessThanOrEqual(300);
+  // Steps come faster than they settle: the list loads toward a match only
+  // where stepping pauses, not at each of the 500.
+  expect(result.gapLoadsStarted).toBeLessThanOrEqual(10);
 });
 
 test('holding Enter never runs ahead of the pages', async ({ page }) => {
@@ -252,6 +257,7 @@ test('holding Enter never runs ahead of the pages', async ({ page }) => {
     largest_jump: Math.max(...jumps.map((jump) => jump.by)),
     moves_after_release: afterRelease.length,
     far_loads_at_once: result.gapLoadsMax,
+    far_loads_started: result.gapLoadsStarted,
     waited_at_page_boundary_ms: Math.round(
       (steps.find((entry) => entry.index === 101)?.at ?? 0) -
         (steps.find((entry) => entry.index === 100)?.at ?? 0)
@@ -263,8 +269,10 @@ test('holding Enter never runs ahead of the pages', async ({ page }) => {
   expect(jumps.every((jump) => jump.by === 1 || jump.by < 0)).toBe(true);
   expect(afterRelease.every((jump) => jump.by === 1)).toBe(true);
   expect(afterRelease.length).toBeLessThanOrEqual(1);
-  // Only the latest target's far-row load runs.
+  // Only the latest target's far-row load runs, and one starts per pause
+  // (the wait at the page boundary, the release), not one per repeat.
   expect(result.gapLoadsMax).toBe(1);
+  expect(result.gapLoadsStarted).toBeLessThanOrEqual(4);
 });
 
 test('S7 stepping back from the first match wraps to the last known one', async ({

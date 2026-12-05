@@ -71,6 +71,8 @@ const counters = {
   /** Far-row loads running at once, and the most there ever were. */
   gapLoads: 0,
   gapLoadsMax: 0,
+  /** Far-row loads ever started. */
+  gapLoadsStarted: 0,
   listRefreshes: 0,
   findRequests: [] as FindRequest[],
   highlightLatency: [] as number[],
@@ -114,6 +116,7 @@ const loadThrough = async (
   onProgress: (rows: number) => void
 ) => {
   const target = Number(hit.key.slice(1));
+  counters.gapLoadsStarted += 1;
   counters.gapLoads += 1;
   counters.gapLoadsMax = Math.max(counters.gapLoadsMax, counters.gapLoads);
   // A load stops running the moment it is cancelled.
@@ -253,6 +256,7 @@ function Fixture() {
         counters.findRequests.length = 0;
         counters.listPages = 0;
         counters.gapPages = 0;
+        counters.gapLoadsStarted = 0;
         counters.highlightLatency.length = 0;
         counters.focusLatency.length = 0;
       },
