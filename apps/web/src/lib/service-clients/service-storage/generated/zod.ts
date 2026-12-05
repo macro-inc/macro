@@ -9162,9 +9162,9 @@ export const setEmailSyncBody = zod
 /**
  * @summary Toggle `hidden` on a CRM company. Hiding also disables
 `email_sync` and soft-hides every contact under the company.
-Un-hide restores contact visibility only; `email_sync` is left
-untouched (the team must re-enable it explicitly). Contact rows
-and contact sources survive the cycle.
+Un-hide restores contacts and enables email sync unless a company domain
+is team-blocked, queuing consent-aware history backfill in the same
+transaction. Contact rows and contact sources survive the cycle.
  */
 export const setCompanyHiddenParams = zod.object({
   company_id: zod.uuid().describe('The CRM company to update'),
@@ -9175,7 +9175,7 @@ export const setCompanyHiddenBody = zod
     hidden: zod
       .boolean()
       .describe(
-        'New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts;\n`email_sync` is left untouched and the team must re-enable it\nexplicitly.'
+        'New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts. Email sync resumes\nunless a company domain is team-blocked, and consent-aware history\nbackfill is queued in the same transaction.'
       ),
   })
   .describe('Request body for `PUT \/companies\/{company_id}\/hidden`.');

@@ -1644,9 +1644,9 @@ export class Sdk extends HeyApiClient {
     /**
      * Toggle `hidden` on a CRM company. Hiding also disables
      * `email_sync` and soft-hides every contact under the company.
-     * Un-hide restores contact visibility only; `email_sync` is left
-     * untouched (the team must re-enable it explicitly). Contact rows
-     * and contact sources survive the cycle.
+     * Un-hide restores contacts and enables email sync unless a company domain
+     * is team-blocked, queuing consent-aware history backfill in the same
+     * transaction. Contact rows and contact sources survive the cycle.
      */
     public setCompanyHidden<ThrowOnError extends boolean = false>(options: Options<SetCompanyHiddenData, ThrowOnError>): RequestResult<SetCompanyHiddenResponses, SetCompanyHiddenErrors, ThrowOnError> {
         return (options.client ?? this.client).put<SetCompanyHiddenResponses, SetCompanyHiddenErrors, ThrowOnError>({
