@@ -260,7 +260,6 @@ fn object_literals() {
 /// Fuzz find (parse_structured): after `(`, an object literal with a computed
 /// key was refused as a destructuring pattern instead of read as an expression.
 #[test]
-#[ignore = "fuzz find, parser fix pending: ({ [k]: v }) is refused with E-SYNTAX"]
 fn parenthesized_object_with_computed_key() {
     accept_bodies(&[
         "const o = ({ [0]: 0 });",
