@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use hosted_runtimes::domain::models::PurchaseRefusalCode;
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
@@ -83,12 +84,34 @@ impl AgentRemovals for AuthAgentRemovals {
             .map_err(|_| {
                 TeamAgentError::Internal(rootcause::report!("auth service unreachable"))
             })?;
-        match response.status() {
-            status if status.is_success() => Ok(()),
-            StatusCode::NOT_FOUND => Err(TeamAgentError::NotFound),
-            status => Err(TeamAgentError::Internal(rootcause::report!(
-                "auth service answered {status}"
-            ))),
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
         }
+        // An unreadable body still leaves the status to go by.
+        let body = response.bytes().await.unwrap_or_default();
+        Err(refusal(status, &body))
+    }
+}
+
+/// The removal route's refusal body; only its code matters here.
+#[derive(serde::Deserialize)]
+struct ErrorBody {
+    code: Option<String>,
+}
+
+/// The removal route's refusal, by status and code.
+fn refusal(status: StatusCode, body: &[u8]) -> TeamAgentError {
+    let code = serde_json::from_slice::<ErrorBody>(body)
+        .ok()
+        .and_then(|body| body.code);
+    match status {
+        StatusCode::NOT_FOUND => TeamAgentError::NotFound,
+        StatusCode::CONFLICT
+            if code.as_deref() == Some(PurchaseRefusalCode::ComputerBusy.as_ref()) =>
+        {
+            TeamAgentError::ComputerBusy
+        }
+        status => TeamAgentError::Internal(rootcause::report!("auth service answered {status}")),
     }
 }
