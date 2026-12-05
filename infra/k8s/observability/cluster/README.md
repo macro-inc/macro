@@ -488,6 +488,9 @@ Datadog's monitors run beside Datadog as shadow rules (folder
 `Datadog shadow`, label `shadow=datadog`, the host stack's
 `grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
 never page, even critical ones, until the paging moves over group by group.
+A shadow whose Datadog monitor is shown to post the same alerts carries
+`duplicate_delivery=datadog` and is muted until Datadog's notification is
+retired.
 SLO burn-rate rules (folder `SLOs`, label `shadow=slo`, the host stack's
 `grafana-provisioning/slo/SLO.md`) are in shadow the same way; they are nearly half a
 megabyte, so they live in their own ConfigMap (`grafana-alerting-slo`),
