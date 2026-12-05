@@ -27,7 +27,7 @@ fn reads_runs_breaks_fields_and_paragraph_ends() {
     assert_eq!(text(&b), "Hi\u{b}7\n\n");
     assert_eq!(b.chars[0].attrs.get("ra:b").map(String::as_str), Some("1"));
     assert!(b.chars[0].attrs["r:solidFill"].contains("FF0000"));
-    assert!(b.chars[2].attrs.get("ra:b").is_none());
+    assert!(!b.chars[2].attrs.contains_key("ra:b"));
     assert!(b.chars[3].attrs["fld"].contains("slidenum"));
     // Marks don't repeat the namespaces the body declares.
     assert!(!b.chars[0].attrs["r:solidFill"].contains("xmlns"));
@@ -190,4 +190,29 @@ fn concurrent_typing_and_enter_both_survive() {
     assert_eq!(one, two);
     assert_eq!(text(&one), "Quarterly\n strong results\n");
     assert_eq!(read(&one.to_xml()), one);
+}
+
+#[test]
+fn deltas_convert_to_and_from_utf16_counts() {
+    let base = plain("a🎉b\n");
+    let delta = diff(&base, &plain("a🎉Xb\n"));
+    // Two characters before the insert are three UTF-16 units.
+    let wide = to_utf16(&base, &delta);
+    assert!(
+        matches!(wide[0], DeltaOp::Retain { retain: 3, .. }),
+        "{wide:?}"
+    );
+    assert_eq!(from_utf16(&base, &wide), Some(delta));
+    // A count that splits the emoji, or runs past the end, doesn't fit.
+    assert_eq!(from_utf16(&base, &[DeltaOp::Delete { delete: 2 }]), None);
+    assert_eq!(
+        from_utf16(
+            &base,
+            &[DeltaOp::Retain {
+                retain: 9,
+                attributes: BTreeMap::new()
+            }]
+        ),
+        None
+    );
 }

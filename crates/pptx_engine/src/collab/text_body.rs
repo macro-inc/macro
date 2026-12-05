@@ -1,5 +1,5 @@
 //! A text body (`p:txBody` / `a:txBody`) as rich text, for sharing it
-//! character by character (MACRO-7957, proof of concept).
+//! character by character (the `pptxText` layout, format 2).
 //!
 //! The body becomes its head (`a:bodyPr`, `a:lstStyle`, as written) and a
 //! sequence of characters, each with the attributes that format it:
@@ -15,7 +15,9 @@
 //! - every paragraph, the last too, ends in `\n` with `p` = its `a:pPr` and
 //!   `e` = its `a:endParaRPr`.
 //!
-//! Offsets count Unicode scalar values, like the engine's text positions.
+//! Offsets count Unicode scalar values, like the engine's text positions;
+//! [`to_utf16`] and [`from_utf16`] convert deltas to and from the UTF-16
+//! counts Loro's JavaScript text uses.
 //!
 //! The **raw guard** keeps untouched bodies byte-identical: a body keeps the
 //! XML it was read from and the hash of its canonical form, and
@@ -237,15 +239,14 @@ impl TextBody {
         out
     }
 
-    /// A hash of the canonical form (FNV-1a 64; the production version
-    /// would use sha256 from the shared `office_collab` crate).
+    /// The SHA-256 of the canonical form, in hex. Stored next to the raw
+    /// XML, so it must never change for the same content.
     pub fn hash(&self) -> String {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in self.canonical().bytes() {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        format!("{h:016x}")
+        use sha2::{Digest, Sha256};
+        Sha256::digest(self.canonical().as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
     }
 
     /// The body's XML, written from its content.
@@ -596,7 +597,7 @@ pub fn diff(old: &[Char], new: &[Char]) -> Vec<DeltaOp> {
 /// Applies a delta to characters.
 pub fn apply(chars: &[Char], delta: &[DeltaOp]) -> Vec<Char> {
     let mut out = Vec::with_capacity(chars.len());
-    let mut at = 0;
+    let mut at: usize = 0;
     for op in delta {
         match op {
             DeltaOp::Retain { retain, attributes } => {
@@ -614,7 +615,7 @@ pub fn apply(chars: &[Char], delta: &[DeltaOp]) -> Vec<Char> {
                     }
                     out.push(c);
                 }
-                at += retain;
+                at = at.saturating_add(*retain);
             }
             DeltaOp::Insert { insert, attributes } => {
                 out.extend(insert.chars().map(|ch| Char {
@@ -622,11 +623,70 @@ pub fn apply(chars: &[Char], delta: &[DeltaOp]) -> Vec<Char> {
                     attrs: attributes.clone(),
                 }));
             }
-            DeltaOp::Delete { delete } => at += delete,
+            DeltaOp::Delete { delete } => at = at.saturating_add(*delete),
         }
     }
     out.extend(chars.iter().skip(at).cloned());
     out
+}
+
+/// A delta over `base` with its counts in UTF-16 code units.
+pub fn to_utf16(base: &[Char], delta: &[DeltaOp]) -> Vec<DeltaOp> {
+    let units = |chars: &[Char]| chars.iter().map(|c| c.ch.len_utf16()).sum::<usize>();
+    let mut at: usize = 0;
+    delta
+        .iter()
+        .map(|op| match op {
+            DeltaOp::Retain { retain, attributes } => {
+                let end = at.saturating_add(*retain).min(base.len());
+                let n = units(&base[at.min(end)..end]);
+                at = end;
+                DeltaOp::Retain {
+                    retain: n,
+                    attributes: attributes.clone(),
+                }
+            }
+            DeltaOp::Delete { delete } => {
+                let end = at.saturating_add(*delete).min(base.len());
+                let n = units(&base[at.min(end)..end]);
+                at = end;
+                DeltaOp::Delete { delete: n }
+            }
+            DeltaOp::Insert { .. } => op.clone(),
+        })
+        .collect()
+}
+
+/// A delta over `base` whose counts are UTF-16 code units, with its counts
+/// in characters; `None` when a count runs past the text or splits a
+/// character.
+pub fn from_utf16(base: &[Char], delta: &[DeltaOp]) -> Option<Vec<DeltaOp>> {
+    let mut at = 0;
+    // Characters from `at` covering exactly `units` code units.
+    let mut take = |units: usize| -> Option<usize> {
+        let start = at;
+        let mut covered = 0;
+        while covered < units {
+            covered += base.get(at)?.ch.len_utf16();
+            at += 1;
+        }
+        (covered == units).then_some(at - start)
+    };
+    delta
+        .iter()
+        .map(|op| {
+            Some(match op {
+                DeltaOp::Retain { retain, attributes } => DeltaOp::Retain {
+                    retain: take(*retain)?,
+                    attributes: attributes.clone(),
+                },
+                DeltaOp::Delete { delete } => DeltaOp::Delete {
+                    delete: take(*delete)?,
+                },
+                DeltaOp::Insert { .. } => op.clone(),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
