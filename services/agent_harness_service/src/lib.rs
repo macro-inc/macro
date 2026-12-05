@@ -2414,7 +2414,7 @@ pub async fn run() -> anyhow::Result<()> {
         proxy_admin,
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
-    .await;
+    .await?;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
