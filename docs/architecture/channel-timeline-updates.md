@@ -32,6 +32,9 @@ message write / call / activity
   the position to catch up to, as a hint to read the changes page. A large
   audience is split across records. Any other failed publish is lost, and
   clients catch up.
+- The topic is internal: `ChannelTimelineTopicEvent` answers `Access::Internal`
+  (`event_access`) and `event_stream` lists it in `INTERNAL_TOPICS`, so it never
+  reaches the public event stream or webhooks.
 
 ## Serving (`services/document_storage_service`)
 
