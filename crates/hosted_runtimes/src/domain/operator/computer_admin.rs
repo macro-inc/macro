@@ -63,7 +63,7 @@ where
                     status,
                     image: found.image.as_ref().map(ToString::to_string),
                     runtime_version,
-                    enrollment_generation: found.enrollment_generation,
+                    enrollment_generation: Some(found.enrollment_generation),
                     hibernated: found.hibernated_at.is_some(),
                     enrolled_at: found.enrolled_at,
                 }
@@ -80,7 +80,7 @@ where
                 status: ComputerStatusKind::NeedsAttention,
                 image: None,
                 runtime_version,
-                enrollment_generation: Default::default(),
+                enrollment_generation: None,
                 hibernated: false,
                 enrolled_at: None,
             },

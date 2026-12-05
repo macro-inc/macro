@@ -83,6 +83,10 @@ pub struct AgentRead {
 
 /// What a write was decided from. The provisioning reconciler adds a
 /// generation.
+///
+/// The check is check-then-act: the agent is read, compared, and then
+/// removed through authentication_service, which crosses services and holds
+/// no lock between the two. The guard catches a stale read, not a race.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -477,7 +481,6 @@ where
                 tracing::info!(
                     agent_id = %plan.agent.id,
                     team_id = %record.team_id,
-                    reason,
                     "operator removes agent teammate"
                 );
                 self.removals
