@@ -43,20 +43,17 @@ const STUBS: Record<string, string> = {
   [source('features/calendar-view/calendar-focus-target.ts')]: stub(
     'calendar-contexts.ts'
   ),
+  // The Task tab's search, over a fixed list of the viewer's tasks.
+  [source('features/calendar/hooks/use-composer-task-search.ts')]: stub(
+    'composer-task-search.ts'
+  ),
 };
 
 // Sidebar sections these pages never mount: each listed export renders
 // nothing, and the module's other exports are inert placeholders.
 const EMPTY_COMPONENTS: Record<string, string[]> = {
-  // The composer's rich description editor.
-  [source(
-    'lib/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx'
-  )]: ['MarkdownTextarea'],
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
-  ],
-  [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
-    'CalendarSettingsDropdown',
   ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
@@ -64,6 +61,9 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/video-tutorials/index.ts')]: ['TutorialSidebarItem'],
   [source('features/calendar-view/calendar-call-sidebar.tsx')]: [
     'CalendarCallSidebar',
+  ],
+  [source('features/calendar-view/views/shared/calendar-tasks-list.tsx')]: [
+    'CalendarTasksList',
   ],
   [source('features/calendar-view/components/CalendarCreateItems.tsx')]: [
     'CalendarCreateBookingLinkItem',
@@ -111,7 +111,13 @@ export default defineConfig({
       'colors.html',
       'menus.html',
       'booking-links.html',
+      'tasks-list.html',
+      'sessions.html',
       'draft.html',
+      'agenda.html',
+      'setup.html',
+      'busy-calendars.html',
+      'settings.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

@@ -3,7 +3,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { cn } from '../utils/classname';
-import { Layer } from './Layer';
+import { MenuLayer } from './Layer';
 
 /** How a value reads on its suggestion row and chip. */
 export type ChipComboboxDisplay = {
@@ -65,7 +65,7 @@ function Chip(props: {
       <button
         type="button"
         aria-label={props.removeLabel}
-        class="rounded-full p-1 text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-failure"
+        class="rounded-full p-1 text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-failure keyboard:focus-visible:bg-hover keyboard:focus-visible:text-failure keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-focus"
         // Keep focus in the field so the next entry can be typed straight away.
         onPointerDown={(event) => event.preventDefault()}
         onClick={props.onRemove}
@@ -199,96 +199,94 @@ export function ChipCombobox(props: ChipComboboxProps): JSX.Element {
       : undefined;
 
   return (
-    <Layer depth={2}>
-      <Combobox<Item>
-        multiple
-        options={items()}
-        optionValue="key"
-        optionTextValue="label"
-        optionLabel="label"
-        // `suggestions` already filtered by the text; chips stay out of the list.
-        defaultFilter={(item) => !chosen().has(item.key)}
-        value={selected()}
-        onChange={(next) => {
-          props.onChange([...new Set(next.map((item) => item.value))]);
-          setInputText('');
+    <Combobox<Item>
+      multiple
+      options={items()}
+      optionValue="key"
+      optionTextValue="label"
+      optionLabel="label"
+      // `suggestions` already filtered by the text; chips stay out of the list.
+      defaultFilter={(item) => !chosen().has(item.key)}
+      value={selected()}
+      onChange={(next) => {
+        props.onChange([...new Set(next.map((item) => item.value))]);
+        setInputText('');
+      }}
+      onInputChange={onInputChange}
+      open={open() && listed()}
+      onOpenChange={(next) => setOpen(next && listed())}
+      triggerMode="focus"
+      closeOnSelection={false}
+      // Leaving commits a typed value; text that isn't one stays to fix.
+      noResetInputOnBlur
+      shouldFocusWrap
+      disabled={props.disabled}
+      placeholder={props.values.length ? undefined : props.placeholder}
+      // The outline Input's frame; it grows from a pill as chips wrap.
+      class={cn(
+        'flex min-h-8 w-full items-center border border-edge-frame bg-control px-0.5 py-px text-base text-ink transition-[border-color,box-shadow] duration-120 focus-within:ring-2 focus-within:ring-edge-muted not-touch:elevated motion-reduce:transition-none',
+        isTouchDevice() ? 'rounded-lg' : 'rounded-2xl',
+        props.class
+      )}
+      itemComponent={(itemProps) => (
+        <Combobox.Item
+          item={itemProps.item}
+          class="flex min-h-8 items-center gap-2 rounded-lg px-2 text-sm text-ink outline-none data-highlighted:bg-hover touch:min-h-11"
+        >
+          <Show when={itemProps.item.rawValue.icon}>{(icon) => icon()()}</Show>
+          <Combobox.ItemLabel class="min-w-0 flex-1 truncate">
+            {itemProps.item.rawValue.label}
+          </Combobox.ItemLabel>
+          <Show when={itemProps.item.rawValue.detail}>
+            {(detail) => (
+              <span class="shrink-0 text-xs text-ink-muted">{detail()}</span>
+            )}
+          </Show>
+        </Combobox.Item>
+      )}
+    >
+      <Combobox.Control<Item> class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+        {(state) => {
+          setKobalteInput = useComboboxContext().setInputValue;
+          return (
+            <>
+              <For each={state.selectedOptions()}>
+                {(item) => (
+                  <Chip
+                    item={item}
+                    removeLabel={props.removeLabel(
+                      item.chipLabel ?? item.label
+                    )}
+                    onRemove={() => state.remove(item)}
+                  />
+                )}
+              </For>
+              <Combobox.Input
+                ref={(el: HTMLInputElement) => {
+                  input = el;
+                }}
+                aria-label={props['aria-label']}
+                class="h-7 min-w-32 flex-1 bg-transparent px-2.5 text-ink outline-none placeholder:text-ink-placeholder"
+                // Native, so it runs before Kobalte's delegated handler.
+                on:keydown={(event: KeyboardEvent) => {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+                    rowPickedByKey = true;
+                  if (event.key === 'Enter' && !event.isComposing)
+                    onEnter(event);
+                }}
+                onBlur={(event: FocusEvent) => {
+                  const next = event.relatedTarget;
+                  if (!(next instanceof Node && content?.contains(next)))
+                    commitTyped();
+                }}
+              />
+            </>
+          );
         }}
-        onInputChange={onInputChange}
-        open={open() && listed()}
-        onOpenChange={(next) => setOpen(next && listed())}
-        triggerMode="focus"
-        closeOnSelection={false}
-        // Leaving commits a typed value; text that isn't one stays to fix.
-        noResetInputOnBlur
-        shouldFocusWrap
-        disabled={props.disabled}
-        placeholder={props.values.length ? undefined : props.placeholder}
-        // The outline Input's frame; it grows from a pill as chips wrap.
-        class={cn(
-          'flex min-h-8 w-full items-center border border-edge-frame bg-control px-0.5 py-px text-base text-ink transition-[border-color,box-shadow] duration-120 focus-within:ring-2 focus-within:ring-edge-muted not-touch:elevated motion-reduce:transition-none',
-          isTouchDevice() ? 'rounded-lg' : 'rounded-2xl',
-          props.class
-        )}
-        itemComponent={(itemProps) => (
-          <Combobox.Item
-            item={itemProps.item}
-            class="flex min-h-8 items-center gap-2 rounded-lg px-2 text-sm text-ink outline-none data-highlighted:bg-hover touch:min-h-11"
-          >
-            <Show when={itemProps.item.rawValue.icon}>
-              {(icon) => icon()()}
-            </Show>
-            <Combobox.ItemLabel class="min-w-0 flex-1 truncate">
-              {itemProps.item.rawValue.label}
-            </Combobox.ItemLabel>
-            <Show when={itemProps.item.rawValue.detail}>
-              {(detail) => (
-                <span class="shrink-0 text-xs text-ink-muted">{detail()}</span>
-              )}
-            </Show>
-          </Combobox.Item>
-        )}
-      >
-        <Combobox.Control<Item> class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-          {(state) => {
-            setKobalteInput = useComboboxContext().setInputValue;
-            return (
-              <>
-                <For each={state.selectedOptions()}>
-                  {(item) => (
-                    <Chip
-                      item={item}
-                      removeLabel={props.removeLabel(
-                        item.chipLabel ?? item.label
-                      )}
-                      onRemove={() => state.remove(item)}
-                    />
-                  )}
-                </For>
-                <Combobox.Input
-                  ref={(el: HTMLInputElement) => {
-                    input = el;
-                  }}
-                  aria-label={props['aria-label']}
-                  class="h-7 min-w-32 flex-1 bg-transparent px-2.5 text-ink outline-none placeholder:text-ink-placeholder"
-                  // Native, so it runs before Kobalte's delegated handler.
-                  on:keydown={(event: KeyboardEvent) => {
-                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
-                      rowPickedByKey = true;
-                    if (event.key === 'Enter' && !event.isComposing)
-                      onEnter(event);
-                  }}
-                  onBlur={(event: FocusEvent) => {
-                    const next = event.relatedTarget;
-                    if (!(next instanceof Node && content?.contains(next)))
-                      commitTyped();
-                  }}
-                />
-              </>
-            );
-          }}
-        </Combobox.Control>
-        <div class="hidden" ref={mountProbe} />
-        <Combobox.Portal mount={portalMount()}>
+      </Combobox.Control>
+      <div class="hidden" ref={mountProbe} />
+      <Combobox.Portal mount={portalMount()}>
+        <MenuLayer>
           <Combobox.Content
             ref={(el: HTMLElement) => {
               content = el;
@@ -318,8 +316,8 @@ export function ChipCombobox(props: ChipComboboxProps): JSX.Element {
           >
             <Combobox.Listbox class="flex max-h-64 flex-col gap-0.5 overflow-y-auto" />
           </Combobox.Content>
-        </Combobox.Portal>
-      </Combobox>
-    </Layer>
+        </MenuLayer>
+      </Combobox.Portal>
+    </Combobox>
   );
 }

@@ -1,8 +1,8 @@
 # Shared by the Agent runtime rollout and the Teammate runtime release, each
-# of which embeds it before its own script. Build `.#macro-agent-runtime` at
-# the checked-out commit and publish it to the Nix cache bucket as the
-# immutable bundle agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,
-# manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
+# of which embeds it after agent_runtime_pack.sh and before its own script.
+# Build `.#macro-agent-runtime` at the checked-out commit and publish it to
+# the Nix cache bucket as the immutable bundle
+# agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
 # SOURCE_SHA.
 set -euo pipefail
 
@@ -29,22 +29,9 @@ jq() { tool jq "$@"; }
 # the archive's SHA-256 and write $ARTIFACT_DIR/manifest.json.
 build_runtime_bundle() {
   nix build --print-build-logs --out-link "$work/runtime" .#macro-agent-runtime
-  tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    -C "$work/runtime" -cf "$work/runtime.tar" bun.lock template.json node_modules transpiler-cache
-  tool zstd -q -T1 -10 "$work/runtime.tar" -o "$work/runtime.tar.zst"
-  digest=$(sha256sum "$work/runtime.tar.zst" | cut -d' ' -f1)
+  pack_runtime_bundle "$work/runtime" "$work"
   mkdir -p "$ARTIFACT_DIR"
-  local modules="$work/runtime/node_modules/@macro-inc"
-  # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-  jq -nS --arg version "$SOURCE_SHA" --arg digest "$digest" \
-    --slurpfile teammate "$modules/teammate/package.json" \
-    --slurpfile muppet "$modules/muppet/package.json" \
-    --slurpfile sdk "$modules/sdk/package.json" \
-    --slurpfile observability "$modules/observability/package.json" \
-    '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
-      teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
-      muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
-      observabilityVersion: $observability[0].version}' >"$ARTIFACT_DIR/manifest.json"
+  write_runtime_manifest "$work/runtime" "$SOURCE_SHA" "$ARTIFACT_DIR/manifest.json"
 }
 
 # Create the bucket key $2 from the file $1. The key cannot be overwritten:

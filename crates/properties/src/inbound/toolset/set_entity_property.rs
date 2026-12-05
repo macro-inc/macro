@@ -67,12 +67,7 @@ Tasks always have these system properties (use these property_definition_id valu
 A task can belong to one project:
 - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
 
-CRM companies (entity_type='company', entity_id=the company UUID) always have these system properties:
-- Stage (00000001-0000-0000-0000-000000000010): select_string, single. Use option_id. Default options: Lead (00000001-0000-0000-0010-000000000001), Qualified (...0002), Demo (...0003), Trial (...0004), Negotiation (...0005), Customer (...0006), Churned (...0007). Teams can customize their stages, so prefer calling GetCompany or GetEntityProperties first to get the valid stage option ids. This is the company's own Stage, not a deal's stage in a CRM pipeline: move pipeline deals with UpdatePipelineEntries.
-- Owner (00000001-0000-0000-0000-000000000011): entity, single. Use entity_ref with entity_type='user' and entity_id='macro|email@domain.com'.
-- Revenue (00000001-0000-0000-0000-000000000012): number, single. Use number_value (dollars).
-Any member of the owning team can edit visible company properties; hidden records remain admin/owner-only.
-CRM contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...) under the same access rules as companies. A person's LinkedIn profile is the contact's own field, not a property.
+CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...). Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
 
 Any entity (task, document, call, ...) can be associated with CRM records through these system properties:
 - Companies (00000001-0000-0000-0000-00000000000c): entity, multi. Use entity_refs with entity_type='company' and the company UUID.

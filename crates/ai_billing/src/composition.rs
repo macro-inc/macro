@@ -2,6 +2,8 @@
 //! Stripe: quota admission, the usage recorder that asks the
 //! authentication service to settle, and operator credit grants.
 
+#[cfg(feature = "pg-admission")]
+use crate::AiStandingReader;
 use crate::{
     AiAdmissionService, AiPricing, AiUsageBilling, AiUsageEnforcement, BillingAdmissionService,
     domain::{BillingServiceImpl, ports::NoOpSettlementTrigger},
@@ -191,7 +193,7 @@ pub fn pg_standing_reader(
     pool: PgPool,
     enforcement: AiUsageEnforcement,
     pricing: AiPricing,
-) -> Arc<dyn crate::AiStandingReader> {
+) -> Arc<dyn AiStandingReader> {
     Arc::new(billing_admission(
         pool.clone(),
         roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(

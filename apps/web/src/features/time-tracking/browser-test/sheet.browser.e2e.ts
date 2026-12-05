@@ -161,3 +161,30 @@ for (const theme of ['light', 'dark'] as const) {
     });
   });
 }
+
+test.describe('timer', () => {
+  const sheet = (page: Page) => page.locator('[data-corvu-drawer-content]');
+
+  test('Start timer closes the sheet', async ({ page }) => {
+    await page.goto('/');
+    await expect(sheet(page)).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Start timer' }).tap();
+    await expect(sheet(page)).toBeHidden();
+  });
+
+  test('Stop and log closes the sheet, so one tap on Edit in its toast opens the entry', async ({
+    page,
+  }) => {
+    await page.goto('/?running');
+    await expect(sheet(page)).toBeInViewport({ ratio: 1 });
+    await expect(sheet(page)).not.toHaveAttribute('data-transitioning');
+    await page.getByRole('button', { name: /^Stop the timer/ }).tap();
+    await expect(sheet(page)).toBeHidden();
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+    await expect(
+      page.getByRole('dialog', { name: 'Edit entry' })
+    ).toBeVisible();
+    await expect(page.getByText('Logged 1m')).toBeHidden();
+  });
+});

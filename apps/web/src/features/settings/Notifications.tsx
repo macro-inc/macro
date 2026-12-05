@@ -1,6 +1,7 @@
 import { NotificationSoundSettingsView } from '@app/features/notification-sounds/views/NotificationSoundSettingsView';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { inEnglish } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import {
   enableAgentNotifications,
@@ -81,7 +82,7 @@ export function Notifications() {
       analytics.track('notifications_toggled');
       await platformSettings.toggle(enabled);
       if (enabled && !platformSettings.isEnabled()) {
-        toast.failure(notificationsBlockedMessage());
+        toast.failure(inEnglish(notificationsBlockedMessage));
       }
     } catch (error) {
       console.error('Could not update notification permission', error);

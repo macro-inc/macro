@@ -285,6 +285,21 @@ impl Mailbox {
         Ok(())
     }
 
+    /// Takes a user label out of the label list and leaves its id on every
+    /// message that carries it.
+    pub(crate) fn unlist_label(&mut self, id: &str) -> Result<(), ApiError> {
+        let index = self
+            .labels
+            .iter()
+            .position(|label| label.id == id)
+            .ok_or_else(ApiError::not_found)?;
+        if self.labels[index].system {
+            return Err(ApiError::invalid_argument("Invalid delete request"));
+        }
+        self.labels.remove(index);
+        Ok(())
+    }
+
     // -- history --
 
     fn record(&mut self, now_ms: i64, message_id: &str, change: Change) -> u64 {

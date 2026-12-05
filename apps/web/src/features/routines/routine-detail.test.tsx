@@ -103,7 +103,7 @@ vi.mock('./routine-triggers', () => ({
   RoutineTriggers: () => <div>Triggers</div>,
 }));
 vi.mock('./routine-template', () => ({
-  RoutineTemplatePage: (props: { scheduleId: string }) => (
+  RoutineFromTemplate: (props: { scheduleId: string }) => (
     <div>Template for {props.scheduleId}</div>
   ),
   openShareRoutineDialog: vi.fn(),

@@ -1,14 +1,14 @@
 # Shared entity rows
 
-## Drag payloads
+## ListEntity & drag payloads
 
-`utils/draggable.ts` creates tagged `EntityDragData`; `types/drag.ts` validates
-that boundary for drop targets. Keep newly draggable entity types in its accepted
-list. Native task projects use `initiative`; Drive folders use `project`.
-
-AI composers use `lib/core/component/AI/primitives/create-composer-item-drop.ts`
-to convert these payloads into mention context. Keep source selection intact
-when adding context; movement targets own any selection clearing.
+- Keep `ListEntity` (`composed/ListEntity.tsx`) layout fields as getters, never
+  dynamic spreads, so Solid tracks row updates cleanly.
+- `utils/draggable.ts` creates tagged `EntityDragData`; `types/drag.ts`
+  validates drop boundaries (keep new draggable types listed; task projects are
+  `initiative`, Drive folders are `project`). AI composers convert payloads via
+  `lib/core/component/AI/primitives/create-composer-item-drop.ts` and preserve
+  source selection; move targets own clearing selection.
 
 ## Folder writes
 
@@ -39,3 +39,5 @@ From `apps/web`:
 - `bun run type-check`
 - `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`
   for search rows
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
+  for where a channel row shows a member's address

@@ -7,6 +7,7 @@ interface MessageCardProps {
   isSelected: boolean;
   allowHover: boolean;
   isTouch: boolean;
+  aboveSentReply?: boolean;
   /**
    * Click or Enter on the row. Clicks landing on a control inside the card are
    * excluded so row activation never fights an inner button.
@@ -31,7 +32,9 @@ interface MessageCardProps {
  * Touch devices retain their existing card and selection treatment.
  */
 export function MessageCard(props: MessageCardProps) {
-  const motion = createMessageResizeMotion();
+  const motion = createMessageResizeMotion({
+    aboveSentReply: () => !!props.aboveSentReply,
+  });
   return (
     <div class="shrink-0 flex justify-center w-full">
       <div class="@container/message macro-message-width macro-message-padding mobile:px-0 w-full">

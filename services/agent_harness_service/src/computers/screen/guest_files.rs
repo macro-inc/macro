@@ -12,7 +12,8 @@
 //! else it runs (a Bash `xdotool`) is stopped at the display: the driver file
 //! in `/run/macro-agent-screen`, out of the agent's view, makes the guest's
 //! display gate (`nix/macro-box/files/macro-agent-xgate.py`) drop its input
-//! while the driver has the screen.
+//! and its browser's DevTools gate (`macro-agent-cdpgate.py`) refuse its
+//! DevTools input calls while the driver has the screen.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

@@ -117,6 +117,38 @@ describe('team authorization invalidation', () => {
     }
   );
 
+  // Only a lease that ran out may reopen a teammate's card; a reset the app
+  // asks for, as when a teammate stops sharing, must never count as one.
+  it('tells a lease that ran out from a reset the app asks for', async () => {
+    vi.useFakeTimers();
+    ensureTeamCalendarExpiry();
+    const queryKey = calendarKeys.teamOutOfOffice(
+      'viewer',
+      undefined,
+      'team'
+    ).queryKey;
+    queryClient.setQueryData(queryKey, [{ title: 'Vacation' }]);
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: async () => [{ title: 'Vacation' }],
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const resets: boolean[] = [];
+    const unsubscribeReset = subscribeToTeamCalendarReset(({ expired }) =>
+      resets.push(expired)
+    );
+
+    await vi.advanceTimersByTimeAsync(TEAM_CALENDAR_MAX_DATA_AGE_MS);
+    expect(resets).toEqual([true]);
+
+    await observer.refetch();
+    await refreshTeamCalendarQueries();
+    expect(resets).toEqual([true, false]);
+    unsubscribeReset();
+    unsubscribe();
+  });
+
   it("keeps the viewer's own team and settings visible while they refetch", async () => {
     const identity = { userId: 'alice', teamId: 'team' };
     const keys = [

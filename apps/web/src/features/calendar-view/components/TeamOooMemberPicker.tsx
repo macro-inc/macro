@@ -1,9 +1,10 @@
+import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { idToDisplayName, idToEmail } from '@core/user';
 import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
-import { Button, cn } from '@ui';
+import { Button, cn, MenuLayer } from '@ui';
 import {
   type Accessor,
   type ComponentProps,
@@ -18,6 +19,18 @@ export interface TeamOooMemberChoice {
   defaultMemberIds: Accessor<ReadonlySet<string>>;
   setMembers: (ownerIds: readonly string[]) => void;
   resetMembers: () => void;
+}
+
+/** The calendar's own choice, which the desktop and phone sidebars change. */
+export function useTeamOooMemberChoice(): TeamOooMemberChoice {
+  const calendarView = useCalendarView();
+  return {
+    members: calendarView.teamOooMembers,
+    selectedMemberIds: calendarView.teamOooMemberIds,
+    defaultMemberIds: calendarView.teamOooDefaultMemberIds,
+    setMembers: calendarView.setTeamOooMembers,
+    resetMembers: calendarView.resetTeamOooMembers,
+  };
 }
 
 const sameIds = (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
@@ -83,6 +96,9 @@ export function TeamOooMemberPicker(props: {
           get placeholder() {
             return t('calendar.searchTeammates');
           },
+          get emptyMessage() {
+            return t('calendar.noTeammatesFound');
+          },
           users,
           visibleCheckboxes: true,
           fillHeight: props.sheet,
@@ -111,22 +127,24 @@ export function TeamOooMemberPopoverContent(props: {
   let content: HTMLDivElement | undefined;
   return (
     <Popover.Portal>
-      <Popover.Content
-        ref={content}
-        class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
-        onOpenAutoFocus={(event: Event) => {
-          event.preventDefault();
-          content
-            ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
-            ?.focus();
-        }}
-        onPointerDownOutside={props.onPointerDownOutside}
-      >
-        <Popover.Title class="sr-only">
-          {t('calendar.configureTeamCalendars')}
-        </Popover.Title>
-        <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
-      </Popover.Content>
+      <MenuLayer>
+        <Popover.Content
+          ref={content}
+          class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
+          onOpenAutoFocus={(event: Event) => {
+            event.preventDefault();
+            content
+              ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
+              ?.focus();
+          }}
+          onPointerDownOutside={props.onPointerDownOutside}
+        >
+          <Popover.Title class="sr-only">
+            {t('calendar.configureTeamCalendars')}
+          </Popover.Title>
+          <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
+        </Popover.Content>
+      </MenuLayer>
     </Popover.Portal>
   );
 }

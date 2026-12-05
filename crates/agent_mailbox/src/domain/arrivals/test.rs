@@ -169,10 +169,12 @@ impl ArrivalOutbox for FakeOutbox {
 #[error("down")]
 struct Down;
 
-/// Published events and wakes, in order; either can be made to fail.
+/// Published events and wakes, in order; either can be made to fail. Change
+/// hints are kept apart.
 #[derive(Default)]
 struct Calls {
     log: Mutex<Vec<String>>,
+    changes: Mutex<Vec<String>>,
     fail_publish: Mutex<bool>,
     fail_wake: Mutex<bool>,
 }
@@ -209,7 +211,21 @@ impl AgentWakes for FakeWakes {
     }
 }
 
-type Arrivals = MailArrivals<FakeOutbox, FakeProvider, FakeEvents, FakeWakes>;
+struct FakeChanges(std::sync::Arc<Calls>);
+
+impl MailChanges for FakeChanges {
+    fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]) {
+        for message in messages {
+            self.0
+                .changes
+                .lock()
+                .unwrap()
+                .push(format!("{agent} {}", message.0));
+        }
+    }
+}
+
+type Arrivals = MailArrivals<FakeOutbox, FakeProvider, FakeEvents, FakeWakes, FakeChanges>;
 
 fn arrivals() -> (Arrivals, std::sync::Arc<Calls>) {
     let calls = std::sync::Arc::new(Calls::default());
@@ -219,6 +235,7 @@ fn arrivals() -> (Arrivals, std::sync::Arc<Calls>) {
             FakeProvider::default(),
             FakeEvents(calls.clone()),
             FakeWakes(calls.clone()),
+            FakeChanges(calls.clone()),
         ),
         calls,
     )
@@ -274,6 +291,11 @@ async fn mail_from_a_person_is_recorded_once_then_published_and_woken() {
     assert_eq!(
         *calls.log.lock().unwrap(),
         vec![format!("event {ADA} msg-1"), format!("wake {ADA}")]
+    );
+    assert_eq!(
+        *calls.changes.lock().unwrap(),
+        vec![format!("{ADA} msg-1")],
+        "recording it is a hint; the repeat and the relay are not"
     );
     let recorded = arrivals.outbox.recorded.lock().unwrap();
     assert_eq!(
@@ -335,6 +357,18 @@ async fn automated_mail_is_recorded_without_a_wake_and_high_risk_mail_reaches_th
             format!("wake {ADA}"),
         ],
         "automated mail never reaches the agent; high-risk mail does, for its owner"
+    );
+    assert_eq!(
+        *calls.changes.lock().unwrap(),
+        vec![
+            format!("{ADA} auto"),
+            format!("{ADA} news"),
+            format!("{ADA} bulk"),
+            format!("{ADA} noreply"),
+            format!("{ADA} risky"),
+            format!("{ADA} human"),
+        ],
+        "every recorded message is in the index, so its admins hear of each"
     );
 }
 

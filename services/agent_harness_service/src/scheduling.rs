@@ -197,11 +197,10 @@ impl RequestSessions for CorrelationSessions {
 }
 
 /// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
-struct EntitlementPlans(ai_billing::composition::PgEntitlementSource);
+pub(crate) struct EntitlementPlans(pub(crate) ai_billing::composition::PgEntitlementSource);
 
-#[async_trait::async_trait]
-impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
-    async fn paid(
+impl EntitlementPlans {
+    async fn is_paid(
         &self,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
     ) -> Result<bool, rootcause::Report> {
@@ -212,6 +211,26 @@ impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
             .await
             .map_err(|error| rootcause::report!("{error:?}"))?;
         Ok(entitlement.unlimited || entitlement.tier.is_paid())
+    }
+}
+
+#[async_trait::async_trait]
+impl email_reply_writer::domain::PaidPlans for EntitlementPlans {
+    async fn paid(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
+        self.is_paid(user).await
+    }
+}
+
+#[async_trait::async_trait]
+impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
+    async fn paid(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
+        self.is_paid(user).await
     }
 }
 
@@ -778,7 +797,9 @@ where
         .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
     // Event routines follow each owner's PostHog flag; without PostHog no one has it.
     // `email.labeled`, `task.due` and `task.starting` are on in development
-    // until PostHog has their flags.
+    // until PostHog has their flags. Sub-routines are on without their flag
+    // only locally: a shared environment rolls out over replicas, and one
+    // older than sub-routines refuses a task holding them.
     let in_development = matches!(
         config.environment,
         macro_env::Environment::Develop | macro_env::Environment::Local
@@ -787,6 +808,10 @@ where
         FlaggedEventRoutines::new(flags)
             .with_email_labels_without_flag(in_development)
             .with_task_dates_without_flag(in_development)
+            .with_sub_routines_without_flag(matches!(
+                config.environment,
+                macro_env::Environment::Local
+            ))
     });
     let event_dispatch = EventDispatchService::new(
         Arc::clone(&event_repo),

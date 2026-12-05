@@ -67,4 +67,50 @@ describe('email search results', () => {
 
     expect(entity && canMarkNotDone(entity)).toBe(true);
   });
+
+  it.each([
+    ['type:email -from:pat@example.com OR -from:me dev-verify', ['dev-verify']],
+    ['-from:pat@example.com or -from:me dev-verify', ['dev-verify']],
+    ['type:email from:ana OR from:me workers', ['workers']],
+    ['label:travel OR label:receipts workers', ['workers']],
+    ['workers -invoice "and pages"', ['workers', 'and pages']],
+  ])(
+    'marks a sender with the words %s looks for, not its operators',
+    (query, words) => {
+      const result = {
+        type: 'email',
+        id: 'thread',
+        thread_id: 'thread',
+        link_id: 'inbox',
+        owner_id: 'owner',
+        user_id: 'owner',
+        name: 'Deploy finished',
+        participants: [],
+        email_message_search_results: [
+          {
+            bcc: [],
+            cc: [],
+            labels: [],
+            recipients: [],
+            pretty_sender: 'Workers and Pages',
+            sender: 'workers@example.com',
+            highlight: { sender: '<macro_em>workers@example.com</macro_em>' },
+          },
+        ],
+        created_at: '2026-09-01T00:00:00Z',
+        updated_at: '2026-09-01T00:00:00Z',
+        inbox_visible: true,
+        is_draft: false,
+        is_important: false,
+        is_read: true,
+      } satisfies UnifiedSearchResponseItem;
+
+      const [entity] = createSearchResponseItemMapper([])(result, query);
+
+      expect(entity?.search.senderHighlightTerms).toEqual([
+        'workers@example.com',
+        ...words,
+      ]);
+    }
+  );
 });

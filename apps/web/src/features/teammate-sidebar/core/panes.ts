@@ -6,6 +6,7 @@ export const TEAMMATE_PANES = [
   'computer',
   'costs',
   'mail',
+  'people',
   'access',
 ] as const;
 
