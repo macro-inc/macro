@@ -40,28 +40,31 @@ export function ReviewTab() {
           <>
             <RibbonGroup label="Proofing">
               <RibbonTextButton
+                large
                 aria-label="Spelling"
                 tooltip="Spelling (F7)"
                 disabled={ro()}
                 data-testid="pptx-review-spelling"
                 onClick={() => review().spelling()}
               >
-                <TextAUnderline />
+                <TextAUnderline class="size-4" />
                 Spelling
               </RibbonTextButton>
             </RibbonGroup>
             <RibbonGroup label="Comments">
               <RibbonTextButton
+                large
                 aria-label="New Comment"
                 tooltip="New Comment (Ctrl+Alt+M)"
                 disabled={ro()}
                 data-testid="pptx-review-new-comment"
                 onClick={() => c().newComment()}
               >
-                <ChatText />
+                <ChatText class="size-4" />
                 New Comment
               </RibbonTextButton>
               <RibbonPopover
+                large
                 label="Delete"
                 text="Delete"
                 icon={<Trash class="size-4" />}
@@ -69,7 +72,7 @@ export function ReviewTab() {
                 testId="pptx-review-delete"
               >
                 {(close) => (
-                  <div class="flex w-72 flex-col">
+                  <div class="flex min-w-72 flex-col">
                     <PopoverItem
                       label="Delete"
                       testId="pptx-review-delete-comment"
@@ -103,33 +106,36 @@ export function ReviewTab() {
                 )}
               </RibbonPopover>
               <RibbonTextButton
+                large
                 aria-label="Previous"
                 tooltip="Previous comment"
                 disabled={c().count() === 0}
                 data-testid="pptx-review-previous"
                 onClick={() => c().previous()}
               >
-                <ArrowLeft />
+                <ArrowLeft class="size-4" />
                 Previous
               </RibbonTextButton>
               <RibbonTextButton
+                large
                 aria-label="Next"
                 tooltip="Next comment"
                 disabled={c().count() === 0}
                 data-testid="pptx-review-next"
                 onClick={() => c().next()}
               >
-                <ArrowRight />
+                <ArrowRight class="size-4" />
                 Next
               </RibbonTextButton>
               <RibbonTextButton
+                large
                 aria-label="Show Comments"
                 tooltip="Show the Comments pane"
                 aria-pressed={c().paneOpen()}
                 data-testid="pptx-review-show-comments"
                 onClick={() => c().togglePane()}
               >
-                <Chats />
+                <Chats class="size-4" />
                 Show Comments
               </RibbonTextButton>
               <RibbonPopover
@@ -139,7 +145,7 @@ export function ReviewTab() {
                 placement="bottom-end"
               >
                 {(close) => (
-                  <div class="flex w-48 flex-col">
+                  <div class="flex min-w-48 flex-col">
                     <PopoverItem
                       label="Comments Pane"
                       icon={
