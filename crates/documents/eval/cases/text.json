@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "id": "text/retitle-and-bold",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Change the title on slide 1 to 'Q3 FY2024 Results' and make it bold.",
+      "checks": [
+        {"kind": "text", "slide": 1, "shape": {"placeholder": "ctrTitle"}, "equals": "Q3 FY2024 Results"},
+        {"kind": "run_prop", "slide": 1, "shape": {"placeholder": "ctrTitle"}, "prop": "bold", "equals": true},
+        {"kind": "unchanged", "except_slides": [1]},
+        {"kind": "no_overflow", "slides": [1]}
+      ],
+      "tags": ["text", "format"]
+    },
+    {
+      "id": "text/rename-company",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "The company is now called Contoso Analytics: replace 'Northwind Analytics' with 'Contoso Analytics' everywhere in the deck.",
+      "checks": [
+        {"kind": "slide_text", "slide": 1, "contains": "Contoso Analytics", "not_contains": "Northwind"},
+        {"kind": "slide_text", "slide": 8, "contains": "Contoso Analytics", "not_contains": "Northwind"},
+        {"kind": "slide_count", "equals": 8}
+      ],
+      "tags": ["text"]
+    },
+    {
+      "id": "text/rewrite-agenda-item",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "On the agenda slide, change the 'Outlook' item to 'FY2025 outlook'. Keep the other items.",
+      "checks": [
+        {"kind": "text", "slide": 2, "shape": {"text_was": "Segment performance"}, "contains": "FY2025 outlook"},
+        {"kind": "text", "slide": 2, "shape": {"text_was": "Segment performance"}, "contains": "Appendix: reconciliations"},
+        {"kind": "unchanged", "except_slides": [2]}
+      ],
+      "tags": ["text"]
+    },
+    {
+      "id": "text/speaker-notes",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add speaker notes to the 'Quarter at a glance' slide reminding me to mention the one-time tax payment.",
+      "checks": [
+        {"kind": "notes", "slide": 3, "contains": "tax payment"},
+        {"kind": "unchanged", "except_slides": [3]}
+      ],
+      "tags": ["text", "notes"]
+    }
+  ]
+}

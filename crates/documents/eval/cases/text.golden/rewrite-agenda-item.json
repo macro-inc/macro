@@ -1,0 +1,27 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "operations": [
+          {
+            "op": "replaceText",
+            "slide": 257,
+            "matchCase": true,
+            "find": "Outlook",
+            "wholeWord": true,
+            "replace": "FY2025 outlook"
+          }
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    }
+  ]
+}

@@ -16,6 +16,11 @@ mod spreadsheet;
 mod upload_file;
 mod word_document;
 
+pub use presentation::{
+    EditPresentation, EditPresentationResponse, PresentationToolHost, ReadPresentation,
+    RenderPresentation, SaveAsPresentation,
+};
+
 #[cfg(test)]
 mod comment_test;
 #[cfg(test)]
@@ -43,7 +48,6 @@ use crate::{
         edit_document::EditDocument,
         illustrator::ReadIllustratorDocument,
         photoshop::ReadPhotoshopDocument,
-        presentation::{EditPresentation, ReadPresentation, RenderPresentation},
         read_content::ReadContent,
         read_metadata::ReadMetadata,
         rename_document::RenameDocument,

@@ -1,0 +1,26 @@
+{
+  "cases": [
+    {
+      "id": "format/title-color",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Make the title on slide 4 dark red (C00000).",
+      "checks": [
+        {"kind": "run_prop", "slide": 4, "shape": {"placeholder": "title"}, "prop": "color", "equals": "C00000"},
+        {"kind": "text", "slide": 4, "shape": {"placeholder": "title"}, "equals": "Revenue and operating margin"},
+        {"kind": "unchanged", "except_slides": [4]}
+      ],
+      "tags": ["format"]
+    },
+    {
+      "id": "format/small-print",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "On the 'Notes and disclaimers' slide, set the footnote text to 12 pt.",
+      "checks": [
+        {"kind": "run_prop", "slide": 8, "shape": {"name": "TextBox 5"}, "prop": "size", "equals": 12},
+        {"kind": "unchanged", "except_slides": [8]},
+        {"kind": "no_overflow", "slides": [8]}
+      ],
+      "tags": ["format"]
+    }
+  ]
+}

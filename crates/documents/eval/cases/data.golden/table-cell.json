@@ -1,0 +1,29 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "operations": [
+          {
+            "op": "setText",
+            "shape": 5,
+            "slide": 260,
+            "cell": {
+              "col": 1,
+              "row": 24
+            },
+            "text": "$ 1.31"
+          }
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    }
+  ]
+}

@@ -4,6 +4,8 @@
 
 mod accumulator;
 mod agent_loop;
+/// The model picker's Auto entry and the model its turns run on.
+pub mod auto_model;
 mod completion;
 mod convert;
 mod error;
