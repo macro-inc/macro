@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   type AccessItem,
   type AccessOutcome,
-  failedItems,
+  directRemovals,
   foldAccessRetry,
   type ItemAccess,
   type ItemAccessChange,
   planAccessChange,
+  planAccessRetry,
   readItemAccess,
   recipientKey,
   summarizeAccess,
@@ -33,7 +34,7 @@ const loaded = (
   kind,
   id,
   name: id,
-  state: { t: 'loaded', access: access(overrides) },
+  state: { t: 'loaded', access: access(overrides), refreshing: false },
 });
 
 const notOwned = (id: string): AccessItem => ({
@@ -141,6 +142,7 @@ describe('summarizeAccess', () => {
       applicable: 3,
       on: [key('a'), key('b'), key('c')],
       scope: 'PUBLIC',
+      sweeps: { items: 0, people: 0 },
     });
     expect(summary.team).toEqual({ applicable: 3, on: [] });
     expect(summary.shared).toEqual([key('a'), key('b'), key('c')]);
@@ -177,6 +179,7 @@ describe('summarizeAccess', () => {
       applicable: 5,
       on: [key('a'), key('b')],
       scope: 'mixed',
+      sweeps: { items: 0, people: 0 },
     });
     expect(summary.team).toEqual({ applicable: 5, on: [key('c')] });
     expect(summary.shared).toEqual([key('a'), key('b'), key('c'), key('e')]);
@@ -211,6 +214,41 @@ describe('summarizeAccess', () => {
 
     expect(summary.link.applicable).toBe(1);
     expect(summary.team.applicable).toBe(2);
+  });
+
+  it('reports access being read again, so acting waits for it', () => {
+    const stale: AccessItem = {
+      ...loaded('b'),
+      state: { t: 'loaded', access: access(), refreshing: true },
+    };
+
+    expect(summarizeAccess([loaded('a')]).refreshing).toBe(false);
+    expect(summarizeAccess([loaded('a'), stale]).refreshing).toBe(true);
+  });
+
+  it('counts the people turning off a document link would also remove', () => {
+    const guest = 'macro|guest@example.com';
+    const other = 'macro|other@example.com';
+    const summary = summarizeAccess([
+      loaded('a', { link: 'PUBLIC', people: new Map([[guest, 'view']]) }),
+      loaded('b', {
+        link: 'TEAM',
+        people: new Map([
+          [guest, 'edit'],
+          [other, 'view'],
+        ]),
+      }),
+      // No link to turn off, so its people stay.
+      loaded('c', { people: new Map([[other, 'view']]) }),
+      // A chat's link turns off without removing anyone.
+      loaded(
+        'd',
+        { link: 'PUBLIC', people: new Map([[guest, 'view']]) },
+        'chat'
+      ),
+    ]);
+
+    expect(summary.link.sweeps).toEqual({ items: 2, people: 2 });
   });
 
   it('reports items still loading, unreadable or unsupported', () => {
@@ -283,7 +321,13 @@ describe('planAccessChange', () => {
 
   it('turns off link and team sharing only where it is on', () => {
     expect(planAccessChange(items, { t: 'link-off' })).toEqual([
-      expect.objectContaining({ name: 'a', linkOff: true, teamOff: false }),
+      expect.objectContaining({
+        name: 'a',
+        // The document's service removes its directly granted people with it.
+        people: ['macro|guest@example.com'],
+        linkOff: true,
+        teamOff: false,
+      }),
     ]);
     expect(planAccessChange(items, { t: 'team-off' })).toEqual([
       expect.objectContaining({ name: 'a', linkOff: false, teamOff: true }),
@@ -304,12 +348,26 @@ describe('planAccessChange', () => {
     ]);
   });
 
-  it('limits a retry to the items it names', () => {
-    expect(
-      planAccessChange(items, { t: 'restrict' }, new Set([key('b')])).map(
-        ({ name }) => name
-      )
-    ).toEqual(['b']);
+  it('removes people with their own request unless the link change does', () => {
+    const guest = 'macro|guest@example.com';
+    const held = {
+      link: 'PUBLIC' as const,
+      people: new Map([[guest, 'view' as const]]),
+    };
+    const [document] = planAccessChange([loaded('doc', held)], {
+      t: 'link-off',
+    });
+    const [chat] = planAccessChange([loaded('chat', held, 'chat')], {
+      t: 'restrict',
+    });
+    const [unlinked] = planAccessChange(
+      [loaded('doc', { people: held.people })],
+      { t: 'restrict' }
+    );
+
+    expect(document && directRemovals(document)).toEqual([]);
+    expect(chat && directRemovals(chat)).toEqual([guest]);
+    expect(unlinked && directRemovals(unlinked)).toEqual([guest]);
   });
 });
 
@@ -340,7 +398,30 @@ describe('summarizeAccessChange', () => {
     expect(outcome.failed).toEqual([
       { change: change('b'), error: { kind: 'not-allowed' } },
     ]);
-    expect(failedItems(outcome)).toEqual(new Set([key('b')]));
+  });
+
+  it('retries only what the failed items had left of the first plan', () => {
+    const restrict = { t: 'restrict' } as const;
+    const first = summarizeAccessChange(restrict, [
+      {
+        change: { ...change('a'), channels: ['c1', 'c2'] },
+        result: err({ kind: 'failed' }),
+      },
+      { change: change('b'), result: err({ kind: 'failed' }) },
+      { change: change('c'), result: err({ kind: 'failed' }) },
+    ]);
+    // Read again: `a` lost c1 but gained c9 since, `b` has nothing left, `c`
+    // could not be read.
+    const items = [
+      loaded('a', { channels: channels(['c2', 'view'], ['c9', 'edit']) }),
+      loaded('b'),
+      { kind: 'document', id: 'c', name: 'c', state: { t: 'failed' } },
+    ] satisfies AccessItem[];
+
+    expect(planAccessRetry(items, first)).toEqual([
+      { ...change('a'), channels: ['c2'] },
+      change('c'),
+    ]);
   });
 
   it('folds a retry into the attempt it retries', () => {
@@ -349,29 +430,15 @@ describe('summarizeAccessChange', () => {
       { change: change('b'), result: err({ kind: 'failed' }) },
       { change: change('c'), result: err({ kind: 'failed' }) },
       { change: change('d'), result: err({ kind: 'failed' }) },
-      { change: change('e'), result: err({ kind: 'failed' }) },
     ]);
-    // Read again: `d` lost the channel after all, `e` could not be read.
-    const items = [
-      loaded('b', { channels: channels(['c1', 'view']) }),
-      loaded('c', { channels: channels(['c1', 'view']) }),
-      loaded('d'),
-      { kind: 'document', id: 'e', name: 'e', state: { t: 'failed' } },
-    ] satisfies AccessItem[];
-    const plan = planAccessChange(items, action, failedItems(first));
-    expect(plan.map(({ name }) => name)).toEqual(['b', 'c']);
+    // `d` had nothing left to retry: it shows the change already.
+    const retry = foldAccessRetry(first, [
+      { change: change('b'), result: ok(undefined) },
+      { change: change('c'), result: err({ kind: 'failed' }) },
+    ]);
 
-    const retry = foldAccessRetry(
-      first,
-      [
-        { change: change('b'), result: ok(undefined) },
-        { change: change('c'), result: err({ kind: 'failed' }) },
-      ],
-      items
-    );
-
-    expect(retry.attempted).toBe(5);
+    expect(retry.attempted).toBe(4);
     expect(retry.changed.map(({ name }) => name)).toEqual(['a', 'd', 'b']);
-    expect(retry.failed.map(({ change }) => change.name)).toEqual(['e', 'c']);
+    expect(retry.failed.map(({ change }) => change.name)).toEqual(['c']);
   });
 });

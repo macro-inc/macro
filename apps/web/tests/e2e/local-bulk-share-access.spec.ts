@@ -18,6 +18,7 @@ test.skip(
 
 const GENERAL = localE2ESeed.smoke.generalChannel;
 const ALPHA = requiredChannel('project-alpha');
+const GUEST = requiredGuest();
 
 type SharedDocument = { readonly id: string; readonly name: string };
 
@@ -27,6 +28,8 @@ type Policy = {
     readonly level: 'VIEW' | 'EDIT';
   }[];
   readonly publicLink?: boolean;
+  /** People granted the document directly, as an approved request does. */
+  readonly people?: readonly string[];
 };
 
 test.describe('bulk share current access', () => {
@@ -47,6 +50,7 @@ test.describe('bulk share current access', () => {
     linked = await createSharedDocument(api, `${run} linked`, {
       channels: [{ id: GENERAL.channel_id, level: 'EDIT' }],
       publicLink: true,
+      people: [GUEST.user_id],
     });
     channels = await createSharedDocument(api, `${run} channels`, {
       channels: [
@@ -97,6 +101,7 @@ test.describe('bulk share current access', () => {
     await expect(recipient(people, ALPHA.channel_name)).toContainText(
       '1 of 3 items'
     );
+    await expect(people.getByRole('listitem')).toHaveCount(3);
     await expect(access).toContainText('Anyone with the link · 2 of 3 items');
 
     await access
@@ -112,11 +117,25 @@ test.describe('bulk share current access', () => {
       '1 of 3 items'
     );
 
+    // The linked document's service removes its directly added person with
+    // its link, so the card asks first and says so.
+    await expect(people.getByRole('listitem')).toHaveCount(2);
     await access.getByRole('button', { name: 'Turn off link sharing' }).click();
+    const confirmLinkOff = access.getByRole('group', {
+      name: 'Confirm turning off link sharing',
+    });
+    await expect(confirmLinkOff).toContainText(
+      'removes the people added to it directly: 1 person on 1 item.'
+    );
+    await confirmLinkOff
+      .getByRole('button', { name: 'Turn off link sharing' })
+      .click();
     await expect(access.getByRole('status')).toHaveText(
-      'Turned off link sharing on 2 items.'
+      'Turned off link sharing on 2 items and removed 1 person added directly.'
     );
     await expect(access).toContainText('Off on all 3 items');
+    await expect(people.getByRole('listitem')).toHaveCount(1);
+    expect(await directAccess(api, linked)).toEqual([]);
 
     await expect(
       dialog.getByRole('button', { name: 'Close', exact: true })
@@ -153,7 +172,7 @@ test.describe('bulk share current access', () => {
       .getByRole('button', { name: 'Restrict 1 item' })
       .click();
     await expect(current.getByRole('status')).toHaveText(
-      'Restricted 1 item to only you.'
+      'Restricted access to 1 item.'
     );
     await expect(current).toContainText(
       'No one else has been added to these items.'
@@ -167,6 +186,15 @@ test.describe('bulk share current access', () => {
     });
   });
 });
+
+/** A seeded user other than the one signed in. */
+function requiredGuest() {
+  const guest = localE2ESeed.users.find(
+    ({ user_id }) => user_id !== localE2ESeed.user.user_id
+  );
+  if (!guest) throw new Error('a second seeded user is missing');
+  return guest;
+}
 
 function requiredChannel(name: string) {
   const channel = localE2ESeed.channelsByName.get(name);
@@ -239,7 +267,24 @@ async function createSharedDocument(
   });
   expect(updated.ok()).toBe(true);
   expect(await updated.json()).not.toHaveProperty('errors');
+  for (const userId of policy.people ?? []) {
+    const granted = await api.put(
+      `entities/document/${documentId}/direct-access/${encodeURIComponent(userId)}`,
+      { data: { accessLevel: 'view' } }
+    );
+    expect(granted.ok()).toBe(true);
+  }
   return { id: documentId, name };
+}
+
+/** The people granted a document directly, as the server has them. */
+async function directAccess(
+  api: APIRequestContext,
+  document: SharedDocument
+): Promise<unknown[]> {
+  const read = await api.get(`entities/document/${document.id}/direct-access`);
+  expect(read.ok()).toBe(true);
+  return (await read.json()) as unknown[];
 }
 
 function row(page: Page, document: SharedDocument): Locator {

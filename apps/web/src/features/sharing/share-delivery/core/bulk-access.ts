@@ -73,6 +73,14 @@ export function accessControls(kind: ShareKind): AccessControls {
   return ACCESS_CONTROLS[kind];
 }
 
+/**
+ * A document's service removes everyone granted it directly when its link
+ * sharing turns off, as the document's own Share dialog does.
+ */
+export function linkOffRemovesPeople(kind: ShareKind): boolean {
+  return kind === 'document';
+}
+
 export function hasAccessControls(kind: ShareKind): boolean {
   const controls: AccessControls = ACCESS_CONTROLS[kind];
   return controls.channels || controls.people || controls.link || controls.team;
@@ -137,7 +145,12 @@ export type ItemAccessState =
   | { readonly t: 'unsupported' }
   | { readonly t: 'loading' }
   | { readonly t: 'failed' }
-  | { readonly t: 'loaded'; readonly access: ItemAccess };
+  | {
+      readonly t: 'loaded';
+      readonly access: ItemAccess;
+      /** It is being read again, so it may be out of date. */
+      readonly refreshing: boolean;
+    };
 
 export type AccessItem = ShareItemRef & {
   readonly name: string;
@@ -162,6 +175,8 @@ export type SettingSummary = {
 export type LinkSummary = SettingSummary & {
   /** The scope every linked item shares, or `mixed`; none when no item is linked. */
   readonly scope: LinkScope | 'mixed' | undefined;
+  /** People granted items directly whom turning link sharing off removes too. */
+  readonly sweeps: { readonly items: number; readonly people: number };
 };
 
 export type AccessSummary = {
@@ -169,6 +184,8 @@ export type AccessSummary = {
   /** Items whose access is known and can be changed. */
   readonly loaded: number;
   readonly loading: boolean;
+  /** Some access is being read again; acting now could act on what has changed. */
+  readonly refreshing: boolean;
   /** Items the viewer cannot change here. */
   readonly locked: readonly AccessItem[];
   /** Items whose access could not be read. */
@@ -236,11 +253,17 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
   const [onlyScope] = scopes;
 
   const teamable = loaded.filter(({ item }) => accessControls(item.kind).team);
+  const sweeping = planAccessChange(items, { t: 'link-off' }).filter(
+    ({ people }) => people.length > 0
+  );
 
   return {
     total: items.length,
     loaded: loaded.length,
     loading: items.some((item) => item.state.t === 'loading'),
+    refreshing: items.some(
+      (item) => item.state.t === 'loaded' && item.state.refreshing
+    ),
     locked: items.filter(
       (item) => item.state.t === 'not-owner' || item.state.t === 'unsupported'
     ),
@@ -250,6 +273,10 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
       applicable: linkable.length,
       on: linked.map(({ key }) => key),
       scope: scopes.size > 1 ? 'mixed' : onlyScope,
+      sweeps: {
+        items: sweeping.length,
+        people: new Set(sweeping.flatMap(({ people }) => people)).size,
+      },
     },
     team: {
       applicable: teamable.length,
@@ -270,9 +297,13 @@ export type AccessAction =
       /** Its name as shown when removed: the names read afterwards no longer include it. */
       readonly name: string;
     }
+  /** On a document this removes the people granted it directly too. */
   | { readonly t: 'link-off' }
   | { readonly t: 'team-off' }
-  /** Removes every recipient and turns off link and team sharing. */
+  /**
+   * Removes every recipient and turns off link and team sharing. Access
+   * through a parent folder stays.
+   */
   | { readonly t: 'restrict' };
 
 /** What one item needs for an action; it holds only what is on now. */
@@ -285,22 +316,20 @@ export type ItemAccessChange = {
   readonly teamOff: boolean;
 };
 
-/**
- * Each loaded item's part of `action`, skipping items it would not change.
- * `only` limits it to those items, as a retry of the failed ones does.
- */
+/** Each loaded item's part of `action`, skipping items it would not change. */
 export function planAccessChange(
   items: readonly AccessItem[],
-  action: AccessAction,
-  only?: ReadonlySet<ItemKey>
+  action: AccessAction
 ): readonly ItemAccessChange[] {
   return items.flatMap((item): ItemAccessChange[] => {
     if (item.state.t !== 'loaded') return [];
-    if (only && !only.has(itemKey(item))) return [];
     const { access } = item.state;
     const restrict = action.t === 'restrict';
+    const linkOff =
+      (restrict || action.t === 'link-off') && access.link !== undefined;
+    const sweeps = linkOff && linkOffRemovesPeople(item.kind);
     const removing = (t: Recipient['t'], held: ReadonlyMap<string, unknown>) =>
-      restrict
+      restrict || (sweeps && t === 'person')
         ? [...held.keys()]
         : action.t === 'remove' &&
             action.recipient.t === t &&
@@ -312,12 +341,46 @@ export function planAccessChange(
       name: item.name,
       channels: removing('channel', access.channels),
       people: removing('person', access.people),
-      linkOff:
-        (restrict || action.t === 'link-off') && access.link !== undefined,
+      linkOff,
       teamOff: (restrict || action.t === 'team-off') && access.team,
     };
     return isEmptyChange(change) ? [] : [change];
   });
+}
+
+/**
+ * The failed part of `outcome` that is still to do, by the items' access read
+ * again since: what the first attempt set out to change and is still there.
+ * An item that could not be read is tried again as first planned.
+ */
+export function planAccessRetry(
+  items: readonly AccessItem[],
+  outcome: AccessOutcome
+): readonly ItemAccessChange[] {
+  const states = new Map(items.map((item) => [itemKey(item), item.state]));
+  return outcome.failed.flatMap(({ change }): ItemAccessChange[] => {
+    const state = states.get(itemKey(change.item));
+    if (state?.t !== 'loaded') return [change];
+    const { access } = state;
+    const remaining: ItemAccessChange = {
+      ...change,
+      channels: change.channels.filter((id) => access.channels.has(id)),
+      people: change.people.filter((id) => access.people.has(id)),
+      linkOff: change.linkOff && access.link !== undefined,
+      teamOff: change.teamOff && access.team,
+    };
+    return isEmptyChange(remaining) ? [] : [remaining];
+  });
+}
+
+/**
+ * The people a change removes with their own request: turning a document's
+ * link sharing off removes them already.
+ */
+export function directRemovals(change: ItemAccessChange): readonly string[] {
+  return change.linkOff && linkOffRemovesPeople(change.item.kind)
+    ? []
+    : change.people;
 }
 
 function isEmptyChange(change: ItemAccessChange): boolean {
@@ -375,43 +438,32 @@ export function summarizeAccessChange(
   };
 }
 
-/** The failed items of an outcome, to retry them alone. */
-export function failedItems(outcome: AccessOutcome): ReadonlySet<ItemKey> {
-  return new Set(outcome.failed.map(({ change }) => itemKey(change.item)));
-}
-
 /**
- * Folds a retry of `previous`'s failed items into it. `items` is their access
- * read again before the retry: a failed item it had nothing left to do for
- * already shows the change, and one whose access could not be read stays
- * failed.
+ * Folds a retry of `previous`'s failed items into it. A failed item the retry
+ * had nothing left to do for already shows the change.
  */
 export function foldAccessRetry(
   previous: AccessOutcome,
-  results: readonly AccessChangeResult[],
-  items: readonly AccessItem[]
+  results: readonly AccessChangeResult[]
 ): AccessOutcome {
   const retry = summarizeAccessChange(previous.action, results);
   const retried = new Set(results.map(({ change }) => itemKey(change.item)));
-  const loaded = new Set(
-    items.flatMap((item) => (item.state.t === 'loaded' ? [itemKey(item)] : []))
-  );
-  const skipped = previous.failed.filter(
-    ({ change }) => !retried.has(itemKey(change.item))
+  // An item counts once, as first planned: a retry may hold only what was left.
+  const planned = new Map(
+    previous.failed.map(({ change }) => [itemKey(change.item), change])
   );
   return {
     action: previous.action,
     changed: [
       ...previous.changed,
-      ...skipped.flatMap(({ change }) =>
-        loaded.has(itemKey(change.item)) ? [change] : []
+      ...previous.failed.flatMap(({ change }) =>
+        retried.has(itemKey(change.item)) ? [] : [change]
       ),
-      ...retry.changed,
+      ...retry.changed.map(
+        (change) => planned.get(itemKey(change.item)) ?? change
+      ),
     ],
-    failed: [
-      ...skipped.filter(({ change }) => !loaded.has(itemKey(change.item))),
-      ...retry.failed,
-    ],
+    failed: retry.failed,
     attempted: previous.attempted,
   };
 }

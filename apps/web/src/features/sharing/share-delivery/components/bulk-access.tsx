@@ -45,18 +45,26 @@ export function BulkAccess(props: {
   /** The share form is sending; nothing here starts until it settles. */
   locked: boolean;
   recipientLabel: (recipient: Recipient) => JSX.Element;
-  recipientName: (recipient: Recipient) => string;
+  /** None while it is loading: a recipient is removed by name. */
+  recipientName: (recipient: Recipient) => string | undefined;
   onRun: (action: AccessAction) => void;
   onRetry: () => void;
 }) {
-  const [confirming, setConfirming] = createSignal(false);
+  const [confirming, setConfirming] = createSignal<
+    'link-off' | 'restrict' | undefined
+  >();
   const [scrollRef, setScrollRef] = createSignal<HTMLElement>();
   const applying = () => props.status.t === 'applying';
-  const disabled = () => props.locked || applying();
+  // Acting on access that is being read again could act on what has changed.
+  const disabled = () => props.locked || applying() || props.summary.refreshing;
   const total = () => props.summary.total;
   const run = (action: AccessAction) => {
-    setConfirming(false);
+    setConfirming(undefined);
     props.onRun(action);
+  };
+  const turnOffLink = () => {
+    if (props.summary.link.sweeps.items > 0) setConfirming('link-off');
+    else run({ t: 'link-off' });
   };
   const hasGeneral = () =>
     props.summary.link.applicable > 0 ||
@@ -126,22 +134,42 @@ export function BulkAccess(props: {
             <div class="grid gap-3 border-t border-edge-muted pt-4">
               <h4 class="text-xs font-medium text-ink-muted">General access</h4>
               <Show when={props.summary.link.applicable > 0}>
-                <SettingRow
-                  title="Link sharing"
-                  state={linkState(props.summary)}
-                  action={
-                    <Show when={props.summary.link.on.length > 0}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={disabled()}
-                        onClick={() => run({ t: 'link-off' })}
-                      >
-                        Turn off link sharing
-                      </Button>
-                    </Show>
+                <Show
+                  when={confirming() === 'link-off'}
+                  fallback={
+                    <SettingRow
+                      title="Link sharing"
+                      state={linkState(props.summary)}
+                      action={
+                        <Show when={props.summary.link.on.length > 0}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={disabled()}
+                            onClick={turnOffLink}
+                          >
+                            Turn off link sharing
+                          </Button>
+                        </Show>
+                      }
+                    />
                   }
-                />
+                >
+                  <ConfirmAction
+                    label="Confirm turning off link sharing"
+                    keep="Keep link sharing"
+                    confirm="Turn off link sharing"
+                    disabled={disabled()}
+                    onKeep={() => setConfirming(undefined)}
+                    onConfirm={() => run({ t: 'link-off' })}
+                  >
+                    Turn off link sharing on{' '}
+                    {itemCount(props.summary.link.on.length)}? Turning off a
+                    document's link also removes the people added to it
+                    directly: {peopleCount(props.summary.link.sweeps.people)} on{' '}
+                    {itemCount(props.summary.link.sweeps.items)}.
+                  </ConfirmAction>
+                </Show>
               </Show>
               <Show when={props.summary.team.applicable > 0}>
                 <SettingRow
@@ -163,17 +191,17 @@ export function BulkAccess(props: {
               </Show>
               <Show when={props.summary.shared.length > 0}>
                 <Show
-                  when={confirming()}
+                  when={confirming() === 'restrict'}
                   fallback={
                     <SettingRow
-                      title="Restrict to only you"
-                      state="Remove everyone above and turn off link and team sharing."
+                      title="Restrict access"
+                      state="Remove everyone above and turn off link and team sharing. Access through a parent folder stays."
                       action={
                         <Button
                           variant="secondary"
                           size="sm"
                           disabled={disabled()}
-                          onClick={() => setConfirming(true)}
+                          onClick={() => setConfirming('restrict')}
                         >
                           Restrict access
                         </Button>
@@ -181,34 +209,18 @@ export function BulkAccess(props: {
                     />
                   }
                 >
-                  <div
-                    role="group"
-                    aria-label="Confirm restricting access"
-                    class="grid gap-2 rounded-xl border border-edge-muted p-3"
+                  <ConfirmAction
+                    label="Confirm restricting access"
+                    keep="Keep access"
+                    confirm={`Restrict ${itemCount(props.summary.shared.length)}`}
+                    disabled={disabled()}
+                    onKeep={() => setConfirming(undefined)}
+                    onConfirm={() => run({ t: 'restrict' })}
                   >
-                    <p>
-                      Restrict {itemCount(props.summary.shared.length)} to only
-                      you? Everyone listed above loses access, and link and team
-                      sharing turn off.
-                    </p>
-                    <div class="flex justify-end gap-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setConfirming(false)}
-                      >
-                        Keep access
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        disabled={disabled()}
-                        onClick={() => run({ t: 'restrict' })}
-                      >
-                        Restrict {itemCount(props.summary.shared.length)}
-                      </Button>
-                    </div>
-                  </div>
+                    Restrict access to {itemCount(props.summary.shared.length)}?
+                    Everyone listed above loses access, and link and team
+                    sharing turn off. Access through a parent folder stays.
+                  </ConfirmAction>
                 </Show>
               </Show>
             </div>
@@ -227,7 +239,8 @@ export function BulkAccess(props: {
 
 /** A channel or conversation an item is shared with, as its Share dialog lists it. */
 export function ChannelRecipientLabel(props: {
-  name: string;
+  /** None while it is loading. */
+  name: string | undefined;
   direct: boolean;
 }) {
   return (
@@ -238,8 +251,44 @@ export function ChannelRecipientLabel(props: {
       >
         <UserCircle class="size-4 shrink-0" />
       </Show>
-      <span class="truncate font-medium">{props.name}</span>
+      <Show when={props.name} fallback={<ListSkeleton.Bar class="h-3 w-32" />}>
+        {(name) => <span class="truncate font-medium">{name()}</span>}
+      </Show>
     </>
+  );
+}
+
+/** Asks before an action that takes more away than its button says. */
+function ConfirmAction(props: {
+  label: string;
+  keep: string;
+  confirm: string;
+  disabled: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+  children: JSX.Element;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={props.label}
+      class="grid gap-2 rounded-xl border border-edge-muted p-3"
+    >
+      <p>{props.children}</p>
+      <div class="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={() => props.onKeep()}>
+          {props.keep}
+        </Button>
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={props.disabled}
+          onClick={() => props.onConfirm()}
+        >
+          {props.confirm}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -247,11 +296,14 @@ function RecipientRow(props: {
   summary: RecipientSummary;
   total: number;
   label: JSX.Element;
-  name: string;
+  name: string | undefined;
   disabled: boolean;
   onRemove: (name: string) => void;
 }) {
   const count = () => props.summary.items.length;
+  const remove = () => {
+    if (props.name) props.onRemove(props.name);
+  };
   return (
     <li class="flex items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-2">{props.label}</div>
@@ -267,9 +319,9 @@ function RecipientRow(props: {
         <Button
           variant="ghost"
           size="sm"
-          disabled={props.disabled}
-          aria-label={`Remove ${props.name} from ${itemCount(count())}`}
-          onClick={() => props.onRemove(props.name)}
+          disabled={props.disabled || !props.name}
+          aria-label={`Remove ${props.name ?? 'recipient'} from ${itemCount(count())}`}
+          onClick={remove}
         >
           Remove
         </Button>
@@ -398,9 +450,14 @@ function outcomeText(outcome: AccessOutcome): string {
   if (outcome.failed.length === 0) {
     return match(outcome.action)
       .with({ t: 'remove' }, ({ name }) => `Removed ${name} from ${changed}.`)
-      .with({ t: 'link-off' }, () => `Turned off link sharing on ${changed}.`)
+      .with({ t: 'link-off' }, () => {
+        const people = new Set(outcome.changed.flatMap((c) => c.people)).size;
+        return people > 0
+          ? `Turned off link sharing on ${changed} and removed ${peopleCount(people)} added directly.`
+          : `Turned off link sharing on ${changed}.`;
+      })
       .with({ t: 'team-off' }, () => `Turned off team access on ${changed}.`)
-      .with({ t: 'restrict' }, () => `Restricted ${changed} to only you.`)
+      .with({ t: 'restrict' }, () => `Restricted access to ${changed}.`)
       .exhaustive();
   }
   const names = itemNames(outcome.failed.map(({ change }) => change));
@@ -417,6 +474,10 @@ function outcomeText(outcome: AccessOutcome): string {
 
 function itemCount(count: number): string {
   return count === 1 ? '1 item' : `${count} items`;
+}
+
+function peopleCount(count: number): string {
+  return count === 1 ? '1 person' : `${count} people`;
 }
 
 function itemNames(items: readonly Pick<AccessItem, 'name'>[]): string {

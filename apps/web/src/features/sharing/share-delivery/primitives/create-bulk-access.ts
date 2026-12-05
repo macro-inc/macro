@@ -9,10 +9,10 @@ import {
   type AccessOutcome,
   type AccessSummary,
   type BulkAccessStatus,
-  failedItems,
   foldAccessRetry,
   type ItemAccessChange,
   planAccessChange,
+  planAccessRetry,
   summarizeAccess,
   summarizeAccessChange,
 } from '../core/bulk-access';
@@ -20,7 +20,7 @@ import {
 export type BulkAccess = {
   readonly summary: Accessor<AccessSummary>;
   readonly status: Accessor<BulkAccessStatus>;
-  /** Whether any change landed, so closing finishes the bulk edit. */
+  /** Whether a change was sent, so closing finishes the bulk edit. */
   readonly changed: Accessor<boolean>;
   readonly run: (action: AccessAction) => Promise<AccessOutcome | undefined>;
   /** Runs the last action again on the items it failed on. */
@@ -57,11 +57,11 @@ export function createBulkAccess(
     previous: AccessOutcome | undefined
   ): Promise<AccessOutcome | undefined> {
     if (status().t === 'applying') return undefined;
-    const plan = planAccessChange(
-      items(),
-      action,
-      previous && failedItems(previous)
-    );
+    // A retry does only what the first attempt set out to do and is still
+    // there; planning again would also take away access added since.
+    const plan = previous
+      ? planAccessRetry(items(), previous)
+      : planAccessChange(items(), action);
     if (plan.length === 0 && !previous) return undefined;
 
     return Telemetry.span('share.bulk_access', async (span) => {
@@ -73,15 +73,16 @@ export function createBulkAccess(
       span.setAttr('share.items', plan.length);
       span.setAttr('share.retry', previous !== undefined);
       setStatus({ t: 'applying', action, previous });
+      // Even a failed item may have changed in part.
+      if (plan.length > 0) setChanged(true);
       const results = await Promise.all(
         plan.map((change) => applyChange(change, span))
       );
       const outcome = previous
-        ? foldAccessRetry(previous, results, items())
+        ? foldAccessRetry(previous, results)
         : summarizeAccessChange(action, results);
       span.setAttr('share.changed', outcome.changed.length);
       span.setAttr('share.failed', outcome.failed.length);
-      if (outcome.changed.length > 0) setChanged(true);
       await span.span('share.bulk_access.refresh', (refresh) =>
         context.refresh(
           plan.map(({ item }) => item),

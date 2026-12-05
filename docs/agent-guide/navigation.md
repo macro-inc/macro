@@ -2458,14 +2458,20 @@ group, or person granted access directly, most widely shared first, each with
 and Remove, which removes that recipient from every selected item that has it.
 `General access` shows link sharing (`Off on all 3 items`, `Anyone with the
 link · 2 of 3 items`) and team access, each with a Turn off button while any
-item has it on, then `Restrict to only you`: `Restrict access` asks to confirm
-(`Keep access` or `Restrict N items`), then removes everyone and turns off link
-and team sharing. Items you don't own, and items whose access could not be
-read, are named in a note and left out of every count and change. A change
-ends in one line such as `Removed general from 2 items.`, or names the items
-it could not change with `Try again`, which repeats only those. The writes are
-the ones an item's own Share dialog makes, so that dialog shows the change at
-once. After any change, Cancel reads Close, and closing clears the selection.
+item has it on. Turning off a document's link also removes the people added to
+it directly, as the document's own Share dialog does, so when that would remove
+anyone Turn off link sharing asks first (`Keep link sharing` or `Turn off link
+sharing`) and names how many people on how many items. `Restrict access` asks
+to confirm (`Keep access` or `Restrict N items`), then removes everyone and
+turns off link and team sharing; access through a parent folder stays. Items
+you don't own, and items whose access could not be read, are named in a note
+and left out of every change. While the items' access is being read again the
+actions wait. A change ends in one line such as `Removed general from 2
+items.`, or names the items it could not change with `Try again`, which retries
+only what those items still have of the first change. The writes are the ones
+an item's own Share dialog makes, so that dialog shows the change at once.
+After any change, Cancel reads Close; Share, Close and Escape wait while a
+change is being sent.
 On short windows the card scrolls inside itself. Removing access is real; use
 items you created for the check.
 

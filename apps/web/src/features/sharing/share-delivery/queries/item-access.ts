@@ -2,10 +2,7 @@ import type { ShareItemType } from '@core/component/TopBar/linkShare';
 import type { ResultError } from '@core/util/result';
 import { throwOnErr } from '@core/util/result';
 import { accessRequestKeys } from '@queries/access-requests/keys';
-import {
-  accessRequestsClient,
-  invalidateAccessRequests,
-} from '@queries/access-requests/requests';
+import { accessRequestsClient } from '@queries/access-requests/requests';
 import { updateAgentSessionSharePermissions } from '@queries/agent-session/share-permissions';
 import { setCallRecordTeamShareCache } from '@queries/call/call';
 import { queryClient } from '@queries/client';
@@ -25,6 +22,7 @@ import {
   type AccessChangeError,
   type AccessItem,
   accessControls,
+  directRemovals,
   hasAccessControls,
   type ItemAccessChange,
   type ItemAccessState,
@@ -140,13 +138,17 @@ export function useItemAccess(
       const state = ((): ItemAccessState => {
         if (!hasAccessControls(target.kind)) return { t: 'unsupported' };
         if (!target.owned) return { t: 'not-owner' };
-        if (!policy || policy.isError || grant?.isError) return { t: 'failed' };
-        if (!policy.isSuccess || (grant && !grant.isSuccess))
-          return { t: 'loading' };
+        if (!policy) return { t: 'failed' };
+        if (policy.isPending || grant?.isPending) return { t: 'loading' };
+        // A failed read again keeps what was read before.
         const read: SharePolicyRead | null | undefined = policy.data;
+        const granted = grant?.data;
+        if (read === undefined || (grant && granted === undefined))
+          return { t: 'failed' };
         return {
           t: 'loaded',
-          access: readItemAccess(target.kind, read, grant?.data, owner),
+          access: readItemAccess(target.kind, read, granted, owner),
+          refreshing: policy.isFetching || (grant?.isFetching ?? false),
         };
       })();
       return { kind: target.kind, id: target.id, name: target.name, state };
@@ -254,7 +256,7 @@ export async function applyItemAccessChange(
       ? write(() => client(item.id, request))
       : NOTHING_TO_WRITE,
     ...(entity
-      ? change.people.map((userId) =>
+      ? directRemovals(change).map((userId) =>
           write(() => accessRequestsClient.setGrant(entity, userId, null))
         )
       : []),
@@ -273,27 +275,46 @@ export async function applyItemAccessChange(
   );
 }
 
+/** The cached reads of the items' access. */
+function itemAccessKeys(items: readonly ShareItemRef[]) {
+  return items.flatMap((item) => {
+    const type: ShareItemType | undefined = SHARE_ITEM_TYPES[item.kind];
+    const entity = directAccessEntity(item);
+    return [
+      ...(type ? [sharePermissionsQueryOptions(item.id, type).queryKey] : []),
+      // The grants and the access-request rows, as an approved request refreshes them.
+      ...(entity
+        ? [
+            accessRequestKeys.entity(entity.entityType, entity.entityId)
+              .queryKey,
+          ]
+        : []),
+    ];
+  });
+}
+
 /**
- * Reads the items' access again and settles once the reads do. A read already
- * running may have started before the change, so it is cancelled first.
+ * Cancels reads of the items' access already running: they may have started
+ * before a change, and would put back what it replaced.
  */
-export async function refreshItemAccess(items: readonly ShareItemRef[]) {
+export async function cancelItemAccessReads(items: readonly ShareItemRef[]) {
   await Promise.all(
-    items.map(async (item) => {
-      const type: ShareItemType | undefined = SHARE_ITEM_TYPES[item.kind];
-      const entity = directAccessEntity(item);
-      await Promise.all([
-        type && refetchPolicy(item, type),
-        entity && invalidateAccessRequests(entity),
-      ]);
-    })
+    itemAccessKeys(items).map((queryKey) =>
+      queryClient.cancelQueries({ queryKey })
+    )
   );
 }
 
-async function refetchPolicy(item: ShareItemRef, type: ShareItemType) {
-  const { queryKey } = sharePermissionsQueryOptions(item.id, type);
-  await queryClient.cancelQueries({ queryKey });
-  await queryClient.invalidateQueries({ queryKey });
+/**
+ * Reads the items' access again and settles once the reads do. Every read
+ * starts before it returns, so a caller's active span covers them.
+ */
+export async function reloadItemAccess(items: readonly ShareItemRef[]) {
+  await Promise.all(
+    itemAccessKeys(items).map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    )
+  );
 }
 
 export type ChannelLabel = {
@@ -301,10 +322,16 @@ export type ChannelLabel = {
   readonly direct: boolean;
 };
 
+export type ChannelLabels = {
+  readonly labels: ReadonlyMap<string, ChannelLabel>;
+  /** The names read are for the channels asked about, not the ones before. */
+  readonly settled: boolean;
+};
+
 /** What each channel is called, from the read the Share dialog's roster makes. */
 export function useChannelLabels(
   channelIds: Accessor<readonly string[]>
-): Accessor<ReadonlyMap<string, ChannelLabel>> {
+): Accessor<ChannelLabels> {
   const ids = createMemo(() => [...channelIds()].sort(), [], {
     equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
   });
@@ -314,21 +341,25 @@ export function useChannelLabels(
     placeholderData: keepPreviousData,
   }));
   return createMemo(() => {
-    const previews = names.isSuccess ? names.data.previews : [];
-    return new Map(
-      previews.flatMap((preview): [string, ChannelLabel][] =>
-        preview.type === 'access'
-          ? [
-              [
-                preview.channel_id,
-                {
-                  name: preview.channel_name,
-                  direct: preview.channel_type === 'direct_message',
-                },
-              ],
-            ]
-          : []
-      )
-    );
+    if (names.isPending) return { labels: new Map(), settled: false };
+    const previews = names.data?.previews ?? [];
+    return {
+      labels: new Map(
+        previews.flatMap((preview): [string, ChannelLabel][] =>
+          preview.type === 'access'
+            ? [
+                [
+                  preview.channel_id,
+                  {
+                    name: preview.channel_name,
+                    direct: preview.channel_type === 'direct_message',
+                  },
+                ],
+              ]
+            : []
+        )
+      ),
+      settled: !names.isPlaceholderData,
+    };
   });
 }

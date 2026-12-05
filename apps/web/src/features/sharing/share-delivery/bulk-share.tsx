@@ -26,7 +26,8 @@ import {
 import {
   type AccessTarget,
   applyItemAccessChange,
-  refreshItemAccess,
+  cancelItemAccessReads,
+  reloadItemAccess,
   useChannelLabels,
   useItemAccess,
 } from './queries/item-access';
@@ -77,20 +78,26 @@ export function BulkShare(props: {
         recipient.t === 'channel' ? [recipient.id] : []
       )
   );
-  const accessRecipientName = (recipient: Recipient) =>
+  // None while a channel's name is still loading, so it can't be removed unnamed.
+  const accessRecipientName = (recipient: Recipient): string | undefined =>
     match(recipient)
+      .with({ t: 'channel' }, ({ id }) => {
+        const { labels, settled } = channels();
+        const name = labels.get(id)?.name;
+        if (name) return name;
+        return settled ? 'Conversation' : undefined;
+      })
       .with(
-        { t: 'channel' },
-        ({ id }) => channels().get(id)?.name || 'Conversation'
+        { t: 'person' },
+        ({ id }) => getDisplayName(tryMacroId(id)) || 'Unknown person'
       )
-      .with({ t: 'person' }, ({ id }) => getDisplayName(tryMacroId(id)) || id)
       .exhaustive();
   const accessRecipientLabel = (recipient: Recipient) =>
     match(recipient)
       .with({ t: 'channel' }, ({ id }) => (
         <ChannelRecipientLabel
           name={accessRecipientName(recipient)}
-          direct={channels().get(id)?.direct ?? false}
+          direct={channels().labels.get(id)?.direct ?? false}
         />
       ))
       .with({ t: 'person' }, ({ id }) => (
@@ -145,6 +152,7 @@ export function BulkShare(props: {
         />
       }
       accessChanged={access.changed}
+      accessApplying={() => access.status().t === 'applying'}
     />
   );
 }
@@ -155,13 +163,16 @@ function useBulkAccess(
   viewerId: Accessor<string | undefined>
 ): BulkAccessState {
   return createBulkAccess(useItemAccess(targets, viewerId), {
-    // The active span does not survive an `await`; each request starts
-    // before its first one.
+    // The active span does not survive an `await`: each call that sends
+    // requests runs inside it and starts them before its first `await`.
     apply: (change, span) => span.run(() => applyItemAccessChange(change)),
     refresh: async (items, span) => {
-      await span.run(() => refreshItemAccess(items));
-      // Open items' Share buttons read their own copies.
-      refetchDocumentShareButtonResource();
+      await cancelItemAccessReads(items);
+      await span.run(() => reloadItemAccess(items));
+      // Open items' Share buttons keep their own copies. Their refresh reads
+      // every item's share settings again, so it goes after the card's reads
+      // settle rather than restarting them.
+      span.run(() => refetchDocumentShareButtonResource());
     },
   });
 }
