@@ -3,10 +3,10 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { DragDropWrapper } from '@core/component/AI/component/DragDrop';
 import { ChatInputProvider } from '@core/component/AI/context';
-import { Show } from 'solid-js';
+import { Skeleton } from '@ui';
+import { Show, Suspense } from 'solid-js';
 import { HomeAgentComposer } from '../home-agent-composer';
 
 /** Desktop Home's idle pane: the agent composer, nothing below it. */
@@ -41,12 +41,15 @@ export function HomeChatStart() {
           >
             <div class="self-end" />
             <div class="min-w-0">
-              <DebugSuspense
-                name="Home.agent-composer"
-                fallback={<div class="min-h-24" />}
+              <Suspense
+                fallback={
+                  <Skeleton.Root label="Loading composer">
+                    <Skeleton.Box radius="xl" class="min-h-24 w-full" />
+                  </Skeleton.Root>
+                }
               >
                 <HomeAgentComposer autoFocus={false} />
-              </DebugSuspense>
+              </Suspense>
             </div>
             <div />
           </div>
