@@ -56,8 +56,11 @@ pub trait FocusStore: Send + Sync + 'static {
     /// from `senders` (lowercased addresses), checked at mail since `since`,
     /// so stale reads take them again: the owner just wrote to them, which can
     /// make them recent contacts. Returns those threads, latest mail first. Reads a
-    /// bounded number of each sender's messages: a sender with more is bulk
-    /// mail, which a note from the owner doesn't put in Focus.
+    /// bounded number of each sender's messages, in no order: a sender with
+    /// more is bulk mail, which a note from the owner doesn't put in Focus.
+    /// Only checks that exist are made due: a stale read that began before the
+    /// owner's mail was stored and records its first check of a thread after
+    /// this ran leaves that check until it expires.
     fn recheck_senders(
         &self,
         link_id: Uuid,

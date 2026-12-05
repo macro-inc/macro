@@ -1,12 +1,19 @@
 use chrono::Utc;
 use email_core::focus::{FocusCategory, FocusVerdict};
+use email_outbound::FocusPgRepository;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
+use sqlx::{Pool, Postgres};
 use {
     email_core::events::EmailEventOrigin, email_core::events::MessageReceivedMetadata,
     email_core::events::MessageSentMetadata, email_core::events::ThreadReadMetadata,
 };
 
 use super::*;
+use crate::outbound::ahead_drafts::AheadRollout;
+use crate::test_support::{
+    Enrolled, NoDueDates, NoProfile, NoReaders, OWNERS_LINK, RecordingClassifier, seed_inbox,
+};
 
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@acme.example").unwrap()
@@ -211,4 +218,81 @@ fn only_new_focus_mail_waiting_on_a_reply_is_drafted_ahead_of_time() {
     let redecided = ClassifyOutcome::Redecided(verdict(true, true));
     assert!(!drafts_ahead(&redecided));
     assert!(!drafts_ahead(&ClassifyOutcome::UpToDate));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email/email/fixtures",
+        scripts("email_focus")
+    )
+)]
+async fn a_recheck_under_way_finishes_though_its_work_is_dropped(pool: Pool<Postgres>) {
+    seed_inbox(&pool, OWNERS_LINK, "owner@acme.example", 3, 5).await;
+    // The vendor's threads, each ruled out by a check good for a week.
+    let threads = sqlx::query_scalar!(
+        r#"
+        INSERT INTO email_thread_focus_checks (thread_id, checked_latest_at, rule_version,
+                                               is_signal, inbox_visible, outcome, recheck_at)
+        SELECT t.id, t.latest_inbound_message_ts, 1, t.is_signal, t.inbox_visible,
+               'ruled_out', now() + interval '7 days'
+        FROM email_threads t
+        JOIN email_messages m ON m.thread_id = t.id
+        WHERE t.link_id = $1
+          AND m.from_contact_id = md5($1::uuid::text || 'vendor')::uuid
+        RETURNING thread_id
+        "#,
+        OWNERS_LINK,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(threads.len(), 3);
+
+    let service = Arc::new(FocusService::new(
+        FocusPgRepository(pool.clone()),
+        NoProfile,
+        RecordingClassifier::new(Duration::ZERO),
+        NoReaders,
+        NoDueDates::default(),
+        Enrolled::owner("owner@acme.example"),
+    ));
+    let shutdown = CancellationToken::new();
+    let ahead = AheadDrafts::new(
+        "http://127.0.0.1:9",
+        "internal-key",
+        AheadRollout::Everyone,
+        TaskTracker::new(),
+        shutdown.clone(),
+    )
+    .unwrap();
+    let rechecks = TaskTracker::new();
+    let work = classification(
+        service,
+        FocusWork::Recheck(Recheck {
+            message_id: Uuid::now_v7(),
+            thread_id: threads[0],
+            link_id: OWNERS_LINK,
+            recipients: vec!["Billing@Vendor.example".to_owned()],
+        }),
+        rechecks.clone(),
+        None,
+        ahead,
+        None,
+        FocusMetrics::default(),
+        tracing::Span::none(),
+    );
+    // Started, then dropped as a stopping worker drops its work in flight.
+    let started = tokio::time::timeout(Duration::ZERO, work).await;
+    assert!(started.is_err(), "the recheck is still under way");
+
+    rechecks.close();
+    rechecks.wait().await;
+    let due = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "due!" FROM email_thread_focus_checks WHERE recheck_at <= now()"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(due, 3);
 }

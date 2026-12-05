@@ -1064,6 +1064,36 @@ async fn a_read_in_full_goes_on_in_the_next_sweep_from_where_it_stopped() {
 }
 
 #[tokio::test]
+async fn an_inbox_that_fails_in_both_walks_of_a_sweep_counts_once() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    // Both phases have more pages than a sweep reads, all ruled out.
+    let noise = || {
+        (0..(SWEEP_PAGES + 5) * 250)
+            .map(|minutes| {
+                let id = Uuid::now_v7();
+                store.noise.lock().unwrap().insert(id);
+                (
+                    id,
+                    noon() - Duration::minutes(i64::try_from(minutes).unwrap()),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let (received, replied) = (noise(), noise());
+    stale_in_phases(&store, &received, &replied);
+    let focus = service(&store, &classifier, &enrolled());
+    let first = focus.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(first.inboxes_read_partway, 1);
+
+    // The recent walk and the read going on both fail in Received and stop
+    // partway in Sent: one inbox, one failure.
+    *store.failing_phase.lock().unwrap() = Some(StalePhase::Received);
+    let second = focus.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((second.inboxes, second.inboxes_failed), (1, 1));
+}
+
+#[tokio::test]
 async fn ready_threads_are_checked_before_a_dry_phase_reads_on() {
     let store = FakeStore::default();
     let classifier = FakeClassifier::answering(Ok(relevant()));

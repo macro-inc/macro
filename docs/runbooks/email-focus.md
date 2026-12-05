@@ -143,6 +143,21 @@ every user reads as unknown and nothing is classified: the backfill's
 `EnrollmentUnknown` count rises and the worker logs the reason
 (`feature_flags.definitions_poll` spans, "can't be evaluated locally").
 
+## Checks that wait for expiry
+
+A thread the stale read rules out gets a row in `email_thread_focus_checks`
+and is not read again until its mail, signal or inbox state changes, the rule
+version is bumped, the owner writes to one of its senders, or the check
+expires (7 days plus up to 7 of jitter). When the owner sends, the worker
+makes due the ruled-out checks of threads from the people written to
+(`email_focus.owner_wrote` spans, "focus recheck failed" in its logs). These
+miss a write and leave the thread until expiry: a recheck that fails, or that a
+worker dies in the middle of (a stopping worker waits for its rechecks); a
+stale read that began before the owner's mail was stored and records the
+thread's first check after the recheck ran; and threads of a sender with more
+than 500 messages in the inbox beyond the 500 read. Deleting a thread's check
+row makes the next sweep that covers it read it again.
+
 ## Drafts written ahead of time
 
 When the worker classifies new incoming mail as a Focus thread waiting on the

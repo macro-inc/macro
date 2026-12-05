@@ -281,6 +281,9 @@ struct SweepProgress {
     rejections_in_a_row: usize,
     /// Stale reads made so far, against an inbox's [`SWEEP_PAGES`].
     pages: usize,
+    /// Whether a walk of the inbox being swept failed to read part of it,
+    /// counted once per inbox however many of its walks did.
+    inbox_failed: bool,
 }
 
 /// Classifies threads for inboxes in the Focus rollout: those with anyone
@@ -916,6 +919,9 @@ where
                 }
             };
             let began = partway.map_or(started, |read| read.began);
+            if std::mem::take(&mut progress.inbox_failed) || walked.is_err() {
+                progress.report.inboxes_failed += 1;
+            }
             match walked {
                 Ok((WalkEnd::Read, _)) => {
                     if in_full {
@@ -944,7 +950,6 @@ where
                 // One inbox that can't be read leaves the others to sweep.
                 Err(error) => {
                     tracing::error!(error = ?error, %link_id, "focus sweep left out an inbox: its threads could not be read");
-                    progress.report.inboxes_failed += 1;
                     saw_them_all = false;
                 }
             }
@@ -974,7 +979,10 @@ where
     /// thread ranks by its received mail; the owner's reply in it is
     /// classified when it is sent. A page that
     /// can't be read ends its phase and the others go on: the pages before it
-    /// are recorded, and the next sweep reads it again.
+    /// are recorded, and the next sweep reads it again. A thread whose check
+    /// fails doesn't hold the walk back, or one that always fails would pin
+    /// it: the recent walk reads it again while its mail is recent, and the
+    /// next read in full from the top does otherwise.
     async fn sweep_inbox(
         &self,
         link_id: Uuid,
@@ -1098,7 +1106,7 @@ where
                     && !matches!(end, WalkEnd::Left)
                 {
                     tracing::error!(error = ?error, %link_id, "focus sweep left part of an inbox: its threads could not be read");
-                    progress.report.inboxes_failed += 1;
+                    progress.inbox_failed = true;
                 }
                 return Ok((end, left));
             }
