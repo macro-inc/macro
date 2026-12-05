@@ -88,7 +88,9 @@ type Segment = { node: Text; start: number };
  */
 function layoutOf(element: Element): 'inline' | 'block' | 'none' {
   if (element.tagName === 'BR') return 'block';
-  if (element.hasAttribute('hidden')) return 'none';
+  // Hidden, or there only for screen readers.
+  if (element.hasAttribute('hidden') || element.classList.contains('sr-only'))
+    return 'none';
   const display = element.isConnected ? getComputedStyle(element).display : '';
   if (!display) return BLOCK_TAGS.has(element.tagName) ? 'block' : 'inline';
   if (display === 'none') return 'none';

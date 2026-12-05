@@ -707,12 +707,10 @@ test('S12 names and mentions: each search the term starts pages on steps', async
       ...(CSS.highlights.get('find-match') ?? []),
       ...(CSS.highlights.get('find-match-active') ?? []),
     ].map((range) => {
+      // Outside the body, a message's own text is its header: the name.
       const element = range.startContainer.parentElement;
-      return element?.closest('[data-find-text]')
-        ? 'sender'
-        : element?.closest('[data-message-content]')
-          ? 'body'
-          : 'other';
+      if (element?.closest('[data-message-content]')) return 'body';
+      return element?.closest('[data-message-id]') ? 'sender' : 'other';
     })
   );
   const stepStart = log.length;

@@ -68,7 +68,6 @@ import {
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
-import { findRow } from '@core/find/rendered-text-index';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { DateValue } from '@core/util/date';
@@ -1283,9 +1282,6 @@ export function Channel(props: ChannelProps) {
                                                   ? 'relative min-h-[100cqh]'
                                                   : 'contents'
                                               }
-                                              // The thread's row, dividers
-                                              // and all, is its root's text.
-                                              {...findRow(item.id)}
                                             >
                                               <ChannelThread
                                                 repliesAsRoots={isPanelRoot()}

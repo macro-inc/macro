@@ -441,6 +441,7 @@ export function createChannelLiveFindWith(
         return list;
       });
 
+      let spannedRequest: unknown;
       const localHits = createMemo<ChannelFindHit[]>(() => {
         const request = typedRequest();
         if (!request) return [];
@@ -454,6 +455,9 @@ export function createChannelLiveFindWith(
           // the loaded messages'.
           mentionsSearchable: !mentionsSearch.failed(),
         });
+        // One span per text typed; rows read meanwhile refine it silently.
+        if (request === spannedRequest) return hits;
+        spannedRequest = request;
         const span = Telemetry.span('find.query');
         span.setAttr('view.kind', 'channel');
         span.setAttr('channel.id', options.channelId());

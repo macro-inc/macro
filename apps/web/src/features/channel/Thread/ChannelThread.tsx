@@ -354,6 +354,7 @@ export function ChannelThread(props: ThreadProps) {
           props.parent().type === 'channel' ? props.parent().id : undefined
         }
         message={props.data()}
+        findKey={props.data().id}
         listMeta={props.listMeta}
         onDismissNewMessages={props.threadActions?.onDismissNewMessages}
       >

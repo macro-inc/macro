@@ -24,9 +24,13 @@ import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 const ROW_ATTRIBUTE = 'data-find-row';
 /** The attribute carrying a row's revision. */
 const REVISION_ATTRIBUTE = 'data-find-revision';
+/** The attribute marking controls inside a row that aren't its text. */
+const SKIP_ATTRIBUTE = 'data-find-skip';
 const ROW_SELECTOR = `[${ROW_ATTRIBUTE}]`;
 /** How many rows' text the index keeps; the least recently read go first. */
 const DEFAULT_MAX_ROWS = 5000;
+/** How much text it keeps in all, in characters (about 4 MB). */
+const DEFAULT_MAX_CHARS = 2_000_000;
 /** How long one chunk of reading may take before yielding the frame. */
 const CHUNK_BUDGET_MS = 4;
 
@@ -42,6 +46,14 @@ export function findRow(key: string, revision?: string) {
   };
 }
 
+/**
+ * The attribute marking an element inside a row as controls, not the row's
+ * text (a toolbar shown on hover), which find never reads or highlights.
+ */
+export function findSkip() {
+  return { [SKIP_ATTRIBUTE]: '' };
+}
+
 type Entry = { revision: string | undefined; text: string };
 
 export type RenderedTextIndex = {
@@ -55,7 +67,7 @@ export type RenderedTextIndex = {
   /** The mounted rows' elements, for highlights over their own text. */
   targets: (root: HTMLElement) => Iterable<FindHighlightTarget>;
   /** What the index holds and has spent reading it. */
-  stats: () => { rows: number; chars: number; readMs: number };
+  stats: () => { rows: number; chars: number; reads: number; readMs: number };
 };
 
 type RenderedTextIndexOptions = {
@@ -65,6 +77,8 @@ type RenderedTextIndexOptions = {
   enabled: Accessor<boolean>;
   /** How many rows' text to keep. */
   maxRows?: number;
+  /** How many characters of text to keep in all. */
+  maxChars?: number;
 };
 
 const keyOf = (element: Element) => element.getAttribute(ROW_ATTRIBUTE);
@@ -76,19 +90,30 @@ const rowSelector = (key: string) =>
 const insideItsRow = (element: Element, key: string) =>
   !!element.parentElement?.closest(rowSelector(key));
 
-/** Another row's element inside this one, whose text is its own. */
+/**
+ * What a row's text leaves out: another row's element inside it (its text
+ * is that row's), controls marked with {@link findSkip}, and an editor open
+ * on the row (a draft, not what the row shows).
+ */
 const otherRow =
   (key: string) =>
   (element: Element): boolean => {
+    if (element.hasAttribute(SKIP_ATTRIBUTE)) return true;
+    if (element.getAttribute('contenteditable') === 'true') return true;
     const other = keyOf(element);
     return other !== null && other !== key;
   };
 
-/** The rows `node` belongs to: its own row and any row it contains. */
-function rowsAround(node: Node, into: Set<Element>) {
+/** The row `node` is in, if any. */
+function rowOf(node: Node, into: Set<Element>) {
   const element = node instanceof Element ? node : node.parentElement;
   const row = element?.closest(ROW_SELECTOR);
   if (row) into.add(row);
+}
+
+/** The rows a node added brings: the row it's in and any it contains. */
+function rowsAdded(node: Node, into: Set<Element>) {
+  rowOf(node, into);
   if (node instanceof Element)
     for (const inner of node.querySelectorAll(ROW_SELECTOR)) into.add(inner);
 }
@@ -108,35 +133,39 @@ export function createRenderedTextIndex(
   options: RenderedTextIndexOptions
 ): RenderedTextIndex {
   const maxRows = options.maxRows ?? DEFAULT_MAX_ROWS;
+  const maxChars = options.maxChars ?? DEFAULT_MAX_CHARS;
   // Insertion order is recency: a row read again moves to the end.
   const entries = new Map<string, Entry>();
   let chars = 0;
+  let reads = 0;
   let readMs = 0;
   const [version, setVersion] = createSignal(0);
 
   const store = (key: string, entry: Entry) => {
     const previous = entries.get(key);
-    if (previous?.text === entry.text && previous.revision === entry.revision)
-      return false;
+    const same =
+      previous?.text === entry.text && previous.revision === entry.revision;
+    // A row read again is the most recent, changed or not.
     if (previous) {
       chars -= previous.text.length;
       entries.delete(key);
     }
     entries.set(key, entry);
     chars += entry.text.length;
-    while (entries.size > maxRows) {
+    while (entries.size > maxRows || (chars > maxChars && entries.size > 1)) {
       const oldest = entries.keys().next().value;
       if (oldest === undefined) break;
       chars -= entries.get(oldest)?.text.length ?? 0;
       entries.delete(oldest);
     }
-    return true;
+    return !same;
   };
 
   /** Reads one row: the text of every element rendering it, in order. */
   const read = (root: HTMLElement, key: string) => {
     const elements = root.querySelectorAll(rowSelector(key));
     if (elements.length === 0) return false;
+    reads++;
     let revision: string | undefined;
     const parts: string[] = [];
     for (const element of elements) {
@@ -169,6 +198,7 @@ export function createRenderedTextIndex(
           root.dataset.findIndex = JSON.stringify({
             rows: entries.size,
             chars,
+            reads,
             readMs: Math.round(readMs * 10) / 10,
           });
         if (changed) setVersion((n) => n + 1);
@@ -186,8 +216,10 @@ export function createRenderedTextIndex(
     const observer = new MutationObserver((mutations) => {
       const rows = new Set<Element>();
       for (const mutation of mutations) {
-        rowsAround(mutation.target, rows);
-        for (const node of mutation.addedNodes) rowsAround(node, rows);
+        // A change reads the row it's in; the list's own children changing
+        // reads only the rows that arrived, not every row still there.
+        rowOf(mutation.target, rows);
+        for (const node of mutation.addedNodes) rowsAdded(node, rows);
       }
       enqueue(rows);
     });
@@ -220,6 +252,6 @@ export function createRenderedTextIndex(
           yield { key, element, skip: otherRow(key) };
       }
     },
-    stats: () => ({ rows: entries.size, chars, readMs }),
+    stats: () => ({ rows: entries.size, chars, reads, readMs }),
   };
 }

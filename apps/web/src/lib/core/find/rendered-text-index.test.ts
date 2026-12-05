@@ -4,7 +4,11 @@ import {
 } from '@core/component/find-highlights';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRenderedTextIndex, findRow } from './rendered-text-index';
+import {
+  createRenderedTextIndex,
+  findRow,
+  findSkip,
+} from './rendered-text-index';
 
 const row = (key: string, revision: string | undefined, html: string) => {
   const element = document.createElement('div');
@@ -100,6 +104,49 @@ describe('createRenderedTextIndex', () => {
     expect(index.stats().rows).toBe(3);
     expect(index.textOf('m0', 'r')).toBeUndefined();
     expect(index.textOf('m4', 'r')).toContain('row 4');
+    dispose();
+  });
+
+  it('reads side-by-side boxes as separate words, and leaves out what isn’t shown, controls and drafts', async () => {
+    const element = row(
+      'm1',
+      'r1',
+      '<div style="display:flex"><div>Ada</div><div>Yesterday</div></div>' +
+        '<span style="display:none">hidden words</span>' +
+        '<span class="sr-only">Unread</span>' +
+        '<div contenteditable="true">a draft</div>'
+    );
+    const toolbar = document.createElement('div');
+    for (const [name, value] of Object.entries(findSkip()))
+      toolbar.setAttribute(name, value);
+    toolbar.textContent = 'React';
+    element.append(toolbar);
+    list.append(element);
+    const { index, dispose } = mount();
+    await vi.runAllTimersAsync();
+    const text = index.textOf('m1', 'r1') ?? '';
+    const pattern = findTextPattern('yesterday');
+    if (!pattern) throw new Error('no pattern');
+    expect(pattern.test(text)).toBe(true);
+    for (const absent of ['hidden', 'Unread', 'draft', 'React'])
+      expect(text).not.toContain(absent);
+    dispose();
+  });
+
+  it('keeps a row read again on screen as the most recent, so it outlives older ones', async () => {
+    for (let i = 0; i < 3; i++)
+      list.append(row(`m${i}`, 'r', `<p>row ${i}</p>`));
+    const { index, dispose } = mount(3);
+    await vi.runAllTimersAsync();
+    // m0 renders again unchanged, then a new row arrives.
+    list.firstElementChild?.append(document.createTextNode(''));
+    await vi.runAllTimersAsync();
+    list.append(row('m3', 'r', '<p>row 3</p>'));
+    await vi.runAllTimersAsync();
+    expect(index.textOf('m0', 'r')).toContain('row 0');
+    expect(index.textOf('m1', 'r')).toBeUndefined();
+    // A row arriving reads that row alone.
+    expect(index.stats().reads).toBe(5);
     dispose();
   });
 });

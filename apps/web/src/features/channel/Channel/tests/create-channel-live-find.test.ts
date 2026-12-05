@@ -421,6 +421,24 @@ describe('channel find as you type', () => {
     harness.dispose();
   });
 
+  it('drops a held key’s repeats back while the match it moved to loads', async () => {
+    const harness = mount(client, timelineKey, {}, [], {
+      loaded: false,
+      prefetchAround: () => new Promise<void>(() => {}),
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    find.next();
+    find.next();
+    expect(find.activeIndex()).toBe(2);
+    find.previous({ repeat: true });
+    expect(find.activeIndex()).toBe(2);
+    find.previous();
+    expect(find.activeIndex()).toBe(1);
+    harness.dispose();
+  });
+
   it('moves nothing after a held key is let go at the end of the known matches', async () => {
     const harness = mount(client, timelineKey, {
       words: { budget: [hit(12, 11), hit(10), hit(9), hit(8)] },
