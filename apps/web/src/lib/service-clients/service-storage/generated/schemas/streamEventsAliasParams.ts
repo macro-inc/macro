@@ -16,10 +16,4 @@ export type StreamEventsAliasParams = {
 `filters` field.
  */
   filters?: string;
-  /**
- * Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both
-are sent. Requires the `public-event-stream` feature; ignored without
-it.
- */
-  cursor?: string;
 };

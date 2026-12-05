@@ -20475,20 +20475,11 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "description": "Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both\nare sent. Requires the `public-event-stream` feature; ignored without\nit.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Server-Sent Events stream of matching public events, ending with a `lagged`, `revoked` or `reset` control event when the server closes it",
+            "description": "Server-Sent Events stream of matching public events, ending with a `lagged` or `revoked` control event when the server closes it",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -20519,16 +20510,6 @@
           },
           "403": {
             "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The cursor is older than the replay window: resync, then reconnect without a cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -35016,15 +34997,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "description": "Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both\nare sent. Requires the `public-event-stream` feature; ignored without\nit.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -35060,16 +35032,6 @@
           },
           "403": {
             "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Cursor older than the replay window",
             "content": {
               "application/json": {
                 "schema": {

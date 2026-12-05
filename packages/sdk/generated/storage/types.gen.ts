@@ -38846,12 +38846,6 @@ export type StreamEventsData = {
          * `filters` field.
          */
         filters?: string;
-        /**
-         * Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both
-         * are sent. Requires the `public-event-stream` feature; ignored without
-         * it.
-         */
-        cursor?: string;
     };
     url: '/events/stream';
 };
@@ -38870,10 +38864,6 @@ export type StreamEventsErrors = {
      */
     403: ErrorResponse;
     /**
-     * The cursor is older than the replay window: resync, then reconnect without a cursor
-     */
-    410: ErrorResponse;
-    /**
      * Too many concurrent streams for this credential
      */
     429: ErrorResponse;
@@ -38887,7 +38877,7 @@ export type StreamEventsError = StreamEventsErrors[keyof StreamEventsErrors];
 
 export type StreamEventsResponses = {
     /**
-     * Server-Sent Events stream of matching public events, ending with a `lagged`, `revoked` or `reset` control event when the server closes it
+     * Server-Sent Events stream of matching public events, ending with a `lagged` or `revoked` control event when the server closes it
      */
     200: string;
 };
@@ -44679,12 +44669,6 @@ export type StreamEventsAliasData = {
          * `filters` field.
          */
         filters?: string;
-        /**
-         * Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both
-         * are sent. Requires the `public-event-stream` feature; ignored without
-         * it.
-         */
-        cursor?: string;
     };
     url: '/webhook/events/stream';
 };
@@ -44702,10 +44686,6 @@ export type StreamEventsAliasErrors = {
      * Forbidden
      */
     403: ErrorResponse;
-    /**
-     * Cursor older than the replay window
-     */
-    410: ErrorResponse;
     /**
      * Too many concurrent streams
      */

@@ -43953,12 +43953,6 @@ export const streamEventsQueryParams = zod.object({
     .describe(
       'URL-encoded JSON array of filters, identical to the persisted webhook\n`filters` field.'
     ),
-  cursor: zod
-    .string()
-    .optional()
-    .describe(
-      'Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both\nare sent. Requires the `public-event-stream` feature; ignored without\nit.'
-    ),
 });
 
 /**
@@ -103495,12 +103489,6 @@ export const streamEventsAliasQueryParams = zod.object({
     .optional()
     .describe(
       'URL-encoded JSON array of filters, identical to the persisted webhook\n`filters` field.'
-    ),
-  cursor: zod
-    .string()
-    .optional()
-    .describe(
-      'Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both\nare sent. Requires the `public-event-stream` feature; ignored without\nit.'
     ),
 });
 
