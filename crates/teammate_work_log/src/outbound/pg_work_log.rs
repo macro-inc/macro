@@ -153,12 +153,21 @@ impl WorkLogRepo for PgWorkLog {
         .fetch_all(&self.pool)
         .await?
         {
-            // Every stored type was written by this crate's EntityType: one
-            // this build can't read is a broken row, not one to hide.
-            let entity_type = link
-                .entity_type
-                .parse::<EntityType>()
-                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+            // The CHECK admits only EntityType's spellings, but a newer build
+            // may store one this build lacks: drop that link, not the page.
+            let entity_type = match link.entity_type.parse::<EntityType>() {
+                Ok(entity_type) => entity_type,
+                Err(error) => {
+                    tracing::warn!(
+                        table = "teammate_work_log_entity",
+                        log_id = %link.log_id,
+                        entity_type = %link.entity_type,
+                        %error,
+                        "skipping a work log link with an unknown entity type"
+                    );
+                    continue;
+                }
+            };
             links.entry(link.log_id).or_default().push(EntityLink {
                 entity_type,
                 entity_id: link.entity_id,

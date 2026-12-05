@@ -28,7 +28,9 @@ each linked to the task and entities it touched. A row's `detail` is its kind's
   asking twice stores one.
 - Readers must share the teammate's team (`TeamMembership`, answered by the
   harness); links and the task they cannot view are left out, never the row.
-- A stored row whose detail does not fit its kind, or whose link has an
-  unknown entity type, fails the read; it is never hidden.
+- A stored row whose detail does not fit its kind fails the read; it is never
+  hidden. A link whose entity type this build does not know (a CHECK admits
+  only `EntityType`'s spellings) is left out with a `warn!`; a new
+  `EntityType` variant needs a migration widening that CHECK.
 - Ids are the writer's, so retries store one row; another teammate's id is a
   conflict. Never put summaries or details in telemetry.
