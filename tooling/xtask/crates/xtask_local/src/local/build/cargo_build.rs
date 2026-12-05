@@ -80,7 +80,8 @@ pub fn run(stage: &Stage, target: Target, only: Option<&[&RustService]>) -> Resu
         }
     }
 
-    let mut cmd = Command::new("cargo");
+    let mut cmd =
+        super::super::build_queue::command(super::super::build_queue::BuildKind::Cargo, "cargo");
     cmd.current_dir(&ws)
         .arg("build")
         .args(&args)
