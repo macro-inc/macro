@@ -46,6 +46,14 @@ pub(crate) const GATEWAY_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 /// take, so a hung call cannot hold back the work after it.
 pub(crate) const BACKGROUND_CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The longest gap, from the end of one registry read to the start of the
+/// next, across which a missing entry counts as missing all along: one
+/// round, with its heartbeat call timing out, and margin. A failed read
+/// makes a longer one, and the count of a missing entry starts again.
+pub(crate) const GATEWAY_READ_GAP_LIMIT: Duration = Duration::from_secs(
+    GATEWAY_HEARTBEAT_INTERVAL.as_secs() + 2 * BACKGROUND_CALL_TIMEOUT.as_secs(),
+);
+
 /// A gateway instance this instance has seen no new heartbeat from for this
 /// long, by its own monotonic clock across its registry reads, is dead: sends
 /// skip and delete the connection rows it left behind. Ten missed

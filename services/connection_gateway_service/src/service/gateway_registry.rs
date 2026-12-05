@@ -19,7 +19,7 @@ use crate::{
         BACKGROUND_CALL_TIMEOUT, GATEWAY_CLOCK_SKEW_MARGIN, GATEWAY_DEAD_AFTER,
         GATEWAY_EVICT_SELF_AFTER, GATEWAY_FORGET_AFTER, GATEWAY_FORGET_LIMIT_PER_ROUND,
         GATEWAY_HEARD_OF_CAPACITY, GATEWAY_HEARTBEAT_INTERVAL, GATEWAY_OBSERVED_CAPACITY,
-        GATEWAY_SNAPSHOT_MAX_AGE,
+        GATEWAY_READ_GAP_LIMIT, GATEWAY_SNAPSHOT_MAX_AGE,
     },
     model::connection::StoredConnectionEntity,
     service::connection::ConnectionManager,
@@ -183,16 +183,21 @@ impl Liveness<'_> {
 /// What this instance has seen of each gateway instance across its registry
 /// reads. It calls one dead once it has gone [GATEWAY_DEAD_AFTER] of its own
 /// monotonic time without seeing a new heartbeat from it, so no instance's
-/// wall clock, its own included, can make a live one read as dead. An entry
-/// that goes missing takes with it any heartbeat written since the read
-/// before, so the count starts again from the read that found it missing,
-/// unless the instance is dead already.
+/// wall clock, its own included, can make a live one read as dead.
+///
+/// A missing entry is weaker evidence: it takes with it any heartbeat written
+/// since the read before. Absence counts only across reads at most
+/// [GATEWAY_READ_GAP_LIMIT] apart, so the count starts again from the read
+/// that finds an entry missing, and from the first read after a gap, unless
+/// the instance is dead already.
 #[derive(Debug, Default)]
 pub(crate) struct RegistryObserver {
     seen: HashMap<GatewayId, Observation>,
     /// Instances rows name that the registry did not hold, to watch from the
     /// next read on.
     heard_of: HashSet<GatewayId>,
+    /// When the latest read ended.
+    last_read_ended: Option<Instant>,
 }
 
 #[derive(Debug)]
@@ -201,12 +206,14 @@ struct Observation {
     heartbeat: Option<u64>,
     /// When this instance began waiting for a heartbeat newer than
     /// `heartbeat`: the end of the read that first showed it or, for an
-    /// instance missing before it was judged dead, of the first read that
-    /// found it missing.
+    /// instance missing before it was judged dead, of the first read of an
+    /// unbroken run that found it missing.
     since: Instant,
     /// What the latest read held for it.
     entry: Held,
-    /// Judged dead by a read; it stays dead until a new heartbeat.
+    /// Judged dead by the latest read. Once it is, absence restarts no
+    /// count: it stays dead until a new heartbeat, or until its entry reads
+    /// as unreadable.
     dead: bool,
 }
 
@@ -226,7 +233,8 @@ impl RegistryObserver {
     /// before a read starts: only reads that started after an instance was
     /// heard of count as finding it missing.
     /// At most [GATEWAY_HEARD_OF_CAPACITY] a read, and none once it watches
-    /// [GATEWAY_OBSERVED_CAPACITY]: one it does not hear of is relayed to.
+    /// [GATEWAY_OBSERVED_CAPACITY]: an instance it does not watch is never
+    /// judged, and its rows are relayed to.
     pub(crate) fn hear(&mut self, gateways: impl IntoIterator<Item = GatewayId>) {
         for gateway in gateways {
             if self.heard_of.len() >= GATEWAY_HEARD_OF_CAPACITY
@@ -250,7 +258,14 @@ impl RegistryObserver {
         records: Vec<GatewayRecord>,
     ) -> RegistrySnapshot {
         let held: HashSet<&GatewayId> = records.iter().map(|record| &record.gateway_id).collect();
+        // An entry deleted and written back between two reads leaves no
+        // trace, so absence seen across a gap says nothing about the gap.
+        let unbroken = self.last_read_ended.is_some_and(|ended| {
+            read_at.saturating_duration_since(ended) <= GATEWAY_READ_GAP_LIMIT
+        });
+        self.last_read_ended = Some(read_ended);
         for record in &records {
+            let room = self.seen.len() < GATEWAY_OBSERVED_CAPACITY;
             let entry = match record.heartbeat_at {
                 Some(_) => Held::Readable,
                 None => Held::Unreadable,
@@ -266,7 +281,7 @@ impl RegistryObserver {
                     }
                     observation.entry = entry;
                 }
-                Entry::Vacant(vacant) => {
+                Entry::Vacant(vacant) if room => {
                     vacant.insert(Observation {
                         heartbeat: record.heartbeat_at,
                         since: read_ended,
@@ -274,20 +289,25 @@ impl RegistryObserver {
                         dead: false,
                     });
                 }
+                Entry::Vacant(_) => {}
             }
         }
         for (gateway, observation) in &mut self.seen {
-            if !held.contains(gateway) && !matches!(observation.entry, Held::Missing(_)) {
+            if held.contains(gateway) {
+                continue;
+            }
+            let newly_missing = !matches!(observation.entry, Held::Missing(_));
+            if newly_missing {
                 observation.entry = Held::Missing(read_ended);
-                // Any heartbeat written since the last read that held it is
-                // gone with the entry, and reads may have failed meanwhile.
-                if !observation.dead {
-                    observation.since = read_ended;
-                }
+            }
+            // Any heartbeat written since the last read that held it is gone
+            // with the entry, and one may have come and gone in a gap.
+            if !observation.dead && (newly_missing || !unbroken) {
+                observation.since = read_ended;
             }
         }
         for gateway in self.heard_of.drain() {
-            if !held.contains(&gateway) {
+            if !held.contains(&gateway) && self.seen.len() < GATEWAY_OBSERVED_CAPACITY {
                 self.seen.entry(gateway).or_insert(Observation {
                     heartbeat: None,
                     since: read_ended,
@@ -304,8 +324,7 @@ impl RegistryObserver {
 
         for observation in self.seen.values_mut() {
             observation.dead = observation.entry != Held::Unreadable
-                && (observation.dead
-                    || read_at.saturating_duration_since(observation.since) >= GATEWAY_DEAD_AFTER);
+                && read_at.saturating_duration_since(observation.since) >= GATEWAY_DEAD_AFTER;
         }
         let dead = self
             .seen
