@@ -7,8 +7,16 @@ fail() {
   exit 1
 }
 
-# Production rollouts need their own approval; this workflow refuses them.
-[ "$ENVIRONMENT" = "dev" ] || fail "environment must be dev, not '$ENVIRONMENT'"
+[[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+# Prod only from main, by a repository admin or maintainer (`role_name`: the
+# legacy `permission` field reports maintain as write).
+if [[ $ENVIRONMENT == prod ]]; then
+  [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] || fail "a prod rollout is only dispatched by hand"
+  [[ $GITHUB_REF == refs/heads/main ]] || fail "a prod rollout is dispatched from main"
+  role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
+  [[ $role == admin || $role == maintain ]] \
+    || fail "a prod rollout needs a repository admin or maintainer; $GITHUB_ACTOR is $role"
+fi
 
 # Immutable versions only: a name, a date and a letter. Never a branch,
 # 'latest' or 'main'.
@@ -30,22 +38,4 @@ git merge-base --is-ancestor "$SOURCE_SHA" origin/main || fail "source_sha $SOUR
 git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \
   || fail "source_sha $SOURCE_SHA predates $TRACE_WIRING (agent trace wiring)"
 
-# Empty: every agent computer in the environment, which image-upgrade reads
-# from its database (at most 50 there too).
-count="every agent"
-if [ -n "$COMPUTERS" ]; then
-  uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-  [[ "$COMPUTERS" =~ ^$uuid(,$uuid)*$ ]] || fail "computers must be comma-separated computer ids"
-  count=$(tr ',' '\n' <<<"$COMPUTERS" | sort -u | wc -l)
-  [ "$count" -eq "$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)" ] || fail "a computer is named twice"
-  [ "$count" -le 50 ] || fail "at most 50 computers per rollout"
-fi
-
-[[ "$BATCH_SIZE" =~ ^[1-5]$ ]] || fail "batch_size must be 1 to 5"
-[[ "$IDLE_WAIT_MINUTES" =~ ^[0-9]+$ ]] && [ "$IDLE_WAIT_MINUTES" -le 1440 ] \
-  || fail "idle_wait_minutes must be 0 to 1440"
-[[ "$RECONNECT_TIMEOUT_MINUTES" =~ ^[0-9]+$ ]] \
-  && [ "$RECONNECT_TIMEOUT_MINUTES" -ge 1 ] && [ "$RECONNECT_TIMEOUT_MINUTES" -le 30 ] \
-  || fail "reconnect_timeout_minutes must be 1 to 30"
-
-echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) onto $count computer(s) in $ENVIRONMENT, $BATCH_SIZE at a time"
+echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) out in $ENVIRONMENT"
