@@ -448,6 +448,12 @@ export function PptxEditor() {
   const focusInput = () => input?.focus({ preventScroll: true });
   const focusStage = () => stage?.focus({ preventScroll: true });
   const refocus = () => (editor.editing() ? focusInput() : focusStage());
+  /**
+   * Where focus goes once the slide's context menu has closed, when the
+   * chosen item opened somewhere to type: the menu holds focus until then,
+   * and would hand it back to the slide.
+   */
+  let focusAfterMenu: (() => void) | undefined;
 
   const startEditing = async (shape: number, at?: Point) => {
     setTableRange(null);
@@ -1430,6 +1436,13 @@ export function PptxEditor() {
         !active || active === document.body || root.contains(active);
       if (!inEditor || active === stage) return;
       if (active?.closest('[role="menu"],[role="dialog"]')) return;
+      // An open ribbon menu takes Escape even before focus moves into it
+      // (the selection stays).
+      if (
+        e.key === 'Escape' &&
+        root.querySelector('[aria-haspopup][aria-expanded="true"]')
+      )
+        return;
       // Buttons keep their own Enter, Space, and Tab behavior.
       const onControl = active && active !== document.body;
       if (onControl && ['Enter', ' ', 'Tab'].includes(e.key)) return;
@@ -2659,7 +2672,10 @@ export function PptxEditor() {
                   >
                     <ContextMenu
                       onOpenChange={(open) => {
-                        if (!open) queueMicrotask(refocus);
+                        if (!open)
+                          queueMicrotask(() => {
+                            if (!focusAfterMenu) refocus();
+                          });
                       }}
                     >
                       <ContextMenu.Trigger
@@ -2817,7 +2833,16 @@ export function PptxEditor() {
                         </Show>
                       </ContextMenu.Trigger>
                       <ContextMenu.Portal>
-                        <ContextMenuContent class="w-64">
+                        <ContextMenuContent
+                          class="w-64"
+                          onCloseAutoFocus={(e) => {
+                            const focus = focusAfterMenu;
+                            if (!focus) return;
+                            focusAfterMenu = undefined;
+                            e.preventDefault();
+                            focus();
+                          }}
+                        >
                           <Show
                             when={
                               masterActive() && menuTarget().kind === 'canvas'
@@ -2967,7 +2992,15 @@ export function PptxEditor() {
                                 },
                                 newComment: readonly()
                                   ? undefined
-                                  : () => comments.newComment(),
+                                  : () => {
+                                      focusAfterMenu = () =>
+                                        root
+                                          .querySelector<HTMLElement>(
+                                            '[data-comment-draft] textarea'
+                                          )
+                                          ?.focus();
+                                      comments.newComment();
+                                    },
                                 spelling: spellMenu(),
                               }}
                             />
