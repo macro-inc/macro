@@ -19,7 +19,10 @@ use opentelemetry::trace::{SpanContext, TraceContextExt as _};
 use std::{
     collections::{HashMap, HashSet, hash_map::RandomState},
     hash::BuildHasher,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 use tokio::{
     sync::{mpsc, watch},
@@ -69,6 +72,11 @@ pub(crate) struct OrphanLedger {
     /// Keys rows by a hash of their key, so a send checks its rows without
     /// copying their keys. Two rows that collide only delay one of them.
     hasher: RandomState,
+    /// Where in its rows the next send starts looking, moved on by every
+    /// send. Sends read an entity's rows in the same order, so from a fixed
+    /// start they would offer only the first rows, already queued or tried,
+    /// while the rest waited.
+    rotation: AtomicUsize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,10 +87,11 @@ enum Mark {
 }
 
 impl OrphanLedger {
-    /// Offers the first [ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND] of `entries` to
-    /// `send` in order, up to `limit` it takes, skipping rows queued already
-    /// or tried within [ORPHAN_PRUNE_DEDUPE_WINDOW]. Stops at the first
-    /// `send` refuses. Returns how many it took.
+    /// Offers up to [ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND] of `entries` to
+    /// `send` in order, from a point that moves on with each send and wraps
+    /// around, up to `limit` it takes, skipping rows queued already or tried
+    /// within [ORPHAN_PRUNE_DEDUPE_WINDOW]. Stops at the first `send`
+    /// refuses. Returns how many it took.
     pub(crate) fn queue(
         &self,
         entries: &[&StoredConnectionEntity],
@@ -92,10 +101,13 @@ impl OrphanLedger {
         if entries.is_empty() {
             return 0;
         }
+        let scanned = entries.len().min(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND);
+        let start = self.rotation.fetch_add(scanned, Ordering::Relaxed) % entries.len();
+        let (before, after) = entries.split_at(start);
         let now = Instant::now();
         let mut marks = self.lock();
         let mut queued = 0;
-        for entry in entries.iter().take(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND) {
+        for entry in after.iter().chain(before).take(scanned) {
             if queued >= limit {
                 break;
             }

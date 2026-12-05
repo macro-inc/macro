@@ -325,28 +325,32 @@ fn the_ledger_takes_rows_up_to_the_limit_and_stops_at_a_full_queue() {
 }
 
 #[test]
-fn a_send_looks_at_a_bounded_number_of_its_orphans() {
+fn a_send_looks_at_a_bounded_number_of_its_orphans_from_where_the_last_stopped() {
     let ledger = OrphanLedger::default();
     let rows = dead_rows(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND + 1);
     let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
-    let (scanned, past) = entries.split_at(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND);
-    assert_eq!(
-        ledger.queue(scanned, scanned.len(), |_| true),
-        ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND
-    );
-
-    let mut offered = 0;
-    let taken = ledger.queue(&entries, entries.len(), |_| {
-        offered += 1;
+    let mut offered = Vec::new();
+    let mut offer = |entry: &StoredConnectionEntity| {
+        offered.push(entry.connection_id.clone());
         true
-    });
+    };
+
     assert_eq!(
-        (taken, offered),
-        (0, 0),
-        "the row past the rows already queued waits for them to go"
+        ledger.queue(&entries, entries.len(), &mut offer),
+        ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND,
+        "a send looks at no more of its rows than the scan limit"
     );
-    assert_eq!(ledger.queue(past, 1, |_| true), 1);
-    assert_eq!(ledger.queue(&[], 1, |_| true), 0);
+    assert_eq!(
+        ledger.queue(&entries, entries.len(), &mut offer),
+        1,
+        "the next send starts past the rows the last one looked at"
+    );
+    assert_eq!(ledger.queue(&entries, entries.len(), &mut offer), 0);
+    assert_eq!(ledger.queue(&[], 1, &mut offer), 0);
+    assert_eq!(offered.len(), rows.len());
+    offered.sort();
+    offered.dedup();
+    assert_eq!(offered.len(), rows.len(), "every row came up, and once");
 }
 
 #[tokio::test(start_paused = true)]
