@@ -102,7 +102,7 @@ pub(crate) async fn fetch_ownerless_link_ids(
                 l.disconnect_requested_at IS NULL
                 AND l.deleting_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM public."User" u WHERE u.id = l.macro_id)
-                AND l.provider IN ('GMAIL', 'OUTLOOK')
+                AND l.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
             ORDER BY
                 l.id
             LIMIT $1
@@ -129,7 +129,7 @@ pub(crate) async fn fetch_unused_link_ids(
             WHERE
                 l.macro_id NOT LIKE '%@macro.com'
                 AND l.created_at < NOW() - (make_interval(days => $1))
-                AND l.provider IN ('GMAIL', 'OUTLOOK')
+                AND l.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
             GROUP BY
                 l.id
             HAVING
@@ -156,7 +156,7 @@ pub(crate) async fn fetch_inactive_link_ids(
                 public.email_user_history h ON l.id = h.link_id
             WHERE
                 l.macro_id NOT LIKE '%@macro.com'
-                AND l.provider IN ('GMAIL', 'OUTLOOK')
+                AND l.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
             GROUP BY
                 l.id
             HAVING

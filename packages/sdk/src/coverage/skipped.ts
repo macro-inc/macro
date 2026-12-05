@@ -294,6 +294,13 @@ export const emailExcluded = [
   'getReadReceiptPixel',
   'healthCheckLinks',
   'healthHandler',
+  // Interactive account enrollment accepts passwords only in Macro's connection dialog.
+  'imapConnect',
+  // Mail server setup and folder routing belong to the owner's mailbox settings UI.
+  'getImapMailboxSettings',
+  'updateImapMailboxSettings',
+  'imapDiscover',
+  'imapSuggestion',
   'initUser',
   'listBackfillGmail',
   'patchSettings',
@@ -491,6 +498,11 @@ export const storageExcluded = [
   'meetingLeave',
   'meetingParticipants',
   'mentionPreviews',
+  // An agent's approval request card: a person in the channel reads and
+  // answers it with a normal session in the app. Agent SDK credentials cannot.
+  'agentApprovalsApprove',
+  'agentApprovalsDecline',
+  'agentApprovalsState',
   // The v1 vault, and the human review of agent access requests, require a
   // normal human session and item access. Agent SDK credentials cannot access it.
   'passwordsActivity',
