@@ -151,7 +151,7 @@ export async function main({ macro }: CodeContext) { return { data: null }; }`,
     const comparisons = oracle.check(program, result);
     if (
       comparisons.length !== entry.sites.length ||
-      comparisons.some((site) => site.status !== "agreement")
+      comparisons.some((site) => site.status !== "agree")
     ) {
       throw new Error(
         `SDK checker integration failed: ${JSON.stringify(comparisons)}`,

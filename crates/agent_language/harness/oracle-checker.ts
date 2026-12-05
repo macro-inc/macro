@@ -7,20 +7,141 @@ import { type CheckResult, type Program, programs, rustBatch } from "./io.ts";
 export interface CheckerTable {
   receivers: Record<
     string,
-    { class?: string; members: Record<string, unknown> }
+    { class?: string; extends?: string; members: Record<string, unknown> }
   >;
   types?: Record<string, unknown>;
 }
 
-export interface SiteComparison {
+/**
+ * Why a Rust key the checker did not name is still sound:
+ * - `subclass`: the analyzer lists every subclass of a declared class (Q7/N11);
+ *   the receiver is a transitive table subclass of a checker receiver.
+ * - `unresolved-union`: the receiver is (a subclass of) a union constituent the
+ *   checker could not resolve the member on.
+ * - `narrowing`: TypeScript narrowed the receiver by control flow, which the
+ *   analyzer does not do (Q8); the receiver is in its declared type.
+ */
+export type Explanation = "subclass" | "unresolved-union" | "narrowing";
+const explanationOrder: Explanation[] = [
+  "subclass",
+  "unresolved-union",
+  "narrowing",
+];
+
+export type SiteStatus = "agree" | "over-report" | "mismatch";
+
+export interface SiteContext {
+  /** Table receivers at the site whose member the checker could not resolve. */
+  unresolved?: string[];
+  /** Table receivers in the receiver's un-narrowed type that have the member. */
+  narrowed?: string[];
+}
+
+export interface SiteClassification {
+  status: SiteStatus;
+  /** Set on an over-report whose every extra key is explained. */
+  explanation?: Explanation;
+  /** Rust keys the checker did not name, with their explanation if any. */
+  extra: { key: string; explanation?: Explanation }[];
+  /** Checker keys missing from the Rust set: soundness failures. */
+  missing: string[];
+}
+
+export interface SiteComparison extends SiteClassification {
   id: string;
   line: number;
   col: number;
   rust: string[];
   checker: string[];
-  status: "agreement" | "mismatch" | "unresolved";
+  /** Why the checker resolved the site only partially, if it did. */
   reason?: string;
   declarations: string[];
+}
+
+/** Class -> parent class, from the table's `class`/`extends` entries. */
+export function superclassesOf(table: CheckerTable): Map<string, string> {
+  const parents = new Map<string, string>();
+  for (const receiver of Object.values(table.receivers)) {
+    if (receiver.class && receiver.extends) {
+      parents.set(receiver.class, receiver.extends);
+    }
+  }
+  return parents;
+}
+
+function splitKey(key: string): { receiver: string; member: string } {
+  const dot = key.lastIndexOf(".");
+  return { receiver: key.slice(0, dot), member: key.slice(dot + 1) };
+}
+
+function isStrictSubclass(
+  child: string,
+  ancestor: string,
+  parents: ReadonlyMap<string, string>,
+): boolean {
+  const seen = new Set<string>([child]);
+  for (
+    let current = parents.get(child);
+    current !== undefined && !seen.has(current);
+    current = parents.get(current)
+  ) {
+    if (current === ancestor) return true;
+    seen.add(current);
+  }
+  return false;
+}
+
+/** `receiver` is `base` or the same path on a transitive subclass of its owner. */
+function covers(
+  receiver: string,
+  base: string,
+  parents: ReadonlyMap<string, string>,
+): boolean {
+  if (receiver === base) return true;
+  const [head = "", ...rest] = receiver.split(".");
+  const [baseHead = "", ...baseRest] = base.split(".");
+  return rest.join(".") === baseRest.join(".") &&
+    isStrictSubclass(head, baseHead, parents);
+}
+
+/** Classify one site by comparing the Rust key set with the checker's. */
+export function classifySite(
+  rust: readonly string[],
+  checker: readonly string[],
+  parents: ReadonlyMap<string, string>,
+  context: SiteContext = {},
+): SiteClassification {
+  const rustSet = new Set(rust);
+  const checkerSet = new Set(checker);
+  const missing = sorted(checker.filter((key) => !rustSet.has(key)));
+  const extra = sorted(rust.filter((key) => !checkerSet.has(key))).map(
+    (key) => {
+      const { receiver, member } = splitKey(key);
+      const explanation = explanationOrder.find((kind) => {
+        if (kind === "subclass") {
+          return checker.some((known) => {
+            const base = splitKey(known);
+            return base.member === member &&
+              covers(receiver, base.receiver, parents);
+          });
+        }
+        const bases = kind === "unresolved-union"
+          ? context.unresolved
+          : context.narrowed;
+        return (bases ?? []).some((base) => covers(receiver, base, parents));
+      });
+      return explanation ? { key, explanation } : { key };
+    },
+  );
+  if (missing.length) return { status: "mismatch", extra, missing };
+  if (!extra.length) return { status: "agree", extra, missing };
+  if (extra.some((entry) => !entry.explanation)) {
+    return { status: "over-report", extra, missing };
+  }
+  const explanation = explanationOrder.findLast((kind) =>
+    extra.some((entry) => entry.explanation === kind)
+  );
+  return { status: "over-report", explanation, extra, missing };
 }
 
 interface TypeExport {
@@ -86,10 +207,14 @@ export class CheckerOracle {
   private readonly virtual = new Map<string, string>();
   private readonly sourceTypes: string;
   private previous: ts.Program;
+  private readonly parents: Map<string, string>;
   readonly missingAmbientTypes: string[] = [];
+  /** TypeScript diagnostics for the program last passed to `check`. */
+  typeErrors: string[] = [];
 
   constructor(private readonly table: CheckerTable, sdk = defaultSdk) {
     this.sdk = resolve(sdk);
+    this.parents = superclassesOf(table);
     this.sourcePath = resolve(this.sdk, "__agent_language_oracle__.ts");
     this.ambientPath = resolve(this.sdk, "__agent_language_context__.d.ts");
     this.host = ts.createCompilerHost(options, true);
@@ -192,6 +317,7 @@ export class CheckerOracle {
   }
 
   check(program: Program, result: CheckResult): SiteComparison[] {
+    this.typeErrors = [];
     if (!result.accepted || !result.analysis) return [];
     this.virtual.set(this.sourcePath, program.src + "\n" + this.sourceTypes);
     this.previous = ts.createProgram({
@@ -206,6 +332,18 @@ export class CheckerOracle {
       throw new Error("Virtual checker sources are missing");
     }
     const checker = this.previous.getTypeChecker();
+    this.typeErrors = [
+      ...this.previous.getSyntacticDiagnostics(source),
+      ...this.previous.getSemanticDiagnostics(source),
+    ].map((diagnostic) => {
+      const point = diagnostic.start === undefined
+        ? undefined
+        : source.getLineAndCharacterOfPosition(diagnostic.start);
+      const where = point ? `${point.line + 1}:${point.character + 1} ` : "";
+      return `${where}TS${diagnostic.code} ${
+        ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")
+      }`;
+    });
     const aliases = new Map<string, ts.Type>();
     for (const statement of ambient.statements) {
       if (!ts.isTypeAliasDeclaration(statement)) continue;
@@ -329,6 +467,26 @@ export class CheckerOracle {
       return [];
     };
 
+    // The receiver's type before control-flow narrowing (Q8: the analyzer
+    // does not narrow): identifiers by declared type, then member types.
+    const declaredTypes = (expression: ts.Expression): ts.Type[] => {
+      expression = unwrap(expression);
+      if (ts.isIdentifier(expression)) {
+        const symbol = checker.getSymbolAtLocation(expression);
+        if (symbol) return constituents(checker.getTypeOfSymbol(symbol));
+      }
+      if (ts.isPropertyAccessExpression(expression)) {
+        const member = expression.name.text;
+        return declaredTypes(expression.expression).flatMap((owner) => {
+          const property = checker.getPropertyOfType(owner, member);
+          return property
+            ? constituents(checker.getTypeOfSymbol(property))
+            : [];
+        });
+      }
+      return constituents(checker.getTypeAtLocation(expression));
+    };
+
     const accesses: ts.PropertyAccessExpression[] = [];
     const visit = (node: ts.Node): void => {
       if (ts.isPropertyAccessExpression(node)) accesses.push(node);
@@ -356,22 +514,22 @@ export class CheckerOracle {
     };
     const comparisons: SiteComparison[] = [];
     for (const [location, site] of grouped) {
-      const comparison: SiteComparison = {
-        id: program.id,
-        line: site.line,
-        col: site.col,
-        rust: sorted(site.keys),
-        checker: [],
-        status: "unresolved",
-        declarations: [],
-      };
+      const rust = sorted(site.keys);
       const matching = accesses.filter((node) =>
         position(node.name) === location
       );
       if (matching.length !== 1) {
-        comparison.reason =
-          `Location identifies ${matching.length} SDK member accesses; use the member identifier's start`;
-        comparisons.push(comparison);
+        comparisons.push({
+          id: program.id,
+          line: site.line,
+          col: site.col,
+          rust,
+          checker: [],
+          ...classifySite(rust, [], this.parents),
+          reason:
+            `Location identifies ${matching.length} SDK member accesses; use the member identifier's start`,
+          declarations: [],
+        });
         continue;
       }
       const access = matching[0];
@@ -380,6 +538,7 @@ export class CheckerOracle {
       const keys = new Set<string>();
       const declarations = new Set<string>();
       const missing: string[] = [];
+      const unresolved: string[] = [];
       const receiverUnion = constituents(
         checker.getTypeAtLocation(access.expression),
       ).filter(useful);
@@ -391,6 +550,7 @@ export class CheckerOracle {
           missing.push(
             `${receiver}.${access.name.text} has no SDK declaration`,
           );
+          unresolved.push(receiver);
           continue;
         }
         const memberType = checker.getTypeOfSymbolAtLocation(property, access);
@@ -399,6 +559,7 @@ export class CheckerOracle {
         const signatures = memberType.getCallSignatures();
         if (called && !signatures.length) {
           missing.push(`${receiver}.${access.name.text} has no call signature`);
+          unresolved.push(receiver);
           continue;
         }
         const memberDeclarations = called
@@ -446,6 +607,8 @@ export class CheckerOracle {
               checker.typeToString(constituent)
             }`,
           );
+          const name = constituent.getSymbol()?.name;
+          if (name) unresolved.push(name);
         }
       }
       if (
@@ -455,14 +618,26 @@ export class CheckerOracle {
       ) {
         missing.push("Receiver has an unresolved any/unknown constituent");
       }
-      comparison.checker = sorted(keys);
-      comparison.declarations = sorted(declarations);
-      if (missing.length) comparison.reason = missing.join("; ");
-      else {comparison.status =
-          comparison.checker.join("\n") === comparison.rust.join("\n")
-            ? "agreement"
-            : "mismatch";}
-      comparisons.push(comparison);
+      const narrowed = sorted(
+        declaredTypes(access.expression).filter(useful).flatMap(namesForType),
+      ).filter((name) => {
+        const type = receiverTypes.get(name);
+        return type && checker.getPropertyOfType(type, access.name.text);
+      });
+      const checkerKeys = sorted(keys);
+      comparisons.push({
+        id: program.id,
+        line: site.line,
+        col: site.col,
+        rust,
+        checker: checkerKeys,
+        ...classifySite(rust, checkerKeys, this.parents, {
+          unresolved: sorted(unresolved),
+          narrowed,
+        }),
+        ...(missing.length ? { reason: missing.join("; ") } : {}),
+        declarations: sorted(declarations),
+      });
     }
     return comparisons;
   }
@@ -507,10 +682,34 @@ async function main(): Promise<void> {
     programs: 0,
     accepted: 0,
     rejected: 0,
+    typeErrorPrograms: 0,
     sites: 0,
-    agreements: 0,
-    mismatches: 0,
-    unresolved: 0,
+    agree: 0,
+    overReport: 0,
+    explainedBySubclass: 0,
+    explainedByUnresolvedUnion: 0,
+    explainedByNarrowing: 0,
+    unexplainedOverReport: 0,
+    mismatch: 0,
+    partiallyResolved: 0,
+  };
+  // Over-reported keys, by their own explanation (a site counts once above,
+  // under the weakest explanation any of its keys needed).
+  const extraKeys = {
+    subclass: 0,
+    unresolvedUnion: 0,
+    narrowing: 0,
+    unexplained: 0,
+  };
+  const keyBucket: Record<Explanation, keyof typeof extraKeys> = {
+    "subclass": "subclass",
+    "unresolved-union": "unresolvedUnion",
+    "narrowing": "narrowing",
+  };
+  const byExplanation: Record<Explanation, keyof typeof counts> = {
+    "subclass": "explainedBySubclass",
+    "unresolved-union": "explainedByUnresolvedUnion",
+    "narrowing": "explainedByNarrowing",
   };
   for await (
     const { program, result } of rustBatch(programs(paths), tablePath, command)
@@ -526,27 +725,46 @@ async function main(): Promise<void> {
         `Accepted program ${program.id} has no analysis; pass --table to the CLI`,
       );
     }
-    for (const comparison of oracle.check(program, result)) {
+    const comparisons = oracle.check(program, result);
+    if (oracle.typeErrors.length) {
+      counts.typeErrorPrograms++;
+      console.log(
+        JSON.stringify({ id: program.id, typeErrors: oracle.typeErrors }),
+      );
+    }
+    for (const comparison of comparisons) {
       counts.sites++;
-      if (comparison.status === "agreement") counts.agreements++;
-      else {
-        if (comparison.status === "mismatch") counts.mismatches++;
-        else counts.unresolved++;
-        console.log(JSON.stringify(comparison));
-        await Deno.mkdir(output, { recursive: true });
-        const path = resolve(
-          output,
-          `${counts.programs}-${comparison.line}-${comparison.col}.json`,
-        );
-        await Deno.writeTextFile(
-          path,
-          JSON.stringify({ ...comparison, src: program.src }, null, 2) + "\n",
-        );
+      if (comparison.reason) counts.partiallyResolved++;
+      for (const { explanation } of comparison.extra) {
+        extraKeys[explanation ? keyBucket[explanation] : "unexplained"]++;
       }
+      if (comparison.status === "agree") {
+        counts.agree++;
+        continue;
+      }
+      if (comparison.status === "mismatch") counts.mismatch++;
+      else {
+        counts.overReport++;
+        if (comparison.explanation) {
+          counts[byExplanation[comparison.explanation]]++;
+        } else counts.unexplainedOverReport++;
+      }
+      console.log(JSON.stringify(comparison));
+      await Deno.mkdir(output, { recursive: true });
+      const path = resolve(
+        output,
+        `${counts.programs}-${comparison.line}-${comparison.col}.json`,
+      );
+      await Deno.writeTextFile(
+        path,
+        JSON.stringify({ ...comparison, src: program.src }, null, 2) + "\n",
+      );
     }
   }
-  console.log(JSON.stringify({ oracle: "typescript-checker", ...counts }));
-  if (counts.mismatches || counts.unresolved) Deno.exitCode = 1;
+  console.log(
+    JSON.stringify({ oracle: "typescript-checker", ...counts, extraKeys }),
+  );
+  if (counts.mismatch || counts.unexplainedOverReport) Deno.exitCode = 1;
 }
 
 if (import.meta.main) await main();

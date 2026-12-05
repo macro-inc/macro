@@ -94,13 +94,33 @@ is external to this harness.
   timeouts. This fake self-check establishes T1–T4 for the fake, not correctness
   of the real SDK table.
 - `oracle-checker.ts --table T`: the TypeScript checker loads real
-  `packages/sdk/src` declarations, with ambient context and SDK types. It
+  `packages/sdk/src` declarations, with ambient context and SDK types (every SDK
+  class name is an ambient type, as the host declares them for `deno check`). It
   resolves each reported member-token location to declarations and maps the
   static receiver to table names, preserving subclasses, unions, namespaces and
-  sub-object owners. It reports agreements, mismatches and unresolved sites
-  separately. `--sdk DIR` overrides the SDK source location. Casts, narrowing or
-  conservative subclass sets can legitimately differ from the analyzer; those
-  remain visible for triage.
+  sub-object owners. `--sdk DIR` overrides the SDK source location. Each site is
+  classified by comparing the checker's key set with Rust's:
+  - `agree`: equal sets.
+  - `over-report`: the checker's set is a strict subset. It is explained when
+    every extra key is on a transitive table subclass (`class`/`extends`) of a
+    checker receiver with the same member (Q7/N11 lists every subclass), on a
+    union constituent the checker could not resolve the member on, or on a
+    receiver TypeScript narrowed away by control flow (Q8: the analyzer does not
+    narrow). Sites and extra keys are counted per explanation.
+  - `mismatch`: a checker key is missing from Rust's set, a soundness failure.
+
+  The run exits nonzero only on a mismatch or an unexplained over-report; every
+  non-agreeing site is printed and written to `--out` for triage. It also prints
+  each program's TypeScript diagnostics and counts the programs with any
+  (`typeErrorPrograms`): static types of an ill-typed program are not reliable
+  evidence. Section 8 examples 5 and 10 analyze but do not type-check against
+  the real SDK, so the oracle runs on `../tests/fixtures/examples-typed/`,
+  minimally fixed copies of every example (its README lists the fixes);
+  `../tests/fixtures/examples/` stays the analyzer tests' input:
+
+  ```sh
+  just agent-language-oracles crates/agent_language/tests/fixtures/tables/sdk.json crates/agent_language/tests/fixtures/examples-typed
+  ```
 
 Both oracles skip analyzer-rejected programs. Use the generated catalog when
 available, otherwise the analyzer fixture table. `oracle-checker-smoke.ts`
@@ -133,13 +153,17 @@ On Deno 2.9.6, before the Rust CLI was available:
   63 seconds, 674 accepted; 668 exact transpiler trees, five explained renames,
   one explained older-emitter elision, zero unexplained differences.
 - Real SDK checker: nine programs, 15 agreeing sites; all 15 incorrect-key
-  mutations detected. Fake runtime: 16 seeds, 72 observed request keys, zero
-  missing keys; deliberate underreporting detected 18 violations over four
-  seeds.
+  mutations detected. Against the Rust CLI and `tables/sdk.json`:
+  `examples-typed` has 57 sites, 56 agree, one over-report explained by
+  narrowing (example 10's `content`, also with subclass keys), zero type errors;
+  the original `examples` add example 10's `webUrl` over-report (explained by
+  subclass) and two ill-typed programs. Fake runtime: 16 seeds, 72 observed
+  request keys, zero missing keys; deliberate underreporting detected 18
+  violations over four seeds.
 - B2 fixture table: 64 seeds, 67,136 member and 221,524 value self-checks; zero
-  invariant failures. Eight harness tests pass, including 2,000 streamed batch
-  requests, 16 rewrite-classifier cases, killed infinite-loop handling, deep
-  parser input and pinned-runtime elision behavior.
+  invariant failures. Nine harness tests pass, including 2,000 streamed batch
+  requests, 16 rewrite-classifier cases, checker site classification, killed
+  infinite-loop handling, deep parser input and pinned-runtime elision behavior.
 
 These figures validate the independent harness and fixtures. They are not Rust
 parser/analyzer agreement results; run the recipes against the integrated CLI
