@@ -32,9 +32,7 @@ fn admin_error<Err: std::error::Error + Send + Sync + 'static>(
             AdminError::Invalid { message }
         }
         RuntimeAdminError::Changed { .. } => AdminError::Conflict { message },
-        RuntimeAdminError::NoMajor
-        | RuntimeAdminError::NoRelease(_)
-        | RuntimeAdminError::OtherMajor { .. }
+        RuntimeAdminError::NoRelease
         | RuntimeAdminError::Refused(
             PromoteRefusal::NotReleased(_) | PromoteRefusal::WrongMajor { .. },
         ) => AdminError::Refused { message },

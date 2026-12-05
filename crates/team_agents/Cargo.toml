@@ -10,6 +10,7 @@ inbound = [
   "dep:axum",
   "dep:macro_authorization",
   "dep:model-error-response",
+  "dep:serde_json",
   "dep:utoipa",
   "calendar_events/schema",
   "hosted_runtimes/schema",
@@ -67,6 +68,7 @@ rand = { workspace = true }
 reqwest = { workspace = true, optional = true, features = ["socks"] }
 rootcause = { workspace = true }
 serde = { workspace = true }
+serde_repr = { workspace = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }

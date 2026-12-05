@@ -321,6 +321,37 @@ async fn personal_property_values_require_definition_access(pool: PgPool) -> any
     );
     let owner = MacroUserIdStr::parse_from_str(OWNER)?.into_owned();
     let teammate = MacroUserIdStr::parse_from_str(EDITOR)?.into_owned();
+    // Historical values use the same current definition policy, independently
+    // of access to the record that holds the event.
+    use activity::domain::property_visibility::ActivityPropertyVisibility;
+    for (viewer, expected) in [
+        (&owner, vec![text, select, shared]),
+        (&teammate, vec![shared]),
+    ] {
+        let visible = service
+            .visible_properties(
+                Some(&model_owner::Owner::User(viewer.clone())),
+                &[text, select, shared, Uuid::nil()],
+            )
+            .await
+            .map_err(anyhow::Error::msg)?;
+        assert_eq!(visible, expected.into_iter().collect());
+    }
+    let team_visible = service
+        .visible_properties(
+            Some(&model_owner::Owner::Team(team)),
+            &[text, select, shared],
+        )
+        .await
+        .map_err(anyhow::Error::msg)?;
+    assert_eq!(team_visible, [shared].into_iter().collect());
+    assert!(
+        service
+            .visible_properties(None, &[text, select, shared])
+            .await
+            .map_err(anyhow::Error::msg)?
+            .is_empty()
+    );
     for (id, kind) in [
         (&contact, EntityType::CrmContact),
         (&document, EntityType::Document),

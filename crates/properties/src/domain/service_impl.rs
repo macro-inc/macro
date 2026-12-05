@@ -1,5 +1,6 @@
 //! Service implementation for properties.
 
+mod activity_visibility;
 mod helpers;
 mod options;
 mod start_and_due;

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 pub enum AgentsCommand {
     /// The area's state.
-    Status,
+    Status {},
 }
 
 /// What a [`AgentsCommand`] did.
@@ -29,7 +29,7 @@ pub enum AgentsCommand {
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 pub enum AgentsOutcome {
     /// The area's state.
-    Status,
+    Status {},
 }
 
 impl AgentsCommand {
@@ -41,7 +41,7 @@ impl AgentsCommand {
     /// The id it acts on, for spans.
     pub fn target(&self) -> Option<String> {
         match self {
-            Self::Status => None,
+            Self::Status {} => None,
         }
     }
 }

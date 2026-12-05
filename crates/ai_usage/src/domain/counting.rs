@@ -38,9 +38,10 @@ impl AiUsageEnforcement {
 /// mode choice is the Auto composer routing a prompt to Chat or Code; agent
 /// activity summary is the live status line over a running session's tool calls; email
 /// focus classifies incoming mail in the background; a non-billable agent
-/// session is background work its opener chose not to bill; a free-model reply
-/// draft is written by the model every plan gets.
-pub const NON_BILLABLE_AI_FEATURES: [AiFeature; 10] = [
+/// session is background work its opener chose not to bill; a routine code
+/// upgrade rewrites a routine for a newer SDK, which the user did not ask for;
+/// a free-model reply draft is written by the model every plan gets.
+pub const NON_BILLABLE_AI_FEATURES: [AiFeature; 11] = [
     AiFeature::Memory,
     AiFeature::AiProjection,
     AiFeature::CallSummary,
@@ -50,6 +51,7 @@ pub const NON_BILLABLE_AI_FEATURES: [AiFeature; 10] = [
     AiFeature::AgentActivitySummary,
     AiFeature::EmailFocus,
     AiFeature::NonBillableAgentSession,
+    AiFeature::RoutineCodeUpgrade,
     AiFeature::EmailDraftReplyFree,
 ];
 
@@ -66,6 +68,7 @@ pub const fn is_billable_feature(feature: AiFeature) -> bool {
         | AiFeature::AgentActivitySummary
         | AiFeature::EmailFocus
         | AiFeature::NonBillableAgentSession
+        | AiFeature::RoutineCodeUpgrade
         | AiFeature::EmailDraftReplyFree => false,
         AiFeature::Chat
         | AiFeature::Automation
@@ -77,6 +80,7 @@ pub const fn is_billable_feature(feature: AiFeature) -> bool {
         | AiFeature::AgentRepositoryChoice
         | AiFeature::ImageGeneration
         | AiFeature::WebSearch
+        | AiFeature::RoutineCondition
         | AiFeature::EmailDraftReply => true,
     }
 }
