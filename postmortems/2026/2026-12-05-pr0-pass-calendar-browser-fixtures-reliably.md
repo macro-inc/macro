@@ -48,8 +48,9 @@ intercepting the hover. The axis test required a wider gutter even when CI's
 fallback fonts fit within 46 px. The fixture Vite configurations omitted the
 sandboxed-frame plugin, so dependency discovery could invalidate module URLs
 during navigation. The details test could sample placement before Floating UI
-finished shifting it. The color fixture directed input to the hex field while
-the picker could still be assigning initial focus.
+finished shifting it. The guest editor fixture could press the grid before the
+editor began handling outside presses. The color fixture directed input to the
+hex field while the picker could still be assigning initial focus.
 
 ## Fix
 
@@ -58,8 +59,8 @@ popover own its initial focus. Scope the menu tests to the correct host and
 accessible item, then overlap the people submenu once open. Test the localized
 gutter's actual fit and alignment. Register
 the fixture bundling plugin and reuse the existing resilient fixture loader.
-Wait for the expanded popover to fit and for color-picker autofocus before
-typing, then verify that the calendar color was saved and painted.
+Wait for the expanded popover to fit and for editor and color-picker autofocus
+before interacting. Verify that the calendar color was saved and painted.
 
 ## How it was found
 

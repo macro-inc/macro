@@ -261,6 +261,8 @@ test.describe('desktop guest editors', () => {
           page,
         }) => {
           const { dialog } = await openGuestEditor(page, editor, 'grid');
+          // Opening the editor schedules outside-press handling and autofocus.
+          await expect(dialog.getByPlaceholder('Add guests...')).toBeFocused();
           const details = page.getByRole('dialog', { name: 'Planning review' });
           const created = page
             .getByRole('list', { name: 'New events' })
