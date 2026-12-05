@@ -115,14 +115,12 @@ for (const provider of PROVIDERS) {
       await dock.getByRole('button', { name: 'Reply', exact: true }).tap();
       const composer = page.getByRole('dialog', { name: 'Reply composer' });
       const editor = composer.getByRole('textbox', { name: /reference files/ });
-      const sheet = page.getByRole('dialog', { name: 'Draft options' });
       await editor.tap();
       await editor.pressSequentially('Half a thought');
       await composer.getByRole('button', { name: 'Go Back' }).tap();
-      await sheet.getByRole('button', { name: 'Save Draft' }).tap();
       await expect(composer).toHaveCount(0);
       await expect.poll(() => hasDraft(mailbox, ids['Sent note'])).toBe(true);
-      const draft = page.getByRole('button', { name: /^Draft/ });
+      const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
       await expect(draft).toContainText('Half a thought');
       saw('STL-071');
     });
@@ -156,20 +154,14 @@ test.describe('a shared thread and an empty reply, on a phone', () => {
     await expect(dock.getByRole('button', { name: 'Forward' })).toHaveCount(0);
     saw('STL-107', 'F-110');
 
-    // A thread with a saved reply opens it on a phone; leaving it saved
-    // shows the reply's row.
+    // A thread with a saved reply shows the reply's row on a phone and does
+    // not open its composer.
     await mailbox.open(`/app/email/${empty}`);
     const composer = page.getByRole('dialog', { name: 'Reply composer' });
-    await expect(composer).toBeVisible();
-    await composer.getByRole('button', { name: 'Go Back' }).tap();
-    await page
-      .getByRole('dialog', { name: 'Draft options' })
-      .getByRole('button', { name: 'Save Draft' })
-      .tap();
+    await expect(
+      page.getByRole('button', { name: /^Draft(?! reply)/ })
+    ).toContainText('No text yet');
     await expect(composer).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Draft/ })).toContainText(
-      'No text yet'
-    );
     saw('STL-071');
   });
 });

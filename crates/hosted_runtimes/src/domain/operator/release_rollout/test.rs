@@ -1099,7 +1099,7 @@ async fn a_channel_that_does_not_follow_keeps_its_target() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     rollout
         .channels
-        .set_target(&stable(), &version("1.0.0"), now())
+        .set_target(&stable(), None, &version("1.0.0"), now())
         .await
         .unwrap();
 

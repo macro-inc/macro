@@ -5344,6 +5344,55 @@ export const getCallParticipantsResponse = zod
   .describe('A live RTC room roster.');
 
 /**
+ * @summary Read all saved channel, link, and team grants for a call's share menu.
+ */
+export const getCallSharePermissionsParams = zod.object({
+  call_id: zod.uuid().describe('Call ID'),
+});
+
+export const getCallSharePermissionsResponse = zod.object({
+  channelSharePermissions: zod
+    .array(
+      zod
+        .object({
+          access_level: zod
+            .enum(['view', 'comment', 'edit', 'owner'])
+            .describe('Ordered from least to most access top -> bottom'),
+          channel_id: zod.string().describe('The channel id'),
+        })
+        .describe('The channel share permission')
+    )
+    .nullish()
+    .describe('The channel share permissions for the item'),
+  id: zod.string().describe('The share permission id'),
+  linkShare: zod
+    .union([
+      zod.null(),
+      zod
+        .enum(['PUBLIC', 'TEAM'])
+        .describe('Defines who can access an item through its share link.'),
+    ])
+    .optional(),
+  linkShareAccessLevel: zod
+    .union([
+      zod.null(),
+      zod
+        .enum(['view', 'comment', 'edit', 'owner'])
+        .describe('Ordered from least to most access top -> bottom'),
+    ])
+    .optional(),
+  owner: zod.string().describe('The owner of the item'),
+  teamShareAccessLevel: zod
+    .union([
+      zod.null(),
+      zod
+        .enum(['view', 'comment', 'edit', 'owner'])
+        .describe('Ordered from least to most access top -> bottom'),
+    ])
+    .optional(),
+});
+
+/**
  * @summary Stream the recording bytes for a call record the caller may view.
  */
 export const getCallRecordingParams = zod.object({
@@ -9113,9 +9162,9 @@ export const setEmailSyncBody = zod
 /**
  * @summary Toggle `hidden` on a CRM company. Hiding also disables
 `email_sync` and soft-hides every contact under the company.
-Un-hide restores contact visibility only; `email_sync` is left
-untouched (the team must re-enable it explicitly). Contact rows
-and contact sources survive the cycle.
+Un-hide restores contacts and enables email sync unless a company domain
+is team-blocked, queuing consent-aware history backfill in the same
+transaction. Contact rows and contact sources survive the cycle.
  */
 export const setCompanyHiddenParams = zod.object({
   company_id: zod.uuid().describe('The CRM company to update'),
@@ -9126,7 +9175,7 @@ export const setCompanyHiddenBody = zod
     hidden: zod
       .boolean()
       .describe(
-        'New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts;\n`email_sync` is left untouched and the team must re-enable it\nexplicitly.'
+        'New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts. Email sync resumes\nunless a company domain is team-blocked, and consent-aware history\nbackfill is queued in the same transaction.'
       ),
   })
   .describe('Request body for `PUT \/companies\/{company_id}\/hidden`.');
@@ -43755,6 +43804,24 @@ export const accessRequestsRemoveDirectParams = zod.object({
 export const accessRequestsRemoveDirectResponseDefault = null;
 
 export const accessRequestsRemoveDirectResponse = zod.unknown();
+
+/**
+ * @summary List the people outside the caller's team who can already open a document
+(such as a task) or project the caller can edit: those it is shared with by name, and the
+members of channels it is shared into that the caller is in.
+ */
+export const getOutsideTeamPeopleParams = zod.object({
+  entity_type: zod.string().describe('Entity type (document or initiative)'),
+  entity_id: zod.string().describe('Entity ID'),
+});
+
+export const getOutsideTeamPeopleResponse = zod
+  .object({
+    user_ids: zod
+      .array(zod.string())
+      .describe('Their user ids, the people it is shared with by name first.'),
+  })
+  .describe("The people outside the caller's team who can open an entity.");
 
 /**
  * @summary Get the current user's permission for a given entity.

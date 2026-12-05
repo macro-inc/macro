@@ -279,8 +279,13 @@ export const emailExcluded = [
   'deleteLink',
   'disableLinkCalendar',
   'disableSync',
+  // Draft reply is a Mail button and its settings: an agent writes its own
+  // reply drafts with the draft methods it already has.
+  'draftReply',
+  'draftReplyOrigins',
   'getBackfillGmail',
   'getBackfillGmailActive',
+  'getDraftReplySettings',
   'getMessagesBatch',
   'getReadReceiptPixel',
   'healthCheckLinks',
@@ -288,6 +293,7 @@ export const emailExcluded = [
   'initUser',
   'listBackfillGmail',
   'patchSettings',
+  'putDraftReplySettings',
   'resyncLink',
 ] as const satisfies readonly (keyof EmailSdk)[];
 
@@ -343,8 +349,14 @@ export const scheduledActionExcluded = [
   'scheduledActionHealth',
 ] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
-export const scheduledActionBacklog =
-  [] as const satisfies readonly (keyof ScheduledActionSdk)[];
+export const scheduledActionBacklog = [
+  // Routine AI usage ships behind the app's routine-usage flag; wrap it on
+  // the routine and its runs when that rolls out. The list form is the
+  // routines page's batch read.
+  'getScheduledActionRunUsage',
+  'getScheduledActionUsage',
+  'listScheduledActionsUsage',
+] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
 export const searchExcluded = [
   'simpleUnifiedSearch',
@@ -439,6 +451,8 @@ export const storageExcluded = [
   'getLocationHandler',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
+  // Suggestions for the web app's assignee picker.
+  'getOutsideTeamPeople',
   'getPendingProjectsHandler',
   'getProjectsHandler',
   'getRingStatus',

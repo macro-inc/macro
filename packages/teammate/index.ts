@@ -53,6 +53,7 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { isHelloScript } from './behavior/capabilities/identity/prompt.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { wakeStatus } from './behavior/capabilities/status/context.ts';
 import { steerPorts } from './behavior/capabilities/steer/context.ts';
@@ -61,6 +62,7 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { childEnvironment } from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -379,10 +381,19 @@ export const scripts: Scripts = {
           // One deadline for the check and the run: the run gets what the
           // check left.
           const startedAt = performance.now();
-          const checked = await precheck(
-            source,
-            Math.min(checkDeadlineMs, timeoutMs)
-          );
+          // A new agent's hello is checked already (`isHelloScript`): its
+          // first wake never waits on a cold checker.
+          const hello = isHelloScript(source);
+          if (hello) {
+            span.set('agent.script_check.prechecked', 'hello');
+            span.set(
+              'agent.intro.since_start_ms',
+              Math.round(process.uptime() * 1000)
+            );
+          }
+          const checked: Precheck = hello
+            ? { kind: 'checked', errors: undefined }
+            : await precheck(source, Math.min(checkDeadlineMs, timeoutMs));
           // Why this process didn't check it, so its own process checks it cold.
           if (checked.kind === 'unchecked')
             span.set('agent.script_check.skipped', checked.why);
@@ -590,12 +601,32 @@ const harness = {
 /** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
 export const steer = steerPorts(base);
 
+/** The teammate's Home Manager switches since the last wake, as spans (`behavior/agent/home-switches.ts`). */
+const reportHomeSwitches = homeSwitches({
+  disk: base.disk,
+  trace,
+  log: base.join(
+    base.config.home,
+    '.local',
+    'state',
+    'macro-home',
+    'activations.jsonl'
+  ),
+});
+
 const piAgent = agentPi({
   roles: base.config.roles,
   openSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
+    // Inside the wake's span: a switch it ran is its child. Never fails the wake.
+    await reportHomeSwitches().catch((error: unknown) =>
+      base.log.event('home', {
+        reported: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      })
+    );
     const { kind, id } = run.session;
     await copyTranscript(kind, id);
     const committed = sessionCopies.committed(kind, id);

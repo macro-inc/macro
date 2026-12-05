@@ -757,6 +757,51 @@
         }) guestBinaryDefinitions
       );
 
+      # The teammate guest daemon (`teammates_admin guest serve`), baked into
+      # the Macro computer image beside macrod. Its own pruned workspace and
+      # deps: it builds with no features, so without the operator
+      # subcommands and the harness's domain crates (no sqlx, axum or AWS),
+      # which one cargo run with macrod's default features can't express.
+      teammateGuestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
+        name = "macro-box-teammate-guest";
+        root = ../.;
+        memberDirs = workspaceDepClosures.teammates_admin;
+        inherit crateDirSrc rootDepsSrc;
+        outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
+      };
+
+      teammateGuestCommonArgs =
+        commonArgs
+        // teammateGuestWorkspace.lockCheck
+        // {
+          inherit (teammateGuestWorkspace) src cargoVendorDir;
+          # No --locked: the pruned lock is not cargo's own serialization.
+          cargoExtraArgs = "--offline --no-default-features --package teammates_admin --bin teammates_admin";
+          CARGO_PROFILE = "release";
+          doCheck = false;
+        };
+
+      teammateGuestCargoArtifacts = craneLib.buildDepsOnly (
+        teammateGuestCommonArgs
+        // {
+          inherit (teammateGuestWorkspace) dummySrc;
+          pname = "macro-box-teammate-guest-deps";
+          cargoCheckCommand = "true";
+        }
+      );
+
+      teammateGuestPackage = craneLib.buildPackage (
+        teammateGuestCommonArgs
+        // {
+          pname = "macro-box-teammate-guest";
+          cargoArtifacts = teammateGuestCargoArtifacts;
+          installPhaseCommand = ''
+            install -Dm0755 target/release/teammates_admin "$out/bin/teammates_admin"
+          '';
+          meta.mainProgram = "teammates_admin";
+        }
+      );
+
       deployServiceBinaryPackages = pkgs.lib.listToAttrs (
         map (def: {
           name = "deploy-service-binaries-${def.serviceName}";
@@ -1326,6 +1371,18 @@
                   guestWorkspace.src
                 ]
               }
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') teammateGuestWorkspace.patchDirs
+                )
+                [
+                  teammateGuestCargoArtifacts.src
+                  teammateGuestWorkspace.src
+                ]
+              }
               touch $out
             '';
         pruned-deploy-src-starter-agent =
@@ -1421,6 +1478,9 @@
       // dopplerConfigBinPackages
       // deployServiceBinaryPackages
       // guestBinaryPackages
+      // {
+        macro-box-teammate-guest = teammateGuestPackage;
+      }
       // {
         deploy-service-binaries-document-storage-service = documentStorageDeployBinaries;
         deploy-service-binaries-email-service = emailServiceDeployBinaries;

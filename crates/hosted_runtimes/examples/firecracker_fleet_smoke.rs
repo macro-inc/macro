@@ -141,6 +141,7 @@ async fn main() -> Result<(), rootcause::Report> {
         },
         traceparent: None,
         role: hosted_runtimes::domain::enrollment::ComputerRole::Person,
+        guest_secret: None,
     };
     println!("host {:?}", fleet.host().await?);
 

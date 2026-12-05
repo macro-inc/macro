@@ -79,7 +79,7 @@ pub(super) async fn insert_hosted_pairing(
             (id, code, device_secret_hash, requested_name, host_info,
              expires_at,
              status, harness_id, approved_by)
-        VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $9, $7, $8)
         "#,
         pairing.id.as_uuid(),
         pairing.code,
@@ -89,6 +89,7 @@ pub(super) async fn insert_hosted_pairing(
         pairing.expires_at,
         harness_id,
         approved_by,
+        PairingStatus::Approved as PairingStatus,
     )
     .execute(&mut **tx)
     .await
@@ -168,7 +169,7 @@ impl PgHarnessRepo {
                 // Read after taking the harness lock: a concurrent claim may
                 // have committed while this transaction waited for it.
                 let existing_pairing = sqlx::query!(
-                    "SELECT id, status FROM harness_pairing_requests WHERE harness_id = $1",
+                    r#"SELECT id, status AS "status: PairingStatus" FROM harness_pairing_requests WHERE harness_id = $1"#,
                     harness_id,
                 )
                 .fetch_optional(&mut *tx)
@@ -180,17 +181,17 @@ impl PgHarnessRepo {
                             .into_dynamic(),
                     )
                 })?;
-                match existing_pairing {
-                    Some(row) if row.status == "approved" => {
-                        let pairing_id = row.id;
+                match existing_pairing.map(|row| (row.id, row.status)) {
+                    Some((pairing_id, PairingStatus::Approved)) => {
                         sqlx::query!(
                             r#"
                         UPDATE harness_pairing_requests
                         SET device_secret_hash = $2
-                        WHERE id = $1 AND status = 'approved'
+                        WHERE id = $1 AND status = $3
                         "#,
                             pairing_id,
                             &pairing.device_secret_hash[..],
+                            PairingStatus::Approved as PairingStatus,
                         )
                         .execute(&mut *tx)
                         .await
@@ -205,7 +206,7 @@ impl PgHarnessRepo {
                             pairing_id: PairingId::new_from_uuid(pairing_id),
                         }
                     }
-                    _ => {
+                    Some((_, PairingStatus::Pending | PairingStatus::Claimed)) | None => {
                         sqlx::query!(
                             r#"
                         UPDATE harness_tokens

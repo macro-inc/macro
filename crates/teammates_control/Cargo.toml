@@ -1,0 +1,38 @@
+[package]
+edition = "2024"
+name = "teammates_control"
+publish = false
+version = "0.1.0"
+
+[features]
+default = []
+# `POST /internal/admin`, for agent_harness_service.
+inbound = [
+  "dep:axum",
+  "dep:macro_authorization",
+  "dep:utoipa",
+  "hosted_runtimes/schema",
+  "macro_authorization/axum",
+]
+# Each area's handler over its owning crate's admin service.
+outbound = ["hosted_runtimes/ports"]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
+macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+model_user = { path = "../model_user" }
+rootcause = { workspace = true }
+semver = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+uuid = { workspace = true }
