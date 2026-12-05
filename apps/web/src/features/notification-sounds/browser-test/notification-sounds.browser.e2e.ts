@@ -5,6 +5,8 @@ declare global {
   interface Window {
     tonesPlayed: number;
     audioContexts: AudioContext[];
+    mediaElements: HTMLMediaElement[];
+    routedPeak: () => number;
   }
 }
 
@@ -16,6 +18,12 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.tonesPlayed = 0;
     window.audioContexts = [];
+    window.mediaElements = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      if (!window.mediaElements.includes(this)) window.mediaElements.push(this);
+      return play.call(this);
+    };
     const createOscillator = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function (this: AudioContext) {
       window.tonesPlayed += 1;
@@ -296,4 +304,61 @@ test('call audio starts only while a call runs and plays its chimes', async ({
   await expect.poll(() => contextStates(page)).toEqual(['suspended']);
   await tap(page);
   expect(await contextStates(page)).toEqual(['suspended']);
+});
+
+test('call chimes reach the chosen speaker, which goes quiet and pauses with audio', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.setCallSpeaker('default');
+    window.setCallActive(true);
+  });
+  await tap(page);
+  await expect.poll(() => contextStates(page)).toEqual(['running']);
+  const speakerPaused = () =>
+    page.evaluate(() => window.mediaElements.map((element) => element.paused));
+  await expect.poll(speakerPaused).toEqual([false]);
+
+  // Listen to what the speaker element plays, from a separate context.
+  await page.evaluate(() => {
+    const element = window.mediaElements[0];
+    const stream = element?.srcObject;
+    if (!(stream instanceof MediaStream)) throw new Error('no routed stream');
+    const listener = new AudioContext();
+    const analyser = listener.createAnalyser();
+    listener.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let peak = 0;
+    const sample = () => {
+      analyser.getFloatTimeDomainData(samples);
+      for (const value of samples) peak = Math.max(peak, Math.abs(value));
+      requestAnimationFrame(sample);
+    };
+    sample();
+    window.routedPeak = () => {
+      const value = peak;
+      peak = 0;
+      return value;
+    };
+  });
+
+  await page.evaluate(() => window.playCallSound('join'));
+  await expect
+    .poll(() => page.evaluate(() => window.routedPeak()))
+    .toBeGreaterThan(0.05);
+  // Once the chime ends the speaker carries silence. Chromium never looped the
+  // tail as Safari did; this guards the wiring through the persistent node.
+  await expect
+    .poll(() => page.evaluate(() => window.routedPeak()))
+    .toBeLessThan(0.0005);
+
+  // Audio suspends with the call over, and the speaker element stops with it.
+  await page.evaluate(() => window.setCallActive(false));
+  await expect.poll(() => contextStates(page)).toContain('suspended');
+  await expect.poll(speakerPaused).toEqual([true]);
+
+  // The next call starts it again for its chimes.
+  await page.evaluate(() => window.setCallActive(true));
+  await tap(page);
+  await expect.poll(speakerPaused).toEqual([false]);
 });

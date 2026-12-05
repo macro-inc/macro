@@ -3,13 +3,41 @@ import { createSoundPlayer } from './sound-player';
 
 const oscillators: { onended: (() => void) | null }[] = [];
 const contexts: FakeAudioContext[] = [];
+const streamDestinations: { stream: object }[] = [];
 
-class FakeAudioContext {
+/** An audio node that remembers what it is connected to. */
+type FakeNode = { outputs: Set<object> };
+const nodes: FakeNode[] = [];
+
+function fakeNode<T extends object>(extra: T): T & FakeNode {
+  const outputs = new Set<object>();
+  const node = {
+    ...extra,
+    outputs,
+    connect: vi.fn((target: object) => {
+      outputs.add(target);
+    }),
+    disconnect: vi.fn((target?: object) => {
+      if (target) outputs.delete(target);
+      else outputs.clear();
+    }),
+  };
+  nodes.push(node);
+  return node;
+}
+
+/** How many nodes still feed `target`. */
+function inputsOf(target: object) {
+  return nodes.filter((node) => node.outputs.has(target)).length;
+}
+
+class FakeAudioContext extends EventTarget {
   state = 'suspended';
   destination = {};
   currentTime = 0;
 
   constructor() {
+    super();
     contexts.push(this);
   }
 
@@ -27,28 +55,28 @@ class FakeAudioContext {
       linearRampToValueAtTime: vi.fn(),
       exponentialRampToValueAtTime: vi.fn(),
     };
-    return { gain: param, connect: vi.fn(), disconnect: vi.fn() };
+    return fakeNode({ gain: param });
   }
 
   createOscillator() {
-    const oscillator = {
+    const oscillator = fakeNode({
       type: 'sine',
       frequency: {
         setValueAtTime: vi.fn(),
         exponentialRampToValueAtTime: vi.fn(),
       },
       onended: null,
-      connect: vi.fn(),
-      disconnect: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
-    };
+    });
     oscillators.push(oscillator);
     return oscillator;
   }
 
   createMediaStreamDestination() {
-    return { stream: {} };
+    const destination = { stream: {} };
+    streamDestinations.push(destination);
+    return destination;
   }
 
   async close() {
@@ -91,6 +119,8 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLMediaElement.prototype, 'setSinkId');
   oscillators.length = 0;
   contexts.length = 0;
+  nodes.length = 0;
+  streamDestinations.length = 0;
 });
 
 /** Ends every tone scheduled so far, as the audio clock reaching its stop. */
@@ -185,6 +215,60 @@ it('routes to the chosen speaker and stops once the call clears it', async () =>
   await player.syncOutput();
 
   expect(pause).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the chosen speaker stream fed after cues end', async () => {
+  // Safari loops the last audio a MediaStream destination received once its
+  // last input disconnects, which replayed the join cue's tail as a beep.
+  const player = createSoundPlayer(() => 'speaker-1');
+  player.setKeepRunning(true);
+  const destination = () => streamDestinations[0] ?? {};
+
+  await player.play('call-join', 1);
+  expect(oscillators.length).toBeGreaterThan(0);
+  endTones();
+  await player.play('call-leave', 1);
+  endTones();
+
+  expect(streamDestinations).toHaveLength(1);
+  expect(inputsOf(destination())).toBe(1);
+  // Every cue node is disconnected; only the stream's own input remains.
+  expect(nodes.filter((node) => node.outputs.size > 0)).toHaveLength(1);
+});
+
+it('pauses the chosen speaker while suspended and restarts it for the next cue', async () => {
+  const player = createSoundPlayer(() => 'speaker-1');
+  await player.play('call-join', 1);
+  endTones();
+  await Promise.resolve();
+  const [context] = contexts;
+  expect(context?.state).toBe('suspended');
+  expect(pause).toHaveBeenCalledTimes(1);
+
+  await player.play('call-join', 1);
+
+  expect(context?.state).toBe('running');
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(oscillators.length).toBeGreaterThan(0);
+});
+
+it('pauses the chosen speaker while the OS interrupts audio, then resumes for the next cue', async () => {
+  const player = createSoundPlayer(() => 'speaker-1');
+  player.setKeepRunning(true);
+  await player.play('call-join', 1);
+  endTones();
+  const [context] = contexts;
+  expect(pause).not.toHaveBeenCalled();
+
+  // Safari reports a phone call or Siri taking the device as "interrupted".
+  if (context) context.state = 'interrupted';
+  context?.dispatchEvent(new Event('statechange'));
+  expect(pause).toHaveBeenCalledTimes(1);
+
+  await player.play('call-join', 1);
+  expect(context?.state).toBe('running');
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(oscillators.length).toBeGreaterThan(0);
 });
 
 it('starts the speaker a call chooses after audio was unlocked', async () => {
