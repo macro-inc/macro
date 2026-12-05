@@ -570,7 +570,9 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
             slide_number,
             footer,
         } => header_footer(after, slides, *slide_number, footer.as_deref()),
-        Check::NoDrawnChrome { slides, footer } => no_drawn_chrome(after, slides, footer.as_deref()),
+        Check::NoDrawnChrome { slides, footer } => {
+            no_drawn_chrome(after, slides, footer.as_deref())
+        }
     }
 }
 
@@ -591,7 +593,9 @@ fn header_footer(
                 .filter(|h| h.footer)
                 .and_then(|h| h.footer_text.as_deref());
             if !text.is_some_and(|t| t.to_lowercase().contains(&wanted.to_lowercase())) {
-                problems.push(format!("slide {number} footer is {text:?}, expected {wanted:?}"));
+                problems.push(format!(
+                    "slide {number} footer is {text:?}, expected {wanted:?}"
+                ));
             }
         }
     }

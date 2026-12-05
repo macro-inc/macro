@@ -253,7 +253,8 @@ fn header_footer_wants_the_placeholders_and_no_drawn_copies() {
         let before = Deck::open(&blank).unwrap();
         evaluate(&[check], &before, &mut Deck::open(&after).unwrap(), None).remove(0)
     };
-    let wanted = serde_json::json!({"kind": "header_footer", "slide_number": true, "footer": "internal"});
+    let wanted =
+        serde_json::json!({"kind": "header_footer", "slide_number": true, "footer": "internal"});
     let none = run(serde_json::json!([]), wanted.clone());
     assert!(none.detail.contains("no slide number"), "{}", none.detail);
     let set = serde_json::json!([{"op": "setHeaderFooter", "slideNumber": true, "footer": true, "footerText": "Internal"}]);
@@ -271,7 +272,8 @@ fn header_footer_wants_the_placeholders_and_no_drawn_copies() {
         chrome,
     );
     assert!(
-        drawn.detail.contains("\"Internal\"") && drawn.detail.contains("\"1 / 4\"")
+        drawn.detail.contains("\"Internal\"")
+            && drawn.detail.contains("\"1 / 4\"")
             && !drawn.detail.contains("\"2\""),
         "{}",
         drawn.detail
@@ -280,7 +282,14 @@ fn header_footer_wants_the_placeholders_and_no_drawn_copies() {
 
 #[test]
 fn page_numbers() {
-    for (text, number) in [("3", 3), ("Slide 3", 3), ("page 12", 12), ("3 / 5", 3), ("3 of 5", 3), (" 04 ", 4)] {
+    for (text, number) in [
+        ("3", 3),
+        ("Slide 3", 3),
+        ("page 12", 12),
+        ("3 / 5", 3),
+        ("3 of 5", 3),
+        (" 04 ", 4),
+    ] {
         assert_eq!(page_number(text), Some(number), "{text}");
     }
     for no in ["", "18%", "Q3 2026", "$75", "Step 3", "1/2/3"] {
@@ -313,7 +322,8 @@ fn no_overlap_allows_a_badge_on_a_card_clear_of_its_text() {
         .unwrap();
         pres.apply(&fill, FontDb::global()).unwrap();
         let after = pres.save().unwrap();
-        let check: Check = serde_json::from_value(serde_json::json!({"kind": "no_overlap"})).unwrap();
+        let check: Check =
+            serde_json::from_value(serde_json::json!({"kind": "no_overlap"})).unwrap();
         let before = Deck::open(&blank).unwrap();
         evaluate(&[check], &before, &mut Deck::open(&after).unwrap(), None).remove(0)
     };
