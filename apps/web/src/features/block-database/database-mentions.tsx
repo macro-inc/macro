@@ -14,6 +14,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import { normalizeLinkUrl } from '@macro-inc/lexical-core/utils/auto-link';
 import { encodeCellMention } from '@macro-inc/spreadsheet/cell-mentions';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ErrorBoundary, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -258,7 +259,7 @@ export function DatabaseMentionValue(props: {
   );
   return (
     <ErrorBoundary fallback={fallback()}>
-      <Suspense fallback={fallback()}>
+      <Suspense fallback={<Skeleton.Chip label="Loading mention" />}>
         <ResolvedMentionValue {...props} />
       </Suspense>
     </ErrorBoundary>

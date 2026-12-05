@@ -1,7 +1,5 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { toQuerySchema } from '@app/features/database-query/queries/query-source';
-import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
@@ -42,7 +40,6 @@ import {
   createMemo,
   createSignal,
   ErrorBoundary,
-  For,
   on,
   onCleanup,
   Show,
@@ -91,6 +88,7 @@ import {
 } from '../queries/views';
 import { DatabaseGrid } from './DatabaseGrid';
 import { DatabasePageShell } from './DatabasePageShell';
+import { DatabaseBlockSkeleton } from './database-block-skeleton';
 import { DatabaseSidePanelSections } from './sidepanel/DatabaseSidePanelSections';
 
 // Forms load only when the flag is on, and only through this boundary.
@@ -317,7 +315,7 @@ const Block: Component = () => {
     if (!activeTable()) return undefined;
 
     return () => (
-      <Suspense>
+      <Suspense fallback={<Skeleton.Row label="Loading forms" />}>
         <DatabaseFormsEntry
           databaseId={databaseId}
           tableId={activeTableId()}
@@ -414,9 +412,7 @@ const Block: Component = () => {
   }
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={<Skeleton.Table label={t('common.loading')} />}
-    >
+    <DocumentBlockContainer loadingFallback={<DatabaseBlockSkeleton />}>
       <DatabasePageShell>
         <DatabaseSidePanelSections
           databaseId={databaseId}
@@ -465,7 +461,10 @@ const Block: Component = () => {
               </div>
             )}
           >
-            <Show when={!detailQuery.isPending} fallback={<DatabaseSkeleton />}>
+            <Show
+              when={!detailQuery.isPending}
+              fallback={<DatabaseBlockSkeleton />}
+            >
               <Show
                 when={detail()}
                 fallback={
@@ -667,23 +666,6 @@ const Block: Component = () => {
     </DocumentBlockContainer>
   );
 };
-
-function DatabaseSkeleton() {
-  return (
-    <div
-      class="flex min-h-0 flex-1 flex-col gap-3 px-6 py-3"
-      aria-busy="true"
-      aria-label="Loading database"
-    >
-      <div class="mb-3 flex gap-2">
-        <For each={[0, 1]}>{() => <ListSkeleton.Bar class="h-8 w-24" />}</For>
-      </div>
-      <For each={[0, 1, 2, 3, 4, 5]}>
-        {() => <ListSkeleton.Bar class="h-9 w-full rounded-lg" />}
-      </For>
-    </div>
-  );
-}
 
 const DatabaseBlock: Component = () => <Block />;
 

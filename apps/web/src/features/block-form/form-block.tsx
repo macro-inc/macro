@@ -1,6 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
-import { t } from '@app/lib/i18n';
-import { Skeleton } from '@ui/components/Skeleton';
 /**
  * App-facing entry for the `form` block. It reads the legacy block state once
  * (id, params, split) and hands identity, capabilities and host actions to
@@ -24,6 +21,7 @@ import { openExternalUrl } from '@core/util/url';
 import { useCopyLink } from '@core/util/useCopyLink';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { useFormSharePermissionsQuery } from '@queries/storage/forms';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show } from 'solid-js';
 import type { FormTab } from './components/form-tabs';
 import { FormProvider } from './context/form-context';
@@ -35,7 +33,11 @@ import { reservePreviewTab } from './form-preview-tab';
 import { createPreview } from './primitives/create-preview';
 import { FormBlockHeader } from './views/form-block-header';
 import { FormCardView } from './views/form-card-view';
-import { type FormHeaderProps, FormPageView } from './views/form-page-view';
+import {
+  type FormHeaderProps,
+  FormPageView,
+  FormSkeleton,
+} from './views/form-page-view';
 import { MobileFormBlockHeader } from './views/mobile/form-block-header';
 import { RespondView } from './views/respond-view';
 import type { FormBlockHeaderProps } from './views/shared/form-block-header-parts';
@@ -208,7 +210,11 @@ function FormCardContent() {
         fallback={
           <Show
             when={source.failure()}
-            fallback={<ListSkeleton.Bar class="h-24 w-full rounded-xl" />}
+            fallback={
+              <Skeleton.Root label="Loading form">
+                <Skeleton.Box radius="xl" class="h-24 w-full" />
+              </Skeleton.Root>
+            }
           >
             <p class="p-3 text-sm text-ink-muted">This form isn’t available.</p>
           </Show>
@@ -238,9 +244,7 @@ export default function FormBlock(props: { view?: unknown }) {
   const nested = useIsNestedBlock();
   return (
     <Show when={!nested} fallback={<FormCardContent />}>
-      <DocumentBlockContainer
-        loadingFallback={<Skeleton.DocPage label={t('common.loading')} />}
-      >
+      <DocumentBlockContainer loadingFallback={<FormSkeleton />}>
         <div class="size-full">
           <FormBlockContent
             respondOnly={props.view === 'respond'}

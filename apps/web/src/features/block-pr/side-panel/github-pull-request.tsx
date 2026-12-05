@@ -12,6 +12,7 @@ import type {
   GithubPullRequestCheckRun,
 } from '@service-storage/generated/schemas';
 import { cn, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { checkOutcome, orderChecks, summarizeChecks } from '../data/checks';
 
@@ -129,7 +130,10 @@ export function GithubPullRequestDetailsContent(props: {
   enrichment?: GithubPullRequestWithPanelDetails;
 }) {
   return (
-    <Show when={props.enrichment} fallback={<SidePanel.Loading />}>
+    <Show
+      when={props.enrichment}
+      fallback={<Skeleton.Section label="Loading details" count={4} />}
+    >
       {(enrichment) => (
         <SidePanel.Grid>
           <GithubPullRequestDetailsRows enrichment={enrichment()} />
@@ -149,10 +153,13 @@ export function GithubPullRequestDetailsRows(props: {
           <Show
             when={props.enrichment.authorLogin}
             fallback={
-              <>
-                <span class="skeleton-shimmer size-3.5 rounded-full bg-skeleton" />
-                <span class="skeleton-shimmer h-3 w-16 rounded-full bg-skeleton" />
-              </>
+              <Skeleton.Root
+                label="Loading author"
+                class="flex items-center gap-1"
+              >
+                <Skeleton.Box radius="full" class="size-3.5" />
+                <Skeleton.Line size="xs" width={64} />
+              </Skeleton.Root>
             }
           >
             {(authorLogin) => (

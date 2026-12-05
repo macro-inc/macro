@@ -313,7 +313,9 @@ describe('database mention display', () => {
     ));
     const editor = screen.getByRole('textbox', { name: 'Unrelated cell' });
     editor.focus();
-    expect(screen.getByText('Document')).toBeTruthy();
+    expect(
+      screen.getByRole('status', { name: 'Loading mention' })
+    ).toBeTruthy();
     resolve('Project plan');
     await screen.findByText('Project plan');
     expect(screen.getByRole('textbox', { name: 'Unrelated cell' })).toBe(

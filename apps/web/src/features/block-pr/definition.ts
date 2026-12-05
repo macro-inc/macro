@@ -1,10 +1,10 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
-import { BlockDocPageSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
+import { PrPageSkeleton } from './component/PrSkeletons';
 
 export const definition = defineBlock({
-  loading: BlockDocPageSkeleton,
+  loading: PrPageSkeleton,
   name: 'pr',
   description: 'View a GitHub pull request',
   // Lazy so the Pierre/shiki diff stack stays out of the main chunk.
