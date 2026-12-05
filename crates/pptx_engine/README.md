@@ -208,10 +208,12 @@ sources changed).
   compares fingerprints with `tests/corpus/baseline.json`.
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
-  baseline ratchet, and runs edit round-trip checks over the whole corpus.
+  baseline ratchet, runs edit round-trip checks over the whole corpus, and
+  times open, render, edit and save (`bench`).
   See [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
-  `apps/web/src/features/block-pptx/browser-test`.
+  `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
+  benchmark there (`bench.config.ts`).
 
 Current state (53 decks, 511 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
