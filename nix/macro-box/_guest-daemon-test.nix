@@ -271,6 +271,11 @@ pkgs.testers.runNixOSTest {
               -cf - template.json node_modules | zstd -q -c >$out
           '';
 
+      # No macrod enrollment, which the cut-over removes from agent
+      # computers: against this harness its claim never ends, and the
+      # agent's start waits for it.
+      systemd.services.macrod-enroll.enable = lib.mkForce false;
+
       # The agent's service runs the fake agent, in the agent's sandbox.
       systemd.services.macro-agent = {
         unitConfig.ConditionPathExists = lib.mkForce [ ];
@@ -362,11 +367,9 @@ pkgs.testers.runNixOSTest {
         assert claim["body"] == {"generation": 7, "secret": "${secret}"}, claim
 
     with subtest("the enrollment's runtime bucket is recorded"):
-        # macrod's enrollment (gone at the cut-over) records the bucket an
-        # enrollment names, and this one names none: stop it, then record
-        # the fake harness's.
+        # macrod's enrollment records it on a computer today (and is off
+        # here): record the fake harness's.
         agent.succeed(
-            "systemctl mask --runtime --now macrod-enroll.service",
             "install -d -m 0755 /var/lib/macrod",
             "echo ${bucket} > /var/lib/macrod/runtime-bucket-url",
         )
