@@ -947,6 +947,7 @@ pub fn state(phase: crate::lifecycle::Phase) -> crate::lifecycle::ComputerState 
 /// The deployment fixtures enroll into.
 pub fn deployment() -> crate::enrollment::Deployment {
     crate::enrollment::Deployment {
+        environment: crate::enrollment::DeploymentEnvironment::Local,
         agent_harness_url: "http://10.210.0.1:8080".parse().unwrap(),
         document_storage_url: "http://10.210.0.1:8081".parse().unwrap(),
         app_url: "http://10.210.0.1:3000".parse().unwrap(),

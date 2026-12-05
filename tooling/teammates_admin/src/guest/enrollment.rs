@@ -15,7 +15,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use computer_id::ComputerId;
-use computer_types::EnrollmentGeneration;
+use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use firecracker_host_api::mmds;
 use nom::Parser;
 use nom::branch::alt;
@@ -100,6 +100,8 @@ impl std::fmt::Debug for GuestSecret {
 /// The deployment fields the guest uses.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub(crate) struct GuestDeployment {
+    /// Which deployment this is, for the daemon's spans.
+    pub environment: DeploymentEnvironment,
     /// agent_harness_service: the claim and the socket.
     pub agent_harness_url: Url,
     /// OTLP/HTTP intake for the computer's own spans, when it has one.
@@ -179,6 +181,7 @@ impl GuestEnrollment {
     pub fn stored_deployment(&self) -> StoredDeployment {
         StoredDeployment {
             computer_id: self.computer_id,
+            environment: self.deployment.environment,
             agent_harness_url: self.deployment.agent_harness_url.clone(),
             telemetry_url: self.deployment.telemetry_url.clone(),
         }

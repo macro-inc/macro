@@ -14,6 +14,7 @@ const ENROLLMENT_JSON: &str = r#"{
     "name": "Team computer",
     "role": "person",
     "deployment": {
+        "environment": "local",
         "agent_harness_url": "http://10.200.0.1:41009/agent-harness/",
         "egress_url": "http://10.200.0.1:41027",
         "document_storage_url": "http://10.200.0.1:41009/dss",

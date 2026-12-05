@@ -221,8 +221,8 @@ Nothing registers a Firecracker host by itself. The harness drives every
 then asks the host for its hardware, refreshes the row's capacity and
 heartbeat, and refuses a host that answers with another name. Register the
 row through the control plane, closed to purchases
-([`teammates_admin hosts`](../../tooling/teammates_admin/AGENTS.md), with the
-`agent-harness-service` `prd` config's `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY`).
+([`teammates_admin hosts`](teammates-admin.md#hosts), under the
+`agent-harness-service` `prd` config).
 
 1. Read the host's certificate over IAP into `server.crt`:
    `cat /var/lib/firecracker-host-tls/server.crt`.
@@ -457,53 +457,15 @@ approval**:
 teammates_admin --env prod computers retry <computer id>
 ```
 
-with `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY` from `agent-harness-service` `prd`,
-loaded without printing them. It prints its status; a conflict means it has
+under `agent-harness-service`'s `prd` config, never printing its
+`TEAMMATES_OPERATOR_KEY` ([operator guide](teammates-admin.md#running-it)). It prints its status; a conflict means it has
 not given up.
 
-### 6.1 Remove a teammate on its owner's behalf — **Needs approval** on prod
+### 6.1 Remove or recreate a teammate on its owner's behalf — **Needs approval**
 
-When a teammate's owner asks for it to be removed, or can't do it themselves,
-run the same removal as Members, recorded as done by whoever invited the
-teammate. It releases the computer, keys, connections, mailbox and repository,
-then the membership and the seat; the account stays deactivated. The control
-plane audits it with a reason. Load `TEAMMATES_OPERATOR_KEY` as for `computers
-retry` above; on dev, use `--env dev` and the `dev` config.
-
-```sh
-teammates_admin --env prod agents list --owner <their email>
-teammates_admin --env prod agents show <user id or computer id>
-teammates_admin --env prod agents remove <user id or computer id> \
-  --reason <seat-ended|misbehaving|recreate|other> --dry-run
-teammates_admin --env prod agents remove <user id or computer id> \
-  --reason <seat-ended|misbehaving|recreate|other>
-```
-
-`remove` asks for the id typed again (`--yes` skips that), and is refused when
-the teammate's status or computer changed since you read it: read it again.
-Running it again finishes a removal that stopped part way.
-
-### 6.2 Create a teammate on its owner's behalf — **Needs approval** on prod
-
-To recreate a removed teammate, send its owner's own invite: the harness posts
-`POST /team_agents` to authentication_service as the owner (its internal key
-plus the owner's user id), so the teammate joins their team as theirs and its
-computer is bought on their plan, exactly as inviting it in Members does. The
-owner must be an admin or owner of their team; the control plane audits it
-with a reason. Load the key as above.
-
-```sh
-teammates_admin --env prod agents create --owner <their email> --name <name> \
-  [--team <team id>] [--job <job description>] --reason <recreate|other> --dry-run
-teammates_admin --env prod agents create --owner <their email> --name <name> \
-  [--team <team id>] [--job <job description>] --reason <recreate|other>
-```
-
-The dry run checks the name, the owner's team and role, and `--team`; only the
-invite checks the rollout and the plan. `create` asks for the owner's user id
-typed again (`--yes` skips that) and prints the new teammate's computer and
-its purchase key: after a timeout, rerun with `--purchase-key <key>` to retry
-without a second teammate. A `no room` conflict created nothing.
+Use `agents remove` and `agents create` with `--env prod` and the `prd`
+config, a dry run first:
+[operator guide](teammates-admin.md#remove-or-recreate-a-teammate-on-someones-behalf).
 
 ## 7. Monitoring
 
