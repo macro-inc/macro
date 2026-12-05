@@ -151,7 +151,10 @@ not shared across `zfs send`.
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
+  cache bucket, and builds the rollout CLI. Whatever the build job built
+  (also when it failed or timed out) is pushed to the Nix binary cache, so the
+  next build substitutes it; a cold cache can take hours, within the job's
+  five-hour limit. The in-VPC migrator runner verifies
   the CLI's checksum and uses it to record the upgrade.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. The harness's upgrade pass stages the image on each
@@ -399,18 +402,20 @@ and buy a new one, or rebuild the local stack's computers) from an image
 built from this change, so it enrolls with the origin. Nothing backfills
 the file on a running guest.
 
-To put one dev computer on one commit's runtime, dispatch
-**Agent runtime rollout** from `main` with `environment=dev`, one
-computer ID and a full commit SHA on `main`. The workflow publishes the
+To put one computer on one commit's runtime, dispatch
+**Agent runtime rollout** from `main` with `environment` (`dev` or `prod`),
+one computer ID and a full commit SHA on `main`. The workflow publishes the
 `macro-agent-runtime` built with that commit's pinned Bun lock. Its version
 is the commit SHA. The immutable manifest records the archive SHA-256, the
 Muppet API level and the package versions. The Namespace build job compiles
 a static `teammates_admin` from the workflow commit and uploads it as an
 artifact. The roll-out job verifies its SHA-256, then runs
-`teammates_admin runtime update --wait` against dev's agent_harness_service
-with dev's `INTERNAL_API_KEY`; the harness checks the bundle against its
-bucket and records the request. The same command works by hand
-(`runtime update --computer <id> --request <file> --wait`, dev only;
+`teammates_admin runtime update --wait` against that environment's control
+plane with its `TEAMMATES_OPERATOR_KEY`, read from agent-harness-service's
+Doppler config (`dev` or `prd`); a prod dispatch must come from `main` by a
+repository admin or maintainer. The harness checks the bundle against its bucket and records the
+request. The same command works by hand
+(`runtime update --computer <id> --request <file> --wait`;
 `runtime status <id>` reads an outcome). The harness controller runs the fixed updater on
 the selected Firecracker guest. Wait for the migration and every dev
 controller replica's deployment before dispatching. An unfinished request

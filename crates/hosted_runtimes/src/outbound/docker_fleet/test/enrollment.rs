@@ -54,6 +54,7 @@ impl FleetEnrollment for TestEnrollment {
             deployment: crate::domain::fakes::deployment(),
             traceparent: None,
             role: crate::domain::enrollment::ComputerRole::Person,
+            guest_secret: None,
         })
     }
 }

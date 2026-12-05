@@ -1,5 +1,6 @@
 mod calendar_event_forward;
 mod calendar_invitations;
+pub(crate) mod draft_reply;
 pub(crate) mod read_receipts;
 use anyhow::Context;
 use axum::Router;
@@ -133,6 +134,18 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             "/email/threads/{thread_id}/read-receipts",
             axum::routing::get(read_receipts::thread),
         )
+        .route(
+            "/email/threads/{thread_id}/draft-reply",
+            axum::routing::post(draft_reply::draft),
+        )
+        .route(
+            "/email/threads/{thread_id}/draft-reply/origins",
+            axum::routing::get(draft_reply::origins),
+        )
+        .route(
+            "/email/draft-reply/settings",
+            axum::routing::get(draft_reply::get_settings).put(draft_reply::put_settings),
+        )
         // Fetched by recipients' mail clients, so it takes no credentials.
         .route("/opens/{token}", axum::routing::get(read_receipts::pixel))
         .nest("/email", email::router(state))
@@ -140,7 +153,12 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .nest("/outlook", outlook::router())
         .nest(
             "/internal",
-            internal::router().nest(
+            internal::router()
+                .route(
+                    "/threads/{thread_id}/draft-reply",
+                    axum::routing::post(draft_reply::draft_ahead),
+                )
+                .nest(
                 "/agent-mailboxes",
                 agent_mailbox::inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
             ),
