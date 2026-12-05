@@ -1,3 +1,7 @@
+import {
+  parseExecutionPermission,
+  receiptPermission,
+} from '@app/features/agent-permissions/queries/wire';
 import { useAgentCodeExecutionQuery } from '@queries/agent-session/code-execution';
 import { type Accessor, createMemo } from 'solid-js';
 import type { ToolUsePart } from '../component/parts/shared';
@@ -29,6 +33,8 @@ export function useCodeExecutionRecord(
   };
   const query = useAgentCodeExecutionQuery(sessionId, executionId);
   const source = () => codeExecutionInput(part())?.source;
+  /** The sdk program and its module, for a call that sent them. */
+  const program = () => codeExecutionInput(part())?.program;
   // A rejected duplicate ID must not display the previous program's results.
   const record = () =>
     query.isSuccess && isCallRecord(part(), query.data.source)
@@ -41,6 +47,17 @@ export function useCodeExecutionRecord(
       receipt()?.error ??
       ('error' in detail ? detail.error : undefined)
     );
+  };
+  // Why the program did or didn't run because of the agent's permissions:
+  // the saved record's account, else the receipt's (the record may not have
+  // loaded). Read loosely until the generated types carry `permission`.
+  const permission = () => {
+    const saved = record();
+    const fromRecord =
+      saved && 'permission' in saved
+        ? parseExecutionPermission(saved.permission)
+        : undefined;
+    return fromRecord ?? receiptPermission(part());
   };
   const ended = () =>
     programEnded({
@@ -61,6 +78,8 @@ export function useCodeExecutionRecord(
     executionId,
     query,
     source,
+    program,
+    permission,
     record,
     error,
     ended,

@@ -1,6 +1,10 @@
 import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
 import { useMobileSettings } from '@app/features/settings/context/mobile-settings';
-import { routeParams, type SplitLocation } from '@app/lib/split-router';
+import {
+  routeParams,
+  type SplitLocation,
+  type SplitSearchUpdate,
+} from '@app/lib/split-router';
 import { paneRootMatch, paneRoute } from '@app/routes/app-route';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -171,8 +175,13 @@ export const useSettingsState = () => {
     updateSettingsRoute(tab);
   };
 
-  // Opt-in: open settings in a new split beside the current one.
-  const openSettingsInSplit = (activeTabId?: SettingsTab) => {
+  // Opt-in: open settings in a new split beside the current one. `search`
+  // sets the settings pane's search namespaces (e.g. which agent's
+  // permissions the Agents page expands).
+  const openSettingsInSplit = (
+    activeTabId?: SettingsTab,
+    options?: { search?: Record<string, SplitSearchUpdate> }
+  ) => {
     if (isMobile()) {
       openSettings(activeTabId);
 
@@ -190,6 +199,7 @@ export const useSettingsState = () => {
       allowDuplicate: false,
       preferNewSplit: true,
       mergeHistory: false,
+      ...(options?.search && { search: options.search }),
     });
     focusSettingsPanel();
   };

@@ -117,4 +117,31 @@ describe('createToolApprovalController', () => {
     );
     dispose();
   });
+
+  it('lets only the approver a permission hold names answer it', async () => {
+    const hold = {
+      ...held,
+      approvalId: 'approval-2',
+      serverSlug: 'macro-sdk',
+      toolName: 'ExecuteCode',
+      // The owner's email; the fold's generated type doesn't carry it yet.
+      approver: 'wolf@macro.com',
+    };
+    const owner = setup('macro|wolf@macro.com');
+    owner.setPending([hold]);
+    expect(owner.controller.canApprove(hold)).toBe(true);
+    await expect(
+      owner.controller.answer('approval-2', 'approve_and_remember')
+    ).resolves.toBe(true);
+    owner.dispose();
+
+    const editor = setup('macro|julia@macro.com');
+    editor.setPending([hold]);
+    expect(editor.controller.canApprove(hold)).toBe(false);
+    await expect(editor.controller.answer('approval-2', 'deny')).resolves.toBe(
+      false
+    );
+    expect(editor.answer).not.toHaveBeenCalled();
+    editor.dispose();
+  });
 });
