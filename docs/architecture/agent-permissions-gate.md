@@ -35,7 +35,8 @@ A permissions `ExecuteCode` takes `{execution_id?, acting_as, turn_id, sdk,
 module?, timeout_ms?}`. `CodeModeService::run` (`domain/gate.rs` for the
 steps) records the execution, then:
 
-1. analyzes `sdk` (`SdkAnalyzer`); diagnostics fail the run verbatim;
+1. analyzes `sdk` (`SdkAnalyzer`); diagnostics fail the run verbatim, under
+   one line (`CANNOT_ANALYZE`) saying the program was refused, not the call;
 2. resolves each method for the owner, agent and session (`AgentPolicies`);
    a method the catalog doesn't know is denied;
 3. any deny fails the run with `permission.status = "blocked"`;

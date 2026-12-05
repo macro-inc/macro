@@ -134,7 +134,11 @@ async fn a_program_the_analyzer_cant_read_fails_with_its_diagnostics_verbatim() 
     assert_eq!(
         receipt.error.as_deref(),
         Some(
-            "main.ts:1:7  An SDK object can't be stored in a variable.\n\nmain.ts:2:1  Computed access on an SDK object isn't allowed."
+            format!(
+                "{}\n\nmain.ts:1:7  An SDK object can't be stored in a variable.\n\nmain.ts:2:1  Computed access on an SDK object isn't allowed.",
+                crate::domain::gate::CANNOT_ANALYZE
+            )
+            .as_str()
         )
     );
     assert_eq!(permission(&receipt), serde_json::Value::Null);

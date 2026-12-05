@@ -241,6 +241,11 @@ pub struct PermissionGate {
     pub runner: Arc<dyn SdkRunner>,
 }
 
+/// The line above an analyzer refusal's diagnostics: the tool call itself
+/// worked, the program was refused before anything ran. Without it, a model
+/// read a refusal as its own failed tool call ("wrong tool name").
+pub const CANNOT_ANALYZE: &str = "The program wasn't run: it isn't written in Macro's SDK language, so its SDK calls couldn't be checked. Fix what's below and send it again.";
+
 /// What a flag-on `ExecuteCode` says on a server without the gate wired.
 pub const PERMISSIONS_UNAVAILABLE: &str =
     "agent permissions aren't available on this server yet; nothing ran.";
@@ -387,11 +392,14 @@ impl PermissionGate {
             .analyzer
             .analyze(&program.sdk)
             .map_err(|diagnostics| GateStop {
-                error: diagnostics
-                    .into_iter()
-                    .map(|diagnostic| diagnostic.rendered)
-                    .collect::<Vec<_>>()
-                    .join("\n\n"),
+                error: format!(
+                    "{CANNOT_ANALYZE}\n\n{}",
+                    diagnostics
+                        .into_iter()
+                        .map(|diagnostic| diagnostic.rendered)
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                ),
                 permission: None,
                 outcome: "cannot_analyze",
             })?;
