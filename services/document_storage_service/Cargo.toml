@@ -50,6 +50,10 @@ ai_billing_outbound = { workspace = true, default-features = false }
 graphql_passwords = { workspace = true }
 graphql_team_agent_mail = { workspace = true }
 password_events = { workspace = true }
+agent_approval_events = { workspace = true }
+agent_approvals_core = { workspace = true }
+agent_approvals_inbound = { workspace = true }
+agent_approvals_outbound = { workspace = true }
 async-trait = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
 initiative_description = { workspace = true }

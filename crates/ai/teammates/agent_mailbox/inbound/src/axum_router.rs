@@ -13,11 +13,6 @@ mod test;
 
 use std::sync::Arc;
 
-use crate::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, CreateMailSnapshotRequest,
-    ExistingAgentMailboxResponse, MailSnapshotCreated, ReplyAgentMessageRequest,
-    SendAgentMessageRequest,
-};
 use agent_mailbox_core::models::{
     AgentMailboxError, IndexCursor, IndexPage, IndexedMessage, MailMessage, MessageList,
     MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMessageId, ReplyMessage, SendCaps,
@@ -34,18 +29,23 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use chrono::DateTime;
-use chrono::Utc;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
-use {
-    macro_authorization_core::ports::MacroAuthorizationService,
-    macro_authorization_inbound::InternalOnly,
-    macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_inbound::UserOrInternal,
+
+use chrono::{DateTime, Utc};
+
+use agent_mailbox_core::expectations::MailExpectation;
+use crate::wire::{
+    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, CreateMailSnapshotRequest,
+    ExistingAgentMailboxResponse, ExpectMailRequest, MailSnapshotCreated, ReplyAgentMessageRequest,
+    SendAgentMessageRequest,
 };
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::InternalOnly;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
+use macro_authorization_inbound::MacroAuthorizationState;
+use macro_authorization_inbound::UserOrInternal;
 
 /// Router state.
 pub struct AgentMailboxRouterState<Service, Auth> {
@@ -103,6 +103,7 @@ impl IntoResponse for AgentMailboxHttpError {
             }
             AgentMailboxErrorCode::SendQueueFull => StatusCode::TOO_MANY_REQUESTS,
             AgentMailboxErrorCode::SendInProgress => StatusCode::CONFLICT,
+            AgentMailboxErrorCode::TooManyExpectations => StatusCode::TOO_MANY_REQUESTS,
             AgentMailboxErrorCode::Invalid => StatusCode::BAD_REQUEST,
             AgentMailboxErrorCode::ProviderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             AgentMailboxErrorCode::ProviderRejected => StatusCode::BAD_GATEWAY,
@@ -165,6 +166,8 @@ fn agent_path(agent_user_id: &str) -> Result<MacroUserIdStr<'static>, AgentMailb
 /// - `POST /messages/{message_id}/reply` — reply to one, or queue the reply.
 /// - `DELETE /queued/{queued_id}` — cancel a queued send.
 /// - `GET /caps` — the send caps and the queue as they stand.
+/// - `POST /expectations` — expect mail from a domain for a while, so
+///   automated mail from it (a sign-up's code) wakes the agent.
 pub fn agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -190,6 +193,7 @@ where
             delete(cancel_queued::<Service, Auth>),
         )
         .route("/caps", get(send_caps::<Service, Auth>))
+        .route("/expectations", post(expect_mail::<Service, Auth>))
         .with_state(state)
 }
 
@@ -457,6 +461,39 @@ pub async fn cancel_queued<Service: AgentMailboxUseCases, Auth: MacroAuthorizati
     let agent = &authorization.authorization.user.macro_user_id;
     state.service.cancel_queued(agent, &queued).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Expect mail from a domain until a time (at most an hour from now; later
+/// is cut to that): meanwhile automated mail from it or a subdomain (a
+/// sign-up's verification code from a no-reply sender) wakes the caller,
+/// which it otherwise never does. High-risk mail stays screened. Safe to
+/// repeat; registering the domain again never shortens the wait.
+#[utoipa::path(
+    post,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/expectations",
+    operation_id = "expect_agent_mailbox_mail",
+    request_body = ExpectMailRequest,
+    responses(
+        (status = 200, body = MailExpectation, description = "Expected until `until`"),
+        (status = 400, body = AgentMailboxErrorBody, description = "Not a domain, or `until` is past"),
+        (status = 403, body = AgentMailboxErrorBody),
+        (status = 429, body = AgentMailboxErrorBody, description = "Too many open expectations (`too_many_expectations`)"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn expect_mail<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Json(body): Json<ExpectMailRequest>,
+) -> Result<Json<MailExpectation>, AgentMailboxHttpError> {
+    let agent = &authorization.authorization.user.macro_user_id;
+    let expectation = state
+        .service
+        .expect(agent, &body.from_domain, body.until)
+        .await?;
+    Ok(Json(expectation))
 }
 
 /// The caller's send caps as they stand (sends in the last hour and 24

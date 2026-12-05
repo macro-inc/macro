@@ -33,6 +33,10 @@ fn public_entity_types_use_entity_wire_names() {
         PublicEntityType::PasswordCredentialRequest.as_str(),
         "password_credential_request"
     );
+    assert_eq!(
+        PublicEntityType::AgentApprovalRequest.as_str(),
+        "agent_approval_request"
+    );
 }
 
 #[test]

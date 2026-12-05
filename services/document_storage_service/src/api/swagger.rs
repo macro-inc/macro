@@ -309,7 +309,7 @@ use email_policy::EmailPolicySchemas;
 
 /// Keeps each operation's tag as the published clients know it. utoipa tags a
 /// path with its handler's module path, and moving handlers into layer crates
-/// renamed those paths (`call_inbound::...` was `call::inbound::...`); the SDK and
+/// renamed those paths (`call_inbound::...` was `call_inbound::...`); the SDK and
 /// the generated clients group operations by tag, so the tag text is contract.
 struct StableTags;
 
@@ -407,6 +407,12 @@ impl Modify for StableTags {
         passwords_inbound::agent_router::credential_request_view,
         passwords_inbound::agent_router::answer_credential_request,
         passwords_inbound::agent_router::decline_credential_request,
+        agent_approvals_inbound::router::request,
+        agent_approvals_inbound::router::agent_request,
+        agent_approvals_inbound::router::use_approval,
+        agent_approvals_inbound::router::state_of,
+        agent_approvals_inbound::router::approve,
+        agent_approvals_inbound::router::decline,
 
         dictation_inbound::axum_router::transcribe_handler,
         health::health_handler,
@@ -961,6 +967,8 @@ impl Modify for StableTags {
             passwords_inbound::router::FailureCode,
             passwords_inbound::agent_router::AgentFailure,
             passwords_inbound::agent_router::AgentFailureCode,
+            agent_approvals_inbound::router::Failure,
+            agent_approvals_inbound::router::FailureCode,
             access_requests_core::models::ShareEntity,
             DocumentStorageServiceApiVersion,
             GenericResponse,

@@ -142,6 +142,10 @@ feature flag. Live streams (`GET /events/stream`) live in
   received it. The topic's `mail.changed` hint (index entries changed, for the
   web app's live mailbox view) reaches no webhook or stream and is not in the
   published `WebhookEvent` schema.
+- Agent approvals: `agent_approvals.request.created` and
+  `agent_approvals.request.answered` (`entity_type = "agent_approval_request"`,
+  entity is the request; the answer's metadata is `teamId`, `requestId`,
+  `status` `approved | declined`), addressed to the asking agent.
 - Calls: `call.started`, `call.ended`, `call.participant_joined`,
   `call.participant_left`, `call.recording_ready`, `call.summarized`,
   `call.ringing`, `call.answered`, `call.declined`, and `call.invited`.
@@ -154,7 +158,7 @@ answered, declined, and invited events address one user: only that user's
 personal webhook workspace and personal event stream may receive them. The
 broker's recipient routing field is removed from delivered metadata.
 
-Password and agent mail events reach only the addressed account's personal
+Password, agent mail and agent approval events reach only the addressed account's personal
 webhook workspace and personal event stream; the broker's `recipientUserId`
 routing field is removed from delivered metadata.
 

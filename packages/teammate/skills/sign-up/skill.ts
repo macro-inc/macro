@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { skill } from '../../behavior/capabilities/skills/skill.ts';
 import {
   domainOf,
+  expectMailFrom,
   hasField,
   hostOf,
   nameOf,
@@ -32,7 +33,7 @@ const mostPasswordFields = 2;
 
 export const signUp = skill({
   name: 'sign-up',
-  version: 3,
+  version: 4,
   useWhen:
     'Use when you must make a new account on a website for yourself, with your own email address, and confirm that email.',
   input: z.object({
@@ -63,6 +64,9 @@ export const signUp = skill({
       kind: 'login' as const,
     };
     const since = s.now();
+    // Before the form is sent: the site's mail may come from a no-reply
+    // sender Macro screens out unless the agent expects it.
+    await expectMailFrom(s, site);
     await s.open(site);
     let step = await reach(
       s,

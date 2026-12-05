@@ -1080,6 +1080,8 @@ pub(crate) struct ApiContext {
     pub passwords_state: passwords_inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords_inbound::agent_router::AgentRouterState<AuthorizationService>,
+    pub agent_approvals_state:
+        agent_approvals_inbound::router::ApprovalRouterState<AuthorizationService>,
     pub dictation_state: DssDictationState,
     pub db: PgPool,
     pub readonly_db: ReadOnlyPool,

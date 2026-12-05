@@ -134,6 +134,10 @@ members = [
   "crates/ai/suggestions/suggestions/inbound",
   "crates/ai/suggestions/suggestions/outbound",
   "crates/ai/suggestions/suggestions_db_utils",
+  "crates/ai/teammates/agent_approval_events",
+  "crates/ai/teammates/agent_approvals/core",
+  "crates/ai/teammates/agent_approvals/inbound",
+  "crates/ai/teammates/agent_approvals/outbound",
   "crates/ai/teammates/agent_api_keys/core",
   "crates/ai/teammates/agent_api_keys/outbound",
   "crates/ai/teammates/agent_credentials",
@@ -981,6 +985,10 @@ activity_inbound = { path = "crates/search/feeds/activity/inbound", default-feat
 activity_outbound = { path = "crates/search/feeds/activity/outbound", default-features = false }
 agent_api_keys_core = { path = "crates/ai/teammates/agent_api_keys/core", default-features = false }
 agent_api_keys_outbound = { path = "crates/ai/teammates/agent_api_keys/outbound", default-features = false }
+agent_approval_events = { path = "crates/ai/teammates/agent_approval_events" }
+agent_approvals_core = { path = "crates/ai/teammates/agent_approvals/core" }
+agent_approvals_inbound = { path = "crates/ai/teammates/agent_approvals/inbound" }
+agent_approvals_outbound = { path = "crates/ai/teammates/agent_approvals/outbound" }
 agent_attribution = { path = "crates/types/models/agent_attribution" }
 agent_changes_core = { path = "crates/ai/sessions/agent_changes/core", default-features = false }
 agent_changes_inbound = { path = "crates/ai/sessions/agent_changes/inbound", default-features = false }

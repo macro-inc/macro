@@ -9,7 +9,7 @@ use axum::{
     routing::{get, post},
 };
 use email_core::mailbox::imap_connection::{
-    ImapConnectRequest, ImapConnectionError, ImapConnectionOffer,
+    ImapConnectRequest, ImapConnectionError, ImapConnectionOffer, ImapDiscoverRequest,
 };
 use macro_authorization_core::models::CredentialAttribution;
 use macro_authorization_core::models::CredentialOrigin;
@@ -187,6 +187,7 @@ pub(crate) async fn suggestion(
     post,
     path = "/email/links/imap/discover",
     operation_id = "imap_discover",
+    request_body = ImapDiscoverRequest,
     responses(
         (status = 200, body = imap_engine_core::models::Discovery),
         (status = 401, body = shared_types::response::ErrorResponse),
@@ -201,10 +202,11 @@ pub(crate) async fn suggestion(
 pub(crate) async fn discover(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
+    Json(input): Json<ImapDiscoverRequest>,
 ) -> Result<Json<imap_engine_core::models::Discovery>, ConnectionError> {
     Ok(Json(
         ctx.imap_connections
-            .discover(&authorization.authorization.user.macro_user_id)
+            .discover(&authorization.authorization.user.macro_user_id, &input)
             .await?,
     ))
 }
