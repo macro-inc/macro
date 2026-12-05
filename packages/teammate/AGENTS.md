@@ -38,9 +38,6 @@ After the root `bun install` and `bun run build` in `packages/sdk`:
 - Code asks for a model role (`behavior/agent/roles.ts`), never a model.
 - Read refusals by their typed code (`crates/brain_gateway/contract/refusals.json`).
 - Only the agent's process cancels a job; others forward over the relay.
-- A run woken by mail is held by `behavior/agent/guards/mail-wake.ts`; a new
-  capability that writes, posts, contacts someone or spends goes in its
-  `deniedFunctions`. Only mail the agent expected may finish that sign-up.
 - Eval stand-ins are type-checked against the real functions
   (`eval/world/mirror.ts`): change them together.
 - Raise `version` once per release: it is in the root `bun.lock`, so a bump also
