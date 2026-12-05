@@ -130,11 +130,58 @@ async fn an_inbox_window_preserves_the_exact_query_string() {
 
     assert_eq!(response.messages[0].subject.as_deref(), Some("Invoice 42"));
     assert_eq!(response.messages[0].snippet, None);
+    assert_eq!(response.messages[0].thread_id, None);
+    assert_eq!(response.messages[0].macro_thread_id, None);
     let requests = server.received_requests().await.unwrap();
     assert_eq!(
         requests[0].url.query(),
         Some("days=30&limit=500&texts=100&snippet_chars=300")
     );
+}
+
+#[tokio::test]
+async fn an_all_window_reads_provider_and_macro_thread_ids() {
+    let server = MockServer::start().await;
+    let macro_thread_id = "019337b9-21da-7f59-a9ac-809cccbcaf10";
+    Mock::given(method("GET"))
+        .and(path("/internal/recent_messages/macro|owner@example.com"))
+        .and(query_param("folder", "all"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"messages": [{
+                "inbox": "owner@example.com",
+                "to": [],
+                "cc": [],
+                "thread_id": "provider-thread",
+                "macro_thread_id": macro_thread_id,
+                "labels": ["SENT", "Invoices"]
+            }]})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = EmailServiceClient::new("internal-key".to_owned(), server.uri());
+
+    let response = client
+        .get_inbox_window(
+            "macro|owner@example.com",
+            InboxWindow {
+                folder: RecentMailFolder::All,
+                days: 30,
+                limit: 500,
+                texts: 100,
+                snippet_chars: 500,
+            },
+        )
+        .await
+        .unwrap();
+
+    let message = &response.messages[0];
+    assert_eq!(message.thread_id.as_deref(), Some("provider-thread"));
+    assert_eq!(
+        message.macro_thread_id.unwrap().to_string(),
+        macro_thread_id
+    );
+    assert_eq!(message.labels, ["SENT", "Invoices"]);
 }
 
 #[tokio::test]

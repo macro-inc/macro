@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT thread.id, thread.link_id, thread.provider_id AS \"provider_id!\"\n        FROM unnest($1::uuid[], $2::text[]) AS key(link_id, provider_id)\n        CROSS JOIN LATERAL (\n            SELECT id, link_id, provider_id\n            FROM email_threads\n            WHERE link_id = key.link_id AND provider_id = key.provider_id\n              AND provider_id IS NOT NULL\n            OFFSET 0\n        ) AS thread\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "provider_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "91b1257379ac39b186e788c3eaee290e5f72e39fc55c91f77e54019e9a962071"
+}
