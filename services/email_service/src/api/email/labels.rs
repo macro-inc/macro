@@ -25,6 +25,14 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
 
 pub(crate) fn settings_error(error: email_core::mailbox::MailboxError) -> axum::response::Response {
     use axum::response::IntoResponse;
+    if matches!(
+        &error,
+        email_core::mailbox::MailboxError::Provider(
+            email_api_client_core::models::EmailApiError::ContentTooLarge
+        )
+    ) {
+        return super::provider_error::ContentTooLargeResponse::default().into_response();
+    }
     let (status, headers) = match &error {
         email_core::mailbox::MailboxError::InvalidInput(_) => {
             (axum::http::StatusCode::BAD_REQUEST, Default::default())

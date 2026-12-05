@@ -43,7 +43,7 @@ async fn run_server() -> anyhow::Result<()> {
         .await
         .context("expected to be able to resolve config secrets")?;
 
-    // limiting to max of 200 connections (12.5% of macrodb total) in prod.
+    // At most 200 API pool connections across ten production replicas.
     let (min_connections, max_connections): (u32, u32) = match config.environment {
         Environment::Production => (3, 20),
         Environment::Develop => (1, 10),
@@ -125,11 +125,12 @@ async fn run_server() -> anyhow::Result<()> {
         config.internal_api_key.to_string(),
         ConnectionGatewayUrl::new()?.to_string(),
     );
+    let service_flags = crate::outlook_flags::posthog(&config)?;
     let contacts_ingress = std::sync::Arc::new(crate::composition::contacts_producer(
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::ContactsQueue::new().to_string(),
         config.environment,
-        crate::outlook_flags::posthog(&config)?,
+        service_flags.clone(),
     ));
     let read_receipts = crate::composition::read_receipts(db.clone(), env)?;
     let agent_mailboxes =
@@ -158,7 +159,7 @@ async fn run_server() -> anyhow::Result<()> {
         background_cancellation.clone(),
     ));
     background_tracker.spawn(crate::outlook_flags::run(
-        crate::outlook_flags::posthog(&config)?,
+        service_flags.clone(),
         crate::outlook_flags::OutlookFlag {
             key: crate::outlook_flags::NOTIFIED_MESSAGE_READS_FLAG,
             name: "outlook notified message reads",
@@ -192,7 +193,34 @@ async fn run_server() -> anyhow::Result<()> {
         &background_tracker,
         background_cancellation.clone(),
     );
+    let mailbox_action_chunks =
+        email_core::models::mailbox_action::MailboxActionChunking::default();
+    background_tracker.spawn(feature_flags_core::polling::run(
+        service_flags,
+        feature_flags_core::polling::DefaultOffFlag {
+            key: email_core::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
+            name: "mailbox action chunks",
+            context: feature_flags_core::ServiceContext::new(
+                email_core::models::mailbox_action::MAILBOX_ACTION_FLAGS_CONTEXT,
+            ),
+            set: {
+                let switch = mailbox_action_chunks.clone();
+                move |enabled| switch.set(enabled)
+            },
+        },
+        background_cancellation.clone().cancelled_owned(),
+    ));
+    let imap_engine = crate::composition::imap_engine(
+        &config,
+        std::sync::Arc::new(crate::outbound::imap_notifier::InProcessImapNotifier::new(
+            db.clone(),
+        )),
+        background_tracker.clone(),
+        background_cancellation.clone(),
+    )
+    .await?;
     let state = api_context(ApiDependencies {
+        imap_engine,
         read_receipts,
         agent_mailboxes,
         agent_mail_arrivals,
@@ -211,6 +239,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker,
         event_broker_tracker: event_broker_tracker.clone(),
         notified_message_reads,
+        mailbox_action_chunks,
     })
     .await?;
     let api_result = api::setup_and_serve(state).await;

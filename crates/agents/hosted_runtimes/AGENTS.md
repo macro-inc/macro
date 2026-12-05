@@ -32,9 +32,10 @@ channels, rollouts and runtime updates. Layers: core/inbound/outbound/cli.
 - Both fleets run only the runtime updater as root (`exec_as_root`, `-u 0`).
 - `runtime_version` is written only with the outcome that applied it
   (`finish_runtime_update`, same transaction, computer row first) and cleared
-  by `record_image`, `rollback_failed` and `forget_runtime_version`. Terminal
-  outcomes stamp `finished_at`.
-- The desired runtime (`runtime_admin`) is the default channel's target.
+  by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
+  terminal update outcome stamps `finished_at`.
+- The desired runtime (`runtime_admin`) is the default channel's target;
+  `host_admin` lists, registers and edits hosts.
 - Only `runtime_publish` (feature `release-bucket`) writes releases, with CI's
   key; never delete or edit a release or contract (newest = read keys).
 - Only `ChannelAdmin` checks catalog versions. Passes write only while unpaused

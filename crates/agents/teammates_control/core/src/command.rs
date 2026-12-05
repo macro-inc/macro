@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::areas::agents::{AgentsCommand, AgentsOutcome};
 use crate::areas::computers::{ComputersCommand, ComputersOutcome};
-use crate::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
 use crate::areas::proxies::{ProxiesCommand, ProxiesOutcome};
@@ -29,7 +29,7 @@ pub enum AdminCommand {
     /// Published images and the desired image.
     Images(ImagesCommand),
     /// Firecracker hosts.
-    Hosts(HostsCommand),
+    Hosts(HostCommand),
     /// One computer.
     Computers(ComputersCommand),
     /// The browser proxy pool.
@@ -50,7 +50,7 @@ pub enum AdminOutcome {
     /// An images command's outcome.
     Images(ImagesOutcome),
     /// A hosts command's outcome.
-    Hosts(HostsOutcome),
+    Hosts(HostOutcome),
     /// A computers command's outcome.
     Computers(ComputersOutcome),
     /// A proxies command's outcome.

@@ -20,8 +20,8 @@ Layers: core/inbound/outbound.
   GitHub run or an operator, never a name.
 - `inbound/src/admin_router.rs`: the route over any `AdminCommands`, its
   status per `AdminError`, and `AdminApi`; `core/src/wire.rs`: the CLI's headers.
-- `core/src/runtime_area.rs`: the `runtime` area's port impl over
-  `hosted_runtimes_core`'s admin service (no I/O, so it lives in core).
+- `core/src/{runtime,hosts}_area.rs`: those areas' port impls over
+  `hosted_runtimes_core`'s admin services (no I/O; orphan rule: core).
 
 ## Recipes
 

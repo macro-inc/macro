@@ -14,6 +14,7 @@ use email_api_client_core::models::{AccessToken, EmailApiError, MailboxAccess, P
 use email_api_client_core::ports::{MailboxWatchClient, ScopedMailboxRepository};
 
 pub struct InboxLifecycleClients {
+    pub imap: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapAccounts>,
     pub outlook: email_api_client_outbound::OutlookApiClientRepository,
     pub auth: authentication_service_client::AuthServiceClient,
     pub queue: sqs_client::SQS,
@@ -22,6 +23,27 @@ pub struct InboxLifecycleClients {
 impl InboxLifecycleEffects for InboxLifecycleClients {
     async fn apply(&self, link: Uuid, effect: &InboxLifecycleEffect) -> Result<(), MailboxError> {
         match effect {
+            InboxLifecycleEffect::DisconnectImap {
+                sync_generation,
+                grant_generation,
+            } => {
+                match self
+                    .imap
+                    .disconnect(imap_engine_core::models::Binding {
+                        link_id: link,
+                        sync_generation: imap_engine_core::models::SyncGeneration::new(
+                            *sync_generation,
+                        ),
+                        grant_generation: imap_engine_core::models::GrantGeneration::new(
+                            *grant_generation,
+                        ),
+                    })
+                    .await
+                {
+                    Ok(()) | Err(imap_engine_core::models::Error::NotFound) => Ok(()),
+                    Err(error) => Err(super::email_api::imap::error(error).into()),
+                }
+            }
             InboxLifecycleEffect::GmailHistory { work } => {
                 use email_core::mailbox::gmail_history::HistoryWork;
                 use email_types::gmail::inbox_sync::{

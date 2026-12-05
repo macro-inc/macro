@@ -20,6 +20,8 @@ pub mod sqs_enqueuer;
 
 pub use email_pg_repo::EmailPgRepo;
 #[cfg(feature = "mailbox")]
+pub mod imap_catchup_pg;
+#[cfg(feature = "mailbox")]
 pub mod mailbox_pg;
 #[cfg(feature = "http_client")]
 pub use email_service_http::EmailServiceHttpClient;

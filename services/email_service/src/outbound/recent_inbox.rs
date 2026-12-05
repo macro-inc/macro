@@ -14,6 +14,12 @@ use email_api_client_core::{
     service::{EmailApiClientServiceImpl, mailbox::MailboxApiService},
 };
 use email_api_client_outbound::GmailApiClientRepository;
+use email_api_client_outbound::GmailApiClientRepository;
+use email_core::mailbox::{MailboxError, MailboxKey};
+use email_core::recent_inbox::{
+    RecentInboxMailbox, RecentInboxMailboxes, RecentInboxReadError, RecentInboxReader,
+    RecentMailFolder, RecentRead,
+};
 use email_types::email::service::label::system_labels;
 use email_types::email::service::message::{Message, RecentInboxMessage};
 use email_types::service::link::UserProvider;
@@ -21,12 +27,6 @@ use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
 use uuid::Uuid;
-use {email_core::mailbox::MailboxError, email_core::mailbox::MailboxKey};
-use {
-    email_core::recent_inbox::RecentInboxMailbox, email_core::recent_inbox::RecentInboxMailboxes,
-    email_core::recent_inbox::RecentInboxReader, email_core::recent_inbox::RecentMailFolder,
-    email_core::recent_inbox::RecentRead,
-};
 
 use super::email_api::GmailApi;
 
@@ -78,6 +78,7 @@ impl RecentInboxMailboxes for PgRecentInboxes {
 pub struct ProviderRecentInbox<R, T, L> {
     /// For the newest few, read at once within the live share.
     pub gmail: GmailApi,
+    pub imap: super::email_api::imap::ImapMailboxGateway,
     /// For a window of days, bulk work that takes the backfill share of the
     /// mailbox's allowance, so sync and user writes keep the slots and units
     /// held for them.
@@ -95,12 +96,13 @@ where
         &self,
         mailbox: &RecentInboxMailbox,
         read: RecentRead,
-    ) -> Result<Vec<RecentInboxMessage>, EmailApiError> {
+    ) -> Result<Vec<RecentInboxMessage>, RecentInboxReadError> {
         let messages = match mailbox.provider {
             UserProvider::Gmail => {
                 gmail_recent_messages(&self.gmail, &self.gmail_window, mailbox.key.link_id, read)
                     .await?
             }
+            UserProvider::Imap => imap_recent_messages(&self.imap, mailbox.key, read).await?,
             UserProvider::Outlook => self
                 .outlook
                 .recent_inbox_messages(
@@ -130,6 +132,24 @@ where
             .map(|message| summarize(&mailbox.email_address, message, dated_by_sending))
             .collect())
     }
+}
+
+async fn imap_recent_messages(
+    gateway: &super::email_api::imap::ImapMailboxGateway,
+    mailbox: MailboxKey,
+    read: RecentRead,
+) -> Result<Vec<Message>, RecentInboxReadError> {
+    let limit = imap_recent_limit(read)?;
+    Ok(gateway.recent(mailbox, limit).await?)
+}
+
+/// The current engine RPC reads newest inbox messages only, bounded at 100.
+/// Reject unsupported context before RPC rather than silently narrowing it.
+fn imap_recent_limit(read: RecentRead) -> Result<u16, RecentInboxReadError> {
+    if read.folder != RecentMailFolder::Inbox || read.since.is_some() || read.limit > 100 {
+        return Err(RecentInboxReadError::Unsupported);
+    }
+    Ok(read.limit)
 }
 
 /// Lists the newest message ids, dated since `read.since` when it is given,

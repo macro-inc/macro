@@ -39,3 +39,5 @@ and draft and thread mutations. Sync, sending and storage are `crates/email`
   `src/test_support.rs`.
 - Spam and Trash writes (`src/mutation/folders.rs`) are bounded, with
   per-thread acknowledgements and a nullable primary-backed Mail row.
+- `GraphqlEmailProvider` includes IMAP; credentials never enter GraphQL. A send
+  refusal exposes its phase, class and recipient position, never an address.

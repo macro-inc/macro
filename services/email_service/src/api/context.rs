@@ -60,6 +60,12 @@ pub(crate) type MailboxInitializer =
         PgMailboxInitialization,
         MicrosoftGrantSource,
     >;
+pub(crate) type ImapConnectionSvc = email_core::mailbox::imap_connection::ImapConnectionService<
+    crate::outbound::imap_connection::PgImapConnections,
+    crate::outbound::imap_connection::ImapConnectionClient,
+    crate::outbound::imap_connection::ImapEnrollment,
+>;
+
 pub(crate) type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
@@ -190,6 +196,7 @@ pub(crate) type InvitationSvc = email_core::invitations::InvitationService<
 
 #[derive(Clone, FromRef)]
 pub(crate) struct ApiContext {
+    pub imap_connections: Arc<ImapConnectionSvc>,
     pub gmail_push: Arc<GmailPushSvc>,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
     /// The operator's `mail` commands.

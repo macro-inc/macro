@@ -372,7 +372,10 @@ async fn explicit_inbox_purge_removes_an_accepted_send_and_its_retained_deletion
     .await?;
     assert!(!delete_db_message(&pool, message()).await?);
     let summary = email_core::mailbox::link_manager::purge::LinkPurgeService {
-        repository: crate::mailbox_pg::PgMailboxSync::new(pool.clone()),
+        repository: crate::mailbox_pg::PgMailboxSync::new(
+            pool.clone(),
+            email_core::models::UserProvider::Outlook,
+        ),
     }
     .purge_link(
         link(),

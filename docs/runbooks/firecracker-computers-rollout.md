@@ -147,7 +147,9 @@ not shared across `zfs send`.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
   inputs: the immutable version, the `main` commit it is built from, the
-  computer ids, batch size, idle wait and reconnect timeout). It refuses a
+  computer ids or, left empty, every agent computer in the environment
+  (`hosted_runtime` rows with an agent teammate, not being destroyed, oldest
+  first), batch size, idle wait and reconnect timeout). It refuses a
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix

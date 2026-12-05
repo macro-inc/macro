@@ -37,7 +37,7 @@ mod email_filter;
 mod followup;
 mod label;
 mod link;
-mod mailbox_action;
+pub(super) mod mailbox_action;
 mod message;
 #[cfg(feature = "mailbox")]
 mod message_source;
@@ -131,6 +131,7 @@ pub struct EmailPgRepo {
     rule_discovery: Option<Arc<RuleDiscoveryPort>>,
     /// Entity-access sources supplied by the composition root.
     source_ids: Arc<dyn UserSourceIds>,
+    action_chunking: email_core::models::mailbox_action::MailboxActionChunking,
 }
 
 impl EmailPgRepo {
@@ -139,7 +140,17 @@ impl EmailPgRepo {
             pool,
             rule_discovery: None,
             source_ids,
+            action_chunking: Default::default(),
         }
+    }
+
+    /// Inject the default-off organization chunking switch from composition.
+    pub fn with_action_chunking(
+        mut self,
+        switch: email_core::models::mailbox_action::MailboxActionChunking,
+    ) -> Self {
+        self.action_chunking = switch;
+        self
     }
 
     /// Configure the owning CRM domain's discovery in composition. Selected
@@ -192,7 +203,7 @@ impl EmailUserRepo for EmailPgRepo {
     ) -> Result<Vec<EmailInboxDetails>, EmailErr> {
         link::inbox_details_for_macro_id(&self.pool, &macro_id)
             .await
-            .map_err(|error| EmailErr::RepoErr(error.into()))
+            .map_err(EmailErr::RepoErr)
     }
 }
 
@@ -257,9 +268,16 @@ impl EmailRepo for EmailPgRepo {
         action: &email_core::models::mailbox_action::MailboxAction,
         targets: &[email_core::models::mailbox_action::MailboxActionTarget],
     ) -> Result<Uuid, EmailErr> {
-        mailbox_action::enqueue(&self.pool, link_id, actor, action, targets)
-            .await
-            .map_err(repo_error)
+        mailbox_action::enqueue(
+            &self.pool,
+            link_id,
+            actor,
+            action,
+            targets,
+            self.action_chunking.enabled(),
+        )
+        .await
+        .map_err(repo_error)
     }
     type Err = sqlx::Error;
 

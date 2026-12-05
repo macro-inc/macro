@@ -74,11 +74,16 @@ pub(crate) struct ApiDependencies {
     pub event_broker_tracker: TaskTracker,
     /// Set from `enable-outlook-notified-message-reads` by the server.
     pub notified_message_reads: email_core::mailbox::watches::NotifiedMessageReads,
+    /// Default-off grouped-command rollout, shared with every API action writer.
+    pub mailbox_action_chunks: email_core::models::mailbox_action::MailboxActionChunking,
+    /// This process's IMAP engine; the API does not run its account actors.
+    pub imap_engine: Arc<imap_engine_core::service::Engine>,
 }
 
 /// Wires the services for the production listener.
 pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiContext> {
     let ApiDependencies {
+        imap_engine: engine,
         read_receipts,
         agent_mailboxes,
         agent_mail_arrivals,
@@ -97,6 +102,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         macro_event_broker,
         event_broker_tracker,
         notified_message_reads,
+        mailbox_action_chunks,
     } = deps;
     let gmail_api_repository = GmailApiClientRepository::new(gmail_client.clone());
 
@@ -131,7 +137,8 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             )
             .with_rule_discovery(Arc::new(
                 crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
-            )),
+            ))
+            .with_action_chunking(mailbox_action_chunks.clone()),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
             email_outbound::sqs_enqueuer::SqsEmailEnqueuer((*sqs_client).clone()),
             crm_service,
@@ -239,6 +246,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         )
         .with_outlook_writes_enabled(config.outlook_writes_enabled),
     );
+    let imap_gateway = crate::composition::imap_gateway(engine.clone(), db.clone());
     let outlook_mailbox_api = |budget| -> anyhow::Result<crate::api::context::OutlookApi> {
         Ok(
             email_api_client_core::service::mailbox::MailboxApiService::new(
@@ -249,7 +257,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                     ),
                 ))?,
                 crate::api::context::MicrosoftTokens::new(
-                    email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+                    email_outbound::mailbox_pg::PgMailboxSync::new(
+                        db.clone(),
+                        email_core::models::UserProvider::Outlook,
+                    ),
                     crate::outbound::email_api::MicrosoftCredentialsClient(
                         auth_service_client.as_ref().clone(),
                     ),
@@ -267,9 +278,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         ),
         bytes: crate::outbound::mailbox_drafts::MailboxDraftContent {
             provider: crate::outbound::attachment_access::ProviderAttachmentBytes {
+                imap: imap_gateway.clone(),
                 s3: s3_client.clone(),
                 bucket: config.attachment_bucket.to_string(),
-                gmail: email_api.clone(),
+                gmail: crate::outbound::email_api::GmailAttachmentGateway(email_api.clone()),
                 outlook: crate::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
             },
             s3: s3_client.clone(),
@@ -323,6 +335,16 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         identity: crate::outbound::inbox_connection::LoginEmailIdentity,
         failure_observer: crate::api::context::InitFailureObserver,
     });
+    let imap_connections = Arc::new(
+        email_core::mailbox::imap_connection::ImapConnectionService {
+            repository: crate::outbound::imap_connection::PgImapConnections(db.clone()),
+            gateway: crate::outbound::imap_connection::ImapConnectionClient::new(
+                engine.clone(),
+                crate::composition::imap_provider_hints(),
+            ),
+            enrollment: crate::composition::imap_enrollment(&config)?,
+        },
+    );
     Ok(ApiContext {
         agent_mail_admin: Arc::new(crate::composition::agent_mailboxes::mail_admin(
             &config,
@@ -333,6 +355,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         deadsimple_webhook_secret: agent_mailbox_inbound::webhook::WebhookSecret::new(
             config.deadsimple_webhook_secret.as_ref().to_owned(),
         ),
+        imap_connections,
         gmail_push: Arc::new(email_core::mailbox::gmail_push::GmailPushService {
             authentication: email_core::mailbox::gmail_push::GooglePushAuthentication {
                 cache: crate::outbound::gmail_push::GooglePushKeyCache(redis_client.clone()),
@@ -385,7 +408,8 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                     std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
                         db.clone(),
                     )),
-                ),
+                )
+                .with_action_chunking(mailbox_action_chunks),
             ),
             enqueuer: email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.as_ref().clone()),
             broker: macro_event_broker.clone(),
@@ -405,6 +429,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             },
         }),
         inbox_lifecycle: Arc::new(crate::composition::inbox_lifecycle(
+            engine.clone(),
             email_api_client_outbound::OutlookApiClientRepository::with_gate(Arc::new(
                 crate::outbound::email_api::RedisMicrosoftRequestGate::new(
                     redis_conn.clone(),
@@ -417,31 +442,43 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             connection_gateway_client.clone(),
         )),
         mailbox_settings: Arc::new(email_core::mailbox::settings::MailboxSettingsService::new(
-            email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+            email_outbound::mailbox_pg::PgMailboxSync::new(
+                db.clone(),
+                email_core::models::UserProvider::Outlook,
+            ),
             crate::outbound::mailbox_settings::ProviderMailboxSettings {
+                db: db.clone(),
+                imap: imap_gateway.clone(),
                 gmail: email_api.clone(),
                 outlook: outlook_api.clone(),
             },
         )),
         mailbox_notifications: Arc::new(
             email_core::mailbox::watches::MailboxWatchNotifications::new(
-                email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+                email_outbound::mailbox_pg::PgMailboxSync::new(
+                    db.clone(),
+                    email_core::models::UserProvider::Outlook,
+                ),
             )
             .with_message_reads(notified_message_reads),
         ),
         inbox_catalog,
         inbox_health: Arc::new(crate::composition::inbox_health(
-            db.clone(),
+            crate::outbound::inbox_health::PgInboxHealth {
+                db: db.clone(),
+                redis: redis_client.as_ref().clone(),
+                queue: sqs_client.as_ref().clone(),
+            },
+            imap_gateway.clone(),
             email_api.clone(),
             auth_service_client.as_ref().clone(),
-            redis_client.as_ref().clone(),
-            sqs_client.as_ref().clone(),
             macro_event_broker.clone(),
             contacts_ingress,
         )),
         recent_inbox: Arc::new(email_core::recent_inbox::RecentInboxService::new(
             crate::outbound::recent_inbox::PgRecentInboxes(db.clone()),
             crate::outbound::recent_inbox::ProviderRecentInbox {
+                imap: imap_gateway.clone(),
                 gmail: email_api.clone(),
                 gmail_window,
                 outlook: outlook_api.clone(),
@@ -453,6 +490,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
             provider: crate::outbound::message_source::ProviderMessageSource {
+                imap: imap_gateway.clone(),
                 gmail: email_api.clone(),
                 outlook: outlook_api.clone(),
             },
@@ -467,9 +505,12 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             // downloaded, often many at once by an agent), so a busy mailbox
             // makes them wait briefly for room instead of refusing them.
             provider: crate::outbound::attachment_access::ProviderAttachmentBytes {
+                imap: imap_gateway.clone(),
                 s3: s3_client.clone(),
                 bucket: config.attachment_bucket.to_string(),
-                gmail: gmail_api(RateBudget::LiveQueued),
+                gmail: crate::outbound::email_api::GmailAttachmentGateway(gmail_api(
+                    RateBudget::LiveQueued,
+                )),
                 outlook: crate::outbound::email_api::ProviderMailboxGateway(outlook_mailbox_api(
                     email_api_client_outbound::microsoft_gate::RequestBudget::LiveQueued,
                 )?),

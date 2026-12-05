@@ -46,5 +46,5 @@ attachments, CRM). Policy lives in `crates/email`; see the
   `not_an_agent`. `gmail_emulator` needs every `OVERRIDE_*` it lists, with
   `OVERRIDE_GOOGLE_OAUTH_TOKEN_INFO_URL`, or calendar sync never starts.
 
-[Outlook sync](../../docs/runbooks/outlook-sync.md),
+[IMAP host integration](../../docs/architecture/imap-engine.md#host-integration) (in process), [Outlook sync](../../docs/runbooks/outlook-sync.md),
 [folder re-import](../../docs/runbooks/outlook-folder-reimport.md)

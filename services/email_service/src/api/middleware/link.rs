@@ -23,6 +23,7 @@ where
     let provider = match link.provider.as_str() {
         "GMAIL" => email_types::email::service::link::UserProvider::Gmail,
         "OUTLOOK" => email_types::email::service::link::UserProvider::Outlook,
+        "IMAP" => email_types::email::service::link::UserProvider::Imap,
         other => {
             tracing::error!(provider = other, "unknown provider in link");
             return Err((

@@ -104,10 +104,14 @@ where
 {
     async fn download(
         &self,
+        provider: email_types::service::link::UserProvider,
         mailbox: MailboxKey,
         message_id: &str,
         attachment_id: &str,
     ) -> Result<Vec<u8>, email_core::mailbox::MailboxError> {
+        if provider != email_types::service::link::UserProvider::Outlook {
+            return Err(email_core::mailbox::MailboxError::Stale);
+        }
         Ok(self
             .0
             .attachment(

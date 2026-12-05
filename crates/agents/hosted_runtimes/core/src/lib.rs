@@ -16,6 +16,7 @@ pub mod enrollment;
 #[doc(hidden)]
 pub mod fakes;
 pub mod guest;
+pub mod host_admin;
 pub mod ids;
 pub mod image;
 pub mod image_upgrade;

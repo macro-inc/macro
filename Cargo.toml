@@ -1278,6 +1278,7 @@ image_generation_core = { path = "crates/ai/image_generation/core", default-feat
 image_generation_inbound = { path = "crates/ai/image_generation/inbound", default-features = false }
 image_generation_outbound = { path = "crates/ai/image_generation/outbound", default-features = false }
 imap_engine_core = { path = "crates/email/imap_engine/core" }
+imap_engine_outbound = { path = "crates/email/imap_engine/outbound" }
 import_asana = { path = "crates/integrations/import_asana" }
 import_attio_core = { path = "crates/integrations/import_attio/core", default-features = false }
 import_attio_outbound = { path = "crates/integrations/import_attio/outbound", default-features = false }

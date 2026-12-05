@@ -17,10 +17,11 @@
 //!    Reuse the manifest for an already published version from that commit.
 //! 4. `roll out`: on the in-VPC migrator runner, with the environment's
 //!    database URL, verify the binary, presign the files, record the upgrade
-//!    through `hosted_runtimes`' `image-upgrade`, then wait for it. The control
-//!    plane's upgrade pass stages the image on the hosts, moves idle computers
-//!    `batch_size` at a time, and rolls a computer back (pausing the upgrade)
-//!    when macrod does not come back.
+//!    through `hosted_runtimes`' `image-upgrade` (on the named computers,
+//!    or with none named every agent computer in the environment), then wait
+//!    for it. The control plane's upgrade pass stages the image on the hosts,
+//!    moves idle computers `batch_size` at a time, and rolls a computer back
+//!    (pausing the upgrade) when macrod does not come back.
 
 use gh_workflow::expr::typed::{
     JobHandle, JobOutput, StepHandle, StepOutput, Str, always, github, input,
@@ -97,8 +98,12 @@ pub fn firecracker_image_rollout() -> Workflow {
                 .add_input(
                     "computers",
                     WorkflowInput::string()
-                        .description("Computer ids, comma-separated, in the order they move")
-                        .required(true),
+                        .description(
+                            "Computer ids, comma-separated, in the order they move; \
+                             empty: every agent computer in the environment",
+                        )
+                        .required(false)
+                        .default(""),
                 )
                 .add_input(
                     "batch_size",

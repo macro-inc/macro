@@ -13,6 +13,7 @@ gmail_senders = ["email_core/gmail_senders"]
 sqs = ["email_core/sqs"]
 
 [dependencies]
+email_types = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }

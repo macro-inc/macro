@@ -8,14 +8,15 @@ version = "0.1.0"
 # Exposes test doubles and internals to the adapter crates' tests.
 test-utils = ["dep:tracing-subscriber"]
 calendar_invitations = ["dep:ical", "dep:url"]
-mailbox = ["dep:email_api_client_core", "dep:email_types", "dep:subtle", "dep:url"]
+mailbox = ["dep:email_api_client_core", "dep:subtle", "dep:url", "dep:imap_engine_core"]
 attachment = ["dep:attachment"]
 ai_schema = ["dep:schemars"]
 ai_tools = ["dep:schemars"]
-gmail_senders = ["dep:email_types"]
-sqs = ["dep:email_types"]
+gmail_senders = []
+sqs = []
 
 [dependencies]
+imap_engine_core = { workspace = true, optional = true }
 html-escape = { workspace = true }
 soup_types = { workspace = true }
 test_visibility = { workspace = true }
@@ -31,7 +32,7 @@ chrono-tz = {workspace = true}
 crm_core = { workspace = true, default-features = false }
 email_api_client_core = { workspace = true, optional = true  }
 email_thread_id = { workspace = true }
-email_types = { workspace = true, optional = true }
+email_types = { workspace = true }
 email_utils = { workspace = true }
 entity_access_core = { workspace = true, default-features = false }
 entity_access_management_core = { workspace = true, default-features = false  }

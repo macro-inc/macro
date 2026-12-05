@@ -502,6 +502,23 @@ async fn run_server() -> anyhow::Result<()> {
             flags.clone(),
         ),
     );
+    let mailbox_action_chunks =
+        email_core::models::mailbox_action::MailboxActionChunking::default();
+    consumer_tracker.spawn(feature_flags_core::polling::run(
+        Some(flags.clone()),
+        feature_flags_core::polling::DefaultOffFlag {
+            key: email_core::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
+            name: "mailbox action chunks",
+            context: feature_flags_core::ServiceContext::new(
+                email_core::models::mailbox_action::MAILBOX_ACTION_FLAGS_CONTEXT,
+            ),
+            set: {
+                let switch = mailbox_action_chunks.clone();
+                move |enabled| switch.set(enabled)
+            },
+        },
+        consumer_cancellation_token.clone().cancelled_owned(),
+    ));
     // DSS only reads CRM rows — no-op resolver keeps reqwest/scraper
     // out of this binary.
     let crm_service = crm_core::service::CrmServiceImpl::new(
@@ -534,7 +551,8 @@ async fn run_server() -> anyhow::Result<()> {
         )
         .with_rule_discovery(Arc::new(
             crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
-        )),
+        ))
+        .with_action_chunking(mailbox_action_chunks),
         frecency_service.clone(),
         email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
         crm_service.clone(),

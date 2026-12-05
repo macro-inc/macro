@@ -7,7 +7,7 @@ use hosted_runtimes_core::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 
 use crate::areas::agents::{AgentsCommand, AgentsOutcome};
 use crate::areas::computers::{ComputersCommand, ComputersOutcome};
-use crate::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
 use crate::areas::proxies::{ProxiesCommand, ProxiesOutcome};
@@ -36,8 +36,8 @@ pub trait HostsArea: Send + Sync + 'static {
     /// Run one hosts command.
     fn run(
         &self,
-        command: HostsCommand,
-    ) -> impl Future<Output = Result<HostsOutcome, AdminError>> + Send;
+        command: HostCommand,
+    ) -> impl Future<Output = Result<HostOutcome, AdminError>> + Send;
 }
 
 /// The `computers` area.

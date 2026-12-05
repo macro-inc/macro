@@ -28,7 +28,7 @@ where
             .iter()
             .find(|link| link.id == link_id)
             .ok_or(EmailErr::InboxNotFound)?;
-        if link.provider == crate::models::UserProvider::Outlook {
+        if link.provider.uses_mailbox_framework() {
             return Ok(vec![crate::senders::SendAsAddress {
                 email_address: link.email_address.clone(),
                 display_name: None,
