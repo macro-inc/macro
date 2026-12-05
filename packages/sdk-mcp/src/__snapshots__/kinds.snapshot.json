@@ -665,6 +665,7 @@
 "CallRecord.roomName lazy promise(data) request read",
 "CallRecord.search hidden",
 "CallRecord.setTeamShare call promise(data) request write",
+"CallRecord.sharePermissions call promise(record{owner:object(User),channelSharePermissions:list(record{channel:object(Channel)})}) request read",
 "CallRecord.shareWithChannel call promise(data) request write",
 "CallRecord.shareWithTeam lazy promise(data) request read",
 "CallRecord.startedAt lazy promise(data) request read",

@@ -5034,6 +5034,73 @@ export type ModelMediaType = 'image';
  */
 export type ModelImageMediaType = 'image/png';
 /**
+ * What the gate decided about a [`CodeModeKind::Permissions`] execution,
+ * on its record and receipt. Absent on TypeScript executions and on
+ * permission executions that asked nothing, so flag-off records and
+ * receipts serialize exactly as on main.
+ */
+export type ExecutionPermission =
+  | {
+      /**
+       * The denied methods.
+       */
+      methods: GatedMethod[];
+      status: 'blocked';
+    }
+  | {
+      reason: DeclineReason;
+      /**
+       * The methods asked about.
+       */
+      methods: GatedMethod[];
+      status: 'declined';
+    }
+  | {
+      /**
+       * The methods asked about.
+       */
+      asked: GatedMethod[];
+      /**
+       * Who approved it.
+       */
+      answeredBy?: string | null;
+      scope: AllowScope;
+      status: 'allowed';
+    };
+/**
+ * A method as called on its receiver: the namespace path for namespace
+ * calls (`tasks.create`), the class name for object calls (`Task.rename`).
+ */
+export type MethodKey = string;
+/**
+ * What a method does, from its SDK tag: `@readonly`, `@write`, `@send` or
+ * `@destructive`.
+ */
+export type Kind = 'read' | 'write' | 'send' | 'delete';
+/**
+ * What happens when an agent calls a method. Ordered by strictness:
+ * `Allow < Ask < Deny`.
+ */
+export type PermissionState = 'allow' | 'ask' | 'deny';
+/**
+ * Where a resolved state came from, most specific first.
+ */
+export type Level =
+  | 'session'
+  | 'method'
+  | 'entity_kind'
+  | 'kind'
+  | 'default'
+  | 'unknown';
+/**
+ * Why an asked program didn't run.
+ */
+export type DeclineReason = 'denied' | 'cancelled' | 'expired';
+/**
+ * How far an approval reaches.
+ */
+export type AllowScope = 'once' | 'session';
+/**
  * What a policy entry applies to. JSON: `{ "kind" }`, `{ "entity", "kind" }`
  * or `{ "method" }`, nothing else.
  */
@@ -5052,34 +5119,9 @@ export type Target =
       method: MethodKey;
     };
 /**
- * What a method does, from its SDK tag: `@readonly`, `@write`, `@send` or
- * `@destructive`.
- */
-export type Kind = 'read' | 'write' | 'send' | 'delete';
-/**
- * A method as called on its receiver: the namespace path for namespace
- * calls (`tasks.create`), the class name for object calls (`Task.rename`).
- */
-export type MethodKey = string;
-/**
- * What happens when an agent calls a method. Ordered by strictness:
- * `Allow < Ask < Deny`.
- */
-export type PermissionState = 'allow' | 'ask' | 'deny';
-/**
  * The id of a policy, shared by every agent that uses it.
  */
 export type PolicyId = string;
-/**
- * Where a resolved state came from, most specific first.
- */
-export type Level =
-  | 'session'
-  | 'method'
-  | 'entity_kind'
-  | 'kind'
-  | 'default'
-  | 'unknown';
 export type ContentType =
   | 'channel'
   | 'channel-message'
@@ -17539,6 +17581,10 @@ export interface ExecutionReceipt {
    * Pixels of the images `main` returned in `images`, for the model.
    */
   modelMedia?: ModelImage[];
+  /**
+   * What the permission gate decided, as on the record.
+   */
+  permission?: ExecutionPermission | null;
 }
 /**
  * A bounded SDK operation observed during execution; not an authorization or write receipt.
@@ -17564,6 +17610,31 @@ export interface ModelImage {
    * Base64 PNG bytes.
    */
   data: string;
+}
+/**
+ * One method a gate decision is about: the catalog's description, its
+ * resolved state and where that came from.
+ */
+export interface GatedMethod {
+  method: MethodKey;
+  /**
+   * Its SDK entity; absent for a method the SDK doesn't know.
+   */
+  entity?: string | null;
+  /**
+   * The entity's display name; absent for an unknown method.
+   */
+  entityLabel?: string | null;
+  /**
+   * Its kind; absent for an unknown method.
+   */
+  kind?: Kind | null;
+  /**
+   * One line on what it does; absent for an unknown method.
+   */
+  summary?: string | null;
+  state: PermissionState;
+  level: Level;
 }
 /**
  * Read the Macro SDK reference for symbols named in an entity index or another reference: a class (Task), one of its methods (TaskNamespace.create) or a type (CreateReviewOptions). Request every symbol the next program needs together, up to ten. Each reference has the full signature, parameters, option fields and return type; read a result's type before using its fields. Symbols a reference names in backticks can be read the same way.
