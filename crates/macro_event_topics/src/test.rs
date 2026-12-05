@@ -42,4 +42,5 @@ fn all_topic_names_includes_declared_topics() {
     assert!(all_topic_names().contains(&MacroPasswordsTopic::TOPIC_STR));
     assert!(all_topic_names().contains(&MacroPasswordVaultTopic::TOPIC_STR));
     assert!(all_topic_names().contains(&MacroTimeEntriesTopic::TOPIC_STR));
+    assert!(all_topic_names().contains(&MacroIntegrationsTopic::TOPIC_STR));
 }
