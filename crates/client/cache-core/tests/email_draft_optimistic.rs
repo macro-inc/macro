@@ -1064,6 +1064,7 @@ fn delivered_send_status_replaces_the_draft_in_the_thread_page_read() {
                 None,
                 BeginOptimisticWrite {
                     client_metadata: None,
+                    task_dependency_recipe: None,
                     uuid: "11111111-1111-4111-8111-111111111110",
                     query: MUTATION,
                     operation_name: Some("SaveEmailDraft"),

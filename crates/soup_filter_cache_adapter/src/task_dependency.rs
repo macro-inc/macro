@@ -125,6 +125,34 @@ fn read(id: &str, selections: &[Selection]) -> ReplayRead {
         selections: selections.to_vec(),
     }
 }
+// Policy metadata does not participate in reciprocal graph replay. Retained caches
+// can lack newly selected policy fields; replay must neither require nor invent them.
+fn graph_selections(selections: &[Selection]) -> Vec<Selection> {
+    selections
+        .iter()
+        .filter_map(|selection| match selection {
+            Selection::Field(node) => matches!(
+                node.name.as_str(),
+                "__typename"
+                    | "id"
+                    | "isBlocked"
+                    | "visibleBlockerIds"
+                    | "openBlockerIds"
+                    | "properties"
+            )
+            .then(|| selection.clone()),
+            Selection::Fragment {
+                type_condition,
+                conditions,
+                selection_set,
+            } => Some(Selection::Fragment {
+                type_condition: type_condition.clone(),
+                conditions: conditions.clone(),
+                selection_set: graph_selections(selection_set).into(),
+            }),
+        })
+        .collect()
+}
 
 /// Replay authored task intent against canonical facts plus surviving earlier layers.
 /// Only authoritative visibility evidence permits exposing individual blocker facts.
@@ -133,9 +161,9 @@ pub fn replay(context: ReplayContext<'_>) -> Result<ReplayStep, String> {
         serde_json::from_value(context.recipe.clone()).map_err(|error| error.to_string())?;
     let selections = field(context.selections, "setTaskProperty")
         .and_then(|node| field(&node.selection_set, "tasks"))
-        .map(|node| &node.selection_set[..])
+        .map(|node| graph_selections(&node.selection_set))
         .ok_or_else(|| "task recipe requires setTaskProperty.tasks".to_owned())?;
-    let primary_read = read(&recipe.task_id, selections);
+    let primary_read = read(&recipe.task_id, &selections);
     let Some(primary) = context.records.get(&primary_read.key) else {
         return Ok(ReplayStep::Read(vec![primary_read]));
     };
@@ -163,7 +191,7 @@ pub fn replay(context: ReplayContext<'_>) -> Result<ReplayStep, String> {
     ids.extend(targets.iter().cloned());
     let missing = ids
         .iter()
-        .map(|id| read(id, selections))
+        .map(|id| read(id, &selections))
         .filter(|read| !context.records.contains_key(&read.key))
         .collect::<Vec<_>>();
     if !missing.is_empty() {

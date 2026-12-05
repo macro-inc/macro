@@ -26,6 +26,7 @@ const MUTATION: &str = concat!(
         }
     }"#
 );
+// Retained caches lack policy metadata selected by the current mutation document.
 const QUERY: &str = r#"query Tasks($input: SoupInput!) {
  user { id soup(input: $input) { items { __typename id ... on GraphqlSoupDocument {
  taskDependencies { __typename id isBlocked visibleBlockerIds openBlockerIds properties { id propertyDefinitionId value { __typename
@@ -146,7 +147,7 @@ fn links(task: &Value, definition: &str) -> Vec<String> {
 }
 
 #[test]
-fn queued_dependency_deltas_preserve_a_teammates_link_across_rebase_and_reload() {
+fn queued_dependency_deltas_preserve_teammate_links_without_cached_policy() {
     block_on(async {
         let mut engine = application_engine(InMemoryStorage::new());
         seed(
@@ -844,8 +845,10 @@ fn one_hop_repair_updates_the_same_canonical_states_as_direct_reads() {
             vec![state("a", &[], &["b"]), state("b", &["a"], &[])],
         )
         .await;
-        let a = state("a", &[], &["b"]);
+        let mut a = state("a", &[], &["b"]);
+        a["taskDependencies"]["completionPolicyEnabled"] = json!(false);
         let mut b = state("b", &["a"], &[])["taskDependencies"].clone();
+        b["completionPolicyEnabled"] = json!(false);
         b["isBlocked"] = json!(false);
         b["openBlockerIds"] = json!([]);
         engine

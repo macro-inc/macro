@@ -132,7 +132,7 @@ fn first_assignment_without_bindings_settles_states_and_requests_parent_repair()
                 &json!({"setTaskProperty":{
                     "property":property("canonical", DEPENDS, &["b"]),
                     "tasks":[
-                        {"__typename":"GraphqlTaskDependencyState","id":"a","isBlocked":true,
+                        {"__typename":"GraphqlTaskDependencyState","id":"a","isBlocked":true,"completionPolicyEnabled":false,
                          "visibleBlockerIds":["b"],"openBlockerIds":["b"],
                          "properties":[property("canonical", DEPENDS, &["b"]), property("a-blocking", BLOCKING, &[])]},
                         state("b", &[], &["a"])["taskDependencies"].clone()
