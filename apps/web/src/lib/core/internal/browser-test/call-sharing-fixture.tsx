@@ -9,6 +9,7 @@ import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import type { ChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
+import { invalidateSharePermissions } from '@queries/share/share-permissions';
 import { Route, Router } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { Button, ImperativeDialogHost } from '@ui';
@@ -21,6 +22,7 @@ for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
 }
 document.documentElement.dataset.themeLight = 'true';
 queryClient.setDefaultOptions({ queries: { retry: false } });
+window.addEventListener('call-sharing-refetch', invalidateSharePermissions);
 const emptyQuickAccess: QuickAccessContextValue = {
   interactionForUser: () => undefined,
   usesRecordSelection: () => false,

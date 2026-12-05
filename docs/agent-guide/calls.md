@@ -1137,6 +1137,8 @@ scope on desktop and phones. Remove a channel in **People** to revoke that
 channel's access; other channel grants and link access still apply. Deleting a
 message that shared the call does not revoke its channel grant. A failed policy
 read shows **Retry**, never an empty roster or **Just me** as a privacy claim.
+If a background refresh fails after a successful read, the last loaded settings
+stay visible with a warning and **Retry**.
 
 
 With quick calls enabled, channel calls use the same **Copy Meeting Url** button

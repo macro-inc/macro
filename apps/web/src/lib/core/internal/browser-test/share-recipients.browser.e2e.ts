@@ -90,6 +90,7 @@ const CALL_OWNER = 'macro|viewer@example.com';
 /** Real call queries and GraphQL writes against a scripted HTTP boundary. */
 async function callSharingNetwork(page: Page, failFirstRead = false) {
   let reads = 0;
+  let failedRead = failFirstRead ? 1 : 0;
   let revoked = false;
   const writes: unknown[] = [];
   await page.route('**/*', async (route) => {
@@ -110,9 +111,9 @@ async function callSharingNetwork(page: Page, failFirstRead = false) {
     if (url.pathname.endsWith(`/call/record/${CALL_ID}/permissions`)) {
       reads += 1;
       return route.fulfill({
-        status: failFirstRead && reads === 1 ? 503 : 200,
+        status: reads === failedRead ? 503 : 200,
         json:
-          failFirstRead && reads === 1
+          reads === failedRead
             ? { message: 'Unavailable' }
             : {
                 id: 'call-policy',
@@ -193,7 +194,13 @@ async function callSharingNetwork(page: Page, failFirstRead = false) {
     }
     return route.fulfill({ json: url.pathname.includes('team') ? null : {} });
   });
-  return { writes, reads: () => reads };
+  return {
+    writes,
+    reads: () => reads,
+    failNextRead: () => {
+      failedRead = reads + 1;
+    },
+  };
 }
 
 async function openCallSharing(page: Page) {
@@ -279,5 +286,45 @@ test('call sharing read failure is visible and Retry restores saved policy', asy
   await expect(
     page.getByRole('radio', { name: 'Team members with the link', exact: true })
   ).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test('call sharing keeps loaded settings visible after a failed background refresh', async ({
+  page,
+}, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const network = await callSharingNetwork(page);
+  await openCallSharing(page);
+  if (info.project.name === 'phone')
+    await page.getByText('Link', { exact: true }).click();
+  const scope = page.getByRole('radio', {
+    name: 'Team members with the link',
+    exact: true,
+  });
+  await expect(scope).toBeChecked();
+  network.failNextRead();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('call-sharing-refetch'))
+  );
+  const warning = page.getByText(
+    'Could not refresh sharing permissions. Showing the last loaded settings.'
+  );
+  await expect(warning.first()).toBeVisible();
+  await expect(scope).toBeChecked();
+  await expect(page.getByText('Just me', { exact: true })).toHaveCount(0);
+  if (info.project.name === 'phone')
+    await page.getByText('People', { exact: true }).click();
+  await expect(
+    page.getByText('Project updates', { exact: true })
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Retry', exact: true })
+    .first()
+    .click();
+  await expect(warning).toHaveCount(0);
+  if (info.project.name === 'phone')
+    await page.getByText('Link', { exact: true }).click();
+  await expect(scope).toBeChecked();
   expect(errors).toEqual([]);
 });

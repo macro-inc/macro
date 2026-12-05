@@ -430,6 +430,7 @@ interface LinkSharingControlsProps {
   /** The current link setting is still loading; don't show it as off. */
   loading?: boolean;
   unavailable?: boolean;
+  error?: boolean;
   retry?: () => void;
 }
 
@@ -506,13 +507,20 @@ function CallChannelAccessNote() {
   );
 }
 
-function SharePermissionsError(props: { retry?: () => void }) {
+function SharePermissionsError(props: {
+  retry?: () => void;
+  cached?: boolean;
+}) {
   return (
     <div
       role="alert"
       class="flex items-center justify-between gap-3 p-4 text-sm text-ink-muted"
     >
-      <span>Could not load sharing permissions.</span>
+      <span>
+        {props.cached
+          ? 'Could not refresh sharing permissions. Showing the last loaded settings.'
+          : 'Could not load sharing permissions.'}
+      </span>
       <Button variant="secondary" onClick={props.retry}>
         Retry
       </Button>
@@ -535,6 +543,9 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
       when={!props.unavailable}
       fallback={<SharePermissionsError retry={props.retry} />}
     >
+      <Show when={props.error}>
+        <SharePermissionsError retry={props.retry} cached />
+      </Show>
       <Show when={!props.loading} fallback={<LinkSharingSkeleton />}>
         <div class="flex flex-col gap-3 p-4 text-sm text-ink">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -699,6 +710,7 @@ interface MobileShareDrawerProps {
   teamShare?: TeamShareControls;
   permissionsLoading: boolean;
   permissionsUnavailable: boolean;
+  permissionsError: boolean;
   refetch: () => void;
   navigateToChannel: (channelId: string) => void;
   removeChannelAccess: (channelId: string) => void;
@@ -899,8 +911,11 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
               <Show when={props.permissionsLoading}>
                 <RecipientsSkeleton />
               </Show>
-              <Show when={props.permissionsUnavailable}>
-                <SharePermissionsError retry={props.refetch} />
+              <Show when={props.permissionsError}>
+                <SharePermissionsError
+                  retry={props.refetch}
+                  cached={!props.permissionsUnavailable}
+                />
               </Show>
               <For each={props.recipients || []}>
                 {(recipient) => (
@@ -995,6 +1010,7 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                   )}
                   loading={props.permissionsLoading}
                   unavailable={props.permissionsUnavailable}
+                  error={props.permissionsError}
                   retry={props.refetch}
                   editPermissionEnabled={props.editPermissionEnabled}
                   linkShare={props.linkShare}
@@ -1097,8 +1113,9 @@ export function ShareModal(props: ShareModalProps) {
       ? permissionsBlockResource[0].loading &&
         !permissionsBlockResource[0].latest
       : fallbackPermissionsQuery.isLoading;
-  const permissionsUnavailable = () =>
+  const permissionsError = () =>
     props.itemType === 'call' && fallbackPermissionsQuery.isError;
+  const permissionsUnavailable = () => permissionsError() && !sharePermission();
   const refetch = async () => {
     if (isBlockContext()) {
       await permissionsBlockResource[1].refetch();
@@ -1593,6 +1610,7 @@ export function ShareModal(props: ShareModalProps) {
           teamShare={teamShareControls()}
           permissionsLoading={permissionsLoading()}
           permissionsUnavailable={permissionsUnavailable()}
+          permissionsError={permissionsError()}
           refetch={refetch}
           navigateToChannel={navigateToChannel}
           removeChannelAccess={removeChannelAccess}
@@ -1769,8 +1787,11 @@ export function ShareModal(props: ShareModalProps) {
                     <Show when={permissionsLoading()}>
                       <RecipientsSkeleton />
                     </Show>
-                    <Show when={permissionsUnavailable()}>
-                      <SharePermissionsError retry={refetch} />
+                    <Show when={permissionsError()}>
+                      <SharePermissionsError
+                        retry={refetch}
+                        cached={!permissionsUnavailable()}
+                      />
                     </Show>
                     <For each={recipients() || []}>
                       {(recipient) => (
@@ -1897,6 +1918,7 @@ export function ShareModal(props: ShareModalProps) {
                     )}
                     loading={permissionsLoading()}
                     unavailable={permissionsUnavailable()}
+                    error={permissionsError()}
                     retry={refetch}
                     editPermissionEnabled={editPermissionEnabled()}
                     linkShare={linkShare()}

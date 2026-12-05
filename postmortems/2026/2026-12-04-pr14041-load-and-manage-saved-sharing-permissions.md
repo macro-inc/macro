@@ -80,7 +80,7 @@ A sharing report led to tracing the menu's loader, persisted grants, and message
 
 Database review caught a text cast in the newly used channel-preview query that prevented its UUID primary key from narrowing reads; the query now binds UUIDs and caps each batch at 500.
 
-Browser coverage exercises the real share loader and controls on desktop and phones. Repository tests read, revoke, and reread grants while checking effective user access and preserving other grants. Domain tests cover the typed owner read, wrong-entity receipts, and missing policy behavior.
+Browser coverage exercises the real share loader and controls on desktop and phones, including a failed background refresh that retains the last loaded policy. Repository tests read, revoke, and reread grants while checking effective user access and preserving other grants. Domain tests cover the typed owner read, wrong-entity receipts, and missing policy behavior.
 
 ## Prior art
 
