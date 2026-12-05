@@ -530,6 +530,7 @@ use email_policy::EmailPolicySchemas;
         call::inbound::axum_router::leave_or_end_call_handler,
         call::inbound::axum_router::decline_call_handler,
         call::inbound::axum_router::get_call_record_handler,
+        call::inbound::axum_router::share_permissions::get_call_share_permissions_handler,
         call::inbound::axum_router::get_call_recording_handler,
         call::inbound::axum_router::edit_call_record_handler,
         call::inbound::axum_router::edit_call_transcript_handler,

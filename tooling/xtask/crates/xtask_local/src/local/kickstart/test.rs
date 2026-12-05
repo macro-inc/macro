@@ -421,3 +421,120 @@ fn the_microsoft_idp_discovers_its_endpoints_and_refuses_unverified_domains() {
         without_instance_urls(doc)
     );
 }
+
+#[test]
+fn microsoft_reconcile_accepts_only_verified_email_identities() {
+    let consumer = json!({
+        "email": "user@example.com",
+        "tid": "9188040d-6c67-4c5b-b112-36a304b66dad",
+        "iss": "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0",
+        "given_name": "Given", "family_name": "Family", "name": "Given Family",
+    });
+    let organization = json!({
+        "email": "user@example.com", "tid": "organizational-tenant",
+        "iss": "https://login.microsoftonline.com/organizational-tenant/v2.0",
+    });
+    let chosen_name = json!({
+        "firstName": "Chosen", "lastName": "Name", "fullName": "Chosen Name",
+    });
+    let mut cases = vec![
+        json!({"token": consumer, "userinfo": {"email": " USER@example.com "}, "accept": true,
+            "expected": {"firstName": "Given", "lastName": "Family", "fullName": "Given Family"}}),
+        json!({"token": consumer, "userinfo": null, "accept": true}),
+        json!({"token": consumer, "user": chosen_name, "accept": true, "expected": chosen_name}),
+        json!({"token": organization, "userinfo": consumer, "accept": false}),
+        json!({"token": null, "accept": false}),
+        json!({"token": {}, "accept": false}),
+        json!({"token": organization, "accept": false}),
+    ];
+    for identity in [&consumer, &organization] {
+        for value in [json!(true), json!(1), json!("true"), json!("1")] {
+            let mut token = identity.clone();
+            token["xms_edov"] = value;
+            cases.push(json!({"token": token, "accept": true}));
+        }
+        for value in [
+            json!(false),
+            json!(0),
+            json!("false"),
+            json!("0"),
+            Value::Null,
+            json!(""),
+            json!("TRUE"),
+            json!([]),
+            json!({}),
+        ] {
+            let mut token = identity.clone();
+            token["xms_edov"] = value;
+            cases.push(json!({"token": token, "accept": false}));
+        }
+        for value in [json!(""), Value::Null] {
+            let mut token = identity.clone();
+            token["email"] = value;
+            token["xms_edov"] = json!(true);
+            cases.push(json!({"token": token, "accept": false}));
+        }
+        let mut token = identity.clone();
+        token["xms_edov"] = json!(true);
+        cases.push(
+            json!({"token": token, "userinfo": {"email": "other@example.com"}, "accept": false}),
+        );
+    }
+    for (claim, value) in [
+        ("tid", Value::Null),
+        ("iss", Value::Null),
+        ("tid", organization["tid"].clone()),
+        ("iss", organization["iss"].clone()),
+        (
+            "iss",
+            json!("https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0/"),
+        ),
+        (
+            "iss",
+            json!("https://example.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0"),
+        ),
+    ] {
+        let mut token = consumer.clone();
+        token[claim] = value;
+        cases.push(json!({"token": token, "accept": false}));
+    }
+    let mut guest = organization.clone();
+    guest["idp"] = json!("live.com");
+    cases.push(json!({"token": guest, "accept": false}));
+
+    // Execute the deployed source and the flattened form Kickstart consumes.
+    let output = std::process::Command::new("node")
+        .args([
+            "-e",
+            r#"
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const raw = fs.readFileSync(process.argv[1], 'utf8');
+for (const source of [raw, raw.replace(/\r?\n/g, ' ')]) {
+  const reconcile = vm.runInNewContext(source + '; reconcile');
+  for (const [index, test] of JSON.parse(process.argv[2]).entries()) {
+    const user = test.user || {};
+    let accepted = true;
+    try { reconcile(user, {}, test.userinfo, test.token, {}); }
+    catch { accepted = false; }
+    assert.equal(accepted, test.accept, `identity case ${index}`);
+    if (test.expected) assert.deepEqual(user, test.expected, `profile case ${index}`);
+  }
+}
+"#,
+        ])
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../infra/stacks/fusionauth-instance/templates/reconcile_microsoft_signin.js"
+        ))
+        .arg(serde_json::to_string(&cases).expect("serialize identity cases"))
+        .env_remove("NODE_OPTIONS")
+        .output()
+        .expect("run the Microsoft reconcile lambda with Node");
+
+    assert!(
+        output.status.success(),
+        "Microsoft reconciliation failed:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

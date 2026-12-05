@@ -24,8 +24,9 @@ Redis, an ElasticMQ and a Kafka broker in `EMAIL_E2E_*`), the repository's
 `bun install`, and Chromium (`bunx playwright install chromium`, or
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). `EMAIL_E2E_BROWSER_WORKERS` sets how
 many tests run at once (4); each runs three services and a browser, and half
-as many stacks again wait started for the next tests (about 0.5 GB, 40
-Postgres connections and one Redis database each).
+as many stacks again wait started for the next tests (about 0.5 GB and one
+Redis database each; a waiting stack holds about 25 Postgres connections, one
+running a test about 50).
 
 On a shared host, run builds and suites under `ionice -c3 nice -n10` with
 `CARGO_BUILD_JOBS=2`, `EMAIL_E2E_BROWSER_WORKERS=1` and `EMAIL_E2E_STACK_POOL=0`.
@@ -312,7 +313,7 @@ suites instead (the email composer, the calendar, event details, signatures,
 unavailable mentions) and in `packages/email-renderer`. `just
 apps/web/test-email-fixtures-browser` runs the ones that cover an email or
 calendar bug class; the recipe lists them. The CI job runs it beside this
-suite. `src/features/calendar/browser-test` mounts the calendar over scripted
+suite, each shard its share of every fixture suite (`--shard`). `src/features/calendar/browser-test` mounts the calendar over scripted
 `/calendar` routes and a scripted answer to Soup's `CalendarOccurrences`
 GraphQL read (`graphql-occurrences.ts`) until `calendar_service` is part of
 the stack.

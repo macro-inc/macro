@@ -1,5 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
-import { openFixture } from './serve-from-node';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { openFixture, serveFromNode } from './serve-from-node';
+
+test.beforeEach(({ page }) => serveFromNode(page));
 
 // New and the color picker are non-modal, so without their guard the
 // dismissing press reaches the grid. The modal ones keep it from the grid
@@ -54,15 +56,14 @@ test.describe('closing a calendar menu from the grid', () => {
   }
 });
 
-/** Probe an area shared by both popup surfaces, not only their CSS z-index. */
-async function expectFrontAtOverlap(page: Page, back: string, front: string) {
-  await expect(page.locator(back)).toBeVisible();
-  await expect(page.locator(front)).toBeVisible();
-  const boxes = await Promise.all([
-    page.locator(back).boundingBox(),
-    page.locator(front).boundingBox(),
+/** Hit-test an area shared by both popup surfaces. */
+async function expectFrontAtOverlap(back: Locator, front: Locator) {
+  await expect(back).toBeVisible();
+  await expect(front).toBeVisible();
+  const [under, over] = await Promise.all([
+    back.boundingBox(),
+    front.boundingBox(),
   ]);
-  const [under, over] = boxes;
   if (!under || !over) throw new Error('menu surfaces not on screen');
   const left = Math.max(under.x, over.x);
   const right = Math.min(under.x + under.width, over.x + over.width);
@@ -78,32 +79,26 @@ async function expectFrontAtOverlap(page: Page, back: string, front: string) {
   ).toBeGreaterThan(8);
   await expect
     .poll(() =>
-      page.evaluate(
-        ({ x, y, selector }) =>
-          Boolean(document.elementFromPoint(x, y)?.closest(selector)),
-        { x: (left + right) / 2, y: (top + bottom) / 2, selector: front }
+      front.evaluate(
+        (element, { x, y }) =>
+          element.contains(document.elementFromPoint(x, y)),
+        { x: (left + right) / 2, y: (top + bottom) / 2 }
       )
     )
     .toBe(true);
 }
 
 async function openDropdownLevels(page: Page, name: string) {
-  const root = `[data-stack="${name}-root"]`;
-  const first = `[data-stack="${name}-first"]`;
-  const second = `[data-stack="${name}-second"]`;
+  const root = page.locator(`[data-stack="${name}-root"]`);
+  const first = page.locator(`[data-stack="${name}-first"]`);
+  const second = page.locator(`[data-stack="${name}-second"]`);
   await page.getByRole('button', { name, exact: true }).click();
-  await page
-    .locator(root)
-    .getByRole('menuitem', { name: 'First level' })
-    .hover();
-  await expectFrontAtOverlap(page, root, first);
-  await page
-    .locator(first)
-    .getByRole('menuitem', { name: 'Second level' })
-    .hover();
-  await expectFrontAtOverlap(page, first, second);
+  await root.getByRole('menuitem', { name: 'First level' }).hover();
+  await expectFrontAtOverlap(root, first);
+  await first.getByRole('menuitem', { name: 'Second level' }).hover();
+  await expectFrontAtOverlap(first, second);
   await expect(
-    page.locator(second).getByRole('menuitem', { name: 'Last level' })
+    second.getByRole('menuitem', { name: 'Last level' })
   ).toBeVisible();
 }
 
@@ -154,8 +149,9 @@ test.describe('calendar menu portal stacking', () => {
         3
       );
       await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
+      await expect(
+        page.locator('[data-stack="Page-layer dropdown-root"]')
+      ).toBeHidden();
       await page
         .getByRole('button', { name: 'Composer-style approximation menus' })
         .click();
@@ -176,8 +172,12 @@ test.describe('calendar menu portal stacking', () => {
         4
       );
       await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
+      await expect(
+        page.locator('[data-stack="Composer-style dropdown-root"]')
+      ).toBeHidden();
+      await expect(
+        page.locator('[data-composer-style-approximation-surface]')
+      ).toBeVisible();
       await page
         .getByRole('button', { name: 'Composer raw menu', exact: true })
         .click();
@@ -205,23 +205,17 @@ test.describe('calendar menu portal stacking', () => {
       await page
         .getByRole('button', { name: 'Right-click calendar' })
         .click({ button: 'right' });
-      const root = '.stack-context-root';
-      const first = '.stack-context-first';
-      const second = '.stack-context-second';
-      await page
-        .locator(root)
-        .getByRole('menuitem', { name: 'First level' })
-        .hover();
-      await expectFrontAtOverlap(page, root, first);
-      await page
-        .locator(first)
-        .getByRole('menuitem', { name: 'Second level' })
-        .hover();
-      await expectFrontAtOverlap(page, first, second);
+      const root = page.locator('.stack-context-root');
+      const first = page.locator('.stack-context-first');
+      const second = page.locator('.stack-context-second');
+      await root.getByRole('menuitem', { name: 'First level' }).hover();
+      await expectFrontAtOverlap(root, first);
+      await first.getByRole('menuitem', { name: 'Second level' }).hover();
+      await expectFrontAtOverlap(first, second);
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
-      await expect(page.locator(root)).toBeHidden();
+      await expect(root).toBeHidden();
     }
   });
 
@@ -248,24 +242,27 @@ test.describe('calendar menu portal stacking', () => {
     page,
   }) => {
     await page.getByRole('button', { name: 'Filter events' }).click();
-    const root =
-      '[data-calendar-search-filters][role="menu"]:has([role="menuitem"]:text-is("Organizer"))';
-    await page
-      .locator(root)
-      .getByRole('menuitem', { name: 'Organizer' })
-      .hover();
+    const organizer = { name: 'Organizer', exact: true };
+    const root = page
+      .locator('[data-calendar-search-filters][role="menu"]')
+      .filter({ has: page.getByRole('menuitem', organizer) });
+    await root.getByRole('menuitem', organizer).hover();
     const field = page.getByRole('textbox', {
       name: 'Search organizer contacts',
     });
     await expect(field).toBeVisible();
-    const child =
-      '[data-calendar-search-filters]:has(input[aria-label="Search organizer contacts"])';
-    await expectFrontAtOverlap(page, root, child);
+    const child = page
+      .locator('[data-calendar-search-filters]')
+      .filter({ has: field });
+    // The submenu opens beside its parent. Move it over the parent after
+    // hovering so it cannot cover the trigger while Playwright hovers it.
+    await child.evaluate((element) => {
+      element.style.marginLeft = '-85px';
+    });
+    await expectFrontAtOverlap(root, child);
     await field.fill('test@example.invalid');
     await expect(
-      page
-        .locator(child)
-        .getByRole('menuitem', { name: 'Add test@example.invalid' })
+      child.getByRole('menuitem', { name: 'Add test@example.invalid' })
     ).toBeVisible();
   });
 });

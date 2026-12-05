@@ -290,6 +290,45 @@ async fn a_deleted_credential_holder_without_custody_has_no_binding_to_anothers_
     );
 }
 
+/// A deleted user who also held a newer provider's credentials keeps the
+/// cleanup of their Gmail and Outlook inboxes: that binding is not read.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_newer_providers_custody_does_not_stop_a_deleted_users_cleanup(db: PgPool) {
+    let (repo, link, _) = held_by_a_delegate(&db).await;
+    sqlx::query("ALTER TYPE email_user_provider_enum ADD VALUE IF NOT EXISTS 'FUTURE_PROVIDER'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let newer = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider)
+         VALUES ($1,'macro|shared@example.com','leaving-owner','newer@example.com','FUTURE_PROVIDER')",
+    )
+    .bind(newer)
+    .execute(&db)
+    .await
+    .unwrap();
+    let leaving = actor("leaving");
+    sqlx::query(
+        "INSERT INTO email_mailbox_custodians(link_id,actor_id,fusionauth_user_id,grant_id,grant_generation,granted_scopes)
+         VALUES ($1,$2,$3,$4,1,'{}')",
+    )
+    .bind(newer)
+    .bind(leaving.macro_id.as_ref())
+    .bind(&leaving.credential_owner)
+    .bind(Uuid::now_v7())
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let bindings = repo
+        .bindings_for_deleted_user("leaving-owner")
+        .await
+        .unwrap();
+    assert!(!bindings.is_empty());
+    assert!(bindings.iter().all(|binding| binding.link_id == link));
+}
+
 /// The owner's own deletion disconnects the inbox whether the deletion
 /// message is handled before or after the account row is removed.
 async fn assert_deleted_owner_is_removed_once(db: &PgPool, account_already_deleted: bool) {
@@ -849,6 +888,154 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
         });
     }
     assert_eq!(claimed, ["due", "history"]);
+}
+
+#[test]
+fn every_effect_kind_is_understood() {
+    let effects = [
+        InboxLifecycleEffect::GmailHistory {
+            work: crate::domain::mailbox::gmail_history::HistoryWork::Delete {
+                provider_id: "message".into(),
+            },
+        },
+        InboxLifecycleEffect::CleanupMicrosoftWatches {
+            grant_generation: 1,
+            sync_generation: 1,
+            attempt_ids: Vec::new(),
+            provider_ids: Vec::new(),
+        },
+        InboxLifecycleEffect::RevokeMicrosoftGrant {
+            grant_id: Uuid::nil(),
+            generation: 1,
+            owner: "owner".into(),
+        },
+        InboxLifecycleEffect::DeleteMailbox {
+            reason: DeletionReason::ManuallyDisabled,
+        },
+        InboxLifecycleEffect::GmailBackfill {
+            job_id: Uuid::nil(),
+        },
+        InboxLifecycleEffect::AccessRemoved {
+            viewer: "viewer".into(),
+        },
+    ];
+    // Exhaustive: a new effect kind fails to compile here until it is named,
+    // and the list below must then grow with it.
+    fn named(effect: &InboxLifecycleEffect) -> &'static str {
+        match effect {
+            InboxLifecycleEffect::GmailHistory { .. } => "gmail_history",
+            InboxLifecycleEffect::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
+            InboxLifecycleEffect::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
+            InboxLifecycleEffect::DeleteMailbox { .. } => "delete_mailbox",
+            InboxLifecycleEffect::GmailBackfill { .. } => "gmail_backfill",
+            InboxLifecycleEffect::AccessRemoved { .. } => "access_removed",
+        }
+    }
+    assert_eq!(
+        effects.iter().map(named).collect::<Vec<_>>(),
+        UNDERSTOOD_EFFECT_KINDS
+    );
+    let kinds: Vec<String> = effects
+        .iter()
+        .map(|effect| {
+            serde_json::to_value(effect).unwrap()["kind"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(kinds, UNDERSTOOD_EFFECT_KINDS);
+}
+
+/// A newer binary's effect this one cannot decode.
+async fn queue_unknown_effect(db: &PgPool, link: Uuid) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload,available_at) VALUES($1,$2,$3,now() - interval '2 minutes')",
+        id,
+        link,
+        serde_json::json!({ "kind": "a_future_effect" })
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn effect_claims_never_lease_a_kind_this_binary_does_not_understand(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    let unknown = queue_unknown_effect(&db, link).await;
+    let known = InboxLifecycleEffect::AccessRemoved {
+        viewer: "known".into(),
+    };
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
+        Uuid::now_v7(),
+        link,
+        serde_json::to_value(known).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::AccessRemoved { ref viewer } if viewer == "known"
+    ));
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+    let untouched = sqlx::query!(
+        "SELECT lease_id,attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        unknown
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(untouched.lease_id, None);
+    assert_eq!(untouched.attempts, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mailbox_delete_waits_for_an_effect_this_binary_does_not_understand(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = false,disconnect_requested_at = now() WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let unknown = queue_unknown_effect(&db, link).await;
+    let delete = InboxLifecycleEffect::DeleteMailbox {
+        reason: DeletionReason::ManuallyDisabled,
+    };
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
+        Uuid::now_v7(),
+        link,
+        serde_json::to_value(delete).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    assert!(!repo.ready_for_delete(link).await.unwrap());
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+
+    sqlx::query!(
+        "DELETE FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        unknown
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(repo.ready_for_delete(link).await.unwrap());
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::DeleteMailbox { .. }
+    ));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

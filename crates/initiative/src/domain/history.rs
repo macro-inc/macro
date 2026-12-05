@@ -98,12 +98,21 @@ pub struct InitiativeActivityRange {
 pub struct InitiativeHistory<R, A> {
     reads: R,
     access: Arc<A>,
+    properties: Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
 }
 
 impl<R: EntityActivityReads, A: EntityAccessService> InitiativeHistory<R, A> {
     /// Compose the history reader without introducing a Soup dependency.
-    pub fn new(reads: R, access: Arc<A>) -> Self {
-        Self { reads, access }
+    pub fn new(
+        reads: R,
+        access: Arc<A>,
+        properties: Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+    ) -> Self {
+        Self {
+            reads,
+            access,
+            properties,
+        }
     }
 
     /// Read project history after verifying project view access at the boundary.
@@ -133,9 +142,33 @@ impl<R: EntityActivityReads, A: EntityAccessService> InitiativeHistory<R, A> {
             )
             .await
             .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?;
+        let page_records = if matches!(receipt.auth(), EntityAccessAuth::Internal) {
+            page.records
+        } else {
+            let viewer = receipt
+                .acting_user_id()
+                .cloned()
+                .map(model_owner::Owner::User)
+                .or_else(|| match receipt.auth() {
+                    EntityAccessAuth::Bot(bot) => match bot.scope() {
+                        BotReceiptScope::Team { team_id } => {
+                            Some(model_owner::Owner::Team(*team_id))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                });
+            activity::domain::property_visibility::filter_property_records(
+                self.properties.as_ref(),
+                viewer.as_ref(),
+                page.records,
+            )
+            .await
+            .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?
+        };
         let mut visibility = HashMap::new();
         let mut records = Vec::new();
-        for record in page.records {
+        for record in page_records {
             if let RecordedAction::Known(Action::TaskAdded(change) | Action::TaskRemoved(change)) =
                 &record.action
             {
