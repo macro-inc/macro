@@ -39,6 +39,6 @@ operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "
 echo "::add-mask::$operator_key"
 
 env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
-  ENVIRONMENT=dev TEAMMATES_OPERATOR_KEY="$operator_key" \
-  "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
+  TEAMMATES_OPERATOR_KEY="$operator_key" \
+  "$bin" --env dev runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
   | tee -a "$GITHUB_STEP_SUMMARY"

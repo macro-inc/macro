@@ -23,7 +23,6 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::confirm;
-use crate::environment;
 
 env_vars! {
     struct DatabaseUrl;
@@ -56,8 +55,10 @@ pub enum MailCommand {
 }
 
 /// Run one `mail` subcommand.
-pub async fn run(command: MailCommand) -> Result<(), rootcause::Report> {
-    let environment = environment::current()?;
+pub async fn run(
+    command: MailCommand,
+    environment: macro_service_urls::macro_env::Environment,
+) -> Result<(), rootcause::Report> {
     let owner = MailboxOwner::of(environment);
     let pool = PgPoolOptions::new()
         .max_connections(2)
