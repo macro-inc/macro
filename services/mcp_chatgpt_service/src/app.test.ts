@@ -452,25 +452,82 @@ describe('MCP Events', () => {
     ],
   };
 
-  test('initialize advertises the events capability at the top level', async () => {
+  const INITIALIZE = {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'openai-mcp', version: '1.0.0' },
+  };
+
+  test('initialize advertises the events capability at the top level where the public MCP server lists events', async () => {
+    const forwarded = stubPublicMcp(() =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { ...LISTED, ...PROFILE_META },
+      })
+    );
     const handle = createHandler(parseConfig(BINDINGS));
 
-    const response = await handle(
-      rpc(
-        'initialize',
-        {
-          protocolVersion: '2025-06-18',
-          capabilities: {},
-          clientInfo: { name: 'openai-mcp', version: '1.0.0' },
-        },
-        'user-token'
-      )
-    );
+    const response = await handle(rpc('initialize', INITIALIZE, 'user-token'));
 
-    expect((await response.json()).result.capabilities).toMatchObject({
+    expect((await response.json()).result.capabilities).toEqual({
       tools: {},
       events: {},
     });
+    expect(forwarded.map(({ headers }) => headers.get('mcp-method'))).toEqual(
+      ['com.macro/chatgpt/events/list']
+    );
+  });
+
+  test.each([
+    [
+      'refuses events/list (rollout off or unreadable)',
+      () =>
+        Response.json({
+          jsonrpc: '2.0',
+          id: 1,
+          error: { code: -32601, message: 'com.macro/chatgpt/events/list' },
+        }),
+    ],
+    ['fails', () => new Response('unavailable', { status: 503 })],
+    [
+      'answers outside ChatGPT\'s profile',
+      () => Response.json({ jsonrpc: '2.0', id: 1, result: LISTED }),
+    ],
+  ])(
+    'initialize leaves the events capability out when the public MCP server %s',
+    async (_, answer) => {
+      stubPublicMcp(answer);
+      const handle = createHandler(parseConfig(BINDINGS));
+
+      const response = await handle(
+        rpc('initialize', INITIALIZE, 'user-token')
+      );
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).result.capabilities).toEqual({
+        tools: {},
+      });
+    }
+  );
+
+  test('initialize with a bearer the public MCP server refuses asks to sign in again', async () => {
+    stubPublicMcp(() => new Response('', { status: 401 }));
+    const handle = createHandler(parseConfig(BINDINGS));
+
+    const response = await handle(rpc('initialize', INITIALIZE, 'user-token'));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toContain('Bearer');
+  });
+
+  test('only initialize asks the public MCP server about events', async () => {
+    const forwarded = stubPublicMcp(() => new Response('', { status: 500 }));
+    const handle = createHandler(parseConfig(BINDINGS));
+
+    await handle(rpc('tools/list', {}, 'user-token'));
+
+    expect(forwarded).toHaveLength(0);
   });
 
   test('events/list is answered by the public MCP server as the bearer, in the ChatGPT profile', async () => {

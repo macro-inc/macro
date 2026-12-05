@@ -45,9 +45,11 @@ const SERVER_INFO = { name: 'macro', title: 'Macro', version: '1.0.0' };
 /**
  * Tools, and MCP Events as ChatGPT looks for it: a top-level `events`
  * capability, which the SDK's capability type doesn't name yet (a variable,
- * so the extra key is allowed).
+ * so the extra key is allowed). Offered only where the public MCP server
+ * answers `events/list` for the user (its rollout flags).
  */
-const CAPABILITIES = { tools: {}, events: {} };
+const CAPABILITIES = { tools: {} };
+const CAPABILITIES_WITH_EVENTS = { ...CAPABILITIES, events: {} };
 
 /** The tool that turns person tokens back into names and emails. */
 export const PEOPLE_TOOL = 'people_read';
@@ -553,8 +555,46 @@ export function createHandler(config: Config) {
     }
   }
 
-  function mcpServer(token: string, upstream: Upstream) {
-    const server = new Server(SERVER_INFO, { capabilities: CAPABILITIES });
+  /**
+   * Whether `request` is an `initialize`, the one answer that carries the
+   * capabilities. A body that isn't one JSON-RPC request is left to the
+   * transport.
+   */
+  async function isInitialize(request: Request): Promise<boolean> {
+    if (request.method !== 'POST') return false;
+    const body: unknown = await request
+      .clone()
+      .json()
+      .catch(() => undefined);
+    return (
+      typeof body === 'object' &&
+      body !== null &&
+      (body as Record<string, unknown>).method === 'initialize'
+    );
+  }
+
+  /**
+   * Whether MCP Events is on for the bearer's user: the public MCP server
+   * answers ChatGPT's `events/list` only then, so anything else (a refusal,
+   * an outage) leaves the capability out. A refused bearer still marks
+   * `upstream`.
+   */
+  async function eventsOffered(
+    token: string,
+    upstream: Upstream
+  ): Promise<boolean> {
+    try {
+      await forwardEvents('events/list', undefined, token, upstream);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function mcpServer(token: string, upstream: Upstream, events: boolean) {
+    const server = new Server(SERVER_INFO, {
+      capabilities: events ? CAPABILITIES_WITH_EVENTS : CAPABILITIES,
+    });
     for (const method of EVENTS_METHODS)
       server.setRequestHandler(eventsRequestSchema(method), (request) =>
         forwardEvents(method, request.params, token, upstream)
@@ -595,7 +635,9 @@ export function createHandler(config: Config) {
     if (!token) return unauthorized(config);
 
     const upstream: Upstream = { unauthorized: false };
-    const server = mcpServer(token, upstream);
+    const offersEvents =
+      (await isInitialize(request)) && (await eventsOffered(token, upstream));
+    const server = mcpServer(token, upstream, offersEvents);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
