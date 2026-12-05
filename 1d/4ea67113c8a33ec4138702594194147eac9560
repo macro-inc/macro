@@ -1,0 +1,19 @@
+crates/soup/src/domain/service/tests.rs
+  s_0361b4f6e44796::t_cb79c50f774614 283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d4ea67113c8a33ec4138702594194147eac9560",
+  "prompts": {},
+  "sessions": {
+    "s_0361b4f6e44796": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7c5d04b-f93e-4e1b-ad56-7bfddc661dcf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
