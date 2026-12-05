@@ -8,12 +8,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import { createFolderList, type FolderRow } from '@queries/storage/folder-list';
 import { createProject } from '@queries/storage/projects';
-import {
-  Button,
-  CommandMenuSearchInput,
-  CommandMenuShell,
-  Dialog,
-} from '@ui';
+import { Button, CommandMenuSearchInput, CommandMenuShell, Dialog } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -120,11 +115,7 @@ export const BulkMoveToProjectView = (props: {
 
   const searching = () => query().trim().length > 0;
   const searchRows = createMemo(() =>
-    searchFolderRows(
-      picker(),
-      query(),
-      openFolderIds(globalSplitManager())
-    )
+    searchFolderRows(picker(), query(), openFolderIds(globalSplitManager()))
   );
   const activeSearch = () =>
     searchIndex() ?? Math.max(searchRows().findIndex(isMovable), 0);
@@ -135,7 +126,9 @@ export const BulkMoveToProjectView = (props: {
       return isMovable(row) ? row : undefined;
     }
     const folder = picker().byKey.get(view().active);
-    return folder?.state === 'available' ? { kind: 'folder', folder } : undefined;
+    return folder?.state === 'available'
+      ? { kind: 'folder', folder }
+      : undefined;
   };
 
   const activeRowId = () => {
@@ -161,7 +154,12 @@ export const BulkMoveToProjectView = (props: {
     }
     setCreated((list) => [
       ...list,
-      { id: folderId, name, parentId: parentId ?? null, userId: userId() ?? '' },
+      {
+        id: folderId,
+        name,
+        parentId: parentId ?? null,
+        userId: userId() ?? '',
+      },
     ]);
     return { id: folderId, name };
   };

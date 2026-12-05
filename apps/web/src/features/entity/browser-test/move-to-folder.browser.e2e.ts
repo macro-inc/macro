@@ -131,7 +131,15 @@ async function stubBackend(page: Page) {
           previews: ids.flatMap((id) => {
             const folder = folders.find((f) => f.id === id);
             return folder
-              ? [{ access: 'access', id, name: folder.name, owner: VIEWER, path: [] }]
+              ? [
+                  {
+                    access: 'access',
+                    id,
+                    name: folder.name,
+                    owner: VIEWER,
+                    path: [],
+                  },
+                ]
               : [];
           }),
         },
@@ -200,9 +208,9 @@ async function openPicker(page: Page, query = '') {
   const backend = await stubBackend(page);
   await openFixture(page, `${FIXTURE}${query}`);
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('treeitem', { name: 'Personal' })).toBeVisible(
-    { timeout: 30_000 }
-  );
+  await expect(dialog.getByRole('treeitem', { name: 'Personal' })).toBeVisible({
+    timeout: 30_000,
+  });
   const tree = dialog.getByRole('tree');
   return {
     ...backend,
@@ -256,9 +264,7 @@ test('picks a folder with the keyboard alone, starting on the items’ folder', 
   await page.keyboard.press('Enter');
 
   await expect(picker.dialog).toBeHidden();
-  expect(movedTo(picker.moves)).toEqual(
-    DOCUMENTS.map((id) => [id, ID.specs])
-  );
+  expect(movedTo(picker.moves)).toEqual(DOCUMENTS.map((id) => [id, ID.specs]));
   expect(await picker.outcome()).toEqual({
     kind: 'moved',
     folder: { id: ID.specs, name: 'Specs' },

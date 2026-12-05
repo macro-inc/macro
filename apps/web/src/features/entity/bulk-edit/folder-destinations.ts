@@ -370,7 +370,9 @@ export function searchFolderRows(
       (a, b) =>
         b.nameMatchRank - a.nameMatchRank || b.combinedScore - a.combinedScore
     )
-    .map(({ item }): FolderSearchRow => ({ kind: 'folder', folder: item.folder }));
+    .map(
+      ({ item }): FolderSearchRow => ({ kind: 'folder', folder: item.folder })
+    );
   const lower = name.toLocaleLowerCase();
   const exists = [...picker.byKey.values()].some(
     (folder) => folder.id && folder.name.toLocaleLowerCase() === lower
