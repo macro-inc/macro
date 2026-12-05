@@ -43,6 +43,7 @@ the conventions below are what schema review must check. Walkthrough:
 - `GraphqlContact.id` is the viewer/person pair; an empty contacts page with a
   continuation is not exhausted (only null is).
 - `directMessageChannelId` never creates a DM.
+- `createTask` is idempotent on its client UUIDv7: a replay returns the task, a running create is `CREATE_IN_PROGRESS`, any other holder `CONFLICT`.
 - Password vault fields are metadata only: `src/sdl_test/passwords.rs` pins
   allowlists and rejects secret-like names on `Password*` types.
 

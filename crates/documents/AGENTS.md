@@ -25,6 +25,10 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via
   `link_live_document_email`, whose lock orders the link against the drain.
+- Task creates (REST and GraphQL `createTask`) share `create_task_once`: an id
+  in use succeeds only for the same owner's live task, a pending one is
+  `StillRunning`, and a failed one stays spent. A replay can succeed while the
+  first create still writes its properties.
 - Wire `DocumentAudience` wherever sharing can change, so `document.updated`
   names users who lost access.
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or
