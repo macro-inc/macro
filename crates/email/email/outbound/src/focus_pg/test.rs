@@ -3214,7 +3214,7 @@ async fn a_walk_records_what_it_rules_out_and_reads_it_again_only_once_it_change
         scripts("email_focus", "email_focus_waiting")
     )
 )]
-async fn a_thread_with_more_received_mail_than_the_walk_reads_is_kept(
+async fn a_thread_with_more_mail_than_the_walk_reads_is_kept(
     pool: Pool<Postgres>,
 ) -> Result<(), Report> {
     project_threads(&pool).await?;
@@ -3224,7 +3224,7 @@ async fn a_thread_with_more_received_mail_than_the_walk_reads_is_kept(
     // reads of a thread: still ruled out. (The thread row is left as
     // projected: the labels that file it under Updates are on its first
     // message only.)
-    for older in 1..INBOUND_PROBE_LIMIT {
+    for older in 1..THREAD_PROBE_LIMIT {
         insert_message_from(
             &pool,
             NOISE,

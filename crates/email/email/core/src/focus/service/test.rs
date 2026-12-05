@@ -1050,13 +1050,14 @@ async fn a_read_in_full_goes_on_in_the_next_sweep_from_where_it_stopped() {
     );
     assert_eq!(store.phase_reads.lock().unwrap().len(), SWEEP_PAGES);
 
-    // The recent mail from the top (here: every thread, read again), then on
-    // from the first sweep's last page: it read 39 of Received's 46.
+    // The recent mail from the top, in at most half the inbox's pages, then
+    // on from the first sweep's last page (it read 39 of Received's 46), all
+    // within one sweep's pages.
     store.phase_reads.lock().unwrap().clear();
     let second = focus.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!((second.inboxes_read_in_full, second.classified), (1, 1));
     let reads = store.phase_reads.lock().unwrap().len();
-    assert_eq!(reads, SWEEP_PAGES + 7);
+    assert_eq!(reads, SWEEP_PAGES / 2 + 7);
 
     let third = focus.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!((third.inboxes_read_in_full, third.classified), (0, 0));

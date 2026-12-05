@@ -156,10 +156,11 @@ const MAX_RECHECK_SENDERS: usize = 20;
 /// cursor can stay ahead of them for many pages; past this, it goes after
 /// every phase that has not, until it finds a thread to check.
 const DRY_PAGES_AHEAD: usize = 4;
-/// Pages one walk of a sweep reads from one inbox: what bounds a sweep's reads
-/// where the threads to check are few among many ruled out, as in an inbox's
-/// first read in full. A read in full that has more goes on from where it
-/// stopped in the next sweep, after a walk of the inbox's recent mail.
+/// Pages one sweep reads from one inbox: what bounds a sweep's reads where
+/// the threads to check are few among many ruled out, as in an inbox's first
+/// read in full. A read in full that has more goes on from where it stopped
+/// in the next sweep, after a walk of the inbox's recent mail that takes at
+/// most half of them.
 const SWEEP_PAGES: usize = 40;
 
 /// How often the sweep reads each inbox's stale threads in full. In between
@@ -278,6 +279,8 @@ struct SweepProgress {
     /// Threads checked so far, against the sweep's limit.
     checks: i64,
     rejections_in_a_row: usize,
+    /// Stale reads made so far, against an inbox's [`SWEEP_PAGES`].
+    pages: usize,
 }
 
 /// Classifies threads for inboxes in the Focus rollout: those with anyone
@@ -868,6 +871,7 @@ where
             swept.insert(link_id);
             let last_full_read = self.full_reads().get(&link_id).copied();
             let partway = self.reads_partway().remove(&link_id);
+            let pages_before = progress.pages;
             let in_full = partway.is_some()
                 || last_full_read.is_none_or(|at| started - at >= FULL_READ_EVERY);
             let recent = Walk {
@@ -877,13 +881,27 @@ where
             let walked = match &partway {
                 // A read in full left partway: the recent mail from the top
                 // first, so none waits for the read to end, then on from where
-                // it stopped.
+                // it stopped. Both share the inbox's pages, half at most to
+                // the recent mail, so the read in full always goes on.
                 Some(read) => match self
-                    .sweep_inbox(link_id, &recent, None, &mut progress)
+                    .sweep_inbox(
+                        link_id,
+                        &Walk {
+                            pages: walk.pages.map(|pages| pages / 2),
+                            ..recent
+                        },
+                        None,
+                        &mut progress,
+                    )
                     .await
                 {
                     Ok((WalkEnd::Read | WalkEnd::Partway, _)) => {
-                        self.sweep_inbox(link_id, &walk, Some(&read.phases), &mut progress)
+                        let read_so_far = progress.pages - pages_before;
+                        let rest = Walk {
+                            pages: walk.pages.map(|pages| pages.saturating_sub(read_so_far)),
+                            ..walk
+                        };
+                        self.sweep_inbox(link_id, &rest, Some(&read.phases), &mut progress)
                             .await
                     }
                     Ok((end, _)) => Ok((end, Some(read.phases.clone()))),
@@ -995,13 +1013,15 @@ where
         let mut recipients = None;
         let mut failure = None;
         let mut to_check = Vec::with_capacity(page);
-        let mut pages_read = 0;
+        let pages_before = progress.pages;
         loop {
             // As many as the budget has left, up to a page.
             let room = walk.budget.map_or(page, |budget| {
                 usize::try_from(budget - progress.checks).map_or(0, |left| left.min(page))
             });
-            let can_read = walk.pages.is_none_or(|pages| pages_read < pages);
+            let can_read = walk
+                .pages
+                .is_none_or(|pages| progress.pages - pages_before < pages);
             let next = if to_check.len() < room {
                 // A phase that has read dry pages for a while goes last.
                 phases
@@ -1030,7 +1050,7 @@ where
                 }
                 // Nothing read yet could come before this phase's next page.
                 phase.query.recipients = recipients.take();
-                pages_read += 1;
+                progress.pages += 1;
                 match self.store.stale_threads(&phase.query).await {
                     Ok(read) => {
                         recipients = read.recipients.or(phase.query.recipients.take());

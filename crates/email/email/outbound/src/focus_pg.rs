@@ -29,9 +29,9 @@ const SENT_NOTE_CHARS: i32 = 2_000;
 /// stops looking them up one message at a time and reads the owner's recent
 /// sent mail once instead: a mailing list is on every message through it.
 const ADDRESSED_PROBE_LIMIT: i64 = 200;
-/// The received messages `stale_threads` reads of one thread to rule it out.
-/// A thread with more is kept, for the service to judge from its own read.
-const INBOUND_PROBE_LIMIT: i64 = 100;
+/// The messages, of any kind, `stale_threads` reads of one thread to rule it
+/// out. A thread with more is kept, for the service to judge from its own read.
+const THREAD_PROBE_LIMIT: i64 = 100;
 /// How long a check holds without new mail, before up to as long again of
 /// jitter: the senders' history can change the decision with no new mail.
 const CHECK_LASTS: Duration = Duration::days(7);
@@ -415,6 +415,12 @@ impl FocusStore for FocusPgRepository {
         sqlx::query!("SET LOCAL plan_cache_mode = force_custom_plan")
             .execute(&mut *tx)
             .await?;
+        // With statistics that lag a tie, the planner can still prefer the
+        // inbox-view index without the id and an incremental sort of the
+        // tie. The page's other sorts hold at most a page.
+        sqlx::query!("SET LOCAL enable_incremental_sort = off")
+            .execute(&mut *tx)
+            .await?;
         // `page` takes the phase's next `limit` threads through its index, in
         // its order, whatever their state: what bounds the read. Each phase
         // walks an index ending in id (Received
@@ -429,10 +435,10 @@ impl FocusStore for FocusPgRepository {
         //
         // The others are kept by their received mail, read once in `inbound`
         // for both checks: a calendar change, and a sender the owner has
-        // written to lately. A thread with more received mail than
-        // `INBOUND_PROBE_LIMIT` is kept without reading the rest. Whether a sender is someone the owner wrote to
-        // is decided once per distinct sender, not once per thread. A sender
-        // named on few messages is looked up through them
+        // written to lately. A thread with more mail than `THREAD_PROBE_LIMIT`
+        // is kept without reading the rest. Whether a sender is someone the
+        // owner wrote to is decided once per distinct sender, not once per
+        // thread. A sender named on few messages is looked up through them
         // (`ADDRESSED_PROBE_LIMIT`), stopping at the first the owner sent in
         // the look-back. A sender named on more, such as a mailing list,
         // which is both the sender and a recipient of all its mail, is looked
@@ -541,35 +547,41 @@ impl FocusStore for FocusPgRepository {
                       OR c.recheck_at <= now()
                   )
             ),
-            inbound AS MATERIALIZED (
-                -- At most `INBOUND_PROBE_LIMIT` + 1 received messages a
-                -- thread, in no order: a thread with more is kept unread.
-                SELECT s.id AS thread_id, m.from_contact_id, m.is_change
+            probe AS MATERIALIZED (
+                -- At most `THREAD_PROBE_LIMIT` + 1 messages a thread, of any
+                -- kind and in no order, limited before filtering: a thread
+                -- with more is kept unread, so a long run of drafts or sent
+                -- mail can't make this walk the whole thread.
+                SELECT s.id AS thread_id, m.id AS message_id, m.from_contact_id,
+                       m.subject, NOT m.is_sent AND NOT m.is_draft AS received
                 FROM stale s
                 CROSS JOIN LATERAL (
-                    SELECT m.from_contact_id,
-                           -- A calendar change. The service judges whether it
-                           -- is the latest message and its event isn't over; a
-                           -- new invite or an RSVP never gets this far.
-                           LOWER(m.subject) ~ $10
-                           OR EXISTS (
-                               SELECT 1 FROM email_message_calendar_invites i
-                               WHERE i.message_id = m.id
-                                 AND (
-                                     i.snapshot->>'method' IN ('cancel', 'counter')
-                                     OR (
-                                         i.snapshot->>'method' = 'request'
-                                         AND i.snapshot->'sequence' > '0'::jsonb
-                                     )
-                                 )
-                           ) AS is_change
+                    SELECT m.id, m.from_contact_id, m.subject, m.is_sent, m.is_draft
                     FROM email_messages m
                     WHERE m.thread_id = s.id
-                      AND NOT m.is_sent
-                      AND NOT m.is_draft
                     LIMIT $15::bigint + 1
                 ) m
                 WHERE NOT s.kept
+            ),
+            inbound AS MATERIALIZED (
+                SELECT p.thread_id, p.from_contact_id,
+                       -- A calendar change. The service judges whether it is
+                       -- the latest message and its event isn't over; a new
+                       -- invite or an RSVP never gets this far.
+                       LOWER(p.subject) ~ $10
+                       OR EXISTS (
+                           SELECT 1 FROM email_message_calendar_invites i
+                           WHERE i.message_id = p.message_id
+                             AND (
+                                 i.snapshot->>'method' IN ('cancel', 'counter')
+                                 OR (
+                                     i.snapshot->>'method' = 'request'
+                                     AND i.snapshot->'sequence' > '0'::jsonb
+                                 )
+                             )
+                       ) AS is_change
+                FROM probe p
+                WHERE p.received
             ),
             sent_recipient AS MATERIALIZED (
                 -- Each sent message's recipients by its primary key, fenced:
@@ -657,7 +669,7 @@ impl FocusStore for FocusPgRepository {
                        -- Too much mail to read here: the service reads it.
                        OR s.id IN (
                            SELECT i.thread_id
-                           FROM inbound i
+                           FROM probe i
                            GROUP BY i.thread_id
                            HAVING count(*) > $15::bigint
                        ) AS eligible
@@ -720,7 +732,7 @@ impl FocusStore for FocusPgRepository {
                 .recipients
                 .as_ref()
                 .map(|recipients| recipients.read_at),
-            INBOUND_PROBE_LIMIT,
+            THREAD_PROBE_LIMIT,
         )
         .fetch_all(&mut *tx)
         .await?;
