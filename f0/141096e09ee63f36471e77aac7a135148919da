@@ -1,0 +1,25 @@
+crates/connectors/src/outbound/macro_connect/source/test.rs
+  s_81c9a0ca80709b::t_1086ee25857ab0 25-28,30-33,40,52-53
+Cargo.toml
+  s_81c9a0ca80709b::t_1086ee25857ab0 76-79,242,381
+.github/workspace-dep-closures.json
+  s_81c9a0ca80709b::t_1086ee25857ab0 5320-5349
+Cargo.lock
+  s_81c9a0ca80709b::t_932f1445937c4d 5522-5645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f0141096e09ee63f36471e77aac7a135148919da",
+  "prompts": {},
+  "sessions": {
+    "s_81c9a0ca80709b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b98de84-67b1-485b-8c42-4b67ebe0b75e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

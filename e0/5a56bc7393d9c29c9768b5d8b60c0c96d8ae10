@@ -1,0 +1,14 @@
+deny.toml
+  h_659b58cf3b37bf 219,239-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e05a56bc7393d9c29c9768b5d8b60c0c96d8ae10",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
