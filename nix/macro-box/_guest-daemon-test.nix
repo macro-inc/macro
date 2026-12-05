@@ -9,7 +9,11 @@
 # and drain receipts) and a bundle the fake harness serves as the
 # computer's runtime bucket: one applied, one refused (digest), one rolled
 # back, an install refused (the agent runs), and one interrupted by killing
-# the daemon, which its next start rolls back.
+# the daemon, which its next start rolls back. On the third socket the test
+# asks for the agent's commands one at a time: a deliver installs both
+# environment files and restarts the agent, a deliver with the browser
+# network key in the agent's environment is refused, and a remove deletes
+# them and leaves the agent stopped.
 {
   pkgs,
   guest,
@@ -34,6 +38,9 @@ let
     rollback = "0193f0c4-5b6a-7c00-8d2e-00000000a004";
     install = "0193f0c4-5b6a-7c00-8d2e-00000000a005";
     interrupted = "0193f0c4-5b6a-7c00-8d2e-00000000a006";
+    deliver = "0193f0c4-5b6a-7c00-8d2e-00000000a007";
+    refused = "0193f0c4-5b6a-7c00-8d2e-00000000a008";
+    remove = "0193f0c4-5b6a-7c00-8d2e-00000000a009";
   };
   versions = {
     applied = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
@@ -64,7 +71,9 @@ let
   # (4409) once it has pinged; later ones stay. The second sends the
   # commands one at a time, each once the one before has its outcome. Every
   # outcome is acked. Every request is a line in `events`. It serves the
-  # fixture bundle as every version's, from the computer's bucket.
+  # fixture bundle as every version's, from the computer's bucket. The test
+  # sends an agent command on the latest socket with
+  # `POST /test/agent/<name>`.
   fakeHarness =
     pkgs.writers.writePython3 "fake-harness"
       {
@@ -100,7 +109,23 @@ let
             ("${ids.install}", {"area": "runtime", "command": "install", "bundle": bundle("${versions.install}")}),
             ("${ids.interrupted}", {"area": "runtime", "command": "update", "bundle": bundle("${versions.interrupted}")}),
         ]
+        AGENT_COMMANDS = {
+            "deliver": ("${ids.deliver}", {
+                "area": "agent",
+                "command": "deliver",
+                "environment": {"MACRO_AGENT_NAME": "Ada", "MACRO_API_KEY": "mak_fixture"},
+                "browserNetwork": {"MACRO_BROWSER_NETWORK_KEY": "mbn_fixture", "MACRO_API_KEY": "mak_fixture"},
+            }),
+            "refused": ("${ids.refused}", {
+                "area": "agent",
+                "command": "deliver",
+                "environment": {"MACRO_API_KEY": "mak_other", "MACRO_BROWSER_NETWORK_KEY": "mbn_other"},
+                "browserNetwork": {},
+            }),
+            "remove": ("${ids.remove}", {"area": "agent", "command": "remove"}),
+        }
         connections = 0
+        latest = None
 
 
         def record(event):
@@ -108,10 +133,7 @@ let
                 log.write(json.dumps(event) + "\n")
 
 
-        async def send_command(ws, index):
-            if index >= len(COMMANDS):
-                return
-            id, command = COMMANDS[index]
+        async def send_envelope(ws, id, command):
             await ws.send_json({
                 "frame": "command",
                 "envelope": {
@@ -121,6 +143,19 @@ let
                     "command": command,
                 },
             })
+
+
+        async def agent_command(request):
+            id, command = AGENT_COMMANDS[request.match_info["name"]]
+            await send_envelope(latest, id, command)
+            return web.Response(text="sent")
+
+
+        async def send_command(ws, index):
+            if index >= len(COMMANDS):
+                return
+            id, command = COMMANDS[index]
+            await send_envelope(ws, id, command)
 
 
         async def claim(request):
@@ -138,13 +173,14 @@ let
 
 
         async def socket(request):
-            global connections
+            global connections, latest
             if request.headers.get("Authorization") != f"Bearer {CREDENTIAL}":
                 return web.Response(status=401)
             connections += 1
             connection = connections
             ws = web.WebSocketResponse(autoping=False)
             await ws.prepare(request)
+            latest = ws
             async for message in ws:
                 if message.type == WSMsgType.TEXT:
                     frame = json.loads(message.data)
@@ -174,6 +210,7 @@ let
             web.post("/computers/{computer}/guest/claim", claim),
             web.get("/computers/guest/ws", socket),
             web.get("/bucket/agent-runtime-bundles/{version}/runtime.tar.zst", download),
+            web.post("/test/agent/{name}", agent_command),
         ])
         web.run_app(app, host="127.0.0.1", port=${toString harnessPort})
       '';
@@ -276,9 +313,10 @@ pkgs.testers.runNixOSTest {
       # agent's start waits for it.
       systemd.services.macrod-enroll.enable = lib.mkForce false;
 
-      # The agent's service runs the fake agent, in the agent's sandbox.
+      # The agent's service runs the fake agent, in the agent's sandbox. It
+      # keeps its condition on agent.env, which the test writes as macrod
+      # would until the daemon delivers one.
       systemd.services.macro-agent = {
-        unitConfig.ConditionPathExists = lib.mkForce [ ];
         serviceConfig = {
           ExecStart = lib.mkForce fakeAgent;
           ExecStopPost = lib.mkForce [ ];
@@ -349,6 +387,9 @@ pkgs.testers.runNixOSTest {
         )
         head = agent.succeed(f"{as_agent} git -C {workspace} rev-parse HEAD").strip()
         agent.succeed(
+            "install -d -m 0755 /var/lib/macrod",
+            "install -m 0600 -o macro -g macro /dev/null /var/lib/macrod/agent.env",
+            "echo 'MACRO_AGENT_NAME=\"Staged\"' > /var/lib/macrod/agent.env",
             f"echo {head} > /home/macro/agent/state/last-good",
             f"echo ${versions.rollback}:{digest} ${versions.interrupted}:{digest} > /home/macro/agent/state/unready",
             f"echo {head} > /home/macro/agent/state/boot-head",
@@ -389,7 +430,7 @@ pkgs.testers.runNixOSTest {
         assert hello["generation"] == 7, hello
         assert hello["protocol"] == 1, hello
         assert hello["build"]["version"] == "${version}", hello
-        assert hello["capabilities"] == ["runtimeInstall", "runtimeUpdate", "runtimeStatus"], hello
+        assert hello["capabilities"] == ["agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus"], hello
         assert hello["runtime"] is None, hello
 
     with subtest("it pings, and dials again with the same credential when replaced"):
@@ -447,6 +488,49 @@ pkgs.testers.runNixOSTest {
         # Restarted, the daemon reports its selection.
         hello = next(event["frame"]["hello"] for event in seen() if event["kind"] == "frame" and event["connection"] == 3)
         assert hello["runtime"] == "${versions.applied}", hello
+
+    def send_agent_command(name):
+        agent.succeed(f"${pkgs.curl}/bin/curl -fsS -X POST http://127.0.0.1:${toString harnessPort}/test/agent/{name}")
+
+    def invocation():
+        return agent.succeed("systemctl show -P InvocationID macro-agent").strip()
+
+    agent_env = "/var/lib/macrod/agent.env"
+    browser_network = "/var/lib/macrod/browser-network.env"
+    delivered_agent_env = 'MACRO_AGENT_NAME="Ada"\nMACRO_API_KEY="mak_fixture"\n'
+    delivered_browser_network = 'MACRO_API_KEY="mak_fixture"\nMACRO_BROWSER_NETWORK_KEY="mbn_fixture"\n'
+
+    with subtest("a deliver installs both files and restarts the agent"):
+        before = invocation()
+        send_agent_command("deliver")
+        assert outcome("${ids.deliver}") == {"area": "agent", "outcome": "delivered"}, seen()
+        assert agent.succeed(f"cat {agent_env}") == delivered_agent_env
+        assert agent.succeed(f"stat -c '%U %G %a' {agent_env}").strip() == "macro macro 600"
+        assert agent.succeed(f"cat {browser_network}") == delivered_browser_network
+        assert agent.succeed(f"stat -c '%U %G %a' {browser_network}").strip() == "root root 600"
+        agent.succeed("test -z \"$(ls -A /var/lib/macrod | grep staged)\"")
+        # The agent's path unit restarts it on the new file.
+        agent.wait_until_succeeds(f"test \"$(systemctl show -P InvocationID macro-agent)\" != {before}", timeout=120)
+        agent.wait_for_unit("macro-agent.service")
+
+    with subtest("a deliver with the browser network key in the agent's environment changes nothing"):
+        send_agent_command("refused")
+        result = outcome("${ids.refused}")
+        assert result == {"area": "agent", "outcome": "refused", "reason": "browserNetworkKeyInEnvironment"}, result
+        assert agent.succeed(f"cat {agent_env}") == delivered_agent_env
+        assert agent.succeed(f"cat {browser_network}") == delivered_browser_network
+        # No outcome, span or log carries a value.
+        agent.fail("grep -rq mbn_other ${events} /home/.system/teammate-guest")
+        agent.fail("journalctl -u teammate-guest.service | grep -q -e mak_fixture -e mbn_")
+
+    with subtest("a remove deletes both files and leaves the agent stopped"):
+        send_agent_command("remove")
+        assert outcome("${ids.remove}") == {"area": "agent", "outcome": "removed"}, seen()
+        agent.succeed(f"test ! -e {agent_env} && test ! -e {browser_network}")
+        agent.wait_until_fails("systemctl is-active --quiet macro-agent.service", timeout=120)
+        # Its path unit's restart finds no agent.env: it stays stopped.
+        agent.succeed("systemctl start macro-agent-restart.service")
+        agent.fail("systemctl is-active --quiet macro-agent.service")
 
     with subtest("acked outcomes are gone from the state"):
         agent.wait_until_succeeds(f"test -z \"$(ls -A {state}/outcomes)\"")

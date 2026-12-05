@@ -2,9 +2,10 @@
 //! (`docs/design/teammates-control-plane.md`, "The teammate guest daemon").
 //! It runs as root, claims this computer's credential with its enrollment's
 //! one-time secret, and holds one socket to the harness, on which it serves
-//! `runtime.install`, `runtime.update` and `runtime.status`. Dark: the
-//! harness sends commands to no computer yet.
+//! `agent.deliver`, `agent.remove`, `runtime.install`, `runtime.update` and
+//! `runtime.status`. Dark: the harness sends commands to no computer yet.
 
+mod agent;
 mod claim;
 mod commands;
 mod enrollment;
@@ -24,6 +25,7 @@ use std::time::Duration;
 use clap::{Args, Subcommand};
 use tokio_util::sync::CancellationToken;
 
+use agent::{AgentConfig, AgentEnvironment, SystemctlUnit};
 use commands::Commands;
 use enrollment::{EnrollmentSource, GuestEnrollment};
 use hello::Machine;
@@ -55,6 +57,9 @@ pub struct ServeArgs {
     /// The runtime transaction's paths and sandbox, as the image writes them.
     #[arg(long)]
     runtime_transaction: PathBuf,
+    /// The agent's environment files and service, as the image writes them.
+    #[arg(long)]
+    agent_environment: PathBuf,
 }
 
 /// `guest recover-runtime`.
@@ -79,11 +84,14 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
     // reqwest and the socket's `wss` share one rustls provider, chosen once.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
+    let agent = AgentConfig::load(&args.agent_environment)?;
+    let unit = Box::new(SystemctlUnit(agent.agent_unit.clone()));
     let daemon = Daemon::new(
         args.from,
         StateDirectory::new(args.state),
         Machine::default(),
         TransactionConfig::load(&args.runtime_transaction)?.transaction()?,
+        AgentEnvironment::new(agent, unit),
         Timing::DEFAULT,
     )?;
     // Spans need the deployment's telemetry intake, which a computer learns
@@ -225,11 +233,12 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
         state: StateDirectory,
         machine: Machine,
         transaction: Transaction,
+        agent: AgentEnvironment,
         timing: Timing,
     ) -> Result<Self, rootcause::Report> {
         Ok(Self {
             source,
-            commands: Arc::new(Commands::new(transaction, state.clone())),
+            commands: Arc::new(Commands::new(transaction, agent, state.clone())),
             state,
             machine,
             timing,
