@@ -353,6 +353,34 @@ describe('goalert-bot webhook', () => {
     expect(channel.calls.map((call) => call.kind)).toEqual(['post', 'edit']);
   });
 
+  test('a Notify summary that can no longer be edited is posted anew', async () => {
+    const channel = fakeChannel();
+    const app = makeApp(channel, createMemoryAlertStore());
+    const bundle = {
+      AppName: 'GoAlert',
+      Type: 'AlertBundle',
+      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
+      ServiceName: 'Notify',
+      Count: 28,
+      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
+    };
+
+    await postWebhook(app, bundle);
+    channel.edit = async () => {
+      throw new Error('message deleted');
+    };
+    const res = await postWebhook(app, bundle);
+    const third = await postWebhook(app, bundle);
+
+    expect(await res.json()).toEqual({ ok: true, outcome: 'summary_posted' });
+    expect(await third.json()).toEqual({ ok: true, outcome: 'summary_posted' });
+    expect(channel.calls.map((call) => call.kind)).toEqual([
+      'post',
+      'post',
+      'post',
+    ]);
+  });
+
   test('a Notify summary older than a day is posted anew', async () => {
     const channel = fakeChannel();
     let now = new Date('2026-12-03T11:00:00Z');

@@ -24,7 +24,10 @@ export type ServiceSummaries = {
   upsert(bundle: AlertBundlePayload): Promise<SummaryOutcome>;
 };
 
-/** Edit the service's summary, or post it when there is none from today. */
+/**
+ * Edit the service's summary, or post it when there is none from today or the
+ * edit fails.
+ */
 export async function upsertSummary(
   channel: AlertChannel,
   record: SummaryRecord,
@@ -34,8 +37,13 @@ export async function upsertSummary(
   const body = notifySummaryPost(bundle, now);
   const current = await record.get();
   if (current && now.getTime() - current.postedAt < SUMMARY_MAX_AGE_MS) {
-    await channel.edit(current.messageId, body);
-    return 'summary_edited';
+    try {
+      await channel.edit(current.messageId, body);
+      return 'summary_edited';
+    } catch {
+      // The message was deleted or can no longer be edited (the edit span
+      // records why); without a new post the service would stay dark for a day.
+    }
   }
   const messageId = await channel.post(body);
   await record.put({ messageId, postedAt: now.getTime() });
