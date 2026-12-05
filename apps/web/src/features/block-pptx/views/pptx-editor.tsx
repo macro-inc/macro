@@ -177,6 +177,7 @@ import {
 } from '../primitives/create-master-view';
 import { createMediaUrls } from '../primitives/create-media-urls';
 import { createPictureImages } from '../primitives/create-picture-images';
+import { createPptxFontSource } from '../primitives/create-pptx-font-source';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createSlideEditor } from '../primitives/create-slide-editor';
@@ -1803,6 +1804,16 @@ export function PptxEditor() {
     };
   };
   const [recentFonts, setRecentFonts] = createSignal<string[]>([]);
+  const fontSource = createPptxFontSource({
+    fonts: engine.fonts,
+    google: context.googleFonts,
+    recentFamilies: recentFonts,
+    onFontsAdded: () => session.redraw(),
+  });
+  fireAndForget(fontSource.loadDeckFonts(), 'pptx-fonts');
+  session.onReplaced(() =>
+    fireAndForget(fontSource.loadDeckFonts(), 'pptx-fonts')
+  );
   const setFont = commands.setFont;
   commands.setFont = (font: string) => {
     if (!font.startsWith('+'))
@@ -1971,7 +1982,8 @@ export function PptxEditor() {
     notesVisible,
     toggleNotes: () => setNotesVisible((v) => !v),
     download: () => fireAndForget(download(), 'pptx-download'),
-    recentFonts,
+    fontSource,
+    refocus,
     deckSetup,
     openSlideMaster: () => fireAndForget(openSlideMaster(), 'pptx-editor'),
     review: { comments, spelling: openSpelling },

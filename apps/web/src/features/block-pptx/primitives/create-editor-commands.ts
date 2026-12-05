@@ -145,11 +145,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   /** The selected cell range, when formatting goes to cells. */
   const cellRange = () =>
     editor.editing() ? undefined : options.tableTarget();
-  const runs = (props: RunPatch) => {
+  /** `keepFocus` leaves the keyboard where it is (a ribbon field stepping). */
+  const runs = (props: RunPatch, keepFocus = false) => {
     if (cellRange()) return formatCells(props);
-    return editor
-      .formatWith((t, range) => formatCommand(t, range, props))
-      .then(options.refocus);
+    const applied = editor.formatWith((t, range) =>
+      formatCommand(t, range, props)
+    );
+    return keepFocus ? applied : applied.then(options.refocus);
   };
   const paragraphs = (props: ParaPatch) => {
     if (cellRange())
@@ -169,8 +171,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   const toggle = (key: TextToggle) => runs({ [key]: !format()[key] });
   const setFont = (font: string) => runs({ font });
-  const setFontSize = (size: number) =>
-    runs({ size: Math.max(1, Math.min(4000, size)) });
+  const setFontSize = (size: number, keepFocus = false) =>
+    runs({ size: Math.max(1, Math.min(4000, size)) }, keepFocus);
   const stepSize = (direction: 1 | -1) =>
     setFontSize(stepFontSize(format().size ?? 18, direction));
   const setTextColor = (color: string) => runs({ color });
