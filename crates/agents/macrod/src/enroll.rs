@@ -285,10 +285,7 @@ pub const RUNTIME_BUCKET_URL: &str = "/var/lib/macrod/runtime-bucket-url";
 /// Record the enrollment's runtime bucket, without a trailing slash, or
 /// remove the record when this enrollment names none (the updater then keeps
 /// the deployed bucket). Not a secret.
-fn write_runtime_bucket_url(
-    path: &Path,
-    url: Option<&service_urls::Url>,
-) -> rootcause::Result<()> {
+fn write_runtime_bucket_url(path: &Path, url: Option<&service_urls::Url>) -> rootcause::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let Some(url) = url else {
         return match std::fs::remove_file(path) {
