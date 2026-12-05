@@ -52,6 +52,13 @@ export type FindBarController = {
   next: () => void;
   previous: () => void;
   setInputEl: (el: FindBarField | undefined) => void;
+  /**
+   * Whether `resultsCount` is every match, or only those found so far while
+   * more pages exist ("50+"). Exact when omitted.
+   */
+  resultsCountIsExact?: Accessor<boolean>;
+  /** A step is bringing its match into view, loading what it needs. */
+  isRevealing?: Accessor<boolean>;
 };
 
 type FindBarControllerOptions = {
@@ -271,6 +278,8 @@ type LiveFindBarSource<T> = {
   isFetching: Accessor<boolean>;
   /** How many matches there are in all, when more exist than are listed. */
   totalCount?: Accessor<number | undefined>;
+  /** Whether the total is exact, or only the matches found so far. */
+  totalIsExact?: Accessor<boolean>;
   /** Shows a match: the only thing that may move the view. */
   navigate: (result: T) => void;
   /** When false, `previous()` stops at the first match. Defaults to true. */
@@ -398,6 +407,7 @@ export function createLiveFindBarController<T>(
     isPending: () =>
       !!trimmed() && source.results().length === 0 && source.isFetching(),
     resultsCount,
+    resultsCountIsExact: () => source.totalIsExact?.() ?? true,
     canNext: () => {
       const len = source.results().length;
       if (len === 0) return false;

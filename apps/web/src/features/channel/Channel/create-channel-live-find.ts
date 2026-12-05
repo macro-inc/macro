@@ -7,6 +7,7 @@ import {
   createFindHighlights,
   type FindHighlightTarget,
   findTextPattern,
+  textMatches,
 } from '@core/component/find-highlights';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -14,6 +15,9 @@ import { isChannelMessageEntity } from '@entity';
 import { markdownToPlainText } from '@macro-inc/lexical-core';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
+import type { Bucket } from '@core/context/quickAccess';
+import { useOptionalQuickAccess } from '@core/context/quickAccess/context';
+import { messageReference } from '@macro-inc/lexical-core/utils/message-references';
 import { useNamedPeople } from '@queries/contacts/named-people';
 import { messageKeys } from '@queries/messages/keys';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
@@ -28,15 +32,18 @@ import {
   createSignal,
   on,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import {
   type ChannelFindCandidate,
   type ChannelFindHit,
   type ChannelFindServerHits,
   channelFindHit,
+  compareChannelFindHits,
   matchLoadedChannelMessages,
   mergeChannelFindHits,
 } from './channel-find-matches';
+import { messageSenderName } from '../Message/SenderName';
 import {
   type ChannelFindPeople,
   type ChannelFindQuery,
@@ -47,15 +54,39 @@ import {
 const SEARCH_PAGE_SIZE = 50;
 /** How long typing rests before the channel search is asked. */
 const SEARCH_DEBOUNCE_MS = 250;
-const PREFETCH_THRESHOLD = 10;
+/**
+ * A step within this many matches of the last one known reads the next page
+ * of matches. Pages are read only on a step: typing reads the first.
+ */
+const STEP_PAGE_THRESHOLD = 5;
 const REPLY_PREFETCH_LOOKAHEAD = 2;
-const MESSAGES_PREFETCH_LOOKAHEAD = 2;
+/** How long found pages are kept fresh, so reopening find reuses them. */
+const SEARCH_STALE_MS = 5 * 60 * 1000;
+/** How long a step waits for its match to render before it stops showing it. */
+const REVEAL_TIMEOUT_MS = 10_000;
 
-/** What find reads of a message. */
+/** What find reads of a message: what its row shows. */
 export type FindableMessage = Pick<
   Message,
   'id' | 'content' | 'sender_id' | 'deleted_at'
->;
+> &
+  Partial<
+    Pick<
+      Message,
+      'mentions' | 'attachments' | 'guest_name' | 'imported_author' | 'sender'
+    >
+  >;
+
+/** An item whose name matches what is typed, which messages mention or attach. */
+export type ChannelFindEntity = {
+  id: string;
+  name: string;
+  /**
+   * How the channel search's index names a mention of it
+   * (`<type>:<id>`), when it can be mentioned.
+   */
+  mentionKey?: string;
+};
 
 /** What find reads of a loaded timeline message: it and its latest replies. */
 export type FindableTimelineMessage = FindableMessage & {
@@ -63,13 +94,20 @@ export type FindableTimelineMessage = FindableMessage & {
 };
 
 /** What the channel search is asked for. */
-export type ChannelFindSearchRequest = { words: string; senderIds: string[] };
+export type ChannelFindSearchRequest = {
+  words: string;
+  senderIds: string[];
+  /** Mentions to list the messages of (`<type>:<id>`), with no words. */
+  mentions?: string[];
+};
 
 /** The channel search, for find: its answer to the request it was given. */
 export type ChannelFindSearch = {
   /** Its hits for the request, undefined until it answers that request. */
   answer: Accessor<ChannelFindServerHits | undefined>;
   isFetching: Accessor<boolean>;
+  /** It refused or failed the request, as a server without it would. */
+  failed: Accessor<boolean>;
   /** Reads its next page. */
   fetchMore: () => void;
 };
@@ -86,6 +124,12 @@ export type ChannelLiveFindCapabilities = {
     /** Asks again for the names whose last read failed. */
     retryFailed?: () => void;
   };
+  /** The sender's name, as the message row's header shows it. */
+  senderName: (message: FindableMessage) => string;
+  /** Items whose names match the typed words, from the on-device cache. */
+  matchingEntities: (
+    words: Accessor<string>
+  ) => Accessor<readonly ChannelFindEntity[]>;
   /** A loaded thread's replies, when its whole thread is cached. */
   cachedReplies: (threadId: string) => readonly FindableMessage[] | undefined;
   /** Changes when a thread's cached replies change. */
@@ -93,7 +137,7 @@ export type ChannelLiveFindCapabilities = {
   /** Warms a thread's replies before a step opens it. */
   prefetchThread: (threadId: string) => void;
   /** Warms the messages around one before a step loads them. */
-  prefetchAround: (messageId: string) => void;
+  prefetchAround: (messageId: string) => Promise<void>;
 };
 
 export type ChannelLiveFindOptions = {
@@ -111,18 +155,51 @@ export type ChannelLiveFindOptions = {
   root: Accessor<HTMLElement | undefined>;
   /** Takes the focus as the bar closes. */
   focusMessageList: () => void;
+  /** Stops loading the window a step was moving to, as the bar closes. */
+  cancelReveal?: () => void;
 };
 
-export type ChannelLiveFind = LiveFindBarController<ChannelFindHit>;
+export type ChannelLiveFind = LiveFindBarController<ChannelFindHit> & {
+  /** How many of the matches only the loaded messages show. */
+  loadedOnly: Accessor<number>;
+};
+
+/** At most this many people and items are asked for by mention. */
+const MAX_MENTIONS_ASKED = 50;
+/** At most this many items whose names match are read from the cache. */
+const MAX_ENTITIES_MATCHED = 30;
+
+/** The ids of the documents a message's Markdown mentions or embeds. */
+const DOCUMENT_ID = /"documentId"\s*:\s*"([^"]+)"/g;
 
 const requestKey = (request: ChannelFindSearchRequest | undefined) =>
-  request ? `${request.words}\u0000${request.senderIds.join(',')}` : '';
+  request
+    ? `${request.words}\u0000${request.senderIds.join(',')}\u0000${(request.mentions ?? []).join(',')}`
+    : '';
 
-/** Each rendered message body under `root`, by its message's id. */
-function* messageContentTargets(
+const sameRequest = (
+  a: ChannelFindSearchRequest | undefined,
+  b: ChannelFindSearchRequest | undefined
+) => requestKey(a) === requestKey(b);
+
+/** The people and items a message mentions, by id. */
+function mentionIdsOf(message: FindableMessage): string[] {
+  const ids = (message.mentions ?? []).map((mention) => mention.entity_id);
+  for (const match of message.content.matchAll(DOCUMENT_ID)) ids.push(match[1]);
+  return ids;
+}
+
+/**
+ * The text a message row shows (its sender's name, its body with the names
+ * on its mention chips, its attachments) under `root`, by its message's id.
+ */
+const ROW_TEXT_SELECTOR =
+  '[data-message-content], [data-message-attachments], [data-find-text]';
+
+export function* channelFindTextTargets(
   root: HTMLElement
 ): Iterable<FindHighlightTarget> {
-  for (const element of root.querySelectorAll('[data-message-content]')) {
+  for (const element of root.querySelectorAll(ROW_TEXT_SELECTOR)) {
     const key = element
       .closest('[data-message-id]')
       ?.getAttribute('data-message-id');
@@ -143,6 +220,20 @@ export function createChannelLiveFindWith(
 ): ChannelLiveFind {
   // A message's text is read once per content.
   const plainText = new Map<string, { content: string; text: string }>();
+  const candidateOf = (
+    message: FindableMessage,
+    threadId?: string
+  ): ChannelFindCandidate => ({
+    messageId: message.id,
+    ...(threadId ? { threadId } : {}),
+    senderId: message.sender_id,
+    senderName: capabilities.senderName(message),
+    text: textOf(message),
+    mentionIds: mentionIdsOf(message),
+    attachmentIds: (message.attachments ?? []).map(
+      (attachment) => attachment.entity_id
+    ),
+  });
   const textOf = (message: FindableMessage) => {
     const cached = plainText.get(message.id);
     if (cached?.content === message.content) return cached.text;
@@ -156,6 +247,33 @@ export function createChannelLiveFindWith(
   let senderFiltered: Accessor<boolean> = () => false;
   let hitIds: Accessor<string[]> = () => [];
   let retryFailedNames = () => {};
+  let loadedOnly: Accessor<number> = () => 0;
+  let afterStep = () => {};
+
+  // A step to a match that isn't rendered yet loads its window or thread;
+  // the bar shows it until the match renders, and closing it stops it.
+  const [revealing, setRevealing] = createSignal(false);
+  let stopWaiting: (() => void) | undefined;
+  const waitForRender = (messageId: string) => {
+    stopWaiting?.();
+    const root = options.root();
+    const selector = `[data-message-id="${messageId}"]`;
+    if (!root || root.querySelector(selector)) return;
+    setRevealing(true);
+    const observer = new MutationObserver(() => {
+      if (root.querySelector(selector)) done();
+    });
+    const timer = setTimeout(done, REVEAL_TIMEOUT_MS);
+    function done() {
+      observer.disconnect();
+      clearTimeout(timer);
+      stopWaiting = undefined;
+      setRevealing(false);
+    }
+    observer.observe(root, { childList: true, subtree: true });
+    stopWaiting = done;
+  };
+  onCleanup(() => stopWaiting?.());
 
   const controller = createLiveFindBarController<ChannelFindHit>(
     ({ isOpen, query, activeIndex }) => {
@@ -183,18 +301,90 @@ export function createChannelLiveFindWith(
       // The search's answer is for the typed text only once typing rests.
       const askedIsTyped = () =>
         requestKey(askedRequest()) === requestKey(typedRequest());
-      const search = capabilities.search(() =>
-        isOpen() ? askedRequest() : undefined
-      );
-      const serverHits = () =>
-        typedRequest() && askedIsTyped() ? search.answer() : undefined;
-
       const typedPattern = createMemo(() => {
         const request = typedRequest();
         return request ? findTextPattern(request.words) : undefined;
       });
       pattern = typedPattern;
       senderFiltered = () => (typedRequest()?.senderIds.length ?? 0) > 0;
+      // Names are matched only for words without `from:`, which already
+      // says whose messages to keep.
+      const namesWords = () => {
+        const request = typedRequest();
+        return request && request.senderIds.length === 0 ? request.words : '';
+      };
+      // The members whose names match: their messages and their mentions.
+      const people = createMemo<string[]>(
+        () => {
+          const pattern = namesWords() ? typedPattern() : undefined;
+          if (!pattern) return [];
+          return options
+            .members()
+            .filter((member) => member.name && textMatches(member.name, pattern))
+            .map((member) => member.id);
+        },
+        [],
+        { equals: (a, b) => a.join(',') === b.join(',') }
+      );
+      // The items whose names match: the messages mentioning or attaching them.
+      const cachedEntities = capabilities.matchingEntities(namesWords);
+      const entities = createMemo<ChannelFindEntity[]>(
+        () => {
+          const pattern = namesWords() ? typedPattern() : undefined;
+          if (!pattern) return [];
+          return cachedEntities()
+            .filter((entity) => textMatches(entity.name, pattern))
+            .slice(0, MAX_ENTITIES_MATCHED);
+        },
+        [],
+        {
+          equals: (a, b) =>
+            a.map((e) => e.id).join(',') === b.map((e) => e.id).join(','),
+        }
+      );
+
+      // The channel search, asked once typing rests: for the words, for the
+      // messages of the members named, and for those mentioning the people
+      // and items named. Their answers are for the typed text only once
+      // typing rests.
+      const asked = <T>(read: () => T | undefined) => () =>
+        isOpen() && askedIsTyped() ? read() : undefined;
+      const contentSearch = capabilities.search(() =>
+        isOpen() ? askedRequest() : undefined
+      );
+      const sendersRequest = createMemo<ChannelFindSearchRequest | undefined>(
+        asked(() => {
+          if (!namesWords() || people().length === 0) return undefined;
+          return { words: '', senderIds: people() };
+        }),
+        undefined,
+        { equals: sameRequest }
+      );
+      const sendersSearch = capabilities.search(sendersRequest);
+      const mentionsRequest = createMemo<ChannelFindSearchRequest | undefined>(
+        asked(() => {
+          if (!namesWords()) return undefined;
+          const mentions = [
+            ...people().map((id) => `user:${id}`),
+            ...entities().flatMap((entity) =>
+              entity.mentionKey ? [entity.mentionKey] : []
+            ),
+          ].slice(0, MAX_MENTIONS_ASKED);
+          if (mentions.length === 0) return undefined;
+          return { words: '', senderIds: [], mentions };
+        }),
+        undefined,
+        { equals: sameRequest }
+      );
+      const mentionsSearch = capabilities.search(mentionsRequest);
+      const legs = [contentSearch, sendersSearch, mentionsSearch];
+      const serverHits = (): ChannelFindServerHits[] => {
+        if (!typedRequest() || !askedIsTyped()) return [];
+        return legs.flatMap((leg) => {
+          const answer = leg.answer();
+          return answer ? [answer] : [];
+        });
+      };
 
       const candidates = createMemo<ChannelFindCandidate[]>(() => {
         if (!typedRequest()) return [];
@@ -202,23 +392,14 @@ export function createChannelLiveFindWith(
         const list: ChannelFindCandidate[] = [];
         for (const message of options.loadedMessages()) {
           if (message.deleted_at) continue;
-          list.push({
-            messageId: message.id,
-            senderId: message.sender_id,
-            text: textOf(message),
-          });
+          list.push(candidateOf(message));
           const replies =
             capabilities.cachedReplies(message.id) ??
             message.thread?.preview ??
             [];
           for (const reply of replies) {
             if (reply.deleted_at) continue;
-            list.push({
-              messageId: reply.id,
-              threadId: message.id,
-              senderId: reply.sender_id,
-              text: textOf(reply),
-            });
+            list.push(candidateOf(reply, message.id));
           }
         }
         return list;
@@ -231,6 +412,11 @@ export function createChannelLiveFindWith(
         const hits = matchLoadedChannelMessages(candidates(), {
           pattern: typedPattern(),
           senderIds: request.senderIds,
+          people: people(),
+          entityIds: entities().map((entity) => entity.id),
+          // Until a server answers a mention-only search, its matches are
+          // the loaded messages'.
+          mentionsSearchable: !mentionsSearch.failed(),
         });
         const span = Telemetry.span('find.query');
         span.setAttr('view.kind', 'channel');
@@ -257,7 +443,8 @@ export function createChannelLiveFindWith(
         })
       );
       createEffect(() => {
-        if (!search.isFetching() || serverSpan || search.answer()) return;
+        if (!contentSearch.isFetching() || serverSpan || contentSearch.answer())
+          return;
         serverStarted = performance.now();
         serverSpan = Telemetry.span('find.query');
         serverSpan.setAttr('view.kind', 'channel');
@@ -265,7 +452,7 @@ export function createChannelLiveFindWith(
         serverSpan.setAttr('match.source', 'server');
       });
       createEffect(() => {
-        const answer = search.answer();
+        const answer = contentSearch.answer();
         if (!answer || !serverSpan) return;
         serverSpan.setAttr('match.count', answer.total);
         serverSpan.setAttr('duration_ms', performance.now() - serverStarted);
@@ -277,65 +464,96 @@ export function createChannelLiveFindWith(
         mergeChannelFindHits(localHits(), serverHits())
       );
       const results = () => matches().hits;
+      loadedOnly = () => matches().loadedOnly;
       hitIds = createMemo(() => results().map((hit) => hit.messageId));
+      const legsFetching = () => legs.some((leg) => leg.isFetching());
       // Still to hear from the search for the typed text.
       const serverPending = () =>
         findQuery().kind === 'waiting' ||
-        (!!typedRequest() && (!askedIsTyped() || search.isFetching()));
+        (!!typedRequest() && (!askedIsTyped() || legsFetching()));
+      const serverComplete = () =>
+        serverHits().every((answer) => answer.complete);
 
-      // Read the search's next page as steps near the last hit it listed,
-      // so a step to the boundary doesn't wait on the network.
-      createEffect(() => {
-        const answer = serverHits();
+      // A step near the last match known reads the next page, one at a
+      // time, from the search whose last hit is the newest unread frontier:
+      // its next page is what can list the matches after it.
+      afterStep = () => {
         const index = activeIndex();
-        if (!answer || answer.complete || index === 0) return;
-        if (search.isFetching()) return;
-        if (results().length - index <= PREFETCH_THRESHOLD) search.fetchMore();
-      });
-
-      // Warm the threads and message windows of the next few hits a step
-      // will open, so stepping through older matches doesn't wait on them.
-      createEffect(() => {
-        const rs = results();
-        const index = activeIndex();
-        if (index === 0 || rs.length === 0) return;
-        for (
-          let i = index;
-          i < Math.min(index + REPLY_PREFETCH_LOOKAHEAD, rs.length);
-          i++
-        ) {
-          const threadId = rs[i].threadId;
-          if (threadId) capabilities.prefetchThread(threadId);
+        if (index === 0 || results().length - index > STEP_PAGE_THRESHOLD)
+          return;
+        if (legsFetching()) return;
+        let frontier: ChannelFindHit | undefined;
+        let binding: ChannelFindSearch | undefined;
+        for (const leg of legs) {
+          const answer = leg.answer();
+          const last = answer?.hits.at(-1);
+          if (!answer || answer.complete || !last) continue;
+          if (!frontier || compareChannelFindHits(last, frontier) < 0) {
+            frontier = last;
+            binding = leg;
+          }
         }
-        const seen = new Set<string>();
-        for (
-          let i = index;
-          i < Math.min(index + MESSAGES_PREFETCH_LOOKAHEAD, rs.length);
-          i++
-        ) {
-          const aroundId = rs[i].threadId ?? rs[i].messageId;
-          if (seen.has(aroundId)) continue;
-          seen.add(aroundId);
+        binding?.fetchMore();
+      };
+
+      // Warm the threads and the message window of the next hits a step will
+      // open, one window at a time, so stepping through older matches doesn't
+      // wait on them.
+      let aroundInFlight = false;
+      const warmAround = async (messageId: string) => {
+        aroundInFlight = true;
+        try {
+          await capabilities.prefetchAround(messageId);
+        } finally {
+          aroundInFlight = false;
+        }
+      };
+      createEffect(
+        on(activeIndex, (index) => {
+          const rs = untrack(results);
+          if (index === 0 || rs.length === 0) return;
+          for (
+            let i = index;
+            i < Math.min(index + REPLY_PREFETCH_LOOKAHEAD, rs.length);
+            i++
+          ) {
+            const threadId = rs[i].threadId;
+            if (threadId) capabilities.prefetchThread(threadId);
+          }
+          const nextHit = rs[index];
+          if (!nextHit || aroundInFlight) return;
+          const aroundId = nextHit.threadId ?? nextHit.messageId;
           if (!options.isMessageLoaded(aroundId))
-            capabilities.prefetchAround(aroundId);
-        }
-      });
+            fireAndForget(warmAround(aroundId), 'channel-find');
+        })
+      );
+
+      // Exact once every search has listed all it has, or when the words
+      // alone are searched, whose total the search gives; until then, the
+      // matches found so far ("50+").
+      const totalIsExact = () => {
+        if (serverPending()) return false;
+        const answers = serverHits();
+        if (answers.every((answer) => answer.complete)) return true;
+        return (
+          answers.length === 1 &&
+          !!contentSearch.answer() &&
+          !sendersRequest() &&
+          !mentionsRequest()
+        );
+      };
 
       return {
         results,
         keyOf: (hit) => hit.messageId,
-        totalCount: () => matches().count,
+        totalCount: () =>
+          totalIsExact() ? matches().count : matches().hits.length,
+        totalIsExact,
         isFetching: serverPending,
         // Wrapping past the oldest match waits until it is truly the oldest:
         // until then the step waits for the search's next page.
-        wrapPrevious: () => {
-          if (serverPending()) return false;
-          return serverHits()?.complete ?? true;
-        },
-        wrapNext: () => {
-          if (serverPending()) return false;
-          return serverHits()?.complete ?? true;
-        },
+        wrapPrevious: () => !serverPending() && serverComplete(),
+        wrapNext: () => !serverPending() && serverComplete(),
         navigate: (hit) => {
           const interaction = beginInteraction('find.reveal', {
             attributes: {
@@ -353,6 +571,7 @@ export function createChannelLiveFindWith(
           } finally {
             interaction.end();
           }
+          waitForRender(hit.messageId);
         },
       };
     },
@@ -362,7 +581,7 @@ export function createChannelLiveFindWith(
   createFindHighlights({
     root: options.root,
     pattern: () => (controller.isOpen() ? pattern() : undefined),
-    targets: messageContentTargets,
+    targets: channelFindTextTargets,
     // A sender filter keeps text matches by others unhighlighted.
     includes: (key) => !senderFiltered() || hitIds().includes(key),
     activeKey: () => controller.activeResult()?.messageId,
@@ -374,6 +593,16 @@ export function createChannelLiveFindWith(
     if (controller.activeIndex() === 0) retryFailedNames();
     step();
   };
+  // Older matches page in on the steps toward them (the bar's next).
+  const stepOlder = () => {
+    stepFromStart(controller.next)();
+    afterStep();
+  };
+  const close = () => {
+    if (revealing()) options.cancelReveal?.();
+    stopWaiting?.();
+    controller.close();
+  };
   const open = () => {
     const span = Telemetry.span('find.open');
     span.setAttr('view.kind', 'channel');
@@ -383,10 +612,13 @@ export function createChannelLiveFindWith(
   };
   return {
     ...controller,
+    loadedOnly: () => loadedOnly(),
+    isRevealing: revealing,
     open,
-    next: stepFromStart(controller.next),
+    close,
+    next: stepOlder,
     previous: stepFromStart(controller.previous),
-    submit: stepFromStart(controller.submit),
+    submit: stepOlder,
   };
 }
 
@@ -399,6 +631,7 @@ function useChannelFindSearch(
     () => {
       const words = request()?.words ?? '';
       const senderIds = request()?.senderIds ?? [];
+      const mentions = request()?.mentions ?? [];
       // A phrase once more than one word is typed; a word's prefix alone,
       // as the loaded matches read it.
       const isMultiWord = words.trim().split(/\s+/).length > 1;
@@ -410,11 +643,12 @@ function useChannelFindSearch(
           search_on: 'content',
           channel_ids: [channelId()],
           ...(senderIds.length > 0 ? { sender_ids: senderIds } : {}),
+          ...(mentions.length > 0 ? { mentions } : {}),
           sort: ChannelSortTimestamp.thread,
         },
       };
     },
-    () => ({ enabled: !!request() })
+    () => ({ enabled: !!request(), staleTime: SEARCH_STALE_MS })
   );
   const answer = createMemo<ChannelFindServerHits | undefined>(() => {
     if (!request() || query.isPlaceholderData || !query.isSuccess)
@@ -435,6 +669,7 @@ function useChannelFindSearch(
   return {
     answer,
     isFetching: () => !!request() && query.isFetching,
+    failed: () => !!request() && query.isError,
     fetchMore: () => {
       if (!query.hasNextPage || query.isFetchingNextPage) return;
       fireAndForget(query.fetchNextPage(), 'channel-find');
@@ -477,6 +712,60 @@ function useThreadRepliesVersion(
   return version;
 }
 
+/** The Quick Access buckets of items a message can mention or attach. */
+const ENTITY_BUCKETS = [
+  'document',
+  'note',
+  'task',
+  'snippet',
+  'skill',
+  'chat',
+  'project',
+  'database',
+  'form',
+  'channel',
+  'email',
+  'agent_session',
+  'crm_company',
+  'crm_contact',
+  'routine',
+] as const satisfies readonly Bucket[];
+
+/** How the index names a mention of an item of `type`. */
+function mentionKeyOf(type: string, id: string): string | undefined {
+  const kind = ['task', 'snippet', 'skill', 'note'].includes(type)
+    ? 'document'
+    : type;
+  const reference = messageReference(kind, id);
+  return reference ? `${reference.entityType}:${reference.entityId}` : undefined;
+}
+
+/**
+ * The items in the on-device cache whose names match `words`, read only while
+ * there are words. Pages without Quick Access (a meeting's call chat) find no
+ * items by name.
+ */
+function useMatchingEntities(
+  words: Accessor<string>
+): Accessor<readonly ChannelFindEntity[]> {
+  const quickAccess = useOptionalQuickAccess();
+  if (!quickAccess) return () => [];
+  const list = quickAccess.useList({
+    buckets: ENTITY_BUCKETS,
+    searchTerm: words,
+    enabled: () => !!words(),
+    readsCache: () => !!words(),
+  });
+  return () =>
+    list.items().flatMap((item) => {
+      if (item.kind !== 'entity') return [];
+      const name = item.data.name;
+      if (!name) return [];
+      const mentionKey = mentionKeyOf(item.data.type, item.id);
+      return [{ id: item.id, name, ...(mentionKey ? { mentionKey } : {}) }];
+    });
+}
+
 /** Find as you type in a channel, over the channel's real queries. */
 export function createChannelLiveFind(
   options: ChannelLiveFindOptions
@@ -490,6 +779,8 @@ export function createChannelLiveFind(
     {
       search: (request) => useChannelFindSearch(options.channelId, request),
       namedPeople: (names) => useNamedPeople(options.viewerId, names),
+      senderName: messageSenderName,
+      matchingEntities: (words) => useMatchingEntities(words),
       cachedReplies: (threadId) =>
         queryClient.getQueryData<MessageThread>(
           threadRepliesQueryOptions(parent(), threadId).queryKey

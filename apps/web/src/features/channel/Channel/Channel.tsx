@@ -809,6 +809,8 @@ export function Channel(props: ChannelProps) {
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
     root: messageListEl,
     focusMessageList: () => focusMessageList(),
+    // Back to the window on screen, which the step had not left yet.
+    cancelReveal: () => targetMessageController.reset(),
   });
   const find = () => (findInViewEnabled() ? liveFind : findBar);
   // Search, scoped to this channel, on the text find has typed.
@@ -1096,6 +1098,13 @@ export function Channel(props: ChannelProps) {
                           <FindBar.PreviousButton />
                           <FindBar.NextButton />
                           <FindBar.CloseButton />
+                          <Show when={liveFind.loadedOnly() > 0}>
+                            <span class="basis-full px-2 text-xs text-ink-muted">
+                              {t('findBar.loadedOnly', {
+                                count: liveFind.loadedOnly(),
+                              })}
+                            </span>
+                          </Show>
                           <Show when={findSearchScope()}>
                             {(scope) => (
                               <FindBarSearchButton

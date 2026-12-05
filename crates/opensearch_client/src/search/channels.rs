@@ -116,7 +116,8 @@ impl ChannelMessageQueryBuilder {
 
     /// Lists the senders' messages when there are no words, as find in a
     /// channel does for `from:` alone, or every message but those of the
-    /// senders left out.
+    /// senders left out; likewise the messages that mention the given
+    /// people or items, as find in a channel asks for a typed name.
     pub fn lists_senders_alone(mut self) -> Self {
         self.lists_senders_alone = true;
         self
@@ -138,7 +139,9 @@ impl ChannelMessageQueryBuilder {
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
         let senders_alone = self.lists_senders_alone
             && self.no_terms
-            && !(self.sender_ids.is_empty() && self.excluded_sender_ids.is_empty());
+            && !(self.sender_ids.is_empty()
+                && self.excluded_sender_ids.is_empty()
+                && self.mentions.is_empty());
         let mut content_bool_query = if senders_alone {
             self.inner.build_access_bool_query()?
         } else {
@@ -284,9 +287,12 @@ fn build_channel_search_request(
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
-    // Senders listed with no word matched no text, so each message's text
-    // comes back from its start, as the unified search's listing does.
-    let content_field = if args.terms.is_empty() && !args.sender_ids.is_empty() {
+    // Senders or mentions listed with no word matched no text, so each
+    // message's text comes back from its start, as the unified search's
+    // listing does.
+    let content_field = if args.terms.is_empty()
+        && !(args.sender_ids.is_empty() && args.mentions.is_empty())
+    {
         em_field()
             .number_of_fragments(1)
             .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)

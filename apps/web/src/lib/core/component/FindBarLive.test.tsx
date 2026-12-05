@@ -55,7 +55,7 @@ describe('a find-as-you-type bar', () => {
     expect(navigate).toHaveBeenLastCalledWith('apple');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(navigate).toHaveBeenLastCalledWith('apricot');
-    expect(result.container.textContent).toContain('2/3');
+    expect(result.container.textContent).toContain('2 of 3');
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
     expect(navigate).toHaveBeenLastCalledWith('apple');
 

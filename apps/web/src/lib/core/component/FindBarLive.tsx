@@ -2,7 +2,8 @@ import { t } from '@app/lib/i18n';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { Button } from '@ui/components/Button';
 import { Hotkey } from '@ui/components/Hotkey';
-import type { JSX } from 'solid-js';
+import { Spinner } from '@ui/components/Spinner';
+import { type JSX, Show } from 'solid-js';
 import { useFindBarField } from './FindBar';
 
 /**
@@ -12,27 +13,39 @@ import { useFindBarField } from './FindBar';
 
 /**
  * How many matches there are, and which one is active once a step moved to
- * one: "41", then "3/41". It keeps its room while the first matches load.
+ * one: "41", then "3 of 41"; "50+" while more pages of matches exist; "No
+ * matches" once the search finds none. It keeps its room while the first
+ * matches load, and shows a step loading the match it moves to.
  */
 export function FindBarMatchCount() {
   const { controller } = useFindBarField();
-  const hidden = () => !controller.query().trim() || controller.isPending();
-  const label = () =>
-    controller.activeIndex() === 0
-      ? t('findBar.matchCount', { count: controller.resultsCount() })
-      : t('findBar.matchPosition', {
-          index: controller.activeIndex(),
-          count: controller.resultsCount(),
-        });
+  const typed = () => !!controller.query().trim();
+  const hidden = () => !typed() || controller.isPending();
+  const total = () => {
+    const count = controller.resultsCount();
+    return controller.resultsCountIsExact?.() === false
+      ? `${count}+`
+      : String(count);
+  };
+  const label = () => {
+    if (controller.resultsCount() === 0) return t('findBar.noMatches');
+    if (controller.activeIndex() === 0) return total();
+    return t('findBar.matchPosition', {
+      index: controller.activeIndex(),
+      count: total(),
+    });
+  };
   return (
     <span
-      class="px-1 text-xs text-ink-muted tabular-nums whitespace-nowrap"
+      class="flex items-center gap-1 px-1 text-xs text-ink-muted tabular-nums whitespace-nowrap"
       classList={{ invisible: hidden() }}
-      aria-label={hidden() ? undefined : label()}
+      aria-live="polite"
+      data-find-count
     >
-      {controller.activeIndex() === 0
-        ? controller.resultsCount()
-        : `${controller.activeIndex()}/${controller.resultsCount()}`}
+      <Show when={controller.isRevealing?.()}>
+        <Spinner decorative size="sm" />
+      </Show>
+      {hidden() ? '' : label()}
     </span>
   );
 }

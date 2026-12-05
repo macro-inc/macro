@@ -1,28 +1,47 @@
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
-import { createRoot, createSignal } from 'solid-js';
+import { createEffect, createRoot, createSignal, on } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChannelFindServerHits } from '../channel-find-matches';
+import type { ChannelFindHit } from '../channel-find-matches';
 import {
+  type ChannelFindEntity,
   type ChannelFindSearchRequest,
   type ChannelLiveFind,
+  channelFindTextTargets,
   createChannelLiveFindWith,
   type FindableTimelineMessage,
 } from '../create-channel-live-find';
+import { findTextPattern, findTextRanges } from '@core/component/find-highlights';
 
 const CHANNEL = { type: 'channel', id: 'c1' } as const;
 const ALICE = 'macro|alice@example.com';
+const GRACE = 'macro|grace@example.com';
+const DOC = 'doc-roadmap';
+const MEMBERS = [
+  { id: ALICE, name: 'Alice Moss' },
+  { id: GRACE, name: 'Grace Hopper' },
+];
+const NAMES: Record<string, string> = {
+  [ALICE]: 'Alice Moss',
+  [GRACE]: 'Grace Hopper',
+};
 // Time-ordered ids, as UUIDv7s are.
 const id = (n: number) =>
   `0190000${String(n).padStart(2, '0')}-0000-7000-8000-000000000000`;
 
+type Extra = Partial<
+  Pick<FindableTimelineMessage, 'sender_id' | 'mentions' | 'attachments'>
+>;
+
 const message = (
   n: number,
   content: string,
-  replies: { n: number; content: string }[] = []
+  replies: { n: number; content: string }[] = [],
+  extra: Extra = {}
 ): FindableTimelineMessage => ({
   id: id(n),
   content,
   sender_id: ALICE,
+  ...extra,
   thread: {
     preview: replies.map((reply) => ({
       id: id(reply.n),
@@ -36,48 +55,119 @@ const TIMELINE = [
   message(10, 'the budget is due'),
   message(11, 'unrelated', [{ n: 12, content: 'budget review in thread' }]),
   message(13, 'lunch?'),
+  message(14, 'shipped it', [], { sender_id: GRACE }),
+  message(15, 'ping', [], {
+    mentions: [{ entity_type: 'user', entity_id: GRACE }],
+  }),
+  message(16, 'see this', [], {
+    mentions: [{ entity_type: 'document', entity_id: DOC }],
+  }),
+  message(17, 'attached', [], {
+    attachments: [
+      {
+        id: 'a1',
+        entity_id: DOC,
+        entity_type: 'document',
+        created_at: '2026-12-01T00:00:00Z',
+      },
+    ],
+  }),
 ];
 
-type Harness = {
-  find: ChannelLiveFind;
-  goToMessage: ReturnType<typeof vi.fn>;
-  focusMessageList: ReturnType<typeof vi.fn>;
-  asked: (ChannelFindSearchRequest | undefined)[];
-  answer: (hits: ChannelFindServerHits | undefined) => void;
-  dispose: () => void;
+/** What the stand-in channel search holds for each kind of request. */
+type ServerData = {
+  words?: Record<string, ChannelFindHit[]>;
+  senders?: ChannelFindHit[];
+  mentions?: ChannelFindHit[] | 'refused';
 };
 
-function mount(client: QueryClient, timelineKey: readonly unknown[]): Harness {
+type Leg = 'words' | 'senders' | 'mentions';
+const legOf = (request: ChannelFindSearchRequest): Leg =>
+  request.mentions?.length
+    ? 'mentions'
+    : request.words
+      ? 'words'
+      : 'senders';
+
+const PAGE = 2;
+
+function mount(
+  client: QueryClient,
+  timelineKey: readonly unknown[],
+  server: ServerData = {},
+  entities: ChannelFindEntity[] = []
+) {
   const goToMessage = vi.fn();
   const focusMessageList = vi.fn();
-  const asked: (ChannelFindSearchRequest | undefined)[] = [];
-  const [answer, setAnswer] = createSignal<ChannelFindServerHits>();
+  const cancelReveal = vi.fn();
+  const pageRequests: { leg: Leg; page: number; request: ChannelFindSearchRequest }[] = [];
   const root = document.createElement('div');
   document.body.append(root);
   return createRoot((dispose) => {
     const find = createChannelLiveFindWith(
       {
         search: (request) => {
+          const [pages, setPages] = createSignal(0);
           const [fetching, setFetching] = createSignal(false);
+          const hitsFor = (r: ChannelFindSearchRequest) => {
+            const leg = legOf(r);
+            if (leg === 'words') return server.words?.[r.words] ?? [];
+            if (leg === 'senders') return server.senders ?? [];
+            return server.mentions === 'refused' ? [] : (server.mentions ?? []);
+          };
+          const load = (r: ChannelFindSearchRequest, page: number) => {
+            pageRequests.push({ leg: legOf(r), page, request: r });
+            setFetching(true);
+            queueMicrotask(() => {
+              setPages(page);
+              setFetching(false);
+            });
+          };
+          // A new request reads its first page, as a query does.
+          createEffect(
+            on(request, (r) => {
+              setPages(0);
+              if (r) load(r, 1);
+            })
+          );
           return {
             answer: () => {
-              asked.push(request());
-              return request() ? answer() : undefined;
+              const r = request();
+              if (!r || pages() === 0) return undefined;
+              if (legOf(r) === 'mentions' && server.mentions === 'refused')
+                return undefined;
+              const all = hitsFor(r);
+              const hits = all.slice(0, pages() * PAGE);
+              return {
+                hits,
+                total: all.length,
+                complete: hits.length === all.length,
+              };
             },
             isFetching: fetching,
-            fetchMore: () => setFetching(false),
+            failed: () =>
+              !!request() &&
+              legOf(request() as ChannelFindSearchRequest) === 'mentions' &&
+              server.mentions === 'refused' &&
+              pages() > 0,
+            fetchMore: () => {
+              const r = request();
+              if (r) load(r, pages() + 1);
+            },
           };
         },
         namedPeople: () => () => [],
+        senderName: (m) => NAMES[m.sender_id] ?? m.sender_id,
+        matchingEntities: () => () => entities,
         cachedReplies: () => undefined,
         repliesVersion: () => 0,
         prefetchThread: () => {},
-        prefetchAround: () => {},
+        prefetchAround: async () => {},
       },
       {
         channelId: () => CHANNEL.id,
         viewerId: () => ALICE,
-        members: () => [],
+        members: () => MEMBERS,
         // The timeline as the channel reads it: find only reads it.
         loadedMessages: () =>
           client.getQueryData<FindableTimelineMessage[]>(timelineKey) ?? [],
@@ -85,18 +175,27 @@ function mount(client: QueryClient, timelineKey: readonly unknown[]): Harness {
         isMessageLoaded: () => true,
         root: () => root,
         focusMessageList,
+        cancelReveal,
       }
     );
+    const settle = async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    };
     return {
-      find,
+      find: find as ChannelLiveFind,
       goToMessage,
       focusMessageList,
-      asked,
-      answer: (hits) => setAnswer(() => hits),
+      cancelReveal,
+      pageRequests,
+      root,
+      settle,
       dispose,
     };
   });
 }
+
+const hit = (n: number, thread?: number): ChannelFindHit =>
+  thread === undefined ? { messageId: id(n) } : { messageId: id(n), threadId: id(thread) };
 
 describe('channel find as you type', () => {
   let client: QueryClient;
@@ -141,7 +240,9 @@ describe('channel find as you type', () => {
     const timeline = client.getQueryData(timelineKey);
     expect(timelineFetches).toBe(1);
 
-    const harness = mount(client, timelineKey);
+    const harness = mount(client, timelineKey, {
+      words: { budget: [hit(12, 11), hit(10), hit(2), hit(1)] },
+    });
     const { find } = harness;
     find.open();
     for (const text of ['b', 'bu', 'bud', 'budget']) {
@@ -151,20 +252,17 @@ describe('channel find as you type', () => {
     }
     expect(find.resultsCount()).toBe(2);
     expect(find.activeIndex()).toBe(0);
+    // Typing asks for nothing until it rests.
+    expect(harness.pageRequests).toEqual([]);
 
-    // The search is asked once typing rests, and fills in older matches.
-    await vi.advanceTimersByTimeAsync(300);
-    expect(harness.asked.at(-1)).toEqual({ words: 'budget', senderIds: [] });
-    harness.answer({
-      hits: [
-        { messageId: id(12), threadId: id(11) },
-        { messageId: id(10) },
-        { messageId: id(2) },
-      ],
-      total: 41,
-      complete: false,
-    });
-    expect(find.resultsCount()).toBe(41);
+    // The search is asked once typing rests, for its first page only, and
+    // gives its exact total.
+    await harness.settle();
+    expect(harness.pageRequests.map((r) => [r.leg, r.page])).toEqual([
+      ['words', 1],
+    ]);
+    expect(find.resultsCount()).toBe(4);
+    expect(find.resultsCountIsExact?.()).toBe(true);
 
     // Nothing moved and the channel's own query was never touched.
     expect(harness.goToMessage).not.toHaveBeenCalled();
@@ -187,20 +285,6 @@ describe('channel find as you type', () => {
     find.next();
     expect(harness.goToMessage).toHaveBeenLastCalledWith(id(10));
     expect(find.activeIndex()).toBe(2);
-
-    // Older matches arriving keep the active match where it is.
-    await vi.advanceTimersByTimeAsync(300);
-    harness.answer({
-      hits: [
-        { messageId: id(12), threadId: id(11) },
-        { messageId: id(10) },
-        { messageId: id(2) },
-      ],
-      total: 3,
-      complete: true,
-    });
-    expect(find.activeIndex()).toBe(2);
-    expect(find.activeResult()?.messageId).toBe(id(10));
     find.previous();
     expect(harness.goToMessage).toHaveBeenLastCalledWith(id(11), id(12));
 
@@ -212,16 +296,132 @@ describe('channel find as you type', () => {
     harness.dispose();
   });
 
-  it('closes with Escape, returning the focus to the message list', () => {
+  it('reads further pages only on steps near the last match known, one at a time', async () => {
+    const older = Array.from({ length: 9 }, (_, i) => hit(9 - i));
+    const harness = mount(client, timelineKey, {
+      words: { budget: [hit(12, 11), hit(10), ...older] },
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    await harness.settle();
+    expect(harness.pageRequests.map((r) => r.page)).toEqual([1]);
+    // Waiting reads nothing more.
+    await harness.settle();
+    expect(harness.pageRequests.map((r) => r.page)).toEqual([1]);
+    expect(find.resultsCount()).toBe(11);
+
+    // Each step near the end reads the next page; none while one is out.
+    find.next();
+    expect(harness.pageRequests.map((r) => r.page)).toEqual([1, 2]);
+    find.next();
+    expect(harness.pageRequests.map((r) => r.page)).toEqual([1, 2]);
+    await harness.settle();
+    find.next();
+    expect(harness.pageRequests.map((r) => r.page)).toEqual([1, 2, 3]);
+    await harness.settle();
+    expect(find.activeIndex()).toBe(3);
+    harness.dispose();
+  });
+
+  it('finds the sender’s name, the people mention chips name, and items by their names', async () => {
+    const harness = mount(
+      client,
+      timelineKey,
+      {
+        words: { grace: [] },
+        senders: [hit(14), hit(4), hit(3)],
+        mentions: [hit(15), hit(2)],
+      },
+      [{ id: DOC, name: 'Quarterly roadmap', mentionKey: `document:${DOC}` }]
+    );
+    const { find } = harness;
+    find.open();
+    find.setQuery('grace');
+    // Her own message and the one mentioning her, before any search answers.
+    expect(find.resultsCount()).toBe(2);
+
+    await harness.settle();
+    const asked = Object.fromEntries(
+      harness.pageRequests.map((r) => [r.leg, r.request])
+    );
+    expect(asked.senders?.senderIds).toEqual([GRACE]);
+    expect(asked.mentions?.mentions).toEqual([`user:${GRACE}`]);
+    expect(harness.pageRequests.every((r) => r.page === 1)).toBe(true);
+    // Older messages from each search, merged once each, up to the senders'
+    // last hit: their next page may list more before message 2. More pages
+    // remain, so the count is what was found so far ("3+").
+    expect(find.resultsCount()).toBe(3);
+    expect(find.resultsCountIsExact?.()).toBe(false);
+
+    find.setQuery('roadmap');
+    // The mention of the document, and its attachment, which no search can
+    // find: that one is found in the loaded messages only.
+    expect(find.resultsCount()).toBe(2);
+    expect(find.loadedOnly()).toBe(1);
+    await harness.settle();
+    const mentions = harness.pageRequests.filter((r) => r.leg === 'mentions');
+    expect(mentions.at(-1)?.request.mentions).toEqual([`document:${DOC}`]);
+    harness.dispose();
+  });
+
+  it('counts mention matches as loaded only while the server refuses mention searches', async () => {
+    const harness = mount(client, timelineKey, {
+      words: { grace: [] },
+      senders: [hit(14)],
+      mentions: 'refused',
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('grace');
+    await harness.settle();
+    expect(find.resultsCount()).toBe(2);
+    expect(find.loadedOnly()).toBe(1);
+    harness.dispose();
+  });
+
+  it('closes with Escape, stopping a step’s load and returning the focus to the message list', () => {
     const harness = mount(client, timelineKey);
     const { find } = harness;
     find.open();
     find.setQuery('budget');
     find.next();
+    // The match isn't rendered: the step is still loading it.
+    expect(find.isRevealing?.()).toBe(true);
     find.close();
+    expect(harness.cancelReveal).toHaveBeenCalledOnce();
     expect(find.isOpen()).toBe(false);
+    expect(find.isRevealing?.()).toBe(false);
     expect(find.activeResult()).toBeUndefined();
     expect(harness.focusMessageList).toHaveBeenCalledOnce();
     harness.dispose();
+  });
+});
+
+describe('channelFindTextTargets', () => {
+  it('reaches the sender’s name in the row header and the names on mention chips', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <div data-message-id="m1">
+        <span data-find-text>Grace Hopper</span>
+        <div data-message-content><p>thanks <span contenteditable="false" data-mention>@Grace Hopper</span></p></div>
+        <div data-message-attachments><span>Grace notes.pdf</span></div>
+      </div>`;
+    const pattern = findTextPattern('grace');
+    if (!pattern) throw new Error('no pattern');
+    const found = [...channelFindTextTargets(root)].flatMap((target) =>
+      findTextRanges(target.element, pattern).map((range) => ({
+        key: target.key,
+        in: range.startContainer.parentElement?.closest(
+          '[data-find-text], [data-mention], [data-message-attachments]'
+        )?.tagName,
+        text: range.toString(),
+      }))
+    );
+    expect(found).toEqual([
+      { key: 'm1', in: 'SPAN', text: 'Grace' },
+      { key: 'm1', in: 'SPAN', text: 'Grace' },
+      { key: 'm1', in: 'DIV', text: 'Grace' },
+    ]);
   });
 });

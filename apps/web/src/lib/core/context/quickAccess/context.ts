@@ -14,3 +14,8 @@ export function useQuickAccess(): QuickAccessContextValue {
   }
   return value;
 }
+
+/** Quick Access where the page provides it; undefined outside the app's providers. */
+export function useOptionalQuickAccess(): QuickAccessContextValue | undefined {
+  return useContext(QuickAccessContext);
+}
