@@ -359,6 +359,8 @@ async fn every_language_example_type_checks() {
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),
                     execution_id: Some(uuid::Uuid::now_v7()),
+                    // Checked as the SDK language, as the gate's runs are.
+                    sdk_language: true,
                     ..RunEnvironment::default()
                 },
             )

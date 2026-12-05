@@ -438,14 +438,16 @@ impl NativeTools {
             ),
             prompt: tools.prompt.to_string(),
             routed_prompt: tools.routed_prompt.to_string(),
+            // The SDK guidance the shared prompt inlines, rewritten where it
+            // contradicts the SDK language, then the language's own prompt.
             permissions_prompt: format!(
                 "{}{}",
-                tools.prompt,
+                agent_code_mode::inbound::toolset::permissions::in_language(&tools.prompt),
                 agent_code_mode::inbound::toolset::permissions::PERMISSIONS_PROMPT
             ),
             permissions_routed_prompt: format!(
                 "{}{}",
-                tools.routed_prompt,
+                agent_code_mode::inbound::toolset::permissions::in_language(&tools.routed_prompt),
                 agent_code_mode::inbound::toolset::permissions::PERMISSIONS_PROMPT
             ),
             deferred: tools.deferred,
@@ -849,8 +851,12 @@ async fn drive_turn(
                 selection.loaded,
             )
         };
-        let (user_memory, sdk_docs, loaded_skills) =
+        let (user_memory, mut sdk_docs, loaded_skills) =
             tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
+        // A permissions turn reads the routed guidance in the SDK language.
+        if code_mode_kind == agent_code_mode::domain::CodeModeKind::Permissions {
+            sdk_docs = permissions_docs(sdk_docs);
+        }
         let mut prompt = system_prompt(
             &native_tools.tools_prompt(code_mode_kind, routed),
             session_id,
@@ -1347,5 +1353,21 @@ async fn fetch_user_memory(
             tracing::warn!(error=?error, %owner, "failed to fetch user memory; running without it");
             None
         }
+    }
+}
+
+/// `docs` with every guide rewritten where it contradicts the SDK language
+/// (`in_language`): what a permissions turn's routing sends.
+fn permissions_docs(
+    docs: agent_code_mode::domain::SelectedDocumentation,
+) -> agent_code_mode::domain::SelectedDocumentation {
+    use agent_code_mode::inbound::toolset::permissions::in_language;
+    agent_code_mode::domain::SelectedDocumentation {
+        catalog: docs.catalog.as_deref().map(in_language),
+        entities: docs
+            .entities
+            .iter()
+            .map(|entity| in_language(entity))
+            .collect(),
     }
 }

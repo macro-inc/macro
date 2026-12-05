@@ -286,8 +286,16 @@ fn a_permission_hold_names_who_may_answer_it() {
     prompt(&mut machine, "p");
     push(&mut machine, "to_server", tool_approval("pending", None));
     let part = approval_part(&machine);
-    assert!(matches!(part, MessagePart::ToolApproval { approver: None, .. }));
-    assert!(serde_json::to_value(&part).unwrap().get("approver").is_none());
+    assert!(matches!(
+        part,
+        MessagePart::ToolApproval { approver: None, .. }
+    ));
+    assert!(
+        serde_json::to_value(&part)
+            .unwrap()
+            .get("approver")
+            .is_none()
+    );
 }
 
 #[test]
