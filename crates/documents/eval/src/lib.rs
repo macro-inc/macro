@@ -7,5 +7,7 @@
 pub mod cases;
 pub mod checks;
 pub mod host;
+pub mod judge;
+pub mod labels;
 pub mod replay;
 pub mod run;

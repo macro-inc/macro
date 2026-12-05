@@ -4,6 +4,7 @@
 use crate::cases::{Case, DeckSource, load_suite, suite_paths};
 use crate::checks::{CheckResult, Deck, evaluate};
 use crate::host::{DECK_ID, EvalHost};
+use crate::judge::{Judgement, Verdict, judge};
 use crate::replay::{Golden, RecordedCall, golden_path};
 use agent::types::{ChatMessage, ChatMessageContent, Role};
 use agent::{AgentLoop, GeminiReplaySession, StreamPart, is_gemini_model, to_rig_messages};
@@ -32,6 +33,7 @@ sentence saying what you changed. Do not ask questions: the user is not availabl
 /// `crates/macro_db_client/migrations`.
 const PRICES: &[(&str, f64, f64, f64, f64)] = &[
     ("gemini-4-hydrogen", 1.50, 7.50, 0.075, 0.0),
+    ("gemini-3.8-flash", 0.75, 3.75, 0.075, 0.0),
     ("claude-sonnet-5-5", 2.0, 10.0, 0.20, 2.50),
     ("claude-opus-5-5", 4.0, 20.0, 0.20, 5.0),
 ];
@@ -58,7 +60,14 @@ impl Billed {
 
 /// Collects the billed usage of a run's model calls.
 #[derive(Default)]
-struct Tally(std::sync::Mutex<Vec<Billed>>);
+pub(crate) struct Tally(std::sync::Mutex<Vec<Billed>>);
+
+impl Tally {
+    /// The calls recorded so far.
+    pub(crate) fn calls(&self) -> Vec<Billed> {
+        self.0.lock().map(|c| c.clone()).unwrap_or_default()
+    }
+}
 
 impl UsageRecorder for Tally {
     fn record(&self, event: UsageEvent) {
@@ -104,6 +113,13 @@ pub struct RunOptions {
     /// Write each run's final deck into this directory.
     #[arg(long)]
     pub out: Option<PathBuf>,
+    /// Have a vision model judge the changed slides of each run whose checks
+    /// passed. Reported separately; it does not change `passed`.
+    #[arg(long)]
+    pub judge: bool,
+    /// The judge's model.
+    #[arg(long, default_value = crate::judge::DEFAULT_JUDGE_MODEL)]
+    pub judge_model: String,
     /// Save a passing run's tool calls as the case's golden.
     #[arg(long)]
     pub record_goldens: bool,
@@ -163,6 +179,9 @@ pub struct CaseRun {
     pub seconds: f64,
     /// The model's final reply.
     pub reply: String,
+    /// The render judge's verdict, with `--judge` on a passing run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub judge: Option<Judgement>,
 }
 
 /// A whole run.
@@ -182,6 +201,28 @@ pub struct Report {
     pub cases: Vec<CaseRun>,
     /// Cases skipped (local decks not configured).
     pub skipped: Vec<String>,
+    /// Passing runs the judge passed / judged, and what judging cost.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub judged: Option<JudgedSummary>,
+}
+
+/// The render judge across a run.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct JudgedSummary {
+    /// The judge's model.
+    pub model: String,
+    /// Runs judged.
+    pub judged: usize,
+    /// Runs the judge passed.
+    pub passed: usize,
+    /// Runs the judge failed.
+    pub failed: usize,
+    /// Runs the judge could not judge.
+    pub errors: usize,
+    /// Runs with no visible change, so nothing to judge.
+    pub skipped: usize,
+    /// Dollars spent judging.
+    pub cost_usd: f64,
 }
 
 fn toolset() -> Arc<dyn ToolSet<EvalHost> + Send + Sync> {
@@ -299,6 +340,7 @@ async fn run_case(
         tool_result_chars: results,
         seconds: started.elapsed().as_secs_f64(),
         reply: reply.trim().to_owned(),
+        judge: None,
     };
     let golden = Golden {
         model: model.to_owned(),
@@ -344,6 +386,10 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
         median_seconds: 0.0,
         cases: Vec::new(),
         skipped: Vec::new(),
+        judged: options.judge.then(|| JudgedSummary {
+            model: options.judge_model.clone(),
+            ..JudgedSummary::default()
+        }),
     };
     'cases: for case in &cases {
         let deck = match decks.read(&case.deck) {
@@ -355,11 +401,24 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             Err(e) => return Err(e.into()),
         };
         for _ in 0..options.repeat {
-            if report.cost_usd >= options.max_cost {
-                eprintln!("stopping: ${:.2} spent", report.cost_usd);
+            let spent = report.cost_usd + report.judged.as_ref().map_or(0.0, |j| j.cost_usd);
+            if spent >= options.max_cost {
+                eprintln!("stopping: ${spent:.2} spent");
                 break 'cases;
             }
-            let (run, after, golden) = run_case(case, deck.clone(), &model).await?;
+            let (mut run, after, golden) = run_case(case, deck.clone(), &model).await?;
+            if let Some(summary) = report.judged.as_mut().filter(|_| run.passed) {
+                let judgement = judge(&summary.model, &case.instruction, &deck, &after).await;
+                match (judgement.verdict(), judgement.skipped) {
+                    (_, true) => summary.skipped += 1,
+                    (Some(Verdict::Pass), _) => summary.passed += 1,
+                    (Some(Verdict::Fail), _) => summary.failed += 1,
+                    (None, _) => summary.errors += 1,
+                }
+                summary.judged += usize::from(!judgement.skipped);
+                summary.cost_usd += judgement.cost_usd.unwrap_or(0.0);
+                run.judge = Some(judgement);
+            }
             eprintln!(
                 "{} {} ({} calls, {} in ({} cached) + {} out, ${:.3}, {:.0}s){}",
                 if run.passed { "pass" } else { "FAIL" },
@@ -377,6 +436,26 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             );
             for c in run.checks.iter().filter(|c| !c.passed) {
                 eprintln!("    {}: {}", c.kind, c.detail);
+            }
+            if let Some(j) = &run.judge {
+                match (&j.answer, &j.error) {
+                    (Some(answer), _) => {
+                        eprintln!(
+                            "    judge {:?} (${:.4}){}",
+                            answer.verdict,
+                            j.cost_usd.unwrap_or(0.0),
+                            answer
+                                .issues
+                                .iter()
+                                .map(|i| format!(" [slide {} {:?}: {}]", i.slide, i.kind, i.note))
+                                .collect::<String>()
+                        );
+                    }
+                    (None, _) if j.skipped => eprintln!("    judge: nothing visible changed"),
+                    (None, error) => {
+                        eprintln!("    judge error: {}", error.as_deref().unwrap_or("?"))
+                    }
+                }
             }
             if let Some(dir) = &options.out {
                 std::fs::create_dir_all(dir)?;
@@ -412,6 +491,12 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             )
         }
     );
+    if let Some(j) = &report.judged {
+        eprintln!(
+            "judge {}: {} judged, {} passed, {} failed, {} errors, {} with nothing visible, ${:.3}",
+            j.model, j.judged, j.passed, j.failed, j.errors, j.skipped, j.cost_usd
+        );
+    }
     if let Some(path) = &options.report {
         std::fs::write(path, serde_json::to_string_pretty(&report)? + "\n")?;
     }
