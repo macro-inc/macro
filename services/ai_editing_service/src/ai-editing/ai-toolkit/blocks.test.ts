@@ -37,6 +37,19 @@ describe('block ops', () => {
     expect(xml).toContain(`id="${id}"`);
   });
 
+  it('$setText drops the text color of the text it rewrites', () => {
+    const { session, ids } = setup('<span color="red">late</span> launch');
+    const id = ids[0];
+    edit(session, () => $setText($blockById(session, id), 'On time.'));
+    expect(
+      read(session, () =>
+        $blockById(session, id)
+          .getAllTextNodes()
+          .map((node) => [node.getTextContent(), node.getStyle()])
+      )
+    ).toEqual([['On time.', '']]);
+  });
+
   it('$mergeBlocks merges into the first block, KEEPING its id', () => {
     const { session, ids } = setup("We were behind.\n\nQA hadn't started.");
     const [idA, idB] = ids;

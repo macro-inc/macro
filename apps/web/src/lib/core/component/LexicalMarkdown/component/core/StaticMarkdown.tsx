@@ -44,10 +44,12 @@ import {
   PROMPT_LANGUAGE,
   type PullRequestMentionNode,
   type ReplyTargetNode,
+  readTextColors,
   type SnapshotNode,
   StaticRenderNodeTypes,
   type TagMentionNode,
   type ThemeMentionNode,
+  textColorsStyle,
   type UnknownMentionNode,
   type UserMentionNode,
   type VideoNode,
@@ -371,8 +373,14 @@ const Text: TypedRenderableEntity<TextNode> = {
   guard: (node: LexicalNode): node is TextNode =>
     node.__type === 'text' || node.__type === 'unlinked-text',
   render: (props) => {
+    // Only palette colors are drawn; any other saved style is ignored.
+    const colorStyle = () =>
+      textColorsStyle(readTextColors(props.node.__style)) || undefined;
     return (
-      <span class={getTextClassName(props.node, props.theme)}>
+      <span
+        class={getTextClassName(props.node, props.theme)}
+        style={colorStyle()}
+      >
         {props.node.__text}
       </span>
     );

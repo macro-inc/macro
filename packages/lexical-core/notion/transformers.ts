@@ -58,6 +58,7 @@ import {
   UserMentionNode,
 } from '../nodes/UserMentionNode';
 import { ALL_TRANSFORMERS } from '../transformers';
+import { isTextColor, textColorsStyle } from '../utils/text-color';
 import {
   findNotionChildPage,
   findNotionPage,
@@ -67,6 +68,23 @@ import {
 } from './links';
 
 type Attributes = Record<string, string>;
+
+/**
+ * Notion text has one color from the same palette: `color="red"` is red text
+ * and `color="red_bg"` a red background. `default` and unknown names leave the
+ * text uncolored.
+ */
+function $applyNotionColor(node: TextNode, notionColor: string | undefined) {
+  if (notionColor === undefined) return;
+
+  const isBackground = notionColor.endsWith('_bg');
+  const name = isBackground ? notionColor.slice(0, -'_bg'.length) : notionColor;
+  if (!isTextColor(name)) return;
+
+  node.setStyle(
+    textColorsStyle(isBackground ? { background: name } : { text: name })
+  );
+}
 
 function attributes(raw: string | undefined): Attributes {
   const parsed: Attributes = {};
@@ -388,12 +406,11 @@ function inlineTransformers(links: NotionLinks): TextMatchTransformer[] {
     ),
     textMatch(/<span\b([^>]*)>(.*?)<\/span>/, [], (node, [, attrs, inner]) => {
       node.setTextContent(inner);
-      if (
-        attributes(attrs).underline === 'true' &&
-        !node.hasFormat('underline')
-      ) {
+      const { color, underline } = attributes(attrs);
+      if (underline === 'true' && !node.hasFormat('underline')) {
         node.toggleFormat('underline');
       }
+      $applyNotionColor(node, color);
       return node;
     }),
     // Block colors and toggle-heading markers: `# Title {toggle="true"}`.

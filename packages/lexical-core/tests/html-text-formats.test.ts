@@ -19,10 +19,12 @@ import {
   EXTERNAL_TRANSFORMERS,
   INTERNAL_TRANSFORMERS,
 } from '../transformers';
+import { readTextColors, textColorsStyle } from '../utils/text-color';
 
 type TextSpec = {
   formats: TextFormatType[];
   text: string;
+  style?: string;
 };
 
 function createEditorFromText(specs: TextSpec[]) {
@@ -30,11 +32,12 @@ function createEditorFromText(specs: TextSpec[]) {
   editor.update(
     () => {
       const paragraph = $createParagraphNode();
-      for (const { formats, text } of specs) {
+      for (const { formats, text, style } of specs) {
         const textNode = $createTextNode(text);
         for (const format of formats) {
           textNode.toggleFormat(format);
         }
+        textNode.setStyle(style ?? '');
         paragraph.append(textNode);
       }
       $getRoot().append(paragraph);
@@ -74,6 +77,19 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
           'subscript',
         ].filter((format): format is TextFormatType => node.hasFormat(format)),
         text: node.getTextContent(),
+      }))
+  );
+}
+
+function readTextStyles(editor: ReturnType<typeof createHeadlessEditor>) {
+  return editor.getEditorState().read(() =>
+    $getRoot()
+      .getAllTextNodes()
+      .map((node) => ({
+        bold: node.hasFormat('bold'),
+        style: node.getStyle(),
+        text: node.getTextContent(),
+        underline: node.hasFormat('underline'),
       }))
   );
 }
@@ -175,5 +191,123 @@ describe('HTML text format Markdown transformers', () => {
         );
       })
     ).toBe('<u>derl</u>');
+  });
+});
+
+describe('text color Markdown transformers', () => {
+  const RED = 'color: var(--md-text-red);';
+  const BLUE_ON_YELLOW =
+    'color: var(--md-text-blue);background-color: var(--md-bg-yellow);';
+
+  it('writes palette colors inside Markdown delimiters and reads them back', () => {
+    const editor = createEditorFromText([
+      { formats: ['bold'], style: RED, text: 'red bold' },
+      { formats: [], text: ' plain ' },
+      {
+        formats: ['underline'],
+        style: textColorsStyle({ background: 'yellow', text: 'blue' }),
+        text: 'marked',
+      },
+    ]);
+    const serialized = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+
+    expect(serialized).toBe(
+      '**<span color="red">red bold</span>** plain <span color="blue" background="yellow"><u>marked</u></span>'
+    );
+    expect(
+      readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))
+    ).toEqual([
+      { bold: true, style: RED, text: 'red bold', underline: false },
+      { bold: false, style: '', text: ' plain ', underline: false },
+      {
+        bold: false,
+        style: BLUE_ON_YELLOW,
+        text: 'marked',
+        underline: true,
+      },
+    ]);
+  });
+
+  it('keeps colors on inline code and leaves colored whitespace plain', () => {
+    const editor = createEditorFromText([
+      { formats: ['code'], style: RED, text: 'npm i' },
+      { formats: [], style: RED, text: ' ' },
+      { formats: ['bold', 'code'], style: RED, text: 'run' },
+    ]);
+    const serialized = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+
+    expect(serialized).toBe(
+      '<span color="red">`npm i`</span> **<span color="red">`run`</span>**'
+    );
+    expect(
+      readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))
+    ).toEqual([
+      { bold: false, style: RED, text: 'npm i', underline: false },
+      { bold: false, style: '', text: ' ', underline: false },
+      { bold: true, style: RED, text: 'run', underline: false },
+    ]);
+  });
+
+  it('keeps escaped delimiters inside the color span', () => {
+    const editor = createEditorFromText([
+      { formats: [], style: RED, text: 'wow*' },
+      { formats: ['bold'], style: RED, text: 'a_' },
+    ]);
+    const serialized = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+
+    expect(serialized).toBe(
+      '<span color="red">wow\\*</span>**<span color="red">a\\_</span>**'
+    );
+    expect(
+      readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))
+    ).toEqual([
+      { bold: false, style: RED, text: 'wow*', underline: false },
+      { bold: true, style: RED, text: 'a_', underline: false },
+    ]);
+  });
+
+  it('drops colors from external Markdown and keeps the text', () => {
+    const editor = createEditorFromText([
+      { formats: ['underline'], style: RED, text: 'red' },
+      { formats: [], style: RED, text: ' plain' },
+    ]);
+
+    expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(
+      '<u>red</u> plain'
+    );
+  });
+
+  it('keeps spans without palette colors as literal text', () => {
+    const markdown =
+      '<span color="teal">a</span> <span style="color: red">b</span>';
+    const editor = importMarkdown(markdown, ALL_TRANSFORMERS);
+
+    expect(readTextStyles(editor)).toEqual([
+      { bold: false, style: '', text: markdown, underline: false },
+    ]);
+  });
+
+  it('reads only palette colors from a saved style', () => {
+    expect(
+      readTextColors(
+        'font-size: 40px; color: var(--md-text-red); background-image: url(https://x.test/a); background-color: var(--md-bg-teal);'
+      )
+    ).toEqual({ text: 'red' });
+  });
+
+  it('round-trips colors inside internal table cells', () => {
+    const markdown =
+      '<m-table><m-table-row><m-table-cell><span background="green">done</span></m-table-cell></m-table-row></m-table>';
+    const editor = importMarkdown(markdown, INTERNAL_TRANSFORMERS);
+
+    expect(readTextStyles(editor)).toEqual([
+      {
+        bold: false,
+        style: 'background-color: var(--md-bg-green);',
+        text: 'done',
+        underline: false,
+      },
+    ]);
+    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(markdown);
   });
 });

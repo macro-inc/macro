@@ -274,7 +274,6 @@ export const TOKENS = {
     italic: 'md.italic',
     underline: 'md.underline',
     strikethrough: 'md.strikethrough',
-    highlight: 'md.highlight',
     inlineCode: 'md.inlineCode',
     superscript: 'md.superscript',
     subscript: 'md.subscript',

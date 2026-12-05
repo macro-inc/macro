@@ -1,3 +1,4 @@
+import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { LexicalEditor } from 'lexical';
 import { type Accessor, type JSX, Show } from 'solid-js';
@@ -20,6 +21,7 @@ import { TableMoveHandle } from '../component/misc/TableMoveHandle';
 import { TableSelectionActionBar } from '../component/misc/TableSelectionActionBar';
 import { TaskListControlsRenderer } from '../component/task-list/TaskListControls';
 import { FloatingMenuGroup } from '../context/FloatingMenuContext';
+import { createTextColorActions } from '../plugins/text-color/textColorActions';
 import type {
   MarkdownEditing,
   MarkdownEditingSource,
@@ -46,6 +48,7 @@ export function MarkdownEditingOverlays(props: {
   const [draggableBlockStore, setDraggableBlockStore] =
     props.editing.draggableBlock;
   const [accessoryStore] = props.editing.accessories;
+  const textColorActions = createTextColorActions(useUserId());
   return (
     <>
       <DecoratorRenderer editor={props.editor} />
@@ -88,6 +91,7 @@ export function MarkdownEditingOverlays(props: {
       <ActionMenu
         editor={props.editor}
         menu={props.editing.menus.actions}
+        additionalActions={textColorActions}
         actionContext={{
           sourceDocumentId: props.source.id,
           sourceBlockName: props.source.blockName,
