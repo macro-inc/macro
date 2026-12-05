@@ -140,24 +140,39 @@ pub(crate) async fn release_rollout(config: &Config, pool: &PgPool) -> anyhow::R
     ))
 }
 
-/// The desired runtime's bundle (`runtime_admin::desired_bundle`), which a
-/// guest with no runtime installs, reading `TEAMMATE_RUNTIME_BUCKET` in the
-/// process's AWS region.
-pub(crate) async fn desired_runtime(config: &Config, pool: &PgPool) -> guest::DesiredRuntime {
+/// The desired runtime (`runtime_admin::desired_bundle`), which a guest with
+/// no runtime installs, reading `TEAMMATE_RUNTIME_BUCKET` in the process's AWS
+/// region, and the operator that records its install.
+pub(crate) async fn desired_runtime(
+    config: &Config,
+    pool: &PgPool,
+    operator: Arc<Operator>,
+) -> guest::DesiredRuntime {
     let catalog = Arc::new(S3RuntimeReleaseCatalog::from_client(
         macro_aws_config::s3_client().await,
         config.teammate_runtime_bucket.clone(),
     ));
     let channels = Arc::new(PgReleaseChannels::new(operator_pool(pool)));
-    Arc::new(move || {
-        let catalog = Arc::clone(&catalog);
-        let channels = Arc::clone(&channels);
-        Box::pin(async move {
-            hosted_runtimes::domain::runtime_admin::desired_bundle(&*channels, &*catalog)
-                .await
-                .map_err(|error| rootcause::Report::new(error).into_dynamic())
-        })
-    })
+    guest::DesiredRuntime {
+        bundle: Arc::new(move || {
+            let catalog = Arc::clone(&catalog);
+            let channels = Arc::clone(&channels);
+            Box::pin(async move {
+                hosted_runtimes::domain::runtime_admin::desired_bundle(&*channels, &*catalog)
+                    .await
+                    .map_err(|error| rootcause::Report::new(error).into_dynamic())
+            })
+        }),
+        installed: Arc::new(move |computer_id, release| {
+            let operator = Arc::clone(&operator);
+            Box::pin(async move {
+                operator
+                    .record_first_runtime(computer_id, &release)
+                    .await
+                    .map_err(|error| rootcause::Report::new(error).into_dynamic())
+            })
+        }),
+    }
 }
 
 /// An agent computer's presence is its guest daemon's socket.
