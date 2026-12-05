@@ -5,34 +5,52 @@
 //! how a run ended ([`cli::Exit`]). See `AGENTS.md` for the rules every
 //! subcommand keeps.
 
+//! Without the `operator` feature it is only `guest serve`.
+
+#[cfg(feature = "operator")]
 mod agents;
+#[cfg(feature = "operator")]
 mod channels;
+#[cfg(feature = "operator")]
 mod cli;
+#[cfg(feature = "operator")]
 mod computers;
+#[cfg(feature = "operator")]
 mod confirm;
+#[cfg(feature = "operator")]
 mod control_plane;
+mod guest;
+#[cfg(feature = "operator")]
 mod harness;
+#[cfg(feature = "operator")]
 mod hosts;
 #[cfg(feature = "mail")]
 mod mail;
+#[cfg(feature = "operator")]
 mod proxies;
+#[cfg(feature = "operator")]
 mod runtime;
+#[cfg(feature = "operator")]
 mod status;
+#[cfg(feature = "operator")]
 mod table;
 
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+#[cfg(feature = "operator")]
 use crate::cli::{Context, Env};
 
 #[derive(Parser)]
 #[command(name = "teammates_admin", about = "Operator tools for agent teammates")]
 struct Cli {
     /// The environment to act on. Required: nothing defaults to prod.
+    #[cfg(feature = "operator")]
     #[arg(long, value_enum, global = true)]
     env: Option<Env>,
     /// Print the outcome as JSON, for scripts.
+    #[cfg(feature = "operator")]
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
@@ -41,6 +59,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[cfg(feature = "operator")]
+    #[command(flatten)]
+    Operator(OperatorCommand),
+    /// The teammate guest daemon, on an agent teammate's computer. Takes no
+    /// `--env`: it serves the computer it runs on.
+    #[command(subcommand)]
+    Guest(guest::GuestCommand),
+}
+
+#[cfg(feature = "operator")]
+#[derive(Subcommand)]
+enum OperatorCommand {
     /// The environment at a glance: desired runtime, hosts, proxy pool.
     Status,
     /// Agent teammates: list, show, remove on the owner's behalf, restart.
@@ -70,24 +100,39 @@ enum Command {
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    let Some(env) = cli.env else {
+    match cli.command {
+        Command::Guest(command) => match guest::run(command).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(report) => {
+                eprintln!("{report}");
+                ExitCode::FAILURE
+            }
+        },
+        #[cfg(feature = "operator")]
+        Command::Operator(command) => operate(cli.env, cli.json, command).await,
+    }
+}
+
+#[cfg(feature = "operator")]
+async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> ExitCode {
+    let Some(env) = env else {
         eprintln!("give --env local, dev or prod: nothing defaults to an environment");
         return cli::Exit::Usage.code();
     };
     let context = Context {
         env: env.into(),
-        json: cli.json,
+        json,
     };
-    let outcome = match cli.command {
-        Command::Status => status::run(context).await,
-        Command::Agents(command) => agents::run(command, context).await,
-        Command::Hosts(command) => hosts::run(command, context).await,
-        Command::Computers(command) => computers::run(command, context).await,
-        Command::Proxies(command) => proxies::run(command, context).await,
-        Command::Runtime(command) => runtime::run(command, context).await,
+    let outcome = match command {
+        OperatorCommand::Status => status::run(context).await,
+        OperatorCommand::Agents(command) => agents::run(command, context).await,
+        OperatorCommand::Hosts(command) => hosts::run(command, context).await,
+        OperatorCommand::Computers(command) => computers::run(command, context).await,
+        OperatorCommand::Proxies(command) => proxies::run(command, context).await,
+        OperatorCommand::Runtime(command) => runtime::run(command, context).await,
         #[cfg(feature = "mail")]
-        Command::Mail(command) => mail::run(command, context.env).await.map_err(Into::into),
-        Command::Channels(command) => channels::run(command, context.env)
+        OperatorCommand::Mail(command) => mail::run(command, context.env).await.map_err(Into::into),
+        OperatorCommand::Channels(command) => channels::run(command, context.env)
             .await
             .map_err(Into::into),
     };

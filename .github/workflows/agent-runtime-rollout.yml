@@ -163,6 +163,7 @@ jobs:
           CLI_PACKAGE: teammates_admin
           CLI_BIN: teammates_admin
           CLI_DEFAULT_FEATURES: 'false'
+          CLI_FEATURE: operator
       - name: Upload agent-runtime-cli artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

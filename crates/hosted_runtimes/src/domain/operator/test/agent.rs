@@ -21,6 +21,26 @@ async fn an_agent_computer_enrolls_as_an_agent_computer_without_credentials() {
     let wire = serde_json::to_value(&enrollments[0].0).unwrap();
     assert_eq!(wire["role"], "agent");
     assert!(wire.get("agent").is_none());
+
+    // Its guest daemon's claim secret rides along, and only its hash stays.
+    let secret = enrollments[0].0.guest_secret.as_ref().unwrap();
+    assert_eq!(
+        *operator.repo.guest_secrets.lock().unwrap(),
+        std::collections::HashMap::from([((id, 1), secret.hash())])
+    );
+}
+
+#[tokio::test]
+async fn revoking_a_computers_harness_revokes_its_guest_credentials() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+
+    operator
+        .carry_out(id, &crate::domain::lifecycle::Effect::RevokeHarness)
+        .await
+        .unwrap();
+
+    assert_eq!(*operator.repo.guest_revocations.lock().unwrap(), vec![id]);
 }
 
 #[tokio::test]
@@ -32,6 +52,8 @@ async fn a_person_computer_enrolls_as_a_person_computer() {
 
     let enrollments = operator.fleet.enrollments.lock().unwrap();
     assert_eq!(enrollments[0].0.role, ComputerRole::Person);
+    assert_eq!(enrollments[0].0.guest_secret, None);
+    assert!(operator.repo.guest_secrets.lock().unwrap().is_empty());
 }
 
 /// A booting agent computer whose macrod just connected on [`HARNESS`].
