@@ -18,7 +18,7 @@ function watchedState(onFocusScopeChange: (active: boolean) => void) {
   let unmounting = false;
   const state: UnifiedModelSelectorState = {
     model: 'chat-default',
-    models: [{ id: 'chat-default', name: 'Chat Default' }],
+    models: [{ id: 'chat-default', label: 'Chat Default' }],
     suggestedModels: [],
     onModel: () => true,
     onEffort: () => {},
