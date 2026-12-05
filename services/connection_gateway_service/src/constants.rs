@@ -48,8 +48,9 @@ pub(crate) const BACKGROUND_CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The longest gap, from the end of one registry read to the start of the
 /// next, across which a missing entry counts as missing all along: one
-/// round, with its heartbeat call timing out, and margin. A failed read
-/// makes a longer one, and the count of a missing entry starts again.
+/// round, with its heartbeat call timing out, and margin. A longer gap, or
+/// a failed read between the two however short the gap, starts the count of
+/// a missing entry again.
 pub(crate) const GATEWAY_READ_GAP_LIMIT: Duration = Duration::from_secs(
     GATEWAY_HEARTBEAT_INTERVAL.as_secs() + 2 * BACKGROUND_CALL_TIMEOUT.as_secs(),
 );

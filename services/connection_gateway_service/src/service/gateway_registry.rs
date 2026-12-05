@@ -190,16 +190,18 @@ impl Liveness<'_> {
 ///
 /// A missing entry is weaker evidence: it takes with it any heartbeat written
 /// since the read before. Absence counts only across reads at most
-/// [GATEWAY_READ_GAP_LIMIT] apart, so the count starts again from the read
-/// that finds an entry missing, and from the first read after a gap, unless
-/// the instance is dead already.
+/// [GATEWAY_READ_GAP_LIMIT] apart with none failing between them, so the
+/// count starts again from the read that finds an entry missing, and from
+/// the first read after a gap or a failed read, unless the instance is dead
+/// already.
 #[derive(Debug, Default)]
 pub(crate) struct RegistryObserver {
     seen: HashMap<GatewayId, Observation>,
     /// Instances rows name that the registry did not hold, to watch from the
     /// next read on.
     heard_of: HashSet<GatewayId>,
-    /// When the latest read ended.
+    /// When the latest read ended: `None` before the first, and once a read
+    /// fails.
     last_read_ended: Option<Instant>,
 }
 
@@ -249,6 +251,12 @@ impl RegistryObserver {
                 self.heard_of.insert(gateway);
             }
         }
+    }
+
+    /// Notes a read that failed: absence seen before it and after it is not
+    /// one run, however soon the next read starts.
+    pub(crate) fn read_failed(&mut self) {
+        self.last_read_ended = None;
     }
 
     /// Takes in a read that started at `read_at` (unix milliseconds
@@ -653,7 +661,8 @@ async fn read_registry(
     let taken_at = unix_millis();
     let records = bounded(registry.gateways())
         .instrument(span.clone())
-        .await?;
+        .await
+        .inspect_err(|_| observer.read_failed())?;
     let snapshot = observer.observe(read_at, Instant::now(), taken_at, records);
     span.record("gateway_count", snapshot.gateways.len());
     span.record("dead_gateway_count", snapshot.dead.len());

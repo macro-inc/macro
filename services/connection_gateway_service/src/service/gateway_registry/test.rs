@@ -893,6 +893,76 @@ async fn a_gateway_heard_of_before_a_failed_read_is_watched_from_the_next_good_o
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_failed_read_breaks_the_count_however_soon_the_next_good_one_starts() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    let lost = row_of("lost");
+    assert!(!orphaned(&manager, &lost), "noted for the next read");
+    // Found missing by the next read, and watched for most of the threshold.
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_DEAD_AFTER - GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+
+    // A slow round's read ends late, the next round's read fails, and the
+    // round after starts its read within the gap limit of the slow one's
+    // end. The entry may have been written back and deleted meanwhile.
+    let slow = BACKGROUND_CALL_TIMEOUT - SECOND;
+    tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
+    let slow_round = Instant::now();
+    registry.fail_heartbeats(Fault::Slow(slow));
+    registry.fail_reads(Fault::Slow(slow));
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_continue()
+    );
+    let slow_read_ended = Instant::now();
+    registry.fail_heartbeats(Fault::None);
+    registry.fail_reads(Fault::Fail);
+    tokio::time::advance(slow_round + GATEWAY_HEARTBEAT_INTERVAL - slow_read_ended).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_continue()
+    );
+    registry.fail_reads(Fault::None);
+    tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
+    assert!(Instant::now().duration_since(slow_read_ended) <= GATEWAY_READ_GAP_LIMIT);
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_continue()
+    );
+    assert!(
+        !orphaned(&manager, &lost),
+        "watched past the threshold, but not across a failed read"
+    );
+
+    // Counted from the read after the failed one.
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_DEAD_AFTER - GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(!orphaned(&manager, &lost));
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(orphaned(&manager, &lost));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_round_forgets_a_bounded_number_of_gateways_long_dead_and_keeps_the_rest() {
     let mut records: Vec<GatewayRecord> = (0..GATEWAY_FORGET_LIMIT_PER_ROUND + 2)
         .map(|n| silent_for(&format!("long-dead-{n}"), GATEWAY_FORGET_AFTER + MINUTE))
