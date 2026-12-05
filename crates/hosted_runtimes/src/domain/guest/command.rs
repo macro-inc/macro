@@ -240,6 +240,8 @@ pub fn outcome_kind(outcome: &GuestOutcome) -> &'static str {
     match outcome {
         GuestOutcome::Agent(AgentOutcome::Delivered {}) => "agent.delivered",
         GuestOutcome::Agent(AgentOutcome::Removed {}) => "agent.removed",
+        GuestOutcome::Agent(AgentOutcome::Refused { .. }) => "agent.refused",
+        GuestOutcome::Agent(AgentOutcome::Failed {}) => "agent.failed",
         GuestOutcome::Runtime(RuntimeOutcome::Finished { .. }) => "runtime.finished",
         GuestOutcome::Runtime(RuntimeOutcome::Selected { .. }) => "runtime.selected",
         GuestOutcome::Runtime(RuntimeOutcome::Busy {}) => "runtime.busy",
