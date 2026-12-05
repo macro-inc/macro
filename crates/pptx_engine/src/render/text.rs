@@ -9,6 +9,7 @@
 //! vertical text, every letter of stacked text) are turned back a quarter
 //! turn about their own center (see [`PlacedGlyph::upright`]).
 
+use crate::bidi;
 use crate::font::{FaceId, FontChoice, FontDb, SymbolFont, remap_symbol};
 use crate::model::color::Rgba;
 use crate::model::fill::{Effects, Fill, LineProps};
@@ -168,6 +169,9 @@ struct Item {
     /// item's pen, y up from the baseline), in points. The first character of
     /// a cluster holds the cluster's glyphs; its other characters hold none.
     parts: Option<Box<[(u16, f32, f32)]>>,
+    /// Embedding level (Unicode bidirectional algorithm): odd reads right
+    /// to left.
+    level: u8,
 }
 
 /// Which glyphs of vertical text stand upright.
@@ -566,6 +570,7 @@ fn shape_paragraph(
                 glyph_w: 0.0,
                 math: None,
                 parts: None,
+                level: 0,
             });
             src += 1;
             continue;
@@ -662,10 +667,12 @@ fn shape_paragraph(
                 glyph_w,
                 math: None,
                 parts: None,
+                level: 0,
             });
             src += 1;
         }
     }
+    resolve_levels(para, &mut items);
     shaping::shape_items(fonts, para, &mut items);
     // Closing punctuation may not start a line; Latin text may break before CJK.
     for i in 1..items.len() {
@@ -676,6 +683,29 @@ fn shape_paragraph(
         }
     }
     items
+}
+
+/// Gives each item its embedding level (Unicode bidirectional algorithm)
+/// when the paragraph is right to left or holds right-to-left text.
+fn resolve_levels(para: &Paragraph, items: &mut [Item]) {
+    let base = u8::from(para.props.rtl);
+    let classes: Vec<bidi::Class> = items
+        .iter()
+        .map(|it| match it.kind {
+            ItemKind::Tab => bidi::Class::S,
+            ItemKind::Break => bidi::Class::Ws,
+            // An equation reads left to right.
+            ItemKind::Glyph if it.math.is_some() => bidi::Class::L,
+            ItemKind::Glyph | ItemKind::Space => bidi::class(it.ch),
+        })
+        .collect();
+    if !bidi::needed(&classes, base == 1) {
+        return;
+    }
+    let levels = bidi::levels(&classes, &vec![false; classes.len()], base);
+    for (it, level) in items.iter_mut().zip(levels) {
+        it.level = level;
+    }
 }
 
 fn next_tab(x: f32, pp: &ParaProps) -> (f32, TabAlign) {
@@ -965,6 +995,15 @@ fn emit_line(
         }
     }
 
+    // Right-to-left text in visual order: each run at or above each
+    // embedding level is mirrored within its extent.
+    let content = &items[line.start..content_end];
+    if content.iter().any(|it| it.level > 0) {
+        let adv: Vec<f32> = content.iter().map(|it| it.adv).collect();
+        let levels: Vec<u8> = content.iter().map(|it| it.level).collect();
+        bidi::reorder(&mut xs[..content.len()], &adv, &levels, 0, (0.0, 0.0));
+    }
+
     // Run segments (for highlights and decorations), excluding trailing spaces.
     let mut segments: Vec<(usize, usize)> = Vec::new();
     let mut k = line.start;
@@ -977,11 +1016,12 @@ fn emit_line(
         segments.push((k, j));
         k = j;
     }
+    // A segment's extent (in visual order its items need not be adjacent).
     let seg_x = |a: usize, b: usize| {
-        (
-            xs[a - line.start],
-            xs[b - 1 - line.start] + items[b - 1].adv,
-        )
+        (a..b).fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), k| {
+            let x = xs[k - line.start];
+            (l.min(x), r.max(x + items[k].adv))
+        })
     };
     for &(a, b) in &segments {
         if let Some(h) = para.runs[items[a].run].props.highlight {
@@ -1087,11 +1127,18 @@ fn emit_line(
     }
 
     let mut stops = Vec::with_capacity(line.end - line.start + 1);
+    // A caret before a character sits on its leading edge: the right one
+    // for right-to-left text.
     for k in line.start..line.end {
         if items[k].kind != ItemKind::Break {
+            let x = xs[k - line.start];
             stops.push(CaretStop {
                 index: items[k].src,
-                x: xs[k - line.start],
+                x: if items[k].level % 2 == 1 {
+                    x + items[k].adv.max(0.0)
+                } else {
+                    x
+                },
             });
         }
     }
@@ -1099,10 +1146,17 @@ fn emit_line(
         .rev()
         .find(|&k| items[k].kind != ItemKind::Break)
     {
-        Some(k) => stops.push(CaretStop {
-            index: items[k].src + 1,
-            x: xs[k - line.start] + items[k].adv.max(0.0),
-        }),
+        Some(k) => {
+            let x = xs[k - line.start];
+            stops.push(CaretStop {
+                index: items[k].src + 1,
+                x: if items[k].level % 2 == 1 {
+                    x
+                } else {
+                    x + items[k].adv.max(0.0)
+                },
+            });
+        }
         None => {
             let index = items
                 .get(line.start)

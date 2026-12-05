@@ -793,6 +793,7 @@ fn arabic_letters_join() {
             .shape(
                 face,
                 &c.to_string(),
+                pptx_engine::font::shaping::RunDirection::Guess,
                 pptx_engine::font::shaping::ShapeFeatures {
                     kern: false,
                     ligatures: false,
