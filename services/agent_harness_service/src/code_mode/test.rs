@@ -960,6 +960,7 @@ async fn suggestions_brief_programs_type_check() {
                     source: source.clone(),
                     timeout_ms: 30_000,
                     module: None,
+                    approved_methods: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),
@@ -970,7 +971,7 @@ async fn suggestions_brief_programs_type_check() {
             .unwrap();
         let outcome = loop {
             match handle.events.recv().await.unwrap().kind {
-                EventKind::Finished { outcome } => break outcome,
+                EventKind::Finished { outcome, .. } => break outcome,
                 _ => continue,
             }
         };

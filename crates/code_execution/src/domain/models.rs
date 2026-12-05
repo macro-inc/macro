@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -27,6 +28,33 @@ pub struct ExecuteRequest {
     /// the program exactly as it ran before modules existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
+    /// For a permission-gated run, the SDK member keys the analyzer found
+    /// and the policy allowed (`tasks.create`, `Task.rename`). The run then
+    /// records every member the program calls and reports those outside
+    /// this set in [`EventKind::Finished`]'s audit, without refusing them
+    /// (audit mode), and its requests name the handle they were made
+    /// through. `None` runs the program exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_methods: Option<BTreeSet<String>>,
+}
+
+/// What a permission-gated run's backstop saw: the SDK members the program
+/// called, by the key the analyzer names them with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MethodAudit {
+    /// Every member the program called itself (not those the SDK called
+    /// for it), request-free ones included.
+    pub called: BTreeSet<String>,
+    /// Called members that make a request and are outside the approved set:
+    /// what the analyzer missed or the table got wrong.
+    pub unapproved: BTreeSet<String>,
+    /// Request-making members the backstop had nowhere to watch in this run
+    /// (object-literal sub-objects of handles it never saw), so a call of
+    /// one wouldn't be recorded.
+    pub unwatched: BTreeSet<String>,
+    /// More distinct keys arrived than an audit keeps; the rest are dropped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
 }
 
 /// Run-only credentials and destinations supplied by the authenticated host.
@@ -323,6 +351,9 @@ pub enum EventKind {
     Finished {
         /// Terminal outcome.
         outcome: Outcome,
+        /// A permission-gated run's audit (`ExecuteRequest::approved_methods`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        audit: Option<MethodAudit>,
     },
 }
 

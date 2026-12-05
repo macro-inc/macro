@@ -21,6 +21,7 @@ use tokio_util::{
 };
 
 const BOOTSTRAP: &str = include_str!("deno/bootstrap.mjs");
+const BACKSTOP: &str = include_str!("deno/backstop.mjs");
 const TIMERS: &str = include_str!("deno/timers.mjs");
 const UNAVAILABLE: &str = include_str!("deno/unavailable.mjs");
 const PLAIN: &str = include_str!("deno/plain.mjs");
@@ -283,6 +284,15 @@ impl DenoRunner {
         tokio::fs::write(root.join("plain.mjs"), PLAIN)
             .await
             .map_err(internal)?;
+        // Only a permission-gated run loads the backstop and its table.
+        if job.request.approved_methods.is_some() {
+            tokio::fs::write(root.join("backstop.mjs"), BACKSTOP)
+                .await
+                .map_err(internal)?;
+            tokio::fs::write(root.join("kinds.json"), code_mode_assets::KINDS)
+                .await
+                .map_err(internal)?;
+        }
         tokio::fs::write(
             root.join("imports.json"),
             import_map(job.environment.unattended.is_some()),
@@ -396,11 +406,19 @@ impl DenoRunner {
         let mut usage = exit::ProcessUsage::default();
         let mut answered = false;
         let mut exited_by_itself = false;
+        // Kept outside the run too: the calls a run cut short made still count.
+        let mut audit = job
+            .request
+            .approved_methods
+            .as_ref()
+            .map(|_| AuditFrames::default());
         let execution = async {
             let bridged = bridge(
                 &job.environment,
                 forwarder,
                 module.as_ref().map(|module| &module.context),
+                job.request.approved_methods.as_ref(),
+                audit.as_mut(),
                 ChildPipes {
                     stdin,
                     stdout,
@@ -489,6 +507,10 @@ impl DenoRunner {
                 killed,
             }
             .record(&tracing::Span::current());
+        }
+        if let Some(audit) = audit {
+            audit.record(&tracing::Span::current());
+            events.set_audit(audit.audit);
         }
         if let Some(egress) = egress {
             egress.stop().await;
@@ -685,6 +707,10 @@ struct ChildContext<'a> {
     /// The run's module, when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     module: Option<&'a ModuleContext>,
+    /// A permission-gated run's approved SDK members: the bootstrap loads
+    /// the backstop, which records calls against them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approved_methods: Option<&'a std::collections::BTreeSet<String>>,
     max_result_bytes: usize,
     max_calls_per_operation: u32,
     /// Time left before the host stops the run, so the program can report a
@@ -735,6 +761,92 @@ enum ChildFrame {
     Error {
         message: String,
     },
+    /// A permission-gated run's program called `key` for the first time.
+    Method {
+        key: String,
+        approved: bool,
+    },
+    /// The request-making members a gated run's backstop can't watch.
+    Unwatched {
+        keys: Vec<String>,
+    },
+}
+
+/// Distinct keys one audit keeps.
+const MAX_AUDIT_KEYS: usize = 4096;
+/// Audit frame bytes a run may send, outside the program's output budget.
+const AUDIT_BYTES: usize = 512 * 1024;
+/// Unapproved keys named on the run's span; the count says how many in all.
+const MAX_SPAN_UNAPPROVED: usize = 32;
+
+/// A gated run's audit as its frames arrive.
+struct AuditFrames {
+    audit: MethodAudit,
+    remaining_bytes: usize,
+}
+
+impl Default for AuditFrames {
+    fn default() -> Self {
+        Self {
+            audit: MethodAudit::default(),
+            remaining_bytes: AUDIT_BYTES,
+        }
+    }
+}
+
+impl AuditFrames {
+    /// Take one audit frame of `bytes`; past the budget or the key limit
+    /// the audit is marked truncated instead of failing the run.
+    fn take(&mut self, frame: ChildFrame, bytes: usize) {
+        if bytes > self.remaining_bytes {
+            self.audit.truncated = true;
+            return;
+        }
+        self.remaining_bytes -= bytes;
+        let mut keep = |set: &mut std::collections::BTreeSet<String>, key: String| {
+            if set.len() < MAX_AUDIT_KEYS {
+                set.insert(key);
+            } else {
+                self.audit.truncated = true;
+            }
+        };
+        match frame {
+            ChildFrame::Method { key, approved } => {
+                if !approved {
+                    keep(&mut self.audit.unapproved, key.clone());
+                }
+                keep(&mut self.audit.called, key);
+            }
+            ChildFrame::Unwatched { keys } => {
+                for key in keys {
+                    keep(&mut self.audit.unwatched, key);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Put the audit on the run's `code_execution.process` span, for shadow
+    /// mode alerts: counts, and the first unapproved keys by name.
+    fn record(&self, span: &tracing::Span) {
+        let audit = &self.audit;
+        span.record("methods_called", audit.called.len());
+        span.record("methods_unapproved_count", audit.unapproved.len());
+        span.record("methods_unwatched", audit.unwatched.len());
+        if !audit.unapproved.is_empty() {
+            let named: Vec<&str> = audit
+                .unapproved
+                .iter()
+                .take(MAX_SPAN_UNAPPROVED)
+                .map(String::as_str)
+                .collect();
+            span.record("methods_unapproved", named.join(","));
+            tracing::warn!(
+                unapproved = audit.unapproved.len(),
+                "a permission-gated program called SDK members outside its approved set"
+            );
+        }
+    }
 }
 
 /// The child's standard streams, which the bridge owns for the run.
@@ -744,10 +856,13 @@ struct ChildPipes {
     stderr: tokio::process::ChildStderr,
 }
 
+#[expect(clippy::too_many_arguments, reason = "the bridge owns every part of one run's protocol")]
 async fn bridge(
     environment: &RunEnvironment,
     forwarder: Option<&std::collections::BTreeMap<String, String>>,
     module: Option<&ModuleContext>,
+    approved_methods: Option<&std::collections::BTreeSet<String>>,
+    mut audit: Option<&mut AuditFrames>,
     pipes: ChildPipes,
     events: &mut EventSink,
     limits: &Limits,
@@ -762,6 +877,7 @@ async fn bridge(
         environment,
         forwarder,
         module,
+        approved_methods,
         max_result_bytes: limits.max_result_bytes,
         max_calls_per_operation: limits.max_calls_per_operation,
         remaining_ms: deadline
@@ -788,7 +904,8 @@ async fn bridge(
     // Reserve bounded observer overhead so SDK diagnostics do not consume the
     // program's existing stdout/stderr allowance.
     let mut remaining_progress = 64 * 1024;
-    let mut remaining_total = remaining + remaining_progress;
+    let mut remaining_total =
+        remaining + remaining_progress + audit.as_ref().map_or(0, |_| AUDIT_BYTES);
     let mut outcome = None;
     while stdout_open || stderr_open {
         tokio::select! {
@@ -812,6 +929,13 @@ async fn bridge(
                     return Err(ExecutionFailure::new(FailureCode::Protocol, "output after terminal frame"));
                 }
                 let frame: ChildFrame = serde_json::from_str(&line).map_err(|_| ExecutionFailure::new(FailureCode::Protocol, "invalid child frame"))?;
+                if matches!(&frame, ChildFrame::Method { .. } | ChildFrame::Unwatched { .. }) {
+                    let Some(audit) = audit.as_deref_mut() else {
+                        return Err(ExecutionFailure::new(FailureCode::Protocol, "audit frame from an ungated run"));
+                    };
+                    audit.take(frame, raw.len());
+                    continue;
+                }
                 let budget = if matches!(&frame, ChildFrame::Progress { .. }) {
                     &mut remaining_progress
                 } else {
@@ -828,6 +952,7 @@ async fn bridge(
                         outcome = Some(Outcome::Succeeded { value });
                     }
                     ChildFrame::Error { message } => outcome = Some(ExecutionFailure::new(FailureCode::Runtime, message).into()),
+                    ChildFrame::Method { .. } | ChildFrame::Unwatched { .. } => {}
                 }
             }
             line = stderr.next(), if stderr_open => {
