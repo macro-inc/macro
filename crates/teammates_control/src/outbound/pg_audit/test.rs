@@ -15,6 +15,7 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
             area: "runtime",
             command: "setDesired",
             target: Some("3.0.148".to_owned()),
+            reason: Some("roll the fixed release".to_owned()),
         })
         .await
         .unwrap();
@@ -27,7 +28,7 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
         .unwrap();
 
     let rows: Vec<_> = sqlx::query!(
-        "SELECT phase, actor, github_run_id, target, outcome FROM teammates_admin_audit \
+        "SELECT phase, actor, github_run_id, target, reason, outcome FROM teammates_admin_audit \
          WHERE command_id = $1 ORDER BY id",
         command_id,
     )
@@ -41,6 +42,7 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
             row.actor,
             row.github_run_id,
             row.target,
+            row.reason,
             row.outcome,
         )
     })
@@ -53,10 +55,12 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
                 Some("githubRun".to_owned()),
                 Some(42),
                 Some("3.0.148".to_owned()),
+                Some("roll the fixed release".to_owned()),
                 None,
             ),
             (
                 "finished".to_owned(),
+                None,
                 None,
                 None,
                 None,
