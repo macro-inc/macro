@@ -204,8 +204,10 @@ then call `teammates_admin` against the target environment's harness with that
 environment's internal key, fetched from a GitHub environment secret, not a
 Doppler download:
 
-- Teammate runtime release: publishes the bundle; `follow_newest` on the
-  default channel makes it desired (#13848), or `runtime set-desired`.
+- Teammate runtime release: `teammates_admin runtime publish` publishes the
+  bundle and its release record straight to the bucket, with no harness:
+  releases are build artifacts every environment reads. `follow_newest` on
+  the default channel makes it desired (#13848), or `runtime set-desired`.
 - Agent runtime rollout: `teammates_admin runtime update` for one computer,
   any environment.
 - Firecracker image rollout: publishes the files, then `images publish`
