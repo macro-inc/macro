@@ -25,18 +25,20 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
   `ping` for a missing row re-creates it.
 - An instance deletes the rows of the sockets it holds; a stopped or crashed
   instance deletes nothing. Each row names its instance (`gateway_id`), and
-  instances heartbeat into the same table (PK `gateway_registry`). Sends skip
-  rows of an instance the registry showed dead when it was read, and queue
-  them for one background pruner (`src/service/orphan_pruner.rs`) that
-  re-judges each and deletes it only if unchanged. Nothing is judged from a
-  stale read or for a row written after the read
-  (`src/service/gateway_registry.rs`).
+  instances heartbeat into the same table (PK `gateway_registry`). A peer is
+  dead once an instance has gone 5 minutes of its own monotonic time without
+  seeing a new heartbeat from it; wall clocks never decide it. Sends skip rows
+  of dead instances and queue them for one background pruner
+  (`src/service/orphan_pruner.rs`) that re-judges each at its turn and deletes
+  it only if unchanged since the read (owner, `created_at`, `last_ping`).
+  Nothing is judged from a stale read or for a row written or pinged around
+  the read (`src/service/gateway_registry.rs`).
 - An instance registers before it serves and never writes a row naming
-  another. One whose heartbeat lapses for half the dead threshold drops its
-  sockets and refuses upgrades (503) until a heartbeat lands, so peers never
-  judge rows it still holds. A row naming an instance missing from the
-  registry is orphaned only at 12 hours old, and a row naming none only once
-  every live instance has been up an hour and the row predates them all.
+  another. One whose heartbeat goes unrecorded for half the dead threshold
+  refuses upgrades (503), drops its sockets and exits; it never reopens, and
+  its replacement boots under a new id. A row naming no instance is judged
+  only once every live instance says when it booted, the oldest has been up
+  an hour, and the row was last written before that boot.
 - Reads skip rows that don't parse, so one bad row never fails a delivery. Keep
   every write of a new attribute conditional on the row existing.
 - Seen times are not presence: Redis `last_online` expires and shows who is
