@@ -1,10 +1,12 @@
 /**
- * PowerPoint's KeyTips on the ribbon: tap Alt (or press F10) and each tab
+ * PowerPoint's KeyTips on the ribbon (Windows and Linux; PowerPoint for Mac
+ * has none): tap Alt (or press F10) and each tab
  * shows its letter; type it to open the tab, whose commands then show
  * theirs, and a command that opens a menu shows the menu's. Escape goes back
  * a level; another Alt tap, a click, or any other key puts them away.
  */
 
+import { IS_MAC } from '@core/constant/isMac';
 import { createSolidMachine } from '@macro-inc/machine/solid';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -231,6 +233,8 @@ export function KeyTips(props: {
       .exhaustive();
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    // PowerPoint for Mac has no KeyTips, and Option is a typing key there.
+    if (IS_MAC) return;
     const at = level();
     const modified = e.ctrlKey || e.metaKey || e.altKey;
     if (e.key === 'Alt') {
@@ -270,6 +274,7 @@ export function KeyTips(props: {
       .otherwise((key) => onLetter(at, key));
   };
   const onKeyUp = (e: KeyboardEvent) => {
+    if (IS_MAC) return;
     if (taken.delete(e.code)) {
       e.stopImmediatePropagation();
       return;

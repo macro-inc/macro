@@ -1685,7 +1685,8 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
-**KeyTips.** Tap Alt (Option on a Mac) or press F10, and each ribbon tab
+**KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
+typing key there). Tap Alt or press F10, and each ribbon tab
 shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
 G Design, K Transitions, A Animations, S Slide Show, R Review, W View, M Slide
 Master, and J plus a letter for the contextual tabs (JD Shape Format, JP
