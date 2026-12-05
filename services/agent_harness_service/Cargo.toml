@@ -238,6 +238,7 @@ utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 web_search = { path = "../../crates/web_search", features = ["axum"] }
 webhook = { path = "../../crates/webhook", default-features = false, features = [
+  "flags",
   "json-schema",
   "kms",
   "ports",

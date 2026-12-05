@@ -9,7 +9,7 @@ mod test;
 mod tool_response;
 mod tool_service;
 
-use crate::config::Config;
+use crate::config::{Config, Environment};
 use analytics::McpAnalytics;
 use analytics_client::{AnalyticsClient, AnalyticsClientConfig, PostHogConfig};
 use anyhow::Context;
@@ -35,6 +35,7 @@ use rmcp::transport::streamable_http_server::{
 use secretsmanager_client::LocalOrRemoteSecret;
 use std::sync::Arc;
 use tool_service::{AuthenticatedToolService, CodeModeSurface};
+use webhook::domain::mcp::ports::McpEventsAccess;
 
 /// User-scoped code execution.
 pub struct PublicCodeMode {
@@ -69,9 +70,16 @@ pub async fn router(
     rollout: crate::anthropic_gateway::brain::BrainRollout,
     models: EventFilterModels,
     redis: redis::Client,
+    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<axum::Router> {
     let public_url = macro_service_urls::McpPublicUrl::new()?;
-    let events = Arc::new(build_events(config, kms.clone(), models, redis)?);
+    let events = Arc::new(build_events(
+        config,
+        kms.clone(),
+        models,
+        redis,
+        feature_flags,
+    )?);
     let (auth_proxy, backfill) = build_auth_proxy(
         config,
         secrets,
@@ -298,12 +306,26 @@ pub struct EventFilterModels {
 /// and event streams through the document storage service, and signing
 /// secrets encrypted with the MCP OAuth KMS key, which the document storage
 /// service may decrypt, after a per-user subscribe allowance kept in Redis.
+/// Offered to the users `enable-mcp-events` is on for; a local stack offers
+/// them unless PostHog sets the flag, as the document storage service does.
 fn build_events(
     config: &Config,
     kms: aws_sdk_kms::Client,
     models: EventFilterModels,
     redis: redis::Client,
+    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<events::McpEvents> {
+    let local = matches!(config.environment, Environment::Local);
+    let rollout: Arc<dyn events::EventsRollout> = match feature_flags {
+        Some(flags) => Arc::new(events::Rollout(
+            webhook::outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
+        )),
+        None => Arc::new(events::FixedRollout(if local {
+            McpEventsAccess::ON
+        } else {
+            McpEventsAccess::OFF
+        })),
+    };
     let dss = Arc::new(events::DssEvents::new(
         url::Url::parse(macro_service_urls::DocumentStorageServiceUrl::new()?.as_ref())?,
         config.document_storage_service_auth_key.clone(),
@@ -323,6 +345,7 @@ fn build_events(
                 repo: rate_limit::RedisRateLimitAdapter { redis },
             },
         )),
+        rollout,
     ))
 }
 

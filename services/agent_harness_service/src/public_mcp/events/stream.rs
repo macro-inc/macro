@@ -7,6 +7,7 @@
 //! resuming after the last event it gave while the service still holds it,
 //! and reports the outage as a recoverable `notifications/events/error`.
 
+use super::EventsRollout;
 use super::dss::{EventSource, SourceError, SourceEvent, SourceItem, SourceStream};
 use futures::StreamExt as _;
 use futures::stream::{self, BoxStream};
@@ -73,6 +74,8 @@ pub(crate) enum StreamEnd {
     Cancelled,
     /// A notification could not be sent.
     ClientGone,
+    /// MCP Events was turned off for the user.
+    Disabled,
 }
 
 /// What one stream delivers.
@@ -129,10 +132,16 @@ pub(crate) async fn open_sources(
     Ok(OpenedSources { opened_at, groups })
 }
 
-/// Deliver until the client goes away.
+/// How often an open stream asks whether MCP Events is still on for its
+/// user, from the rollout's remembered answer.
+const ROLLOUT_RECHECK: Duration = Duration::from_secs(30);
+
+/// Deliver until the client goes away, or MCP Events is turned off for the
+/// user.
 pub(crate) async fn run(
     sink: &impl NotificationSink,
     source: Arc<dyn EventSource>,
+    rollout: Arc<dyn EventsRollout>,
     user: MacroUserIdStr<'static>,
     sources: OpenedSources,
     plan: StreamPlan,
@@ -160,10 +169,21 @@ pub(crate) async fn run(
     let mut recent = RecentIds::default();
     let heartbeat = tokio::time::sleep(plan.heartbeat);
     tokio::pin!(heartbeat);
+    let mut recheck = tokio::time::interval_at(
+        tokio::time::Instant::now() + ROLLOUT_RECHECK,
+        ROLLOUT_RECHECK,
+    );
+    recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         let (method, params) = tokio::select! {
             biased;
             () = cancel.cancelled() => return (StreamEnd::Cancelled, stats),
+            _ = recheck.tick() => {
+                if rollout.access_for(&user).await.events {
+                    continue;
+                }
+                return (StreamEnd::Disabled, stats);
+            }
             item = merged.next() => match item {
                 Some(GroupItem::Event(event)) => {
                     if !recent.insert(&event.event_id) {

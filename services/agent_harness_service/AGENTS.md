@@ -37,18 +37,6 @@ tables here.
   runtime-update routes, internal key only; answers never carry the bundle's
   presigned URL. The operator runs the fixed guest helper as root (Firecracker
   mTLS, or `docker exec -u 0` locally).
-- MCP Events (`src/public_mcp/events.rs`, `events/`; README of
-  `crates/webhook`): `macro.events` compiles words into a filter with one
-  fast-model call (`compiler.rs`, `compiler_prompt.md`) and subscribes only
-  once the caller sends the words back with that filter. Subscriptions live
-  in document storage (`dss.rs`); before the KMS seal a subscribe's URL must
-  be absolute `http(s)` and the user within 200 subscribes an hour. Streams
-  (`stream.rs`) read document storage's live stream as the user, at most
-  five per user per process.
-- rmcp's own logs of error responses and of a stream closed mid-drain are
-  dropped by callsite (`DROPPED_RMCP_CALLSITES`, `src/mcp_response_errors.rs`,
-  pinned to rmcp 3.9.0's lines; the test checks the first). Each MCP handler
-  logs its errors with `log_error_response`; move the rules on an rmcp upgrade.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs` (claim, `/computers/guest/ws`): public, dark; renewal closes 4401/4409.
 

@@ -129,17 +129,21 @@ impl<Context> AuthenticatedToolService<Context> {
         self
     }
 
-    /// Offer MCP Events to every client but ChatGPT.
+    /// Offer MCP Events to every client but ChatGPT, for users it is on for.
     pub fn with_events(mut self, events: Arc<McpEvents>) -> Self {
         self.events = Some(events);
         self
     }
 
-    /// Events for this request: none for ChatGPT, which is not offered them.
-    fn events_for(&self, extensions: &rmcp::model::Extensions) -> Option<&Arc<McpEvents>> {
-        self.events
-            .as_ref()
-            .filter(|_| !caller(extensions).is_ok_and(|caller| may_be_chatgpt(&caller)))
+    /// Events for this request: none for ChatGPT, which is not offered them,
+    /// nor for a user MCP Events is off for, or whose rollout can't be read.
+    async fn events_for(&self, extensions: &rmcp::model::Extensions) -> Option<&Arc<McpEvents>> {
+        let events = self.events.as_ref()?;
+        if caller(extensions).is_ok_and(|caller| may_be_chatgpt(&caller)) {
+            return None;
+        }
+        let user = Self::authenticated_user_id(extensions).ok()?;
+        events.access_for(&user).await.events.then_some(events)
     }
 
     fn tool_definitions(&self) -> Vec<Tool> {
@@ -332,12 +336,8 @@ where
     Context: Clone + Send + Sync + MarkdownImageResolver + CalledBy + 'static,
 {
     fn get_info(&self) -> ServerConfig {
-        let mut capabilities = ServerCapabilities::builder().enable_tools().build();
-        if self.events.is_some() {
-            let mut extensions = ExtensionCapabilities::new();
-            extensions.insert(events::EXTENSION_ID.to_owned(), serde_json::Map::new());
-            capabilities.extensions = Some(extensions);
-        }
+        // MCP Events is offered per caller, by `info_for`.
+        let capabilities = ServerCapabilities::builder().enable_tools().build();
         let mut info = ServerConfig::new(capabilities);
         let base_url = self.item_base_url.trim_end_matches('/');
         info.server_info = rmcp::model::Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION"))
@@ -379,7 +379,7 @@ where
         if context.peer.peer_info().is_none() {
             context.peer.set_peer_info(request);
         }
-        let mut info = self.info_for(&context.extensions);
+        let mut info = self.info_for(&context.extensions).await;
         info.instructions = Some(self.instructions(self.tool_mode(&context.extensions)));
         Ok(info)
     }
@@ -417,7 +417,7 @@ where
                 },
             );
         }
-        let mut info = self.info_for(&context.extensions);
+        let mut info = self.info_for(&context.extensions).await;
         info.instructions = Some(self.instructions(self.tool_mode(&context.extensions)));
         let mut result =
             DiscoverResult::from_server_info(self.supported_protocol_versions().into_owned(), info);
@@ -473,11 +473,12 @@ where
         context: rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Result<CustomResult, rmcp::ErrorData> {
         let CustomRequest { method, params, .. } = request;
-        let Some(events) = method
-            .starts_with(events::METHOD_PREFIX)
-            .then(|| self.events_for(&context.extensions))
-            .flatten()
-        else {
+        let events = if method.starts_with(events::METHOD_PREFIX) {
+            self.events_for(&context.extensions).await
+        } else {
+            None
+        };
+        let Some(events) = events else {
             return Err(rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::METHOD_NOT_FOUND,
                 method,
@@ -559,17 +560,15 @@ impl<Context> AuthenticatedToolService<Context>
 where
     Context: Clone + Send + Sync + MarkdownImageResolver + CalledBy + 'static,
 {
-    /// The server's info for this request's caller: ChatGPT is not offered
-    /// MCP Events.
-    fn info_for(&self, extensions: &rmcp::model::Extensions) -> ServerConfig {
+    /// The server's info for this request's caller, with MCP Events where
+    /// [`Self::events_for`] offers them.
+    async fn info_for(&self, extensions: &rmcp::model::Extensions) -> ServerConfig {
         let mut info = self.get_info();
-        if self.events_for(extensions).is_none()
-            && let Some(offered) = info.capabilities.extensions.as_mut()
-        {
-            offered.remove(events::EXTENSION_ID);
-            if offered.is_empty() {
-                info.capabilities.extensions = None;
-            }
+        if self.events_for(extensions).await.is_some() {
+            info.capabilities
+                .extensions
+                .get_or_insert_with(ExtensionCapabilities::new)
+                .insert(events::EXTENSION_ID.to_owned(), serde_json::Map::new());
         }
         info
     }

@@ -911,6 +911,7 @@ pub async fn run() -> anyhow::Result<()> {
             recorder: recorder.clone(),
         },
         redis.clone(),
+        feature_flags.clone(),
     )
     .await
     .context("failed to compose public MCP")?;

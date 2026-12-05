@@ -1261,11 +1261,14 @@ mod code_mode {
     }
 
     fn events_app() -> axum::Router {
+        events_app_with(crate::public_mcp::events::test::fake_events())
+    }
+
+    fn events_app_with(events: Arc<McpEvents>) -> axum::Router {
         let mut config =
             StreamableHttpServerConfig::default().with_allowed_hosts(["localhost".to_owned()]);
         config.legacy_session_mode = false;
         config.json_response = true;
-        let events = crate::public_mcp::events::test::fake_events();
         let service = StreamableHttpService::new(
             move || Ok(catalog_service().with_events(events.clone())),
             Arc::new(LocalSessionManager::default()),
@@ -1336,6 +1339,115 @@ mod code_mode {
             } else {
                 assert_eq!(listed["error"]["code"], -32601, "{label}: {listed}");
             }
+        }
+    }
+
+    /// Whether `initialize` and `server/discover` offer MCP Events, and
+    /// whether `events/list` answers, for an API-key caller.
+    async fn events_offered(app: &axum::Router) -> [bool; 3] {
+        let initialize = serde_json::json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        });
+        let caller = Some(ToolCaller::ApiKey);
+        let mut offered = [false; 3];
+        for (slot, (method, params, headers)) in [
+            ("initialize", initialize, &[][..]),
+            (
+                "server/discover",
+                discover_params(),
+                &[
+                    ("mcp-protocol-version", "2026-07-28"),
+                    ("mcp-method", "server/discover"),
+                ][..],
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let answer = rpc_with(app.clone(), USER, caller.clone(), method, params, headers).await;
+            assert!(
+                answer["result"]["capabilities"].is_object(),
+                "{method}: {answer}"
+            );
+            offered[slot] =
+                answer["result"]["capabilities"]["extensions"]["io.modelcontextprotocol/events"]
+                    .is_object();
+        }
+        let listed = rpc_as(
+            app.clone(),
+            USER,
+            caller,
+            "events/list",
+            serde_json::json!({}),
+        )
+        .await;
+        offered[2] = listed["result"]["events"].is_array();
+        if !offered[2] {
+            assert_eq!(listed["error"]["code"], -32601, "{listed}");
+        }
+        offered
+    }
+
+    #[tokio::test]
+    async fn events_follow_the_users_enable_mcp_events_flag_and_fail_closed() {
+        use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+        let flag = |on| {
+            Ok(FlagSnapshot::new([(
+                "enable-mcp-events".to_owned(),
+                FlagValue::Boolean(on),
+            )]))
+        };
+        for (label, result, local, offered) in [
+            ("on", flag(true), false, true),
+            ("off", flag(false), false, false),
+            ("unset", Ok(FlagSnapshot::default()), false, false),
+            ("loader error", Err("posthog down".to_owned()), false, false),
+            // A local stack is on until PostHog sets the flag.
+            ("local unset", Ok(FlagSnapshot::default()), true, true),
+            ("local loader error", Err("no key".to_owned()), true, true),
+            ("local off", flag(false), true, false),
+        ] {
+            let mut flags = FakeFeatureFlags::default();
+            flags.set(MacroUserIdStr::try_from_email(USER).unwrap(), result);
+            let rollout = crate::public_mcp::events::Rollout(
+                webhook::outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
+            );
+            let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
+                rollout,
+            )));
+            assert_eq!(
+                events_offered(&app).await,
+                [offered; 3],
+                "{label}: [initialize, server/discover, events/list]"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn every_events_method_is_refused_while_mcp_events_is_off() {
+        let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
+            crate::public_mcp::events::FixedRollout(
+                webhook::domain::mcp::ports::McpEventsAccess::OFF,
+            ),
+        )));
+        for method in [
+            "events/list",
+            "events/subscribe",
+            "events/unsubscribe",
+            "events/stream",
+            "events/poll",
+        ] {
+            let answer = rpc_as(
+                app.clone(),
+                USER,
+                Some(ToolCaller::ApiKey),
+                method,
+                serde_json::json!({"name": "message.posted"}),
+            )
+            .await;
+            assert_eq!(answer["error"]["code"], -32601, "{method}: {answer}");
         }
     }
 

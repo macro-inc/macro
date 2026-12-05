@@ -99,6 +99,9 @@ impl From<EventsError> for McpError {
                     INTERPRETATION_META: compiled.interpretation,
                 })),
             ),
+            // As if the extension were absent, which is how the handshake
+            // describes it to this user.
+            EventsError::Disabled => McpError::new(ErrorCode::METHOD_NOT_FOUND, message, None),
             EventsError::NotAdmitted(_) => McpError::new(
                 ErrorCode(RESOURCE_EXHAUSTED),
                 message,
@@ -420,6 +423,7 @@ async fn stream<Sink: NotificationSink>(
     let (end, stats) = super::stream::run(
         scope.sink,
         std::sync::Arc::clone(&events.source),
+        std::sync::Arc::clone(&events.rollout),
         scope.user.clone(),
         sources,
         plan,

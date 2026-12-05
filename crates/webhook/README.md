@@ -469,7 +469,8 @@ encrypts the secret before calling it.
   30 s (`DECISION_LIFETIME`; one `/flags` call per user per 30 s at most,
   concurrent asks sharing it, each bounded by the caller's PostHog timeout),
   so a flag change takes effect within 30 s. A local stack has it on unless
-  PostHog sets the flag.
+  PostHog sets the flag. The public MCP server reads the same flag the same
+  way to decide whether to offer MCP Events at all.
 - **Verification.** A new endpoint must echo a signed
   `{"type":"verification","challenge"}` within the call; a user's live
   subscription to the same URL counts as already verified. Failures map to
