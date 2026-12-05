@@ -120,6 +120,16 @@ in
       type = lib.types.package;
       description = "The harnessd package: agent sign-ins.";
     };
+    macrodStateDirectory = lib.mkOption {
+      type = lib.types.path;
+      readOnly = true;
+      default = persistentMacrodState;
+      description = ''
+        Where `/var/lib/macrod` really is (the enrollment marker, the agent's
+        environment): `/home/.system/macrod` on the data disk, which it links
+        to, else `/var/lib/macrod` itself.
+      '';
+    };
     harnessd.stateDirectory = lib.mkOption {
       type = lib.types.path;
       readOnly = true;
