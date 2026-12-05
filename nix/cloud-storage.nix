@@ -794,6 +794,13 @@
         teammateGuestCommonArgs
         // {
           pname = "macro-box-teammate-guest";
+          # agent_git (through team_agents) embeds the starter agent.
+          src = pkgs.runCommand "macro-box-teammate-guest-src" { } ''
+            cp -rT ${teammateGuestWorkspace.src} $out
+            chmod -R +w $out
+            mkdir -p $out/packages
+            cp -rT ${starterAgentSrc} $out/packages/starter-agent
+          '';
           cargoArtifacts = teammateGuestCargoArtifacts;
           installPhaseCommand = ''
             install -Dm0755 target/release/teammates_admin "$out/bin/teammates_admin"
