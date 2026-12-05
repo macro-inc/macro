@@ -277,14 +277,14 @@ fn a_call_without_a_caller_is_refused() {
 mod code_mode {
     use super::*;
     use agent_code_mode::domain::{
-        CodeModeError, ExecutionStatus, UserCodeMode, UserExecutionReceipt,
+        CodeModeError, ExecutionId, ExecutionStatus, Program, ProgramRequest, UserCodeMode,
+        UserExecutionReceipt,
     };
     use ai_toolset::{ToolAnnotated, ToolAnnotations};
     use axum::{
         body::{Body, to_bytes},
         http::Request,
     };
-    use code_execution::domain::ExecuteRequest;
     use rmcp::model::ProtocolVersion;
     use rmcp::transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -311,20 +311,24 @@ mod code_mode {
             user: &MacroUserIdStr<'static>,
             caller: &ToolCaller,
             session: Option<uuid::Uuid>,
-            request: ExecuteRequest,
+            request: ProgramRequest,
             _: CancellationToken,
         ) -> Result<UserExecutionReceipt, CodeModeError> {
+            let Program::Source(source) = request.program else {
+                return Err(CodeModeError::Invalid("this fake runs only sources".into()));
+            };
             self.1.lock().unwrap().push(caller.clone());
             self.2.lock().unwrap().push(session);
             self.0
                 .lock()
                 .unwrap()
-                .push((user.to_string(), request.source.clone()));
+                .push((user.to_string(), source.clone()));
             Ok(UserExecutionReceipt {
+                execution_id: ExecutionId::mint(),
                 status: ExecutionStatus::Succeeded,
                 activity: vec![],
                 activity_truncated: false,
-                result: Some(serde_json::json!({"data": request.source.len()})),
+                result: Some(serde_json::json!({"data": source.len()})),
                 error: None,
             })
         }
@@ -1121,6 +1125,38 @@ mod code_mode {
         }
     }
 
+    /// Modules kept in memory, by user and execution.
+    #[derive(Default)]
+    struct Programs(Mutex<Vec<(String, ExecutionId, String)>>);
+    #[async_trait::async_trait]
+    impl agent_code_mode::domain::UserPrograms for Programs {
+        async fn save(
+            &self,
+            user: &MacroUserIdStr<'static>,
+            execution: ExecutionId,
+            module: &str,
+        ) -> Result<(), CodeModeError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((user.to_string(), execution, module.to_owned()));
+            Ok(())
+        }
+        async fn get(
+            &self,
+            user: &MacroUserIdStr<'static>,
+            execution: ExecutionId,
+        ) -> Result<Option<String>, CodeModeError> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(owner, id, _)| owner == user.as_ref() && *id == execution)
+                .map(|(_, _, module)| module.clone()))
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires pinned Deno runtime"]
     async fn a_user_runs_a_checked_program_over_mcp() {
@@ -1157,6 +1193,7 @@ mod code_mode {
         let app = app(Arc::new(agent_code_mode::domain::UserCodeModeService::new(
             Arc::new(runner),
             Arc::new(NoCredentials),
+            Arc::new(Programs::default()),
         )));
 
         let succeeded = rpc(
@@ -1177,7 +1214,7 @@ mod code_mode {
         );
 
         let failed = rpc(
-            app,
+            app.clone(),
             USER,
             "tools/call",
             serde_json::json!({
@@ -1196,6 +1233,24 @@ mod code_mode {
             "{failed}"
         );
         assert!(error.contains("at main.ts:1:"), "{failed}");
+
+        // The fix sends only the changed text against the failed run's id.
+        let revised = rpc(
+            app,
+            USER,
+            "tools/call",
+            serde_json::json!({
+                "name": "ExecuteCode",
+                "arguments": {"revise": {
+                    "execution_id": receipt["executionId"],
+                    "edits": [{"old_text": "macro.noSuchEntity.list()", "new_text": "Promise.resolve(7)"}],
+                }},
+            }),
+        )
+        .await;
+        let receipt = &revised["result"]["structuredContent"];
+        assert_eq!(receipt["status"], "succeeded", "{revised}");
+        assert_eq!(receipt["result"], serde_json::json!({"data": 7}));
     }
 
     fn discover_params() -> serde_json::Value {
@@ -1206,11 +1261,14 @@ mod code_mode {
     }
 
     fn events_app() -> axum::Router {
+        events_app_with(crate::public_mcp::events::test::fake_events())
+    }
+
+    fn events_app_with(events: Arc<McpEvents>) -> axum::Router {
         let mut config =
             StreamableHttpServerConfig::default().with_allowed_hosts(["localhost".to_owned()]);
         config.legacy_session_mode = false;
         config.json_response = true;
-        let events = crate::public_mcp::events::test::fake_events();
         let service = StreamableHttpService::new(
             move || Ok(catalog_service().with_events(events.clone())),
             Arc::new(LocalSessionManager::default()),
@@ -1281,6 +1339,115 @@ mod code_mode {
             } else {
                 assert_eq!(listed["error"]["code"], -32601, "{label}: {listed}");
             }
+        }
+    }
+
+    /// Whether `initialize` and `server/discover` offer MCP Events, and
+    /// whether `events/list` answers, for an API-key caller.
+    async fn events_offered(app: &axum::Router) -> [bool; 3] {
+        let initialize = serde_json::json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        });
+        let caller = Some(ToolCaller::ApiKey);
+        let mut offered = [false; 3];
+        for (slot, (method, params, headers)) in [
+            ("initialize", initialize, &[][..]),
+            (
+                "server/discover",
+                discover_params(),
+                &[
+                    ("mcp-protocol-version", "2026-07-28"),
+                    ("mcp-method", "server/discover"),
+                ][..],
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let answer = rpc_with(app.clone(), USER, caller.clone(), method, params, headers).await;
+            assert!(
+                answer["result"]["capabilities"].is_object(),
+                "{method}: {answer}"
+            );
+            offered[slot] =
+                answer["result"]["capabilities"]["extensions"]["io.modelcontextprotocol/events"]
+                    .is_object();
+        }
+        let listed = rpc_as(
+            app.clone(),
+            USER,
+            caller,
+            "events/list",
+            serde_json::json!({}),
+        )
+        .await;
+        offered[2] = listed["result"]["events"].is_array();
+        if !offered[2] {
+            assert_eq!(listed["error"]["code"], -32601, "{listed}");
+        }
+        offered
+    }
+
+    #[tokio::test]
+    async fn events_follow_the_users_enable_mcp_events_flag_and_fail_closed() {
+        use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+        let flag = |on| {
+            Ok(FlagSnapshot::new([(
+                "enable-mcp-events".to_owned(),
+                FlagValue::Boolean(on),
+            )]))
+        };
+        for (label, result, local, offered) in [
+            ("on", flag(true), false, true),
+            ("off", flag(false), false, false),
+            ("unset", Ok(FlagSnapshot::default()), false, false),
+            ("loader error", Err("posthog down".to_owned()), false, false),
+            // A local stack is on until PostHog sets the flag.
+            ("local unset", Ok(FlagSnapshot::default()), true, true),
+            ("local loader error", Err("no key".to_owned()), true, true),
+            ("local off", flag(false), true, false),
+        ] {
+            let mut flags = FakeFeatureFlags::default();
+            flags.set(MacroUserIdStr::try_from_email(USER).unwrap(), result);
+            let rollout = crate::public_mcp::events::Rollout(
+                webhook::outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
+            );
+            let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
+                rollout,
+            )));
+            assert_eq!(
+                events_offered(&app).await,
+                [offered; 3],
+                "{label}: [initialize, server/discover, events/list]"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn every_events_method_is_refused_while_mcp_events_is_off() {
+        let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
+            crate::public_mcp::events::FixedRollout(
+                webhook::domain::mcp::ports::McpEventsAccess::OFF,
+            ),
+        )));
+        for method in [
+            "events/list",
+            "events/subscribe",
+            "events/unsubscribe",
+            "events/stream",
+            "events/poll",
+        ] {
+            let answer = rpc_as(
+                app.clone(),
+                USER,
+                Some(ToolCaller::ApiKey),
+                method,
+                serde_json::json!({"name": "message.posted"}),
+            )
+            .await;
+            assert_eq!(answer["error"]["code"], -32601, "{method}: {answer}");
         }
     }
 

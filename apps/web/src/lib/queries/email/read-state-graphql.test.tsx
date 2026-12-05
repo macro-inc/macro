@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/solid-query';
+import { NIL } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEmailMutation } from './tests/mutation';
 
@@ -334,6 +335,56 @@ describe('email read state with GraphQL Soup', () => {
         expect(server.reads('Soup')).toBe(2);
       } finally {
         list.unsubscribe();
+      }
+    }
+  );
+
+  it.each([useMarkThreadAsSeenMutation, useMarkThreadAsUnreadMutation])(
+    'reads no list that rules email out after a read-state write',
+    async (useMutation) => {
+      const inbox = { input: { initial: { emailView: 'INBOX', limit: 50 } } };
+      // Project recents rule email out; a read state cannot change them.
+      const projectFilters = {
+        emailFilter: { tree: { literal: { threadId: NIL } } },
+        initiativeFilter: { literal: { id: 'project' } },
+      };
+      const unregisterInbox = registerGraphqlSoupRevalidations(
+        () => [{ document: SoupDocument, variables: inbox }],
+        undefined,
+        () => false,
+        () => inbox.input.initial
+      );
+      const unregisterProjects = registerGraphqlSoupRevalidations(
+        () => [
+          {
+            document: SoupDocument,
+            variables: { input: { initial: { filters: projectFilters } } },
+          },
+        ],
+        undefined,
+        () => false,
+        () => projectFilters
+      );
+      mocks.graphqlMutation.mockReturnValue({
+        toPromise: async () => ({
+          extensions: {
+            normalizedCacheMutationDisposition: {
+              kind: 'queued',
+              transactionId: 'tx',
+            },
+          },
+        }),
+      });
+      try {
+        const mutation = mountEmailMutation(() => useMutation(), client);
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
+        expect(
+          mocks.graphqlMutation.mock.calls[0][2].optimisticMutation
+            .revalidations
+        ).toEqual([{ document: SoupDocument, variables: inbox }]);
+      } finally {
+        unregisterInbox();
+        unregisterProjects();
       }
     }
   );

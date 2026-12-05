@@ -123,6 +123,9 @@ impl From<McpSubscriptionError> for McpRouterError {
                 StatusCode::BAD_GATEWAY,
                 McpSubscriptionErrorBody::CallbackEndpointError { reason },
             ),
+            McpSubscriptionError::Disabled => {
+                (StatusCode::FORBIDDEN, McpSubscriptionErrorBody::Disabled)
+            }
             McpSubscriptionError::Internal(report) => {
                 tracing::error!(error = ?report, "mcp subscription call failed");
                 (

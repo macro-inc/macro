@@ -64,6 +64,7 @@ outbound = [
   "dep:url",
   "ports",
 ]
+flags = ["dep:feature_flags", "dep:tokio", "ports"]
 json-schema = ["dep:schemars"]
 kms = ["dep:cursor_api_key", "ports"]
 ports = [
@@ -107,6 +108,7 @@ model_owner = { path = "../model_owner" }
 entity_access = { path = "../entity_access", default-features = false, features = [
   "ports",
 ], optional = true }
+feature_flags = { path = "../feature_flags", optional = true }
 futures = { workspace = true, optional = true }
 genai_telemetry = { path = "../genai_telemetry", optional = true }
 hex = { workspace = true, optional = true }

@@ -14,8 +14,9 @@ use super::models::{
 };
 use super::ports::{
     McpEndpointClient, McpEndpointVerifyError, McpEventDeliveryService, McpEventEnqueuer,
-    McpEventFanout, McpEventSubscriptionService, McpSecretCipher, McpStoreOutcome,
-    McpSubscriptionError, McpSubscriptionRepo, McpSubscriptionUpsert, McpVerificationLimiter,
+    McpEventFanout, McpEventSubscriptionService, McpEventsRollout, McpSecretCipher,
+    McpStoreOutcome, McpSubscriptionError, McpSubscriptionRepo, McpSubscriptionUpsert,
+    McpVerificationLimiter,
 };
 use crate::domain::delivery::{MAX_HTTP_ATTEMPTS, retry_delay};
 use crate::domain::models::{
@@ -92,28 +93,31 @@ fn holds_nul(value: &serde_json::Value) -> bool {
 
 /// Subscribe and unsubscribe.
 #[derive(Clone)]
-pub struct McpEventSubscriptionServiceImpl<R, E, X, L> {
+pub struct McpEventSubscriptionServiceImpl<R, E, X, L, G> {
     repo: R,
     endpoint: E,
     cipher: X,
     verifications: L,
+    rollout: G,
 }
 
-impl<R, E, X, L> McpEventSubscriptionServiceImpl<R, E, X, L> {
+impl<R, E, X, L, G> McpEventSubscriptionServiceImpl<R, E, X, L, G> {
     /// Create the service. `cipher` opens a refreshed subscription's stored
     /// secret, to tell whether the refresh replaces it; `verifications`
-    /// limits each user's failed callback verifications.
-    pub fn new(repo: R, endpoint: E, cipher: X, verifications: L) -> Self {
+    /// limits each user's failed callback verifications; `rollout` decides
+    /// who may subscribe.
+    pub fn new(repo: R, endpoint: E, cipher: X, verifications: L, rollout: G) -> Self {
         Self {
             repo,
             endpoint,
             cipher,
             verifications,
+            rollout,
         }
     }
 }
 
-impl<R, E, X, L> McpEventSubscriptionServiceImpl<R, E, X, L>
+impl<R, E, X, L, G> McpEventSubscriptionServiceImpl<R, E, X, L, G>
 where
     X: McpSecretCipher,
 {
@@ -151,12 +155,13 @@ where
     }
 }
 
-impl<R, E, X, L> McpEventSubscriptionService for McpEventSubscriptionServiceImpl<R, E, X, L>
+impl<R, E, X, L, G> McpEventSubscriptionService for McpEventSubscriptionServiceImpl<R, E, X, L, G>
 where
     R: McpSubscriptionRepo,
     E: McpEndpointClient,
     X: McpSecretCipher,
     L: McpVerificationLimiter,
+    G: McpEventsRollout,
 {
     #[tracing::instrument(
         name = "mcp_events.subscribe",
@@ -176,6 +181,15 @@ where
         user_id: MacroUserIdStr<'static>,
         request: McpSubscribeRequest,
     ) -> Result<McpSubscribeResult, McpSubscriptionError> {
+        // Off, or unreadable, is off: nothing is read, called or stored.
+        if !self
+            .rollout
+            .access_for(&user_id)
+            .await
+            .is_ok_and(|access| access.events)
+        {
+            return Err(McpSubscriptionError::Disabled);
+        }
         let key = McpSubscriptionKey {
             user_id,
             endpoint_url: request.endpoint_url,
@@ -503,28 +517,32 @@ impl<R: McpSubscriptionRepo> McpSubscriptionSweeper<R> {
 
 /// Delivers queued events to subscription endpoints.
 #[derive(Clone)]
-pub struct McpEventDeliveryServiceImpl<R, X, E> {
+pub struct McpEventDeliveryServiceImpl<R, X, E, G> {
     repo: R,
     cipher: X,
     endpoint: E,
+    rollout: G,
 }
 
-impl<R, X, E> McpEventDeliveryServiceImpl<R, X, E> {
-    /// Create the delivery service.
-    pub fn new(repo: R, cipher: X, endpoint: E) -> Self {
+impl<R, X, E, G> McpEventDeliveryServiceImpl<R, X, E, G> {
+    /// Create the delivery service. `rollout` is asked before every
+    /// delivery, so a user turned off stops receiving at once.
+    pub fn new(repo: R, cipher: X, endpoint: E, rollout: G) -> Self {
         Self {
             repo,
             cipher,
             endpoint,
+            rollout,
         }
     }
 }
 
-impl<R, X, E> McpEventDeliveryService for McpEventDeliveryServiceImpl<R, X, E>
+impl<R, X, E, G> McpEventDeliveryService for McpEventDeliveryServiceImpl<R, X, E, G>
 where
     R: McpSubscriptionRepo,
     X: McpSecretCipher,
     E: McpEndpointClient,
+    G: McpEventsRollout,
 {
     #[tracing::instrument(
         name = "mcp_events.deliver",
@@ -555,6 +573,7 @@ where
         let outcome = match disposition {
             Attempt::Delivered => "delivered",
             Attempt::Gone => "subscription_gone",
+            Attempt::Disabled => "disabled",
             Attempt::Permanent => "permanent_failure",
             Attempt::Retry(_) if receive_count >= MAX_HTTP_ATTEMPTS => "exhausted",
             Attempt::Retry(_) => "retry",
@@ -564,9 +583,11 @@ where
             Attempt::Retry(delay) if receive_count < MAX_HTTP_ATTEMPTS => {
                 WebhookWorkerDisposition::RetryAfter(delay)
             }
-            Attempt::Delivered | Attempt::Gone | Attempt::Permanent | Attempt::Retry(_) => {
-                WebhookWorkerDisposition::Acknowledge
-            }
+            Attempt::Delivered
+            | Attempt::Gone
+            | Attempt::Disabled
+            | Attempt::Permanent
+            | Attempt::Retry(_) => WebhookWorkerDisposition::Acknowledge,
         }
     }
 }
@@ -575,15 +596,18 @@ enum Attempt {
     Delivered,
     /// Unsubscribed or expired since the event was queued.
     Gone,
+    /// MCP Events is off for the subscription's user; the event is dropped.
+    Disabled,
     Permanent,
     Retry(Duration),
 }
 
-impl<R, X, E> McpEventDeliveryServiceImpl<R, X, E>
+impl<R, X, E, G> McpEventDeliveryServiceImpl<R, X, E, G>
 where
     R: McpSubscriptionRepo,
     X: McpSecretCipher,
     E: McpEndpointClient,
+    G: McpEventsRollout,
 {
     async fn attempt(&self, message: &McpEventQueueMessage, receive_count: u32) -> Attempt {
         let subscription = match self.repo.get_live(message.mcp_subscription_id).await {
@@ -594,6 +618,15 @@ where
                 return Attempt::Retry(INTERNAL_RETRY_DELAY);
             }
         };
+        // Nothing is sent while the rollout can't be read; the message waits
+        // out the usual backoff, so a short outage loses no event.
+        match self.rollout.access_for(&subscription.user_id).await {
+            Ok(access) if access.events => {}
+            Ok(_) => return Attempt::Disabled,
+            Err(_) => {
+                return Attempt::Retry(retry_delay(receive_count).unwrap_or(INTERNAL_RETRY_DELAY));
+            }
+        }
         let secret = match self
             .cipher
             .decrypt(&subscription.user_id, &subscription.secret)

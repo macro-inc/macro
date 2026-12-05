@@ -12,6 +12,8 @@
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { ModelRole } from '../../agent/roles.ts';
+import type { SideOutcome } from '../../context/side.ts';
+import { isBotId } from '../../context/user-id.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type Pending, pending, ruleOut, type World } from './arbiter.ts';
 import { after, elapsed } from './config.ts';
@@ -37,8 +39,6 @@ export const judgeMs = 30_000;
 export const maxWork = 2000;
 /** How much of the agent's own description the judgment reads. */
 export const maxAbout = 4000;
-
-const bot = 'bot|';
 
 /** Everything the judgment sees about a call. */
 export const Candidate = z.object({
@@ -151,6 +151,12 @@ export const parseVerdict = (out: string): Verdict => {
       };
 };
 
+/** A verdict as its side call's span records it: join, stay out, or unreadable. */
+export const verdictOutcome = (verdict: Verdict): SideOutcome => ({
+  label:
+    verdict.by === 'rule' ? 'unreadable' : verdict.join ? 'join' : 'stay_out',
+});
+
 /** One quick question to a model with no project and no tools. Throws if it didn't answer. */
 export type AskModel = (
   prompt: string,
@@ -213,7 +219,7 @@ export const gatherCandidate = async (
     attendees: [],
     count: call.count,
     messages: said
-      .filter(({ fromId }) => fromId !== me && !fromId.startsWith(bot))
+      .filter(({ fromId }) => fromId !== me && !isBotId(fromId))
       .slice(-maxMessages),
   };
 };

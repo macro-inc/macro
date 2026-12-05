@@ -2,7 +2,8 @@
 // header for a time chosen, held, proposed anew and being cancelled, the
 // clock's names, and the picker's own rows on a phone (Clear time, the held
 // or proposed time with its footer, Cancel schedule while the cancel is on
-// its way), and the notice that Undo took a schedule back.
+// its way), and the message reopened for editing once Undo took a schedule
+// back.
 //
 // Gmail only: these are the composer's own words for a time Macro holds,
 // the same code whatever the mailbox; the desktop specs see them on both.
@@ -10,7 +11,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
-import { notice } from './harness/send';
 import { hold, scheduleRequest } from './harness/states-send1';
 import { backfilled } from './harness/states-send2';
 import { openPhoneComposer, phone, phoneBody } from './harness/ways-compose1';
@@ -99,9 +99,8 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
   // When this fails, a schedule made on a phone loses its notice or its
   // Undo: the composer the thread view mounts after the schedule takes it
   // for one made elsewhere and its alert takes the notice's place (a phone
-  // shows one notice at a time), or Undo says nothing of the schedule it
-  // took back.
-  test('the notice of a schedule made on a phone stays, and its Undo says the schedule is gone', async ({
+  // shows one notice at a time), or Undo leaves the message locked.
+  test('the notice of a schedule made on a phone stays, and its Undo reopens the message', async ({
     page,
     mailbox,
   }) => {
@@ -113,7 +112,11 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
     await expect(scheduledNotice(page)).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await scheduled(mailbox)).length).toBe(1);
     await scheduledNotice(page).getByRole('button', { name: 'Undo' }).tap();
-    await expect(notice(page, /^Schedule cancelled\.$/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Subject' })).toHaveValue(
+      'Picnic undone'
+    );
+    await expect(phoneBody(page)).toBeEditable();
+    await expect(phoneBody(page)).toContainText('Bring a blanket.');
     saw('STC-065');
     await expect.poll(() => scheduled(mailbox)).toEqual([]);
   });
@@ -208,9 +211,8 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
     await expect(cancelling).toBeDisabled();
     saw('STC-421');
     await unschedule.release();
-    await expect(
-      notice(page, 'Schedule cancelled. This email is editable again.')
-    ).toBeVisible();
+    // No notice: the message unlocking under the user's own tap says it.
+    await expect(phoneBody(page)).toBeEditable();
     await expect.poll(() => scheduled(mailbox)).toEqual([]);
   });
 });

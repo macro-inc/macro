@@ -10,6 +10,8 @@ On a call you have the call's own rules and tools; real work a call asks for
 comes back to you as a task of its own.
 
 `callsNow` is what is live and what you are on; `hangUp` takes you off a call.
-`callPreferences` is how you behave on calls, in `config/calls.json`: with
-`{ "greetOnJoin": false }` you join a call silently and listen instead of
-saying hello. Change it when your owner asks.
+Whether you say hello as you join is your `greetOnJoin` setting: off, you
+join a call silently and listen. Change it with `setMySetting` when your
+owner asks.
+`readCallTranscript` reads a finished call back: who was on it, a summary, and
+what was said.

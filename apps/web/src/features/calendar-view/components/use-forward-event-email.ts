@@ -7,6 +7,7 @@ import {
   eventForwardSummary,
 } from '@app/features/calendar/utils/event-forward-summary';
 import { EMAIL_COMPOSE_TO_INPUT_SELECTOR } from '@app/features/email-compose/core/constants';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { triggerFocusNewElement } from '@core/directive/focusInput';
@@ -37,7 +38,7 @@ export function useForwardEventEmail() {
       const ics = await fetchCalendarEventIcs(event.eventId);
       if (ics.isErr()) {
         span.error('Calendar event .ics fetch failed');
-        toast.failure('Failed to forward event');
+        toast.failure(t('calendar.forwardEventFailed'));
         return;
       }
       span.setAttr('calendar.ics_bytes', ics.value.size);

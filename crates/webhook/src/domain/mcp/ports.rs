@@ -147,6 +147,49 @@ pub trait McpVerificationLimiter: Clone + Send + Sync + 'static {
     fn give_back(&self, ticket: Self::Ticket) -> impl Future<Output = ()> + Send;
 }
 
+/// A user's place in the MCP Events rollout (`enable-mcp-events`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct McpEventsAccess {
+    /// Whether the user may subscribe and receive deliveries.
+    pub events: bool,
+}
+
+impl McpEventsAccess {
+    /// Every part of MCP Events on.
+    pub const ON: Self = Self { events: true };
+    /// Every part of MCP Events off.
+    pub const OFF: Self = Self { events: false };
+}
+
+/// The rollout could not be read; callers treat the user as off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the MCP Events rollout could not be read")]
+pub struct McpRolloutUnavailable;
+
+/// Who may use MCP Events, decided per user. Subscribing and every delivery
+/// ask it, so turning a user off also stops their existing subscriptions.
+pub trait McpEventsRollout: Clone + Send + Sync + 'static {
+    /// The user's rollout, or [`McpRolloutUnavailable`] when it can't be
+    /// read.
+    fn access_for(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<McpEventsAccess, McpRolloutUnavailable>> + Send;
+}
+
+/// MCP Events on for everyone: a local stack, which reads no PostHog flags.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct McpEventsOn;
+
+impl McpEventsRollout for McpEventsOn {
+    async fn access_for(
+        &self,
+        _user_id: &MacroUserIdStr<'_>,
+    ) -> Result<McpEventsAccess, McpRolloutUnavailable> {
+        Ok(McpEventsAccess::ON)
+    }
+}
+
 /// Decrypts a subscriber's signing secret.
 pub trait McpSecretCipher: Clone + Send + Sync + 'static {
     /// Cipher error.
@@ -295,6 +338,9 @@ pub enum McpSubscriptionError {
     /// The callback endpoint failed verification.
     #[error("callback endpoint failed: {0}")]
     CallbackEndpoint(McpEndpointFailure),
+    /// MCP Events is off for the user, or their rollout can't be read.
+    #[error("mcp events are not enabled for this user")]
+    Disabled,
     /// Storage, KMS or the queue failed.
     #[error("internal mcp subscription error: {0:?}")]
     Internal(rootcause::Report),

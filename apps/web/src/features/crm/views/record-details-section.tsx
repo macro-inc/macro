@@ -78,8 +78,8 @@ export function RecordDetailsSection(props: {
           )}
         </Show>
       </SidePanel.Grid>
-      {/* Archive sits with the record's facts, not in the top bar. A record
-          that is already archived offers Restore beside its name instead. */}
+      {/* Archive and Restore sit with the record's facts, not in the top bar.
+          An archived record also offers Restore beside its name. */}
       <div class="flex pt-2">
         <Show when={props.company?.id} keyed>
           {(id) => <CompanyVisibilityButton labelled companyId={id} />}

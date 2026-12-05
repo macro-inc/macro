@@ -52,6 +52,7 @@ mod routine_code;
 mod routine_sessions;
 mod runtime_commands;
 mod runtime_gauges;
+mod runtime_operations;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
@@ -445,6 +446,18 @@ pub async fn run() -> anyhow::Result<()> {
             admission.clone(),
         ),
     );
+    let reply_writer = Arc::new(email_reply_writer::domain::ReplyWriterService::new(
+        email_reply_writer::outbound::AgentReplyModel::new(recorder.clone()),
+        email_reply_writer::domain::ModelCatalog {
+            free: chat::domain::models::FREE_MODEL,
+            offered: chat::domain::models::model_access::CHAT_MODELS,
+            current: chat::domain::models::model_access::current_model,
+        },
+        Arc::new(scheduling::EntitlementPlans(
+            ai_billing::composition::pg_entitlement_source(pool.clone()),
+        )),
+        admission.clone(),
+    ));
     let lifecycle_publisher = Arc::new(BrokerLifecyclePublisher::new(broker.clone()));
     // Shared with every replica: runtime command forwarding, model probes,
     // and the agent session log stream.
@@ -865,6 +878,7 @@ pub async fn run() -> anyhow::Result<()> {
                     endpoints: code_mode::sdk_endpoints()?,
                     scopes: Arc::clone(&session_scopes),
                 }),
+                Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
             )),
         }),
         None => None,
@@ -897,6 +911,7 @@ pub async fn run() -> anyhow::Result<()> {
             recorder: recorder.clone(),
         },
         redis.clone(),
+        feature_flags.clone(),
     )
     .await
     .context("failed to compose public MCP")?;
@@ -1757,6 +1772,27 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    // Agent computers' guest daemons: their credential claim and socket,
+    // dark until the harness sends them commands.
+    let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
+        hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
+    ));
+    let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
+        hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
+    ));
+    computers::guest::spawn_renewal(
+        Arc::clone(&guest_service),
+        Arc::clone(&guest_sockets),
+        &computer_tasks,
+        service_shutdown.clone(),
+    );
+    let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
+        guests: guest_service,
+        sockets: guest_sockets,
+        claims: Arc::default(),
+        dials: Arc::default(),
+        timings: computers::guest::GuestTimings::default(),
+    });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
     browser_proxies::spawn_rounds(
@@ -1834,13 +1870,13 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
+            computers::release_rollout(&config, &pool).await?,
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
             )
             .await,
-            config.environment,
             &computer_tasks,
             service_shutdown.clone(),
         );
@@ -1964,6 +2000,14 @@ pub async fn run() -> anyhow::Result<()> {
         .with_notifications(Arc::new(
             agent_session::outbound::notifications::PgNotificationStore(pool.clone()),
         ))
+        .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
+            Arc::new(agent_code_mode::outbound::reviews::PgReviewStore(
+                pool.clone(),
+                Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+                    pool.clone(),
+                )),
+            )),
+        )))
         .with_conversation_turns(conversation_turns)
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
@@ -2137,6 +2181,7 @@ pub async fn run() -> anyhow::Result<()> {
                         let runtimes = Arc::clone(&runtime_command_runtimes);
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
+                        let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
                                 tracing::warn!(computer_id = %request.computer_id,
@@ -2158,13 +2203,28 @@ pub async fn run() -> anyhow::Result<()> {
                                     })
                                 })
                             };
-                            Box::pin(runtime_commands::deliver_agent_to_runtime(
+                            let redelivery = request.redelivery;
+                            let delivering = runtime_commands::deliver_agent_to_runtime(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
                                 connection_of,
                                 send,
-                            ))
+                            );
+                            let answers = answers.clone();
+                            Box::pin(async move {
+                                let delivered = delivering.await;
+                                // Only the replica holding the socket answers
+                                // an operator's redelivery.
+                                if let (Some(id), Some(delivered)) = (redelivery, delivered) {
+                                    runtime_commands::answer_redelivery(&answers, id, delivered)
+                                        .await
+                                        .inspect_err(|error| {
+                                            tracing::warn!(error = ?error, "could not answer an agent redelivery");
+                                        })
+                                        .ok();
+                                }
+                            })
                         })
                     },
                 )
@@ -2344,6 +2404,7 @@ pub async fn run() -> anyhow::Result<()> {
         voices: Arc::new(team_agents::domain::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
+            agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2353,6 +2414,13 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
+    let runtime_operations = runtime_operations::router(
+        &config,
+        &pool,
+        computer_operator.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .await;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2510,6 +2578,7 @@ pub async fn run() -> anyhow::Result<()> {
             activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+            ai_tools::build_properties_service(pool.clone(), entity_access.clone()),
         ),
     );
     let agent_git_tasks = tokio_util::task::TaskTracker::new();
@@ -2591,6 +2660,10 @@ pub async fn run() -> anyhow::Result<()> {
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
+                    .merge(computers::agent_redelivery::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(computers::agent_wake::router(
                         Arc::clone(agent_waker),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2612,6 +2685,8 @@ pub async fn run() -> anyhow::Result<()> {
             .with_capabilities(capabilities)
             .with_voices(voices)
             .with_browser_network(browser_network)
+            .with_runtime_operations(runtime_operations)
+            .with_guests(guest_routes)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
@@ -2640,6 +2715,12 @@ pub async fn run() -> anyhow::Result<()> {
                     ),
                 ),
             )
+            .with_email_reply(email_reply_writer::inbound::reply_writer_router(
+                email_reply_writer::inbound::ReplyWriterRouterState::new(
+                    reply_writer,
+                    MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                ),
+            ))
             .with_scheduling(scheduling_router)
             .with_preview(preview_router)
             .with_agent_git(agent_git_router)

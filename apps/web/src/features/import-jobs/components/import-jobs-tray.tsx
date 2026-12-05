@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import IconAsana from '@icon/import/asana.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
+import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
@@ -36,6 +37,7 @@ const SOURCES: Record<ImportSource, SourceDisplay> = {
   attio: { name: 'Attio', icon: IconAddressBook },
   asana: { name: 'Asana', icon: IconAsana },
   clickup: { name: 'ClickUp', icon: ClickUpIcon },
+  google_drive: { name: 'Google Drive', icon: IconGoogleDrive },
 };
 
 function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
@@ -49,6 +51,9 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
         .with('asana', () => t('importJobs.scanningTasks', { count: found }))
         .with('hubspot', 'attio', () =>
           t('importJobs.scanningRecords', { count: found })
+        )
+        .with('google_drive', () =>
+          t('importJobs.scanningFiles', { count: found })
         )
         .with('slack', () => t('importJobs.findingChannels'))
         .exhaustive()
@@ -101,6 +106,9 @@ function failedLabel(
     .with('forbidden', () => t('importJobs.failedForbidden', { source: name }))
     .with('rate_limited', () =>
       t('importJobs.failedRateLimited', { source: name })
+    )
+    .with('project_quota', () =>
+      t('importJobs.failedProjectQuota', { source: name })
     )
     .with('unreachable', () =>
       t('importJobs.failedUnreachable', { source: name })

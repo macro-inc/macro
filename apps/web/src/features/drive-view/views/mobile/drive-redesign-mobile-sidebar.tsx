@@ -15,7 +15,7 @@ import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
-import { Button } from '@ui';
+import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { RedesignFolderTree } from '../../components/redesign/redesign-folder-tree';
@@ -29,6 +29,7 @@ import {
 import { buildFolderTree, filterFolderTree } from '../../core/folder-tree';
 import type { DriveTab } from '../../core/types';
 import { DriveLocationMenu } from '../../drive-location-menu';
+import { createDriveFolderSearch } from '../../primitives/drive-folder-search';
 
 function MobileSidebarFavorite(props: {
   favorite: Favorite;
@@ -63,8 +64,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
   const { state, sidebar, actions } = useDriveView();
   const { inlineEdit, host } = useDriveRedesign();
 
-  const [folderSearch, setFolderSearch] = createSignal('');
-  const [searchOpen, setSearchOpen] = createSignal(false);
+  const folderSearch = createDriveFolderSearch();
   const [myFoldersOpen, setMyFoldersOpen] = createSignal(true);
   const [sharedFoldersOpen, setSharedFoldersOpen] = createSignal(true);
   const [favoritesOpen, setFavoritesOpen] = createSignal(true);
@@ -84,10 +84,10 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
   );
 
   const ownedTree = createMemo(() =>
-    filterFolderTree(buildFolderTree(split().owned), folderSearch())
+    filterFolderTree(buildFolderTree(split().owned), folderSearch.query())
   );
   const sharedTree = createMemo(() =>
-    filterFolderTree(buildFolderTree(split().shared), folderSearch())
+    filterFolderTree(buildFolderTree(split().shared), folderSearch.query())
   );
 
   const selectedFolder = () => {
@@ -253,10 +253,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
                 aria-label="Search folders"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setSearchOpen((prev) => {
-                    if (prev) setFolderSearch('');
-                    return !prev;
-                  });
+                  folderSearch.toggle();
                 }}
               >
                 <SearchIcon class="size-4" aria-hidden="true" />
@@ -264,13 +261,13 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
             </div>
           </CollapsibleSection.Header>
 
-          <Show when={searchOpen()}>
+          <Show when={folderSearch.isOpen()}>
             <div class="px-2 pb-1.5">
               <SearchBar
                 label="Search folders"
                 placeholder="Filter folders"
-                value={folderSearch()}
-                onValueChange={setFolderSearch}
+                value={folderSearch.query()}
+                onValueChange={folderSearch.setQuery}
               />
             </div>
           </Show>
@@ -278,7 +275,13 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
           <CollapsibleSection.Content>
             <ViewSidebar.Nav aria-label={t('drive.myFolders')}>
               <Show when={creatingSidebarParentId() === null}>
-                <div class="flex min-h-11 items-center gap-2 px-2">
+                {/* The new folder's own row stands in while its name is written. */}
+                <div
+                  class={cn(
+                    'flex min-h-11 items-center gap-2 px-2',
+                    inlineEdit.isPending() && 'hidden'
+                  )}
+                >
                   <FolderIcon class="size-4 shrink-0 text-ink-muted" />
                   <InlineNameInput
                     initialValue=""
@@ -304,7 +307,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
                 subfolderCounts={subfolderCounts()}
                 selectedId={selectedFolder()}
                 expandedIds={state.value().expandedFolderIds}
-                searching={Boolean(folderSearch().trim())}
+                searching={Boolean(folderSearch.query().trim())}
                 userId={actions.userId()}
                 locationMenu={DriveLocationMenu}
                 renamingId={renamingSidebarId()}
@@ -344,7 +347,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
                   subfolderCounts={subfolderCounts()}
                   selectedId={selectedFolder()}
                   expandedIds={state.value().expandedFolderIds}
-                  searching={Boolean(folderSearch().trim())}
+                  searching={Boolean(folderSearch.query().trim())}
                   sharedSection
                   userId={actions.userId()}
                   locationMenu={DriveLocationMenu}

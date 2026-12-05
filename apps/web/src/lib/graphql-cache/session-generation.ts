@@ -73,6 +73,10 @@ export function createSessionGeneration(
     // Dispatch snapshots must not subscribe their caller to later transitions.
     capture: () => current.epoch,
     isCurrent,
+    /** Whether this page knows the owner's generation: a startup hint is not
+     * confirmed until the owner's baseline (`initialize`) or a transition,
+     * and the owner drops a write stamped with a hint the baseline corrects. */
+    confirmed: () => initialized,
     /** Existing local cleanup only; never waits for a network permission proof. */
     async settled() {
       let pending: Promise<void>;

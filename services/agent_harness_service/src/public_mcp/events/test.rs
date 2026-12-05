@@ -9,8 +9,8 @@ use super::protocol::{
 };
 use super::stream::{NotificationSink, SUBSCRIPTION_ID_META, SinkClosed};
 use super::{
-    Compiled, MAX_STREAMS_PER_USER, MAX_SUBSCRIBES_PER_WINDOW, McpEvents, SecretSealer, Selection,
-    SubscribeLimiter,
+    Compiled, EventsRollout, MAX_STREAMS_PER_USER, MAX_SUBSCRIBES_PER_WINDOW, McpEvents,
+    SecretSealer, Selection, SubscribeLimiter,
 };
 use futures::StreamExt as _;
 use futures::channel::mpsc;
@@ -30,6 +30,7 @@ use webhook::domain::mcp::models::{
     McpSubscribeRequest, McpSubscribeResult, McpSubscriptionErrorBody, McpSubscriptionId,
     McpTtlRequest, McpUnsubscribeRequest,
 };
+use webhook::domain::mcp::ports::McpEventsAccess;
 use webhook::domain::models::{WEBHOOK_EVENT_NAMES, WebhookFilter};
 use webhook_signature::standard::SigningSecret;
 
@@ -315,16 +316,46 @@ impl NotificationSink for Sink {
     }
 }
 
+/// A rollout a test turns off; on until then.
+struct SwitchRollout(Mutex<McpEventsAccess>);
+
+impl Default for SwitchRollout {
+    fn default() -> Self {
+        Self(Mutex::new(McpEventsAccess::ON))
+    }
+}
+
+impl SwitchRollout {
+    fn set(&self, access: McpEventsAccess) {
+        *self.0.lock().unwrap() = access;
+    }
+}
+
+#[async_trait::async_trait]
+impl EventsRollout for SwitchRollout {
+    async fn access_for(&self, _user: &MacroUserIdStr<'_>) -> McpEventsAccess {
+        *self.0.lock().unwrap()
+    }
+}
+
 struct Fixture {
     compiler: Arc<FakeCompiler>,
     store: Arc<FakeStore>,
     source: Arc<FakeSource>,
     sealer: Arc<FakeSealer>,
     limiter: Arc<FakeLimiter>,
+    rollout: Arc<SwitchRollout>,
     events: McpEvents,
 }
 
 fn fixture() -> Fixture {
+    let rollout = Arc::new(SwitchRollout::default());
+    let mut fixture = fixture_with(rollout.clone());
+    fixture.rollout = rollout;
+    fixture
+}
+
+fn fixture_with(rollout: Arc<dyn EventsRollout>) -> Fixture {
     let compiler = Arc::new(FakeCompiler::default());
     let store = Arc::new(FakeStore::default());
     let source = Arc::new(FakeSource::default());
@@ -336,6 +367,7 @@ fn fixture() -> Fixture {
         source.clone(),
         sealer.clone(),
         limiter.clone(),
+        rollout,
     );
     Fixture {
         compiler,
@@ -343,6 +375,7 @@ fn fixture() -> Fixture {
         source,
         sealer,
         limiter,
+        rollout: Arc::default(),
         events,
     }
 }
@@ -1716,6 +1749,48 @@ async fn a_client_that_leaves_ends_the_stream() {
 /// Events over fakes, for the tool service's wire tests.
 pub(crate) fn fake_events() -> Arc<McpEvents> {
     Arc::new(fixture().events)
+}
+
+/// Events over fakes behind `rollout`.
+pub(crate) fn fake_events_with(rollout: Arc<dyn EventsRollout>) -> Arc<McpEvents> {
+    Arc::new(fixture_with(rollout).events)
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_stream_ends_once_mcp_events_is_turned_off() {
+    let fixture = fixture();
+    let rollout = fixture.rollout.clone();
+    let started = tokio::time::Instant::now();
+    let result = stream_with(
+        &fixture.events,
+        json!({"name": "message.posted", "heartbeatMs": 45_000}),
+        |mut receiver, _| async move {
+            next(&mut receiver).await;
+            // Still on at the first check, 30 s in: the heartbeat follows.
+            let (method, _) = next(&mut receiver).await;
+            assert_eq!(method, "notifications/events/heartbeat");
+            assert_eq!(started.elapsed(), Duration::from_secs(45));
+            rollout.set(McpEventsAccess::OFF);
+            // The next check ends the stream without another notification.
+            assert!(receiver.next().await.is_none());
+            assert_eq!(started.elapsed(), Duration::from_secs(60));
+        },
+    )
+    .await;
+    assert!(result.is_ok(), "{result:?}");
+    // Its slot is free again.
+    let slots: Vec<_> = (0..MAX_STREAMS_PER_USER)
+        .map(|_| fixture.events.claim_stream(&me()))
+        .collect();
+    assert!(slots.iter().all(Result::is_ok));
+}
+
+#[tokio::test]
+async fn a_subscribe_the_document_storage_service_refuses_as_disabled_reads_as_no_events() {
+    let error = McpError::from(super::EventsError::from(StoreError::Refused(
+        McpSubscriptionErrorBody::Disabled,
+    )));
+    assert_eq!(error.code, rmcp::model::ErrorCode::METHOD_NOT_FOUND);
 }
 
 // --- structured arguments --------------------------------------------------

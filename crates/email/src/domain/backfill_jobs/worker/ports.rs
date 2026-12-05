@@ -292,4 +292,10 @@ pub trait BackfillImportEffects: crate::domain::mailbox::inbox_sync::InboxSyncPr
     fn acquire_write(
         &self,
     ) -> impl Future<Output = Result<Option<Self::WritePermit>, anyhow::Error>> + Send;
+    /// Claim the import's one report of label ids Gmail's label list doesn't
+    /// name: true for the first caller per job.
+    fn claim_unlisted_labels_report(
+        &self,
+        job: Uuid,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
 }

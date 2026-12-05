@@ -72,7 +72,11 @@ export function PendingDirectMessage(props: PendingDirectMessageProps) {
         content,
         mentions,
         attachments,
-        navigate: { navigate: false, mergeHistory: true },
+        navigate: {
+          navigate: false,
+          mergeHistory: true,
+          referredFrom: 'launcher',
+        },
       });
       if (!sent) {
         span.setAttr('channels.send_first_direct_message.outcome', 'failed');

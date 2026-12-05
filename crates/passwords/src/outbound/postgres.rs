@@ -451,6 +451,13 @@ impl Repository for PgRepository {
             .execute(&mut *transaction)
             .await
             .map_err(database_error)?;
+        sqlx::query!(
+            "DELETE FROM password_agent_credential_requests WHERE team_id=$1",
+            team.0
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)
     }
     async fn item_cleanup_due(&self) -> Result<Vec<(TeamId, ItemId)>, Error> {
@@ -766,6 +773,14 @@ impl Repository for PgRepository {
             )
             .collect()
     }
+    async fn page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        query: &PageQuery,
+    ) -> Result<Vec<RankedRecord>, Error> {
+        self.list_page(actor, team, query).await
+    }
     async fn matching(
         &self,
         actor: &Actor,
@@ -909,7 +924,7 @@ impl Repository for PgRepository {
     ) -> Result<Folder, Error> {
         self.move_stored_folder(team, id, parent).await
     }
-    async fn delete_folder(&self, team: TeamId, id: Uuid) -> Result<(), Error> {
+    async fn delete_folder(&self, team: TeamId, id: Uuid) -> Result<FolderDeletion, Error> {
         self.delete_folder_tree(team, id).await
     }
 }
@@ -919,7 +934,9 @@ mod test;
 
 mod agent;
 mod cleanup;
+mod credential_request;
 mod folders;
+mod page;
 
 mod import;
 

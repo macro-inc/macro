@@ -7,7 +7,9 @@ use crate::domain::mcp::models::{
     McpDeliveryProfile, McpEndpointFailure, McpEventSubscription, McpMatchCandidate,
     McpPreviousSecret, McpSecretCiphertext, McpSubscriptionId, McpTtlRequest,
 };
-use crate::domain::mcp::ports::McpLiveStanding;
+use crate::domain::mcp::ports::{
+    McpEventsAccess, McpEventsOn, McpLiveStanding, McpRolloutUnavailable,
+};
 use chrono::{DateTime, Utc};
 use std::sync::{Arc, Mutex};
 use webhook_signature::standard::SigningSecret;
@@ -422,14 +424,31 @@ fn rotating(request: McpSubscribeRequest) -> McpSubscribeRequest {
 fn service(
     repo: &FakeRepo,
     endpoint: &FakeEndpoint,
-) -> McpEventSubscriptionServiceImpl<FakeRepo, FakeEndpoint, FakeCipher, FakeLimiter> {
+) -> McpEventSubscriptionServiceImpl<FakeRepo, FakeEndpoint, FakeCipher, FakeLimiter, McpEventsOn> {
     McpEventSubscriptionServiceImpl::new(
         repo.clone(),
         endpoint.clone(),
         FakeCipher { fail: false },
         FakeLimiter::default(),
+        McpEventsOn,
     )
 }
+
+/// A rollout with one answer for everyone.
+#[derive(Clone)]
+struct FakeRollout(Result<McpEventsAccess, McpRolloutUnavailable>);
+
+impl McpEventsRollout for FakeRollout {
+    async fn access_for(
+        &self,
+        _user_id: &MacroUserIdStr<'_>,
+    ) -> Result<McpEventsAccess, McpRolloutUnavailable> {
+        self.0
+    }
+}
+
+const ROLLOUT_OFF: FakeRollout = FakeRollout(Ok(McpEventsAccess::OFF));
+const ROLLOUT_UNREADABLE: FakeRollout = FakeRollout(Err(McpRolloutUnavailable));
 
 fn at(url: &str, query: &str) -> McpSubscribeRequest {
     McpSubscribeRequest {
@@ -587,6 +606,7 @@ async fn failed_verifications_are_limited_and_passed_ones_are_not_counted() {
         accepting.clone(),
         FakeCipher { fail: false },
         limiter.clone(),
+        McpEventsOn,
     );
     for index in 0..MAX_FAILED_VERIFICATIONS + 5 {
         agreeing
@@ -606,6 +626,7 @@ async fn failed_verifications_are_limited_and_passed_ones_are_not_counted() {
         },
         FakeCipher { fail: false },
         limiter.clone(),
+        McpEventsOn,
     );
     for _ in 0..MAX_FAILED_VERIFICATIONS + 5 {
         let refused = refusing_urls
@@ -626,6 +647,7 @@ async fn failed_verifications_are_limited_and_passed_ones_are_not_counted() {
         unwilling.clone(),
         FakeCipher { fail: false },
         limiter,
+        McpEventsOn,
     );
     for index in 0..MAX_FAILED_VERIFICATIONS {
         let failed = failing
@@ -914,12 +936,75 @@ fn delivery(
     repo: &FakeRepo,
     endpoint: &FakeEndpoint,
     cipher_fails: bool,
-) -> McpEventDeliveryServiceImpl<FakeRepo, FakeCipher, FakeEndpoint> {
+) -> McpEventDeliveryServiceImpl<FakeRepo, FakeCipher, FakeEndpoint, McpEventsOn> {
+    delivery_under(repo, endpoint, cipher_fails, McpEventsOn)
+}
+
+fn delivery_under<G: McpEventsRollout>(
+    repo: &FakeRepo,
+    endpoint: &FakeEndpoint,
+    cipher_fails: bool,
+    rollout: G,
+) -> McpEventDeliveryServiceImpl<FakeRepo, FakeCipher, FakeEndpoint, G> {
     McpEventDeliveryServiceImpl::new(
         repo.clone(),
         FakeCipher { fail: cipher_fails },
         endpoint.clone(),
+        rollout,
     )
+}
+
+#[tokio::test]
+async fn subscribing_is_refused_while_the_rollout_is_off_or_unreadable() {
+    for rollout in [ROLLOUT_OFF, ROLLOUT_UNREADABLE] {
+        let repo = FakeRepo::default();
+        let endpoint = FakeEndpoint::accepting();
+        let refused = McpEventSubscriptionServiceImpl::new(
+            repo.clone(),
+            endpoint.clone(),
+            FakeCipher { fail: false },
+            FakeLimiter::default(),
+            rollout,
+        )
+        .subscribe(user(ME), request("mentions", mentions_of_me_in_channels()))
+        .await;
+        assert!(matches!(refused, Err(McpSubscriptionError::Disabled)));
+        assert_eq!(endpoint.verify_count(), 0, "the endpoint is never called");
+        assert!(repo.rows().is_empty(), "nothing is stored");
+    }
+}
+
+#[tokio::test]
+async fn turning_the_rollout_off_drops_an_existing_subscriptions_events() {
+    let repo = FakeRepo::default();
+    let row = subscribed(&repo).await;
+    let endpoint = FakeEndpoint::accepting();
+    let disposition = delivery_under(&repo, &endpoint, false, ROLLOUT_OFF)
+        .deliver(
+            McpEventQueueMessage::new(row.id, mentioned_event("channel", ME)),
+            1,
+        )
+        .await;
+    assert_eq!(disposition, WebhookWorkerDisposition::Acknowledge);
+    assert!(endpoint.delivered.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn an_unreadable_rollout_holds_deliveries_back_without_a_post() {
+    let repo = FakeRepo::default();
+    let row = subscribed(&repo).await;
+    let endpoint = FakeEndpoint::accepting();
+    let disposition = delivery_under(&repo, &endpoint, false, ROLLOUT_UNREADABLE)
+        .deliver(
+            McpEventQueueMessage::new(row.id, mentioned_event("channel", ME)),
+            1,
+        )
+        .await;
+    assert_eq!(
+        disposition,
+        WebhookWorkerDisposition::RetryAfter(Duration::from_secs(30))
+    );
+    assert!(endpoint.delivered.lock().expect("lock").is_empty());
 }
 
 #[tokio::test]

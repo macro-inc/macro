@@ -23,6 +23,7 @@ import type {
   ExecutionRecordResponse,
   GenerationOverview,
   GenerationStarted,
+  GetScheduledActionUsageParams,
   InProgressExecution,
   ListRoutineSuggestionsParams,
   ListScheduledActionsParams,
@@ -41,11 +42,17 @@ import type {
   RoutineCheck,
   RoutineLimitErrorBody,
   RoutineSuggestions,
+  RoutinesUsage,
+  RoutinesUsageRequest,
   RoutineTemplate,
+  RoutineUsageSummary,
   RunReport,
+  RunUsage,
+  RunUsageRequest,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
   ShareRoutineTemplate,
+  SpawnSubRoutine,
   StartDraftJobRequest,
   StartSuggestionGenerationParams,
   SuggestionChanged,
@@ -749,6 +756,97 @@ export const draftRoutine = async (
   } as draftRoutineResponse;
 };
 
+/**
+ * @summary Spawn one of the sub-routines the running routine defines. Only a
+routine's run may, proven by its credential as a create is; the new
+routine is that routine's sub-routine.
+ */
+export type spawnSubRoutineResponse200 = {
+  data: ScheduledActionResponse;
+  status: 200;
+};
+
+export type spawnSubRoutineResponse201 = {
+  data: ScheduledActionResponse;
+  status: 201;
+};
+
+export type spawnSubRoutineResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type spawnSubRoutineResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type spawnSubRoutineResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
+export type spawnSubRoutineResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type spawnSubRoutineResponse409 = {
+  data: string;
+  status: 409;
+};
+
+export type spawnSubRoutineResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type spawnSubRoutineResponseSuccess = (
+  | spawnSubRoutineResponse200
+  | spawnSubRoutineResponse201
+) & {
+  headers: Headers;
+};
+export type spawnSubRoutineResponseError = (
+  | spawnSubRoutineResponse400
+  | spawnSubRoutineResponse401
+  | spawnSubRoutineResponse402
+  | spawnSubRoutineResponse403
+  | spawnSubRoutineResponse409
+  | spawnSubRoutineResponse500
+) & {
+  headers: Headers;
+};
+
+export type spawnSubRoutineResponse =
+  | spawnSubRoutineResponseSuccess
+  | spawnSubRoutineResponseError;
+
+export const getSpawnSubRoutineUrl = () => {
+  return `/scheduled-actions/spawn`;
+};
+
+export const spawnSubRoutine = async (
+  spawnSubRoutine: SpawnSubRoutine,
+  options?: RequestInit
+): Promise<spawnSubRoutineResponse> => {
+  const res = await fetch(getSpawnSubRoutineUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(spawnSubRoutine),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: spawnSubRoutineResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as spawnSubRoutineResponse;
+};
+
 export type listRoutineSuggestionsResponse200 = {
   data: RoutineSuggestions;
   status: 200;
@@ -1097,6 +1195,69 @@ export const retireRoutineSuggestion = async (
     status: res.status,
     headers: res.headers,
   } as retireRoutineSuggestionResponse;
+};
+
+export type listScheduledActionsUsageResponse200 = {
+  data: RoutinesUsage;
+  status: 200;
+};
+
+export type listScheduledActionsUsageResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type listScheduledActionsUsageResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listScheduledActionsUsageResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type listScheduledActionsUsageResponseSuccess =
+  listScheduledActionsUsageResponse200 & {
+    headers: Headers;
+  };
+export type listScheduledActionsUsageResponseError = (
+  | listScheduledActionsUsageResponse400
+  | listScheduledActionsUsageResponse401
+  | listScheduledActionsUsageResponse500
+) & {
+  headers: Headers;
+};
+
+export type listScheduledActionsUsageResponse =
+  | listScheduledActionsUsageResponseSuccess
+  | listScheduledActionsUsageResponseError;
+
+export const getListScheduledActionsUsageUrl = () => {
+  return `/scheduled-actions/usage`;
+};
+
+export const listScheduledActionsUsage = async (
+  routinesUsageRequest: RoutinesUsageRequest,
+  options?: RequestInit
+): Promise<listScheduledActionsUsageResponse> => {
+  const res = await fetch(getListScheduledActionsUsageUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(routinesUsageRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listScheduledActionsUsageResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listScheduledActionsUsageResponse;
 };
 
 export type getScheduledActionResponse200 = {
@@ -1731,6 +1892,76 @@ export const listScheduledActionHistory = async (
   } as listScheduledActionHistoryResponse;
 };
 
+export type getScheduledActionRunUsageResponse200 = {
+  data: RunUsage[];
+  status: 200;
+};
+
+export type getScheduledActionRunUsageResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type getScheduledActionRunUsageResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getScheduledActionRunUsageResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type getScheduledActionRunUsageResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getScheduledActionRunUsageResponseSuccess =
+  getScheduledActionRunUsageResponse200 & {
+    headers: Headers;
+  };
+export type getScheduledActionRunUsageResponseError = (
+  | getScheduledActionRunUsageResponse400
+  | getScheduledActionRunUsageResponse401
+  | getScheduledActionRunUsageResponse404
+  | getScheduledActionRunUsageResponse500
+) & {
+  headers: Headers;
+};
+
+export type getScheduledActionRunUsageResponse =
+  | getScheduledActionRunUsageResponseSuccess
+  | getScheduledActionRunUsageResponseError;
+
+export const getGetScheduledActionRunUsageUrl = (id: string) => {
+  return `/scheduled-actions/${id}/runs/usage`;
+};
+
+export const getScheduledActionRunUsage = async (
+  id: string,
+  runUsageRequest: RunUsageRequest,
+  options?: RequestInit
+): Promise<getScheduledActionRunUsageResponse> => {
+  const res = await fetch(getGetScheduledActionRunUsageUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(runUsageRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getScheduledActionRunUsageResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getScheduledActionRunUsageResponse;
+};
+
 /**
  * Stop the routine's run in progress. It ends as stopped shortly after; with no run in progress, nothing changes.
  */
@@ -2128,6 +2359,89 @@ export const listScheduledActionUnusableItems = async (
     status: res.status,
     headers: res.headers,
   } as listScheduledActionUnusableItemsResponse;
+};
+
+export type getScheduledActionUsageResponse200 = {
+  data: RoutineUsageSummary;
+  status: 200;
+};
+
+export type getScheduledActionUsageResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type getScheduledActionUsageResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getScheduledActionUsageResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type getScheduledActionUsageResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getScheduledActionUsageResponseSuccess =
+  getScheduledActionUsageResponse200 & {
+    headers: Headers;
+  };
+export type getScheduledActionUsageResponseError = (
+  | getScheduledActionUsageResponse400
+  | getScheduledActionUsageResponse401
+  | getScheduledActionUsageResponse404
+  | getScheduledActionUsageResponse500
+) & {
+  headers: Headers;
+};
+
+export type getScheduledActionUsageResponse =
+  | getScheduledActionUsageResponseSuccess
+  | getScheduledActionUsageResponseError;
+
+export const getGetScheduledActionUsageUrl = (
+  id: string,
+  params?: GetScheduledActionUsageParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/scheduled-actions/${id}/usage?${stringifiedParams}`
+    : `/scheduled-actions/${id}/usage`;
+};
+
+export const getScheduledActionUsage = async (
+  id: string,
+  params?: GetScheduledActionUsageParams,
+  options?: RequestInit
+): Promise<getScheduledActionUsageResponse> => {
+  const res = await fetch(getGetScheduledActionUsageUrl(id, params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getScheduledActionUsageResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getScheduledActionUsageResponse;
 };
 
 /**

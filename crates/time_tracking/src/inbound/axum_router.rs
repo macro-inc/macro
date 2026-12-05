@@ -1,9 +1,11 @@
-//! Axum router for time entries and the running timer, nested at `/time`.
+//! Axum router for time entries, the running timer and planned sessions,
+//! nested at `/time`.
 //!
 //! Task routes mint a view or edit receipt for the task and pass it inward;
-//! entry and timer routes pass the authenticated user. Policy lives in the
+//! entry, timer and planned session routes pass the authenticated user. Policy lives in the
 //! domain service.
 
+pub mod planned;
 #[cfg(test)]
 mod test;
 
@@ -35,7 +37,8 @@ use crate::domain::{
         StoppedTimer, TaskTimeTotal, TimeEntryChanges, TimeEntryCursor, TimeEntryPage,
         TimeEntryPageRequest, TimeTrackingError, TimerEnding, TimerState, parse_time_zone,
     },
-    service::TimeTrackingService,
+    planned::ReplacedSession,
+    service::{TimeTrackingService, planned::PlannedSessionService},
 };
 
 /// Router state for the time tracking endpoints.
@@ -89,11 +92,17 @@ impl<S, Eas, Auth> FromRef<TimeTrackingRouterState<S, Eas, Auth>>
 /// - `POST /timer/start` — start timing a task (edit access).
 /// - `POST /timer/stop` — stop the caller's timer and save its entry.
 /// - `POST /timer/discard` — discard the caller's timer.
+/// - `GET /planned` — the caller's planned sessions over a span.
+/// - `GET /tasks/{task_id}/planned` — the caller's sessions on a task (view access).
+/// - `POST /tasks/{task_id}/planned` — plan work on a task (edit access).
+/// - `GET`, `PATCH`, `DELETE /planned/{session_id}` — read, move or remove
+///   one's own session.
+/// - `POST /planned/{session_id}/log` — log one's own started session.
 pub fn time_tracking_router<S, Eas, Auth, T>(
     state: TimeTrackingRouterState<S, Eas, Auth>,
 ) -> Router<T>
 where
-    S: TimeTrackingService,
+    S: TimeTrackingService + PlannedSessionService,
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
     T: Send + Sync + 'static,
@@ -114,6 +123,25 @@ where
         .route(
             "/timer/discard",
             post(discard_timer_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/planned",
+            get(planned::list_planned_sessions_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/tasks/{task_id}/planned",
+            get(planned::list_task_planned_sessions_handler::<S, Eas, Auth>)
+                .post(planned::plan_time_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/planned/{session_id}",
+            get(planned::get_planned_session_handler::<S, Eas, Auth>)
+                .patch(planned::update_planned_session_handler::<S, Eas, Auth>)
+                .delete(planned::delete_planned_session_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/planned/{session_id}/log",
+            post(planned::log_planned_session_handler::<S, Eas, Auth>),
         )
         .with_state(state)
 }
@@ -192,6 +220,9 @@ impl From<TimeTrackingError> for TimeTrackingApiError {
             }
             TimeTrackingError::NotAuthor => {
                 Self::new(StatusCode::FORBIDDEN, Code::NotAuthor, message)
+            }
+            TimeTrackingError::Forbidden => {
+                Self::new(StatusCode::FORBIDDEN, Code::Forbidden, message)
             }
             TimeTrackingError::InvalidInput(_) => {
                 Self::new(StatusCode::BAD_REQUEST, Code::InvalidInput, message)
@@ -365,6 +396,15 @@ pub struct StartTimerRequest {
     /// An earlier start within the last 24 hours; only Undo on a switch sends it.
     #[serde(default)]
     pub started_at: Option<DateTime<Utc>>,
+    /// The caller's planned session on the task to work from; the entry the
+    /// timer saves replaces it.
+    #[serde(default)]
+    pub planned_session_id: Option<Uuid>,
+    /// The session the switch being undone replaced (its start's
+    /// `stoppedReplacedSession`), planned again and worked from; only Undo
+    /// sends it, never with `plannedSessionId`.
+    #[serde(default)]
+    pub restore_session: Option<ReplacedSession>,
 }
 
 /// Stop the caller's timer.
@@ -646,6 +686,8 @@ where
                 id: request.id,
                 time_zone,
                 started_at: request.started_at,
+                planned_session_id: request.planned_session_id,
+                restore_session: request.restore_session,
             },
         )
         .await?;

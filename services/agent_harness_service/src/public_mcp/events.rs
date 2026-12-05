@@ -13,6 +13,19 @@
 //! filter with the words, and delivery evaluates only the filter it sent. So
 //! nothing a model chose is delivered before the caller has read it. Each
 //! webhook event name is also a type of its own, taking optional parent ids.
+//!
+//! Subscriptions live in document storage (`dss.rs`); before the KMS seal a
+//! subscribe's URL must be absolute `http(s)` and the user within
+//! [`MAX_SUBSCRIBES_PER_WINDOW`] subscribes an hour. Streams (`stream.rs`)
+//! read document storage's live stream as the user, at most
+//! [`MAX_STREAMS_PER_USER`] per user per process.
+//!
+//! The per-user flag `enable-mcp-events`, read by webhook's
+//! `FlaggedMcpEvents` with the same rules document storage uses, decides
+//! whether the handshake offers the extension and whether `events/*` answers
+//! (otherwise `-32601`, as for a client never offered it); an open stream
+//! ends at its next 30 s check once the flag is off. A user whose flags can't
+//! be read is off.
 
 mod catalog;
 mod compiler;
@@ -43,6 +56,7 @@ use webhook::domain::mcp::models::{
     McpSubscribeRequest, McpSubscribeResult, McpSubscriptionErrorBody, McpTtlRequest,
     McpUnsubscribeRequest,
 };
+use webhook::domain::mcp::ports::{McpEventsAccess, McpEventsRollout};
 use webhook_signature::standard::SigningSecret;
 
 /// Compiled requests kept per process, so reopening a stream with the same
@@ -90,6 +104,40 @@ where
         webhook::domain::mcp::ports::McpSecretCipher::encrypt(self, user, profile, secret)
             .await
             .map_err(|error| rootcause::Report::new(error).into_dynamic())
+    }
+}
+
+/// Whether MCP Events is on for a user (`enable-mcp-events`). Off whenever
+/// the rollout can't be read.
+// Object-safe (`async_trait`): `McpEvents` holds it as `Arc<dyn EventsRollout>`
+// so tests can turn it off.
+#[async_trait::async_trait]
+pub(crate) trait EventsRollout: Send + Sync {
+    async fn access_for(&self, user: &MacroUserIdStr<'_>) -> McpEventsAccess;
+}
+
+/// [`EventsRollout`] over the document storage service's rollout, which reads
+/// the same flags with the same rules.
+pub(crate) struct Rollout<R>(pub(crate) R);
+
+#[async_trait::async_trait]
+impl<R: McpEventsRollout> EventsRollout for Rollout<R> {
+    async fn access_for(&self, user: &MacroUserIdStr<'_>) -> McpEventsAccess {
+        self.0
+            .access_for(user)
+            .await
+            .unwrap_or(McpEventsAccess::OFF)
+    }
+}
+
+/// The same answer for everyone: a deployment with no flag client, which is
+/// on only on a local stack.
+pub(crate) struct FixedRollout(pub(crate) McpEventsAccess);
+
+#[async_trait::async_trait]
+impl EventsRollout for FixedRollout {
+    async fn access_for(&self, _user: &MacroUserIdStr<'_>) -> McpEventsAccess {
+        self.0
     }
 }
 
@@ -148,6 +196,9 @@ pub(crate) enum EventsError {
         arguments: serde_json::Value,
         compiled: Compiled,
     },
+    /// The document storage service has MCP Events off for this user.
+    #[error("MCP Events is not enabled")]
+    Disabled,
     #[error("internal error")]
     Internal(rootcause::Report),
 }
@@ -171,6 +222,7 @@ impl From<StoreError> for EventsError {
                 McpSubscriptionErrorBody::CallbackEndpointError { reason } => {
                     Self::CallbackEndpoint(reason)
                 }
+                McpSubscriptionErrorBody::Disabled => Self::Disabled,
                 McpSubscriptionErrorBody::Internal => {
                     Self::Internal(rootcause::Report::new(StoreError::Refused(body)).into_dynamic())
                 }
@@ -264,6 +316,7 @@ pub(crate) struct McpEvents {
     source: Arc<dyn EventSource>,
     sealer: Arc<dyn SecretSealer>,
     subscribes: Arc<dyn SubscribeLimiter>,
+    rollout: Arc<dyn EventsRollout>,
     /// One cell per user and wording, so concurrent first requests share one
     /// model call; a failed call leaves the cell empty for the next.
     compiled: Mutex<CompiledCache>,
@@ -277,6 +330,7 @@ impl McpEvents {
         source: Arc<dyn EventSource>,
         sealer: Arc<dyn SecretSealer>,
         subscribes: Arc<dyn SubscribeLimiter>,
+        rollout: Arc<dyn EventsRollout>,
     ) -> Self {
         Self {
             compiler,
@@ -284,9 +338,15 @@ impl McpEvents {
             source,
             sealer,
             subscribes,
+            rollout,
             compiled: Mutex::new(LruCache::new(COMPILED_CACHE_ENTRIES)),
             open_streams: Arc::default(),
         }
+    }
+
+    /// Whether this user may use MCP Events now.
+    pub(crate) async fn access_for(&self, user: &MacroUserIdStr<'_>) -> McpEventsAccess {
+        self.rollout.access_for(user).await
     }
 
     /// The filter a selection delivers by: a named type's event and ids, or
