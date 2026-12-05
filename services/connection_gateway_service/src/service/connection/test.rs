@@ -1,70 +1,7 @@
+use super::fake::UnusedRepo;
 use super::*;
 use crate::model::tracking::EntityConnectionExt;
-
-struct UnusedRepo;
-
-#[async_trait]
-impl ConnectionRepo for UnusedRepo {
-    async fn insert_connection_entry(
-        &self,
-        _connection: UserEntityConnection<'_>,
-    ) -> anyhow::Result<StoredConnectionEntity> {
-        unimplemented!()
-    }
-
-    async fn get_entries_by_entity(
-        &self,
-        _entity: &Entity<'_>,
-    ) -> anyhow::Result<Vec<StoredConnectionEntity>> {
-        unimplemented!()
-    }
-
-    async fn get_entries_by_connection_id(
-        &self,
-        _connection_id: &str,
-    ) -> anyhow::Result<Vec<StoredConnectionEntity>> {
-        unimplemented!()
-    }
-
-    async fn get_connection(&self, _connection_id: &str) -> anyhow::Result<StoredConnectionEntity> {
-        unimplemented!()
-    }
-
-    async fn get_entry_for_connection_entity(
-        &self,
-        _entity: EntityConnection<'_>,
-    ) -> anyhow::Result<Option<StoredConnectionEntity>> {
-        unimplemented!()
-    }
-
-    async fn remove_all_entries_for_by_connection_id(
-        &self,
-        _connection_id: &str,
-    ) -> anyhow::Result<()> {
-        Ok(())
-    }
-
-    async fn remove_entity(&self, _entity: &EntityConnection<'_>) -> anyhow::Result<()> {
-        unimplemented!()
-    }
-
-    async fn update_last_entity_ping(
-        &self,
-        _entity: &EntityConnection<'_>,
-        _timestamp: u64,
-    ) -> anyhow::Result<Option<StoredConnectionEntity>> {
-        unimplemented!()
-    }
-
-    async fn update_user_connection_last_ping(
-        &self,
-        _connection_id: &str,
-        _user: &str,
-        _timestamp: u64,
-    ) -> anyhow::Result<()> {
-        unimplemented!()
-    }
-}
+use connection_gateway_models::fanout::GatewayId;
 
 #[tokio::test(start_paused = true)]
 async fn a_connection_with_capacity_takes_the_message() {
@@ -216,7 +153,7 @@ impl ConnectionRepo for EmptyEntityRepo {
         &self,
         connection: UserEntityConnection<'_>,
     ) -> anyhow::Result<StoredConnectionEntity> {
-        let stored = StoredConnectionEntity::from(connection);
+        let stored = StoredConnectionEntity::new(connection, GatewayId::from("gateway"));
         self.inserted.lock().unwrap().push(stored.clone());
         Ok(stored)
     }
@@ -257,6 +194,10 @@ impl ConnectionRepo for EmptyEntityRepo {
         unimplemented!()
     }
 
+    async fn remove_orphaned_entry(&self, _entry: &StoredConnectionEntity) -> anyhow::Result<()> {
+        unimplemented!()
+    }
+
     async fn update_last_entity_ping(
         &self,
         _entity: &EntityConnection<'_>,
@@ -282,11 +223,7 @@ impl ConnectionRepo for EmptyEntityRepo {
 #[tokio::test]
 async fn a_ping_for_an_entity_with_no_entry_recreates_it() {
     let repo = Arc::new(EmptyEntityRepo::default());
-    let manager = ConnectionManager {
-        connections: Arc::new(DashMap::new()),
-        connection_count: Arc::new(AtomicUsize::new(0)),
-        persistence: repo.clone(),
-    };
+    let manager = ConnectionManager::with_repo(repo.clone());
 
     manager
         .refresh_connection_entity(
@@ -310,4 +247,118 @@ async fn a_ping_for_an_entity_with_no_entry_recreates_it() {
             "macro|viewer@example.com".to_owned()
         )]
     );
+}
+
+/// Records the orphaned rows it is asked to delete, failing the ones whose
+/// connection id it was told to.
+#[derive(Default)]
+struct OrphanRepo {
+    removed: std::sync::Mutex<Vec<String>>,
+    failing: Vec<&'static str>,
+}
+
+#[async_trait]
+impl ConnectionRepo for OrphanRepo {
+    async fn insert_connection_entry(
+        &self,
+        _connection: UserEntityConnection<'_>,
+    ) -> anyhow::Result<StoredConnectionEntity> {
+        unimplemented!()
+    }
+
+    async fn get_entries_by_entity(
+        &self,
+        _entity: &Entity<'_>,
+    ) -> anyhow::Result<Vec<StoredConnectionEntity>> {
+        unimplemented!()
+    }
+
+    async fn get_entries_by_connection_id(
+        &self,
+        _connection_id: &str,
+    ) -> anyhow::Result<Vec<StoredConnectionEntity>> {
+        unimplemented!()
+    }
+
+    async fn get_connection(&self, _connection_id: &str) -> anyhow::Result<StoredConnectionEntity> {
+        unimplemented!()
+    }
+
+    async fn get_entry_for_connection_entity(
+        &self,
+        _entity: EntityConnection<'_>,
+    ) -> anyhow::Result<Option<StoredConnectionEntity>> {
+        unimplemented!()
+    }
+
+    async fn remove_all_entries_for_by_connection_id(
+        &self,
+        _connection_id: &str,
+    ) -> anyhow::Result<()> {
+        unimplemented!()
+    }
+
+    async fn remove_entity(&self, _entity: &EntityConnection<'_>) -> anyhow::Result<()> {
+        unimplemented!()
+    }
+
+    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> anyhow::Result<()> {
+        if self.failing.contains(&entry.connection_id.as_str()) {
+            anyhow::bail!("delete failed");
+        }
+        self.removed
+            .lock()
+            .unwrap()
+            .push(entry.connection_id.clone());
+        Ok(())
+    }
+
+    async fn update_last_entity_ping(
+        &self,
+        _entity: &EntityConnection<'_>,
+        _timestamp: u64,
+    ) -> anyhow::Result<Option<StoredConnectionEntity>> {
+        unimplemented!()
+    }
+
+    async fn update_user_connection_last_ping(
+        &self,
+        _connection_id: &str,
+        _user: &str,
+        _timestamp: u64,
+    ) -> anyhow::Result<()> {
+        unimplemented!()
+    }
+}
+
+fn orphan(connection_id: &str) -> StoredConnectionEntity {
+    StoredConnectionEntity {
+        pk: "#document#document-id".to_owned(),
+        sk: connection_id.to_owned(),
+        entity_type: model_entity::EntityType::Document,
+        entity_id: "document-id".to_owned(),
+        connection_id: connection_id.to_owned(),
+        created_at: 1_000,
+        user_id: "macro|viewer@example.com".to_owned(),
+        last_ping: None,
+        gateway_id: Some(GatewayId::from("dead")),
+    }
+}
+
+#[tokio::test]
+async fn pruning_deletes_every_orphan_even_when_one_delete_fails() {
+    let repo = Arc::new(OrphanRepo {
+        failing: vec!["second"],
+        ..OrphanRepo::default()
+    });
+    let manager = ConnectionManager::with_repo(repo.clone());
+    let orphans = [orphan("first"), orphan("second"), orphan("third")];
+
+    manager
+        .prune_orphaned_entries(orphans.iter().collect())
+        .await;
+
+    let mut removed = repo.removed.lock().unwrap().clone();
+    removed.sort();
+    assert_eq!(removed, vec!["first", "third"]);
 }

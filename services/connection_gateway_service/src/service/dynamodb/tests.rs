@@ -101,3 +101,104 @@ fn a_whole_row_of_an_unknown_entity_type_is_malformed_but_missing_nothing() {
         }]
     );
 }
+
+fn document_row(connection_id: &str) -> HashMap<String, AttributeValue> {
+    HashMap::from([
+        (
+            "PK".to_owned(),
+            AttributeValue::S("#document#document-id".to_owned()),
+        ),
+        ("SK".to_owned(), AttributeValue::S(connection_id.to_owned())),
+        (
+            "entity_type".to_owned(),
+            AttributeValue::S("document".to_owned()),
+        ),
+        (
+            "entity_id".to_owned(),
+            AttributeValue::S("document-id".to_owned()),
+        ),
+        (
+            "connection_id".to_owned(),
+            AttributeValue::S(connection_id.to_owned()),
+        ),
+        (
+            "created_at".to_owned(),
+            AttributeValue::N("1000".to_owned()),
+        ),
+        (
+            "user_id".to_owned(),
+            AttributeValue::S("macro|viewer@example.com".to_owned()),
+        ),
+    ])
+}
+
+#[test]
+fn a_row_names_the_gateway_that_wrote_it_and_an_older_row_names_none() {
+    let mut stamped = document_row("stamped");
+    stamped.insert(
+        GATEWAY_ID_ATTRIBUTE.to_owned(),
+        AttributeValue::S("gateway-a".to_owned()),
+    );
+
+    let rows = read_rows(vec![stamped, document_row("legacy")]).unwrap();
+
+    let gateways: Vec<_> = rows
+        .entries
+        .iter()
+        .map(|entry| (entry.connection_id.as_str(), entry.gateway_id.clone()))
+        .collect();
+    assert_eq!(
+        gateways,
+        vec![
+            ("stamped", Some(GatewayId::from("gateway-a"))),
+            ("legacy", None),
+        ]
+    );
+    assert!(rows.malformed.is_empty());
+}
+
+#[test]
+fn a_written_row_carries_its_gateway_and_an_unstamped_one_writes_no_attribute() {
+    let mut entry = read_rows(vec![document_row("connection")])
+        .unwrap()
+        .entries
+        .remove(0);
+
+    let unstamped: HashMap<String, AttributeValue> = serde_dynamo::to_item(&entry).unwrap();
+    assert!(!unstamped.contains_key(GATEWAY_ID_ATTRIBUTE));
+
+    entry.gateway_id = Some(GatewayId::from("gateway-a"));
+    let stamped: HashMap<String, AttributeValue> = serde_dynamo::to_item(&entry).unwrap();
+    assert_eq!(
+        stamped.get(GATEWAY_ID_ATTRIBUTE),
+        Some(&AttributeValue::S("gateway-a".to_owned()))
+    );
+}
+
+#[test]
+fn a_registry_item_reads_as_its_gateway_and_a_partial_one_as_none() {
+    let item = HashMap::from([
+        (
+            "PK".to_owned(),
+            AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()),
+        ),
+        ("SK".to_owned(), AttributeValue::S("gateway-a".to_owned())),
+        ("booted_at".to_owned(), AttributeValue::N("1000".to_owned())),
+        (
+            "heartbeat_at".to_owned(),
+            AttributeValue::N("4000".to_owned()),
+        ),
+    ]);
+    assert_eq!(
+        read_gateway_record(&item),
+        Some(GatewayRecord {
+            gateway_id: GatewayId::from("gateway-a"),
+            booted_at: 1000,
+            heartbeat_at: 4000,
+        })
+    );
+
+    let mut partial = item;
+    partial.remove("heartbeat_at");
+    assert_eq!(read_gateway_record(&partial), None);
+}

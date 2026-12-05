@@ -17,6 +17,7 @@ use axum::http::{
     header::{AUTHORIZATION, CONTENT_TYPE},
 };
 use config::Config;
+use connection_gateway_models::fanout::GatewayId;
 use constants::ORIGINS;
 use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
 use frecency::{
@@ -41,6 +42,7 @@ use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use service::dynamodb::create_dynamo_db_connection_manager;
+use service::gateway_registry;
 use service::redis::poll_messages;
 use sqlx::postgres::PgPoolOptions;
 use stream::outbound::redis_pg::{RedisPostgresStreamManager, RedisPostgresStreamRepo};
@@ -97,7 +99,14 @@ async fn main() -> Result<()> {
             .context("failed to connect to redis")?,
     );
 
-    let connection_manager = create_dynamo_db_connection_manager(dynamodb_client.clone()).await?;
+    // Boot-unique: a restarted instance is a new gateway, and the rows the
+    // old one left read as orphaned once it stops sending heartbeats.
+    let gateway_id = GatewayId(uuid::Uuid::now_v7().to_string());
+    let (connection_manager, gateway_registry) =
+        create_dynamo_db_connection_manager(dynamodb_client.clone(), gateway_id.clone()).await?;
+    gateway_registry::register(&gateway_registry, &gateway_id, &connection_manager)
+        .await
+        .context("failed to register in the gateway registry")?;
 
     let redis_connection = redis_client
         .get_multiplexed_async_connection()
@@ -124,7 +133,14 @@ async fn main() -> Result<()> {
         shutdown.clone(),
     );
 
-    let fanout_gateway_id: Arc<str> = Arc::from(uuid::Uuid::new_v4().to_string());
+    background.spawn(gateway_registry::run_heartbeat(
+        Arc::new(gateway_registry),
+        gateway_id.clone(),
+        connection_manager.clone(),
+        shutdown.clone(),
+    ));
+
+    let fanout_gateway_id: Arc<str> = Arc::from(gateway_id.0.as_str());
     let context = context::ApiContext {
         connection_manager,
         entity_access: Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(

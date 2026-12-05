@@ -115,6 +115,9 @@ impl ConnectionRepo for MockConnectionRepo {
     async fn remove_entity(&self, _entity: &EntityConnection<'_>) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn remove_orphaned_entry(&self, _entry: &StoredConnectionEntity) -> anyhow::Result<()> {
+        Ok(())
+    }
     async fn update_last_entity_ping(
         &self,
         _entity: &EntityConnection<'_>,

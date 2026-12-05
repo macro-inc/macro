@@ -11,6 +11,7 @@ fn a_ping_stamped_ahead_of_this_instance_clock_is_active() {
         created_at: 1_000_000,
         user_id: "macro|user@example.com".to_owned(),
         last_ping: Some(1_000_500),
+        gateway_id: None,
     };
 
     assert!(entry.is_active_at(1_000_000, Some(60_000)));
@@ -27,6 +28,7 @@ fn an_entry_not_pinged_within_the_threshold_is_inactive() {
         created_at: 1_000_000,
         user_id: "macro|user@example.com".to_owned(),
         last_ping: Some(1_000_000),
+        gateway_id: None,
     };
 
     assert!(entry.is_active_at(1_059_999, Some(60_000)));
@@ -44,6 +46,7 @@ fn an_open_entry_never_pinged_counts_from_creation() {
         created_at: 1_000_000,
         user_id: "macro|user@example.com".to_owned(),
         last_ping: None,
+        gateway_id: None,
     };
 
     assert!(entry.is_active_at(999_000, Some(60_000)));

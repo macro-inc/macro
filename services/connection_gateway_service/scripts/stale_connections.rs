@@ -30,6 +30,13 @@ struct ConnectionInfo {
 impl ConnectionInfo {
     fn from_item(item: &HashMap<String, AttributeValue>) -> Option<Self> {
         let pk = item.get("PK")?.as_s().ok()?.clone();
+        // Every connection row's partition is `#<entity_type>#<entity_id>`.
+        // Anything else, such as the gateway registry, is not a connection
+        // and must never be deleted as a stale one: a live gateway missing
+        // from the registry makes its rows read as orphaned.
+        if !pk.starts_with('#') {
+            return None;
+        }
         let sk = item.get("SK")?.as_s().ok()?.clone();
 
         let entity_type = item

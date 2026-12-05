@@ -23,6 +23,14 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
   connection and rechecked every 5 minutes.
 - Presence counts a row active for 60 s after its last `open` or `ping`; a
   `ping` for a missing row re-creates it.
+- Only the instance holding a socket deletes its rows, so a stopped or crashed
+  instance leaves its rows behind. Each row names its instance (`gateway_id`),
+  and instances heartbeat into the same table (PK `gateway_registry`). Sends
+  skip and delete rows of an instance the registry shows dead
+  (`src/service/gateway_registry.rs`), and judge nothing when their registry
+  read is stale. An instance registers before it serves, never writes a row
+  naming another, and never deletes registry items by hand: a live instance
+  missing from the registry reads as dead.
 - Reads skip rows that don't parse, so one bad row never fails a delivery. Keep
   every write of a new attribute conditional on the row existing.
 - Seen times are not presence: Redis `last_online` expires and shows who is

@@ -1,10 +1,12 @@
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::tracking::{EntityConnection, UserEntityConnection};
 use crate::service::connection::{ConnectionManager, ConnectionRepo};
+use crate::service::gateway_registry::{GatewayRecord, GatewayRegistry};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use aws_sdk_dynamodb::error::ProvideErrorMetadata;
+use aws_sdk_dynamodb::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
+use connection_gateway_models::fanout::GatewayId;
 use ensure_exists::dynamodb::{CreateTableErr, DefineTable, DynamoClientWrapper};
 use ensure_exists::{DoesExist, EnsureExists};
 use macro_env_var::env_var;
@@ -88,6 +90,13 @@ impl DefineTable for ConnectionGatewayTable {
 struct DynamoDbConnectionGatewayPersistence {
     client: aws_sdk_dynamodb::Client,
     table_exists: DoesExist<ConnectionGatewayTable>,
+    /// This instance, recorded on every row it writes.
+    gateway_id: GatewayId,
+}
+
+/// Whether a failed write failed only its condition.
+fn is_condition_failure<E: ProvideErrorMetadata, R>(error: &SdkError<E, R>) -> bool {
+    error.as_service_error().and_then(|se| se.code()) == Some("ConditionalCheckFailedException")
 }
 
 const CONNECTION_ID_GSI: &str = "ConnectionPkIndex";
@@ -220,7 +229,7 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
         &self,
         connection: UserEntityConnection<'_>,
     ) -> Result<StoredConnectionEntity> {
-        let stored_connection = StoredConnectionEntity::from(connection);
+        let stored_connection = StoredConnectionEntity::new(connection, self.gateway_id.clone());
         let item = serde_dynamo::to_item(stored_connection.clone())?;
         self.client
             .put_item()
@@ -393,6 +402,29 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
         Ok(())
     }
 
+    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> Result<()> {
+        let request = self
+            .client
+            .delete_item()
+            .table_name(self.table_exists.as_ref())
+            .key("PK", AttributeValue::S(entry.pk.clone()))
+            .key("SK", AttributeValue::S(entry.sk.clone()))
+            .expression_attribute_names("#gateway_id", GATEWAY_ID_ATTRIBUTE);
+        let request = match &entry.gateway_id {
+            Some(gateway) => request
+                .condition_expression("#gateway_id = :gateway_id")
+                .expression_attribute_values(":gateway_id", AttributeValue::S(gateway.0.clone())),
+            None => request.condition_expression("attribute_not_exists(#gateway_id)"),
+        };
+        match request.send().await {
+            Ok(_) => Ok(()),
+            Err(e) if is_condition_failure(&e) => Ok(()),
+            Err(e) => {
+                Err(aws_sdk_dynamodb::Error::from(e)).context("failed to delete orphaned row")
+            }
+        }
+    }
+
     async fn update_last_entity_ping(
         &self,
         entity: &EntityConnection<'_>,
@@ -479,11 +511,108 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
     }
 }
 
-/// function which attempts to create a dynamodb backed [ConnectionManager]
-/// this function will guarantee that the table exists
+/// The attribute naming the gateway instance that wrote a row.
+const GATEWAY_ID_ATTRIBUTE: &str = "gateway_id";
+
+/// The partition holding the gateway registry, one item per instance keyed
+/// by its id. Entity partitions all start with `#`, so it can't collide.
+const GATEWAY_REGISTRY_PK: &str = "gateway_registry";
+
+/// The gateway registry, kept in the connection table beside the rows it
+/// speaks for.
+pub struct DynamoDbGatewayRegistry {
+    client: aws_sdk_dynamodb::Client,
+    table_name: String,
+}
+
+fn read_gateway_record(item: &HashMap<String, AttributeValue>) -> Option<GatewayRecord> {
+    let number = |name: &str| item.get(name)?.as_n().ok()?.parse::<u64>().ok();
+    Some(GatewayRecord {
+        gateway_id: GatewayId(item.get("SK")?.as_s().ok()?.clone()),
+        booted_at: number("booted_at")?,
+        heartbeat_at: number("heartbeat_at")?,
+    })
+}
+
+#[async_trait]
+impl GatewayRegistry for DynamoDbGatewayRegistry {
+    async fn record_heartbeat(&self, gateway: &GatewayId, at: u64) -> Result<()> {
+        self.client
+            .update_item()
+            .table_name(&self.table_name)
+            .key("PK", AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()))
+            .key("SK", AttributeValue::S(gateway.0.clone()))
+            .update_expression("SET booted_at = if_not_exists(booted_at, :at), heartbeat_at = :at")
+            .expression_attribute_values(":at", AttributeValue::N(at.to_string()))
+            .send()
+            .await
+            .map_err(aws_sdk_dynamodb::Error::from)
+            .context("failed to record gateway heartbeat")?;
+        Ok(())
+    }
+
+    async fn gateways(&self) -> Result<Vec<GatewayRecord>> {
+        let items: Vec<HashMap<String, AttributeValue>> = self
+            .client
+            .query()
+            .table_name(&self.table_name)
+            .key_condition_expression("PK = :registry")
+            // A just-registered instance must be seen: a row naming an
+            // instance absent from a read taken after it reads as orphaned.
+            .consistent_read(true)
+            .expression_attribute_values(
+                ":registry",
+                AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()),
+            )
+            .into_paginator()
+            .items()
+            .send()
+            .collect::<Result<_, _>>()
+            .await
+            .map_err(aws_sdk_dynamodb::Error::from)
+            .context("failed to read the gateway registry")?;
+
+        Ok(items
+            .iter()
+            .filter_map(|item| {
+                let record = read_gateway_record(item);
+                if record.is_none() {
+                    tracing::warn!("skipping an unreadable gateway registry item");
+                }
+                record
+            })
+            .collect())
+    }
+
+    async fn forget(&self, record: &GatewayRecord) -> Result<()> {
+        match self
+            .client
+            .delete_item()
+            .table_name(&self.table_name)
+            .key("PK", AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()))
+            .key("SK", AttributeValue::S(record.gateway_id.0.clone()))
+            .condition_expression("heartbeat_at = :heartbeat_at")
+            .expression_attribute_values(
+                ":heartbeat_at",
+                AttributeValue::N(record.heartbeat_at.to_string()),
+            )
+            .send()
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(e) if is_condition_failure(&e) => Ok(()),
+            Err(e) => Err(aws_sdk_dynamodb::Error::from(e)).context("failed to forget gateway"),
+        }
+    }
+}
+
+/// Creates the DynamoDB backed [ConnectionManager] for gateway instance
+/// `gateway_id`, and the registry it records itself in, ensuring the table
+/// exists.
 pub async fn create_dynamo_db_connection_manager(
     client: aws_sdk_dynamodb::Client,
-) -> Result<ConnectionManager, anyhow::Error> {
+    gateway_id: GatewayId,
+) -> Result<(ConnectionManager, DynamoDbGatewayRegistry), anyhow::Error> {
     let table_name = ConnectionGatewayTable::new()?;
     let wrapper = DynamoClientWrapper {
         client: &client,
@@ -491,12 +620,17 @@ pub async fn create_dynamo_db_connection_manager(
     };
     let table_exists = wrapper.ensure_exists().await?;
 
+    let registry = DynamoDbGatewayRegistry {
+        client: client.clone(),
+        table_name: table_exists.as_ref().to_owned(),
+    };
     let persistence = DynamoDbConnectionGatewayPersistence {
         client,
         table_exists,
+        gateway_id,
     };
 
-    Ok(ConnectionManager::new(persistence))
+    Ok((ConnectionManager::new(persistence), registry))
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::redis::post_message;
 use crate::config::Config;
-use crate::constants::DEFAULT_TIMEOUT_THRESHOLD;
+use crate::constants::{DEFAULT_TIMEOUT_THRESHOLD, ORPHAN_PRUNE_LIMIT_PER_SEND};
 use crate::context::ApiContext;
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::message::Message;
@@ -27,6 +27,7 @@ pub struct Delivery {
         entity_id = (entity.entity_type != EntityType::User).then_some(entity.entity_id.as_ref()),
         message_type = %message.message_type,
         message_bytes = i64::try_from(message.data.len()).unwrap_or(i64::MAX),
+        orphaned_connection_count = tracing::field::Empty,
     ),
     err
 )]
@@ -56,32 +57,30 @@ where
 
     tracing::trace!("sending message to {} connections", connections.len());
 
-    let local_connections: Vec<&StoredConnectionEntity> = connections
-        .iter()
-        .filter(|connection| {
-            api_context
-                .connection_manager
-                .has_connection(&connection.connection_id)
-        })
-        .collect();
+    let manager = &api_context.connection_manager;
+    let (local_connections, other_connections): (Vec<&StoredConnectionEntity>, Vec<_>) =
+        connections
+            .iter()
+            .partition(|connection| manager.has_connection(&connection.connection_id));
+    // Rows a dead instance left behind have no socket anywhere: relaying to
+    // them published the message once per row, for no one, and counted the
+    // row as a delivery.
+    let (mut orphaned_connections, remote_connections) =
+        manager.partition_orphaned(other_connections);
+    tracing::Span::current().record("orphaned_connection_count", orphaned_connections.len());
+    orphaned_connections.truncate(ORPHAN_PRUNE_LIMIT_PER_SEND);
 
-    let remote_connections: Vec<&StoredConnectionEntity> = connections
-        .iter()
-        .filter(|connection| {
-            !api_context
-                .connection_manager
-                .has_connection(&connection.connection_id)
-        })
-        .collect();
-
-    Ok(send_messages_to_connections(
-        api_context,
-        local_connections,
-        remote_connections,
-        message,
-        redis_connection,
-    )
-    .await)
+    let (receipts, ()) = tokio::join!(
+        send_messages_to_connections(
+            api_context,
+            local_connections,
+            remote_connections,
+            message,
+            redis_connection,
+        ),
+        manager.prune_orphaned_entries(orphaned_connections),
+    );
+    Ok(receipts)
 }
 
 #[tracing::instrument(
@@ -89,6 +88,7 @@ where
     fields(
         local_connection_count = local_connections.len(),
         remote_connection_count = remote_connections.len(),
+        relay_failed_count = tracing::field::Empty,
     )
 )]
 async fn send_messages_to_connections(
@@ -125,6 +125,7 @@ async fn send_messages_to_connections(
         }
     });
 
+    let remote_connection_count = remote_connections.len();
     let remote_send_futures = remote_connections.into_iter().map(|connection| {
         let message = message.clone();
         let redis_connection = redis_connection.clone();
@@ -139,10 +140,7 @@ async fn send_messages_to_connections(
                     connection_id: connection.connection_id.clone(),
                 },
             )
-            .await
-            .inspect_err(|e| {
-                tracing::error!(error=?e, "failed to publish message to redis");
-            })?;
+            .await?;
 
             tracing::trace!(
                 "sent message to connection through redis in {:?}",
@@ -164,6 +162,22 @@ async fn send_messages_to_connections(
     // connections beside it or discard the receipts they produced.
     let local_results = join_all(local_send_futures).await;
     let remote_results = join_all(remote_send_futures).await;
+
+    // One line per send, not per connection: when the relay is down, every
+    // connection fails the same way.
+    let mut relay_errors = remote_results
+        .iter()
+        .filter_map(|result| result.as_ref().err());
+    if let Some(first_error) = relay_errors.next() {
+        let failed = 1 + relay_errors.count();
+        tracing::Span::current().record("relay_failed_count", failed);
+        tracing::error!(
+            error = ?first_error,
+            failed,
+            attempted = remote_connection_count,
+            "failed to publish message to redis"
+        );
+    }
 
     let mut receipts: HashMap<String, MessageReceipt> = HashMap::new();
 

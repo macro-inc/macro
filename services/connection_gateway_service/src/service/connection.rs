@@ -1,18 +1,28 @@
-use crate::model::{
-    connection::{Connection, StoredConnectionEntity},
-    message::{Message, OutgoingMessage},
-    tracking::{EntityConnection, UserEntityConnection},
+use crate::{
+    constants::CONNECTION_CLEANUP_CONCURRENCY,
+    model::{
+        connection::{Connection, StoredConnectionEntity},
+        message::{Message, OutgoingMessage},
+        tracking::{EntityConnection, UserEntityConnection},
+    },
+    service::gateway_registry::{RegistrySnapshot, unix_millis},
 };
 use anyhow::Result;
 use async_trait::async_trait;
 use dashmap::DashMap;
+use futures::{StreamExt, stream};
 use model_entity::Entity;
 use std::{
     sync::{Arc, atomic::AtomicUsize},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tokio::{sync::mpsc::Sender, task::AbortHandle};
+use tokio::{
+    sync::{mpsc::Sender, watch},
+    task::AbortHandle,
+};
 
+#[cfg(test)]
+pub(crate) mod fake;
 #[cfg(test)]
 mod test;
 
@@ -56,6 +66,10 @@ pub trait ConnectionRepo: Send + Sync {
     /// Deletes a [StoredConnectionEntity] from the database
     async fn remove_entity(&self, entity: &EntityConnection<'_>) -> anyhow::Result<()>;
 
+    /// Deletes `entry`, a row whose gateway instance is gone, unless a row
+    /// for another instance has replaced it since it was read.
+    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> anyhow::Result<()>;
+
     /// Updates the last_ping timestamp for a given connection entity, or
     /// returns `None` when there is no entry for it
     async fn update_last_entity_ping(
@@ -87,16 +101,105 @@ pub struct ConnectionManager {
     pub connections: Arc<DashMap<String, Connection>>,
     pub connection_count: Arc<AtomicUsize>,
     pub persistence: Arc<dyn ConnectionRepo>,
+    /// The gateway registry as last read, which tells a row another instance
+    /// holds from one a dead instance left behind.
+    registry_snapshot: Arc<watch::Sender<RegistrySnapshot>>,
 }
 
 impl ConnectionManager {
     pub fn new(persistence: impl ConnectionRepo + 'static) -> Self {
         tracing::info!("creating new connection manager");
+        Self::with_repo(Arc::new(persistence))
+    }
+
+    fn with_repo(persistence: Arc<dyn ConnectionRepo>) -> Self {
         Self {
             connections: Arc::new(DashMap::new()),
             connection_count: Arc::new(AtomicUsize::new(0)),
-            persistence: Arc::new(persistence),
+            persistence,
+            registry_snapshot: Arc::new(watch::Sender::new(RegistrySnapshot::default())),
         }
+    }
+
+    /// Replaces the gateway registry snapshot sends judge rows by.
+    pub fn publish_registry_snapshot(&self, snapshot: RegistrySnapshot) {
+        self.registry_snapshot.send_replace(snapshot);
+    }
+
+    /// Splits `entries`, rows no socket on this instance holds, into the ones
+    /// a dead instance left behind and the rest.
+    pub fn partition_orphaned<'e>(
+        &self,
+        entries: Vec<&'e StoredConnectionEntity>,
+    ) -> (
+        Vec<&'e StoredConnectionEntity>,
+        Vec<&'e StoredConnectionEntity>,
+    ) {
+        let snapshot = self.registry_snapshot.borrow();
+        let liveness = snapshot.liveness_at(unix_millis());
+        entries
+            .into_iter()
+            .partition(|entry| liveness.is_orphaned(entry))
+    }
+
+    /// Deletes rows whose gateway instance is gone. Best effort: a row left
+    /// in place is judged orphaned again by the next send that reads it.
+    #[tracing::instrument(
+        name = "connection_gateway.prune_orphaned_entries",
+        skip_all,
+        fields(
+            orphaned_entry_count = entries.len(),
+            failed_entry_count = tracing::field::Empty,
+        )
+    )]
+    pub async fn prune_orphaned_entries(&self, entries: Vec<&StoredConnectionEntity>) {
+        if entries.is_empty() {
+            return;
+        }
+        // Owned entries: a closure over borrowed ones makes this future
+        // fail the `Send` bound handlers need.
+        let results: Vec<Result<()>> = stream::iter(entries.into_iter().cloned())
+            .map(|entry| {
+                let persistence = Arc::clone(&self.persistence);
+                async move { persistence.remove_orphaned_entry(&entry).await }
+            })
+            .buffer_unordered(CONNECTION_CLEANUP_CONCURRENCY)
+            .collect()
+            .await;
+
+        let mut errors = results.into_iter().filter_map(Result::err);
+        let Some(first_error) = errors.next() else {
+            return;
+        };
+        let failed = 1 + errors.count() as u64;
+        tracing::Span::current().record("failed_entry_count", failed);
+        tracing::warn!(
+            error = ?first_error,
+            failed,
+            "failed to delete connection rows left by a dead gateway"
+        );
+    }
+
+    /// Drops every connection this instance holds, deleting their rows and
+    /// closing their sockets so their clients reconnect. Returns how many.
+    pub async fn drop_all_connections(&self) -> usize {
+        let ids: Vec<String> = self
+            .connections
+            .iter()
+            .map(|connection| connection.key().clone())
+            .collect();
+        let dropped = ids.len();
+        stream::iter(ids)
+            .for_each_concurrent(CONNECTION_CLEANUP_CONCURRENCY, |id| async move {
+                self.remove_connection(&id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(error = ?error, connection_id = %id, "failed to drop connection");
+                    })
+                    .ok();
+            })
+            .await;
+        dropped
     }
 
     /// Checks wether or not a given connection_id exists in the connection manager

@@ -14,7 +14,7 @@ cargo run --features local_auth
 
 ### Stale Connections
 
-This utility scans the DynamoDB table for stale WebSocket connections using the same timeout logic as the service (60 seconds).
+This utility scans the DynamoDB table for stale WebSocket connections using the same timeout logic as the service (60 seconds). It skips the gateway registry's items (PK `gateway_registry`), which are not connections.
 
 #### Running the script:
 
