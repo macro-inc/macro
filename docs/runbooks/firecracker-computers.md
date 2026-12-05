@@ -63,7 +63,7 @@ window, then verify the group has aged out.
    `computer.firecracker.reachable` from the control plane with host readiness.
    A host that runs guests may still have a dead agent or collector. Ask the
    fleet operator to turn the host's admitting off
-   (`teammates_admin hosts edit <host> --admitting false`); verify new purchases stop selecting it. Do not
+   (`teammates_admin --env <env> hosts edit <host> --admitting false`); verify new purchases stop selecting it. Do not
    change backend identity or delete its registration.
 2. On the affected host, inspect service state and bounded logs:
 
@@ -239,7 +239,7 @@ files around the move operation.
    hosts list`:
 
    ```sh
-   teammates_admin computers move <computer-id> --to-host <destination-host-id>
+   teammates_admin --env <env> computers move <computer-id> --to-host <destination-host-id>
    ```
 
    It prints the move record, not a completed migration. A conflict refuses
@@ -252,7 +252,7 @@ files around the move operation.
 4. Read progress the same way:
 
    ```sh
-   teammates_admin computers moves <computer-id>
+   teammates_admin --env <env> computers moves <computer-id>
    ```
 
    It lists moves newest first and omits move tickets. Track the specific
@@ -309,7 +309,7 @@ override key), hand each running teammate its environment again:
 
 ```bash
 doppler run --project agent-harness-service --config dev -- \
-  env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+  cargo run -p teammates_admin -- --env dev \
   computers redeliver <computer id | macro|agent email>
 ```
 

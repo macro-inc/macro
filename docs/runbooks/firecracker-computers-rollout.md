@@ -269,7 +269,7 @@ channel's name (or the computer's id) is typed.
 ```sh
 admin() {
   doppler run --project agent-harness-service --config dev -- \
-    env ENVIRONMENT=dev cargo run -p teammates_admin -- channels "$@"
+    cargo run -p teammates_admin -- --env dev channels "$@"
 }
 # A default channel, all computers at once.
 admin create stable --major 1 --default
