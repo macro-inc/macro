@@ -42,7 +42,8 @@ const THREAD_PROBE_LIMIT: i64 = 100;
 /// owner's recent recipients instead.
 const OVERFLOW_SENDERS: i64 = 200;
 /// Sender-index lookups one stale page may spend on threads with more than
-/// `OVERFLOW_SENDERS` senders, one per thread and recent recipient.
+/// `OVERFLOW_SENDERS` senders past its first, one per thread and recent
+/// recipient; the page ends before a thread it can't afford.
 const WIDE_PROBES: i64 = 20_000;
 /// How long a check holds without new mail, before up to as long again of
 /// jitter: the senders' history can change the decision with no new mail.
@@ -438,6 +439,7 @@ impl FocusStore for FocusPgRepository {
             stale = tracing::field::Empty,
             ruled_out = tracing::field::Empty,
             read_recipients = tracing::field::Empty,
+            deferred = tracing::field::Empty,
         ),
         err
     )]
@@ -481,7 +483,8 @@ impl FocusStore for FocusPgRepository {
         // is judged by the message the service would judge a calendar change
         // by, and by its distinct senders; with more than `OVERFLOW_SENDERS`
         // of those, by whether one of the owner's recent recipients wrote in
-        // it. Whether a sender is someone the
+        // it, which a page that can't afford for all of them judges for the
+        // first ones and ends before the rest. Whether a sender is someone the
         // owner wrote to is decided once per distinct sender, not once per
         // thread. A sender named on few messages is looked up through them
         // (`ADDRESSED_PROBE_LIMIT`), stopping at the first the owner sent in
@@ -548,8 +551,8 @@ impl FocusStore for FocusPgRepository {
                 )
             ),
             stale AS MATERIALIZED (
-                SELECT p.id, GREATEST(p.latest_in, p.latest_out) AS latest_at, p.is_signal,
-                       p.inbox_visible,
+                SELECT p.id, p.key, GREATEST(p.latest_in, p.latest_out) AS latest_at,
+                       p.is_signal, p.inbox_visible,
                        COALESCE(
                            p.is_signal OR p.latest_out > p.latest_in OR f.rule_version < $8,
                            false
@@ -855,35 +858,66 @@ impl FocusStore for FocusPgRepository {
                         )
                   ))
             ),
+            near AS MATERIALIZED (
+                -- What keeps a thread short of the lookups below. Each `IN`
+                -- sits under an `OR`, so it stays one hashed set: as a join, a
+                -- generic plan rescanned `inbound` once per recent contact.
+                SELECT s.id, s.key,
+                       s.kept
+                       OR s.id IN (
+                           SELECT i.thread_id
+                           FROM inbound i
+                           WHERE i.is_change
+                              OR i.from_contact_id IN (SELECT contact_id FROM recent_contact)
+                       )
+                       OR s.id IN (SELECT thread_id FROM overflow_latest WHERE undecided)
+                           AS eligible
+                FROM stale s
+            ),
+            wide_thread AS MATERIALIZED (
+                -- The threads with more senders than that, nothing else
+                -- keeping them, in the page's order. Each costs a lookup per
+                -- recipient, so a page spends at most `WIDE_PROBES`, always
+                -- on its first, and defers the rest: the page ends before the
+                -- first deferred, and the next starts at it.
+                SELECT w.thread_id,
+                       (w.rn - 1) * (SELECT count(*) FROM wide_recipient) >= $18::bigint
+                           AS deferred
+                FROM (
+                    SELECT n.id AS thread_id,
+                           row_number() OVER (ORDER BY n.key DESC, n.id DESC) AS rn
+                    FROM near n
+                    WHERE NOT n.eligible
+                      AND n.id IN (SELECT thread_id FROM overflow_sender WHERE n > $16::bigint)
+                ) w
+            ),
             wide_contact AS MATERIALIZED (
                 -- Such a thread is kept when one of those recipients wrote in
                 -- it: one lookup of the thread's sender index per recipient,
-                -- by both keys. A page spends at most `WIDE_PROBES` lookups,
-                -- in thread order; the threads past that are left to the
-                -- service, never ruled out unread.
+                -- by both keys, as a scalar, so no plan reads the thread and
+                -- tests each message against the recipients. A lookup reads
+                -- at most `THREAD_PROBE_LIMIT` + 1 of the recipient's
+                -- messages there, none for most; one that finds only drafts
+                -- and sent mail in all of those keeps the thread rather than
+                -- read on.
                 SELECT w.thread_id
-                FROM (
-                    SELECT o.thread_id, row_number() OVER (ORDER BY o.thread_id) AS rn
-                    FROM (
-                        SELECT DISTINCT thread_id FROM overflow_sender WHERE n > $16::bigint
-                    ) o
-                ) w
-                WHERE w.rn * (SELECT count(*) FROM wide_recipient) > $18::bigint
-                   OR EXISTS (
-                       SELECT 1
-                       FROM wide_recipient r
-                       -- A scalar per recipient, so no plan reads the thread
-                       -- and tests each message against the recipients.
-                       WHERE (
-                           SELECT true
-                           FROM email_messages m
-                           WHERE m.thread_id = w.thread_id
-                             AND m.from_contact_id = r.contact_id
-                             AND NOT m.is_sent
-                             AND NOT m.is_draft
-                           LIMIT 1
-                       )
-                   )
+                FROM wide_thread w
+                WHERE NOT w.deferred
+                  AND EXISTS (
+                      SELECT 1
+                      FROM wide_recipient r
+                      WHERE (
+                          SELECT bool_or(NOT m.is_sent AND NOT m.is_draft)
+                                 OR count(*) > $15::bigint
+                          FROM (
+                              SELECT m.is_sent, m.is_draft
+                              FROM email_messages m
+                              WHERE m.thread_id = w.thread_id
+                                AND m.from_contact_id = r.contact_id
+                              LIMIT $15::bigint + 1
+                          ) m
+                      )
+                  )
             ),
             learned AS MATERIALIZED (
                 SELECT CASE
@@ -896,21 +930,11 @@ impl FocusStore for FocusPgRepository {
                 END AS contact_ids
             ),
             judged AS MATERIALIZED (
-                -- Each `IN` sits under an `OR`, so it stays one hashed set: as
-                -- a join, a generic plan rescanned `inbound` once per recent
-                -- contact.
-                SELECT s.id, s.latest_at, s.is_signal, s.inbox_visible,
-                       s.kept
-                       OR s.id IN (
-                           SELECT i.thread_id
-                           FROM inbound i
-                           WHERE i.is_change
-                              OR i.from_contact_id IN (SELECT contact_id FROM recent_contact)
-                       )
-                       OR s.id IN (SELECT thread_id FROM wide_contact)
-                       OR s.id IN (SELECT thread_id FROM overflow_latest WHERE undecided)
-                           AS eligible
-                FROM stale s
+                SELECT n.id, s.latest_at, s.is_signal, s.inbox_visible,
+                       n.eligible OR n.id IN (SELECT thread_id FROM wide_contact) AS eligible,
+                       n.id IN (SELECT thread_id FROM wide_thread WHERE deferred) AS deferred
+                FROM near n
+                JOIN stale s ON s.id = n.id
             ),
             ruled_out AS (
                 INSERT INTO email_thread_focus_checks (
@@ -920,7 +944,7 @@ impl FocusStore for FocusPgRepository {
                 SELECT j.id, j.latest_at, $8, j.is_signal, j.inbox_visible, 'ruled_out',
                        now() + make_interval(secs => $12 * (1 + random()))
                 FROM judged j
-                WHERE NOT j.eligible
+                WHERE NOT j.eligible AND NOT j.deferred
                 -- One lock order for writers racing on the same threads.
                 ORDER BY j.id
                 ON CONFLICT (thread_id) DO UPDATE SET
@@ -941,6 +965,7 @@ impl FocusStore for FocusPgRepository {
                    GREATEST(p.latest_in, p.latest_out) AS "latest_at!",
                    -- NULL for a thread that needs nothing.
                    j.eligible AS "eligible?",
+                   COALESCE(j.deferred, false) AS "deferred!",
                    CASE WHEN row_number() OVER (ORDER BY p.key DESC, p.id DESC) = 1
                         THEN (SELECT contact_ids FROM learned)
                    END AS "learned_recipients?",
@@ -978,17 +1003,28 @@ impl FocusStore for FocusPgRepository {
         .await?;
         tx.commit().await?;
 
-        let full = i64::try_from(rows.len()).is_ok_and(|len| len >= query.limit);
-        let next = rows.last().filter(|_| full).map(|row| StaleCursor {
-            at: row.key,
-            thread_id: row.id,
-        });
+        // A page that deferred a thread ends before it, so the next page
+        // judges it first; never at its first row, which it always judges.
+        let cut = rows
+            .iter()
+            .position(|row| row.deferred)
+            .filter(|&at| at > 0);
+        let full = cut.is_some() || i64::try_from(rows.len()).is_ok_and(|len| len >= query.limit);
+        let kept = cut.unwrap_or(rows.len());
+        let next = rows
+            .get(..kept)
+            .and_then(<[_]>::last)
+            .filter(|_| full)
+            .map(|row| StaleCursor {
+                at: row.key,
+                thread_id: row.id,
+            });
         let mut page = StalePage {
-            scanned: rows.len(),
+            scanned: kept,
             next,
             ..StalePage::default()
         };
-        for row in rows {
+        for (at, row) in rows.into_iter().enumerate() {
             if let Some(contact_ids) = row.learned_recipients {
                 page.recipients = Some(OwnerRecipients {
                     contact_ids,
@@ -996,15 +1032,17 @@ impl FocusStore for FocusPgRepository {
                 });
             }
             match row.eligible {
-                Some(true) => page.threads.push(PagedThread {
+                // Past the cut, the next page returns it.
+                Some(true) if at < kept && !row.deferred => page.threads.push(PagedThread {
                     thread: StaleThread {
                         thread_id: row.id,
                         latest_at: row.latest_at,
                     },
                     at: row.key,
                 }),
-                Some(false) => page.ruled_out += 1,
-                None => {}
+                // Recorded as checked wherever it is.
+                Some(false) if !row.deferred => page.ruled_out += 1,
+                _ => {}
             }
         }
         let span = tracing::Span::current();
@@ -1012,6 +1050,7 @@ impl FocusStore for FocusPgRepository {
         span.record("stale", page.threads.len());
         span.record("ruled_out", page.ruled_out);
         span.record("read_recipients", page.recipients.is_some());
+        span.record("deferred", cut.is_some());
         Ok(page)
     }
 
