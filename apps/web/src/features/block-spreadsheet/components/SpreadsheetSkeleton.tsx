@@ -29,62 +29,65 @@ export function SpreadsheetSkeleton(props: { label?: string }) {
   return (
     <Skeleton.Root
       label={props.label ?? 'Opening spreadsheet'}
-      class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel"
+      class="relative h-full min-h-64 min-w-0 flex-1 overflow-hidden bg-panel"
     >
-      <div
-        class="flex shrink-0 bg-panel text-ink-muted select-none"
-        style={{ height: `${COLUMN_HEADER_HEIGHT}px` }}
-        aria-hidden="true"
-      >
+      {/* The grid is wider and taller than any pane; it never sizes the pane. */}
+      <div class="absolute inset-0 flex flex-col overflow-hidden">
         <div
-          class="shrink-0 border-b border-r border-ink/12"
-          style={{ width: `${ROW_HEADER_WIDTH}px` }}
-        />
-        <For each={COLUMNS}>
-          {(column) => (
-            <div
-              class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 text-[11px] font-medium opacity-60"
-              style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
-            >
-              {String.fromCharCode(65 + column)}
-            </div>
-          )}
-        </For>
-      </div>
-      <div class="min-h-0 flex-1" aria-hidden="true">
-        <For each={ROWS}>
-          {(row) => (
-            <div class="flex" style={{ height: `${ROW_HEIGHT}px` }}>
+          class="flex shrink-0 bg-panel text-ink-muted select-none"
+          style={{ height: `${COLUMN_HEADER_HEIGHT}px` }}
+          aria-hidden="true"
+        >
+          <div
+            class="shrink-0 border-b border-r border-ink/12"
+            style={{ width: `${ROW_HEADER_WIDTH}px` }}
+          />
+          <For each={COLUMNS}>
+            {(column) => (
               <div
-                class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 bg-panel text-[11px] text-ink-muted opacity-60 select-none"
-                style={{ width: `${ROW_HEADER_WIDTH}px` }}
+                class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 text-[11px] font-medium opacity-60"
+                style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
               >
-                {row + 1}
+                {String.fromCharCode(65 + column)}
               </div>
-              <For each={COLUMNS}>
-                {(column) => {
-                  const bar = placeholder(row, column);
-                  return (
-                    <div
-                      class="flex shrink-0 items-center border-b border-r border-ink/12 px-1.5"
-                      classList={{ 'justify-end': bar && !bar.start }}
-                      style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
-                    >
-                      {bar && (
-                        <Skeleton.Line
-                          size={row === 0 ? 'sm' : 'xs'}
-                          width={Math.round(
-                            (bar.width * CELL_TEXT_WIDTH) / 100
-                          )}
-                        />
-                      )}
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
-          )}
-        </For>
+            )}
+          </For>
+        </div>
+        <div class="min-h-0 flex-1" aria-hidden="true">
+          <For each={ROWS}>
+            {(row) => (
+              <div class="flex" style={{ height: `${ROW_HEIGHT}px` }}>
+                <div
+                  class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 bg-panel text-[11px] text-ink-muted opacity-60 select-none"
+                  style={{ width: `${ROW_HEADER_WIDTH}px` }}
+                >
+                  {row + 1}
+                </div>
+                <For each={COLUMNS}>
+                  {(column) => {
+                    const bar = placeholder(row, column);
+                    return (
+                      <div
+                        class="flex shrink-0 items-center border-b border-r border-ink/12 px-1.5"
+                        classList={{ 'justify-end': bar && !bar.start }}
+                        style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
+                      >
+                        {bar && (
+                          <Skeleton.Line
+                            size={row === 0 ? 'sm' : 'xs'}
+                            width={Math.round(
+                              (bar.width * CELL_TEXT_WIDTH) / 100
+                            )}
+                          />
+                        )}
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
+            )}
+          </For>
+        </div>
       </div>
     </Skeleton.Root>
   );
