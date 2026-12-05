@@ -10,11 +10,7 @@ import {
   createChannelNotificationGutter,
 } from '@app/features/channel-notification-stacks/channel-notification-gutter';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
-import {
-  TeamAgentDmBanner,
-  TeamAgentDmComposer,
-  TeamAgentDmSetup,
-} from '@app/features/settings/views/team-agent-dm-status';
+import { useTeamAgentDm } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
 import { t } from '@app/lib/i18n';
@@ -406,6 +402,7 @@ export function Channel(props: ChannelProps) {
   }));
 
   const channel = useChannel(props.channelId);
+  const teamAgentDm = useTeamAgentDm(() => props.channelId);
   const directory = useChannelDirectory();
   const lastViewed = useChannelLastViewed(props.channelId);
 
@@ -1052,8 +1049,7 @@ export function Channel(props: ChannelProps) {
                           >
                             {/* A DM with an agent teammate shows its setup
                               while it is added; other agents show nothing. */}
-                            <TeamAgentDmSetup
-                              channelId={props.channelId}
+                            <teamAgentDm.Setup
                               fallback={
                                 <Show when={!channel()?.agentDm}>
                                   <DirectMessageEmptyState />
@@ -1389,8 +1385,7 @@ export function Channel(props: ChannelProps) {
                             <ActiveCallMessage channelId={props.channelId} />
                           </DebugSuspense>
                           <DebugSuspense name="Channel.agent-status">
-                            <TeamAgentDmBanner
-                              channelId={props.channelId}
+                            <teamAgentDm.Banner
                               setupShown={
                                 messagesQuery.isSuccess &&
                                 channelType() ===
@@ -1412,7 +1407,7 @@ export function Channel(props: ChannelProps) {
                           }}
                         >
                           {/* A removed agent teammate's DM is read only. */}
-                          <TeamAgentDmComposer channelId={props.channelId}>
+                          <teamAgentDm.Composer>
                             <Switch>
                               <Match
                                 when={
@@ -1561,7 +1556,7 @@ export function Channel(props: ChannelProps) {
                                 </AgentDmComposer>
                               </Match>
                             </Switch>
-                          </TeamAgentDmComposer>
+                          </teamAgentDm.Composer>
                         </ChannelInputContainer>
                       </Dynamic>
                     </DebugSuspense>
