@@ -5,12 +5,15 @@ date: 2026-12-04
 area: "calls"
 crates:
   - "call"
+  - "channels"
   - "document_storage_service"
   - "web"
   - "sdk"
   - "sdk-mcp"
 paths:
   - ".sqlx/query-62cbed734756fc23ed4fbcffc7bc150e99a8018f69b77c33a5a334f486d4426b.json"
+  - ".sqlx/query-a7c71d5d21e6b495fb85d38d15280d5d1d32a1ae7d3fcab4924bb501f204d273.json"
+  - ".sqlx/query-ed27915c026f1d6c92bf9d3edd792ecc343be25d46cab2710f72b18969d33bdd.json"
   - "apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx"
   - "apps/web/src/lib/core/component/TopBar/ShareButton.tsx"
   - "apps/web/src/lib/core/internal/browser-test/README.md"
@@ -37,6 +40,9 @@ paths:
   - "crates/call/src/outbound/pg_call_repo/share_permissions.rs"
   - "crates/call/src/outbound/pg_call_repo/share_permissions.sql"
   - "crates/call/src/outbound/pg_call_repo/test.rs"
+  - "crates/channels/AGENTS.md"
+  - "crates/channels/src/outbound/pg_channels_repo.rs"
+  - "crates/channels/src/outbound/pg_channels_repo/tests.rs"
   - "docs/agent-guide/calls.md"
   - "packages/sdk-mcp/src/__snapshots__/tools.entity.json"
   - "packages/sdk-mcp/src/__snapshots__/tools.method.json"
@@ -64,13 +70,15 @@ The shared permission loader had no call branch. The old call helper only projec
 
 ## Fix
 
-Read the complete saved policy through an owner-authorized call endpoint keyed by the durable call identity. Use it in the menu and SDK, expose read errors with retry, and explain that deleting a share message preserves its channel grant until explicitly revoked.
+Read the complete saved policy through an owner-authorized call endpoint keyed by the durable call identity. Use it in the menu and SDK, expose read errors with retry, and explain that deleting a share message preserves its channel grant until explicitly revoked. Keep its channel-name lookup indexed by UUID in bounded batches.
 
 ## How it was found
 
 A sharing report led to tracing the menu's loader, persisted grants, and message-deletion side effects.
 
 ## Prevention
+
+Database review caught a text cast in the newly used channel-preview query that prevented its UUID primary key from narrowing reads; the query now binds UUIDs and caps each batch at 500.
 
 Browser coverage exercises the real share loader and controls on desktop and phones. Repository tests read, revoke, and reread grants while checking effective user access and preserving other grants. Domain tests cover the typed owner read, wrong-entity receipts, and missing policy behavior.
 
