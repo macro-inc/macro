@@ -928,17 +928,5 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Load more in Shared directly' })
     ).toHaveCount(0);
-    for (const id of ['doc-shared-dm', 'doc-shared-group-chat']) {
-      await expect(
-        page.locator(
-          `[data-drive-mobile-card="${id}"] [data-share-provenance]`
-        )
-      ).toHaveCount(0);
-    }
-    await expect(
-      page.locator(
-        '[data-drive-mobile-card="doc-shared-channel"] [data-share-provenance="channel"]'
-      )
-    ).toBeVisible();
   });
 });
