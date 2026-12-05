@@ -63,6 +63,6 @@ pub struct PendingToolApproval {
     /// For a hold on the agent's permissions (`macro-sdk`), the only person
     /// who may approve or decline it; absent on other holds, whose approver
     /// is the session's owner.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
     pub approver: Option<String>,
 }
