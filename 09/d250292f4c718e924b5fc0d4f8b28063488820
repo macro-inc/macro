@@ -1,0 +1,43 @@
+infra/stacks/macro-connect/AGENTS.md
+  s_b5f7425eb41eb3::t_c0aa6f7c093339 1-30
+infra/stacks/macro-connect/package.json
+  s_b5f7425eb41eb3::t_c0aa6f7c093339 1-14
+.gitleaks.toml
+  s_b5f7425eb41eb3::t_c33efb39804570 31-39
+infra/stacks/macro-connect/tsconfig.json
+  s_b5f7425eb41eb3::t_c0aa6f7c093339 1-3
+infra/bun.lock
+  s_b5f7425eb41eb3::t_2d0aac763f3a6c 180-190,482-483,812-813,962-963,1074-1077,1096-1097
+infra/stacks/macro-connect/CLAUDE.md
+  s_b5f7425eb41eb3::t_780649f6fd62ef 1
+infra/stacks/macro-connect/Pulumi.dev.yaml
+  s_b5f7425eb41eb3::t_87a294e62d9d0f 1-177
+infra/stacks/macro-connect/Pulumi.prod.yaml
+  s_b5f7425eb41eb3::t_a80c3b4088c616 1-155
+infra/stacks/macro-connect/Pulumi.restore.yaml
+  s_b5f7425eb41eb3::t_6dbd2e00cd912a 1-12
+infra/stacks/macro-connect/Pulumi.yaml
+  s_b5f7425eb41eb3::t_4fa0996baffc41 1-3
+infra/stacks/macro-connect/alerts.ts
+  s_b5f7425eb41eb3::t_b5f4fe747e7b82 1-245
+infra/stacks/macro-connect/deploy.sh
+  s_b5f7425eb41eb3::t_e86337a0efd4ea 1-31
+infra/stacks/macro-connect/index.ts
+  s_b5f7425eb41eb3::t_f48c1a92bba36e 1-851
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09d250292f4c718e924b5fc0d4f8b28063488820",
+  "prompts": {},
+  "sessions": {
+    "s_b5f7425eb41eb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7bb14127-6d36-4bd2-a630-0cfb758a8bf4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
