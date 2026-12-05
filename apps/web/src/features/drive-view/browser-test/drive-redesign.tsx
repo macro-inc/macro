@@ -21,6 +21,7 @@ import {
   driveSplitRoute,
   legacyContentRoute,
 } from '@app/routes/routes';
+import { SplitBackButton } from '@components/app/split-layout/components/SplitBackButton';
 import {
   SplitPanelContext,
   type SplitPanelContextType,
@@ -38,6 +39,7 @@ import {
   KnownFoldersProvider,
 } from '@entity';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { MemoryRouter, Route } from '@solidjs/router';
@@ -130,6 +132,9 @@ declare global {
      */
     holdDriveRenames?: boolean;
     driveRenameReleases?: Array<() => void>;
+    /** The ids each Share and Copy link call was given, in order. */
+    driveShareCalls?: string[][];
+    driveCopyLinkCalls?: string[];
   }
 }
 const holdRename = async () => {
@@ -201,6 +206,15 @@ const SEEDED_FOLDERS: DriveFolderMetadata[] = [
     userId: ALICE_ID,
     createdAt: minsAgo(180),
     updatedAt: minsAgo(10),
+  },
+  {
+    // A fourth level, so the header's breadcrumbs collapse.
+    id: 'folder-q3-assets',
+    name: 'Launch Assets',
+    parentId: 'folder-q3',
+    userId: ALICE_ID,
+    createdAt: minsAgo(170),
+    updatedAt: minsAgo(9),
   },
   {
     id: 'folder-design',
@@ -430,6 +444,15 @@ function DriveRedesignFixture() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, enabled: false } },
   });
+  // With `?signedIn` the viewer is signed in, so Share opens instead of
+  // asking to log in. No session exists, and tests abort every service call.
+  if (params.has('signedIn')) {
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      authenticated: true,
+      id: ALICE_ID,
+      permissions: [],
+    } as unknown as UserInfoData);
+  }
   const router = createSplitRouter({
     routes: {
       definitions: [
@@ -1034,8 +1057,18 @@ function DriveRedesignFixture() {
       setFavorites((prev) => prev.filter((f) => f.entityId !== fav.entityId));
     },
     duplicateEntities: async () => {},
-    shareEntities: () => {},
-    copyLink: async () => {},
+    shareEntities: (entities) => {
+      window.driveShareCalls = [
+        ...(window.driveShareCalls ?? []),
+        entities.map((entity) => entity.id),
+      ];
+    },
+    copyLink: async (entity) => {
+      window.driveCopyLinkCalls = [
+        ...(window.driveCopyLinkCalls ?? []),
+        entity.id,
+      ];
+    },
     createNewItem: (blockName) => {
       const id = `doc-created-${createdSeq++}`;
       setDocs((prev) => [
@@ -1295,6 +1328,16 @@ function DriveRedesignFixture() {
                                 data-ask-ai-calls={askAiCalls()}
                                 class="flex h-screen w-screen overflow-hidden bg-page text-ink"
                               >
+                                {/* The shell's Back control, for tests that
+                                    hold Drive's own Back to its look. */}
+                                <Show when={params.has('backReference')}>
+                                  <div
+                                    data-testid="split-back-reference"
+                                    class="fixed bottom-2 left-2 z-50"
+                                  >
+                                    <SplitBackButton onBack={() => {}} />
+                                  </div>
+                                </Show>
                                 <div
                                   id="fixture-main"
                                   ref={attachSplit}

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const FIXTURE_URL = '/src/features/drive-view/browser-test/drive-redesign.html';
 
@@ -10,6 +10,49 @@ test.beforeEach(async ({ page }) => {
     window.localStorage.clear();
   });
 });
+
+/** What a Back control looks like at rest and under the pointer. */
+async function backControlStyle(page: Page, button: Locator) {
+  const read = () =>
+    button.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const icon = el.querySelector('svg');
+      const iconStyle = icon ? getComputedStyle(icon) : undefined;
+      return {
+        width: style.width,
+        height: style.height,
+        padding: style.padding,
+        borderRadius: style.borderRadius,
+        borderWidth: style.borderWidth,
+        color: style.color,
+        background: `${style.backgroundColor} ${style.backgroundImage}`,
+        boxShadow: style.boxShadow,
+        icon: icon?.innerHTML,
+        iconWidth: iconStyle?.width,
+        iconHeight: iconStyle?.height,
+        iconPointerEvents: iconStyle?.pointerEvents,
+      };
+    });
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(250);
+  const rest = await read();
+  await button.hover();
+  await page.waitForTimeout(250);
+  const hovered = await read();
+  await page.mouse.move(1, 1);
+  return {
+    rest,
+    hover: {
+      color: hovered.color,
+      background: hovered.background,
+    },
+  };
+}
+
+const shareCalls = (page: Page) =>
+  page.evaluate(() => window.driveShareCalls ?? []);
+const copyLinkCalls = (page: Page) =>
+  page.evaluate(() => window.driveCopyLinkCalls ?? []);
 
 test('desktop My Drive unifies folders and files, supports inline expand, Grid, and long filename truncation', async ({
   page,
@@ -810,6 +853,136 @@ test('desktop Shared with me keeps a section whose read failed, with its own Try
   await expect(directSection.getByRole('alert')).toHaveCount(0);
 });
 
+test('desktop folder header: Back goes up one level with the shell Back control, and Share shares the open folder', async ({
+  page,
+}) => {
+  // Share's dialog warms its roster on hover; no service is reachable here.
+  await page.route('https://**', (route) => route.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?signedIn&backReference`);
+  const row = (id: string) => page.locator(`[data-drive-row-id="${id}"]`);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  const copyLink = page.getByRole('button', { name: 'Copy Share Link' });
+  const crumbs = page.getByRole('navigation', { name: 'Folders' });
+
+  // My Drive itself has no folder to share or level to go up from.
+  await expect(row('folder-product')).toBeVisible({ timeout: 15_000 });
+  await expect(share).toHaveCount(0);
+  await expect(crumbs).toHaveCount(0);
+
+  // Depth 1: Back returns to My Drive, and looks like the shell's Back.
+  await row('folder-product').click();
+  const upToMyDrive = crumbs.getByRole('button', { name: 'Up to My Drive' });
+  await expect(upToMyDrive).toBeVisible();
+  await expect(share).toBeVisible();
+  await expect(share).toContainText('Share');
+  const reference = page
+    .getByTestId('split-back-reference')
+    .getByRole('button');
+  expect(await backControlStyle(page, upToMyDrive)).toEqual(
+    await backControlStyle(page, reference)
+  );
+
+  // Share and Copy link act on the open folder.
+  await share.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Share folder');
+  await share.click();
+  await copyLink.click();
+  expect(await shareCalls(page)).toEqual([['folder-product']]);
+  expect(await copyLinkCalls(page)).toEqual(['folder-product']);
+
+  await upToMyDrive.click();
+  await expect(row('folder-engineering')).toBeVisible();
+  await expect(share).toHaveCount(0);
+
+  // Depth 2: Back returns to the parent folder, not to My Drive.
+  await row('folder-product').click();
+  await row('folder-specs').click();
+  await expect(row('folder-q3')).toBeVisible();
+  await crumbs.getByRole('button', { name: 'Up to Product' }).click();
+  await expect(row('folder-specs')).toBeVisible();
+  await expect(upToMyDrive).toBeVisible();
+
+  // Depth 4 collapses the middle crumbs; Back still goes up one level.
+  await row('folder-specs').click();
+  await row('folder-q3').click();
+  await row('folder-q3-assets').click();
+  await expect(
+    crumbs.getByRole('button', { name: 'Show parent folders' })
+  ).toBeVisible();
+  const upToQ3 = crumbs.getByRole('button', { name: 'Up to Q3 Launch' });
+  expect(await backControlStyle(page, upToQ3)).toEqual(
+    await backControlStyle(page, reference)
+  );
+  await share.click();
+  expect((await shareCalls(page)).at(-1)).toEqual(['folder-q3-assets']);
+  await upToQ3.click();
+  await expect(row('folder-q3-assets')).toBeVisible();
+  await expect(
+    crumbs.getByRole('button', { name: 'Up to Specs' })
+  ).toBeVisible();
+});
+
+test('desktop Share stays in a shared folder header, and a 500px pane keeps it as an icon', async ({
+  page,
+}) => {
+  await page.route('https://**', (route) => route.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?signedIn`);
+  const row = (id: string) => page.locator(`[data-drive-row-id="${id}"]`);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await expect(row('folder-product')).toBeVisible({ timeout: 15_000 });
+
+  // A folder shared with the viewer, who can't edit it, still offers Share:
+  // its dialog decides what this viewer may change.
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+  await row('folder-partner')
+    .getByText('Partner Portal', { exact: true })
+    .click();
+  await expect(row('doc-shared-sla')).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByRole('button', { name: 'More actions', exact: true })
+    .click();
+  await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'New subfolder' })
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await share.click();
+  expect(await shareCalls(page)).toEqual([['folder-partner']]);
+
+  // Narrow: Share drops its label before anything leaves the header, and
+  // New, Search, Share and Back stay inside it.
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'My Drive' })
+    .click();
+  await page.setViewportSize({ width: 500, height: 800 });
+  await row('folder-product').click();
+  await expect(share).toBeVisible();
+  await expect(share.locator('[data-header-action-label]')).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Up to My Drive' })
+  ).toBeVisible();
+  for (const control of [
+    share,
+    page.getByRole('button', { name: 'Copy Share Link' }),
+    page.getByRole('button', { name: 'New file or folder in Product' }),
+  ]) {
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(500);
+  }
+  const overflows = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1
+  );
+  expect(overflows).toBe(false);
+});
+
 test.describe('mobile phone width (390x844 touch)', () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -982,5 +1155,50 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Load more in Shared directly' })
     ).toHaveCount(0);
+  });
+
+  test('folder header Back goes up one level with the shell Back control, and Share shares the folder', async ({
+    page,
+  }) => {
+    await page.route('https://**', (route) => route.abort());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1&signedIn&backReference`);
+    const row = (id: string) => page.locator(`[data-drive-mobile-row="${id}"]`);
+    const share = page.getByRole('button', { name: 'Share', exact: true });
+
+    await expect(row('folder-product')).toBeVisible({ timeout: 15_000 });
+    await expect(share).toHaveCount(0);
+
+    await row('folder-product').click();
+    await expect(page.getByRole('heading', { name: 'Product' })).toBeVisible();
+    const upToMyDrive = page.getByRole('button', { name: 'Up to My Drive' });
+    const reference = page
+      .getByTestId('split-back-reference')
+      .getByRole('button');
+    expect(await backControlStyle(page, upToMyDrive)).toEqual(
+      await backControlStyle(page, reference)
+    );
+
+    // Icon only, with Copy link left to the folder's own sheet.
+    await expect(share).toBeVisible();
+    await expect(share.locator('[data-header-action-label]')).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'Copy Share Link' })
+    ).toHaveCount(0);
+    await share.click();
+    expect(await shareCalls(page)).toEqual([['folder-product']]);
+
+    await row('folder-specs').click();
+    await expect(page.getByRole('heading', { name: 'Specs' })).toBeVisible();
+    await page.getByRole('button', { name: 'Up to Product' }).click();
+    await expect(page.getByRole('heading', { name: 'Product' })).toBeVisible();
+    await upToMyDrive.click();
+    await expect(page.getByRole('heading', { name: 'My Drive' })).toBeVisible();
+    await expect(share).toHaveCount(0);
+
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflows).toBe(false);
   });
 });
