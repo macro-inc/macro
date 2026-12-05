@@ -4,7 +4,6 @@
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -24,7 +23,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import { Button } from '@ui/components/Button';
-import { Skeleton } from '@ui/components/Skeleton';
 import { LoroDoc } from 'loro-crdt';
 import {
   createSignal,
@@ -35,6 +33,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PptxSkeleton } from './components/pptx-skeleton';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -131,13 +130,7 @@ function PresentationHost(props: {
   });
 
   return (
-    <Switch
-      fallback={
-        <div class="flex size-full items-center justify-center text-ink-muted text-sm">
-          Opening presentation…
-        </div>
-      }
-    >
+    <Switch fallback={<PptxSkeleton />}>
       <Match when={failure()}>
         {(message) => (
           <div class="flex size-full items-center justify-center p-6 text-center text-ink-muted text-sm">
@@ -187,13 +180,7 @@ function CollaborativePresentationHost(props: {
     connect: () => connectPresentationSync(props.documentId),
   });
   return (
-    <Switch
-      fallback={
-        <div class="flex size-full items-center justify-center text-ink-muted text-sm">
-          Opening presentation…
-        </div>
-      }
-    >
+    <Switch fallback={<PptxSkeleton />}>
       <Match when={session.state().t === 'unshared'}>
         <PresentationHost {...props} canEdit={() => false} />
       </Match>
@@ -279,9 +266,7 @@ export default function PptxBlock(props: { share?: string }) {
   };
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={<Skeleton.Pane label={t('common.loading')} />}
-    >
+    <DocumentBlockContainer loadingFallback={<PptxSkeleton />}>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
         <Show
           when={isTouchDevice()}

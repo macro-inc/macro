@@ -4,18 +4,18 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
-import { BlockMediaSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { makeFileFromBlob } from '@service-storage/util/makeFileFromBlob';
 import { err, ok } from 'neverthrow';
+import { ImageSkeleton } from './component/ImageSkeleton';
 
 export const definition = defineBlock({
-  loading: BlockMediaSkeleton,
   name: 'image',
   description: 'views images',
   component: lazy(() => import('./component/Block')),
+  loading: ImageSkeleton,
   accepted: {
     png: 'image/png',
     jpg: 'image/jpeg',

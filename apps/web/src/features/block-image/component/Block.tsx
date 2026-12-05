@@ -1,16 +1,15 @@
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { FileSidePanelSections, SidePanel } from '@components/app/side-panel';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { blockFileSignal, blockMetadataSignal } from '@core/signal/load';
 import { setCopiedItem } from '@core/state/clipboard';
-import { Skeleton } from '@ui/components/Skeleton';
 import { onCleanup, onMount, Show } from 'solid-js';
 import { ImageHeader } from '../views/image-header';
 import { MobileImageHeader } from '../views/mobile/image-header';
 import { ImageContent } from './ImageContent';
+import { ImageSkeleton } from './ImageSkeleton';
 
 export default function BlockImage() {
   useBlockEntityCommands();
@@ -32,14 +31,7 @@ export default function BlockImage() {
   });
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={
-        <Skeleton.Media
-          label={t('common.loading')}
-          class="mx-auto max-w-3xl p-6"
-        />
-      }
-    >
+    <DocumentBlockContainer loadingFallback={<ImageSkeleton />}>
       <div class="size-full select-none overscroll-none overflow-hidden flex flex-col">
         <SidePanel.Layout defaultOpen={false} floating>
           <FileSidePanelSections />
@@ -47,14 +39,7 @@ export default function BlockImage() {
             <Show when={isTouchDevice()} fallback={<ImageHeader />}>
               <MobileImageHeader />
             </Show>
-            <Show
-              when={blockFileSignal()}
-              fallback={
-                <div class="flex size-full items-center justify-center">
-                  {/* Loading state handled by DocumentBlockContainer */}
-                </div>
-              }
-            >
+            <Show when={blockFileSignal()} fallback={<ImageSkeleton />}>
               {(file) => (
                 <ImageContent
                   file={file()}

@@ -1,5 +1,4 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
-import { BlockPagedSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { failedContentReason } from '@core/util/preview-pending';
 import { NOOP_SPAN } from '@macro-inc/observability';
@@ -7,6 +6,7 @@ import { fetchCurrentDocumentLocation } from '@queries/storage/document-location
 import { seedDocumentMetadata } from '@queries/storage/document-metadata';
 import { fetchFileDocumentOpenContext } from '@queries/storage/documentLoad/sync-document-context';
 import { err, ok } from 'neverthrow';
+import { DocxSkeleton } from './components/DocxSkeleton';
 
 /**
  * The collaborative DOCX editor. It owns the `write` block name, which is the
@@ -14,13 +14,13 @@ import { err, ok } from 'neverthrow';
  * rendering instead (see `fileTypeToBlockName`).
  */
 export const definition = defineBlock({
-  loading: BlockPagedSkeleton,
   name: 'write',
   description: 'Edit Word documents together',
   accepted: {
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
   component: lazy(() => import('./DocxBlock')),
+  loading: DocxSkeleton,
   liveTrackingEnabled: true,
   syncServiceEnabled: true,
   editPermissionEnabled: true,

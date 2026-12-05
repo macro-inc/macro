@@ -19,7 +19,6 @@ import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { useMessageRootsQuery } from '@queries/messages/document-messages';
-import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   Match,
@@ -29,6 +28,8 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { PdfSkeleton } from '../block-pdf/component/PdfSkeleton';
+import { DocxSkeleton } from './components/DocxSkeleton';
 import type { DocxBlockData } from './definition';
 import {
   createDocxDownload,
@@ -117,11 +118,7 @@ export default function DocxBlock(props: { share?: string }) {
   });
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={
-        <Skeleton.DocPage label={t('common.loading')} variant="paged" />
-      }
-    >
+    <DocumentBlockContainer loadingFallback={<DocxSkeleton />}>
       {/* On touch the header floats over the pane, so every state starts below it. */}
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-(--mobile-content-inset-top)">
         <Show
@@ -179,7 +176,7 @@ export default function DocxBlock(props: { share?: string }) {
                 <Match when={state().t === 'not-word'}>
                   {/* The pane already clears the header; the PDF viewer would pad for it again. */}
                   <div class="relative min-h-0 flex-1 touch:[--mobile-content-inset-top:0px]">
-                    <Suspense>
+                    <Suspense fallback={<PdfSkeleton />}>
                       <PdfDetail documentId={documentId} recordsOpen={false} />
                     </Suspense>
                   </div>
@@ -195,9 +192,7 @@ export default function DocxBlock(props: { share?: string }) {
                   </div>
                 </Match>
                 <Match when={!target()}>
-                  <div class="p-6 text-sm text-ink-muted">
-                    Opening document…
-                  </div>
+                  <DocxSkeleton />
                 </Match>
                 <Match when={target()} keyed>
                   {({ doc, original }) => {

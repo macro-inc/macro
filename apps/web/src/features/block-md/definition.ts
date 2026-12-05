@@ -1,5 +1,4 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
-import { BlockDocPageSkeleton } from '@core/component/BlockSkeletons';
 import { ENABLE_MARKDOWN_LIVE_COLLABORATION } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { NOOP_SPAN } from '@macro-inc/observability';
@@ -7,9 +6,9 @@ import { fetchSyncDocumentOpenContext } from '@queries/storage/documentLoad/sync
 import { makeFileFromBlob } from '@service-storage/util/makeFileFromBlob';
 import { createSyncServiceSource } from '@service-sync/source';
 import { err, ok } from 'neverthrow';
+import { MarkdownSkeleton } from './component/MarkdownSkeleton';
 
 export const definition = defineBlock({
-  loading: BlockDocPageSkeleton,
   name: 'md',
   description: 'write markdown notes',
   defaultFilename: 'New Document',
@@ -19,6 +18,7 @@ export const definition = defineBlock({
     { name: 'skill', defaultFileName: 'New Skill' },
   ],
   component: lazy(() => import('./component/Block')),
+  loading: MarkdownSkeleton,
   accepted: {
     md: 'text/markdown',
   },

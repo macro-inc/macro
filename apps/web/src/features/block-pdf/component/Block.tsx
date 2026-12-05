@@ -1,5 +1,4 @@
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { blockDataSignalAs, useBlockId, useIsNestedBlock } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -13,7 +12,6 @@ import {
 } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { useSearchParams } from '@solidjs/router';
-import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { usePdfDocument } from '../context/pdf-document-context';
 import type { PdfBlockData } from '../definition';
@@ -26,6 +24,7 @@ import {
   PdfDocumentContent,
   type PdfDocumentMethods,
 } from './PdfDocument';
+import { PdfSkeleton } from './PdfSkeleton';
 import { PdfSidePanelSections } from './sidepanel/PdfSidePanelSections';
 import { Tabs } from './Tabs';
 
@@ -50,11 +49,9 @@ export default function BlockPdf() {
 
   return (
     <DocumentBlockContainer
-      loadingFallback={
-        <Skeleton.DocPage label={t('common.loading')} variant="pdf" />
-      }
       fileLabel="PDF"
       offersDownload
+      loadingFallback={<PdfSkeleton />}
     >
       <PdfDocument
         documentId={documentId}

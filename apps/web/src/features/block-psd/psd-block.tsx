@@ -5,7 +5,6 @@
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { reloadApp } from '@app/observability/reload';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -26,7 +25,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import { Button } from '@ui/components/Button';
-import { Skeleton } from '@ui/components/Skeleton';
 import type { LoroDoc } from 'loro-crdt';
 import {
   createSignal,
@@ -37,6 +35,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PsdSkeleton } from './components/psd-skeleton';
 import { SessionNotice } from './components/session-notice';
 import {
   type PsdCollaboration,
@@ -61,17 +60,6 @@ interface Notice {
   message: string;
   action: string;
   onAction: () => void;
-}
-
-function Opening() {
-  return (
-    <div
-      class="flex size-full items-center justify-center text-ink-muted text-sm"
-      data-testid="psd-opening"
-    >
-      Opening document…
-    </div>
-  );
 }
 
 /**
@@ -148,7 +136,7 @@ function PsdHost(props: {
   });
 
   return (
-    <Switch fallback={<Opening />}>
+    <Switch fallback={<PsdSkeleton />}>
       <Match when={failure()}>
         {(message) => (
           <div class="flex size-full items-center justify-center p-6 text-center text-ink-muted text-sm">
@@ -243,7 +231,7 @@ function PsdSession(props: {
     return state.t === 'error' ? state.message : undefined;
   };
   return (
-    <Switch fallback={<Opening />}>
+    <Switch fallback={<PsdSkeleton />}>
       <Match when={session.state().t === 'unshared'}>
         <PsdHost {...props} canEdit={() => false} />
       </Match>
@@ -328,14 +316,7 @@ export default function PsdBlock(props: { share?: string }) {
   };
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={
-        <Skeleton.EditorFrame
-          label={t('common.loading')}
-          canvas={<Skeleton.Box aspect="4/3" class="w-[min(80%,960px)]" />}
-        />
-      }
-    >
+    <DocumentBlockContainer loadingFallback={<PsdSkeleton />}>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
         <Show
           when={isTouchDevice()}

@@ -1,5 +1,4 @@
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { FileSidePanelSections, SidePanel } from '@components/app/side-panel';
 import { useBlockId, useIsNestedBlock } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -10,7 +9,6 @@ import {
   blockUserAccessSignal,
 } from '@core/signal/load';
 import { lazy } from '@core/util/lazy';
-import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -26,6 +24,7 @@ import { CodeHeader } from '../views/code-header';
 import { MobileCodeHeader } from '../views/mobile/code-header';
 import { type CodeBlockMode, CodeContent } from './CodeContent';
 import { CodeMarkdown } from './CodeMarkdown';
+import { CodeSkeleton } from './CodeSkeleton';
 
 const UploadedWorkbook = lazy(
   () => import('../../block-spreadsheet/views/UploadedWorkbook')
@@ -55,10 +54,7 @@ export default function BlockCode() {
   );
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={<Skeleton.DocPage label={t('common.loading')} />}
-      usesCenterBar
-    >
+    <DocumentBlockContainer usesCenterBar loadingFallback={<CodeSkeleton />}>
       <Show when={!isNestedBlock} fallback={<CodeMarkdown />}>
         <div class="size-full select-none overscroll-none overflow-hidden flex flex-col items-end relative">
           <SidePanel.Layout defaultOpen={false} floating>

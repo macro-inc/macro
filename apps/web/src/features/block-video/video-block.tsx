@@ -4,17 +4,16 @@
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { FileSidePanelSections, SidePanel } from '@components/app/side-panel';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useCanComment, useIsDocumentOwner } from '@core/signal/permissions';
-import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { MacroVideoReview } from './macro-video-review';
 import { blockData } from './signal/blockData';
 import { MobileVideoHeader } from './views/mobile/video-header';
+import { VideoSkeleton } from './views/shared/video-skeleton';
 import { VideoHeader } from './views/video-header';
 
 export default function BlockVideo() {
@@ -24,15 +23,7 @@ export default function BlockVideo() {
   const isOwner = useIsDocumentOwner();
 
   return (
-    <DocumentBlockContainer
-      loadingFallback={
-        <Skeleton.Media
-          label={t('common.loading')}
-          aspect="16/9"
-          class="mx-auto max-w-3xl p-6"
-        />
-      }
-    >
+    <DocumentBlockContainer loadingFallback={<VideoSkeleton />}>
       <div class="relative flex size-full flex-col overflow-hidden overscroll-none">
         <SidePanel.Layout defaultOpen={false} floating>
           <FileSidePanelSections />

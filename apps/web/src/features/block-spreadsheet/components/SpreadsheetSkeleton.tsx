@@ -1,3 +1,4 @@
+import { Skeleton } from '@ui/components/Skeleton';
 import { For } from 'solid-js';
 
 // Matches SpreadsheetGrid at 100% zoom so the grid replaces this in place.
@@ -7,6 +8,8 @@ const DEFAULT_COLUMN_WIDTH = 100;
 const ROW_HEIGHT = 21;
 const COLUMN_HEADER_HEIGHT = 24;
 const ROW_HEADER_WIDTH = 46;
+// A cell's width inside its horizontal padding.
+const CELL_TEXT_WIDTH = DEFAULT_COLUMN_WIDTH - 12;
 const ROWS = Array.from({ length: 60 }, (_, index) => index);
 const COLUMNS = Array.from({ length: 24 }, (_, index) => index);
 
@@ -21,17 +24,13 @@ function placeholder(row: number, column: number) {
   return seed < 2 ? undefined : { width: 28 + seed * 3, start: false };
 }
 
-/** Loading state shaped like the grid, with a shimmer sweeping across it. */
+/** The grid before the sheet opens, its headers and figures in place. */
 export function SpreadsheetSkeleton(props: { label?: string }) {
-  const label = () => props.label ?? 'Opening spreadsheet';
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label={label()}
-      class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel opacity-100 transition-opacity duration-300 starting:opacity-0"
+    <Skeleton.Root
+      label={props.label ?? 'Opening spreadsheet'}
+      class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel"
     >
-      <span class="sr-only">{label()}…</span>
       <div
         class="flex shrink-0 bg-panel text-ink-muted select-none"
         style={{ height: `${COLUMN_HEADER_HEIGHT}px` }}
@@ -72,10 +71,11 @@ export function SpreadsheetSkeleton(props: { label?: string }) {
                       style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
                     >
                       {bar && (
-                        <div
-                          class="skeleton rounded-full"
-                          classList={{ 'h-2.5': row === 0, 'h-2': row > 0 }}
-                          style={{ width: `${bar.width}%` }}
+                        <Skeleton.Line
+                          size={row === 0 ? 'sm' : 'xs'}
+                          width={Math.round(
+                            (bar.width * CELL_TEXT_WIDTH) / 100
+                          )}
                         />
                       )}
                     </div>
@@ -86,6 +86,6 @@ export function SpreadsheetSkeleton(props: { label?: string }) {
           )}
         </For>
       </div>
-    </div>
+    </Skeleton.Root>
   );
 }

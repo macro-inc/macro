@@ -4,18 +4,17 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
-import { BlockEditorSkeleton } from '@core/component/BlockSkeletons';
 import { enablePsdEditor, isFeatureEnabled } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
+import { PsdSkeleton } from './components/psd-skeleton';
 
 /** Photoshop documents, large ones (`.psb`) too. */
 export const PSD_MIME = 'image/vnd.adobe.photoshop';
 
 export const definition = defineBlock({
-  loading: BlockEditorSkeleton,
   name: 'psd',
   description: 'edit Photoshop documents',
   accepted: {
@@ -23,6 +22,7 @@ export const definition = defineBlock({
     psb: PSD_MIME,
   },
   component: lazy(() => import('./psd-block')),
+  loading: PsdSkeleton,
   liveTrackingEnabled: true,
   async load(source, intent) {
     if (source.type !== 'dss') return LoadErrors.INVALID;

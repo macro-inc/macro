@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { FileSidePanelSections, SidePanel } from '@components/app/side-panel';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useBlockId } from '@core/block';
@@ -19,7 +18,6 @@ import { downloadFile } from '@filesystem/download';
 import { waitForDocumentContentReady } from '@queries/storage/document-location';
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
 import { createCallback } from '@solid-primitives/rootless';
-import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, onCleanup, onMount, Show, Suspense } from 'solid-js';
 import { SpreadsheetSkeleton } from '../../block-spreadsheet/components/SpreadsheetSkeleton';
 import { isUploadedWorkbook } from '../../block-spreadsheet/core/uploaded-workbook';
@@ -33,6 +31,7 @@ import { useGetFileBlob } from '../signal/blockData';
 import { MobileUnknownHeader } from '../views/mobile/unknown-header';
 import { UnknownHeader } from '../views/unknown-header';
 import { UnknownFilePreview } from './UnknownFilePreview';
+import { UnknownSkeleton } from './UnknownSkeleton';
 
 const UploadedWorkbook = lazy(
   () => import('../../block-spreadsheet/views/UploadedWorkbook')
@@ -40,9 +39,7 @@ const UploadedWorkbook = lazy(
 
 export default function BlockUnknown() {
   return (
-    <DocumentBlockContainer
-      loadingFallback={<Skeleton.DocPage label={t('common.loading')} />}
-    >
+    <DocumentBlockContainer loadingFallback={<UnknownSkeleton />}>
       <div class="size-full select-none overscroll-none overflow-hidden flex flex-col relative">
         <BlockUnknownContent />
       </div>
