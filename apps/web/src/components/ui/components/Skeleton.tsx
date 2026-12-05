@@ -565,13 +565,17 @@ function Board(
       name="Board"
       label={props.label}
       delay={props.delay}
-      class={cn('flex min-h-0 gap-3 overflow-hidden p-3', props.class)}
+      class={cn('flex min-h-0 gap-4 overflow-hidden px-4', props.class)}
     >
+      {/* The kanban lane frame: 21rem wide, its header, then cards. */}
       <For each={lanes()}>
         {(lane) => (
-          <span class="flex w-72 shrink-0 flex-col gap-2">
-            <span class="flex h-8 items-center px-1">
-              <Line size="sm" width="1/3" />
+          <span class="flex w-84 shrink-0 flex-col gap-2 self-start rounded-xl border border-edge-frame bg-inset p-2">
+            <span class="flex min-h-7 items-center gap-2 px-2 pt-1 pb-2">
+              <Circle size={4} />
+              <Line size="sm" width={lane % 2 === 0 ? 96 : 72} />
+              <Line size="xs" width={12} />
+              <Box radius="sm" class="ml-auto size-5" />
             </span>
             <For each={cards(lane)}>
               {() => <Box radius="lg" class="h-20 w-full" />}
