@@ -25,7 +25,7 @@ fn received(
     MailboxMessage {
         inbox: OWNER.to_owned(),
         thread: Some(thread.to_owned()),
-        macro_thread: None,
+        macro_thread: Some(Uuid::now_v7()),
         from: Some(Sender {
             name: name.map(str::to_owned),
             address: from.to_owned(),
@@ -103,6 +103,33 @@ fn a_message_out_of_the_inbox_and_untouched_is_archived() {
         only(&month).acts,
         acts(&[Act::Label("Receipts".to_owned()), Act::Archive])
     );
+}
+
+#[test]
+fn mail_out_of_the_inbox_whose_macro_thread_is_unknown_is_not_archived() {
+    let mut message = received("t1", "a@vendor.test", None, &["Receipts"], 3);
+    message.macro_thread = None;
+    let month = observe(&[message], &[], now());
+    assert_eq!(
+        only(&month).acts,
+        acts(&[Act::Label("Receipts".to_owned())])
+    );
+}
+
+#[test]
+fn one_forward_answers_only_the_newest_message_before_it_in_its_thread() {
+    let mut messages: Vec<MailboxMessage> = (3..8)
+        .map(|days| received("t1", "a@vendor.test", None, &["INBOX"], days))
+        .collect();
+    messages.push(sent("t1", "books@accounting.example", "Fwd: About t1", 2));
+    let month = observe(&messages, &[], now());
+    let forwarded: Vec<_> = month
+        .observed
+        .iter()
+        .filter(|message| !message.acts.is_empty())
+        .map(|message| message.at)
+        .collect();
+    assert_eq!(forwarded, vec![days_ago(3)]);
 }
 
 #[test]

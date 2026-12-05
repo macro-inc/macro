@@ -374,15 +374,47 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
             .push((at, forward));
     }
 
+    let received = |message: &MailboxMessage| {
+        !sent_by_owner(message)
+            && ![labels::DRAFT, labels::SPAM, labels::TRASH]
+                .iter()
+                .any(|label| has(message, label))
+    };
+    // A reply or forward answers the newest message received in its thread
+    // before it, and only that one: one forward late in a long thread is one
+    // act, not one for each message above it.
+    let mut received_in: HashMap<(&str, &str), Vec<(usize, DateTime<Utc>)>> = HashMap::new();
+    for (index, message) in messages.iter().enumerate() {
+        if let (true, Some(thread), Some(at)) =
+            (received(message), message.thread.as_deref(), message.at)
+        {
+            received_in
+                .entry((message.inbox.as_str(), thread))
+                .or_default()
+                .push((index, at));
+        }
+    }
+    let mut answered: HashMap<usize, Vec<Option<&[String]>>> = HashMap::new();
+    for (key, sends) in &sent {
+        let Some(received) = received_in.get(key) else {
+            continue;
+        };
+        for (sent_at, forward) in sends {
+            if let Some((index, _)) = received
+                .iter()
+                .filter(|(_, at)| at < sent_at)
+                .max_by_key(|(_, at)| *at)
+            {
+                answered.entry(*index).or_default().push(*forward);
+            }
+        }
+    }
+
     let observed = messages
         .iter()
-        .filter(|message| {
-            !sent_by_owner(message)
-                && ![labels::DRAFT, labels::SPAM, labels::TRASH]
-                    .iter()
-                    .any(|label| has(message, label))
-        })
-        .filter_map(|message| {
+        .enumerate()
+        .filter(|(_, message)| received(message))
+        .filter_map(|(index, message)| {
             let from = message
                 .from
                 .clone()
@@ -392,14 +424,7 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
             for label in message.labels.iter().filter(|label| is_user_label(label)) {
                 acts.insert(Act::Label(label.trim().to_owned()));
             }
-            let later = message
-                .thread
-                .as_deref()
-                .and_then(|thread| sent.get(&(message.inbox.as_str(), thread)))
-                .into_iter()
-                .flatten()
-                .filter(|(sent_at, _)| *sent_at > at);
-            for (_, forward) in later {
+            for forward in answered.get(&index).into_iter().flatten() {
                 match forward {
                     Some(to) => {
                         for address in *to {
@@ -423,7 +448,10 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
             let acted = acts
                 .iter()
                 .any(|act| matches!(act, Act::Reply | Act::Forward(_) | Act::Task));
-            if !has(message, labels::INBOX) && !acted {
+            // Out of the inbox with nothing done reads as archived, but
+            // only for mail whose Macro thread is known: without it, a task
+            // made from the thread can't be seen.
+            if !has(message, labels::INBOX) && !acted && message.macro_thread.is_some() {
                 acts.insert(Act::Archive);
             }
             Some(Observed {
