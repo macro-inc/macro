@@ -1,6 +1,7 @@
 //! Each area's port over its owning crate's admin service.
 
 mod images;
+pub mod mail;
 mod pg_audit;
 mod runtime;
 
