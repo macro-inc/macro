@@ -1,0 +1,387 @@
+.agents/skills/add-sdk-endpoint/SKILL.md
+  s_5171f1112662af::t_88c10050c6eb46 23-27
+.github/workflows/email_e2e.yml
+  s_5171f1112662af::t_3e875a55a06fe8 25,583-584
+.github/workflows/email_e2e_full_stack.yml
+  s_5171f1112662af::t_b53a8b66359030 27,466-468,471
+Cargo.lock
+  s_5171f1112662af::t_6ac8b2d3baf8da 22310
+apps/web/AGENTS.md
+  s_5171f1112662af::t_ff60675afe05d3 69-71
+apps/web/justfile
+  s_5171f1112662af::t_9e2714e2340a0f 340-351
+apps/web/src/components/app/mobile/MobileDrawer.tsx
+  s_5171f1112662af::t_78ad00a5beef2a 246
+apps/web/src/components/ui/components/Dialog.docs.tsx
+  s_5171f1112662af::t_7a015db3ea5177 1-86
+apps/web/src/features/auth/CalendarPermissionPrompt.tsx
+  s_5171f1112662af::t_bebf2fc5a64423 46
+apps/web/src/features/auth/GmailReauthenticationPrompt.tsx
+  s_5171f1112662af::t_71425903c0f894 3,25,34-36
+apps/web/src/features/calendar-view/components/SetupStatus.tsx
+  s_5171f1112662af::t_d0dc3ba8a1428d 44,77
+apps/web/src/features/email-compose/compose-adapter.ts
+  s_5171f1112662af::t_5dc5357b02e400 88,248
+apps/web/src/features/email-compose/compose-toast-feedback.ts
+  s_5171f1112662af::t_3f5a7738d1f7bd 1-59
+apps/web/src/features/email-compose/primitives/queued-send-notice.test.tsx
+  s_5171f1112662af::t_8c6f7889aba157 1-105
+apps/web/src/features/email-compose/primitives/queued-send-notice.ts
+  s_5171f1112662af::t_4c4848ad6210c2 52,79,115-117,119-120,134,162-163,178-179
+apps/web/src/features/email-compose/primitives/send-outcome.test.ts
+  s_5171f1112662af::t_012681ec527f15 1,21,47-60,552-586
+apps/web/src/features/email-compose/queued-send-status.test.tsx
+  s_5171f1112662af::t_bdf715b607bc45 232-234,236-242
+apps/web/src/features/email-compose/views/reply-input.tsx
+  s_5171f1112662af::t_be7326988a04d5 298-300
+apps/web/src/features/email-message/core/message-operation.test.ts
+  s_5171f1112662af::t_24f1f099cc6e85 1-60
+apps/web/src/features/email-message/core/message-operation.ts
+  s_5171f1112662af::t_76b31f53f6fdde 1-6,22-23,112-113,115-116,130-168
+apps/web/src/features/email-message/email-message-operation.tsx
+  s_5171f1112662af::t_93668a368098b1 11-20
+apps/web/src/features/email-message/queries/message-operation.ts
+  s_5171f1112662af::t_853fa7cf7c0e79 70-71
+apps/web/src/features/email-message/views/message-operation-recovery.test.tsx
+  s_5171f1112662af::t_2637aa541dd387 9-30
+apps/web/src/features/email-message/views/message-operation-recovery.tsx
+  s_5171f1112662af::t_5570c712930bf4 22,57,71-80
+apps/web/src/features/email-view/components/EmailEmptyState.connect.test.tsx
+  s_5171f1112662af::t_64e4d86ce9d816 1-363
+apps/web/src/features/email-view/components/EmailEmptyState.inbox.test.tsx
+  s_5171f1112662af::t_b71e23d66ff249 1-180
+apps/web/src/features/email-view/components/EmailEmptyState.tsx
+  s_5171f1112662af::t_cb9c603b0a18e9 2-5,12-16,20-24,26,35-36,39-40,43-44,47-48,51-52,55-56,59-60,63-64,67-68,71-72,75-78,81-82,85-86,89-90,95-130,140-168,180-189,195,199-211,213-214,216-223,228,232-233,235,241,246-248,250-252,260,267-271,275-276,283,287-288,297-345,355
+apps/web/src/features/email-view/components/EmailList.tsx
+  s_5171f1112662af::t_51e4e20fc1b428 37,158-159,855
+apps/web/src/features/email-view/core/empty-state.test.ts
+  s_5171f1112662af::t_0db38611e2ea7e 1-76
+apps/web/src/features/email-view/core/empty-state.ts
+  s_5171f1112662af::t_e1b45e2d6d356d 1-72
+apps/web/src/features/email-view/queries/link-in-view.ts
+  s_5171f1112662af::t_e3c9708cb08f94 1-11
+apps/web/src/features/home/components/HomeEmptyState.tsx
+  s_5171f1112662af::t_e8aa79ea92dd37 2,11-13,55
+apps/web/src/features/home/components/HomeList.tsx
+  s_5171f1112662af::t_b7703f2a5a3680 42,152-153,760
+apps/web/src/features/notifications/components/NotificationMuteMenu.tsx
+  s_5171f1112662af::t_adfddea572ab1c 15-16,159-162,165,171-173,175-176,179,189,198,200,204-205,207-208,211,220
+apps/web/src/features/onboarding/components/google-accounts-step.tsx
+  s_5171f1112662af::t_cd280f94626894 4,9,13-30,40-41,50-52,70,73,77,92-94,112-115,163,199,217-236,251
+apps/web/src/features/onboarding/context/onboarding-context.tsx
+  s_5171f1112662af::t_e466081f9f3aa2 45,131-132
+apps/web/src/features/onboarding/create-app-onboarding-context.ts
+  s_5171f1112662af::t_e762d7f0b4a61c 25-29,261,268-277
+apps/web/src/features/onboarding/tests/fake-onboarding-context.ts
+  s_5171f1112662af::t_adc349ae9d73cb 44,281
+apps/web/src/features/onboarding/views/email-step.tsx
+  s_5171f1112662af::t_a32fa3f16235ea 19,50,59,67-73
+apps/web/src/features/onboarding/views/onboarding-flow-view.test.tsx
+  s_5171f1112662af::t_3981ae2f3deaea 1356-1407
+apps/web/src/features/settings/Email.tsx
+  s_5171f1112662af::t_0211c54990b721 5,17,27,31,41,47,133,140-147,295,306-321,388-407,517-524,556-565,567-571,573-577,579-612,614-618,622-627,637-649,652-657,675,691-697
+apps/web/src/features/settings/ImapMailboxSettings.tsx
+  s_5171f1112662af::t_269354edd0ce5b 1-245
+apps/web/src/features/settings/MobileSettingsSheet.tsx
+  s_5171f1112662af::t_0cb55a4334a546 100-107
+apps/web/src/features/settings/components/imap-mailbox-parts.tsx
+  s_5171f1112662af::t_680556826858ba 1-163
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_5171f1112662af::t_7b7f14b90682e2 7,14-18,76-81,87-108,110-112,114,120,122,152,155,158-164,167,191-197
+apps/web/src/features/settings/core/imap-folder-settings.test.ts
+  s_5171f1112662af::t_f6cd6029b8cfa9 1-108
+apps/web/src/features/settings/core/imap-folder-settings.ts
+  s_5171f1112662af::t_a5012545d87f4b 1-115
+apps/web/src/features/settings/primitives/imap-mailbox-settings.ts
+  s_5171f1112662af::t_c4cf95a35a6520 1-113
+apps/web/src/features/soup/SoupEntityActionsMenu.test.tsx
+  s_5171f1112662af::t_15022ddbe24419 1-134
+apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.tsx
+  s_5171f1112662af::t_db79b71f655217 133-136
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts
+  s_5171f1112662af::t_68486b477ed4d4 696
+apps/web/src/lib/core/component/Toast/Toast.test.tsx
+  s_5171f1112662af::t_73c6ba21d09ab0 344-360
+apps/web/src/lib/core/component/Toast/Toast.tsx
+  s_5171f1112662af::t_557f27a8d82bfa 232-244,397-400,433,435,494,512,528,545
+apps/web/src/lib/core/component/Toast/ToastRegion.tsx
+  s_5171f1112662af::t_46f854de4d03c3 21,55
+apps/web/src/lib/core/email-link/BetaBadge.tsx
+  s_5171f1112662af::t_d88d53096841ee 1,4-5,8
+apps/web/src/lib/core/email-link/ImapConnectDialog.tsx
+  s_5171f1112662af::t_cf197ffc1555b9 527,535,566-568,675,687
+apps/web/src/lib/core/email-link/ProviderDialog.test.tsx
+  s_5171f1112662af::t_03f7ff35791827 59,77,140
+apps/web/src/lib/core/email-link/ProviderDialog.tsx
+  s_5171f1112662af::t_a523bf143e6812 23,59,61,74-75,78,82,90,95,98,108,117-118,127-128,139
+apps/web/src/lib/i18n/locales/en.ts
+  s_5171f1112662af::t_1e7d39c6b114ce 32-33,118-119
+apps/web/src/lib/i18n/locales/en/email-connect.ts
+  s_5171f1112662af::t_d5839ea278c6b9 1-39
+apps/web/src/lib/i18n/locales/en/email-empty.ts
+  s_5171f1112662af::t_66321ab15fc6f4 1-54
+apps/web/src/lib/i18n/locales/en/imap.ts
+  s_5171f1112662af::t_71388cfd08f8dc 2-6,66,83,85
+apps/web/src/lib/queries/auth/account-scope.test.tsx
+  s_5171f1112662af::t_d000e9f9e473e9 27-30,38,51-53,173-227,413-430
+apps/web/src/lib/queries/auth/account-scope.ts
+  s_5171f1112662af::t_a02037971c7a05 22-23
+apps/web/src/lib/queries/calendar/first-sync.ts
+  s_5171f1112662af::t_5022397d2a4a1a 79
+apps/web/src/lib/queries/contacts/list-priority.ts
+  s_5171f1112662af::t_3da3e600c7aa6e 10
+apps/web/src/lib/queries/email/imap.ts
+  s_5171f1112662af::t_bacb9b4ce0c44d 1-3,5-8,10-18,20,25-28,36-95
+apps/web/src/lib/queries/email/inbox-suggestion.test.ts
+  s_5171f1112662af::t_43d8eae3c5e24a 1-90
+apps/web/src/lib/queries/email/keys.ts
+  s_5171f1112662af::t_633c155616d858 9-11
+apps/web/src/lib/queries/email/label-names.ts
+  s_5171f1112662af::t_4d73457831fd22 3,41,102-105
+apps/web/src/lib/queries/email/link.ts
+  s_5171f1112662af::t_d77695846198e8 5,99-135
+apps/web/src/lib/queries/email/settings.test.ts
+  s_5171f1112662af::t_6b692e07c56d05 289-298,300-322,324
+apps/web/src/lib/queries/email/sync.ts
+  s_5171f1112662af::t_539bd3ee23ad5d 50-51,89-91,93-99
+apps/web/tests/email-e2e/README.md
+  s_5171f1112662af::t_1901fdc060a268 22-25,69-72,74-76,91-93,224-226,335-354
+apps/web/tests/email-e2e/full-stack-assistant.spec.ts
+  s_5171f1112662af::t_deb4300de41d8f 212
+apps/web/tests/email-e2e/full-stack-imap.spec.ts
+  s_5171f1112662af::t_fca311f6fcdfe5 1-303
+apps/web/tests/email-e2e/global-setup.ts
+  s_5171f1112662af::t_de17056e4d2321 6-7,11,22-35,54-55
+apps/web/tests/email-e2e/harness/drafts.ts
+  s_5171f1112662af::t_09b5e0937aca3b 1,195-229
+apps/web/tests/email-e2e/harness/fixtures.ts
+  s_5171f1112662af::t_621c73dd618f0b 10,15,22,50-51,85-88,90,126-142,244-245,264-268
+apps/web/tests/email-e2e/harness/front.ts
+  s_5171f1112662af::t_9ef1e75bf12538 21,27-30
+apps/web/tests/email-e2e/harness/gateway.ts
+  s_5171f1112662af::t_c2d97725545802 1,3-12
+apps/web/tests/email-e2e/harness/local-stack.ts
+  s_5171f1112662af::t_3d51a281421b49 220-221
+apps/web/tests/email-e2e/harness/states-settings.ts
+  s_5171f1112662af::t_1fa82a997bba74 13,34,52,58,75-78,122-123,143
+apps/web/tests/email-e2e/ledger/README.md
+  s_5171f1112662af::t_24353ed411b0b8 25-41
+apps/web/tests/email-e2e/ledger/derive.ts
+  s_5171f1112662af::t_ec8213c9352fbc 36,273-276,280-290,295-296
+apps/web/tests/email-e2e/ledger/evidence.ts
+  s_5171f1112662af::t_acaeb0b1c7c141 13
+apps/web/tests/email-e2e/ledger/imap.test.ts
+  s_5171f1112662af::t_e421dd468266e8 1-69
+apps/web/tests/email-e2e/ledger/imap.ts
+  s_5171f1112662af::t_c878119ae4812e 1-76
+apps/web/tests/email-e2e/ledger/ledger.test.ts
+  s_5171f1112662af::t_b9a80f8e454e98 7,23-30
+apps/web/tests/email-e2e/ledger/ledger.ts
+  s_5171f1112662af::t_a1523177c0e3be 16,26,236,292,659-664,720,770-785,823
+apps/web/tests/email-e2e/ledger/manifest/imap.ts
+  s_5171f1112662af::t_341b8029e41947 1-19
+apps/web/tests/email-e2e/ledger/manifest/network.ts
+  s_5171f1112662af::t_54f35ae63533f2 1,77-91
+apps/web/tests/email-e2e/ledger/manifest/send.ts
+  s_5171f1112662af::t_828d20539b0cfa 548,571,575,578,1789
+apps/web/tests/email-e2e/ledger/manifest/settings.ts
+  s_5171f1112662af::t_00751f10f2a32b 489,499
+apps/web/tests/email-e2e/ledger/manifest/thread.ts
+  s_5171f1112662af::t_ade006ed2416c0 1434
+apps/web/tests/email-e2e/ledger/manifest/types.ts
+  s_5171f1112662af::t_826534a8dfccaf 92
+apps/web/tests/email-e2e/ledger/proofs.tsv
+  s_5171f1112662af::t_abfe229377d58c 743,817,822
+apps/web/tests/email-e2e/ledger/report.ts
+  s_5171f1112662af::t_8b8ed6b5dabce6 25,113,132,526-535,543-544,632,729-731,772
+apps/web/tests/email-e2e/scheduled-failure.spec.ts
+  s_5171f1112662af::t_9626156c8935c6 15
+apps/web/tests/email-e2e/send-delivery.spec.ts
+  s_5171f1112662af::t_0ad2ab58e63455 6,13,191-198,200-215,318
+apps/web/tests/email-e2e/send-outcome.spec.ts
+  s_5171f1112662af::t_7c6f8c0906ff1c 43-45
+apps/web/tests/email-e2e/states-send1-failures.spec.ts
+  s_5171f1112662af::t_cc68e0f268fd30 10,68-71,114-115
+apps/web/tests/email-e2e/states-settings-accounts.spec.ts
+  s_5171f1112662af::t_77aa23d77ccc6d 45-51,59-71,75-76
+apps/web/tests/email-e2e/ways-saved-views-sidebar.spec.ts
+  s_5171f1112662af::t_694b2a8478a2c1 108,113-118,128-141,145
+apps/web/tests/email-e2e/ways-settings-connect.spec.ts
+  s_5171f1112662af::t_8d5710324204e5 32-33,61-62,64-74,83-116
+apps/web/tests/native/README.md
+  s_5171f1112662af::t_43b2927a566c90 110-112
+apps/web/tests/native/fixtures/server.test.ts
+  s_5171f1112662af::t_04aceddc8caf34 167-188
+apps/web/tests/native/fixtures/server.ts
+  s_5171f1112662af::t_50160420629d83 109-113,147-148,407-410
+apps/web/tests/native/runner.ts
+  s_5171f1112662af::t_b6322c68576477 257-260,262-265
+apps/web/vite.base.ts
+  s_5171f1112662af::t_5de1f0d689f31c 6-11,666-682,687-691,704
+crates/agent_mailbox/Cargo.toml
+  s_5171f1112662af::t_5ec67b129692ee 19,22-25,64
+crates/agent_mailbox/src/domain/admin.rs
+  s_5171f1112662af::t_713346f3a04206 10,27-31
+crates/agent_mailbox/src/domain/admin/commands.rs
+  s_5171f1112662af::t_88e9170257e080 1-209
+crates/agent_mailbox/src/inbound/admin_router.rs
+  s_5171f1112662af::t_ce879ca98df709 4-5,14-15,22-25,65,77,84,93-110,113-115,118-119,121,125,131,144,152
+crates/agent_mailbox/src/inbound/admin_router/test.rs
+  s_5171f1112662af::t_f81029a1311414 12
+crates/email_e2e/coverage/checks.tsv
+  s_5171f1112662af::t_1fc355c60227b1 387-392
+crates/email_e2e/coverage/entrypoints.tsv
+  s_5171f1112662af::t_4506329022c6a2 86-87,110,134-135
+crates/email_e2e/coverage/functions.toml
+  s_5171f1112662af::t_d1dfca81a15dc6 3,10,21,193,1256-1261
+crates/email_e2e/coverage/imap-functions.tsv
+  s_5171f1112662af::t_cdeb66475144ef 1-3
+crates/email_e2e/coverage/proofs.tsv
+  s_5171f1112662af::t_f74067531bcb7f 356-357
+crates/email_e2e/src/api.rs
+  s_5171f1112662af::t_8bcfce6e6b9c9c 3,11,49-79,179-186
+crates/email_e2e/src/aws.rs
+  s_5171f1112662af::t_554f72af91e2e3 36-37,77-78,100-106,116,212-230,235-245,452-453,455,462,479,492
+crates/email_e2e/src/aws/test.rs
+  s_5171f1112662af::t_4b34d262cf0d3a 10-16,47-53
+crates/email_e2e/src/imap.rs
+  s_5171f1112662af::t_36c4cc816a6360 1-14,17-21,23-28,31-58,61-104,106-108,110-148,150-157,161-172,174-191,193-194,198-213,216-217
+crates/email_e2e/src/lib.rs
+  s_5171f1112662af::t_59f3719a12ceb9 21,45
+crates/email_e2e/src/macro_services.rs
+  s_5171f1112662af::t_6829632c8d8a67 122,215,224,587-588,594-600
+crates/email_e2e/src/macro_services/test.rs
+  s_5171f1112662af::t_f038043e37d140 11
+crates/email_e2e/src/process.rs
+  s_5171f1112662af::t_969537f6a0f16f 51,169-176
+crates/email_e2e/src/stack.rs
+  s_5171f1112662af::t_02078b5ff77dce 110-111,187,210-221,343,353,616-621,626,658,1123-1126,1331-1352,1445,1648
+crates/email_e2e/src/stack/environment.rs
+  s_5171f1112662af::t_41f5a6cd69ab20 11,147-152,162-164
+crates/email_e2e/src/user.rs
+  s_5171f1112662af::t_166c8e50b02e5f 38,80,155-179
+crates/email_e2e/tests/imap.rs
+  s_5171f1112662af::t_fc43a667d079c9 1-658
+crates/email_e2e/tests/sync_parked_work_recovery.rs
+  s_5171f1112662af::t_4247ea484e1d1c 1-172
+crates/hosted_runtimes/AGENTS.md
+  s_5171f1112662af::t_07042ce1b33811 38
+crates/hosted_runtimes/src/domain.rs
+  s_5171f1112662af::t_aa12e71b1f1ff1 8
+crates/hosted_runtimes/src/domain/computer_admin.rs
+  s_5171f1112662af::t_7b9724c10ae431 1-6,8-10,15,18-24,26-27,29-48,51-56,61-137,141-142,144-173,177,191-325,330-336,340-350,352-417
+crates/hosted_runtimes/src/domain/computer_admin/test.rs
+  s_5171f1112662af::t_228b0f99831ff6 1-19,22,24-25,28-52,57-65,72-78,82-114,118-123,127-128,130-137,139-143,145-146,151-153,155-178,180-184,188-199,201-209,213-224,226-229,233-234,236-256,258-261,263-307
+crates/hosted_runtimes/src/domain/operator.rs
+  s_5171f1112662af::t_30b45b686d8a6e 26
+crates/hosted_runtimes/src/domain/operator/computer_admin.rs
+  s_5171f1112662af::t_e76445167f4afc 1-56
+crates/teammates_control/AGENTS.md
+  s_5171f1112662af::t_8d7a561472d02e 47-48
+crates/teammates_control/Cargo.toml
+  s_5171f1112662af::t_3b46364daa7297 11,31,50
+crates/teammates_control/src/domain/areas/computers.rs
+  s_5171f1112662af::t_9ac7d462bdcf65 1-8
+crates/teammates_control/src/domain/areas/mail.rs
+  s_5171f1112662af::t_6c37d675f16202 4-5,7-10
+crates/teammates_control/src/domain/command.rs
+  s_5171f1112662af::t_fbdf09d43d7601 10,34,55
+crates/teammates_control/src/domain/control_plane.rs
+  s_5171f1112662af::t_242c5da359e2be 8,47
+crates/teammates_control/src/domain/ports.rs
+  s_5171f1112662af::t_7d2efab229edad 9,48-49
+crates/teammates_control/src/inbound/admin_router/test.rs
+  s_5171f1112662af::t_5e5bb549e43bfb 22-24,30-31,88-102,107,118,124,132,213-238,257-259,314,346-355,364,419
+crates/teammates_control/src/outbound.rs
+  s_5171f1112662af::t_c812e0c918a347 3
+crates/teammates_control/src/outbound/computers.rs
+  s_5171f1112662af::t_0cb0461961a469 1-38
+crates/teammates_control/src/outbound/mail.rs
+  s_5171f1112662af::t_145d41f1eb9163 10,94-99,104-115
+docker/imap-lab/AGENTS.md
+  s_5171f1112662af::t_7a57e47ff776f8 34-35
+docs/agent-guide/email.md
+  s_5171f1112662af::t_568c8baff452c8 103-184,204-210,217-221,288-289,511-512,1821-1826,1831-1834,1843-1863,2430
+docs/agent-guide/navigation.md
+  s_5171f1112662af::t_0bca2d29d7c409 2009-2013
+docs/agent-guide/onboarding.md
+  s_5171f1112662af::t_2692ca7c694d79 87-89
+docs/agent-guide/settings.md
+  s_5171f1112662af::t_be822eb911e6bf 92-94,522-523
+docs/architecture/imap-engine.md
+  s_5171f1112662af::t_79bded1f085811 618,873-912
+docs/architecture/macro-computers.md
+  s_5171f1112662af::t_c74faa46517c0a 26-27
+docs/design/brain-migrations.md
+  s_5171f1112662af::t_d25691b41f4fb2 175-179
+docs/development/ci.md
+  s_5171f1112662af::t_1ee3b6b368ad80 129-139
+docs/runbooks/agent-teammates-prod.md
+  s_5171f1112662af::t_fbc69172aa6f82 457,460-462
+docs/runbooks/firecracker-computers.md
+  s_5171f1112662af::t_d7c8af6caebecc 235-239,241-242,245-249,252,254-255,258-259,327,331-334
+packages/teammate/behavior/capabilities/migrations/context.ts
+  s_5171f1112662af::t_71eb64987aab73 38-48,58-60,107
+packages/teammate/behavior/capabilities/migrations/decide.ts
+  s_5171f1112662af::t_a107b66fbaeb98 53-54,64-73,243,275-311,377,380-457,461-462,464-467,469,480-481,494-495
+packages/teammate/behavior/capabilities/migrations/index.ts
+  s_5171f1112662af::t_6c96603ad405e8 162,197-200,218
+packages/teammate/behavior/capabilities/migrations/test/decide.test.ts
+  s_5171f1112662af::t_498ad8ade3c90d 8,12-16,18,46-50,91,370,412,452-549
+packages/teammate/behavior/index.ts
+  s_5171f1112662af::t_a31a18c6834405 45-49,51,351-365
+postmortems/2026/2026-12-05-pr14145-restart-onto-a-brain-migration-s-answer-once-nothing-runs.md
+  s_5171f1112662af::t_9d849f27de9f0a 1-63
+postmortems/2026/2026-12-05-pr14146-keep-the-mute-menu-s-choices-when-its-row-refreshes.md
+  s_5171f1112662af::t_e87533512c0bd8 1-63
+postmortems/2026/2026-12-05-pr14147-count-distinct-metadata-pages-in-the-native-e2e.md
+  s_5171f1112662af::t_03de8e3ffbd2f2 1-60
+services/agent_harness_service/src/runtime_operations.rs
+  s_5171f1112662af::t_bc2c5a54edd4af 2-3,15,60
+tooling/just/rust.just
+  s_5171f1112662af::t_80f32eb303991a 45,87-93
+tooling/teammates_admin/src/computers.rs
+  s_5171f1112662af::t_6d8aeec481733f 1-5,7,12-16,18,21,30-56,72-76,101-107,110,112-116,120-140,142-170,172-189,194-230,232-239
+tooling/teammates_admin/src/computers/test.rs
+  s_5171f1112662af::t_1d18b728699326 1,8-24,29-35,40-41,47-67,71-76,79-80,82,85-86,88
+tooling/teammates_admin/src/main.rs
+  s_5171f1112662af::t_32a1afe6504c68 56
+tooling/xtask/crates/xtask_email_coverage/src/list.rs
+  s_5171f1112662af::t_cf60a7a4193d97 280-282
+tooling/xtask/crates/xtask_email_coverage/src/list/test.rs
+  s_5171f1112662af::t_feac7c4c434257 142-157
+tooling/xtask/crates/xtask_email_coverage/src/report.rs
+  s_5171f1112662af::t_b7ae5712b43297 38-39,161-162,174-175,197-198,206,229,252,466,505,534,590,593,634,641,645,661,671,716,758,770,801,887,890,900,964,993
+tooling/xtask/crates/xtask_email_coverage/src/report/gaps.rs
+  s_5171f1112662af::t_53e106386300de 12,38-42,65-69
+tooling/xtask/crates/xtask_email_coverage/src/report/ledger.rs
+  s_5171f1112662af::t_55ebf951d6ea97 18-19,60-61,78-79,100,108,110-111,260,281,303,322-342,344-345,369-397,454,462,465
+tooling/xtask/crates/xtask_email_coverage/src/report/render.rs
+  s_5171f1112662af::t_115df420e80787 117-119,270-272,316-342,624,637-666
+tooling/xtask/crates/xtask_email_coverage/src/report/test.rs
+  s_5171f1112662af::t_f22c90e3f46795 1179-1282
+tooling/xtask/crates/xtask_email_coverage/src/row.rs
+  s_5171f1112662af::t_902fbd700baae6 63-65
+tooling/xtask/crates/xtask_workflows/src/workflows/email_e2e.rs
+  s_5171f1112662af::t_7eaa4dd997a62c 78,266-268
+tooling/xtask/crates/xtask_workflows/src/workflows/email_e2e_full_stack.rs
+  s_5171f1112662af::t_2c7ab44fe1d2bc 73
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/email_e2e_full_stack.sh
+  s_5171f1112662af::t_f6aa464f8cabd8 12-14,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a76acf8641f2c7513d376e5c85fe7d3b8ebb2d7f",
+  "prompts": {},
+  "sessions": {
+    "s_5171f1112662af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d6d36bc-e348-413d-a2cf-434e9b408a51",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
