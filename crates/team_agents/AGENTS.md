@@ -42,5 +42,6 @@ pool routes run in agent_harness_service. Computer lifecycle is
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
 - People (`domain::people`): owner only (programs, internal callers: 404).
   Records are the agent's pushed files, read live; Macro keeps nothing.
-- `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
-  (agent's own key, creator's rollout) over `AgentModelCosts`.
+- `GET /team_agents/me/costs` and `/me/owner_time_zone` share `PATCH
+  /team_agents/me` auth (agent's own key, creator's rollout); the zone is
+  calendar_events' `PersonTimeZones`.

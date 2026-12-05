@@ -832,6 +832,19 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing::outbound::PgUsageReader::new(db.clone()),
         ),
     ));
+    let team_agent_owner_time_zone = Arc::new(
+        team_agents::domain::owner_time_zone::AgentOwnerTimeZones::new(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+            team_agents::outbound::team_membership::TeamsMembership::new(teams_service.clone()),
+            agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+            feature_flags.clone(),
+            team_agents::outbound::calendar_time_zones::CalendarTimeZones(
+                calendar_events::domain::service::CalendarService::new(
+                    calendar_events::outbound::pg::PgCalendarRepository::new(db.clone()),
+                ),
+            ),
+        ),
+    );
     let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
         agent_mailbox::outbound::pg::PgAgentMailboxRepository::new(db.clone()),
     ));
@@ -1086,6 +1099,7 @@ async fn run_server() -> anyhow::Result<()> {
             team_agents_service,
             team_agent_oversight,
             team_agent_own_costs,
+            team_agent_owner_time_zone,
             shown_emails,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
