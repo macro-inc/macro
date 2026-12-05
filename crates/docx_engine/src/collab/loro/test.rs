@@ -263,3 +263,46 @@ fn paragraphs_carry_the_ids_peers_gave_them() {
         read.paragraph_texts()
     );
 }
+
+#[test]
+fn deeply_nested_blocks_still_come_after_their_parents() {
+    // A chain 80 blocks deep whose ids sort deepest first.
+    let blocks: Vec<BlockRecord> = (0..80)
+        .map(|level| BlockRecord {
+            id: BlockId::new(&format!("{:03}", 200 - level)),
+            k: "sdt".to_owned(),
+            p: if level == 0 {
+                String::new()
+            } else {
+                format!("{:03}", 201 - level)
+            },
+            o: "a".to_owned(),
+            a: String::new(),
+            x: String::new(),
+            t: None,
+        })
+        .collect();
+    let doc = LoroDoc::new();
+    write_state(
+        &doc,
+        &CollabState {
+            blocks,
+            ..CollabState::default()
+        },
+    )
+    .unwrap();
+
+    let read = read_state(&doc);
+
+    let mut seen = std::collections::HashSet::new();
+    assert_eq!(read.blocks.len(), 80);
+    for block in &read.blocks {
+        assert!(
+            block.p.is_empty() || seen.contains(block.p.as_str()),
+            "{} comes before its parent {}",
+            block.id.as_str(),
+            block.p
+        );
+        seen.insert(block.id.as_str().to_owned());
+    }
+}
