@@ -58,9 +58,9 @@ pub async fn ws_handler(
     // token, an agent or an internal service connecting for them.
     let seen = authorization.authorization.user.is_human_session();
 
-    // Others may be about to take this instance for dead and delete the rows
-    // of any socket it takes, so its client would hear nothing sent from
-    // elsewhere. It retries and lands on a healthy instance.
+    // This instance's heartbeat is overdue: it is about to exit, and others
+    // may take it for dead and delete the rows of any socket it takes. The
+    // client retries and lands on a healthy instance.
     if !ctx.connection_manager.is_accepting() {
         tracing::debug!("refusing a socket while this gateway's heartbeat is lapsed");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -107,7 +107,11 @@ async fn handle_websocket_connection(
         )
         .await
     {
-        tracing::error!(error=?err, "unable to add initial connection entry");
+        if ctx.connection_manager.is_accepting() {
+            tracing::error!(error=?err, "unable to add initial connection entry");
+        } else {
+            tracing::debug!(error=?err, "refused a socket while this gateway's heartbeat is lapsed");
+        }
         return;
     }
 
@@ -137,12 +141,13 @@ async fn handle_websocket_connection(
     };
 
     tokio::select! {
-        res = sender_task => {
-            res.inspect(|_| tracing::debug!("sender task finished"))
-                .inspect_err(|err| {
-                    tracing::error!(error=?err, "sender task failed");
-                }).ok();
-        }
+        res = sender_task => match res {
+            Ok(_) => tracing::debug!("sender task finished"),
+            // Dropping a connection aborts its forwarder: a refused send, or
+            // an instance letting its sockets go.
+            Err(err) if err.is_cancelled() => tracing::debug!("sender task aborted"),
+            Err(err) => tracing::error!(error=?err, "sender task failed"),
+        },
         res = receiver_task => {
             res.inspect(|_| tracing::debug!("receiver task finished"))
                 .inspect_err(|err| {

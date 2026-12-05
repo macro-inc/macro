@@ -10,145 +10,313 @@ use crate::{
     },
     model::connection::StoredConnectionEntity,
     service::{
-        connection::ConnectionRepo,
-        gateway_registry::{RegistrySnapshot, bounded, unix_millis},
+        connection::{ConnectionRepo, OrphanRemoval},
+        gateway_registry::{RegistrySnapshot, bounded},
     },
 };
-use anyhow::Result;
 use futures::{StreamExt, stream};
+use opentelemetry::trace::{SpanContext, TraceContextExt as _};
 use std::{
-    collections::{HashMap, hash_map::Entry},
-    sync::Arc,
+    collections::{HashMap, HashSet, hash_map::RandomState},
+    hash::BuildHasher,
+    sync::{Arc, Mutex, PoisonError},
 };
 use tokio::{
     sync::{mpsc, watch},
     time::Instant,
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tracing::Instrument;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 #[cfg(test)]
 mod test;
+
+/// The most sends one pruner round links to.
+const SENDER_LINKS_PER_ROUND: usize = 16;
+
+/// An orphaned row a send handed to the pruner.
+pub(crate) struct QueuedOrphan {
+    entry: StoredConnectionEntity,
+    /// The span of the send that queued it, which the round that handles it
+    /// links to.
+    queued_by: SpanContext,
+}
+
+impl QueuedOrphan {
+    pub(crate) fn new(entry: StoredConnectionEntity, queued_by: SpanContext) -> Self {
+        Self { entry, queued_by }
+    }
+}
+
+/// The current span's context, to link a round to the send that queued its
+/// rows.
+pub(crate) fn current_span_context() -> SpanContext {
+    tracing::Span::current()
+        .context()
+        .span()
+        .span_context()
+        .clone()
+}
+
+/// Which orphaned rows are queued for the pruner or were tried moments ago,
+/// shared by the sends that queue rows and the pruner. Concurrent sends to
+/// one entity read the same rows, and this keeps them from queuing each more
+/// than once.
+#[derive(Debug, Default)]
+pub(crate) struct OrphanLedger {
+    marks: Mutex<HashMap<u64, Mark>>,
+    /// Keys rows by a hash of their key, so a send checks its rows without
+    /// copying their keys. Two rows that collide only delay one of them.
+    hasher: RandomState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Queued,
+    /// The pruner tried to delete it then, whatever came of it.
+    Attempted(Instant),
+}
+
+impl OrphanLedger {
+    /// Offers `entries` to `send` in order, up to `limit` it takes, skipping
+    /// rows queued already or tried within [ORPHAN_PRUNE_DEDUPE_WINDOW]. Stops
+    /// at the first `send` refuses. Returns how many it took.
+    pub(crate) fn queue(
+        &self,
+        entries: &[&StoredConnectionEntity],
+        limit: usize,
+        mut send: impl FnMut(&StoredConnectionEntity) -> bool,
+    ) -> usize {
+        let now = Instant::now();
+        let mut marks = self.lock();
+        let mut queued = 0;
+        for entry in entries {
+            if queued >= limit {
+                break;
+            }
+            let key = self.key(entry);
+            match marks.get(&key) {
+                Some(Mark::Queued) => continue,
+                Some(Mark::Attempted(at))
+                    if now.saturating_duration_since(*at) < ORPHAN_PRUNE_DEDUPE_WINDOW =>
+                {
+                    continue;
+                }
+                _ => {}
+            }
+            if marks.len() >= ORPHAN_PRUNE_DEDUPE_CAPACITY && !marks.contains_key(&key) {
+                // Attempts are remembered only to spare repeat deletes.
+                marks.retain(|_, mark| *mark == Mark::Queued);
+                if marks.len() >= ORPHAN_PRUNE_DEDUPE_CAPACITY {
+                    break;
+                }
+            }
+            if !send(entry) {
+                break;
+            }
+            marks.insert(key, Mark::Queued);
+            queued += 1;
+        }
+        queued
+    }
+
+    /// Notes that the pruner tried to delete `entry` at `at`.
+    fn attempted(&self, entry: &StoredConnectionEntity, at: Instant) {
+        let key = self.key(entry);
+        self.lock().insert(key, Mark::Attempted(at));
+    }
+
+    /// Forgets `entry`, which the pruner kept, so a later send can queue it.
+    fn release(&self, entry: &StoredConnectionEntity) {
+        let key = self.key(entry);
+        self.lock().remove(&key);
+    }
+
+    /// Forgets attempts older than [ORPHAN_PRUNE_DEDUPE_WINDOW].
+    fn expire(&self, now: Instant) {
+        self.lock().retain(|_, mark| match mark {
+            Mark::Queued => true,
+            Mark::Attempted(at) => now.saturating_duration_since(*at) < ORPHAN_PRUNE_DEDUPE_WINDOW,
+        });
+    }
+
+    fn key(&self, entry: &StoredConnectionEntity) -> u64 {
+        self.hasher.hash_one((&entry.pk, &entry.sk))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Mark>> {
+        self.marks.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// Deletes queued orphaned rows that are still orphaned when it gets to them.
 pub(crate) struct OrphanPruner {
     persistence: Arc<dyn ConnectionRepo>,
     snapshot: watch::Receiver<RegistrySnapshot>,
-    /// Rows handled within [ORPHAN_PRUNE_DEDUPE_WINDOW], by key, with when.
-    recent: HashMap<(String, String), Instant>,
+    ledger: Arc<OrphanLedger>,
 }
 
 /// What one round of the pruner did with its batch.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct PruneRound {
-    /// Rows handled within the dedupe window, left alone.
-    pub duplicate: usize,
-    /// Rows the current registry snapshot no longer judges orphaned.
+    /// Rows the registry snapshot no longer judged orphaned when their turn
+    /// came.
     pub kept: usize,
     pub deleted: usize,
+    /// Rows gone, replaced or pinged since they were read, left alone.
+    pub superseded: usize,
     pub failed: usize,
+    /// Rows left when the instance began shutting down.
+    pub cancelled: usize,
+}
+
+enum Outcome {
+    Kept,
+    Removed(OrphanRemoval),
+    Failed(anyhow::Error),
+}
+
+impl Outcome {
+    fn name(&self) -> &'static str {
+        match self {
+            Outcome::Kept => "kept",
+            Outcome::Removed(OrphanRemoval::Deleted) => "deleted",
+            Outcome::Removed(OrphanRemoval::Superseded) => "superseded",
+            Outcome::Failed(_) => "failed",
+        }
+    }
 }
 
 impl OrphanPruner {
     pub(crate) fn new(
         persistence: Arc<dyn ConnectionRepo>,
         snapshot: watch::Receiver<RegistrySnapshot>,
+        ledger: Arc<OrphanLedger>,
     ) -> Self {
         Self {
             persistence,
             snapshot,
-            recent: HashMap::new(),
+            ledger,
         }
     }
 
-    /// Deletes the rows of `batch` the current registry snapshot still
-    /// judges orphaned, unless they were handled moments ago. Each delete is
+    /// Deletes the rows of `batch` the registry snapshot still judges
+    /// orphaned when each one's turn comes, until `shutdown`. Each delete is
     /// conditional on the row being the one that was read, so a row
-    /// rewritten since is kept.
+    /// rewritten or pinged since is kept.
     #[tracing::instrument(
         name = "connection_gateway.prune_orphaned_entries",
         skip_all,
         fields(
             queued_count = batch.len(),
-            duplicate_count = tracing::field::Empty,
             kept_count = tracing::field::Empty,
             deleted_count = tracing::field::Empty,
+            superseded_count = tracing::field::Empty,
             failed_count = tracing::field::Empty,
+            cancelled_count = tracing::field::Empty,
         )
     )]
-    pub(crate) async fn prune(&mut self, batch: Vec<StoredConnectionEntity>) -> PruneRound {
-        let queued = batch.len();
-        let unseen = self.unseen(batch);
-        let duplicate = queued - unseen.len();
-
-        let orphaned: Vec<StoredConnectionEntity> = {
-            let snapshot = self.snapshot.borrow();
-            let liveness = snapshot.liveness_at(unix_millis());
-            unseen
-                .into_iter()
-                .filter(|entry| liveness.is_orphaned(entry))
-                .collect()
-        };
-        let kept = queued - duplicate - orphaned.len();
-
-        let attempted = orphaned.len();
-        // Owned rows and repository: a closure over borrowed ones makes the
-        // spawned loop's future fail its `Send` bound.
-        let results: Vec<Result<()>> = stream::iter(orphaned)
-            .map(|entry| {
-                let persistence = Arc::clone(&self.persistence);
-                async move { bounded(persistence.remove_orphaned_entry(&entry)).await }
-            })
-            .buffer_unordered(CONNECTION_CLEANUP_CONCURRENCY)
-            .collect()
-            .await;
-        let mut errors = results.into_iter().filter_map(Result::err);
-        let first_error = errors.next();
-        let failed = first_error.as_ref().map_or(0, |_| 1 + errors.count());
-        let round = PruneRound {
-            duplicate,
-            kept,
-            deleted: attempted - failed,
-            failed,
-        };
-
+    pub(crate) async fn prune(
+        &self,
+        batch: Vec<QueuedOrphan>,
+        shutdown: &CancellationToken,
+    ) -> PruneRound {
         let span = tracing::Span::current();
-        span.record("duplicate_count", round.duplicate);
+        link_senders(&span, &batch);
+        self.ledger.expire(Instant::now());
+
+        let queued = batch.len();
+        // Owned rows, receiver and repository: a closure over borrowed ones
+        // makes the spawned loop's future fail its `Send` bound.
+        let mut outcomes = std::pin::pin!(
+            stream::iter(batch)
+                .map(|queued| {
+                    let persistence = Arc::clone(&self.persistence);
+                    let snapshot = self.snapshot.clone();
+                    let ledger = Arc::clone(&self.ledger);
+                    async move { prune_one(&*persistence, &snapshot, &ledger, queued.entry).await }
+                })
+                .buffer_unordered(CONNECTION_CLEANUP_CONCURRENCY)
+                .take_until(shutdown.cancelled())
+        );
+
+        let mut round = PruneRound::default();
+        let mut first_error = None;
+        while let Some(outcome) = outcomes.next().await {
+            match outcome {
+                Outcome::Kept => round.kept += 1,
+                Outcome::Removed(OrphanRemoval::Deleted) => round.deleted += 1,
+                Outcome::Removed(OrphanRemoval::Superseded) => round.superseded += 1,
+                Outcome::Failed(error) => {
+                    round.failed += 1;
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        round.cancelled = queued - round.kept - round.deleted - round.superseded - round.failed;
+
         span.record("kept_count", round.kept);
         span.record("deleted_count", round.deleted);
+        span.record("superseded_count", round.superseded);
         span.record("failed_count", round.failed);
+        span.record("cancelled_count", round.cancelled);
         if let Some(error) = first_error {
             tracing::warn!(
                 error = ?error,
-                failed,
-                attempted,
+                failed = round.failed,
+                queued,
                 "failed to delete connection rows left by a dead gateway"
             );
         }
         round
     }
+}
 
-    /// The rows of `batch` not handled within the dedupe window, marking
-    /// them handled now.
-    fn unseen(&mut self, batch: Vec<StoredConnectionEntity>) -> Vec<StoredConnectionEntity> {
-        let now = Instant::now();
-        self.recent
-            .retain(|_, handled| now.duration_since(*handled) < ORPHAN_PRUNE_DEDUPE_WINDOW);
-        if self.recent.len() >= ORPHAN_PRUNE_DEDUPE_CAPACITY {
-            self.recent.clear();
+/// Links `span` to the sends that queued `batch`, up to
+/// [SENDER_LINKS_PER_ROUND] of them.
+fn link_senders(span: &tracing::Span, batch: &[QueuedOrphan]) {
+    let mut linked = HashSet::new();
+    for queued in batch {
+        if linked.len() >= SENDER_LINKS_PER_ROUND {
+            break;
         }
-        batch
-            .into_iter()
-            .filter(
-                |entry| match self.recent.entry((entry.pk.clone(), entry.sk.clone())) {
-                    Entry::Occupied(_) => false,
-                    Entry::Vacant(slot) => {
-                        slot.insert(now);
-                        true
-                    }
-                },
-            )
-            .collect()
+        let sender = &queued.queued_by;
+        if sender.is_valid() && linked.insert(sender.span_id()) {
+            span.add_link(sender.clone());
+        }
     }
+}
+
+/// Deletes `entry` if the registry snapshot still judges it orphaned now:
+/// judged when its turn comes, not when its batch began, so a heartbeat seen
+/// since keeps it.
+async fn prune_one(
+    persistence: &dyn ConnectionRepo,
+    snapshot: &watch::Receiver<RegistrySnapshot>,
+    ledger: &OrphanLedger,
+    entry: StoredConnectionEntity,
+) -> Outcome {
+    let span = tracing::info_span!(
+        "connection_gateway.delete_orphaned_entry",
+        outcome = tracing::field::Empty,
+    );
+    let orphaned = snapshot.borrow().liveness().is_orphaned(&entry);
+    let outcome = if orphaned {
+        let result = bounded(persistence.remove_orphaned_entry(&entry))
+            .instrument(span.clone())
+            .await;
+        ledger.attempted(&entry, Instant::now());
+        match result {
+            Ok(removal) => Outcome::Removed(removal),
+            Err(error) => Outcome::Failed(error),
+        }
+    } else {
+        ledger.release(&entry);
+        Outcome::Kept
+    };
+    span.record("outcome", outcome.name());
+    outcome
 }
 
 /// Runs `pruner` on `tracker` until `shutdown`, and returns the queue that
@@ -157,15 +325,15 @@ pub(crate) fn spawn(
     pruner: OrphanPruner,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
-) -> mpsc::Sender<StoredConnectionEntity> {
+) -> mpsc::Sender<QueuedOrphan> {
     let (queue, rows) = mpsc::channel(ORPHAN_PRUNE_QUEUE_CAPACITY);
     tracker.spawn(prune_rounds(pruner, rows, shutdown));
     queue
 }
 
 async fn prune_rounds(
-    mut pruner: OrphanPruner,
-    mut rows: mpsc::Receiver<StoredConnectionEntity>,
+    pruner: OrphanPruner,
+    mut rows: mpsc::Receiver<QueuedOrphan>,
     shutdown: CancellationToken,
 ) {
     let mut batch = Vec::with_capacity(ORPHAN_PRUNE_BATCH);
@@ -177,6 +345,6 @@ async fn prune_rounds(
         if received == 0 {
             break;
         }
-        pruner.prune(std::mem::take(&mut batch)).await;
+        pruner.prune(std::mem::take(&mut batch), &shutdown).await;
     }
 }

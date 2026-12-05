@@ -214,3 +214,74 @@ fn a_registry_item_reads_as_its_gateway_with_whatever_times_it_holds() {
     nameless.remove("SK");
     assert_eq!(read_gateway_record(&nameless), None);
 }
+
+fn orphaned_entry(gateway: Option<&str>, last_ping: Option<u64>) -> StoredConnectionEntity {
+    StoredConnectionEntity {
+        pk: "#document#document-id".to_owned(),
+        sk: "connection-id".to_owned(),
+        entity_type: EntityType::Document,
+        entity_id: "document-id".to_owned(),
+        connection_id: "connection-id".to_owned(),
+        created_at: 1000,
+        user_id: "macro|viewer@example.com".to_owned(),
+        last_ping,
+        gateway_id: gateway.map(GatewayId::from),
+    }
+}
+
+fn offline_client() -> aws_sdk_dynamodb::Client {
+    aws_sdk_dynamodb::Client::from_conf(
+        aws_sdk_dynamodb::Config::builder()
+            .behavior_version(aws_sdk_dynamodb::config::BehaviorVersion::latest())
+            .region(aws_sdk_dynamodb::config::Region::new("us-east-1"))
+            .build(),
+    )
+}
+
+/// The condition and values of the delete for `entry`, checking that it
+/// uses every name and value it declares, which DynamoDB requires.
+fn orphan_delete_condition(
+    entry: &StoredConnectionEntity,
+) -> (String, HashMap<String, AttributeValue>) {
+    let client = offline_client();
+    let request = orphan_delete(&client, "connections", entry);
+    let input = request.as_input();
+    let condition = input.get_condition_expression().clone().unwrap();
+    let values = input.get_expression_attribute_values().clone().unwrap();
+    let names = input.get_expression_attribute_names().clone().unwrap();
+    for placeholder in names.keys().chain(values.keys()) {
+        assert!(
+            condition.contains(placeholder.as_str()),
+            "{placeholder} is declared but unused in {condition}"
+        );
+    }
+    (condition, values)
+}
+
+#[test]
+fn an_orphan_delete_applies_only_to_the_row_as_it_was_read() {
+    let (condition, values) = orphan_delete_condition(&orphaned_entry(Some("dead"), Some(2000)));
+
+    assert_eq!(
+        condition,
+        "#gateway_id = :gateway_id AND #created_at = :created_at AND #last_ping = :last_ping"
+    );
+    assert_eq!(values[":gateway_id"], AttributeValue::S("dead".to_owned()));
+    assert_eq!(values[":created_at"], AttributeValue::N("1000".to_owned()));
+    assert_eq!(
+        values[":last_ping"],
+        AttributeValue::N("2000".to_owned()),
+        "a ping since the read keeps the row"
+    );
+}
+
+#[test]
+fn an_orphan_delete_of_a_row_read_without_a_gateway_or_ping_requires_both_still_absent() {
+    let (condition, values) = orphan_delete_condition(&orphaned_entry(None, None));
+
+    assert_eq!(
+        condition,
+        "attribute_not_exists(#gateway_id) AND #created_at = :created_at AND attribute_not_exists(#last_ping)"
+    );
+    assert_eq!(values.len(), 1);
+}

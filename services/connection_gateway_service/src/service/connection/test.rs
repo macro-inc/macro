@@ -194,7 +194,10 @@ impl ConnectionRepo for EmptyEntityRepo {
         unimplemented!()
     }
 
-    async fn remove_orphaned_entry(&self, _entry: &StoredConnectionEntity) -> anyhow::Result<()> {
+    async fn remove_orphaned_entry(
+        &self,
+        _entry: &StoredConnectionEntity,
+    ) -> anyhow::Result<OrphanRemoval> {
         unimplemented!()
     }
 
@@ -326,4 +329,72 @@ fn a_manager_that_never_started_the_pruner_queues_nothing() {
     };
 
     assert_eq!(manager.queue_orphaned_entries(&[&entry]), 0);
+}
+
+fn entry(connection_id: &str, gateway: Option<&str>, created_at: u64) -> StoredConnectionEntity {
+    StoredConnectionEntity {
+        pk: "#document#document-id".to_owned(),
+        sk: connection_id.to_owned(),
+        entity_type: model_entity::EntityType::Document,
+        entity_id: "document-id".to_owned(),
+        connection_id: connection_id.to_owned(),
+        created_at,
+        user_id: "macro|viewer@example.com".to_owned(),
+        last_ping: None,
+        gateway_id: gateway.map(GatewayId::from),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_send_skips_rows_of_dead_gateways_and_notes_the_ones_it_does_not_know() {
+    let manager = ConnectionManager::new(UnusedRepo);
+    let now = crate::service::gateway_registry::unix_millis();
+    let half_an_hour_ago = now - 30 * 60 * 1000;
+    let rows = [
+        entry("left-behind", Some("dead"), half_an_hour_ago),
+        entry("held-elsewhere", Some("alive"), half_an_hour_ago),
+        entry("on-a-new-gateway", Some("new"), half_an_hour_ago),
+        entry("legacy", None, half_an_hour_ago),
+    ];
+    let ids = |entries: &[&StoredConnectionEntity]| -> Vec<String> {
+        entries
+            .iter()
+            .map(|entry| entry.connection_id.clone())
+            .collect()
+    };
+
+    let unread = manager.partition_orphaned(rows.iter().collect());
+    assert!(!unread.snapshot_fresh);
+    assert!(
+        unread.orphaned.is_empty(),
+        "nothing is judged before a read"
+    );
+    assert!(
+        manager.take_heard_of().is_empty(),
+        "nor noted from a snapshot that cannot speak for anyone"
+    );
+
+    manager.publish_registry_snapshot(RegistrySnapshot::new(
+        tokio::time::Instant::now(),
+        now,
+        vec![crate::service::gateway_registry::GatewayRecord {
+            gateway_id: GatewayId::from("alive"),
+            booted_at: Some(now - 10 * 60 * 1000),
+            heartbeat_at: Some(now),
+        }],
+        HashSet::from([GatewayId::from("dead")]),
+    ));
+    let partitioned = manager.partition_orphaned(rows.iter().collect());
+
+    assert!(partitioned.snapshot_fresh);
+    assert_eq!(ids(&partitioned.orphaned), vec!["left-behind"]);
+    assert_eq!(
+        ids(&partitioned.live),
+        vec!["held-elsewhere", "on-a-new-gateway", "legacy"]
+    );
+    assert_eq!(
+        manager.take_heard_of(),
+        HashSet::from([GatewayId::from("new")])
+    );
+    assert!(manager.take_heard_of().is_empty());
 }

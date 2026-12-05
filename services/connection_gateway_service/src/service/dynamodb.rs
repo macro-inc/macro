@@ -1,10 +1,11 @@
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::tracking::{EntityConnection, UserEntityConnection};
-use crate::service::connection::{ConnectionManager, ConnectionRepo};
+use crate::service::connection::{ConnectionManager, ConnectionRepo, OrphanRemoval};
 use crate::service::gateway_registry::{GatewayRecord, GatewayRegistry};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use aws_sdk_dynamodb::error::{ProvideErrorMetadata, SdkError};
+use aws_sdk_dynamodb::operation::delete_item::builders::DeleteItemFluentBuilder;
 use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
 use connection_gateway_models::fanout::GatewayId;
 use ensure_exists::dynamodb::{CreateTableErr, DefineTable, DynamoClientWrapper};
@@ -402,32 +403,13 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
         Ok(())
     }
 
-    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> Result<()> {
-        // Pinned to the row as read: a row rewritten since, by a ping or for
-        // another instance, has a new `created_at` or `gateway_id` and stays.
-        let request = self
-            .client
-            .delete_item()
-            .table_name(self.table_exists.as_ref())
-            .key("PK", AttributeValue::S(entry.pk.clone()))
-            .key("SK", AttributeValue::S(entry.sk.clone()))
-            .expression_attribute_names("#gateway_id", GATEWAY_ID_ATTRIBUTE)
-            .expression_attribute_names("#created_at", CREATED_AT_ATTRIBUTE)
-            .expression_attribute_values(
-                ":created_at",
-                AttributeValue::N(entry.created_at.to_string()),
-            );
-        let request = match &entry.gateway_id {
-            Some(gateway) => request
-                .condition_expression("#gateway_id = :gateway_id AND #created_at = :created_at")
-                .expression_attribute_values(":gateway_id", AttributeValue::S(gateway.0.clone())),
-            None => request.condition_expression(
-                "attribute_not_exists(#gateway_id) AND #created_at = :created_at",
-            ),
-        };
-        match request.send().await {
-            Ok(_) => Ok(()),
-            Err(e) if is_condition_failure(&e) => Ok(()),
+    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> Result<OrphanRemoval> {
+        match orphan_delete(&self.client, self.table_exists.as_ref(), entry)
+            .send()
+            .await
+        {
+            Ok(_) => Ok(OrphanRemoval::Deleted),
+            Err(e) if is_condition_failure(&e) => Ok(OrphanRemoval::Superseded),
             Err(e) => {
                 Err(aws_sdk_dynamodb::Error::from(e)).context("failed to delete orphaned row")
             }
@@ -520,11 +502,58 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
     }
 }
 
+/// The delete of `entry`, a row read naming a dead instance, pinned to the
+/// row as read: a row since replaced (by a reconnect or for another
+/// instance) has a new `created_at` or `gateway_id`, and one since pinged a
+/// new `last_ping`, and stays.
+fn orphan_delete(
+    client: &aws_sdk_dynamodb::Client,
+    table: &str,
+    entry: &StoredConnectionEntity,
+) -> DeleteItemFluentBuilder {
+    let request = client
+        .delete_item()
+        .table_name(table)
+        .key("PK", AttributeValue::S(entry.pk.clone()))
+        .key("SK", AttributeValue::S(entry.sk.clone()))
+        .expression_attribute_names("#gateway_id", GATEWAY_ID_ATTRIBUTE)
+        .expression_attribute_names("#created_at", CREATED_AT_ATTRIBUTE)
+        .expression_attribute_names("#last_ping", LAST_PING_ATTRIBUTE)
+        .expression_attribute_values(
+            ":created_at",
+            AttributeValue::N(entry.created_at.to_string()),
+        );
+    let (gateway_condition, request) = match &entry.gateway_id {
+        Some(gateway) => (
+            "#gateway_id = :gateway_id",
+            request
+                .expression_attribute_values(":gateway_id", AttributeValue::S(gateway.0.clone())),
+        ),
+        None => ("attribute_not_exists(#gateway_id)", request),
+    };
+    let (ping_condition, request) = match entry.last_ping {
+        Some(last_ping) => (
+            "#last_ping = :last_ping",
+            request.expression_attribute_values(
+                ":last_ping",
+                AttributeValue::N(last_ping.to_string()),
+            ),
+        ),
+        None => ("attribute_not_exists(#last_ping)", request),
+    };
+    request.condition_expression(format!(
+        "{gateway_condition} AND #created_at = :created_at AND {ping_condition}"
+    ))
+}
+
 /// The attribute naming the gateway instance that wrote a row.
 const GATEWAY_ID_ATTRIBUTE: &str = "gateway_id";
 
 /// The attribute holding when a row was written, in unix milliseconds.
 const CREATED_AT_ATTRIBUTE: &str = "created_at";
+
+/// The attribute holding when a row was last pinged, in unix milliseconds.
+const LAST_PING_ATTRIBUTE: &str = "last_ping";
 
 /// The registry attributes holding an instance's boot time and latest
 /// heartbeat, in unix milliseconds.

@@ -1,7 +1,7 @@
 use super::*;
 use connection_gateway::model::connection::StoredConnectionEntity;
 use connection_gateway::model::tracking::{EntityConnection, UserEntityConnection};
-use connection_gateway::service::connection::ConnectionRepo;
+use connection_gateway::service::connection::{ConnectionRepo, OrphanRemoval};
 use std::sync::Arc;
 use stream::domain::{
     ItemId, ItemStream, Result as StreamResult, StreamEvent, StreamId, StreamRepo,
@@ -115,8 +115,11 @@ impl ConnectionRepo for MockConnectionRepo {
     async fn remove_entity(&self, _entity: &EntityConnection<'_>) -> anyhow::Result<()> {
         Ok(())
     }
-    async fn remove_orphaned_entry(&self, _entry: &StoredConnectionEntity) -> anyhow::Result<()> {
-        Ok(())
+    async fn remove_orphaned_entry(
+        &self,
+        _entry: &StoredConnectionEntity,
+    ) -> anyhow::Result<OrphanRemoval> {
+        Ok(OrphanRemoval::Deleted)
     }
     async fn update_last_entity_ping(
         &self,

@@ -1,4 +1,4 @@
-use super::ConnectionRepo;
+use super::{ConnectionRepo, OrphanRemoval};
 use crate::model::{
     connection::StoredConnectionEntity,
     tracking::{EntityConnection, UserEntityConnection},
@@ -55,7 +55,10 @@ impl ConnectionRepo for UnusedRepo {
         unimplemented!()
     }
 
-    async fn remove_orphaned_entry(&self, _entry: &StoredConnectionEntity) -> anyhow::Result<()> {
+    async fn remove_orphaned_entry(
+        &self,
+        _entry: &StoredConnectionEntity,
+    ) -> anyhow::Result<OrphanRemoval> {
         unimplemented!()
     }
 
@@ -78,7 +81,7 @@ impl ConnectionRepo for UnusedRepo {
 }
 
 /// Deletes rows for tests of cleanup: records every delete, can fail the
-/// ones for chosen connection ids, and can hang every delete.
+/// ones for chosen connection ids, and can hold or hang every delete.
 #[derive(Default)]
 pub(crate) struct CleanupRepo {
     /// Connection ids of the orphaned rows deleted, in order.
@@ -87,12 +90,22 @@ pub(crate) struct CleanupRepo {
     pub connections_removed: std::sync::Mutex<Vec<String>>,
     /// Connection ids whose deletes fail.
     pub failing: Vec<&'static str>,
+    /// Connection ids whose orphaned rows changed since they were read.
+    pub superseded: Vec<&'static str>,
     /// Whether every delete waits forever.
     pub hanging: bool,
+    /// Every delete waits until this reads `true`.
+    pub gate: Option<tokio::sync::watch::Receiver<bool>>,
+    /// How many deletes have started.
+    pub entered: tokio::sync::watch::Sender<usize>,
 }
 
 impl CleanupRepo {
     async fn delete(&self, connection_id: &str) -> anyhow::Result<()> {
+        self.entered.send_modify(|entered| *entered += 1);
+        if let Some(gate) = &self.gate {
+            gate.clone().wait_for(|open| *open).await?;
+        }
         if self.hanging {
             std::future::pending::<()>().await;
         }
@@ -153,11 +166,17 @@ impl ConnectionRepo for CleanupRepo {
         unimplemented!()
     }
 
-    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> anyhow::Result<()> {
+    async fn remove_orphaned_entry(
+        &self,
+        entry: &StoredConnectionEntity,
+    ) -> anyhow::Result<OrphanRemoval> {
         self.delete(&entry.connection_id).await?;
+        if self.superseded.contains(&entry.connection_id.as_str()) {
+            return Ok(OrphanRemoval::Superseded);
+        }
         self.orphans_removed
             .send_modify(|removed| removed.push(entry.connection_id.clone()));
-        Ok(())
+        Ok(OrphanRemoval::Deleted)
     }
 
     async fn update_last_entity_ping(

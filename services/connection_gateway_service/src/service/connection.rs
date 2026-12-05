@@ -1,24 +1,28 @@
 use crate::{
-    constants::{CONNECTION_CLEANUP_CONCURRENCY, ORPHAN_PRUNE_LIMIT_PER_SEND},
+    constants::{
+        CONNECTION_CLEANUP_CONCURRENCY, GATEWAY_HEARD_OF_CAPACITY, ORPHAN_PRUNE_LIMIT_PER_SEND,
+    },
     model::{
         connection::{Connection, StoredConnectionEntity},
         message::{Message, OutgoingMessage},
         tracking::{EntityConnection, UserEntityConnection},
     },
     service::{
-        gateway_registry::{RegistrySnapshot, bounded, unix_millis},
-        orphan_pruner::{self, OrphanPruner},
+        gateway_registry::{Lease, RegistrySnapshot, bounded},
+        orphan_pruner::{self, OrphanLedger, OrphanPruner, QueuedOrphan},
     },
 };
 use anyhow::Result;
 use async_trait::async_trait;
+use connection_gateway_models::fanout::GatewayId;
 use dashmap::DashMap;
 use futures::{StreamExt, stream};
 use model_entity::Entity;
 use std::{
+    collections::HashSet,
     sync::{
-        Arc, OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicUsize, Ordering},
     },
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -29,7 +33,10 @@ use tokio::{
     },
     task::AbortHandle,
 };
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::{
+    sync::{CancellationToken, WaitForCancellationFutureOwned},
+    task::TaskTracker,
+};
 
 #[cfg(test)]
 pub(crate) mod fake;
@@ -76,9 +83,12 @@ pub trait ConnectionRepo: Send + Sync {
     /// Deletes a [StoredConnectionEntity] from the database
     async fn remove_entity(&self, entity: &EntityConnection<'_>) -> anyhow::Result<()>;
 
-    /// Deletes `entry`, a row whose gateway instance is gone, unless a row
-    /// for another instance has replaced it since it was read.
-    async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> anyhow::Result<()>;
+    /// Deletes `entry`, a row whose gateway instance is gone, unless it has
+    /// been replaced or pinged since it was read.
+    async fn remove_orphaned_entry(
+        &self,
+        entry: &StoredConnectionEntity,
+    ) -> anyhow::Result<OrphanRemoval>;
 
     /// Updates the last_ping timestamp for a given connection entity, or
     /// returns `None` when there is no entry for it
@@ -104,6 +114,15 @@ pub enum SendOutcome {
     Queued,
     /// The connection would not take the message, so it was dropped.
     Dropped,
+}
+
+/// What became of the delete of a row a dead instance left behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrphanRemoval {
+    Deleted,
+    /// The row was gone, replaced or pinged since it was read, so it was
+    /// left alone.
+    Superseded,
 }
 
 /// Rows no socket on this instance holds, split by whether a dead instance
@@ -137,10 +156,14 @@ pub struct ConnectionManager {
     registry_snapshot: Arc<watch::Sender<RegistrySnapshot>>,
     /// Feeds the orphan pruner, once an instance that serves sockets starts
     /// it. A manager that only reads rows never does.
-    orphan_queue: Arc<OnceLock<mpsc::Sender<StoredConnectionEntity>>>,
-    /// Set while this instance's heartbeat has lapsed long enough for others
-    /// to take it for dead: it takes no new sockets then.
-    lapsed: Arc<AtomicBool>,
+    orphan_queue: Arc<OnceLock<mpsc::Sender<QueuedOrphan>>>,
+    /// Orphaned rows queued or recently tried, so sends queue each once.
+    orphan_ledger: Arc<OrphanLedger>,
+    /// This instance's hold on its sockets, which its heartbeat renews.
+    lease: Arc<Lease>,
+    /// Instances rows name that the registry snapshot neither held nor
+    /// judged dead, for the next registry read to watch.
+    heard_of: Arc<Mutex<HashSet<GatewayId>>>,
 }
 
 impl ConnectionManager {
@@ -156,7 +179,9 @@ impl ConnectionManager {
             persistence,
             registry_snapshot: Arc::new(watch::Sender::new(RegistrySnapshot::default())),
             orphan_queue: Arc::new(OnceLock::new()),
-            lapsed: Arc::new(AtomicBool::new(false)),
+            orphan_ledger: Arc::new(OrphanLedger::default()),
+            lease: Arc::new(Lease::default()),
+            heard_of: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 
@@ -166,21 +191,47 @@ impl ConnectionManager {
     }
 
     /// Splits `entries`, rows no socket on this instance holds, into the ones
-    /// a dead instance left behind and the rest.
+    /// a dead instance left behind and the rest. Instances the rows name
+    /// that the snapshot does not know are noted for the next registry read.
     pub fn partition_orphaned<'e>(
         &self,
         entries: Vec<&'e StoredConnectionEntity>,
     ) -> Partitioned<'e> {
-        let snapshot = self.registry_snapshot.borrow();
-        let liveness = snapshot.liveness_at(unix_millis());
-        let (orphaned, live) = entries
-            .into_iter()
-            .partition(|entry| liveness.is_orphaned(entry));
-        Partitioned {
-            orphaned,
-            live,
-            snapshot_fresh: liveness.is_fresh(),
+        let mut unknown: Vec<GatewayId> = Vec::new();
+        let partitioned = {
+            let snapshot = self.registry_snapshot.borrow();
+            let liveness = snapshot.liveness();
+            let (orphaned, live): (Vec<_>, Vec<_>) = entries
+                .into_iter()
+                .partition(|entry| liveness.is_orphaned(entry));
+            if liveness.is_fresh() {
+                unknown.extend(
+                    live.iter()
+                        .filter_map(|entry| snapshot.unknown_gateway(entry))
+                        .cloned(),
+                );
+            }
+            Partitioned {
+                orphaned,
+                live,
+                snapshot_fresh: liveness.is_fresh(),
+            }
+        };
+        if !unknown.is_empty() {
+            let mut heard_of = self.heard_of.lock().unwrap_or_else(PoisonError::into_inner);
+            for gateway in unknown {
+                if heard_of.len() >= GATEWAY_HEARD_OF_CAPACITY {
+                    break;
+                }
+                heard_of.insert(gateway);
+            }
         }
+        partitioned
+    }
+
+    /// The instances noted by [Self::partition_orphaned] since the last call.
+    pub(crate) fn take_heard_of(&self) -> HashSet<GatewayId> {
+        std::mem::take(&mut *self.heard_of.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Starts deleting the orphaned rows sends queue, on `tracker` until
@@ -191,6 +242,7 @@ impl ConnectionManager {
             let pruner = OrphanPruner::new(
                 Arc::clone(&self.persistence),
                 self.registry_snapshot.subscribe(),
+                Arc::clone(&self.orphan_ledger),
             );
             orphan_pruner::spawn(pruner, tracker, shutdown)
         });
@@ -198,30 +250,36 @@ impl ConnectionManager {
 
     /// Hands up to [ORPHAN_PRUNE_LIMIT_PER_SEND] of `entries` to the orphan
     /// pruner without waiting, and returns how many it took: none before it
-    /// starts or while its queue is full. A row it did not take is skipped
-    /// all the same, and queued by a later send.
+    /// starts or while its queue is full, and none it holds already or tried
+    /// moments ago. A row it did not take is skipped all the same, and
+    /// queued by a later send.
     pub fn queue_orphaned_entries(&self, entries: &[&StoredConnectionEntity]) -> usize {
         let Some(queue) = self.orphan_queue.get() else {
             return 0;
         };
-        let mut queued = 0;
-        for entry in entries.iter().take(ORPHAN_PRUNE_LIMIT_PER_SEND) {
-            if queue.try_send((*entry).clone()).is_err() {
-                break;
-            }
-            queued += 1;
-        }
-        queued
+        let queued_by = orphan_pruner::current_span_context();
+        self.orphan_ledger
+            .queue(entries, ORPHAN_PRUNE_LIMIT_PER_SEND, |entry| {
+                queue
+                    .try_send(QueuedOrphan::new(entry.clone(), queued_by.clone()))
+                    .is_ok()
+            })
     }
 
-    /// Whether this instance takes new sockets: not while its heartbeat has
-    /// lapsed.
+    /// Whether this instance takes new sockets: only while its heartbeat is
+    /// current.
     pub fn is_accepting(&self) -> bool {
-        !self.lapsed.load(Ordering::SeqCst)
+        self.lease.holds()
     }
 
-    pub(crate) fn set_lapsed(&self, lapsed: bool) {
-        self.lapsed.store(lapsed, Ordering::SeqCst);
+    /// Resolves once this instance's heartbeat has lapsed and it has let its
+    /// sockets go, when it must exit.
+    pub fn lapsed(&self) -> WaitForCancellationFutureOwned {
+        self.lease.lapsed()
+    }
+
+    pub(crate) fn lease(&self) -> &Lease {
+        &self.lease
     }
 
     /// Drops every connection this instance holds: closes every socket
@@ -306,6 +364,11 @@ impl ConnectionManager {
         sender: Sender<OutgoingMessage>,
         abort_handle: AbortHandle,
     ) -> Result<()> {
+        // A socket taken after the lease lapsed could outlive the verdict
+        // peers reach on this instance's rows.
+        if !self.lease.holds() {
+            anyhow::bail!("gateway heartbeat lapsed; not taking new connections");
+        }
         if self
             .connections
             .contains_key(connection.extra.connection_id.as_ref())

@@ -1,12 +1,9 @@
 use super::*;
 use crate::{
-    constants::{
-        BACKGROUND_CALL_TIMEOUT, GATEWAY_DEAD_AFTER, ORPHAN_PRUNE_DEDUPE_WINDOW,
-        ORPHAN_PRUNE_LIMIT_PER_SEND,
-    },
+    constants::{BACKGROUND_CALL_TIMEOUT, ORPHAN_PRUNE_LIMIT_PER_SEND},
     service::{
         connection::{ConnectionManager, fake::CleanupRepo},
-        gateway_registry::{GatewayRecord, millis},
+        gateway_registry::{GatewayRecord, millis, unix_millis},
     },
 };
 use connection_gateway_models::fanout::GatewayId;
@@ -15,25 +12,26 @@ use std::time::Duration;
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A registry snapshot read just now, holding `dead`, silent past the dead
-/// threshold, and `alive`.
-fn snapshot() -> RegistrySnapshot {
+/// A registry snapshot read just now, holding "dead" and "alive" and judging
+/// `dead` dead.
+fn snapshot_judging(dead: &[&str]) -> RegistrySnapshot {
     let now = unix_millis();
+    let record = |gateway: &str| GatewayRecord {
+        gateway_id: GatewayId::from(gateway),
+        booted_at: Some(now - millis(60 * MINUTE)),
+        heartbeat_at: Some(now - millis(10 * MINUTE)),
+    };
     RegistrySnapshot::new(
+        Instant::now(),
         now,
-        vec![
-            GatewayRecord {
-                gateway_id: GatewayId::from("dead"),
-                booted_at: Some(now - millis(60 * MINUTE)),
-                heartbeat_at: Some(now - millis(GATEWAY_DEAD_AFTER + MINUTE)),
-            },
-            GatewayRecord {
-                gateway_id: GatewayId::from("alive"),
-                booted_at: Some(now - millis(60 * MINUTE)),
-                heartbeat_at: Some(now),
-            },
-        ],
+        vec![record("dead"), record("alive")],
+        dead.iter().copied().map(GatewayId::from).collect(),
     )
+}
+
+/// A snapshot that judges the gateway "dead" dead.
+fn snapshot() -> RegistrySnapshot {
+    snapshot_judging(&["dead"])
 }
 
 /// A row written half an hour ago by `gateway`.
@@ -51,9 +49,33 @@ fn row(connection_id: &str, gateway: &str) -> StoredConnectionEntity {
     }
 }
 
-fn pruner(repo: &Arc<CleanupRepo>, snapshot: RegistrySnapshot) -> OrphanPruner {
-    let (_, receiver) = watch::channel(snapshot);
-    OrphanPruner::new(repo.clone(), receiver)
+fn queued(entries: impl IntoIterator<Item = StoredConnectionEntity>) -> Vec<QueuedOrphan> {
+    entries
+        .into_iter()
+        .map(|entry| QueuedOrphan::new(entry, SpanContext::empty_context()))
+        .collect()
+}
+
+fn dead_rows(count: usize) -> Vec<StoredConnectionEntity> {
+    (0..count)
+        .map(|n| row(&format!("left-behind-{n}"), "dead"))
+        .collect()
+}
+
+/// A pruner over `repo`, the sender of the snapshot it judges by, and the
+/// ledger it shares with sends.
+fn pruner(
+    repo: &Arc<CleanupRepo>,
+    snapshot: RegistrySnapshot,
+) -> (
+    OrphanPruner,
+    watch::Sender<RegistrySnapshot>,
+    Arc<OrphanLedger>,
+) {
+    let (sender, receiver) = watch::channel(snapshot);
+    let ledger = Arc::new(OrphanLedger::default());
+    let pruner = OrphanPruner::new(repo.clone(), receiver, Arc::clone(&ledger));
+    (pruner, sender, ledger)
 }
 
 fn removed(repo: &CleanupRepo) -> Vec<String> {
@@ -62,24 +84,44 @@ fn removed(repo: &CleanupRepo) -> Vec<String> {
     removed
 }
 
+/// A delete gate, closed, and the repository whose deletes wait on it.
+fn gated_repo() -> (watch::Sender<bool>, Arc<CleanupRepo>) {
+    let (gate, opened) = watch::channel(false);
+    let repo = Arc::new(CleanupRepo {
+        gate: Some(opened),
+        ..CleanupRepo::default()
+    });
+    (gate, repo)
+}
+
+async fn deletes_started(repo: &CleanupRepo, count: usize) {
+    repo.entered
+        .subscribe()
+        .wait_for(|entered| *entered == count)
+        .await
+        .unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_pruner_deletes_only_the_rows_the_current_snapshot_still_judges_orphaned() {
     let repo = Arc::new(CleanupRepo::default());
     // A send judged both orphaned against an older snapshot; since then
     // "alive" recorded a heartbeat again.
-    let mut pruner = pruner(&repo, snapshot());
+    let (pruner, _snapshot, _ledger) = pruner(&repo, snapshot());
 
     let round = pruner
-        .prune(vec![row("left-behind", "dead"), row("held", "alive")])
+        .prune(
+            queued([row("left-behind", "dead"), row("held", "alive")]),
+            &CancellationToken::new(),
+        )
         .await;
 
     assert_eq!(
         round,
         PruneRound {
-            duplicate: 0,
             kept: 1,
             deleted: 1,
-            failed: 0,
+            ..PruneRound::default()
         }
     );
     assert_eq!(removed(&repo), vec!["left-behind"]);
@@ -88,35 +130,37 @@ async fn the_pruner_deletes_only_the_rows_the_current_snapshot_still_judges_orph
 #[tokio::test(start_paused = true)]
 async fn a_stale_snapshot_deletes_nothing() {
     let repo = Arc::new(CleanupRepo::default());
-    let mut pruner = pruner(&repo, RegistrySnapshot::default());
+    let (pruner, _snapshot, _ledger) = pruner(&repo, snapshot());
+    tokio::time::advance(crate::constants::GATEWAY_SNAPSHOT_MAX_AGE + MINUTE).await;
 
-    let round = pruner.prune(vec![row("left-behind", "dead")]).await;
+    let round = pruner
+        .prune(
+            queued([row("left-behind", "dead")]),
+            &CancellationToken::new(),
+        )
+        .await;
 
     assert_eq!(round.kept, 1);
-    assert!(removed(&repo).is_empty());
+    assert_eq!(*repo.entered.borrow(), 0);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_row_handled_moments_ago_is_not_deleted_again_until_the_window_passes() {
-    let repo = Arc::new(CleanupRepo::default());
-    let mut pruner = pruner(&repo, snapshot());
+async fn a_row_changed_since_it_was_read_counts_as_superseded_not_deleted() {
+    let repo = Arc::new(CleanupRepo {
+        superseded: vec!["pinged-since"],
+        ..CleanupRepo::default()
+    });
+    let (pruner, _snapshot, _ledger) = pruner(&repo, snapshot());
 
-    // Concurrent sends to one entity read and queue the same orphans.
-    let first = pruner
-        .prune(vec![row("left-behind", "dead"), row("left-behind", "dead")])
+    let round = pruner
+        .prune(
+            queued([row("left-behind", "dead"), row("pinged-since", "dead")]),
+            &CancellationToken::new(),
+        )
         .await;
-    let again = pruner.prune(vec![row("left-behind", "dead")]).await;
-    assert_eq!((first.deleted, first.duplicate), (1, 1));
-    assert_eq!((again.deleted, again.duplicate), (0, 1));
 
-    // A row whose delete failed is queued again by a later send.
-    tokio::time::advance(ORPHAN_PRUNE_DEDUPE_WINDOW).await;
-    let later = pruner.prune(vec![row("left-behind", "dead")]).await;
-    assert_eq!(later.deleted, 1);
-    assert_eq!(
-        *repo.orphans_removed.borrow(),
-        vec!["left-behind", "left-behind"]
-    );
+    assert_eq!((round.deleted, round.superseded), (1, 1));
+    assert_eq!(removed(&repo), vec!["left-behind"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -125,14 +169,17 @@ async fn one_failed_delete_does_not_stop_the_others() {
         failing: vec!["second"],
         ..CleanupRepo::default()
     });
-    let mut pruner = pruner(&repo, snapshot());
+    let (pruner, _snapshot, _ledger) = pruner(&repo, snapshot());
 
     let round = pruner
-        .prune(vec![
-            row("first", "dead"),
-            row("second", "dead"),
-            row("third", "dead"),
-        ])
+        .prune(
+            queued([
+                row("first", "dead"),
+                row("second", "dead"),
+                row("third", "dead"),
+            ]),
+            &CancellationToken::new(),
+        )
         .await;
 
     assert_eq!((round.deleted, round.failed), (2, 1));
@@ -145,13 +192,153 @@ async fn a_hung_delete_times_out_instead_of_stalling_the_pruner() {
         hanging: true,
         ..CleanupRepo::default()
     });
-    let mut pruner = pruner(&repo, snapshot());
+    let (pruner, _snapshot, _ledger) = pruner(&repo, snapshot());
     let started = Instant::now();
 
-    let round = pruner.prune(vec![row("left-behind", "dead")]).await;
+    let round = pruner
+        .prune(
+            queued([row("left-behind", "dead")]),
+            &CancellationToken::new(),
+        )
+        .await;
 
     assert_eq!(started.elapsed(), BACKGROUND_CALL_TIMEOUT);
     assert_eq!(round.failed, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_row_is_judged_when_its_turn_comes_not_when_the_batch_began() {
+    let (gate, repo) = gated_repo();
+    let (pruner, snapshot, _ledger) = pruner(&repo, snapshot());
+    let rows = dead_rows(CONNECTION_CLEANUP_CONCURRENCY + 4);
+
+    let round =
+        tokio::spawn(async move { pruner.prune(queued(rows), &CancellationToken::new()).await });
+    deletes_started(&repo, CONNECTION_CLEANUP_CONCURRENCY).await;
+    // The owner's heartbeat shows up while the first deletes are in flight.
+    snapshot.send_replace(snapshot_judging(&[]));
+    gate.send_replace(true);
+
+    let round = round.await.unwrap();
+    assert_eq!(
+        round,
+        PruneRound {
+            deleted: CONNECTION_CLEANUP_CONCURRENCY,
+            kept: 4,
+            ..PruneRound::default()
+        }
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutting_down_abandons_the_rest_of_the_batch_at_once() {
+    let (_gate, repo) = gated_repo();
+    let (pruner, _snapshot, _ledger) = pruner(&repo, snapshot());
+    let shutdown = CancellationToken::new();
+    let rows = dead_rows(CONNECTION_CLEANUP_CONCURRENCY + 4);
+
+    let round = tokio::spawn({
+        let shutdown = shutdown.clone();
+        async move { pruner.prune(queued(rows), &shutdown).await }
+    });
+    deletes_started(&repo, CONNECTION_CLEANUP_CONCURRENCY).await;
+    let started = Instant::now();
+    shutdown.cancel();
+
+    let round = round.await.unwrap();
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    assert_eq!(
+        round,
+        PruneRound {
+            cancelled: CONNECTION_CLEANUP_CONCURRENCY + 4,
+            ..PruneRound::default()
+        }
+    );
+    assert!(removed(&repo).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_is_queued_once_and_not_again_until_moments_after_its_delete() {
+    let repo = Arc::new(CleanupRepo::default());
+    let (pruner, _snapshot, ledger) = pruner(&repo, snapshot());
+    let entry = row("left-behind", "dead");
+    let queue = |ledger: &OrphanLedger| ledger.queue(&[&entry, &entry], 10, |_| true);
+
+    // Concurrent sends to one entity read and queue the same orphans.
+    assert_eq!(queue(&ledger), 1);
+    assert_eq!(queue(&ledger), 0, "already queued");
+
+    pruner
+        .prune(queued([entry.clone()]), &CancellationToken::new())
+        .await;
+    assert_eq!(queue(&ledger), 0, "tried moments ago");
+
+    tokio::time::advance(ORPHAN_PRUNE_DEDUPE_WINDOW).await;
+    assert_eq!(
+        queue(&ledger),
+        1,
+        "a failed delete is retried by a later send"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_the_pruner_kept_can_be_queued_again_at_once() {
+    let repo = Arc::new(CleanupRepo::default());
+    let (pruner, _snapshot, ledger) = pruner(&repo, RegistrySnapshot::default());
+    let entry = row("left-behind", "dead");
+
+    assert_eq!(ledger.queue(&[&entry], 10, |_| true), 1);
+    let round = pruner
+        .prune(queued([entry.clone()]), &CancellationToken::new())
+        .await;
+    assert_eq!(round.kept, 1);
+
+    assert_eq!(
+        ledger.queue(&[&entry], 10, |_| true),
+        1,
+        "the first good registry read lets a send queue it"
+    );
+}
+
+#[test]
+fn the_ledger_takes_rows_up_to_the_limit_and_stops_at_a_full_queue() {
+    let ledger = OrphanLedger::default();
+    let rows = dead_rows(5);
+    let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
+
+    assert_eq!(ledger.queue(&entries, 2, |_| true), 2);
+
+    let mut room: usize = 1;
+    let taken = ledger.queue(&entries, 10, |_| {
+        let fits = room > 0;
+        room = room.saturating_sub(1);
+        fits
+    });
+    assert_eq!(taken, 1);
+    assert_eq!(
+        ledger.queue(&entries, 10, |_| true),
+        2,
+        "a row the queue refused is not marked"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_full_ledger_forgets_attempts_before_it_refuses_rows() {
+    let ledger = OrphanLedger::default();
+    let rows = dead_rows(ORPHAN_PRUNE_DEDUPE_CAPACITY + 1);
+    let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
+    let (attempted, extra) = entries.split_at(ORPHAN_PRUNE_DEDUPE_CAPACITY);
+
+    assert_eq!(
+        ledger.queue(attempted, ORPHAN_PRUNE_DEDUPE_CAPACITY, |_| true),
+        ORPHAN_PRUNE_DEDUPE_CAPACITY
+    );
+    assert_eq!(ledger.queue(extra, 1, |_| true), 0, "full of queued rows");
+
+    for entry in attempted {
+        ledger.attempted(entry, Instant::now());
+    }
+    assert_eq!(ledger.queue(extra, 1, |_| true), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -163,14 +350,18 @@ async fn sends_queue_orphans_for_the_running_pruner_without_waiting_on_it() {
     let shutdown = CancellationToken::new();
     manager.start_orphan_pruner(&tracker, shutdown.clone());
 
-    let rows: Vec<StoredConnectionEntity> = (0..ORPHAN_PRUNE_LIMIT_PER_SEND + 10)
-        .map(|n| row(&format!("left-behind-{n}"), "dead"))
-        .collect();
-    let queued = manager.queue_orphaned_entries(&rows.iter().collect::<Vec<_>>());
+    let rows = dead_rows(ORPHAN_PRUNE_LIMIT_PER_SEND + 10);
+    let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
+    let queued = manager.queue_orphaned_entries(&entries);
 
     assert_eq!(
         queued, ORPHAN_PRUNE_LIMIT_PER_SEND,
         "one send queues a bounded number"
+    );
+    assert_eq!(
+        manager.queue_orphaned_entries(&entries[..ORPHAN_PRUNE_LIMIT_PER_SEND]),
+        0,
+        "a second send to the entity queues none of them again"
     );
     repo.orphans_removed
         .subscribe()

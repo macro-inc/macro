@@ -1,10 +1,10 @@
 use super::*;
 use crate::{
-    constants::GATEWAY_FORGET_LIMIT_PER_ROUND, model::connection::Connection,
+    model::{connection::Connection, tracking::EntityConnectionExt},
     service::connection::fake::UnusedRepo,
 };
 use model_entity::EntityType;
-use std::sync::{Mutex, atomic::Ordering};
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 const NOW: u64 = 10 * 24 * 60 * 60 * 1000;
@@ -35,176 +35,359 @@ fn row(gateway: Option<&str>, created_ago: Duration) -> StoredConnectionEntity {
     }
 }
 
-/// A snapshot read at [NOW] holding `records`.
-fn snapshot(records: Vec<GatewayRecord>) -> RegistrySnapshot {
-    RegistrySnapshot::new(NOW, records)
+fn pinged(entry: StoredConnectionEntity, pinged_ago: Duration) -> StoredConnectionEntity {
+    StoredConnectionEntity {
+        last_ping: Some(NOW - millis(pinged_ago)),
+        ..entry
+    }
 }
 
-fn orphaned_at_read(registry: &RegistrySnapshot, entry: &StoredConnectionEntity) -> bool {
-    registry.liveness_at(NOW).is_orphaned(entry)
+fn ids(gateways: &[&str]) -> HashSet<GatewayId> {
+    gateways.iter().copied().map(GatewayId::from).collect()
+}
+
+/// A snapshot read just now, at [NOW] by the wall clock, holding `records`
+/// and judging `dead` dead.
+fn snapshot(records: Vec<GatewayRecord>, dead: &[&str]) -> RegistrySnapshot {
+    RegistrySnapshot::new(Instant::now(), NOW, records, ids(dead))
+}
+
+fn orphaned_in(snapshot: &RegistrySnapshot, entry: &StoredConnectionEntity) -> bool {
+    snapshot.liveness().is_orphaned(entry)
 }
 
 #[test]
 fn a_row_of_a_gateway_still_sending_heartbeats_is_live() {
-    let registry = snapshot(vec![record("alive", HOUR, 20 * SECOND)]);
+    let registry = snapshot(vec![record("alive", HOUR, 20 * SECOND)], &[]);
 
-    assert!(!orphaned_at_read(
-        &registry,
-        &row(Some("alive"), 30 * MINUTE)
-    ));
+    assert!(!orphaned_in(&registry, &row(Some("alive"), 30 * MINUTE)));
 }
 
 #[test]
-fn a_row_of_a_gateway_silent_past_the_dead_threshold_when_the_registry_was_read_is_orphaned() {
-    let registry = snapshot(vec![
-        record("dead", HOUR, GATEWAY_DEAD_AFTER),
-        record("late", HOUR, GATEWAY_DEAD_AFTER - SECOND),
-    ]);
+fn a_row_of_a_gateway_judged_dead_is_orphaned_unless_written_around_the_read() {
+    let registry = snapshot(vec![record("dead", HOUR, 10 * MINUTE)], &["dead"]);
 
-    assert!(orphaned_at_read(&registry, &row(Some("dead"), 30 * MINUTE)));
+    assert!(orphaned_in(&registry, &row(Some("dead"), 30 * MINUTE)));
     assert!(
-        !orphaned_at_read(&registry, &row(Some("late"), 30 * MINUTE)),
-        "a gateway is live until the threshold passes"
+        !orphaned_in(
+            &registry,
+            &row(Some("dead"), GATEWAY_CLOCK_SKEW_MARGIN - SECOND)
+        ),
+        "a row written about when the registry was read is not judged by it"
     );
     assert!(
-        !registry
-            .liveness_at(NOW + millis(GATEWAY_SNAPSHOT_MAX_AGE))
-            .is_orphaned(&row(Some("late"), 30 * MINUTE)),
-        "death is judged when the registry was read, not later from a cached read: \
-         the gateway may have recorded a heartbeat since"
+        !orphaned_in(&registry, &pinged(row(Some("dead"), 30 * MINUTE), SECOND)),
+        "nor is one pinged then"
     );
 }
 
 #[test]
-fn a_row_written_after_the_read_is_not_judged_even_for_a_dead_gateway() {
-    let registry = snapshot(vec![record("dead", HOUR, GATEWAY_DEAD_AFTER + MINUTE)]);
+fn a_row_of_a_gateway_the_snapshot_does_not_know_is_live_and_noted() {
+    let registry = snapshot(
+        vec![record("alive", HOUR, SECOND), record("dead", HOUR, HOUR)],
+        &["dead", "forgotten"],
+    );
 
-    // A gateway back from a lapse takes sockets again only after it
-    // recorded a heartbeat, which a read cached from before cannot show.
-    assert!(!orphaned_at_read(
-        &registry,
-        &row(Some("dead"), GATEWAY_CLOCK_SKEW_MARGIN)
-    ));
-    assert!(orphaned_at_read(
-        &registry,
-        &row(Some("dead"), GATEWAY_CLOCK_SKEW_MARGIN + SECOND)
-    ));
+    let registered_since = row(Some("new"), 30 * MINUTE);
+    assert!(!orphaned_in(&registry, &registered_since));
+    assert_eq!(
+        registry.unknown_gateway(&registered_since),
+        Some(&GatewayId::from("new"))
+    );
+    for known in ["alive", "dead", "forgotten"] {
+        assert_eq!(registry.unknown_gateway(&row(Some(known), HOUR)), None);
+    }
+    assert_eq!(registry.unknown_gateway(&row(None, HOUR)), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stale_snapshot_or_none_judges_nothing() {
+    let registry = snapshot(vec![record("dead", HOUR, HOUR)], &["dead"]);
+    let entry = row(Some("dead"), 30 * MINUTE);
+    assert!(orphaned_in(&registry, &entry));
+
+    tokio::time::advance(GATEWAY_SNAPSHOT_MAX_AGE + SECOND).await;
+    assert!(!registry.liveness().is_fresh());
+    assert!(!orphaned_in(&registry, &entry));
+
+    let unread = RegistrySnapshot::default();
+    assert!(!unread.liveness().is_fresh());
+    assert!(!orphaned_in(&unread, &entry));
 }
 
 #[test]
-fn a_stale_snapshot_judges_no_row_orphaned() {
-    let registry = snapshot(vec![record("dead", HOUR, GATEWAY_DEAD_AFTER)]);
-    let later = NOW + millis(GATEWAY_SNAPSHOT_MAX_AGE) + 1;
+fn a_row_naming_no_gateway_is_orphaned_once_last_written_before_every_settled_live_gateway_booted()
+{
+    let registry = snapshot(
+        vec![
+            record("old", 2 * HOUR, SECOND),
+            record("new", 10 * MINUTE, SECOND),
+            record("dead", 5 * HOUR, HOUR),
+        ],
+        &["dead"],
+    );
 
-    let liveness = registry.liveness_at(later);
-    assert!(!liveness.is_fresh());
-    assert!(!liveness.is_orphaned(&row(Some("dead"), 30 * MINUTE)));
+    assert!(orphaned_in(&registry, &row(None, 2 * HOUR + 2 * MINUTE)));
     assert!(
-        !RegistrySnapshot::default()
-            .liveness_at(NOW)
-            .is_orphaned(&row(None, 30 * MINUTE)),
-        "before the first read nothing is known"
+        !orphaned_in(&registry, &row(None, 2 * HOUR - MINUTE)),
+        "written after the oldest live gateway booted, so a live one may hold it"
+    );
+    assert!(
+        !orphaned_in(&registry, &pinged(row(None, 3 * HOUR), HOUR)),
+        "pinged since then"
     );
 }
 
 #[test]
-fn a_row_naming_a_gateway_the_registry_lacks_is_orphaned_only_once_it_is_old() {
-    let registry = snapshot(vec![record("alive", 2 * HOUR, 20 * SECOND)]);
+fn rows_naming_no_gateway_wait_for_an_hour_of_uptime_and_every_live_boot_time() {
+    let legacy = row(None, 9 * 24 * HOUR);
 
-    assert!(orphaned_at_read(
-        &registry,
-        &row(
-            Some("forgotten"),
-            FORGOTTEN_GATEWAY_ROW_MIN_AGE + GATEWAY_CLOCK_SKEW_MARGIN + SECOND
-        )
-    ));
-    assert!(
-        !orphaned_at_read(&registry, &row(Some("just-booted"), 2 * MINUTE)),
-        "a gateway that registered after the read is not in it yet"
+    let young = snapshot(vec![record("young", 30 * MINUTE, SECOND)], &[]);
+    assert!(!orphaned_in(&young, &legacy));
+
+    let unknown_boot = snapshot(
+        vec![
+            record("old", 2 * HOUR, SECOND),
+            GatewayRecord {
+                booted_at: None,
+                ..record("unknown-boot", HOUR, SECOND)
+            },
+        ],
+        &[],
     );
-    assert!(
-        !orphaned_at_read(&registry, &row(Some("skewed"), 6 * HOUR)),
-        "nor is one whose clock runs far behind"
+    assert!(!orphaned_in(&unknown_boot, &legacy));
+
+    let unreadable = snapshot(
+        vec![
+            record("old", 2 * HOUR, SECOND),
+            GatewayRecord {
+                heartbeat_at: None,
+                ..record("unreadable", HOUR, SECOND)
+            },
+        ],
+        &[],
     );
+    assert!(!orphaned_in(&unreadable, &legacy));
+
+    // Up two hours by the reader's clock, half an hour by its own.
+    let skewed = snapshot(
+        vec![GatewayRecord {
+            gateway_id: GatewayId::from("skewed"),
+            booted_at: Some(NOW - millis(2 * HOUR)),
+            heartbeat_at: Some(NOW - millis(90 * MINUTE)),
+        }],
+        &[],
+    );
+    assert!(!orphaned_in(&skewed, &legacy));
 }
 
 #[test]
-fn an_entry_without_a_readable_heartbeat_keeps_its_rows_live() {
-    let registry = snapshot(vec![GatewayRecord {
-        gateway_id: GatewayId::from("unreadable"),
-        booted_at: Some(NOW - millis(2 * HOUR)),
-        heartbeat_at: None,
-    }]);
-
-    assert!(!orphaned_at_read(
-        &registry,
-        &row(Some("unreadable"), 2 * FORGOTTEN_GATEWAY_ROW_MIN_AGE)
-    ));
-}
-
-#[test]
-fn a_row_from_before_gateways_registered_is_orphaned_once_older_than_every_live_gateway() {
-    let unregistered = row(None, 2 * UNREGISTERED_ROW_GRACE);
-    let settled = snapshot(vec![
-        record("first", UNREGISTERED_ROW_GRACE + MINUTE, 20 * SECOND),
-        record("second", UNREGISTERED_ROW_GRACE, 20 * SECOND),
-    ]);
-    assert!(orphaned_at_read(&settled, &unregistered));
-
-    let rolling_out = snapshot(vec![
-        record("settled", 2 * UNREGISTERED_ROW_GRACE, 20 * SECOND),
-        record("new", UNREGISTERED_ROW_GRACE - SECOND, 20 * SECOND),
-    ]);
-    assert!(
-        !orphaned_at_read(&rolling_out, &unregistered),
-        "an older instance may still hold it while a live one is new"
-    );
-
-    let unknown_boot = snapshot(vec![
-        record("settled", 2 * UNREGISTERED_ROW_GRACE, 20 * SECOND),
+fn only_gateways_judged_dead_with_a_heartbeat_a_day_old_are_forgotten() {
+    let mut records: Vec<GatewayRecord> = (0..GATEWAY_FORGET_LIMIT_PER_ROUND + 2)
+        .map(|n| {
+            record(
+                &format!("long-dead-{n}"),
+                3 * GATEWAY_FORGET_AFTER,
+                GATEWAY_FORGET_AFTER,
+            )
+        })
+        .collect();
+    records.extend([
+        record("recently-dead", 2 * HOUR, HOUR),
+        // A reader whose clock runs a day fast sees an old heartbeat, but
+        // the gateway is not judged dead.
+        record("alive", 3 * GATEWAY_FORGET_AFTER, 2 * GATEWAY_FORGET_AFTER),
         GatewayRecord {
-            booted_at: None,
-            ..record("unknown", HOUR, 20 * SECOND)
+            heartbeat_at: None,
+            ..record("unreadable", 3 * GATEWAY_FORGET_AFTER, GATEWAY_FORGET_AFTER)
         },
     ]);
+    let mut dead: Vec<String> = (0..GATEWAY_FORGET_LIMIT_PER_ROUND + 2)
+        .map(|n| format!("long-dead-{n}"))
+        .collect();
+    dead.extend(["recently-dead".to_owned(), "unreadable".to_owned()]);
+    let registry = snapshot(
+        records,
+        &dead.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+
+    let forgettable = registry.forgettable();
+
+    assert_eq!(forgettable.len(), GATEWAY_FORGET_LIMIT_PER_ROUND);
     assert!(
-        !orphaned_at_read(&unknown_boot, &unregistered),
-        "a live gateway of unknown age may be new"
+        forgettable
+            .iter()
+            .all(|(gateway, _)| gateway.0.starts_with("long-dead-"))
     );
 }
 
-#[test]
-fn a_row_from_an_instance_rolled_back_to_before_gateways_registered_stays_live() {
-    // Rolled back: every registered gateway died and the instances serving
-    // write rows without a gateway again.
-    let rolled_back = snapshot(vec![
-        record("first", 3 * UNREGISTERED_ROW_GRACE, GATEWAY_DEAD_AFTER),
-        record("second", 3 * UNREGISTERED_ROW_GRACE, 2 * GATEWAY_DEAD_AFTER),
-    ]);
-    assert!(!orphaned_at_read(&rolled_back, &row(None, 10 * MINUTE)));
-    assert!(!orphaned_at_read(&rolled_back, &row(None, 4 * HOUR)));
-
-    // Mid rollback, with registered gateways still alive: the rolled back
-    // instances' rows are newer than every one of them.
-    let mid_rollback = snapshot(vec![record(
-        "registered",
-        3 * UNREGISTERED_ROW_GRACE,
-        20 * SECOND,
-    )]);
-    assert!(!orphaned_at_read(&mid_rollback, &row(None, 10 * MINUTE)));
-    assert!(orphaned_at_read(
-        &mid_rollback,
-        &row(None, 3 * UNREGISTERED_ROW_GRACE + 2 * MINUTE)
-    ));
+/// Observes `records` with a read that starts at `at` and takes no time.
+fn observe_at(
+    observer: &mut RegistryObserver,
+    at: Instant,
+    records: Vec<GatewayRecord>,
+) -> RegistrySnapshot {
+    observer.observe(at, at, NOW, records)
 }
 
-/// What a registry call does instead of succeeding.
+fn dead_in(snapshot: &RegistrySnapshot) -> Vec<String> {
+    let mut dead: Vec<String> = snapshot.dead.iter().map(|g| g.0.clone()).collect();
+    dead.sort();
+    dead
+}
+
+#[test]
+fn a_gateway_is_dead_once_its_heartbeat_has_not_changed_for_the_dead_threshold() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    let silent = || vec![record("silent", HOUR, MINUTE)];
+
+    observe_at(&mut observer, start, silent());
+    let before = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER - SECOND, silent());
+    assert!(dead_in(&before).is_empty());
+
+    let after = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER, silent());
+    assert_eq!(dead_in(&after), vec!["silent"]);
+}
+
+#[test]
+fn a_new_heartbeat_restarts_the_count_whatever_the_clocks_say() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+
+    // A heartbeat days old by the reader's wall clock is only a heartbeat
+    // first seen now.
+    observe_at(
+        &mut observer,
+        start,
+        vec![record("alive", HOUR, 5 * 24 * HOUR)],
+    );
+    let renewed = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER - SECOND,
+        vec![record("alive", HOUR, 5 * 24 * HOUR - SECOND)],
+    );
+    assert!(dead_in(&renewed).is_empty());
+
+    let later = observe_at(
+        &mut observer,
+        start + 2 * GATEWAY_DEAD_AFTER - 2 * SECOND,
+        vec![record("alive", HOUR, 5 * 24 * HOUR - SECOND)],
+    );
+    assert!(dead_in(&later).is_empty());
+}
+
+#[test]
+fn losing_its_entry_does_not_restart_the_count_and_a_dead_gateway_stays_dead() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    let seen = record("deleted", HOUR, MINUTE);
+
+    observe_at(&mut observer, start, vec![seen.clone()]);
+    let missing = observe_at(&mut observer, start + MINUTE, vec![]);
+    assert!(dead_in(&missing).is_empty());
+
+    let dead = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER, vec![]);
+    assert_eq!(dead_in(&dead), vec!["deleted"]);
+
+    // Written back with the heartbeat it had: still no new heartbeat.
+    let back = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER + MINUTE,
+        vec![seen],
+    );
+    assert_eq!(dead_in(&back), vec!["deleted"]);
+
+    let renewed = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER + 2 * MINUTE,
+        vec![record("deleted", HOUR, SECOND)],
+    );
+    assert!(dead_in(&renewed).is_empty());
+}
+
+#[test]
+fn a_gateway_heard_of_and_missing_from_the_next_read_is_dead_after_the_threshold() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+
+    observer.hear(ids(&["gone", "registered-since"]));
+    let first = observe_at(
+        &mut observer,
+        start,
+        vec![record("registered-since", MINUTE, SECOND)],
+    );
+    assert!(dead_in(&first).is_empty());
+
+    let later = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER,
+        vec![record("registered-since", MINUTE, SECOND)],
+    );
+    assert_eq!(
+        dead_in(&later),
+        vec!["gone", "registered-since"],
+        "neither sent a new heartbeat"
+    );
+
+    let renewed = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER + SECOND,
+        vec![record("registered-since", MINUTE, Duration::ZERO)],
+    );
+    assert_eq!(dead_in(&renewed), vec!["gone"]);
+}
+
+#[test]
+fn an_unreadable_heartbeat_is_never_judged_dead() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    let unreadable = || {
+        vec![GatewayRecord {
+            heartbeat_at: None,
+            ..record("unreadable", HOUR, HOUR)
+        }]
+    };
+
+    observe_at(&mut observer, start, unreadable());
+    let later = observe_at(&mut observer, start + GATEWAY_FORGET_AFTER, unreadable());
+
+    assert!(dead_in(&later).is_empty());
+}
+
+#[test]
+fn a_gateway_missing_for_a_day_is_forgotten_and_heard_of_afresh() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    observer.hear(ids(&["gone"]));
+    observe_at(&mut observer, start, vec![]);
+
+    let forgotten = observe_at(&mut observer, start + GATEWAY_FORGET_AFTER, vec![]);
+    assert!(dead_in(&forgotten).is_empty());
+
+    observer.hear(ids(&["gone"]));
+    let heard_again = observe_at(&mut observer, start + GATEWAY_FORGET_AFTER + MINUTE, vec![]);
+    assert!(dead_in(&heard_again).is_empty());
+}
+
+#[test]
+fn hearing_of_gateways_is_bounded() {
+    let mut observer = RegistryObserver::default();
+
+    observer.hear((0..2 * GATEWAY_HEARD_OF_CAPACITY).map(|n| GatewayId(format!("gateway-{n}"))));
+
+    assert_eq!(observer.heard_of.len(), GATEWAY_HEARD_OF_CAPACITY);
+}
+
+/// What a registry call does instead of succeeding at once.
 #[derive(Debug, Default, Clone, Copy)]
 enum Fault {
     #[default]
     None,
     Fail,
     Hang,
+    /// Succeeds after this long.
+    Slow(Duration),
 }
 
 impl Fault {
@@ -213,17 +396,22 @@ impl Fault {
             Self::None => Ok(()),
             Self::Fail => anyhow::bail!("registry unavailable"),
             Self::Hang => std::future::pending().await,
+            Self::Slow(delay) => {
+                tokio::time::sleep(delay).await;
+                Ok(())
+            }
         }
     }
 }
 
-/// An in-memory registry that reports heartbeats and can be made to fail
-/// or hang.
+/// An in-memory registry that reports heartbeats and can be made to fail,
+/// hang or lag.
 #[derive(Default)]
 struct FakeRegistry {
     records: Mutex<HashMap<GatewayId, GatewayRecord>>,
     forgotten: Mutex<Vec<GatewayId>>,
-    heartbeats: Mutex<Option<mpsc::UnboundedSender<u64>>>,
+    heartbeats: Mutex<Vec<u64>>,
+    heard: Mutex<Option<mpsc::UnboundedSender<u64>>>,
     heartbeat_fault: Mutex<Fault>,
     read_fault: Mutex<Fault>,
 }
@@ -252,6 +440,13 @@ impl FakeRegistry {
             .unwrap()
             .contains_key(&GatewayId::from(gateway))
     }
+
+    fn insert(&self, record: GatewayRecord) {
+        self.records
+            .lock()
+            .unwrap()
+            .insert(record.gateway_id.clone(), record);
+    }
 }
 
 #[async_trait]
@@ -259,16 +454,14 @@ impl GatewayRegistry for FakeRegistry {
     async fn record_heartbeat(&self, gateway: &GatewayId, booted_at: u64, at: u64) -> Result<()> {
         let fault = *self.heartbeat_fault.lock().unwrap();
         fault.apply().await?;
-        self.records.lock().unwrap().insert(
-            gateway.clone(),
-            GatewayRecord {
-                gateway_id: gateway.clone(),
-                booted_at: Some(booted_at),
-                heartbeat_at: Some(at),
-            },
-        );
-        if let Some(heartbeats) = self.heartbeats.lock().unwrap().as_ref() {
-            heartbeats.send(at).ok();
+        self.insert(GatewayRecord {
+            gateway_id: gateway.clone(),
+            booted_at: Some(booted_at),
+            heartbeat_at: Some(at),
+        });
+        self.heartbeats.lock().unwrap().push(at);
+        if let Some(heard) = self.heard.lock().unwrap().as_ref() {
+            heard.send(at).ok();
         }
         Ok(())
     }
@@ -292,23 +485,13 @@ impl GatewayRegistry for FakeRegistry {
     }
 }
 
-/// A gateway that died moments ago, by the wall clock rounds read.
-fn recently_dead(gateway: &str) -> GatewayRecord {
+/// A gateway whose last heartbeat was `ago`, by the wall clock rounds read.
+fn silent_for(gateway: &str, ago: Duration) -> GatewayRecord {
     let now = unix_millis();
     GatewayRecord {
         gateway_id: GatewayId::from(gateway),
-        booted_at: Some(now - millis(2 * HOUR)),
-        heartbeat_at: Some(now - millis(GATEWAY_DEAD_AFTER + MINUTE)),
-    }
-}
-
-/// A gateway dead past the forget threshold, by the wall clock.
-fn long_dead(gateway: &str) -> GatewayRecord {
-    let now = unix_millis();
-    GatewayRecord {
-        gateway_id: GatewayId::from(gateway),
-        booted_at: Some(now - millis(3 * GATEWAY_FORGET_AFTER)),
-        heartbeat_at: Some(now - millis(GATEWAY_FORGET_AFTER + MINUTE)),
+        booted_at: Some(now - millis(ago + HOUR)),
+        heartbeat_at: Some(now - millis(ago)),
     }
 }
 
@@ -346,9 +529,45 @@ async fn registered(registry: &FakeRegistry, manager: &ConnectionManager) -> Reg
         .unwrap()
 }
 
+/// Runs a heartbeat round every interval for `period`, each of which must
+/// carry on.
+async fn rounds_for(
+    registry: &FakeRegistry,
+    registration: &mut Registration,
+    manager: &ConnectionManager,
+    period: Duration,
+) {
+    for _ in 0..period.as_secs() / GATEWAY_HEARTBEAT_INTERVAL.as_secs() {
+        tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
+        assert!(
+            heartbeat_round(registry, registration, manager)
+                .await
+                .is_continue()
+        );
+    }
+}
+
+/// Whether `manager` takes a new socket.
+async fn takes_a_socket(manager: &ConnectionManager) -> bool {
+    let (sender, _receiver) = mpsc::channel(1);
+    let forwarder = tokio::spawn(std::future::pending::<()>());
+    let added = manager
+        .add_connection(
+            EntityType::User
+                .with_entity_str("user-id")
+                .with_connection_str("new-connection")
+                .with_user_str("user-id"),
+            sender,
+            forwarder.abort_handle(),
+        )
+        .await;
+    forwarder.abort();
+    added.is_ok() || manager.has_connection("new-connection")
+}
+
 #[tokio::test(start_paused = true)]
-async fn registering_records_the_gateway_and_lets_sends_judge_rows() {
-    let registry = FakeRegistry::holding(vec![recently_dead("dead")]);
+async fn a_gateway_registers_and_sends_judge_rows_once_it_has_watched_a_peer_fall_silent() {
+    let registry = FakeRegistry::holding(vec![silent_for("dead", HOUR)]);
     let manager = ConnectionManager::new(UnusedRepo);
     let dead_row = row_of("dead");
     assert!(
@@ -356,18 +575,38 @@ async fn registering_records_the_gateway_and_lets_sends_judge_rows() {
         "nothing is judged before the first read"
     );
 
-    registered(&registry, &manager).await;
-
+    let mut registration = registered(&registry, &manager).await;
     let own = registry.records.lock().unwrap()[&GatewayId::from("self")].clone();
     assert!(own.booted_at.is_some());
     assert_eq!(own.booted_at, own.heartbeat_at);
+    assert!(
+        !orphaned(&manager, &dead_row),
+        "an hour-old heartbeat by the wall clock is first seen now"
+    );
+
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_DEAD_AFTER - GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(!orphaned(&manager, &dead_row));
+
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
     assert!(orphaned(&manager, &dead_row));
     assert!(!orphaned(&manager, &row_of("self")));
 }
 
 #[tokio::test(start_paused = true)]
 async fn registering_needs_the_heartbeat_but_not_the_read() {
-    let registry = FakeRegistry::holding(vec![recently_dead("dead")]);
+    let registry = FakeRegistry::default();
     let manager = ConnectionManager::new(UnusedRepo);
 
     registry.fail_heartbeats(Fault::Fail);
@@ -382,33 +621,156 @@ async fn registering_needs_the_heartbeat_but_not_the_read() {
     registry.fail_reads(Fault::Fail);
     registered(&registry, &manager).await;
     assert!(registry.holds("self"));
+    assert!(!manager.liveness_is_fresh());
+}
+
+impl ConnectionManager {
+    fn liveness_is_fresh(&self) -> bool {
+        self.partition_orphaned(Vec::new()).snapshot_fresh
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_heartbeat_is_later_than_the_last() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    // A wall clock set back an hour.
+    registration.heartbeat_at = unix_millis() + millis(HOUR);
+
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        3 * GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+
+    let heartbeats = registry.heartbeats.lock().unwrap().clone();
+    assert_eq!(heartbeats.len(), 4);
+    assert!(heartbeats[1..].windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(heartbeats[1] > registration.booted_at + millis(HOUR));
+}
+
+#[tokio::test(start_paused = true)]
+async fn rows_naming_a_gateway_the_registry_lost_are_orphaned_after_the_threshold() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    let lost = row_of("lost");
+
+    assert!(!orphaned(&manager, &lost), "noted for the next read");
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+
+    // Registered after the read before, with rows of its own since.
+    registry.insert(silent_for("new", Duration::ZERO));
+    let new = row_of("new");
+    assert!(!orphaned(&manager, &new));
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_DEAD_AFTER - GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(!orphaned(&manager, &lost));
+
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(orphaned(&manager, &lost));
     assert!(
-        !orphaned(&manager, &row_of("dead")),
-        "without a read nothing is judged"
+        !orphaned(&manager, &new),
+        "watched for a round less than the threshold"
     );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_round_forgets_a_bounded_number_of_long_dead_gateways_and_keeps_the_rest() {
+async fn a_gateway_heard_of_before_a_failed_read_is_watched_from_the_next_good_one() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    let lost = row_of("lost");
+    assert!(!orphaned(&manager, &lost));
+
+    registry.fail_reads(Fault::Fail);
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    registry.fail_reads(Fault::None);
+    // Found missing by the read a round later, and dead a threshold after.
+    rounds_for(&registry, &mut registration, &manager, GATEWAY_DEAD_AFTER).await;
+    assert!(!orphaned(&manager, &lost));
+
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(orphaned(&manager, &lost));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_round_forgets_a_bounded_number_of_gateways_long_dead_and_keeps_the_rest() {
     let mut records: Vec<GatewayRecord> = (0..GATEWAY_FORGET_LIMIT_PER_ROUND + 2)
-        .map(|n| long_dead(&format!("long-dead-{n}")))
+        .map(|n| silent_for(&format!("long-dead-{n}"), GATEWAY_FORGET_AFTER + MINUTE))
         .collect();
-    records.push(recently_dead("dead"));
+    records.push(silent_for("dead", HOUR));
     records.push(GatewayRecord {
         heartbeat_at: None,
-        ..long_dead("unreadable")
+        ..silent_for("unreadable", GATEWAY_FORGET_AFTER + MINUTE)
     });
     let registry = FakeRegistry::holding(records);
     let manager = ConnectionManager::new(UnusedRepo);
     let mut registration = registered(&registry, &manager).await;
 
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_DEAD_AFTER - GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
+    assert!(
+        registry.forgotten.lock().unwrap().is_empty(),
+        "not until this gateway has watched them fall silent"
+    );
+
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
     assert_eq!(
         registry.forgotten.lock().unwrap().len(),
         GATEWAY_FORGET_LIMIT_PER_ROUND
     );
 
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    rounds_for(
+        &registry,
+        &mut registration,
+        &manager,
+        GATEWAY_HEARTBEAT_INTERVAL,
+    )
+    .await;
     assert_eq!(
         registry.forgotten.lock().unwrap().len(),
         GATEWAY_FORGET_LIMIT_PER_ROUND + 2
@@ -418,12 +780,15 @@ async fn a_round_forgets_a_bounded_number_of_long_dead_gateways_and_keeps_the_re
         registry.holds("unreadable"),
         "nothing is concluded from a missing time"
     );
-    assert!(orphaned(&manager, &row_of("dead")));
+    assert!(
+        orphaned(&manager, &row_of("long-dead-0")),
+        "forgotten, its rows stay orphaned"
+    );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_round_keeps_the_last_snapshot_and_drops_nothing() {
-    let registry = FakeRegistry::holding(vec![recently_dead("dead")]);
+async fn a_failed_round_keeps_the_last_snapshot_and_the_sockets() {
+    let registry = FakeRegistry::default();
     let manager = ConnectionManager::new(UnusedRepo);
     let mut registration = registered(&registry, &manager).await;
     let held = hold_connection(&manager, "held");
@@ -431,9 +796,13 @@ async fn a_failed_round_keeps_the_last_snapshot_and_drops_nothing() {
     registry.fail_heartbeats(Fault::Fail);
     registry.fail_reads(Fault::Fail);
     tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_continue()
+    );
 
-    assert!(orphaned(&manager, &row_of("dead")));
+    assert!(manager.liveness_is_fresh());
     assert!(
         manager.has_connection("held"),
         "a short lapse cannot have been taken for a death"
@@ -443,50 +812,50 @@ async fn a_failed_round_keeps_the_last_snapshot_and_drops_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_refuses_new_ones_until_it_recovers()
-{
+async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit() {
     let registry = FakeRegistry::default();
     let manager = ConnectionManager::new(UnusedRepo);
     let mut registration = registered(&registry, &manager).await;
     let held = hold_connection(&manager, "held");
+    let lapsed = manager.lapsed();
 
     registry.fail_heartbeats(Fault::Fail);
     tokio::time::advance(GATEWAY_EVICT_SELF_AFTER - SECOND).await;
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_continue()
+    );
     assert!(manager.has_connection("held"));
     assert!(manager.is_accepting());
 
     tokio::time::advance(SECOND).await;
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    assert!(
+        !manager.is_accepting(),
+        "refuses sockets from the moment the lease lapses"
+    );
+    assert!(!takes_a_socket(&manager).await);
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break()
+    );
     assert!(
         !manager.has_connection("held"),
         "dropped before others can take the gateway for dead"
     );
     assert!(held.await.unwrap_err().is_cancelled());
-    assert!(!manager.is_accepting());
+    lapsed.await;
 
-    // An upgrade under way when it started refusing.
-    let late = hold_connection(&manager, "late");
     registry.fail_heartbeats(Fault::None);
-    tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
-    heartbeat_round(&registry, &mut registration, &manager).await;
-    assert!(!manager.has_connection("late"));
-    assert!(late.await.unwrap_err().is_cancelled());
-    assert!(manager.is_accepting());
-
-    let fresh = hold_connection(&manager, "fresh");
-    tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
-    heartbeat_round(&registry, &mut registration, &manager).await;
     assert!(
-        manager.has_connection("fresh"),
-        "recovered, it keeps sockets"
+        !manager.is_accepting(),
+        "never accepts again: a new instance replaces it"
     );
-    assert_eq!(manager.connection_count.load(Ordering::SeqCst), 1);
-    fresh.abort();
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_gateway_back_from_a_pause_drops_its_sockets() {
+async fn a_gateway_back_from_a_pause_exits_without_recording_a_heartbeat() {
     let registry = FakeRegistry::default();
     let manager = ConnectionManager::new(UnusedRepo);
     let mut registration = registered(&registry, &manager).await;
@@ -495,11 +864,42 @@ async fn a_gateway_back_from_a_pause_drops_its_sockets() {
     // No round ran: the process was paused, and others may have taken it
     // for dead meanwhile.
     tokio::time::advance(GATEWAY_EVICT_SELF_AFTER).await;
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break()
+    );
 
     assert!(!manager.has_connection("held"));
     assert!(held.await.unwrap_err().is_cancelled());
-    assert!(manager.is_accepting());
+    assert_eq!(
+        registry.heartbeats.lock().unwrap().len(),
+        1,
+        "only the registration's"
+    );
+    manager.lapsed().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_heartbeat_acknowledged_too_late_still_ends_in_an_exit() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    let held = hold_connection(&manager, "held");
+
+    // No round ran for a while, and the one that does is slow to land.
+    tokio::time::advance(GATEWAY_EVICT_SELF_AFTER - 5 * SECOND).await;
+    registry.fail_heartbeats(Fault::Slow(8 * SECOND));
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break(),
+        "the gap between the heartbeats peers saw may have read as a death"
+    );
+
+    assert!(!manager.has_connection("held"));
+    assert!(held.await.unwrap_err().is_cancelled());
+    assert!(!manager.is_accepting());
 }
 
 #[tokio::test(start_paused = true)]
@@ -513,12 +913,15 @@ async fn a_hung_registry_bounds_the_round_and_the_lapse_is_still_caught() {
 
     tokio::time::advance(GATEWAY_EVICT_SELF_AFTER - BACKGROUND_CALL_TIMEOUT).await;
     let started = Instant::now();
-    heartbeat_round(&registry, &mut registration, &manager).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break()
+    );
 
-    assert_eq!(started.elapsed(), 2 * BACKGROUND_CALL_TIMEOUT);
+    assert_eq!(started.elapsed(), BACKGROUND_CALL_TIMEOUT);
     assert!(!manager.has_connection("held"));
     assert!(held.await.unwrap_err().is_cancelled());
-    assert!(!manager.is_accepting());
 }
 
 #[tokio::test(start_paused = true)]
@@ -527,7 +930,7 @@ async fn the_heartbeat_runs_every_interval_until_shutdown() {
     let manager = ConnectionManager::new(UnusedRepo);
     let registration = registered(&registry, &manager).await;
     let (heartbeats, mut heard) = mpsc::unbounded_channel();
-    *registry.heartbeats.lock().unwrap() = Some(heartbeats);
+    *registry.heard.lock().unwrap() = Some(heartbeats);
     let shutdown = CancellationToken::new();
     let started = Instant::now();
 
@@ -544,4 +947,25 @@ async fn the_heartbeat_runs_every_interval_until_shutdown() {
 
     shutdown.cancel();
     heartbeat.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_heartbeat_stops_once_the_lease_lapses() {
+    let registry = Arc::new(FakeRegistry::default());
+    let manager = ConnectionManager::new(UnusedRepo);
+    let registration = registered(&registry, &manager).await;
+    registry.fail_heartbeats(Fault::Fail);
+    let lapsed = manager.lapsed();
+
+    let heartbeat = tokio::spawn(run_heartbeat(
+        registry.clone(),
+        registration,
+        manager.clone(),
+        CancellationToken::new(),
+    ));
+
+    lapsed.await;
+    heartbeat.await.unwrap();
+    registry.fail_heartbeats(Fault::None);
+    assert_eq!(registry.heartbeats.lock().unwrap().len(), 1);
 }

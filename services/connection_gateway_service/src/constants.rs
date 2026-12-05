@@ -46,43 +46,48 @@ pub(crate) const GATEWAY_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 /// take, so a hung call cannot hold back the work after it.
 pub(crate) const BACKGROUND_CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A gateway instance whose last heartbeat was this old when the registry
-/// was read is dead: sends skip and delete the connection rows it left
-/// behind. Ten missed heartbeats, so a slow write or a short registry outage
-/// never reads as a death.
+/// A gateway instance this instance has seen no new heartbeat from for this
+/// long, by its own monotonic clock across its registry reads, is dead: sends
+/// skip and delete the connection rows it left behind. Ten missed
+/// heartbeats, so a slow write or a short registry outage never reads as a
+/// death.
 pub(crate) const GATEWAY_DEAD_AFTER: Duration = Duration::from_secs(300);
 
-/// An instance that has recorded no heartbeat for this long drops its
-/// sockets and refuses new ones until it records one, so it holds no socket
-/// by the time others can take it for dead. Half of [GATEWAY_DEAD_AFTER]:
-/// the rounds, their timeouts and clock skew fit in the other half.
+/// An instance whose last recorded heartbeat started this long ago exits, so
+/// it holds no socket by the time others can take it for dead. Half of
+/// [GATEWAY_DEAD_AFTER]: the rounds, their timeouts and clock drift fit in
+/// the other half.
 pub(crate) const GATEWAY_EVICT_SELF_AFTER: Duration = Duration::from_secs(150);
 
-/// A registry snapshot older than this says nothing about who is alive now,
-/// so no row is judged orphaned from it.
+/// A registry snapshot older than this, by this instance's monotonic clock,
+/// says nothing about who is alive now, so no row is judged orphaned from it.
 pub(crate) const GATEWAY_SNAPSHOT_MAX_AGE: Duration = Duration::from_secs(120);
 
-/// Registry entries of instances dead this long are deleted.
+/// Registry entries of instances dead this long, by the times they wrote,
+/// are deleted. An instance that is gone from the registry stays dead to a
+/// reader that saw it die, and one that only hears of it from a row watches
+/// for [GATEWAY_DEAD_AFTER] before judging it.
 pub(crate) const GATEWAY_FORGET_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The most dead registry entries one heartbeat round deletes.
 pub(crate) const GATEWAY_FORGET_LIMIT_PER_ROUND: usize = 16;
 
-/// A row naming an instance the registry does not hold is orphaned once it
-/// is this old. Rows of a forgotten instance are older than
-/// [GATEWAY_FORGET_AFTER]; an instance that registered after the registry
-/// was read has only rows minutes old, whatever the clock skew.
-pub(crate) const FORGOTTEN_GATEWAY_ROW_MIN_AGE: Duration = Duration::from_secs(12 * 60 * 60);
+/// The most gateway ids, named by rows but missing from the registry, that
+/// sends report for the next registry read to watch.
+pub(crate) const GATEWAY_HEARD_OF_CAPACITY: usize = 1024;
 
 /// Rows written before instances recorded themselves carry no gateway id.
 /// They are orphans once the oldest live registered instance has been up
-/// this long, if they are older than it: a rollout replaces every older
-/// instance well within it, and a rolled-back instance writes rows newer
-/// than every registered one.
+/// this long, by its own clock, if they were last written (opened or
+/// pinged) before it booted: an ECS rollout replaces every older instance
+/// well within it, and a socket an older instance still holds in a visible
+/// tab is pinged every 20 seconds.
 pub(crate) const UNREGISTERED_ROW_GRACE: Duration = Duration::from_secs(60 * 60);
 
-/// Clock skew allowed between instances. A row is judged only against a
-/// registry read taken at least this long after the row was written.
+/// Clock skew allowed between instances where a row's times are compared
+/// with another instance's: a row is judged only if it was last written at
+/// least this long before the registry read, or before the oldest live
+/// instance booted.
 pub(crate) const GATEWAY_CLOCK_SKEW_MARGIN: Duration = Duration::from_secs(60);
 
 /// Concurrent deletes when the pruner deletes orphaned rows or an instance
@@ -93,9 +98,9 @@ pub(crate) const CONNECTION_CLEANUP_CONCURRENCY: usize = 16;
 /// is skipped either way; the cap bounds what one send queues.
 pub(crate) const ORPHAN_PRUNE_LIMIT_PER_SEND: usize = 128;
 
-/// The most rows the pruner remembers handling, so the memory of
-/// [ORPHAN_PRUNE_DEDUPE_WINDOW] stays bounded. Past it, it forgets them all,
-/// and at worst deletes a row twice.
+/// The most rows the orphan ledger remembers, queued or attempted, so it
+/// stays bounded. Past it, it forgets the attempted ones, and at worst a row
+/// is deleted twice.
 pub(crate) const ORPHAN_PRUNE_DEDUPE_CAPACITY: usize = 8 * 1024;
 
 /// Orphaned rows waiting for the pruner. A send whose rows don't fit leaves
@@ -105,6 +110,6 @@ pub(crate) const ORPHAN_PRUNE_QUEUE_CAPACITY: usize = 1024;
 /// The most orphaned rows one pruner round deletes.
 pub(crate) const ORPHAN_PRUNE_BATCH: usize = 128;
 
-/// A row the pruner handled this recently is not deleted again: concurrent
-/// sends to one entity read and queue the same orphans.
+/// A row the pruner tried to delete this recently is not queued again:
+/// concurrent sends to one entity read the same orphans.
 pub(crate) const ORPHAN_PRUNE_DEDUPE_WINDOW: Duration = Duration::from_secs(60);
