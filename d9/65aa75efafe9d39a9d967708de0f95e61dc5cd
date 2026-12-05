@@ -1,0 +1,24 @@
+crates/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs
+  s_0361b4f6e44796::t_9edbbf59862154 1744-1757
+crates/soup/src/outbound/pg_soup_repo/expanded/dynamic/document_ids/test.rs
+  s_0361b4f6e44796::t_27c91088f36ca1 352-355
+  s_0361b4f6e44796::t_f738b40bd0bda9 133
+crates/macro_db_client/migrations/20261205010246_document_name_trgm.sql
+  s_0361b4f6e44796::t_9e293e49e9a075 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d965aa75efafe9d39a9d967708de0f95e61dc5cd",
+  "prompts": {},
+  "sessions": {
+    "s_0361b4f6e44796": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7c5d04b-f93e-4e1b-ad56-7bfddc661dcf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
