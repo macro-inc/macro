@@ -7,7 +7,7 @@ use cowlike::CowLike;
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, str::FromStr};
 pub use strum::ParseError;
-use strum::{AsRefStr, Display, EnumString, IntoStaticStr};
+use strum::{AsRefStr, Display, EnumIter, EnumString, IntoStaticStr};
 use utoipa::ToSchema;
 
 #[cfg(test)]
@@ -29,6 +29,7 @@ pub use appearance::{AppearanceColor, AppearanceIcon, EntityAppearance, macro_ic
     Display,
     PartialEq,
     EnumString,
+    EnumIter,
     Hash,
     ToSchema,
     Eq,

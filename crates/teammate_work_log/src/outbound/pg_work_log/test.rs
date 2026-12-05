@@ -287,6 +287,57 @@ async fn a_stored_row_whose_detail_breaks_its_kind_is_an_error_not_hidden(pool: 
     ));
 }
 
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn a_link_may_name_every_entity_type(pool: PgPool) {
+    let repo = PgWorkLog::new(pool.clone());
+    let links: Vec<EntityLink> = <EntityType as strum::IntoEnumIterator>::iter()
+        .map(|entity_type| EntityLink {
+            entity_type,
+            entity_id: "one".to_string(),
+        })
+        .collect();
+    repo.insert(&note(1, links.clone())).await.unwrap();
+
+    let page = repo.page(&user(AGENT), None, 10).await.unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].links.len(), links.len());
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn a_stored_link_of_an_unknown_entity_type_is_left_out_not_the_page(pool: PgPool) {
+    service(&pool)
+        .write_from_runtime(note(1, vec![doc("brief")]))
+        .await
+        .unwrap();
+    // As a newer build that knows more entity types would have stored it.
+    sqlx::query(
+        "ALTER TABLE teammate_work_log_entity DROP CONSTRAINT teammate_work_log_entity_entity_type_check",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO teammate_work_log_entity (log_id, entity_type, entity_id) VALUES ($1, 'not_an_entity_type', 'other')",
+    )
+    .bind(Uuid::from_u128(1))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let page = service(&pool)
+        .read(&user(OWNER), &user(AGENT), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].links, vec![doc("brief")]);
+}
+
 fn self_change(id: u128) -> NewWorkLog {
     NewWorkLog {
         event: WorkLogEvent::SelfChange(SelfChange {
