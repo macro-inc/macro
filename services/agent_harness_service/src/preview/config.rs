@@ -1,6 +1,10 @@
 //! Typed deployment configuration, loaded through macro_env_var by MacroConfig.
 use macro_env::Environment;
 
+#[cfg(test)]
+#[path = "config/test.rs"]
+mod test;
+
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
@@ -22,4 +26,18 @@ pub struct Config {
     pub preview_http_port: u16,
     #[macro_config_default(2222)]
     pub preview_ssh_port: u16,
+    /// `PREVIEW_DEPLOYMENT`; `xtask_local` sets `local_stack`.
+    #[macro_config_default(PreviewDeployment::Gateway)]
+    pub preview_deployment: PreviewDeployment,
+}
+
+/// Which addresses reach this gateway.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewDeployment {
+    /// Control requests arrive only at `PreviewGatewayUrl`'s host.
+    Gateway,
+    /// A local stack: control requests may also arrive at the app's host or
+    /// loopback, and agents in Docker reach SSH at `preview-gateway:2222`.
+    LocalStack,
 }
