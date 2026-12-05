@@ -646,6 +646,28 @@ async fn an_area_error_keeps_its_kind_and_status() {
     );
 }
 
+#[tokio::test]
+async fn a_busy_area_is_a_conflict_of_its_own_kind() {
+    let busy = AdminError::Busy {
+        message: "a runtime update or recovery is holding the agent's computer; try again shortly"
+            .to_owned(),
+    };
+    let Recording { router, .. } = recording(Err(busy.clone()));
+
+    let (status, body) = send(
+        &router,
+        post(
+            serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
+            OPERATOR_KEY,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "busy");
+    assert_eq!(serde_json::from_value::<AdminError>(body).unwrap(), busy);
+}
+
 #[test]
 fn the_openapi_description_names_the_command_outcome_and_error() {
     use utoipa::OpenApi;

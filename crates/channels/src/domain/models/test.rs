@@ -50,3 +50,22 @@ fn attachment_kinds_name_media_and_call_anything_else_a_file() {
         assert_eq!(AttachmentKind::of(other), AttachmentKind::File, "{other}");
     }
 }
+
+#[test]
+fn create_channel_type_rejects_public() {
+    let parsed = serde_json::from_value::<super::CreateChannelType>(serde_json::json!("public"));
+    assert!(parsed.is_err());
+}
+
+#[test]
+fn create_channel_type_maps_to_channel_type() {
+    for (raw, expected) in [
+        ("private", super::ChannelType::Private),
+        ("direct_message", super::ChannelType::DirectMessage),
+        ("team", super::ChannelType::Team),
+    ] {
+        let parsed: super::CreateChannelType =
+            serde_json::from_value(serde_json::json!(raw)).unwrap();
+        assert_eq!(super::ChannelType::from(parsed), expected, "{raw}");
+    }
+}

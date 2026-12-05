@@ -487,6 +487,19 @@ async fn a_repeat_of_an_invite_in_flight_is_coded() {
     assert_eq!(body["code"], "invite_in_progress");
 }
 
+/// A removal whose computer a runtime update holds is a coded conflict to
+/// retry, for Members and the operator alike, never an internal error.
+#[tokio::test]
+async fn a_removal_held_by_a_runtime_update_is_a_coded_conflict() {
+    let (status, body) = error_body(TeamAgentError::ComputerBusy).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "computer_busy");
+    assert_eq!(
+        body["message"],
+        "a runtime update or recovery is holding the agent's computer; try again shortly"
+    );
+}
+
 /// A bad purchase key reaches the service, which refuses it before creating
 /// anything, and answers a 400 with a message, not the extractor's 422.
 #[tokio::test]
