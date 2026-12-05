@@ -1,4 +1,4 @@
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
+import { DEFAULT_ROUTE, TOUCH_LAUNCH_ROUTE } from '@app/constants/defaultRoute';
 import { parseOnboardingStepParam } from './steps';
 
 /**
@@ -23,7 +23,8 @@ export function onboardingPathWithStep(step: unknown): string {
 
 /**
  * First-run redirect into onboarding. A validated `step` stays on the link.
- * Any other arrival that is not Home becomes `next`.
+ * Any other arrival that is not the app's launch (Home, or Notifications on
+ * touch) becomes `next`, so a plain visit keeps a saved destination.
  */
 export function onboardingRedirectPath(target: string): string {
   const queryIndex = target.indexOf('?');
@@ -35,7 +36,10 @@ export function onboardingRedirectPath(target: string): string {
   params.delete('step');
   const rest = params.toString();
   const withoutStep = rest ? `${path}?${rest}` : path;
-  const generic = withoutStep === '/' || withoutStep.startsWith(DEFAULT_ROUTE);
+  const generic =
+    withoutStep === '/' ||
+    withoutStep.startsWith(DEFAULT_ROUTE) ||
+    path === TOUCH_LAUNCH_ROUTE;
   const query = new URLSearchParams();
   if (!generic) query.set('next', withoutStep);
   if (step) query.set('step', step);

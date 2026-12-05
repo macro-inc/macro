@@ -6,7 +6,6 @@ import {
   enablePasswords,
   enableSuggestions,
   enableTasksReviews,
-  enableUnifiedNotifications,
   enableWhatsappLinked,
   featureFlagAnswer,
   type RemoteFlag,
@@ -34,7 +33,6 @@ export function landingNavItemGates(
 ): Omit<NavItemGates, 'prefs'> {
   const notOff = (flag: RemoteFlag) => answer(flag) !== false;
   return {
-    showNotifications: notOff(enableUnifiedNotifications),
     showForYou: notOff(enableSuggestions),
     showCustomers: true,
     showCalls: ENABLE_CALLS,
@@ -57,7 +55,8 @@ export function resolveDefaultPage(
  * The default page, where the app opens (launch, sign-in, `/`, a new tab): the
  * top item on this device's sidebar, or Home. Read at the moment of use, so it
  * follows the latest saved preferences. Touch devices navigate with the
- * mobile dock, which has its own order, so they open Home.
+ * mobile dock, which has its own order, so they open Home; a touch launch
+ * through `BasePath` opens `TOUCH_LAUNCH_ROUTE` instead.
  */
 export function defaultPage(): SidebarNextNavItem {
   if (isTouchDevice()) return HOME_NAV_ITEM;
