@@ -738,14 +738,16 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// the broker. On a partition the group has no committed offset for, a
     /// member killed before the timer's first commit would leave none, and a
     /// `Latest` group would resume at the partition's end, skipping what this
-    /// member hadn't reached; now only a kill before this commit lands does,
-    /// as when each record was committed. It commits what the client holds,
-    /// never an offset given here: a revocation forgets a lost partition's
-    /// marks, so a mark from before a loss can't be committed. Like the
-    /// timer's, a commit the coordinator asks to retry can land after a later
-    /// one and move the group back, so its records are read again; this adds
-    /// one such commit per partition per assignment. The context logs a
-    /// commit the broker refuses, and the timer commits the marks later.
+    /// member hadn't reached; now the window closes once this commit lands,
+    /// usually within a round trip. It is tried once per assignment: if the broker refuses it, later marks
+    /// wait for the next commit, unlike committing each record. It commits
+    /// what the client holds, never an offset given here: a revocation
+    /// forgets a lost partition's marks, so a mark from before a loss can't be
+    /// committed. Like the timer's, a commit the coordinator asks to retry can
+    /// land after a later one and move the group back, so its records are read
+    /// again; this adds one such commit per partition per assignment. The
+    /// context logs a commit the broker refuses, and the timer commits the
+    /// marks later.
     fn commit_first_mark(&self, topic: &str, partition: i32, next_offset: i64, assignment: u64) {
         let first = either::for_both!(
             &self.consumer.0,
