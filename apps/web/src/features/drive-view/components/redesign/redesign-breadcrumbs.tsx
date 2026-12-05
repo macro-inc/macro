@@ -19,6 +19,7 @@ export type RedesignBreadcrumbSegment = {
 function DropSegment(props: {
   segment: RedesignBreadcrumbSegment;
   isActive: boolean;
+  compact?: boolean;
   createDropTarget?: CreateFolderDropTarget;
 }) {
   const dropTarget = props.createDropTarget?.(() =>
@@ -38,7 +39,8 @@ function DropSegment(props: {
           type="button"
           aria-current={props.isActive ? 'page' : undefined}
           class={cn(
-            'inline-flex h-7 max-w-44 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm transition-colors outline-none focus-visible:outline-2 focus-visible:outline-accent',
+            'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm transition-colors outline-none focus-visible:outline-2 focus-visible:outline-accent',
+            props.compact ? 'max-w-24' : 'max-w-44',
             props.isActive
               ? 'font-semibold tracking-[-0.02em] text-ink hover:bg-hover'
               : 'font-medium text-ink-muted hover:bg-hover hover:text-ink'
@@ -64,8 +66,14 @@ export function RedesignBreadcrumbs(props: {
   onNavigateUp?: () => void;
   parentLabel?: string;
   trailingMenu?: JSX.Element;
+  /**
+   * Keeps only My Drive and the open folder, with a shorter name, for a
+   * header short of room.
+   */
+  compact?: boolean;
 }) {
-  const collapsed = () => collapseBreadcrumbs(props.segments, 4);
+  const collapsed = () =>
+    collapseBreadcrumbs(props.segments, props.compact ? 2 : 4);
   const upLabel = () =>
     props.parentLabel
       ? t('drive.backToParent', { name: props.parentLabel })
@@ -112,6 +120,7 @@ export function RedesignBreadcrumbs(props: {
               <DropSegment
                 segment={segment}
                 isActive={isLast()}
+                compact={props.compact}
                 createDropTarget={props.createDropTarget}
               />
             </div>
@@ -161,6 +170,7 @@ export function RedesignBreadcrumbs(props: {
               <DropSegment
                 segment={segment}
                 isActive={isLast()}
+                compact={props.compact}
                 createDropTarget={props.createDropTarget}
               />
             </div>

@@ -622,9 +622,11 @@ existing workspace intact when the flag is off.
   **Share** and **Copy Share Link** for the open folder, the same dialog its
   "…" menu opens. A desktop pane too narrow for the
   header's actions drops Share's label, then hides **List**, **Grid** and
-  **Sort**, then the **Browse** / **All files** tabs, before **New**, **Search
-  Drive** or **Share** would leave the pane; each comes back once there is
-  room. The sidebar's **My folders** search icon
+  **Sort**, then the **Browse** / **All files** tabs, then **Copy Share
+  Link**, then the middle breadcrumbs (leaving My Drive, the **Show parent
+  folders** menu and the open folder), before **New**, **Search Drive** or
+  **Share** would leave the pane; each comes back once there is room. The
+  sidebar's **My folders** search icon
   is **Search folders**: it filters the folder tree, while **Search Drive** is
   the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**

@@ -962,84 +962,125 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
   await share.click();
   expect(await shareCalls(page)).toEqual([['folder-partner']]);
 
-  // Narrow: Share drops its label before List, Grid and Sort leave, and
-  // New, Search, Share and Back stay inside the header row at every width.
+  // Narrow: Share drops its label before List, Grid and Sort leave, then
+  // Copy Share Link, then the middle breadcrumbs, and New, Search, Share and
+  // Back stay inside the header at every width, with a short and a long
+  // breadcrumb trail.
+  // Reads the header once layout has settled: each control is checked
+  // against every clipping box around it (the actions scroller, the
+  // title, the row), on both edges.
+  const header = (folder: string, parent: string) =>
+    page.evaluate(
+      async ({ folder, parent }) => {
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        );
+        const button = (name: string) =>
+          document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
+        const shareButton = button('Share');
+        // The header row holds both the breadcrumbs and the actions.
+        let top = shareButton?.parentElement ?? null;
+        while (top && !top.querySelector('nav[aria-label="Folders"]'))
+          top = top.parentElement;
+        const copy = button('Copy Share Link');
+        const clipped: string[] = [];
+        for (const name of [
+          'Share',
+          `New file or folder in ${folder}`,
+          'Search Drive',
+          `Up to ${parent}`,
+          ...(copy ? ['Copy Share Link'] : []),
+        ]) {
+          const control = button(name);
+          if (!control) {
+            clipped.push(`${name}: missing`);
+            continue;
+          }
+          const box = control.getBoundingClientRect();
+          for (let el = control.parentElement; el; el = el.parentElement) {
+            const style = getComputedStyle(el);
+            if (style.overflowX !== 'visible') {
+              const clip = el.getBoundingClientRect();
+              if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5)
+                clipped.push(`${name}: outside ${el.className}`);
+              if (el.scrollWidth > el.clientWidth + 1)
+                clipped.push(`${name}: ${el.className} overflows`);
+            }
+            if (el === top) break;
+          }
+        }
+        const label = shareButton?.querySelector('[data-header-action-label]');
+        return {
+          clipped,
+          copy: !!copy,
+          // Compact keeps only My Drive and the open folder.
+          crumbsCompact: ![
+            ...(top?.querySelectorAll('nav[aria-label="Folders"] button') ??
+              []),
+          ].some((crumb) => crumb.textContent?.trim() === parent),
+          shareLabel: !!label && getComputedStyle(label).display !== 'none',
+          shareCollapsed: !!shareButton
+            ?.closest('[class~="group/header-labels"]')
+            ?.hasAttribute('data-labels-hidden'),
+          viewOptions: !!button('List')?.checkVisibility(),
+        };
+      },
+      { folder, parent }
+    );
+  const sweep = async (folder: string, parent: string) => {
+    const seen = {
+      shareCollapsedFirst: false,
+      copyCollapsed: false,
+      crumbsCompact: false,
+    };
+    for (let width = 760; width >= 500; width -= 10) {
+      await page.setViewportSize({ width, height: 800 });
+      const at = `${folder} at ${width}px`;
+      await expect
+        .poll(async () => (await header(folder, parent)).clipped, {
+          message: at,
+        })
+        .toEqual([]);
+      const state = await header(folder, parent);
+      if (!state.viewOptions) expect(state.shareLabel, at).toBe(false);
+      if (state.viewOptions) expect(state.copy, at).toBe(true);
+      if (state.crumbsCompact) expect(state.copy, at).toBe(false);
+      if (state.shareCollapsed && state.viewOptions)
+        seen.shareCollapsedFirst = true;
+      if (!state.copy) seen.copyCollapsed = true;
+      if (state.crumbsCompact) seen.crumbsCompact = true;
+    }
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflows).toBe(false);
+    return seen;
+  };
   await page
     .getByRole('navigation', { name: 'Drive views' })
     .getByRole('button', { name: 'My Drive' })
     .click();
   await row('folder-product').click();
   await expect(share).toBeVisible();
-  // Reads the header once layout has settled: each control is checked
-  // against every clipping box around it (the actions scroller, the
-  // title, the row), on both edges.
-  const header = () =>
-    page.evaluate(async () => {
-      await new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done))
-      );
-      const button = (name: string) =>
-        document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
-      const shareButton = button('Share');
-      // The header row holds both the breadcrumbs and the actions.
-      let top = shareButton?.parentElement ?? null;
-      while (top && !top.querySelector('nav[aria-label="Folders"]'))
-        top = top.parentElement;
-      const clipped: string[] = [];
-      for (const name of [
-        'Share',
-        'Copy Share Link',
-        'New file or folder in Product',
-        'Search Drive',
-        'Up to My Drive',
-      ]) {
-        const control = button(name);
-        if (!control) {
-          clipped.push(`${name}: missing`);
-          continue;
-        }
-        const box = control.getBoundingClientRect();
-        for (let el = control.parentElement; el; el = el.parentElement) {
-          const style = getComputedStyle(el);
-          if (style.overflowX !== 'visible') {
-            const clip = el.getBoundingClientRect();
-            if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5)
-              clipped.push(`${name}: outside ${el.className}`);
-            if (el.scrollWidth > el.clientWidth + 1)
-              clipped.push(`${name}: ${el.className} overflows`);
-          }
-          if (el === top) break;
-        }
-      }
-      const label = shareButton?.querySelector('[data-header-action-label]');
-      return {
-        clipped,
-        shareLabel: !!label && getComputedStyle(label).display !== 'none',
-        shareCollapsed: !!shareButton
-          ?.closest('[class~="group/header-labels"]')
-          ?.hasAttribute('data-labels-hidden'),
-        viewOptions: !!button('List')?.checkVisibility(),
-      };
-    });
-  const widths: number[] = [];
-  for (let width = 760; width >= 500; width -= 10) widths.push(width);
-  let shareCollapsedFirst = false;
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect
-      .poll(async () => (await header()).clipped, { message: `${width}px` })
-      .toEqual([]);
-    const state = await header();
-    if (!state.viewOptions) expect(state.shareLabel, `${width}px`).toBe(false);
-    if (state.shareCollapsed && state.viewOptions) shareCollapsedFirst = true;
-  }
   // Some width hides only Share's label, through Drive's own collapse step.
-  expect(shareCollapsedFirst).toBe(true);
+  expect((await sweep('Product', 'My Drive')).shareCollapsedFirst).toBe(true);
   await expect(share.locator('[data-header-action-label]')).toBeHidden();
-  const overflows = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth + 1
-  );
-  expect(overflows).toBe(false);
+
+  // Four levels deep, in a folder with a long name, Copy Share Link and
+  // then the middle breadcrumbs give way before Share would leave the pane.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await row('folder-specs').click();
+  await row('folder-q3').click();
+  await row('folder-q3-assets').click();
+  await expect(
+    page.getByRole('button', { name: 'Up to Q3 Launch' })
+  ).toBeVisible();
+  expect(
+    await sweep('Launch Assets and Partner Review Materials', 'Q3 Launch')
+  ).toMatchObject({
+    copyCollapsed: true,
+    crumbsCompact: true,
+  });
 });
 
 test.describe('mobile phone width (390x844 touch)', () => {

@@ -49,6 +49,8 @@ const HEADER_COLLAPSE_ORDER = [
   'shareLabel',
   'viewOptions',
   'rootTabs',
+  'copyLink',
+  'crumbs',
 ] as const;
 
 export function DriveRedesignHeader(props: {
@@ -67,8 +69,9 @@ export function DriveRedesignHeader(props: {
   let openFilterFn: (() => boolean) | undefined;
   // A narrow pane (the desktop window has no minimum width) drops Share's
   // label, then hides List, Grid and Sort, then the Browse and All files tabs,
-  // rather than push New, Search and Share past the header's edge. Each comes
-  // back once there is room.
+  // then Copy Share Link (Share's dialog has its own), then the middle
+  // breadcrumbs, rather than push New, Search and Share past the header's
+  // edge. Each comes back once there is room.
   const [headerActions, setHeaderActions] = createSignal<HTMLDivElement>();
   const collapsed = createLabelCollapse(
     headerActions,
@@ -242,6 +245,7 @@ export function DriveRedesignHeader(props: {
                 return (
                   <RedesignBreadcrumbs
                     segments={breadcrumbSegments()}
+                    compact={collapsed('crumbs')}
                     createDropTarget={createDropTarget}
                     parentLabel={parentFolder()?.name ?? t('drive.myDrive')}
                     onNavigateUp={() => {
@@ -465,6 +469,7 @@ export function DriveRedesignHeader(props: {
                 size="md"
                 id={id}
                 blockType="project"
+                showCopyLink={!collapsed('copyLink')}
                 onClick={shareOpenFolder}
               />
             </div>

@@ -209,7 +209,7 @@ const SEEDED_FOLDERS: DriveFolderMetadata[] = [
   {
     // A fourth level, so the header's breadcrumbs collapse.
     id: 'folder-q3-assets',
-    name: 'Launch Assets',
+    name: 'Launch Assets and Partner Review Materials',
     parentId: 'folder-q3',
     userId: ALICE_ID,
     createdAt: minsAgo(170),
