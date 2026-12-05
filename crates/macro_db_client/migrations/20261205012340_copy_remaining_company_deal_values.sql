@@ -212,13 +212,16 @@ CREATE TEMP TABLE deal_references (
     JOIN database_rows r ON r.id = (CASE
         WHEN ep.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         THEN ep.entity_id END)::uuid
-    JOIN crm_pipeline_entities p ON p.table_id = r.table_id
-      AND p.team_id = w.team_id AND p.record_type = 'company' AND p.trashed_at IS NULL
+    JOIN LATERAL (
+        SELECT p.id, p.team_id, p.record_type, p.trashed_at, p.primary_column_id
+        FROM crm_pipeline_entities p WHERE p.table_id = r.table_id OFFSET 0
+    ) p ON p.team_id = w.team_id AND p.record_type = 'company' AND p.trashed_at IS NULL
     JOIN database_columns pc ON pc.id = p.primary_column_id
       AND pc.property_definition_id = ep.property_definition_id
-    WHERE EXISTS (SELECT 1 FROM entity_access ea
-        WHERE ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline'
-          AND ea.source_type = 'team' AND ea.source_id = p.team_id::text);
+    WHERE EXISTS (SELECT 1 FROM (
+        SELECT ea.source_type, ea.source_id FROM entity_access ea
+        WHERE ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline' OFFSET 0
+    ) grant_row WHERE grant_row.source_type = 'team' AND grant_row.source_id = p.team_id::text);
 
 CREATE TEMP VIEW deal_entry_cells AS
 SELECT w.company_id, cells.pipeline_id, r.id AS row_id, r.position,

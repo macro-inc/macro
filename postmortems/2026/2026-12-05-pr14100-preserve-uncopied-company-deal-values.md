@@ -81,7 +81,8 @@ GraphQL requests before the final read. Disable edit/remove controls for frozen
 legacy fields. Recheck existing entries' company references under their cell
 locks before recording coverage, hold pipeline lifecycle and team grants stable
 through that acknowledgement, and drain all restore refresh work before
-reporting a failed read.
+reporting a failed read. Fence pipeline/grant probes behind the requested record
+keys so stale statistics cannot multiply reference reads across a team's pipelines.
 
 ## How it was found
 
