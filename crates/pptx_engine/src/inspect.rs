@@ -58,6 +58,10 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
+pub use format::{BackgroundOutline, BodyOutline, LineOutline};
+
+mod format;
+
 /// What kind of object a shape is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -270,6 +274,16 @@ pub struct ShapeOutline {
     /// Solid fill as `#RRGGBB`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
+    /// The kind of the effective fill (`none`, `solid`, `gradient`,
+    /// `pattern`, `picture`, `group`), inherited or not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_kind: Option<&'static str>,
+    /// The effective outline, inherited or not (shapes, pictures, connectors).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<LineOutline>,
+    /// The effective text box settings, for shapes with text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<BodyOutline>,
     /// Whether the shape can hold text (text ops apply).
     pub text_editable: bool,
     /// Text direction as `formatBody` takes it (`vert`, `vert270`,
@@ -342,6 +356,8 @@ pub struct SlideOutline {
     /// Comment threads (PowerPoint's Comments pane), in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<CommentOutline>,
+    /// The background the slide shows, its own or its layout's and master's.
+    pub background: BackgroundOutline,
 }
 
 /// What a slide shows of PowerPoint's Header & Footer elements: the slide
@@ -747,6 +763,20 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             _ => None,
         },
         fill: hex(&s.fill),
+        fill_kind: matches!(
+            kind,
+            ShapeKindName::Shape | ShapeKindName::Text | ShapeKindName::Picture
+        )
+        .then(|| format::fill_kind(&s.fill)),
+        line: matches!(
+            kind,
+            ShapeKindName::Shape
+                | ShapeKindName::Text
+                | ShapeKindName::Picture
+                | ShapeKindName::Connector
+        )
+        .then(|| format::line_outline(&s.line)),
+        body: s.text.as_ref().map(|t| format::body_outline(&t.body)),
         text_editable: doc.local(s.node) == "sp",
         text_direction: s
             .text
@@ -832,7 +862,9 @@ impl Presentation {
             }
             None => masters::page_position(self, &ctx, page.id)?,
         };
+        let background = format::background_outline(&ctx);
         Ok(SlideOutline {
+            background,
             layout_guides,
             id: page.id,
             index,
@@ -1115,7 +1147,7 @@ fn merge_anchors(t: &Table) -> Vec<Vec<(usize, usize)>> {
     map
 }
 
-fn anchor_name(a: Anchor) -> &'static str {
+pub(crate) fn anchor_name(a: Anchor) -> &'static str {
     match a {
         Anchor::Top => "top",
         Anchor::Middle => "middle",
