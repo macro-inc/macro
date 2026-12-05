@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14115
 title: "fix(email): keep a newer reply open when undoing a send"
 date: 2026-12-05
 area: "email"
@@ -15,6 +15,8 @@ source: written
 ---
 
 # fix(email): keep a newer reply open when undoing a send
+
+[#14115](https://github.com/macro-inc/macro/pull/14115).
 
 ## Symptom
 
