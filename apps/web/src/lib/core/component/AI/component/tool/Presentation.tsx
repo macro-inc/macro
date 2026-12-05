@@ -5,7 +5,6 @@ import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { createSignal, type JSX, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import {
-  describedSlideCount,
   editPresentationSummary,
   readPresentationSummary,
 } from './document-tool-summaries';

@@ -4,7 +4,6 @@ import PenNibIcon from '@icon/system/regular/pen-nib.svg';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import {
-  describedPageCount,
   readDesignSummary,
 } from './document-tool-summaries';
 import { Tool } from './Tool';

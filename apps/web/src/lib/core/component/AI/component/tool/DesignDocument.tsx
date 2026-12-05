@@ -12,8 +12,6 @@ import {
 } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import {
-  describedArtboardCount,
-  describedLayerCount,
   illustratorSummary,
   photoshopSummary,
 } from './document-tool-summaries';
