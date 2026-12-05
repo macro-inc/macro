@@ -48,7 +48,8 @@ const TEXT_FILE_NODE_ID: &str = "0";
 /// (`decodeDocxSearchNode`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum DocxNodeId {
-    /// A 0-based page of the converted PDF.
+    /// A 0-based page of the converted PDF (indexed only where PDFs are read).
+    #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
     Page(usize),
     /// The id of the first paragraph of a chunk of the live document.
     Block(String),
@@ -57,6 +58,7 @@ pub(crate) enum DocxNodeId {
 impl std::fmt::Display for DocxNodeId {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
             Self::Page(page) => write!(formatter, "{page}"),
             Self::Block(id) => write!(formatter, "block:{id}"),
         }

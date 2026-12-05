@@ -1015,6 +1015,7 @@ const LIVE_BLOCKS: &str = r#"{"blocks":[
 
 #[test]
 fn a_word_hit_points_at_a_page_or_a_block() {
+    #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
     assert_eq!(DocxNodeId::Page(3).to_string(), "3");
     assert_eq!(DocxNodeId::Block("12".to_owned()).to_string(), "block:12");
 }
