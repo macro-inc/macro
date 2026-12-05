@@ -67,9 +67,21 @@ describe('recordDocumentFolderMove', () => {
     expect(cached()).toMatchObject({ projectId: null, projectName: null });
   });
 
-  it('caches nothing for a document no one has read', async () => {
-    await recordDocumentFolderMove(['doc-1'], { id: 'new', name: 'New' });
+  it('leaves a first read running when nothing is cached yet', async () => {
+    let answer!: () => void;
+    mocks.getDocumentMetadata.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve(ok({ documentMetadata: metadata('new') }));
+      })
+    );
+    const read = queryClient.prefetchQuery(
+      documentMetadataQueryOptions('doc-1')
+    );
 
-    expect(cached()).toBeUndefined();
+    await recordDocumentFolderMove(['doc-1'], { id: 'new', name: 'New' });
+    answer();
+    await read;
+
+    expect(cached()).toMatchObject({ projectId: 'new' });
   });
 });

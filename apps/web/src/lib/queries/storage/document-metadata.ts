@@ -79,7 +79,8 @@ export function useLiveDocumentMetadata(
 /**
  * Writes a folder move this client made into the moved documents' cached
  * metadata. A read the move's invalidation started is dropped: a queued move
- * settles before it commits, so that read can still see the old folder.
+ * settles before it commits, so that read can still see the old folder. A
+ * first read, with nothing cached to write into, keeps running.
  */
 export async function recordDocumentFolderMove(
   documentIds: readonly string[],
@@ -88,6 +89,7 @@ export async function recordDocumentFolderMove(
   await Promise.all(
     documentIds.map(async (documentId) => {
       const { queryKey } = documentMetadataQueryOptions(documentId);
+      if (queryClient.getQueryData(queryKey) === undefined) return;
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(
         queryKey,
