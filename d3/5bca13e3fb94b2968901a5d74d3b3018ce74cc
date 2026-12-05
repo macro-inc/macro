@@ -1,0 +1,25 @@
+crates/models_soup/src/call_record/test.rs
+  s_695cafe799631b::t_b0f0da862e0ca2 33
+crates/scheduled_action/src/outbound/event_content/routine_event/test.rs
+  s_695cafe799631b::t_4a6307e7c04635 94
+crates/scheduled_action/src/outbound/event_content/test.rs
+  s_695cafe799631b::t_6299e778b427b8 372
+crates/soup/src/domain/service/tests.rs
+  s_695cafe799631b::t_d474e8e12cce7c 272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d35bca13e3fb94b2968901a5d74d3b3018ce74cc",
+  "prompts": {},
+  "sessions": {
+    "s_695cafe799631b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1bc62c68-1b4e-4243-bba7-d22f0052d31c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
