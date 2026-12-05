@@ -621,9 +621,11 @@ existing workspace intact when the flag is off.
   **All files** tabs, before **New** or **Search Drive** would leave the pane;
   each comes back once there is room. **Search folders** sits in the sidebar
   header, where Chat's search sits: it swaps the sidebar for one flat,
-  ranked list of every folder you own or that is shared with you (a folder
-  that shares its name with another shows its parent path), and Esc or the
-  button brings the sidebar back. **Search Drive** is the header's.
+  ranked list of every folder you own or that is shared with you, and Esc or
+  the button brings the sidebar back. A folder that shares its name with
+  another shows its parent path, or its owner (**My folders** for yours) when
+  it is top-level; hovering or focusing a nested folder shows its full path.
+  **Search Drive** is the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then **Filter files** (the app's shared filter menu, with **Tags**

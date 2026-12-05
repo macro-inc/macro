@@ -432,11 +432,23 @@ test('desktop sidebar search opens from the header and lists owned and shared fo
   await field.fill('briefs');
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toHaveText('Partner Briefs');
-  // A nested folder's path, shown nowhere else, is its tooltip.
+  // A nested folder's path, shown nowhere else, is its tooltip, on hover and
+  // on keyboard focus.
+  const tip = page.getByRole('tooltip');
+  const briefsPath = 'Partner Portal / Specs / Partner Briefs';
   await rows.nth(0).hover();
-  await expect(page.getByRole('tooltip')).toHaveText(
-    'Partner Portal / Specs / Partner Briefs'
-  );
+  await expect(tip).toHaveText(briefsPath);
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await field.press('ArrowDown');
+  await expect(rows.nth(0)).toBeFocused();
+  await expect(tip).toHaveText(briefsPath);
+  // Escape from the row still closes the search, open tooltip and all.
+  await page.keyboard.press('Escape');
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(tip).toHaveCount(0);
+  await searchButton.click();
+  await expect(field).toBeFocused();
 
   await field.fill('nothing like this');
   await expect(rows).toHaveCount(0);

@@ -638,37 +638,36 @@ function FolderSearchRow(props: {
                   'bg-accent/12 outline-2 -outline-offset-2 outline-accent'
               )}
             >
-              <ViewSidebar.Item
-                ref={rowButton}
-                active={props.active}
-                // The app hides focus outlines; mark the keyboard row as
-                // Chat's search results do.
-                class={cn(
-                  !props.active &&
-                    'focus-visible:bg-hover focus-visible:text-ink'
-                )}
-                onClick={() => props.onSelect(folder().id)}
-                data-folder-search-row=""
+              {/* The row is the tooltip's trigger, so keyboard focus shows it
+                  too. A nested folder's path shows nowhere else; any other
+                  tooltip only repeats a cut-off label. */}
+              <Tooltip.Root
+                measureTarget={
+                  props.row.sharesName || !path() ? () => label : undefined
+                }
               >
-                <ViewSidebar.Icon>
-                  <Show
-                    when={props.shared}
-                    fallback={<FolderIcon class="size-4" />}
-                  >
-                    <FolderSimpleUserIcon class="size-4" />
-                  </Show>
-                </ViewSidebar.Icon>
-                {/* A nested folder's path shows nowhere else; any other
-                    tooltip only repeats a cut-off label. */}
-                <Tooltip
-                  label={tooltip()}
-                  measureTarget={
-                    props.row.sharesName || !path() ? () => label : undefined
-                  }
-                  as="span"
-                  class="block min-w-0 flex-1"
+                <Tooltip.Trigger
+                  as={ViewSidebar.Item}
+                  ref={rowButton}
+                  active={props.active}
+                  // The app hides focus outlines; mark the keyboard row as
+                  // Chat's search results do.
+                  class={cn(
+                    !props.active &&
+                      'focus-visible:bg-hover focus-visible:text-ink'
+                  )}
+                  onClick={() => props.onSelect(folder().id)}
+                  data-folder-search-row=""
                 >
-                  <span ref={label} class="block truncate">
+                  <ViewSidebar.Icon>
+                    <Show
+                      when={props.shared}
+                      fallback={<FolderIcon class="size-4" />}
+                    >
+                      <FolderSimpleUserIcon class="size-4" />
+                    </Show>
+                  </ViewSidebar.Icon>
+                  <span ref={label} class="block min-w-0 flex-1 truncate">
                     {folder().name}
                     <Show when={location()}>
                       {(text) => (
@@ -678,8 +677,13 @@ function FolderSearchRow(props: {
                       )}
                     </Show>
                   </span>
-                </Tooltip>
-              </ViewSidebar.Item>
+                </Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Content>
+                    <div class="text-xs">{tooltip()}</div>
+                  </Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
             </div>
           </DriveLocationMenu>
         }

@@ -78,7 +78,7 @@ export type DriveRedesignContextValue = {
   host: DriveRedesignHostActions;
   /** Viewer's team agent teammates for People/Agent filters. */
   agents?: DriveAgentsInfo;
-  /** A person's display name, such as a shared folder's owner; empty if unknown. */
+  /** A shared folder owner's name, else their email; empty for an id that is not a person's. */
   userName: (userId: string) => string;
   /** Viewer-relative share provenance map for Shared with me grouping & badges. */
   shareProvenance?: DriveShareProvenanceSource;
