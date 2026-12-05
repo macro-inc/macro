@@ -18,10 +18,10 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 use uuid::Uuid;
 
-use super::commands::test::{FIRST_ID, SECOND_ID, VERSION, status};
+use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
-use super::runtime::UpdaterScript;
+
 use super::socket::socket_url;
 use super::state::{Credential, StateDirectory, Stored, StoredDeployment};
 use super::{Backoff, Daemon, Step, Timing, next_step};
@@ -276,7 +276,11 @@ fn the_hello_reports_the_machine() {
         Hello {
             protocol: PROTOCOL_VERSION,
             build: build(),
-            capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus],
+            capabilities: vec![
+                Capability::RuntimeInstall,
+                Capability::RuntimeUpdate,
+                Capability::RuntimeStatus,
+            ],
             image: None,
             generation: 9,
             runtime: None,
@@ -511,10 +515,9 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     };
     std::fs::write(&machine.image, "macro-box:test\n").unwrap();
     std::fs::write(&machine.home_status, "active\n").unwrap();
-    // The updater selected VERSION.
-    let bundles = directory.path().join("bundles");
-    std::fs::create_dir(&bundles).unwrap();
-    std::os::unix::fs::symlink(VERSION, bundles.join("current")).unwrap();
+    // The transaction selected VERSION.
+    let mut transaction = Scripted::new(Vec::new(), RuntimeOutcome::Selected { version: None });
+    transaction.selected = Some(VERSION.to_owned());
     let state = directory.path().join("state");
     let timing = Timing {
         heartbeat: Duration::from_millis(50),
@@ -529,7 +532,7 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
         machine,
-        UpdaterScript::new(directory.path().join("updater"), bundles),
+        transaction,
         timing,
     )
     .unwrap();
@@ -580,7 +583,11 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     assert_eq!(hello.home, HomeStatus::Active);
     assert_eq!(
         hello.capabilities,
-        [Capability::RuntimeUpdate, Capability::RuntimeStatus]
+        [
+            Capability::RuntimeInstall,
+            Capability::RuntimeUpdate,
+            Capability::RuntimeStatus,
+        ]
     );
     assert_eq!(hello.runtime.as_deref(), Some(VERSION));
     let mode = std::fs::metadata(state.join("credential"))

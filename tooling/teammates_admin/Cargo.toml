@@ -65,10 +65,14 @@ rootcause = { workspace = true }
 # The guest's `wss` dial: tokio-tungstenite's rustls feature selects no
 # crypto provider.
 rustls = { workspace = true }
+# syncfs, after the runtime transaction stages or selects a bundle.
+rustix = { workspace = true, features = ["fs"] }
 semver = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }
+tar = { workspace = true }
 teammate_guest_protocol = { path = "../../crates/teammate_guest_protocol" }
 teammates_control = { path = "../../crates/teammates_control", optional = true }
 team_agents = { path = "../../crates/team_agents", optional = true, features = ["inbound"] }
@@ -82,6 +86,7 @@ tracing-subscriber = { workspace = true }
 url = { workspace = true, features = ["serde"] }
 uuid = { workspace = true }
 zeroize = { workspace = true }
+zstd = { workspace = true }
 
 [dev-dependencies]
 axum = { workspace = true, features = ["ws"] }
