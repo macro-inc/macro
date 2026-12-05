@@ -28,11 +28,13 @@ agent-language-fuzz seconds="45":
     #!/usr/bin/env bash
     {{ _agent_language_fuzz_setup }}
     {{ _agent_language_fuzz }} build --sanitizer none
+    failed=()
     for target in parse_bytes parse_structured analyze_structured roundtrip; do
         # New inputs go to fuzz/target/corpus, crashes to fuzz/artifacts.
         mkdir -p "fuzz/target/corpus/$target"
-        {{ _agent_language_fuzz }} run --sanitizer none "$target" "fuzz/target/corpus/$target" "fuzz/corpus/$target" -- -max_total_time={{ seconds }} -timeout=10 -print_final_stats=1
+        {{ _agent_language_fuzz }} run --sanitizer none "$target" "fuzz/target/corpus/$target" "fuzz/corpus/$target" -- -max_total_time={{ seconds }} -timeout=10 -print_final_stats=1 || failed+=("$target")
     done
+    if (( ${#failed[@]} )); then echo "fuzz targets with a crash: ${failed[*]}" >&2; exit 1; fi
 
 # One agent_language fuzz target for longer; extra args go to libFuzzer.
 agent-language-fuzz-long target="parse_bytes" seconds="600" *args:

@@ -35,6 +35,8 @@ implement it exactly; a change to the language starts there.
 - `cargo clippy -p agent_language --all-targets -- -D warnings`.
 - `cargo run -q -p agent_language --example check -- FILE` renders a
   program's diagnostics; `--batch` is the JSON-lines contract.
+- Fuzz/mutants/coverage recipes ([TESTING.md](TESTING.md)): cargo-fuzz runs on
+  stable with `RUSTC_BOOTSTRAP=1 ... --sanitizer none`; finds get a seed and a test.
 
 ## Analyzer
 
