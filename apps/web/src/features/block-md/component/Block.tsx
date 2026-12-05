@@ -1,5 +1,6 @@
 import { markdownEntityFromMetadata } from '@app/features/entity-appearance/queries/document-appearance';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
 import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
@@ -26,6 +27,7 @@ import {
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import type { DocumentEntity } from '@entity';
 import { DocumentNotificationReadMarker } from '@notifications';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import { createMarkdownDocumentState } from '../context/markdown-document-state';
 import type { MarkdownData } from '../definition';
@@ -125,7 +127,9 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
     );
   };
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={<Skeleton.DocPage label={t('common.loading')} />}
+    >
       <MarkdownDocument
         documentId={documentId}
         kind={kind}

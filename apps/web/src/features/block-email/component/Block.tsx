@@ -1,6 +1,7 @@
 import { displaySubject } from '@app/features/email-compose/core/subject-text';
 import { createEmailThreadSource } from '@app/features/email-thread/queries/thread-source';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { ContentLoading } from '@components/app/ContentLoading';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -12,6 +13,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { buildEntityData } from '@entity';
 import { useThreadQuery } from '@queries/email/thread';
 import { representativeThreadMessage } from '@queries/email/thread-subject';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { EmailBlockAdapter } from '../EmailBlockAdapter';
 import { EmailThreadLoadGate } from './EmailThreadLoadGate';
@@ -87,7 +89,16 @@ export default function BlockEmail() {
 
   return (
     <Suspense fallback={<ContentLoading />}>
-      <DocumentBlockContainer title={title() ?? 'Email'}>
+      <DocumentBlockContainer
+        loadingFallback={
+          <Skeleton.List
+            label={t('common.loading')}
+            variant="message"
+            count={4}
+          />
+        }
+        title={title() ?? 'Email'}
+      >
         <div class="size-full" tabIndex={-1}>
           <EmailThreadLoadGate
             result={threadLoadResult}

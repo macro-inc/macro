@@ -69,7 +69,7 @@ it('offers access requests on the full-page document route and retries after a g
   state.error.mockImplementation(error);
   state.retry.mockImplementation(setRetry);
   const view = render(() => (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={null}>
       <div>Document content</div>
     </DocumentBlockContainer>
   ));
@@ -87,7 +87,7 @@ it('keeps non-document access errors separate from document requests', () => {
   state.blockName = 'chat';
   state.error.mockReturnValue('UNAUTHORIZED');
   const view = render(() => (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={null}>
       <div>Chat content</div>
     </DocumentBlockContainer>
   ));
@@ -102,7 +102,7 @@ it('says a file still being prepared isn’t ready instead of failing its load',
   state.error.mockReturnValue('PENDING');
   state.retry.mockImplementation(setRetry);
   const view = render(() => (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={null}>
       <div>PDF content</div>
     </DocumentBlockContainer>
   ));

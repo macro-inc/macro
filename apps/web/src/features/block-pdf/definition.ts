@@ -4,6 +4,7 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockPdfSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
 import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
@@ -14,6 +15,7 @@ import PdfJsWorker from './PdfViewer/pdfjs-worker?worker';
 import { parsePdfDocument } from './util/parse-pdf-document';
 
 export const definition = defineBlock({
+  loading: BlockPdfSkeleton,
   name: 'pdf',
   description: 'work with pdf files',
   accepted: {

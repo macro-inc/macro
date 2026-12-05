@@ -1,4 +1,5 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockPagedSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { failedContentReason } from '@core/util/preview-pending';
 import { NOOP_SPAN } from '@macro-inc/observability';
@@ -13,6 +14,7 @@ import { err, ok } from 'neverthrow';
  * rendering instead (see `fileTypeToBlockName`).
  */
 export const definition = defineBlock({
+  loading: BlockPagedSkeleton,
   name: 'write',
   description: 'Edit Word documents together',
   accepted: {

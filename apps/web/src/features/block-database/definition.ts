@@ -1,7 +1,9 @@
 import { defineBlock, LoadErrors, loadResult } from '@core/block';
+import { BlockTableSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 
 export const definition = defineBlock({
+  loading: BlockTableSkeleton,
   name: 'database',
   description: 'View a table',
   component: lazy(() => import('./component/Block')),

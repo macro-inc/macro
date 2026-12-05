@@ -4,11 +4,13 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockDocPageSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { storageServiceClient } from '@service-storage/client';
 import { err, ok } from 'neverthrow';
 
 export const definition = defineBlock({
+  loading: BlockDocPageSkeleton,
   name: 'unknown',
   description: 'fallback block for unknown files types',
   component: lazy(() => import('./component/Block')),

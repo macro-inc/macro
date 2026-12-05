@@ -1,4 +1,5 @@
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { t } from '@app/lib/i18n';
 import { FileSidePanelSections, SidePanel } from '@components/app/side-panel';
 import { useBlockId, useIsNestedBlock } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -9,6 +10,7 @@ import {
   blockUserAccessSignal,
 } from '@core/signal/load';
 import { lazy } from '@core/util/lazy';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -53,7 +55,10 @@ export default function BlockCode() {
   );
 
   return (
-    <DocumentBlockContainer usesCenterBar>
+    <DocumentBlockContainer
+      loadingFallback={<Skeleton.DocPage label={t('common.loading')} />}
+      usesCenterBar
+    >
       <Show when={!isNestedBlock} fallback={<CodeMarkdown />}>
         <div class="size-full select-none overscroll-none overflow-hidden flex flex-col items-end relative">
           <SidePanel.Layout defaultOpen={false} floating>

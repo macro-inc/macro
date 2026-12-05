@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import {
@@ -12,6 +13,7 @@ import { createMethodRegistration } from '@core/orchestrator';
 import { blockHandleSignal } from '@core/signal/load';
 import { useCallRecordQuery } from '@queries/call/call';
 import { useSearchParams } from '@solidjs/router';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createSignal, on, Show } from 'solid-js';
 import { callDetailSearch } from '../call-route';
 import { CallRecordingHeader } from '../views/call-recording-header';
@@ -126,7 +128,9 @@ export function CallBlockAdapter(props: CallBlockProps) {
   // block). load() primes the record query, so callRecord.data is present
   // whenever the container renders this content.
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={<Skeleton.Pane label={t('common.loading')} />}
+    >
       <div class="h-full flex flex-col @container">
         <Show when={callRecord.isPending ? undefined : callRecord.data}>
           {(data) => (

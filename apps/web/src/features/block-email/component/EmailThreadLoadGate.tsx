@@ -43,6 +43,7 @@ export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
             (props.result.isPending() || error() === undefined),
         }}
         loadErrorTitle="Unable to load this email"
+        loadingFallback={<ContentLoading />}
         onRetry={props.onRetry}
       >
         <Show when={!props.isLocalDraft && props.threadId} keyed>

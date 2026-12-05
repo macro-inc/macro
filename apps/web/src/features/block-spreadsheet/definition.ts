@@ -1,10 +1,12 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockSheetSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { fetchSyncDocumentOpenContext } from '@queries/storage/documentLoad/sync-document-context';
 import { createSyncServiceSource } from '@service-sync/source';
 import { err, ok } from 'neverthrow';
 
 export const definition = defineBlock({
+  loading: BlockSheetSkeleton,
   name: 'spreadsheet',
   description: 'Calculate, organize, and collaborate in a spreadsheet',
   defaultFilename: 'New Spreadsheet',
