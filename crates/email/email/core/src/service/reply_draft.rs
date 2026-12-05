@@ -15,7 +15,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use crm_core::service::CrmService;
 use entity_access_management_core::ports::EntityAccessManagementService;
 use frecency_core::ports::FrecencyQueryService;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 
 fn contacts(addresses: Vec<ReplyAddress>) -> Vec<ContactInfo> {
