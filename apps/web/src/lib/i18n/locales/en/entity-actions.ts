@@ -240,6 +240,7 @@ export default {
   movePickerNewFolder: 'New folder',
   movePickerCurrent: 'Current',
   movePickerBeingMoved: 'Being moved',
+  movePickerInsideMoving: 'Inside a folder being moved',
   movePickerMove: 'Move',
   movePickerLoading: 'Loading folders…',
   movePickerMoving: 'Moving…',

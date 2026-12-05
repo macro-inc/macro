@@ -13,6 +13,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  onCleanup,
   onMount,
   Show,
 } from 'solid-js';
@@ -25,6 +26,8 @@ import {
   searchRowId,
 } from './components/FolderPicker';
 import {
+  activeSearchIndex,
+  canTakeItems,
   entitiesToMove,
   type FolderPickerView,
   type FolderSearchRow,
@@ -36,14 +39,19 @@ import {
   newFolderParentKey,
   type PickerFolder,
   ROOT_KEY,
+  reconcileFolderView,
   revealFolder,
   searchFolderRows,
+  searchRowKey,
   toggleFolder,
 } from './folder-destinations';
 import { createMoveEntitiesToFolder } from './move-entities-to-folder';
 
-/** Where the items went; a null id is My Drive, outside every folder. */
-export type MovedFolder = { id: string | null; name: string };
+/**
+ * Where the items went (a null id is My Drive, outside every folder) and how
+ * many moved: items already there stay put.
+ */
+export type MovedFolder = { id: string | null; name: string; count: number };
 
 type MoveTarget =
   | { kind: 'folder'; folder: PickerFolder }
@@ -65,9 +73,6 @@ function arrowKey(event: KeyboardEvent): FolderTreeKey | undefined {
   return TREE_KEYS[event.key];
 }
 
-const isMovable = (row: FolderSearchRow | undefined) =>
-  row?.kind === 'create' || row?.folder.state === 'available';
-
 export const BulkMoveToProjectView = (props: {
   entities: EntityData[];
   onMoved: (folder: MovedFolder) => void;
@@ -80,8 +85,12 @@ export const BulkMoveToProjectView = (props: {
   const moveEntities = createMoveEntitiesToFolder('bulk_move');
   const [attachHotkeys] = useHotkeyDOMScope('bulk-move-to-project', true);
   let searchInput!: HTMLInputElement;
-  let body!: HTMLDivElement;
   onMount(() => attachHotkeys(searchInput));
+  // Set on Cancel or close: a create or move still in flight stops there.
+  let dismissed = false;
+  onCleanup(() => {
+    dismissed = true;
+  });
   const [query, setQuery] = createSignal('');
   const [isPending, setIsPending] = createSignal(false);
   // Folders made here show at once, before the folder list refetches.
@@ -89,7 +98,8 @@ export const BulkMoveToProjectView = (props: {
   // Undefined until the user expands or chooses a row: until then the view
   // follows the folder list as it loads.
   const [userView, setUserView] = createSignal<FolderPickerView>();
-  const [searchIndex, setSearchIndex] = createSignal<number>();
+  // The chosen result's key, so a refresh of the results keeps it chosen.
+  const [searchKey, setSearchKey] = createSignal<string>();
   const [createIn, setCreateIn] = createSignal<string>();
 
   const folders = createMemo(() => {
@@ -106,24 +116,27 @@ export const BulkMoveToProjectView = (props: {
       sharedName: t('drive.sharedFolders'),
     })
   );
-  const view = () =>
-    userView() ??
-    initialFolderView(picker(), {
+  const view = createMemo(() => {
+    const chosen = userView();
+    if (chosen) return reconcileFolderView(picker(), chosen);
+    return initialFolderView(picker(), {
       entities: props.entities,
       openFolderIds: openFolderIds(globalSplitManager()),
     });
+  });
 
   const searching = () => query().trim().length > 0;
   const searchRows = createMemo(() =>
     searchFolderRows(picker(), query(), openFolderIds(globalSplitManager()))
   );
-  const activeSearch = () =>
-    searchIndex() ?? Math.max(searchRows().findIndex(isMovable), 0);
+  const activeSearch = createMemo(() =>
+    activeSearchIndex(searchRows(), searchKey())
+  );
 
   const target = (): MoveTarget | undefined => {
     if (searching()) {
       const row = searchRows()[activeSearch()];
-      return isMovable(row) ? row : undefined;
+      return canTakeItems(row) ? row : undefined;
     }
     const folder = picker().byKey.get(view().active);
     return folder?.state === 'available'
@@ -137,10 +150,19 @@ export const BulkMoveToProjectView = (props: {
     return folderRowId(id, view().active);
   };
 
-  const revealActive = () =>
-    body
-      .querySelector('[aria-selected="true"] > [data-folder-row]')
-      ?.scrollIntoView({ block: 'nearest' });
+  // A tree row scrolls its own line into view, not the branch under it.
+  const revealActive = () => {
+    const rowId = activeRowId();
+    const row = rowId ? document.getElementById(rowId) : null;
+    const line = row?.matches('[data-folder-row]')
+      ? row
+      : row?.querySelector(':scope > [data-folder-row]');
+    line?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const chooseResult = (row: FolderSearchRow | undefined) => {
+    if (row) setSearchKey(searchRowKey(row));
+  };
 
   const newFolder = async (name: string, parentId?: string) => {
     const folderId = await createProject({
@@ -166,22 +188,28 @@ export const BulkMoveToProjectView = (props: {
 
   const moveTo = async (target: MoveTarget) => {
     setIsPending(true);
+    let moved = false;
     try {
       const folder =
         target.kind === 'folder'
           ? { id: target.folder.id, name: target.folder.name }
           : await newFolder(target.name);
-      if (!folder) return;
-      await moveEntities(
-        entitiesToMove(props.entities, folder.id, indexFolders(folders())),
-        folder
+      if (!folder || dismissed) return;
+      const moving = entitiesToMove(
+        props.entities,
+        folder.id,
+        indexFolders(folders())
       );
-      props.onMoved(folder);
+      await moveEntities(moving, folder);
+      moved = true;
+      props.onMoved({ ...folder, count: moving.length });
     } catch (error) {
       console.error('Failed to move entities to folder:', error);
       props.onError?.(error);
     } finally {
       setIsPending(false);
+      // The field was disabled while moving; give the keyboard back to retry.
+      if (!moved && !dismissed) searchInput.focus();
     }
   };
 
@@ -209,7 +237,7 @@ export const BulkMoveToProjectView = (props: {
   // A failed write leaves the field open with the name, to retry or cancel.
   const commitCreate = async (name: string) => {
     const parentKey = createIn();
-    if (parentKey === undefined) return;
+    if (parentKey === undefined || dismissed) return;
     const folder = await newFolder(
       name,
       parentKey === ROOT_KEY ? undefined : parentKey
@@ -221,6 +249,8 @@ export const BulkMoveToProjectView = (props: {
   };
 
   const onSearchKeyDown = (event: KeyboardEvent) => {
+    // Keys that pick an IME candidate belong to the IME.
+    if (event.isComposing) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       move(target());
@@ -233,10 +263,13 @@ export const BulkMoveToProjectView = (props: {
       event.preventDefault();
       const last = searchRows().length - 1;
       const step = key === 'ArrowDown' ? 1 : -1;
-      setSearchIndex(Math.min(Math.max(activeSearch() + step, 0), last));
+      chooseResult(
+        searchRows()[Math.min(Math.max(activeSearch() + step, 0), last)]
+      );
     } else {
       event.preventDefault();
-      setUserView(folderTreeKeyStep(picker(), view(), key));
+      const next = folderTreeKeyStep(picker(), view(), key);
+      if (next !== view()) setUserView(next);
     }
     revealActive();
   };
@@ -255,6 +288,8 @@ export const BulkMoveToProjectView = (props: {
           aria-label={t('entityActions.movePickerSearch')}
           role="combobox"
           aria-expanded="true"
+          aria-haspopup={searching() ? 'listbox' : 'tree'}
+          aria-autocomplete="list"
           aria-controls={searching() ? `${id}-results` : `${id}-tree`}
           aria-activedescendant={activeRowId()}
           placeholder={t('entityActions.movePickerSearch')}
@@ -262,7 +297,8 @@ export const BulkMoveToProjectView = (props: {
           disabled={isPending()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
-            setSearchIndex(undefined);
+            setSearchKey(undefined);
+            revealActive();
           }}
           onKeyDown={onSearchKeyDown}
         />
@@ -276,7 +312,7 @@ export const BulkMoveToProjectView = (props: {
         <EntityActionSelection entities={props.entities} />
       </CommandMenuShell.Toolbar>
       <CommandMenuShell.Body class="flex flex-col">
-        <div ref={body} class="flex min-h-0 flex-col">
+        <div class="flex min-h-0 flex-col">
           <Show
             when={searching()}
             fallback={
@@ -300,10 +336,10 @@ export const BulkMoveToProjectView = (props: {
               id={id}
               rows={searchRows()}
               active={activeSearch()}
-              onChoose={setSearchIndex}
-              onMove={(index) => {
-                setSearchIndex(index);
-                move(target());
+              onChoose={chooseResult}
+              onMove={(row) => {
+                chooseResult(row);
+                move(canTakeItems(row) ? row : undefined);
               }}
             />
           </Show>
@@ -332,7 +368,12 @@ export const BulkMoveToProjectView = (props: {
           variant="ghost"
           size="sm"
           class="ml-auto shrink-0"
-          onClick={props.onCancel}
+          // Keeps a new folder's name field from committing on blur.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            dismissed = true;
+            props.onCancel();
+          }}
         >
           {t('common.cancel')}
         </Button>

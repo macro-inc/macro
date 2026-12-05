@@ -52,16 +52,30 @@ const stateLabel = (state: DestinationState) =>
   match(state)
     .with('current', () => t('entityActions.movePickerCurrent'))
     .with('moving', () => t('entityActions.movePickerBeingMoved'))
-    .with('available', 'inside-moving', () => undefined)
+    .with('inside-moving', () => t('entityActions.movePickerInsideMoving'))
+    .with('available', () => undefined)
     .exhaustive();
 
+/**
+ * Why a row can't take the items. A row inside a moved folder is only dimmed
+ * on screen; a badge on each would repeat the one on the moved folder.
+ */
 function StateBadge(props: { id: string; state: DestinationState }) {
   return (
     <Show when={stateLabel(props.state)}>
       {(label) => (
-        <Badge id={props.id} variant="outline" size="xs">
-          {label()}
-        </Badge>
+        <Show
+          when={props.state !== 'inside-moving'}
+          fallback={
+            <span id={props.id} class="sr-only">
+              {label()}
+            </span>
+          }
+        >
+          <Badge id={props.id} variant="outline" size="xs">
+            {label()}
+          </Badge>
+        </Show>
       )}
     </Show>
   );
@@ -89,7 +103,7 @@ function FolderGlyph(props: {
   );
 }
 
-export type FolderPickerTreeProps = {
+type FolderPickerTreeProps = {
   /** Prefix for row ids; the tree is `${id}-tree`. */
   id: string;
   picker: FolderPicker;
@@ -127,7 +141,8 @@ function TreeRow(props: {
       aria-level={props.level}
       aria-selected={active()}
       aria-expanded={expandable() ? open() : undefined}
-      aria-disabled={props.folder.state !== 'available' || undefined}
+      // No aria-disabled: it would carry to every row nested inside, and
+      // those may take the items. The description says why a row can't.
       aria-labelledby={`${id()}-name`}
       aria-describedby={
         stateLabel(props.folder.state) ? `${id()}-state` : undefined
@@ -168,7 +183,6 @@ function TreeRow(props: {
           <ViewSidebar.Control
             tabIndex={-1}
             aria-hidden="true"
-            class="rounded-md"
             onClick={(event) => {
               event.stopPropagation();
               props.tree.onToggle(props.folder.key);
@@ -284,8 +298,8 @@ export function FolderPickerResults(props: {
   id: string;
   rows: readonly FolderSearchRow[];
   active: number;
-  onChoose: (index: number) => void;
-  onMove: (index: number) => void;
+  onChoose: (row: FolderSearchRow) => void;
+  onMove: (row: FolderSearchRow) => void;
 }) {
   const focus = keepSearchFocus(() => true);
   return (
@@ -315,8 +329,8 @@ export function FolderPickerResults(props: {
               aria-current={false}
               data-folder-row=""
               class="h-auto min-h-(--sidebar-row-height) py-1"
-              onClick={() => props.onChoose(index())}
-              onDblClick={() => props.onMove(index())}
+              onClick={() => props.onChoose(row)}
+              onDblClick={() => props.onMove(row)}
             >
               <Show
                 when={row.kind === 'folder' ? row.folder : undefined}

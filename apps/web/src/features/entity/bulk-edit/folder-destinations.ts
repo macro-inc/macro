@@ -210,7 +210,7 @@ function ancestorKeys(picker: FolderPicker, key: string): string[] {
 }
 
 /** Where the items are now, when they are all in one place. */
-export function currentLocationKey(
+function currentLocationKey(
   picker: FolderPicker,
   entities: readonly EntityData[]
 ): string | undefined {
@@ -261,6 +261,22 @@ export function revealFolder(
     expanded: [...new Set([...view.expanded, ...ancestorKeys(picker, key)])],
     active: key,
   };
+}
+
+/**
+ * Keeps a view valid as the folder list changes: the chosen row stays chosen,
+ * with the rows above it expanded, or My Drive is chosen once it is gone.
+ * Returns `view` itself when nothing needs to change.
+ */
+export function reconcileFolderView(
+  picker: FolderPicker,
+  view: FolderPickerView
+): FolderPickerView {
+  if (!picker.byKey.has(view.active)) return { ...view, active: ROOT_KEY };
+  const hidden = ancestorKeys(picker, view.active).some(
+    (key) => !view.expanded.includes(key)
+  );
+  return hidden ? revealFolder(picker, view, view.active) : view;
 }
 
 /** Opens or closes a row; closing one around the chosen row chooses it. */
@@ -365,17 +381,35 @@ export function searchFolderRows(
       return { folder, boost: folder.section === 'mine' ? 0.2 : 0 };
     }
   );
-  const matches = searchCandidates(candidates, name)
-    .toSorted(
-      (a, b) =>
-        b.nameMatchRank - a.nameMatchRank || b.combinedScore - a.combinedScore
-    )
-    .map(
-      ({ item }): FolderSearchRow => ({ kind: 'folder', folder: item.folder })
-    );
+  // Already ordered by name match, then score.
+  const matches = searchCandidates(candidates, name).map(
+    ({ item }): FolderSearchRow => ({ kind: 'folder', folder: item.folder })
+  );
   const lower = name.toLocaleLowerCase();
   const exists = [...picker.byKey.values()].some(
     (folder) => folder.id && folder.name.toLocaleLowerCase() === lower
   );
   return exists ? matches : [...matches, { kind: 'create', name }];
+}
+
+/** Whether a result can take the items: a create row always can. */
+export const canTakeItems = (row: FolderSearchRow | undefined) =>
+  row?.kind === 'create' || row?.folder.state === 'available';
+
+/** A result's identity across folder list refreshes. */
+export const searchRowKey = (row: FolderSearchRow) =>
+  row.kind === 'folder' ? row.folder.key : `create:${row.name}`;
+
+/**
+ * The chosen result: the row with `key`, else the first that can take the
+ * items, else the first row.
+ */
+export function activeSearchIndex(
+  rows: readonly FolderSearchRow[],
+  key: string | undefined
+): number {
+  const chosen =
+    key === undefined ? -1 : rows.findIndex((row) => searchRowKey(row) === key);
+  if (chosen >= 0) return chosen;
+  return Math.max(rows.findIndex(canTakeItems), 0);
 }

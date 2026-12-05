@@ -2,6 +2,7 @@ import type { FolderRow } from '@queries/storage/folder-list';
 import { describe, expect, it } from 'vitest';
 import type { EntityData } from '../types/entity';
 import {
+  activeSearchIndex,
   entitiesToMove,
   type FolderPickerView,
   type FolderTreeKey,
@@ -11,7 +12,9 @@ import {
   initialFolderView,
   newFolderParentKey,
   ROOT_KEY,
+  reconcileFolderView,
   searchFolderRows,
+  searchRowKey,
   toggleFolder,
   visibleFolders,
 } from './folder-destinations';
@@ -207,6 +210,35 @@ describe('toggleFolder', () => {
   });
 });
 
+describe('reconcileFolderView', () => {
+  it('keeps the chosen row on screen when the folder list changes', () => {
+    const view = { expanded: [ROOT_KEY, 'work'], active: 'q4' };
+
+    expect(reconcileFolderView(picker(TREE), view)).toBe(view);
+
+    // Q4 moved under Home in another tab: Home opens so Q4 stays in view.
+    const moved = TREE.map((f) =>
+      f.id === 'q4' ? folder('q4', 'Q4', { parentId: 'home' }) : f
+    );
+    const next = reconcileFolderView(picker(moved), view);
+    expect(next.active).toBe('q4');
+    expect(
+      visibleFolders(picker(moved), next.expanded).map((f) => f.key)
+    ).toContain('q4');
+  });
+
+  it('chooses My Drive once the chosen folder is gone', () => {
+    const gone = TREE.filter((f) => f.id !== 'home');
+
+    expect(
+      reconcileFolderView(picker(gone), {
+        expanded: [ROOT_KEY],
+        active: 'home',
+      })
+    ).toEqual({ expanded: [ROOT_KEY], active: ROOT_KEY });
+  });
+});
+
 describe('newFolderParentKey', () => {
   it('creates inside an owned folder that can take the items, else in My Drive', () => {
     const tree = picker(TREE, [folderRow('q4', 'work')]);
@@ -261,5 +293,38 @@ describe('searchFolderRows', () => {
     expect(rows('Inv')).toEqual(['Invoices', 'create:Inv']);
     expect(rows('  Plans ')).toEqual(['create:Plans']);
     expect(rows('my drive')).toEqual(['My Drive', 'create:my drive']);
+  });
+});
+
+describe('activeSearchIndex', () => {
+  const tree = picker(
+    [folder('road', 'Road'), folder('roadmap', 'Roadmap')],
+    [doc('item', 'road')]
+  );
+
+  it('starts on the first result that can take the items', () => {
+    const rows = searchFolderRows(tree, 'road', []);
+
+    expect(rows[0]?.kind === 'folder' && rows[0].folder.key).toBe('road');
+    expect(activeSearchIndex(rows, undefined)).toBe(1);
+  });
+
+  it('keeps the chosen result when the results refresh around it', () => {
+    const before = searchFolderRows(tree, 'road', []);
+    const chosen = before[1];
+    if (!chosen) throw new Error('expected two results');
+    const grown = picker(
+      [
+        folder('road', 'Road'),
+        folder('roads', 'Roads'),
+        folder('roadmap', 'Roadmap'),
+      ],
+      [doc('item', 'road')]
+    );
+    const after = searchFolderRows(grown, 'road', []);
+    const index = activeSearchIndex(after, searchRowKey(chosen));
+
+    expect(after[index] && searchRowKey(after[index])).toBe('roadmap');
+    expect(activeSearchIndex(after, 'create:gone')).toBe(1);
   });
 });

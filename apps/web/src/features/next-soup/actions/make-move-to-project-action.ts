@@ -33,7 +33,7 @@ export const makeMoveToProjectAction = (options: MakeMoveToProjectOptions) => {
     openBulkEditModal({
       view: 'moveToProject',
       entities,
-      onMoved: (folder) => toastMovedToFolder(entities.length, folder.id),
+      onMoved: (folder) => toastMovedToFolder(folder.count, folder.id),
       onError: () => toast.failure(t('entityActions.toastMoveToFolderFailed')),
     });
   };
@@ -54,7 +54,7 @@ export const makeMoveToProjectAction = (options: MakeMoveToProjectOptions) => {
         if (nextRow) {
           soup.focus.set(nextRow.id);
         }
-        toastMovedToFolder(entities.length, folder.id);
+        toastMovedToFolder(folder.count, folder.id);
         fireAndForget(
           (soup.restoreFocus ?? restoreSoupFocus)(nextRow?.id),
           'entity-actions'
