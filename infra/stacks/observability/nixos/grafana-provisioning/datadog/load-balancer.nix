@@ -80,6 +80,7 @@ let
   };
   responseTime = region: {
     monitor = "alb-high-response-time";
+    duplicateDelivery = true;
     noData = "KeepLast";
     part = region;
     datadogId = 16891718;

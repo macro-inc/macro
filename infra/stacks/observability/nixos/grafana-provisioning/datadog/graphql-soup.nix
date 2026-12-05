@@ -59,6 +59,7 @@ in
   monitors = [
     {
       monitor = "graphql-soup-dss-5xx";
+      duplicateDelivery = true;
       datadogId = 23404593;
       route = "page";
       name = "[PROD] GraphQL soup: cloud-storage-service target group 5xx";
@@ -242,6 +243,7 @@ in
       service
       // {
         monitor = "graphql-soup-resolver-error-logs";
+        duplicateDelivery = true;
         datadogId = 23404573;
         name = "[PROD] GraphQL soup: {{[@graphql.resource].name}} resolver error logs high";
         service = "cloud-storage-service";

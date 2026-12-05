@@ -318,6 +318,21 @@ in
                 ];
                 mute_time_intervals = [ muteAlways ];
               }
+              # A shadow whose Datadog monitor is shown to post the same
+              # alerts to Macro Alerts sends nothing while Datadog's stands.
+              # A separate shadow feed needs its own GoAlert service and
+              # channel first.
+              {
+                receiver = "GoAlert notify";
+                object_matchers = [
+                  [
+                    "duplicate_delivery"
+                    "="
+                    "datadog"
+                  ]
+                ];
+                mute_time_intervals = [ muteAlways ];
+              }
             ];
           }
           # SLO burn-rate rules (slo/) are in shadow too: one notification per
