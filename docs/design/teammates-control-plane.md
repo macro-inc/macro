@@ -379,6 +379,11 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   - A claim of a newer generation revokes the older credential, and so does `Destroy`. The
     harness closes a live socket whose credential is revoked, rather than only refusing the
     next upgrade.
+  - The right secret for the current generation is always granted, even again. A re-claim
+    revokes that generation's earlier credential and issues a new one, so a daemon that
+    crashed between the answer and writing the credential recovers. The secret is in MMDS
+    only until the harness removes it, so holding it still proves the computer. There is no
+    "already claimed" answer: 401 is a wrong secret, 410 a stale generation.
   - Stored in `/home/.system/teammate-guest/credential` (root, 0600, on the data disk, masked
     from the agent sandbox).
   - A newer generation (reprovisioning) claims again, as macrod's marker does today. The
@@ -395,6 +400,17 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   can't talk to it.
   - Its state and credential are under paths the agent sandbox masks.
   - The agent's own channel to Macro stays its key from `agent.env`.
+- **As built (step 3, dark).**
+  - The claim logic and storage live in `hosted_runtimes::domain::guest`. Both routes are
+    served by `agent_harness_service` (`computers/guest.rs`).
+  - A claim waits at most 2 s for the enrollment guard, which the operator holds through
+    the fleet's create. Past that it answers 503 with `Retry-After: 2`, changing nothing.
+  - Close codes beyond the contract's: 45 s of silence closes 4408, and a first frame that
+    is not a hello (or is malformed) closes 4400. A hello whose `generation` is not its
+    credential's closes 4401; the daemon re-claims only if its enrollment is newer.
+    `GUEST_GRACE` remains the lifecycle's miss, for when the lifecycle reacts to the socket.
+  - A revoked credential's socket closes (4401) at the holding replica's next presence
+    renewal, within 10 s. A socket another replica took over closes 4409 the same way.
 
 ### Privileges
 

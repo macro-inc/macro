@@ -54,12 +54,14 @@ feature_flags = { path = "../feature_flags" }
 firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
 futures = { workspace = true }
 harness_id = { path = "../harness_id" }
+hex = { workspace = true }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 macro_aws_config = { path = "../macro_aws_config", optional = true, features = ["s3"] }
 macro_env = { path = "../macro_env", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
+rand = { workspace = true }
 rootcause = { workspace = true }
 semver = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
@@ -67,6 +69,7 @@ pairing_id = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }
 nom = { workspace = true }
 strum = { workspace = true }
