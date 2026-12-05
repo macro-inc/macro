@@ -132,7 +132,8 @@ export interface RsvpEventOptions {
 
 /** Which occurrence of a recurring event to read. */
 export interface PreviewEventOptions {
-  /** Occurrence key of the instance to read; omit for the next upcoming one. */
+  /** Occurrence key of the instance to read; omit for the next upcoming one,
+   * else the latest past one. */
   occurrenceKey?: string;
 }
 
@@ -169,7 +170,7 @@ export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
   protected async fetch(): Promise<CalendarEventRecord> {
     throw new MacroError(
       `calendar event ${this.id} has no full record to read by id; call ` +
-        `event.preview() to read its title, time, description and attendees, ` +
+        `event.preview() to read its title, time, description and attendee count, ` +
         `or read the record returned by calendar.createEvent / event.update / ` +
         `event.rsvp`,
     );
@@ -243,7 +244,8 @@ export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
    *
    * Works for events on the user's calendars and ones shared with a channel
    * they belong to. A recurring event shows `occurrenceKey`'s instance, else
-   * the next upcoming one, else the latest past one. Throws {@link MacroNotFoundError} when the event
+   * the next upcoming one, else the latest past one. `description` is
+   * truncated and may be HTML. Throws {@link MacroNotFoundError} when the event
    * does not exist or the user cannot see it.
    *
    * @readonly
