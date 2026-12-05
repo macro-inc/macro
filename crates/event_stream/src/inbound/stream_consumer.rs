@@ -11,8 +11,10 @@
 //! was published meanwhile arrives late rather than never. Each record is
 //! normalized from its declared access and handed to [`FanOut`], which keeps
 //! public events in the process' feed for two minutes. A record that cannot
-//! be decoded or violates its access contract is logged and skipped.
-//! Webhooks are the durable delivery.
+//! be decoded or violates its access contract is logged and skipped, and so
+//! is every record of a family its [`StreamSwitches`] leave off (email,
+//! until `public-event-stream-email` is on). Webhooks are the durable
+//! delivery.
 //!
 //! Every [`STREAM_HEARTBEAT_INTERVAL`] it also hands every stream a
 //! heartbeat, but only while the consumer is making progress by its
@@ -30,6 +32,7 @@ use crate::domain::feed::{FEED_RETENTION, FILL_WAIT, StreamFeed};
 use crate::domain::invalidations::stream_record;
 use crate::domain::models::{CloseReason, STREAM_HEARTBEAT_INTERVAL};
 use crate::domain::ports::{AccessDirectory, ContactDirectory, GithubClaims, TeamDirectory};
+use crate::domain::switches::StreamSwitches;
 use crate::topics::StreamMacroEvent;
 use kafka_util::progress::{Progress, ProgressSample, assess};
 use kafka_util::{ConsumerStatistics, KafkaEventConsumer, PartitionRange, Ungrouped};
@@ -53,8 +56,6 @@ type StreamKafkaConsumer = MacroEventConsumerService<StreamMacroEvent, StreamKaf
 /// What a process' live stream consumer carries from one run to the next.
 #[derive(Default)]
 pub struct StreamConsumerState {
-    /// Where the fill starts: [`FEED_RETENTION`] before the first run.
-    since_ms: Option<i64>,
     /// The next record to read on each partition, by topic.
     positions: HashMap<String, HashMap<i32, i64>>,
     /// What the fill has left to read, from the first assignment on.
@@ -85,13 +86,15 @@ fn advance(
 }
 
 /// Consume the public topics into `fan_out` until `shutdown`, then close
-/// every stream. The first run fills the feed from [`FEED_RETENTION`] back;
-/// a restart, with the same `state`, resumes where the last run left off.
+/// every stream, skipping the families `switches` leaves off. The first run
+/// to get an assignment fills the feed from [`FEED_RETENTION`] back; a
+/// restart, with the same `state`, resumes where the last run left off.
 /// Returns an error when the consumer cannot start or stops receiving; the
 /// caller restarts it.
 pub async fn run_stream_consumer<A, T, C, G>(
     brokers: &str,
     fan_out: &FanOut<A, T, C, G>,
+    switches: &StreamSwitches,
     state: &mut StreamConsumerState,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), rootcause::Report>
@@ -106,13 +109,13 @@ where
     let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
         .map_err(|error| rootcause::report!(error))?;
     let consumer = if state.positions.is_empty() {
-        // Nothing assigned yet: fill from the retention before the first run.
+        // Nothing assigned yet: fill from the retention before now, never
+        // from before an earlier attempt that failed, which `since` could not
+        // replay anyway.
         let retention = i64::try_from(FEED_RETENTION.as_millis()).unwrap_or(i64::MAX);
-        let since_ms = *state.since_ms.get_or_insert_with(|| {
-            chrono::Utc::now()
-                .timestamp_millis()
-                .saturating_sub(retention)
-        });
+        let since_ms = chrono::Utc::now()
+            .timestamp_millis()
+            .saturating_sub(retention);
         let (consumer, ranges) = StreamKafkaAdapter::since(consumer, since_ms, METADATA_TIMEOUT)?;
         for range in &ranges {
             advance(
@@ -122,7 +125,7 @@ where
                 range.start,
             );
         }
-        state.fill.get_or_insert_with(|| Fill::new(&ranges));
+        state.fill = Some(Fill::new(&ranges));
         consumer
     } else {
         // Late rather than lost: what was published while it was down.
@@ -174,6 +177,9 @@ where
         // Before decoding: a poison record still moves its partition on.
         let backfill = fill.consumed(topic, partition, offset);
         fill.settle(feed);
+        if !switches.consumes(topic) {
+            continue;
+        }
         // The publisher's context, handed on rather than spanned here: every
         // process reads every record, and most reach no stream.
         let trace = kafka_util::record_trace_context(kafka_message);

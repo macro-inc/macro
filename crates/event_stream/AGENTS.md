@@ -33,6 +33,9 @@ ship `Preview`. Access-changing events return an `Invalidation`
   `x-macro-stream-heartbeat` + `event: heartbeat`, an `: open` comment,
   lag-close for resuming streams, `traceparent` for agent teammates. Change
   none of it without the client side. Webhooks are the durable path.
+- The email family streams live only once the default-off service flag
+  `public-event-stream-email` is on (`src/domain/switches.rs`); the feed's
+  4,096 events hold 2 minutes only without it.
 - Access adapters must not cache (bypass `entity_access`'s 10 s caches); the
   stream's own 5 s caches are evicted by consumed invalidations.
 - Sharing with a channel publishes no event: structural events of shareable

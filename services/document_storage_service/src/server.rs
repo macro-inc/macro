@@ -1336,6 +1336,23 @@ async fn run_server() -> anyhow::Result<()> {
         crate::outbound::event_stream::RepoBotOwners::new(Arc::new(PgBotsRepo::new(db.clone()))),
         authorization_state.clone(),
     );
+    // The email family streams live only once its default-off flag is on.
+    let event_stream_switches = Arc::new(event_stream::domain::switches::StreamSwitches::default());
+    consumer_tracker.spawn(feature_flags::polling::run(
+        Some(flags.clone()),
+        feature_flags::polling::DefaultOffFlag {
+            key: event_stream::domain::switches::PUBLIC_EVENT_STREAM_EMAIL_FLAG,
+            name: "live email event streams",
+            context: feature_flags::ServiceContext::new(
+                event_stream::domain::switches::STREAM_SWITCHES_CONTEXT,
+            ),
+            set: {
+                let switches = event_stream_switches.clone();
+                move |enabled| switches.set_email(enabled)
+            },
+        },
+        consumer_cancellation_token.clone().cancelled_owned(),
+    ));
     consumer_tracker.spawn({
         let brokers = config.kafka_brokers.as_ref().to_string();
         let fan_out = event_stream::domain::fan_out::FanOut::new(
@@ -1352,6 +1369,7 @@ async fn run_server() -> anyhow::Result<()> {
                 let result = event_stream::inbound::stream_consumer::run_stream_consumer(
                     &brokers,
                     &fan_out,
+                    &event_stream_switches,
                     &mut state,
                     cancellation_token.cancelled(),
                 )

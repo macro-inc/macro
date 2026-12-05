@@ -25,6 +25,8 @@ pub mod ports;
 pub mod registry;
 /// Opening and running one stream.
 pub mod stream;
+/// Families the stream consumes only once a service flag is on.
+pub mod switches;
 #[cfg(test)]
 pub(crate) mod test_support;
 /// Webhook lifecycle events (`macro.webhooks`).
