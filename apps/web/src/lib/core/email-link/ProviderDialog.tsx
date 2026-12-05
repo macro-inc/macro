@@ -1,6 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
+import GmailIcon from '@icon/gmail-color.svg';
+import OutlookIcon from '@icon/outlook-color.svg';
+import EnvelopeIcon from '@icon/system/regular/envelope.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
 import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
 import type { UserProvider } from '@service-email/generated/schemas/userProvider';
@@ -11,7 +14,6 @@ import {
   type ManagedDialogProps,
   openDialog,
   Panel,
-  Spinner,
 } from '@ui';
 import {
   createEffect,
@@ -63,36 +65,31 @@ export function EmailProviderDialog(
           </Dialog.Title>
         </Panel.Header>
         <Panel.Body scroll={!isMobile()} class="p-6 font-sans">
-          <div class="flex flex-col gap-4">
-            <div class="flex flex-col gap-1.5">
-              <Dialog.Description class="text-ink-muted text-sm/tight">
-                <Show
-                  when={props.imapAvailable || props.loading || props.failed}
-                  fallback={
-                    props.outlookAvailable
-                      ? t('emailConnect.googleOrMicrosoftDescription')
-                      : t('emailConnect.googleDescription')
-                  }
-                >
-                  {t('emailConnect.chooseProvider')}
-                </Show>
-              </Dialog.Description>
-              <p class="text-ink-muted text-sm/tight">
-                {t('emailConnect.providerPermissions')}
-              </p>
-            </div>
-            <Show when={props.loading}>
-              <div
-                role="status"
-                class="flex items-center gap-2 text-sm text-ink-muted"
+          <div class="flex flex-col gap-5">
+            <Dialog.Description class="text-ink-muted text-sm/5">
+              <Show
+                when={props.imapAvailable || props.loading || props.failed}
+                fallback={
+                  props.outlookAvailable
+                    ? t('emailConnect.googleOrMicrosoftDescription')
+                    : t('emailConnect.googleDescription')
+                }
               >
-                <Spinner decorative />
-                {t('emailConnect.loadingProviders')}
+                {t('emailConnect.chooseProvider')}
+              </Show>
+            </Dialog.Description>
+            <Show when={props.loading}>
+              <div role="status" class="flex flex-col gap-2">
+                <span class="sr-only">
+                  {t('emailConnect.loadingProviders')}
+                </span>
+                <div class="skeleton-shimmer h-10 rounded-full bg-skeleton" />
+                <div class="skeleton-shimmer h-10 rounded-full bg-skeleton" />
               </div>
             </Show>
             <Show when={props.failed}>
-              <div class="flex flex-col gap-2">
-                <div role="alert" class="text-sm text-ink-muted">
+              <div class="flex flex-col items-start gap-3">
+                <div role="alert" class="text-sm/5 text-ink">
                   {t('emailConnect.loadProvidersFailed')}
                 </div>
                 <Button variant="secondary" onClick={props.onRetry}>
@@ -105,18 +102,36 @@ export function EmailProviderDialog(
                 <Show when={props.gmailAvailable !== false}>
                   <Button
                     variant="secondary"
+                    size="lg"
+                    fullWidth
+                    class="justify-start"
                     disabled={props.disabled}
                     onClick={() => props.onSelect('GMAIL')}
                   >
+                    <span
+                      aria-hidden="true"
+                      class="flex size-5 shrink-0 items-center justify-center"
+                    >
+                      <GmailIcon class="size-5" />
+                    </span>
                     {t('emailConnect.gmail')}
                   </Button>
                 </Show>
                 <Show when={props.outlookAvailable}>
                   <Button
                     variant="secondary"
+                    size="lg"
+                    fullWidth
+                    class="justify-start"
                     disabled={props.disabled}
                     onClick={() => props.onSelect('OUTLOOK')}
                   >
+                    <span
+                      aria-hidden="true"
+                      class="flex size-5 shrink-0 items-center justify-center"
+                    >
+                      <OutlookIcon class="size-5" />
+                    </span>
                     {t('emailConnect.outlook')}
                     <BetaBadge />
                   </Button>
@@ -124,14 +139,28 @@ export function EmailProviderDialog(
                 <Show when={props.imapAvailable}>
                   <Button
                     variant="secondary"
+                    size="lg"
+                    fullWidth
+                    class="justify-start"
                     disabled={props.disabled}
                     onClick={() => props.onSelect('IMAP')}
                   >
+                    <span
+                      aria-hidden="true"
+                      class="flex size-5 shrink-0 items-center justify-center"
+                    >
+                      <EnvelopeIcon class="size-5" />
+                    </span>
                     {t('emailConnect.otherProvider')}
                     <BetaBadge />
                   </Button>
                 </Show>
               </div>
+            </Show>
+            <Show when={!props.failed}>
+              <p class="text-ink-subtle text-xs/4">
+                {t('emailConnect.providerPermissions')}
+              </p>
             </Show>
           </div>
         </Panel.Body>
