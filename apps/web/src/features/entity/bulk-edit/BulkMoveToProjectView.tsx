@@ -139,6 +139,9 @@ export const BulkMoveToProjectView = (props: {
   // chooses nothing once it is gone.
   const [searchKey, setSearchKey] = createSignal<string>();
   const [createIn, setCreateIn] = createSignal<string>();
+  // While a new folder's write runs, search waits: its results would
+  // replace the tree, and the name field whose write it is.
+  const [isCreating, setIsCreating] = createSignal(false);
 
   const folders = createMemo(() => {
     const loaded = folderList.folders();
@@ -206,12 +209,14 @@ export const BulkMoveToProjectView = (props: {
       : row?.querySelector(':scope > [data-folder-row]');
     line?.scrollIntoView({ block: 'nearest' });
   };
-  // Where the chosen tree row sits: a refresh can re-sort it (a rename
-  // elsewhere) without changing its id. Results' ids are their places.
+  // Where the chosen tree row sits in the whole tree, open or not: a refresh
+  // can re-sort it (a rename elsewhere) without changing its id, while
+  // opening a branch above it doesn't. Results' ids are their places.
   const activePlace = createMemo(() => {
     const key = view().active;
     if (searching() || key === undefined) return -1;
-    return visibleFolders(picker(), view().expanded).findIndex(
+    const all = picker();
+    return visibleFolders(all, [...all.byKey.keys()]).findIndex(
       (row) => row.key === key
     );
   });
@@ -309,16 +314,25 @@ export const BulkMoveToProjectView = (props: {
     searchInput.focus();
   };
 
+  const createInTree = async (name: string, parentKey: string) => {
+    setIsCreating(true);
+    try {
+      return await pickerOperation(
+        'entity.move_picker.create_folder',
+        { 'move.source': 'bulk_move' },
+        (span) =>
+          newFolder(span, name, parentKey === ROOT_KEY ? undefined : parentKey)
+      );
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   // A failed write leaves the field open with the name, to retry or cancel.
   const commitCreate = async (name: string) => {
     const parentKey = createIn();
     if (parentKey === undefined || dismissed) return;
-    const folder = await pickerOperation(
-      'entity.move_picker.create_folder',
-      { 'move.source': 'bulk_move' },
-      (span) =>
-        newFolder(span, name, parentKey === ROOT_KEY ? undefined : parentKey)
-    );
+    const folder = await createInTree(name, parentKey);
     if (!folder || dismissed) return;
     setUserView(revealFolder(picker(), view(), folder.id));
     finishCreate();
@@ -371,7 +385,7 @@ export const BulkMoveToProjectView = (props: {
           aria-activedescendant={activeRowId()}
           placeholder={t('entityActions.movePickerSearch')}
           value={query()}
-          disabled={isPending()}
+          disabled={isPending() || isCreating()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
             // Results replace the tree, and the new folder's field with it.

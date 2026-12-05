@@ -431,6 +431,26 @@ test('creates a folder inside the chosen one and moves there', async ({
   );
 });
 
+test('search waits while a new folder is being written', async ({ page }) => {
+  const landed = gate();
+  const picker = await openPicker(page, '', { createsLanded: landed.opened });
+  const { dialog, search, selected } = picker;
+  const nameField = dialog.getByRole('textbox', { name: 'New folder name' });
+
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await nameField.fill('Receipts');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => picker.creates.length).toBe(1);
+  // Results would replace the tree, and the field whose write is running.
+  await expect(search).toBeDisabled();
+  await expect(nameField).toBeVisible();
+
+  landed.open();
+  await expect(selected).toHaveAccessibleName('Receipts');
+  await expect(search).toBeEnabled();
+  await expect(search).toBeFocused();
+});
+
 test('Cancel with a new folder’s name typed creates nothing', async ({
   page,
 }) => {
@@ -513,11 +533,13 @@ test('Cancel while a new folder is being made moves nothing there', async ({
   await picker.dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(picker.dialog).toBeHidden();
 
-  const created = page.waitForResponse((response) =>
-    new URL(response.url()).pathname.endsWith('/projects')
+  // The create's last network step records the folder in history; then it
+  // refreshes lists, and a move would follow.
+  const recorded = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.includes('/history/project/')
   );
   landed.open();
-  await created;
+  await recorded;
   // Nothing to wait for when nothing follows: give a move time to start.
   await page.waitForTimeout(500);
   expect(picker.moves).toEqual([]);
