@@ -31,6 +31,7 @@ outbound = [
 [dependencies]
 agent_mailbox = { path = "../agent_mailbox" }
 axum = { workspace = true, optional = true }
+chrono = { workspace = true }
 constant_time_eq = { workspace = true, optional = true }
 hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }

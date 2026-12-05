@@ -11462,8 +11462,13 @@
       },
       "PurchaseRefusalCode": {
         "type": "string",
-        "description": "Why a purchase was refused, as a stable code the buy and add-agent dialogs\nshow their own way. One vocabulary for `/team/computers` and\n`/team_agents`.",
-        "enum": ["team_on_trial", "no_room", "invite_in_progress"]
+        "description": "Why a computer's purchase or release was refused, as a stable code the\nbuy, add-agent and remove-agent paths handle their own way. One\nvocabulary for `/team/computers` and `/team_agents`.",
+        "enum": [
+          "team_on_trial",
+          "no_room",
+          "invite_in_progress",
+          "computer_busy"
+        ]
       },
       "PurchaseState": {
         "type": "string",
