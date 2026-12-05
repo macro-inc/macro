@@ -1,10 +1,13 @@
 //! [`PreviewFlag`] over the backend feature flags (`public-event-stream`).
 
+#[cfg(test)]
+mod test;
+
 use crate::domain::ports::PreviewFlag;
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The rollout flag for cursors, replay, the catalog, wildcards and preview
@@ -15,11 +18,34 @@ pub const PUBLIC_EVENT_STREAM_FLAG: &str = "public-event-stream";
 /// matched webhook owner, so this bounds flag loads per event.
 const CACHE_TTL: Duration = Duration::from_secs(60);
 
-/// Evaluates [`PUBLIC_EVENT_STREAM_FLAG`] per user, cached briefly. A failed
-/// evaluation reads `false` (and is not cached).
+/// How long a failed evaluation is reused (as off), so a flag-service outage
+/// costs one load per user per interval, not one per event.
+const FAILURE_TTL: Duration = Duration::from_secs(10);
+
+/// Cache size past which expired entries are swept on insert.
+const SWEEP_THRESHOLD: usize = 10_000;
+
+/// One user's evaluation: concurrent callers share one load.
+#[derive(Default)]
+struct Slot {
+    /// The answer and when it expires, once loaded.
+    cell: tokio::sync::OnceCell<(bool, Instant)>,
+}
+
+impl Slot {
+    fn expired(&self, now: Instant) -> bool {
+        self.cell
+            .get()
+            .is_some_and(|(_, expires)| *expires <= now)
+    }
+}
+
+/// Evaluates [`PUBLIC_EVENT_STREAM_FLAG`] per user, cached briefly and
+/// single-flight. A failed evaluation reads `false` and is reused for
+/// [`FAILURE_TTL`].
 pub struct FeatureFlagPreview<F> {
     flags: F,
-    cache: Arc<Mutex<HashMap<String, (bool, Instant)>>>,
+    cache: Arc<Mutex<HashMap<String, Arc<Slot>>>>,
 }
 
 impl<F> FeatureFlagPreview<F> {
@@ -30,35 +56,43 @@ impl<F> FeatureFlagPreview<F> {
             cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
+
+    /// The user's live slot, a fresh one when absent or expired.
+    fn slot(&self, key: &str) -> Arc<Slot> {
+        let now = Instant::now();
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = cache.get(key)
+            && !slot.expired(now)
+        {
+            return slot.clone();
+        }
+        if cache.len() >= SWEEP_THRESHOLD {
+            cache.retain(|_, slot| !slot.expired(now));
+        }
+        let slot = Arc::new(Slot::default());
+        cache.insert(key.to_owned(), slot.clone());
+        slot
+    }
 }
 
 impl<F: FeatureFlags + 'static> PreviewFlag for FeatureFlagPreview<F> {
     async fn enabled_for(&self, user: &MacroUserIdStr<'static>) -> bool {
-        let key = user.as_ref().to_owned();
-        if let Some((enabled, at)) = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .get(&key)
-            && at.elapsed() < CACHE_TTL
-        {
-            return *enabled;
-        }
-        match self.flags.load(user).await {
-            Ok(snapshot) => {
-                let enabled = snapshot.is_enabled(PUBLIC_EVENT_STREAM_FLAG);
-                let mut cache = self
-                    .cache
-                    .lock()
-                    .unwrap_or_else(|poison| poison.into_inner());
-                cache.retain(|_, (_, at)| at.elapsed() < CACHE_TTL);
-                cache.insert(key, (enabled, Instant::now()));
-                enabled
-            }
-            Err(error) => {
-                tracing::warn!(error = ?error, "failed to evaluate the public-event-stream flag; treating it as off");
-                false
-            }
-        }
+        let slot = self.slot(user.as_ref());
+        let (enabled, _) = *slot
+            .cell
+            .get_or_init(|| async {
+                match self.flags.load(user).await {
+                    Ok(snapshot) => (
+                        snapshot.is_enabled(PUBLIC_EVENT_STREAM_FLAG),
+                        Instant::now() + CACHE_TTL,
+                    ),
+                    Err(error) => {
+                        tracing::warn!(error = ?error, "failed to evaluate the public-event-stream flag; treating it as off");
+                        (false, Instant::now() + FAILURE_TTL)
+                    }
+                }
+            })
+            .await;
+        enabled
     }
 }
