@@ -145,7 +145,7 @@ describe('summarizeAccess', () => {
       applicable: 3,
       on: [key('a'), key('b'), key('c')],
       scope: 'PUBLIC',
-      sweeps: { items: 0, people: 0 },
+      sweeps: { documents: 3, items: 0, people: 0 },
     });
     expect(summary.team).toEqual({ applicable: 3, on: [] });
     expect(summary.shared).toEqual([key('a'), key('b'), key('c')]);
@@ -182,7 +182,7 @@ describe('summarizeAccess', () => {
       applicable: 5,
       on: [key('a'), key('b')],
       scope: 'mixed',
-      sweeps: { items: 0, people: 0 },
+      sweeps: { documents: 2, items: 0, people: 0 },
     });
     expect(summary.team).toEqual({ applicable: 5, on: [key('c')] });
     expect(summary.shared).toEqual([key('a'), key('b'), key('c'), key('e')]);
@@ -276,7 +276,7 @@ describe('summarizeAccess', () => {
       ),
     ]);
 
-    expect(summary.link.sweeps).toEqual({ items: 2, people: 2 });
+    expect(summary.link.sweeps).toEqual({ documents: 2, items: 2, people: 2 });
   });
 
   it('counts folders whose sharing reaches everything inside them', () => {

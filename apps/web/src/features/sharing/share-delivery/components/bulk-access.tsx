@@ -76,7 +76,7 @@ export function BulkAccess(props: {
     props.onRun(action);
   };
   const turnOffLink = () => {
-    if (props.summary.link.sweeps.items > 0) setConfirming('link-off');
+    if (props.summary.link.sweeps.documents > 0) setConfirming('link-off');
     else run({ t: 'link-off' });
   };
   const retry = () => {
@@ -183,9 +183,15 @@ export function BulkAccess(props: {
                   >
                     Turn off link sharing on{' '}
                     {itemCount(props.summary.link.on.length)}? Turning off a
-                    document's link also removes the people added to it
-                    directly: {peopleCount(props.summary.link.sweeps.people)} on{' '}
-                    {itemCount(props.summary.link.sweeps.items)}.
+                    document's link also removes everyone added to it directly
+                    <Show
+                      when={props.summary.link.sweeps.items > 0}
+                      fallback=" when it runs."
+                    >
+                      : {peopleCount(props.summary.link.sweeps.people)} on{' '}
+                      {itemCount(props.summary.link.sweeps.items)}, and anyone
+                      added before it runs.
+                    </Show>
                   </ConfirmAction>
                 </Show>
               </Show>
@@ -239,6 +245,11 @@ export function BulkAccess(props: {
                     Everyone listed above loses access, and link and team
                     sharing turn off. Access through a folder you didn't select
                     stays.
+                    <Show when={props.summary.link.sweeps.documents > 0}>
+                      {' '}
+                      On a document with link sharing, anyone added directly
+                      before it runs loses access too.
+                    </Show>
                     <Show when={unnamedChannels() > 0}>
                       {' '}
                       This includes{' '}

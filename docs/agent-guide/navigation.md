@@ -2459,11 +2459,12 @@ and Remove, which removes that recipient from every selected item that has it.
 `General access` shows link sharing (`Off on all 3 items`, `Anyone with the
 link · 2 of 3 items`) and team access, each with a Turn off button while any
 item has it on. A folder's link shows only while it is on, since its own
-Share dialog doesn't offer one; an email thread's link isn't read. Turning off a document's link
-also removes the people added to it directly, as the document's own Share
-dialog does, so when that would remove anyone Turn off link sharing asks first
-(`Keep link sharing` or `Turn off link sharing`) and names how many people on
-how many items. Just before turning a document's link off, the card reads its
+Share dialog doesn't offer one; an email thread's link isn't read. Turning off
+a document's link also removes everyone added to it directly when the change
+runs, as the document's own Share dialog does, so on a document Turn off link
+sharing asks first (`Keep link sharing` or `Turn off link sharing`), names how
+many people on how many items it removes now, and says anyone added before it
+runs goes too. Just before turning a document's link off, the card reads its
 people again; if anyone was added since the card read them, it leaves that
 document as is and says so. `Restrict access` asks to confirm (`Keep access`
 or `Restrict N items`), then removes everyone and turns off link and team

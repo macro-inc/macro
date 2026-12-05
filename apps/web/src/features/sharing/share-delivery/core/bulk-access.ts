@@ -187,8 +187,16 @@ export type SettingSummary = {
 export type LinkSummary = SettingSummary & {
   /** The scope every linked item shares, or `mixed`; none when no item is linked. */
   readonly scope: LinkScope | 'mixed' | undefined;
-  /** People granted items directly whom turning link sharing off removes too. */
-  readonly sweeps: { readonly items: number; readonly people: number };
+  /**
+   * Turning a document's link off removes everyone granted it directly when
+   * the write runs: `documents` it would turn off, and of those the `items`
+   * with `people` granted directly now.
+   */
+  readonly sweeps: {
+    readonly documents: number;
+    readonly items: number;
+    readonly people: number;
+  };
 };
 
 export type AccessSummary = {
@@ -274,9 +282,8 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
   const [onlyScope] = scopes;
 
   const teamable = loaded.filter(({ item }) => accessControls(item.kind).team);
-  const sweeping = planAccessChange(items, { t: 'link-off' }).filter(
-    ({ people }) => people.length > 0
-  );
+  const linkOff = planAccessChange(items, { t: 'link-off' });
+  const sweeping = linkOff.filter(({ people }) => people.length > 0);
 
   return {
     total: items.length,
@@ -295,6 +302,8 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
       on: linked.map(({ key }) => key),
       scope: scopes.size > 1 ? 'mixed' : onlyScope,
       sweeps: {
+        documents: linkOff.filter(({ item }) => linkOffRemovesPeople(item.kind))
+          .length,
         items: sweeping.length,
         people: new Set(sweeping.flatMap(({ people }) => people)).size,
       },

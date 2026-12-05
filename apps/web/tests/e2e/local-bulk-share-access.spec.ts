@@ -125,7 +125,7 @@ test.describe('bulk share current access', () => {
       name: 'Confirm turning off link sharing',
     });
     await expect(confirmLinkOff).toContainText(
-      'removes the people added to it directly: 1 person on 1 item.'
+      'removes everyone added to it directly: 1 person on 1 item, and anyone added before it runs.'
     );
     await confirmLinkOff
       .getByRole('button', { name: 'Turn off link sharing' })
