@@ -220,6 +220,7 @@ impl GuestStore for PgGuests {
         let hello = &connection.hello;
         let capabilities: Vec<String> = hello
             .capabilities
+            .known
             .iter()
             .map(|capability| <&str>::from(*capability).to_owned())
             .collect();

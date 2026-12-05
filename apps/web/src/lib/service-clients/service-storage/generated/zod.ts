@@ -6629,8 +6629,10 @@ export const createChannelBody = zod
         'Whether team members automatically join this channel. Defaults to false.'
       ),
     channel_type: zod
-      .enum(['public', 'private', 'direct_message', 'team'])
-      .describe('Type of channel.'),
+      .enum(['private', 'direct_message', 'team'])
+      .describe(
+        "Type of channel to create: private, direct message or team. Public\nchannels can't be created."
+      ),
     name: zod.string().nullish().describe('Optional channel name.'),
     participants: zod
       .array(zod.string())

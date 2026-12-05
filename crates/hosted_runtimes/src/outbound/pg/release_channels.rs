@@ -776,13 +776,13 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
-                          -- tries (deferrals aside) were refusals.
+                          -- tries (deferrals and abandons aside) were refusals.
                           SELECT 1 FROM (
                               SELECT tried.id, tried.outcome
                               FROM agent_runtime_update tried
                               WHERE tried.computer_id = computer.id AND tried.channel = $1
                                 AND tried.release_version = $2 AND tried.outcome IS NOT NULL
-                                AND tried.deferred_at IS NULL
+                                AND tried.deferred_at IS NULL AND tried.outcome <> 'abandoned'
                               ORDER BY tried.id DESC LIMIT $3
                           ) latest
                           HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
@@ -840,13 +840,13 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
-                          -- tries (deferrals aside) were refusals.
+                          -- tries (deferrals and abandons aside) were refusals.
                           SELECT 1 FROM (
                               SELECT tried.id, tried.outcome
                               FROM agent_runtime_update tried
                               WHERE tried.computer_id = computer.id AND tried.channel = $1
                                 AND tried.release_version = $2 AND tried.outcome IS NOT NULL
-                                AND tried.deferred_at IS NULL
+                                AND tried.deferred_at IS NULL AND tried.outcome <> 'abandoned'
                               ORDER BY tried.id DESC LIMIT $3
                           ) latest
                           HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'

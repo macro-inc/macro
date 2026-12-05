@@ -6,8 +6,9 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use crate::command::{
-    AgentCommand, AgentOutcome, AgentRefusal, Capability, Environment, GuestCommand, GuestOutcome,
-    HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
+    AgentCommand, AgentOutcome, AgentRefusal, Capabilities, Capability, ClipboardCommand,
+    ClipboardOutcome, Environment, GuestCommand, GuestOutcome, HandBack, HomeCommand, HomeOutcome,
+    RuntimeCommand, RuntimeOutcome, ScreenCommand, ScreenDrive, ScreenOutcome,
 };
 use crate::frame::{
     Build, Envelope, GuestEvent, GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
@@ -35,6 +36,14 @@ fn environment(key: &str) -> Environment {
     )]))
 }
 
+fn drive() -> ScreenDrive {
+    ScreenDrive {
+        id: "0123456789abcdef01234567".to_owned(),
+        driver: Some("Driver Name".to_owned()),
+        taken_at_ms: 1_764_892_800_000,
+    }
+}
+
 /// One command for each capability, so a new command fails here until it has one.
 fn command(capability: Capability) -> GuestCommand {
     match capability {
@@ -51,6 +60,15 @@ fn command(capability: Capability) -> GuestCommand {
         }
         Capability::RuntimeStatus => GuestCommand::Runtime(RuntimeCommand::Status {}),
         Capability::HomeRebuild => GuestCommand::Home(HomeCommand::Rebuild {}),
+        Capability::ScreenTake => GuestCommand::Screen(ScreenCommand::Take { drive: drive() }),
+        Capability::ScreenRelease => GuestCommand::Screen(ScreenCommand::Release {
+            drive: drive(),
+            hand_back: HandBack {
+                returned_at_ms: 1_764_892_860_000,
+                note: Some("hand-back note".to_owned()),
+            },
+        }),
+        Capability::ClipboardCheck => GuestCommand::Clipboard(ClipboardCommand::Check {}),
     }
 }
 
@@ -68,6 +86,14 @@ fn outcomes() -> Vec<GuestOutcome> {
         GuestOutcome::Runtime(RuntimeOutcome::Selected { version: None }),
         GuestOutcome::Runtime(RuntimeOutcome::Busy {}),
         GuestOutcome::Home(HomeOutcome::Rebuilt {}),
+        GuestOutcome::Home(HomeOutcome::Current {}),
+        GuestOutcome::Screen(ScreenOutcome::Taken {}),
+        GuestOutcome::Screen(ScreenOutcome::Released {}),
+        GuestOutcome::Screen(ScreenOutcome::Superseded {}),
+        GuestOutcome::Screen(ScreenOutcome::Failed {}),
+        GuestOutcome::Clipboard(ClipboardOutcome::Clear {}),
+        GuestOutcome::Clipboard(ClipboardOutcome::Secret {}),
+        GuestOutcome::Clipboard(ClipboardOutcome::Failed {}),
         GuestOutcome::Home(HomeOutcome::Failed {}),
         GuestOutcome::Home(HomeOutcome::NoConfiguration {}),
         GuestOutcome::Home(HomeOutcome::Busy {}),
@@ -133,7 +159,10 @@ fn every_guest_frame_round_trips() {
                     version: "0.1.0".to_owned(),
                     commit: "d".repeat(40),
                 },
-                capabilities: Capability::iter().collect(),
+                capabilities: Capabilities {
+                    known: Capability::iter().collect(),
+                    unknown: vec!["browserLease".to_owned()],
+                },
                 image: Some("macro-box-agent-2026.12.05".to_owned()),
                 generation: 3,
                 runtime: Some("e".repeat(40)),
@@ -219,6 +248,7 @@ fn a_stray_field_is_refused_even_on_a_command_without_fields() {
         r#"{"area": "runtime", "command": "status", "extra": 1}"#,
         r#"{"area": "home", "command": "rebuild", "extra": 1}"#,
         r#"{"area": "agent", "command": "remove", "extra": 1}"#,
+        r#"{"area": "clipboard", "command": "check", "extra": 1}"#,
     ] {
         assert!(
             serde_json::from_str::<GuestCommand>(json).is_err(),
@@ -234,6 +264,86 @@ fn debug_never_shows_a_credential_or_the_download_url() {
     assert!(!debug.contains("secret-value"), "{debug}");
     let debug = format!("{:?}", command(Capability::RuntimeUpdate));
     assert!(!debug.contains("X-Amz-Signature"), "{debug}");
+}
+
+#[test]
+fn debug_never_shows_a_drivers_name_or_note() {
+    for capability in [Capability::ScreenTake, Capability::ScreenRelease] {
+        let debug = format!("{:?}", command(capability));
+        assert!(debug.contains("0123456789abcdef01234567"), "{debug}");
+        assert!(!debug.contains("Driver Name"), "{debug}");
+        assert!(!debug.contains("hand-back note"), "{debug}");
+    }
+}
+
+#[test]
+fn a_screen_command_is_camel_case_and_refuses_a_stray_field() {
+    let json = serde_json::to_value(command(Capability::ScreenRelease)).expect("serializes");
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "area": "screen",
+            "command": "release",
+            "drive": {"id": "0123456789abcdef01234567", "driver": "Driver Name", "takenAtMs": 1_764_892_800_000_i64},
+            "handBack": {"returnedAtMs": 1_764_892_860_000_i64, "note": "hand-back note"},
+        })
+    );
+    let stray = r#"{"area": "screen", "command": "take", "drive": {"id": "0123456789abcdef01234567", "driver": null, "takenAtMs": 1, "name": "x"}}"#;
+    assert!(serde_json::from_str::<GuestCommand>(stray).is_err());
+}
+
+#[test]
+fn a_drive_id_is_24_lowercase_hex_digits() {
+    assert!(ScreenDrive::valid_id("0123456789abcdef01234567"));
+    for id in [
+        "",
+        "0123456789abcdef0123456",
+        "0123456789abcdef012345678",
+        "0123456789ABCDEF01234567",
+        "0123456789abcdef0123456/",
+    ] {
+        assert!(!ScreenDrive::valid_id(id), "{id:?}");
+    }
+}
+
+#[test]
+fn a_hello_with_a_capability_this_build_does_not_know_decodes_without_it() {
+    let json = serde_json::json!({
+        "frame": "hello",
+        "hello": {
+            "protocol": PROTOCOL_VERSION,
+            "build": {"version": "0.1.0", "commit": "d".repeat(40)},
+            "capabilities": ["agentDeliver", "browserLease", "runtimeStatus", "screenZoom"],
+            "image": null,
+            "generation": 3,
+            "runtime": null,
+            "home": "active",
+        },
+    });
+    let GuestFrame::Hello { hello } = serde_json::from_value(json).expect("decodes") else {
+        panic!("not a hello");
+    };
+    assert_eq!(
+        hello.capabilities.known,
+        [Capability::AgentDeliver, Capability::RuntimeStatus]
+    );
+    assert_eq!(hello.capabilities.unknown, ["browserLease", "screenZoom"]);
+    assert!(hello.capabilities.contains(Capability::RuntimeStatus));
+    assert!(!hello.capabilities.contains(Capability::ScreenTake));
+    // A capability list that is not names still fails.
+    assert!(serde_json::from_str::<Capabilities>(r#"[1]"#).is_err());
+    assert!(serde_json::from_str::<Capabilities>(r#""agentDeliver""#).is_err());
+}
+
+#[test]
+fn every_capability_has_its_wire_name() {
+    for capability in Capability::iter() {
+        let name = serde_json::to_value(capability).expect("serializes");
+        assert_eq!(name, <&str>::from(capability));
+        let listed: Capabilities =
+            serde_json::from_value(serde_json::json!([name])).expect("decodes");
+        assert_eq!(listed, Capabilities::from(vec![capability]));
+    }
 }
 
 #[test]

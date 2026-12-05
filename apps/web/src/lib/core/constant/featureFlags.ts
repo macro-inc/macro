@@ -1188,3 +1188,15 @@ export const enableWholeDayDates = defineFlag({
   env: 'ENABLE_WHOLE_DAY_DATES',
   default: onInDev,
 });
+
+/**
+ * The third-party integrations outage notice, on Agents and at the top of
+ * Settings → Integrations, while our main connector provider (Pipedream) is
+ * down. Off by default everywhere, dev
+ * included, so PostHog alone turns it on and off without a deploy. Override
+ * locally with VITE_PIPEDREAM_OUTAGE_BANNER=true.
+ */
+export const pipedreamOutageBanner = defineFlag({
+  key: 'pipedream-outage-banner',
+  env: 'PIPEDREAM_OUTAGE_BANNER',
+});
