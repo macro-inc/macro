@@ -35,6 +35,7 @@ import {
   Scroll,
   Tooltip,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
@@ -82,13 +83,13 @@ type PrDetailBodyProps = {
 
 function PrDetailSkeleton() {
   return (
-    <>
+    <Skeleton.Root label="Loading pull request">
       <PrTitleSkeleton />
-      <div class="spacer h-3" />
+      <span class="spacer block h-3" />
       <PrMetadataSkeleton />
       <PrDescriptionSkeleton />
       <PrTimelineSkeleton />
-    </>
+    </Skeleton.Root>
   );
 }
 
