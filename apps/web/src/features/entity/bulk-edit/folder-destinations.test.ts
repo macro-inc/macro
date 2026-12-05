@@ -192,6 +192,24 @@ describe('initialFolderView', () => {
 
     expect(loading).toEqual({ expanded: [ROOT_KEY], active: undefined });
   });
+
+  it('chooses nothing when any item’s folder is not known', () => {
+    // At My Drive's root, and a Quick Access entry with no folder field.
+    const atRoot = doc('a');
+    const unknown: EntityData = {
+      id: 'b',
+      type: 'document',
+      name: 'b',
+      ownerId: 'macro|me',
+    };
+    const entities = [atRoot, unknown];
+    const view = initialFolderView(picker(TREE, entities), {
+      entities,
+      openFolderIds: [],
+    });
+
+    expect(view.active).toBeUndefined();
+  });
 });
 
 describe('folderTreeKeyStep', () => {

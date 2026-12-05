@@ -235,9 +235,9 @@ function currentLocationKey(
 
 /**
  * The picker opens on the items' folder, with it and the folders open in a
- * split revealed. Items in several places start on My Drive; items whose one
- * folder isn't listed (yet), or isn't known, start on no row, so Enter can't
- * move them before the user says where.
+ * split revealed. Items known to be in several places start on My Drive;
+ * items whose one folder isn't listed (yet), or any of whose folders isn't
+ * known, start on no row, so Enter can't move them before the user says where.
  */
 export function initialFolderView(
   picker: FolderPicker,
@@ -258,12 +258,14 @@ export function initialFolderView(
         ...revealed.flatMap((key) => ancestorKeys(picker, key)),
       ]),
     ],
-    active:
-      current ??
-      (new Set(options.entities.map(knownLocation)).size > 1
-        ? ROOT_KEY
-        : undefined),
+    active: current ?? (spreadOut(options.entities) ? ROOT_KEY : undefined),
   };
+}
+
+/** Items known to be in more than one place, none of them unknown. */
+function spreadOut(entities: readonly EntityData[]): boolean {
+  const locations = new Set(entities.map(knownLocation));
+  return locations.size > 1 && !locations.has(undefined);
 }
 
 /** Expands every row above `key` and chooses it. */
