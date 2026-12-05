@@ -547,6 +547,31 @@ impl ComputerRepo for PgComputerRepo {
             .collect())
     }
 
+    async fn awake_person_computers(
+        &self,
+    ) -> Result<Vec<(HarnessId, ComputerId)>, PgComputerError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, harness_id AS "harness_id!"
+            FROM hosted_runtime
+            -- An agent teammate's computer runs no harnessd.
+            WHERE awake AND hibernated_at IS NULL AND harness_id IS NOT NULL
+              AND agent_user_id IS NULL
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    HarnessId::new_from_uuid(row.harness_id),
+                    ComputerId::new_from_uuid(row.id),
+                )
+            })
+            .collect())
+    }
+
     async fn set_harness(
         &self,
         computer_id: ComputerId,

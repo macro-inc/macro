@@ -571,6 +571,18 @@ impl ComputerRepo for FakeRepo {
             .collect())
     }
 
+    async fn awake_person_computers(&self) -> Result<Vec<(HarnessId, ComputerId)>, FakeError> {
+        let agents = self.agents.lock().unwrap();
+        Ok(self
+            .computers
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|computer| computer.state.is_awake() && !agents.contains_key(&computer.id))
+            .filter_map(|computer| Some((computer.harness_id?, computer.id)))
+            .collect())
+    }
+
     async fn set_harness(
         &self,
         computer_id: ComputerId,

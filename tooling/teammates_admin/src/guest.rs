@@ -2,11 +2,13 @@
 //! (`docs/design/teammates-control-plane.md`, "The teammate guest daemon").
 //! It runs as root, claims this computer's credential with its enrollment's
 //! one-time secret, and holds one socket to the harness, on which it serves
-//! `agent.deliver`, `agent.remove`, `runtime.install`, `runtime.update` and
-//! `runtime.status`. It is the harness's only way onto an agent computer
-//! besides the fleet's root exec: agent computers run no macrod.
+//! `agent.*`, `runtime.*`, `screen.*`, `clipboard.check` and `home.rebuild`.
+//! It is the harness's only way onto an agent computer besides the fleet's
+//! root exec (the screen's stream, restarting the daemon): agent computers
+//! run no macrod.
 
 mod agent;
+mod agent_home;
 mod claim;
 mod commands;
 mod enrollment;
@@ -27,6 +29,7 @@ use clap::{Args, Subcommand};
 use tokio_util::sync::CancellationToken;
 
 use agent::{AgentConfig, AgentEnvironment, SystemctlUnit};
+use agent_home::{AgentHome, AgentHomeConfig, SystemctlHomeManager};
 use commands::Commands;
 use enrollment::{EnrollmentSource, GuestEnrollment};
 use hello::Machine;
@@ -61,6 +64,10 @@ pub struct ServeArgs {
     /// The agent's environment files and service, as the image writes them.
     #[arg(long)]
     agent_environment: PathBuf,
+    /// The agent's home: its drive files, clipboard marks and Home Manager
+    /// rebuild, as the image writes them.
+    #[arg(long)]
+    agent_home: PathBuf,
 }
 
 /// `guest recover-runtime`.
@@ -87,15 +94,23 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
 
     let agent = AgentConfig::load(&args.agent_environment)?;
     let unit = Box::new(SystemctlUnit(agent.agent_unit.clone()));
+    let home = AgentHomeConfig::load(&args.agent_home)?;
+    let home_manager = Box::new(SystemctlHomeManager(home.home_rebuild_unit.clone()));
     let transaction = TransactionConfig::load(&args.runtime_transaction)?;
     let bundle_origin = transaction.paths.bundle_origin.clone();
-    let daemon = Daemon::new(
-        args.from,
-        StateDirectory::new(args.state),
-        bundle_origin,
-        Machine::default(),
+    let state = StateDirectory::new(args.state);
+    let commands = Commands::new(
         transaction.transaction()?,
         AgentEnvironment::new(agent, unit),
+        AgentHome::new(home, home_manager),
+        state.clone(),
+    );
+    let daemon = Daemon::new(
+        args.from,
+        state,
+        bundle_origin,
+        Machine::default(),
+        commands,
         Timing::DEFAULT,
     )?;
     // Spans need the deployment's telemetry intake, which a computer learns
@@ -239,13 +254,12 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
         state: StateDirectory,
         bundle_origin: PathBuf,
         machine: Machine,
-        transaction: Transaction,
-        agent: AgentEnvironment,
+        commands: Commands<Transaction>,
         timing: Timing,
     ) -> Result<Self, rootcause::Report> {
         Ok(Self {
             source,
-            commands: Arc::new(Commands::new(transaction, agent, state.clone())),
+            commands: Arc::new(commands),
             state,
             bundle_origin,
             machine,

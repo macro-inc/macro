@@ -42,6 +42,9 @@ hosts it; authentication_service provisions and releases it. Design:
   the harness): it checks each destructive command's typed `confirm` and
   refuses releasing a seated agent's mailbox. Its errors never name the
   agent's user id (an email).
+- Card snapshots (`domain/snapshots.rs`) fill capped fields from the agent's own
+  read (only `messageId`/`channelId` come in, the body cut to the excerpt); a
+  reader outside the channel gets `404`.
 - The account-wide webhook is registered by
   `tooling/scripts/register-deadsimple-webhook.sh`; email_service re-enables it
   at every startup.
