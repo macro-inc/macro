@@ -14,13 +14,7 @@ import { guards } from '../../../agent/guards/index.ts';
 import type { Base } from '../../../context/index.ts';
 import type { Work } from '../../../contracts.ts';
 import { charter } from '../../../prompt/charter.ts';
-import { settings } from '../../heartbeat/config.ts';
-import {
-  type Git,
-  gitCommand,
-  gitTrustOf,
-  guardRemote,
-} from '../../heartbeat/repository.ts';
+import { gitTrustOf } from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
 import { readPrinciples } from '../../identity/principles.ts';
 import type { Digest } from '../../jobs/digest.ts';
@@ -46,7 +40,7 @@ import type { IdList } from '../ledger.ts';
 import type { CallApi } from '../macro.ts';
 import { callScreen } from '../session.ts';
 import type { MakeShare, Placed, PlaceInput, PlaceOutcome } from '../types.ts';
-import { currentVoiceFile, voiceFetchMs } from '../voice-file.ts';
+import { readVoiceFile, voiceGit } from '../voice-file.ts';
 import { parseVoice } from '../voices.ts';
 import type { WorkingTime } from '../working.ts';
 import { callDisk } from './disk.ts';
@@ -141,24 +135,6 @@ export const finishedCalls = ({
   };
 };
 
-/** Git in the live checkout for the voice file's fetch, as the heartbeat runs it (`gitCommand`). */
-const voiceGit = (base: Base): Git => {
-  const trust = gitTrustOf(base);
-  const run: Git = async (args) => {
-    const { argv, env } = gitCommand(
-      settings.git,
-      base.config.root,
-      args,
-      trust
-    );
-    return base.shell.run(argv, {
-      env: { ...(await base.environment()), ...env },
-      timeoutMs: voiceFetchMs,
-    });
-  };
-  return trust === undefined ? run : guardRemote(run, trust);
-};
-
 export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
   const { config, state, disk, shell, clock, join } = base;
   const paths = callsPaths({ state, join });
@@ -176,14 +152,16 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       // rtc-node logs debug lines to stdout otherwise, ahead of the line the watcher reads.
       process.env.NODE_ENV ??= 'production';
       const { live } = await import('./voiceLive.ts');
+      const voice = await readVoiceFile({
+        git: voiceGit(base),
+        readLocal: () => disk.read(join(config.root, voiceFile)),
+        trace: base.trace,
+        fetch: true,
+      });
+      if (voice.problem !== undefined) console.error(voice.problem);
       return live({
         relay: await base.relay(),
-        voice: parseVoice(
-          await currentVoiceFile({
-            git: voiceGit(base),
-            readLocal: () => disk.read(join(config.root, voiceFile)),
-          })
-        ),
+        voice: parseVoice(voice.text),
         name: config.identity.name,
         time,
       });

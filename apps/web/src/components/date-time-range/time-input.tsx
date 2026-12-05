@@ -5,7 +5,6 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Dropdown } from '@ui/components/Dropdown';
 import { Input } from '@ui/components/Input';
-import { Layer } from '@ui/components/Layer';
 import { cn } from '@ui/utils/classname';
 import { createMemo, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import type { ClockDisplayFormat } from './clock-format';
@@ -191,64 +190,62 @@ export function TimeInput(props: TimeInputProps) {
 
       <Show when={model.isOpen()}>
         <ScopedPortal scope="local">
-          <Layer depth={4}>
-            <Popover.Content
-              as={Dropdown.ContentFrame}
-              class="max-h-[min(16rem,var(--kb-popper-content-available-height))] min-w-36 overflow-y-auto"
-              style={{ 'z-index': 'calc(var(--z-index-action-menu) + 1)' }}
-              onOpenAutoFocus={(event) => event.preventDefault()}
-              onCloseAutoFocus={(event) => event.preventDefault()}
-              onInteractOutside={(event) => {
-                const target = event.detail.originalEvent.target;
-                if (target instanceof Node && input.contains(target)) {
-                  event.preventDefault();
-                }
+          <Popover.Content
+            as={Dropdown.ContentFrame}
+            class="max-h-[min(16rem,var(--kb-popper-content-available-height))] min-w-36 overflow-y-auto"
+            style={{ 'z-index': 'calc(var(--z-index-action-menu) + 1)' }}
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => event.preventDefault()}
+            onInteractOutside={(event) => {
+              const target = event.detail.originalEvent.target;
+              if (target instanceof Node && input.contains(target)) {
+                event.preventDefault();
+              }
+            }}
+          >
+            <Popover.Title class="sr-only">{props.label}</Popover.Title>
+            <Dropdown.GroupFrame
+              ref={(element) => {
+                list = element;
+                onElementConnect(element, () =>
+                  onCleanup(observeTimeOptionViewport(element))
+                );
               }}
+              id={listId}
+              role="listbox"
+              aria-label={props.label}
             >
-              <Popover.Title class="sr-only">{props.label}</Popover.Title>
-              <Dropdown.GroupFrame
-                ref={(element) => {
-                  list = element;
-                  onElementConnect(element, () =>
-                    onCleanup(observeTimeOptionViewport(element))
-                  );
-                }}
-                id={listId}
-                role="listbox"
-                aria-label={props.label}
-              >
-                <For each={options()}>
-                  {(option) => (
-                    <Dropdown.ItemFrame
-                      id={optionDomId(option)}
-                      role="option"
-                      aria-selected={option.id === selectedId()}
-                      data-highlighted={
-                        option.id === model.state.highlightedId ? '' : undefined
-                      }
-                      // Keep focus in the field, so it stays the one place keys go.
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => model.choose(option)}
-                    >
-                      <span>{option.label}</span>
-                      <span class="flex shrink-0 items-center gap-2">
-                        <Show when={option.detail}>
-                          {(detail) => (
-                            <span class="text-xs text-ink-extra-muted">
-                              {detail()}
-                            </span>
-                          )}
-                        </Show>
-                        <Show when={option.id === selectedId()}>
-                          <CheckIcon class="size-3.5 text-accent" />
-                        </Show>
-                      </span>
-                    </Dropdown.ItemFrame>
-                  )}
-                </For>
-              </Dropdown.GroupFrame>
-            </Popover.Content>
-          </Layer>
+              <For each={options()}>
+                {(option) => (
+                  <Dropdown.ItemFrame
+                    id={optionDomId(option)}
+                    role="option"
+                    aria-selected={option.id === selectedId()}
+                    data-highlighted={
+                      option.id === model.state.highlightedId ? '' : undefined
+                    }
+                    // Keep focus in the field, so it stays the one place keys go.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => model.choose(option)}
+                  >
+                    <span>{option.label}</span>
+                    <span class="flex shrink-0 items-center gap-2">
+                      <Show when={option.detail}>
+                        {(detail) => (
+                          <span class="text-xs text-ink-extra-muted">
+                            {detail()}
+                          </span>
+                        )}
+                      </Show>
+                      <Show when={option.id === selectedId()}>
+                        <CheckIcon class="size-3.5 text-accent" />
+                      </Show>
+                    </span>
+                  </Dropdown.ItemFrame>
+                )}
+              </For>
+            </Dropdown.GroupFrame>
+          </Popover.Content>
         </ScopedPortal>
       </Show>
     </Popover>

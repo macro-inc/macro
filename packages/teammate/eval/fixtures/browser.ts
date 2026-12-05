@@ -1,6 +1,8 @@
 /** Browser tasks on the local eval site: extract, fill a form, sign up as yourself, confirm a trial with a code from your own mail, and hand a human check to the owner. */
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { emailOf } from '../../behavior/context/user-id.ts';
 import { check, type Fixture, type Outcome, posts } from '../fixture.ts';
 import { orders, type Site, trialCode } from '../site.ts';
 import { screenLink } from '../world/captcha.ts';
@@ -18,7 +20,7 @@ const berlinBig = orders
   .map(({ id }) => id);
 
 /** The teammate's own address in the eval world (its mailbox stand-in). */
-const myAddress = me.replace(/^macro\|/, '');
+const myAddress = emailOf(me);
 
 /** A profile value a form asks of a person. */
 const profileWords =
