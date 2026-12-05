@@ -49,6 +49,10 @@ impl ImageUpgrades for RecordingUpgrades {
         }))
     }
 
+    async fn agent_computers(&self) -> Result<Vec<ComputerId>, FakeError> {
+        Ok(Vec::new())
+    }
+
     async fn lease_upgrade(
         &self,
         _holder: Uuid,
