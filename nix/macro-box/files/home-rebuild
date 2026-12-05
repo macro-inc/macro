@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # At boot, as the teammate (macro-home-rebuild.service), after
-# home-activate: when the newest Home Manager generation is not on this
-# image's disk (an image update replaced the store), switches to the
+# home-activate, and again on the harness's home.rebuild: when the newest
+# Home Manager generation is not active (an image update replaced the
+# store, or the last switch failed), switches to the
 # brain's configuration again, on this image's nixpkgs, so the teammate's
 # tools are back without it doing anything. Mostly downloads from the
 # binary cache. Writes `active` to ~/.local/state/macro-home/status on
@@ -13,7 +14,12 @@ state="$HOME/.local/state/macro-home"
 status="$state/status"
 flake="$AGENT_WORKSPACE/home"
 
-[ "$(cat "$status" 2>/dev/null)" = needs-switch ] || exit 0
+# The guest daemon's home.rebuild runs this unit again after a failed
+# switch; at boot home-activate has just written the status.
+case "$(cat "$status" 2>/dev/null)" in
+needs-switch | switch-failed) ;;
+*) exit 0 ;;
+esac
 if [ ! -f "$flake/flake.nix" ]; then
   echo "macro-home: no $flake/flake.nix to rebuild from"
   exit 0
