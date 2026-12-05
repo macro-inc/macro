@@ -1,0 +1,50 @@
+crates/task_dedup/src/domain/runner/test.rs
+  s_dccfb89489780b::t_68e24186c45013 138,212,214-220,223-224,228-231,238-274
+  s_dccfb89489780b::t_5db24cbf8cd632 275-276
+crates/task_dedup/AGENTS.md
+  s_dccfb89489780b::t_e29897e66d39f8 17-19,25-34
+crates/task_dedup/src/domain/budget.rs
+  s_dccfb89489780b::t_0f09d6aa3858ec 47-48,52-60,63-65,70-78,81-83,85-86,92-95,112-115,121-131,133-134
+crates/task_dedup/src/domain/budget/test.rs
+  s_a098d613a573d3::t_f563e5dd7e1c79 7,20,25-47
+crates/task_dedup/src/domain/models.rs
+  s_a098d613a573d3::t_a26ec2cc99c332 120-122
+crates/task_dedup/src/domain/runner.rs
+  s_e1367f91ecdd3b::t_c5344597953dab 35-39,41-42,65,210,290-291,336-340,352,402,404,423,446-454,463-468,473-476
+crates/task_dedup/src/domain/service.rs
+  s_dccfb89489780b::t_bacc07e0db11a9 36-47,87-88,90-91,93-103,135-137,238-239,334,364,469,485,511-516,523-537,540-542,569,590-591,606,608,657-671,705-708,739-748,841,857-881,976-996
+crates/task_dedup/src/domain/service/test.rs
+  s_dccfb89489780b::t_4dd6fd49941647 1391-1572
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "28c2b8c59bece85e6d8814cf2c771a50c524556e",
+  "prompts": {},
+  "sessions": {
+    "s_a098d613a573d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d7c7fbb-8b46-4dbb-b84e-e6f0fd262866",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_dccfb89489780b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053a9cb-4b7b-4bb7-8e71-6053b7330396",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e1367f91ecdd3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e4669607-cf37-4e2e-bc09-4471fcf52dcb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
