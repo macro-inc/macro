@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import PenNibIcon from '@icon/system/regular/pen-nib.svg';
 import { createSignal, Show, Suspense } from 'solid-js';
@@ -12,6 +13,14 @@ export function describedPageCount(content: string): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
+/** ReadDesign's result: the page count, else that it read it. */
+export function readDesignSummary(content: string): string {
+  const count = describedPageCount(content);
+  return count === undefined
+    ? t('aiToolRows.read')
+    : t('aiToolRows.pages', { count });
+}
+
 export const readDesignHandler = createToolRenderer({
   name: 'ReadDesign',
   render: (ctx) => {
@@ -19,10 +28,7 @@ export const readDesignHandler = createToolRenderer({
     const content = () => ctx.response?.data.content;
     const summary = () => {
       const text = content();
-      if (text === undefined) return undefined;
-      const count = describedPageCount(text);
-      if (count === undefined) return 'Read';
-      return `${count} page${count === 1 ? '' : 's'}`;
+      return text === undefined ? undefined : readDesignSummary(text);
     };
     return (
       <BaseTool
@@ -41,7 +47,7 @@ export const readDesignHandler = createToolRenderer({
       >
         <div class="flex items-center gap-2">
           <div class="min-w-0 flex-1">
-            Read <span class="text-ink">design</span>{' '}
+            <span class="text-ink">{t('aiToolRows.readDesign')}</span>{' '}
             <span class="text-ink-placeholder">·</span>{' '}
             <Suspense>
               <ItemPreview
