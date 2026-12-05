@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     model::{connection::Connection, tracking::EntityConnectionExt},
-    service::connection::fake::UnusedRepo,
+    service::connection::fake::{CleanupRepo, UnusedRepo},
 };
 use model_entity::EntityType;
 use std::sync::atomic::Ordering;
@@ -911,6 +911,45 @@ async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit
     assert!(
         !manager.is_accepting(),
         "never accepts again: a new instance replaces it"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lapsed_gateway_deletes_its_rows_once_and_not_again_as_each_socket_closes() {
+    let registry = FakeRegistry::default();
+    let repo = Arc::new(CleanupRepo::default());
+    let manager = ConnectionManager::with_repo(repo.clone());
+    let mut registration = registered(&registry, &manager).await;
+    let first = hold_connection(&manager, "first");
+    let second = hold_connection(&manager, "second");
+    let closed_before = hold_connection(&manager, "closed-before");
+
+    manager.remove_connection("closed-before").await.unwrap();
+    assert!(closed_before.await.unwrap_err().is_cancelled());
+    let removed = || {
+        let mut removed = repo.connections_removed.lock().unwrap().clone();
+        removed.sort();
+        removed
+    };
+    assert_eq!(removed(), vec!["closed-before"]);
+
+    registry.fail_heartbeats(Fault::Fail);
+    tokio::time::advance(GATEWAY_EVICT_SELF_AFTER).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break()
+    );
+    assert!(first.await.unwrap_err().is_cancelled());
+    assert!(second.await.unwrap_err().is_cancelled());
+
+    // Each socket's handler wakes to its aborted forwarder and removes it.
+    manager.remove_connection("first").await.unwrap();
+    manager.remove_connection("second").await.unwrap();
+    assert_eq!(
+        removed(),
+        vec!["closed-before", "first", "second"],
+        "deleted by the eviction pass alone"
     );
 }
 

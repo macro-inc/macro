@@ -18,7 +18,7 @@ use axum::http::{
 };
 use config::Config;
 use connection_gateway_models::fanout::GatewayId;
-use constants::ORIGINS;
+use constants::{BACKGROUND_CALL_TIMEOUT, ORIGINS};
 use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
 use frecency::{
     domain::services::{EventIngestorImpl, PullAggregatorImpl},
@@ -219,10 +219,16 @@ async fn main() -> Result<()> {
     // graceful shutdown, so a stopped instance exits without this and its
     // last round of seen marks (at most `FLUSH_EVERY`) is never written. Its
     // clients reconnect to another instance, which marks them again on
-    // connect.
+    // connect. The wait is bounded: a lapsed instance must exit, not wait on
+    // a flush or a socket handler that hangs.
     shutdown.cancel();
     background.close();
-    background.wait().await;
+    if tokio::time::timeout(BACKGROUND_CALL_TIMEOUT, background.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!("background tasks still running at exit; exiting without them");
+    }
 
     served
 }
