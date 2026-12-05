@@ -236,15 +236,25 @@ function ResolvedMentionValue(props: {
     () => props.entityType
   );
   return (
-    <DatabaseMentionLabel
-      entityType={props.entityType}
-      name={display.name()}
-      icon={
-        <Show when={props.entityType === 'USER'} fallback={display.icon()}>
-          <UserIcon id={props.id} size="sm" suppressClick showTooltip={false} />
-        </Show>
-      }
-    />
+    <Show
+      when={!display.isLoading() || display.name()}
+      fallback={<DatabaseMentionPlaceholder entityType={props.entityType} />}
+    >
+      <DatabaseMentionLabel
+        entityType={props.entityType}
+        name={display.name()}
+        icon={
+          <Show when={props.entityType === 'USER'} fallback={display.icon()}>
+            <UserIcon
+              id={props.id}
+              size="sm"
+              suppressClick
+              showTooltip={false}
+            />
+          </Show>
+        }
+      />
+    </Show>
   );
 }
 
