@@ -42,11 +42,11 @@ export function DriveContentSkeleton(props: {
         }
       >
         <Match when={props.mode === 'grid'}>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
             <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
               {() => (
                 <div class="flex flex-col overflow-hidden rounded-xl border border-edge-muted bg-panel">
-                  <div class="skeleton-shimmer h-28 w-full bg-skeleton" />
+                  <div class="skeleton-shimmer h-22 w-full bg-skeleton" />
                   <div class="flex flex-col gap-2 p-3">
                     <div class="skeleton-shimmer h-3 w-3/4 rounded-full bg-skeleton" />
                     <div class="skeleton-shimmer h-2.5 w-1/2 rounded-full bg-skeleton" />
