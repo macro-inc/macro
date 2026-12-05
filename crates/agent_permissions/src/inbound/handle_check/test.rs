@@ -75,7 +75,10 @@ fn app(kinds: Tasks, policy: HandleTypePolicy) -> Router {
     let state = HandleCheckState::new(MacroAuthorizationState::new(Arc::new(Credentials)), kinds)
         .with_policy(policy);
     let documents = Router::new()
-        .route("/{document_id}", delete(|| async { axum::http::StatusCode::NO_CONTENT }))
+        .route(
+            "/{document_id}",
+            delete(|| async { axum::http::StatusCode::NO_CONTENT }),
+        )
         .layer(axum::middleware::from_fn_with_state(
             state,
             refuse_mismatched_handles::<Credentials, Tasks>,

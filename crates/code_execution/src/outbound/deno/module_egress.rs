@@ -53,7 +53,11 @@ struct NameResolver(
 impl NameResolver {
     fn system() -> Self {
         Self(Arc::new(|name, port| {
-            Box::pin(async move { Ok(tokio::net::lookup_host((name.as_str(), port)).await?.collect()) })
+            Box::pin(async move {
+                Ok(tokio::net::lookup_host((name.as_str(), port))
+                    .await?
+                    .collect())
+            })
         }))
     }
 
@@ -479,7 +483,10 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
     }
     async move {
         let limits = &proxy.limits;
-        let number = proxy.requests.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        let number = proxy
+            .requests
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1);
         tracing::Span::current().record("request_number", number);
         let Some(url) = request
             .headers()
@@ -541,7 +548,10 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
                     .min(limits.max_total_response_bytes.saturating_sub(used));
                 // A declared length over the limit is refused before any of
                 // it is read; an undeclared one is cut where it passes.
-                if answer.content_length().is_some_and(|length| length > allowed) {
+                if answer
+                    .content_length()
+                    .is_some_and(|length| length > allowed)
+                {
                     return refused(Refusal::ResponseTooLarge, limits);
                 }
                 span.record("outcome", "forwarded");
@@ -567,7 +577,11 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
                     // It answered public when checked, then not.
                     return refused(Refusal::PrivateAddress, limits);
                 }
-                failed(if error.is_timeout() { "timed_out" } else { "upstream_error" })
+                failed(if error.is_timeout() {
+                    "timed_out"
+                } else {
+                    "upstream_error"
+                })
             }
         }
     }
@@ -603,12 +617,21 @@ fn bounded_body(
         let chunk = chunk.map_err(std::io::Error::other)?;
         let size = chunk.len() as u64;
         counted.bytes += size;
-        let run_total = total.fetch_add(size, Ordering::Relaxed).saturating_add(size);
-        if counted.bytes > limits.max_response_bytes || run_total > limits.max_total_response_bytes {
+        let run_total = total
+            .fetch_add(size, Ordering::Relaxed)
+            .saturating_add(size);
+        if counted.bytes > limits.max_response_bytes || run_total > limits.max_total_response_bytes
+        {
             over = true;
-            counted.span.record("outcome", Refusal::ResponseTooLarge.label());
-            counted.span.record("refusal", Refusal::ResponseTooLarge.label());
-            return Err(std::io::Error::other(Refusal::ResponseTooLarge.message(&limits)));
+            counted
+                .span
+                .record("outcome", Refusal::ResponseTooLarge.label());
+            counted
+                .span
+                .record("refusal", Refusal::ResponseTooLarge.label());
+            return Err(std::io::Error::other(
+                Refusal::ResponseTooLarge.message(&limits),
+            ));
         }
         Ok(chunk)
     })

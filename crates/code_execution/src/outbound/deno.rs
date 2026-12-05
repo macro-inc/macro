@@ -857,7 +857,10 @@ struct ChildPipes {
     stderr: tokio::process::ChildStderr,
 }
 
-#[expect(clippy::too_many_arguments, reason = "the bridge owns every part of one run's protocol")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the bridge owns every part of one run's protocol"
+)]
 async fn bridge(
     environment: &RunEnvironment,
     forwarder: Option<&std::collections::BTreeMap<String, String>>,

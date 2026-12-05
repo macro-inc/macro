@@ -41,9 +41,7 @@ impl SdkReceiver {
             take_while1(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
             |id: &str| id.len() <= 128,
         );
-        let (_, (class, _, id)) = all_consuming((class, tag(";id="), id))
-            .parse(value)
-            .ok()?;
+        let (_, (class, _, id)) = all_consuming((class, tag(";id="), id)).parse(value).ok()?;
         Some(Self {
             class: class.to_owned(),
             id: id.to_owned(),

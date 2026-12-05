@@ -21,5 +21,8 @@ fn a_receiver_is_a_class_and_an_id() {
     ] {
         assert_eq!(SdkReceiver::parse(invalid), None, "{invalid}");
     }
-    assert_eq!(SdkReceiver::parse(&format!("Task;id={}", "a".repeat(129))), None);
+    assert_eq!(
+        SdkReceiver::parse(&format!("Task;id={}", "a".repeat(129))),
+        None
+    );
 }

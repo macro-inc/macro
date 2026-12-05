@@ -393,20 +393,23 @@ impl MacroApiTokenSigner {
             ))
         })?;
 
-        encode_macro_api_token_with(EncodeMacroApiTokenArgs {
-            agent_correlation_id,
-            agent_session_id,
-            fusionauth_id: fusion_root_id.to_string(),
-            macro_user_id,
-            organization_id,
-            issuer: self.issuer.clone(),
-            private_key: self.private_key.clone(),
-            expiry_seconds: lifetime_seconds,
-            agent_id,
-            agent_via,
-            routine_id,
-            agent_scope: agent_scope.map(|scope| scope.as_str().to_owned()),
-        }, ExtraMacroApiTokenClaims { permission_gated })
+        encode_macro_api_token_with(
+            EncodeMacroApiTokenArgs {
+                agent_correlation_id,
+                agent_session_id,
+                fusionauth_id: fusion_root_id.to_string(),
+                macro_user_id,
+                organization_id,
+                issuer: self.issuer.clone(),
+                private_key: self.private_key.clone(),
+                expiry_seconds: lifetime_seconds,
+                agent_id,
+                agent_via,
+                routine_id,
+                agent_scope: agent_scope.map(|scope| scope.as_str().to_owned()),
+            },
+            ExtraMacroApiTokenClaims { permission_gated },
+        )
         .map_err(|error| {
             EgressError::Internal(rootcause::report!(
                 "could not sign a Macro API token: {error}"

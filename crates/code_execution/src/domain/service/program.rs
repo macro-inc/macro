@@ -54,7 +54,10 @@ impl ExecutionService {
         let mut handle = match self.execute(request, environment) {
             Ok(handle) => handle,
             Err(error) => {
-                return (ExecutionFailure::new(FailureCode::Limit, error.to_string()).into(), None);
+                return (
+                    ExecutionFailure::new(FailureCode::Limit, error.to_string()).into(),
+                    None,
+                );
             }
         };
         let mut cancelled = false;

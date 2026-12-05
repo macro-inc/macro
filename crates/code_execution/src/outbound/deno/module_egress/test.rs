@@ -100,12 +100,25 @@ fn macro_hosts_cover_every_environment() {
 #[test]
 fn a_destination_leaves_out_path_query_and_credentials() {
     for (url, expected) in [
-        ("https://user:pw@example.org/v1/items?token=secret#x", "https://example.org:443"),
+        (
+            "https://user:pw@example.org/v1/items?token=secret#x",
+            "https://example.org:443",
+        ),
         ("http://example.org:8080/", "http://example.org:8080"),
-        ("http://169.254.169.254/latest/meta-data/iam", "http://169.254.169.254:80"),
-        ("https://[2606:4700::1111]/dns-query?name=x", "https://[2606:4700::1111]:443"),
+        (
+            "http://169.254.169.254/latest/meta-data/iam",
+            "http://169.254.169.254:80",
+        ),
+        (
+            "https://[2606:4700::1111]/dns-query?name=x",
+            "https://[2606:4700::1111]:443",
+        ),
     ] {
-        assert_eq!(destination(&Url::parse(url).unwrap()).as_deref(), Some(expected), "{url}");
+        assert_eq!(
+            destination(&Url::parse(url).unwrap()).as_deref(),
+            Some(expected),
+            "{url}"
+        );
     }
 }
 
@@ -156,7 +169,13 @@ where
         values: &tracing::span::Record<'_>,
         _: tracing_subscriber::layer::Context<'_, S>,
     ) {
-        if let Some((_, fields)) = self.0.lock().unwrap().iter_mut().find(|(seen, _)| seen == id) {
+        if let Some((_, fields)) = self
+            .0
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|(seen, _)| seen == id)
+        {
             values.record(&mut FieldText(fields));
         }
     }
@@ -164,12 +183,20 @@ where
 
 impl Spans {
     fn all(&self) -> Vec<HashMap<String, String>> {
-        self.0.lock().unwrap().iter().map(|(_, fields)| fields.clone()).collect()
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, fields)| fields.clone())
+            .collect()
     }
 }
 
 /// A proxy for `policy` under `limits`, and a client that sends it requests.
-async fn proxy(policy: ModuleEgressPolicy, limits: ModuleEgressLimits) -> (ModuleEgress, reqwest::Client) {
+async fn proxy(
+    policy: ModuleEgressPolicy,
+    limits: ModuleEgressLimits,
+) -> (ModuleEgress, reqwest::Client) {
     let egress = ModuleEgress::start(
         &policy,
         &MacroAddresses::default(),
@@ -179,7 +206,10 @@ async fn proxy(policy: ModuleEgressPolicy, limits: ModuleEgressLimits) -> (Modul
     )
     .await
     .unwrap();
-    (egress, reqwest::Client::builder().no_proxy().build().unwrap())
+    (
+        egress,
+        reqwest::Client::builder().no_proxy().build().unwrap(),
+    )
 }
 
 async fn send(egress: &ModuleEgress, client: &reqwest::Client, url: &str) -> reqwest::Response {
@@ -210,19 +240,27 @@ async fn refusal_of(egress: &ModuleEgress, client: &reqwest::Client, url: &str) 
 #[tokio::test]
 async fn metadata_addresses_are_refused_by_literal_and_by_name() {
     let spans = Spans::default();
-    let _guard = tracing::subscriber::set_default(
-        tracing_subscriber::layer::SubscriberExt::with(tracing_subscriber::registry(), spans.clone()),
-    );
+    let _guard = tracing::subscriber::set_default(tracing_subscriber::layer::SubscriberExt::with(
+        tracing_subscriber::registry(),
+        spans.clone(),
+    ));
     let address = |text: &str| text.parse::<IpAddr>().unwrap();
     let names = HashMap::from([
         ("metadata.test".to_owned(), vec![address("169.254.169.254")]),
         ("ecs.test".to_owned(), vec![address("169.254.170.2")]),
         ("v6.test".to_owned(), vec![address("fd00:ec2::254")]),
         ("alibaba.test".to_owned(), vec![address("100.100.100.200")]),
-        ("mixed.test".to_owned(), vec![address("1.1.1.1"), address("169.254.169.254")]),
-        ("mapped.test".to_owned(), vec![address("::ffff:169.254.169.254")]),
+        (
+            "mixed.test".to_owned(),
+            vec![address("1.1.1.1"), address("169.254.169.254")],
+        ),
+        (
+            "mapped.test".to_owned(),
+            vec![address("::ffff:169.254.169.254")],
+        ),
     ]);
-    let policy = ModuleEgressPolicy::new(Vec::new(), AddressPolicy::PublicOnly).resolving_from(names);
+    let policy =
+        ModuleEgressPolicy::new(Vec::new(), AddressPolicy::PublicOnly).resolving_from(names);
     let (egress, client) = proxy(policy, TEST_LIMITS).await;
     for url in [
         "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
@@ -253,7 +291,9 @@ async fn metadata_addresses_are_refused_by_literal_and_by_name() {
     assert_eq!(metadata["destination"], "http://metadata.test:80");
     assert_eq!(metadata["refusal"], "private_address");
     assert!(
-        recorded.iter().all(|fields| !fields.values().any(|value| value.contains("security-credentials"))),
+        recorded.iter().all(|fields| !fields
+            .values()
+            .any(|value| value.contains("security-credentials"))),
         "a span holds a path: {recorded:?}"
     );
     egress.stop().await;
@@ -268,9 +308,10 @@ async fn upstream(bytes: usize) -> String {
         .route(
             "/stream",
             get(move || async move {
-                let chunks = futures::stream::iter(
-                    (0..bytes.div_ceil(512)).map(|_| Ok::<_, std::io::Error>(axum::body::Bytes::from(vec![b'x'; 512]))),
-                );
+                let chunks =
+                    futures::stream::iter((0..bytes.div_ceil(512)).map(|_| {
+                        Ok::<_, std::io::Error>(axum::body::Bytes::from(vec![b'x'; 512]))
+                    }));
                 Body::from_stream(chunks)
             }),
         )
@@ -288,7 +329,14 @@ fn local_policy() -> ModuleEgressPolicy {
 #[tokio::test]
 async fn a_run_makes_a_bounded_number_of_requests() {
     let host = upstream(10).await;
-    let (egress, client) = proxy(local_policy(), ModuleEgressLimits { max_requests: 2, ..TEST_LIMITS }).await;
+    let (egress, client) = proxy(
+        local_policy(),
+        ModuleEgressLimits {
+            max_requests: 2,
+            ..TEST_LIMITS
+        },
+    )
+    .await;
     for _ in 0..2 {
         let response = send(&egress, &client, &format!("{host}/")).await;
         assert_eq!(response.status(), StatusCode::OK);
@@ -296,7 +344,13 @@ async fn a_run_makes_a_bounded_number_of_requests() {
     }
     let response = send(&egress, &client, &format!("{host}/")).await;
     assert_eq!(response.headers()[REFUSED_HEADER], "request_limit");
-    assert!(response.text().await.unwrap().contains("at most 2 requests"));
+    assert!(
+        response
+            .text()
+            .await
+            .unwrap()
+            .contains("at most 2 requests")
+    );
     egress.stop().await;
 }
 
@@ -311,12 +365,17 @@ async fn a_response_is_bounded() {
     };
     let (egress, client) = proxy(local_policy(), limits).await;
     assert_eq!(
-        refusal_of(&egress, &client, &format!("{host}/big")).await.as_deref(),
+        refusal_of(&egress, &client, &format!("{host}/big"))
+            .await
+            .as_deref(),
         Some("response_too_large")
     );
     let streamed = send(&egress, &client, &format!("{host}/stream")).await;
     assert_eq!(streamed.status(), StatusCode::OK);
-    assert!(streamed.bytes().await.is_err(), "an oversized body ends in an error");
+    assert!(
+        streamed.bytes().await.is_err(),
+        "an oversized body ends in an error"
+    );
     egress.stop().await;
 }
 
@@ -333,7 +392,9 @@ async fn a_runs_responses_are_bounded_together() {
     let first = send(&egress, &client, &format!("{host}/big")).await;
     assert_eq!(first.bytes().await.unwrap().len(), 2000);
     assert_eq!(
-        refusal_of(&egress, &client, &format!("{host}/big")).await.as_deref(),
+        refusal_of(&egress, &client, &format!("{host}/big"))
+            .await
+            .as_deref(),
         Some("response_too_large")
     );
     egress.stop().await;

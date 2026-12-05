@@ -49,8 +49,17 @@ async fn reads_each_documents_real_class(pool: PgPool) {
         .await
         .unwrap();
     let kinds = PgDocumentKinds::new(pool);
-    assert_eq!(kinds.class_of("doc").await.unwrap(), Some(DocumentClass::Document));
-    assert_eq!(kinds.class_of("task").await.unwrap(), Some(DocumentClass::Task));
-    assert_eq!(kinds.class_of("sheet").await.unwrap(), Some(DocumentClass::Spreadsheet));
+    assert_eq!(
+        kinds.class_of("doc").await.unwrap(),
+        Some(DocumentClass::Document)
+    );
+    assert_eq!(
+        kinds.class_of("task").await.unwrap(),
+        Some(DocumentClass::Task)
+    );
+    assert_eq!(
+        kinds.class_of("sheet").await.unwrap(),
+        Some(DocumentClass::Spreadsheet)
+    );
     assert_eq!(kinds.class_of("missing").await.unwrap(), None);
 }

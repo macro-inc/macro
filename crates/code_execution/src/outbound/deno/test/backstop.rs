@@ -14,7 +14,11 @@ async fn recording_server() -> (String, Arc<Mutex<Vec<String>>>) {
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
             let request = read_request(&mut stream).await;
-            let head = request.split("\r\n\r\n").next().unwrap_or_default().to_owned();
+            let head = request
+                .split("\r\n\r\n")
+                .next()
+                .unwrap_or_default()
+                .to_owned();
             kept.lock().unwrap().push(head);
             respond(&mut stream, "{}").await;
         }
@@ -24,10 +28,17 @@ async fn recording_server() -> (String, Arc<Mutex<Vec<String>>>) {
 
 /// Every SDK service at `host`, as a session's run.
 fn gated_environment(host: &str, session: Option<(uuid::Uuid, uuid::Uuid)>) -> RunEnvironment {
-    let hosts = ["storage", "cognition", "agent-harness", "properties", "search", "auth"]
-        .into_iter()
-        .map(|service| (service.to_owned(), host.to_owned()))
-        .collect();
+    let hosts = [
+        "storage",
+        "cognition",
+        "agent-harness",
+        "properties",
+        "search",
+        "auth",
+    ]
+    .into_iter()
+    .map(|service| (service.to_owned(), host.to_owned()))
+    .collect();
     RunEnvironment {
         token: "fixture-run-token".into(),
         session_id: session.map(|(session, _)| session),
@@ -227,7 +238,10 @@ export async function main({ macro, execution }) {
             .any(|key| key.starts_with("CodeExecution.") || key.starts_with("AgentSession.")),
         "{audit:?}"
     );
-    assert!(audit.unwatched.contains("CallRecord.recording.bytes"), "{audit:?}");
+    assert!(
+        audit.unwatched.contains("CallRecord.recording.bytes"),
+        "{audit:?}"
+    );
     service.shutdown().await;
 }
 
@@ -284,19 +298,20 @@ export async function main({ macro }) {
   return { data: { tries, error, mapped: [1, 2].map((n) => n * 2), logged, json: JSON.stringify({ a: 1 }) } };
 }
 "#;
-    let (outcome, _) = run_gated(
-        &service,
-        source,
-        Some(&[]),
-        gated_environment(&host, None),
-    )
-    .await;
+    let (outcome, _) = run_gated(&service, source, Some(&[]), gated_environment(&host, None)).await;
     let value = match outcome {
         Outcome::Succeeded { value } => value,
         other => panic!("{other:?}"),
     };
     let data = &value["data"];
-    for name in ["function", "asyncFunction", "eval", "objectPrototype", "arrayPrototype", "promiseThen"] {
+    for name in [
+        "function",
+        "asyncFunction",
+        "eval",
+        "objectPrototype",
+        "arrayPrototype",
+        "promiseThen",
+    ] {
         assert_eq!(data["tries"][name], "TypeError", "{name}: {value}");
     }
     assert_eq!(data["mapped"], serde_json::json!([2, 4]));

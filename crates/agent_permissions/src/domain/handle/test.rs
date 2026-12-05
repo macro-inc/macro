@@ -24,8 +24,14 @@ async fn check(real: Option<DocumentClass>, handle: &str) -> Result<(), HandleMi
 #[test]
 fn a_documents_class_is_its_task_mark_then_its_file_type() {
     assert_eq!(DocumentClass::of(Some("md"), true), DocumentClass::Task);
-    assert_eq!(DocumentClass::of(Some("spreadsheet"), false), DocumentClass::Spreadsheet);
-    assert_eq!(DocumentClass::of(Some("md"), false), DocumentClass::Document);
+    assert_eq!(
+        DocumentClass::of(Some("spreadsheet"), false),
+        DocumentClass::Spreadsheet
+    );
+    assert_eq!(
+        DocumentClass::of(Some("md"), false),
+        DocumentClass::Document
+    );
     assert_eq!(DocumentClass::of(None, false), DocumentClass::Document);
 }
 
@@ -76,6 +82,9 @@ fn the_refusal_names_the_right_selector() {
         real: DocumentClass::Task,
     }
     .message();
-    assert!(message.starts_with("This id is a task, not a document"), "{message}");
+    assert!(
+        message.starts_with("This id is a task, not a document"),
+        "{message}"
+    );
     assert!(message.contains("macro.tasks.byId(id)"), "{message}");
 }

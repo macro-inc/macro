@@ -44,7 +44,10 @@ pub trait ProgramExecutor: Send + Sync + 'static {
                 self.execute_program_with_progress(request, environment, cancellation, progress)
                     .await
             }
-            None => self.execute_program(request, environment, cancellation).await,
+            None => {
+                self.execute_program(request, environment, cancellation)
+                    .await
+            }
         };
         (outcome, None)
     }
