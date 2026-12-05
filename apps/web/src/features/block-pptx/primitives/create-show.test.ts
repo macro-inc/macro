@@ -8,6 +8,7 @@ const deck = (hidden: boolean[]): DeckOutline =>
   ({
     width: 960,
     height: 540,
+    masters: [],
     slides: hidden.map((h, index) => ({
       id: 256 + index,
       index,

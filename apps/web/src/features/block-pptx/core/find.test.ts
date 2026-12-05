@@ -5,6 +5,7 @@ import { findInDeck, matchesIn, replaceAllOps } from './find';
 const deck = {
   width: 960,
   height: 540,
+  masters: [],
   layouts: [],
   themeColors: [],
   tableStyles: [],

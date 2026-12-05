@@ -357,7 +357,7 @@ fn adjustments_write_blip_effects_in_order_and_read_back() {
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "{xml}");
     let p = outline(&mut pres, 2).picture.unwrap();
     assert_eq!((p.brightness, p.contrast), (0.2, -0.4));
-    assert_eq!((p.recolor.as_str(), p.transparency), ("grayscale", 0.25));
+    assert_eq!((p.recolor.name(), p.transparency), ("grayscale", 0.25));
     // Omitted fields stay; zero removes.
     apply(
         &mut pres,
@@ -365,7 +365,7 @@ fn adjustments_write_blip_effects_in_order_and_read_back() {
     );
     let p = outline(&mut pres, 2).picture.unwrap();
     assert_eq!((p.brightness, p.contrast, p.transparency), (0.2, 0.0, 0.0));
-    assert_eq!(p.recolor, "grayscale");
+    assert_eq!(p.recolor.name(), "grayscale");
     let xml = blip_fill(&mut pres);
     assert!(
         xml.contains(r#"<a:lum bright="20000"/><a:grayscl/><a:extLst>"#),
@@ -428,7 +428,7 @@ fn every_recolor_round_trips() {
         );
         let xml = blip_fill(&mut pres);
         assert!(xml.contains(markup), "{spec}: {xml}");
-        assert_eq!(outline(&mut pres, 2).picture.unwrap().recolor, *read);
+        assert_eq!(outline(&mut pres, 2).picture.unwrap().recolor.name(), *read);
     }
     // Washout keeps its own a:lum next to brightness and contrast.
     apply(
@@ -436,7 +436,7 @@ fn every_recolor_round_trips() {
         op(json!({"op": "formatPicture", "shapes": [2], "recolor": "washout", "brightness": -0.1})),
     );
     let p = outline(&mut pres, 2).picture.unwrap();
-    assert_eq!((p.recolor.as_str(), p.brightness), ("washout", -0.1));
+    assert_eq!((p.recolor.name(), p.brightness), ("washout", -0.1));
     assert!(
         blip_fill(&mut pres)
             .contains(r#"<a:lum bright="-10000"/><a:lum bright="70000" contrast="-70000"/>"#)
@@ -506,7 +506,7 @@ fn reset_removes_the_crop_and_every_adjustment() {
     assert_eq!(frame(&s), [-100.0, 100.0, 400.0, 100.0]);
     let p = s.picture.unwrap();
     assert_eq!(
-        (p.crop, p.recolor.as_str(), p.transparency),
+        (p.crop, p.recolor.name(), p.transparency),
         (CropOutline::default(), "none", 0.0)
     );
     assert!(blip_fill(ed.presentation_mut()).contains(r#"<a:blip r:embed="rId10"/><a:stretch>"#));
@@ -520,7 +520,11 @@ fn reset_removes_the_crop_and_every_adjustment() {
     )
     .unwrap();
     assert_eq!(
-        outline(ed.presentation_mut(), 2).picture.unwrap().recolor,
+        outline(ed.presentation_mut(), 2)
+            .picture
+            .unwrap()
+            .recolor
+            .name(),
         "sepia"
     );
     ed.undo().unwrap();
@@ -594,7 +598,10 @@ fn only_pictures_are_cropped_or_adjusted() {
         assert!(e.contains("shape 3 is not a picture"), "{e}");
     }
     // The batch is atomic: picture 2 was not recolored either.
-    assert_eq!(outline(&mut pres, 2).picture.unwrap().recolor, "none");
+    assert_eq!(
+        outline(&mut pres, 2).picture.unwrap().recolor.name(),
+        "none"
+    );
     for (o, reason) in [
         (
             op(json!({"op": "cropPicture", "shape": 2, "left": 0.6, "right": 0.5})),

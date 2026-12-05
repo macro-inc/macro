@@ -71,7 +71,7 @@ function deck(masters = [master()]): DeckOutline {
 describe('Slide Master view pages', () => {
   it('lists each master, then its layouts', () => {
     expect(masterPageIds(deck())).toEqual([BASE, BASE + 1, BASE + 2, BASE + 3]);
-    expect(masterPageIds({ ...deck(), masters: undefined })).toEqual([]);
+    expect(masterPageIds({ ...deck(), masters: [] })).toEqual([]);
   });
 
   it('finds masters and layouts by id', () => {

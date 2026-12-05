@@ -41,6 +41,7 @@ const EDGE_TOLERANCE: f32 = 0.5;
 
 /// A drawing guide.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct GuideOutline {
     /// Identifier, unique within its list (what `setGuides` keeps by).

@@ -15,6 +15,7 @@ use serde::Serialize;
 
 /// A clickable area of a slide.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct LinkRegion {
     /// The shape the link belongs to.

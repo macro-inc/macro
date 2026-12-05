@@ -11,6 +11,7 @@ function deck(title: string, ids = [256, 257]): DeckOutline {
   return {
     width: 960,
     height: 540,
+    masters: [],
     layouts: [],
     themeColors: [],
     tableStyles: [],

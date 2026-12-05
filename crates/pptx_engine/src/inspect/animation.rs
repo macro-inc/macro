@@ -7,6 +7,7 @@ use serde::Serialize;
 /// clicks through the slide). A slide's animations are listed in playback
 /// order; an animation's index in that list is its playback position.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct AnimationOutline {
     /// The animated shape (a group member's own id when the target is inside a group).
