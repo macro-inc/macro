@@ -1,4 +1,5 @@
 import { Macro, gateRequests, limitSearches, observeRequests, sendVerbHeaders } from "@macro-inc/sdk";
+import { plainCopy } from "./plain.mjs";
 
 // Trusted bootstrap: credentials arrive once on stdin, then user code is imported
 // dynamically so module reads are checked against the scratch-only read grant.
@@ -18,8 +19,12 @@ const hasOwn = Object.hasOwn;
 const SEARCHES_IN_FLIGHT = 4;
 // Calls of one operation that, unfinished at the deadline, read as a loop.
 const LOOP_HINT_CALLS = 50;
+// With a module, every frame starts with the run's frame key: its worker
+// shares this process's stdout, and a line without the key is its output,
+// never a frame. The key never leaves this realm.
+let framePrefix = "";
 function emit(frame) {
-  const bytes = encoder.encode(`${stringify(frame)}\n`);
+  const bytes = encoder.encode(`${framePrefix}${stringify(frame)}\n`);
   let offset = 0;
   while (offset < bytes.length) offset += write(bytes.subarray(offset));
 }
@@ -92,6 +97,9 @@ globalThis.console = {
 // A function, not an arrow, so `new Worker(...)` reaches the throw.
 // The bootstrap keeps one timer for itself: the loop report before the deadline.
 const bootstrapTimeout = globalThis.setTimeout.bind(globalThis);
+// Kept for the module's worker, the one worker a run may start.
+const ModuleWorker = globalThis.Worker;
+const revokePermission = Deno.permissions.revoke.bind(Deno.permissions);
 const sleepBanned = (name) => function () {
   throw new Error(`${name} is unavailable in ExecuteCode: Custom timers are unsupported, including Promise.race deadline guards. The host already enforces the execution deadline (30 s by default in ExecuteCode). Use bounded batches with Promise.allSettled and return successful results with any failures before the deadline. Promise.allSettled does not add a timeout. To check back later, create a routine with macro.routines.create.`);
 };
@@ -99,12 +107,99 @@ for (const name of ["setTimeout", "setInterval", "setImmediate", "Worker"]) glob
 AbortSignal.timeout = sleepBanned("AbortSignal.timeout");
 Atomics.wait = sleepBanned("Atomics.wait");
 Atomics.waitAsync = sleepBanned("Atomics.waitAsync");
+// The program's module runs in a worker with every permission off except
+// network to the run's module proxy, which reaches only the public
+// internet. This realm then gives up that address, so only the worker has
+// it. The program calls the module through `module`, a stand-in whose
+// every function sends plain data and receives plain data, as JSON text.
+async function startModule(config) {
+  framePrefix = `${config.frameKey} `;
+  const worker = new ModuleWorker(new URL("./module_host.mjs", import.meta.url).href, {
+    type: "module",
+    name: "module",
+    deno: {permissions: {net: [config.proxy], read: false, write: false, env: false, run: false, ffi: false, sys: false, import: false}},
+  });
+  const pending = new Map();
+  let nextId = 0;
+  let calls = 0;
+  let broken;
+  const stop = (why) => {
+    if (broken) return;
+    broken = why;
+    worker.terminate();
+    for (const waiting of pending.values()) waiting.reject(new Error(why));
+    pending.clear();
+  };
+  const bytesOf = (text) => encoder.encode(text).length;
+  // A reply's envelope beside the value it carries.
+  const maxMessageBytes = config.maxValueBytes + 1024;
+  worker.onmessage = (event) => {
+    const data = event.data;
+    if (typeof data !== "string" || bytesOf(data) > maxMessageBytes) {
+      return stop(`The module stopped: it sent a message over the ${config.maxValueBytes}-byte limit, or one that isn't a reply. Return less from each call.`);
+    }
+    let message;
+    try {
+      message = parse(data);
+    } catch {
+      return stop("The module stopped: it sent a message that isn't JSON.");
+    }
+    if (message?.type === "log") {
+      const level = ["debug", "info", "warn", "error"].includes(message.level) ? message.level : "info";
+      emit({type: "log", level, message: `module: ${String(message.message)}`});
+      return;
+    }
+    const waiting = message?.type === "reply" ? pending.get(message.id) : undefined;
+    if (!waiting) return stop("The module stopped: it sent a reply to no call.");
+    pending.delete(message.id);
+    if (typeof message.error === "string") waiting.reject(new Error(`module.${waiting.fn} failed: ${message.error}`));
+    else waiting.resolve(message.value ?? null);
+  };
+  worker.onmessageerror = () => stop("The module stopped: it sent a message that can't be read.");
+  worker.onerror = (event) => {
+    // Otherwise the worker's error ends this process too.
+    event.preventDefault();
+    stop(`The module failed: ${event.message}`);
+  };
+  // After the handlers: the worker may fail to load while this waits.
+  await revokePermission({name: "net", host: config.proxy});
+  const call = (fn, args) => {
+    if (broken) return Promise.reject(new Error(broken));
+    if (++calls > config.maxCalls) {
+      return Promise.reject(new Error(`This program called its module more than ${config.maxCalls} times. Pass the module lists and do the work in fewer calls.`));
+    }
+    let text;
+    try {
+      text = stringify(plainCopy(args, `module.${fn}'s arguments`));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (bytesOf(text) > config.maxValueBytes) {
+      return Promise.reject(new Error(`module.${fn}'s arguments are ${bytesOf(text)} bytes as JSON; at most ${config.maxValueBytes} bytes cross to the module in one call.`));
+    }
+    const id = ++nextId;
+    return new Promise((resolve, reject) => {
+      pending.set(id, {fn, resolve, reject});
+      worker.postMessage(`{"id":${id},"fn":${stringify(fn)},"args":${text}}`);
+    });
+  };
+  // Any name is a function of the module's; one it doesn't export fails when
+  // called, naming those it does. `then` is none, so `await module` is the
+  // stand-in itself.
+  return new Proxy(Object.freeze(Object.create(null)), {
+    get: (_, name) => typeof name === "string" && name !== "then" ? (...args) => call(name, args) : undefined,
+    set: () => false,
+    defineProperty: () => false,
+  });
+}
 // A static import of a blocked built-in fails to link before unavailable.mjs
 // can throw; the catch below explains it the same way.
 const unavailable = new Set(entries(parse(Deno.readTextFileSync(new URL("./imports.json", import.meta.url))).imports)
   .filter(([, target]) => target === "./unavailable.mjs").map(([specifier]) => specifier));
 try {
-  const {maxResultBytes, maxCallsPerOperation, remainingMs, operations, unattended, ...context} = await new Response(Deno.stdin.readable).json();
+  const {maxResultBytes, maxCallsPerOperation, remainingMs, operations, unattended, module: moduleConfig, ...context} = await new Response(Deno.stdin.readable).json();
+  // Started first, so npm packages load while the program does.
+  const module = moduleConfig ? await startModule(moduleConfig) : undefined;
   // A dry run answers each write with an empty result, so it shows what the
   // program would do. Operations missing from the catalog count as writes.
   const dryRun = unattended?.dryRun === true;
@@ -268,7 +363,7 @@ try {
     const session = context.sessionId ? macro.agentSessions.byId(context.sessionId) : undefined;
     const execution = session && context.executionId ? session.codeExecutions.byId(context.executionId) : undefined;
     if (typeof main !== "function") throw new Error("Export an async main(context: CodeContext) function.");
-    value = await main({...context, macro, session, execution});
+    value = await main(module ? {...context, macro, session, execution, module} : {...context, macro, session, execution});
   }
   if (unattended) {
     // A step's output feeds later steps whole; one too large fails instead

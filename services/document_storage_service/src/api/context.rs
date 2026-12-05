@@ -590,6 +590,22 @@ pub(crate) type DssHarnessService = harnesses::domain::service::HarnessServiceIm
 pub(crate) type DssHarnessesState =
     harnesses::inbound::axum_router::HarnessesRouterState<DssHarnessService, AuthorizationService>;
 
+/// The agent permissions service wired into DSS: policies in MacroDB, agents
+/// from the bots service.
+pub(crate) type DssAgentPermissionsService =
+    agent_permissions::domain::service::AgentPermissionsService<
+        agent_permissions::outbound::pg::PgPolicyStore,
+        agent_permissions::outbound::memory_catalog::MemoryCatalog,
+        crate::outbound::agent_permissions_directory::BotsPermissionDirectory<DssBotService>,
+    >;
+
+/// Type alias for the agent permissions router state.
+pub(crate) type DssAgentPermissionsState =
+    agent_permissions::inbound::axum_router::AgentPermissionsRouterState<
+        DssAgentPermissionsService,
+        AuthorizationService,
+    >;
+
 /// Type alias for the channel bot webhook router state.
 pub(crate) type DssChannelBotWebhookState =
     ChannelBotWebhookRouterState<DssBotService, EntityAccessService, AuthorizationService>;
@@ -1178,6 +1194,7 @@ pub(crate) struct ApiContext {
     pub channel_service: Arc<DssChannelService>,
     pub bots_state: DssBotsState,
     pub harnesses_state: DssHarnessesState,
+    pub agent_permissions_state: DssAgentPermissionsState,
     pub channel_bot_webhook_state: DssChannelBotWebhookState,
     pub call_state: DssCallState,
     pub call_webhook_state: DssCallWebhookState,
