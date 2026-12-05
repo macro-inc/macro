@@ -33,6 +33,7 @@ import {
   agentsArchiveContent,
   agentsArchiveLocation,
 } from './archive-navigation';
+import { leaveAgentsPage } from './primitives/open-page';
 
 vi.mock('@components/app/split-layout/componentRegistry', () => ({
   resolveComponent: vi.fn(() => ({ type: 'mock-component' })),
@@ -157,5 +158,31 @@ describe('archived Agents route', () => {
     expect(history.read().path).toBe('/agents/archive');
     expect(pane.content().id).toBe('agents-archive');
     expect(manager.splits()).toHaveLength(1);
+  });
+});
+
+describe('leaving an Agents page', () => {
+  it('leaves a page with nothing behind it for the conversation list', () => {
+    // A phone dock tap resumes the workspace on its Agents page as the only entry.
+    const { manager, history } = setup('/agents');
+    const pane = manager.activeSplit()!;
+    pane.replace({
+      next: {
+        type: 'component',
+        id: 'agents',
+        preserveParams: true,
+        params: { agentPage: 'agents', agentPageRequest: 'resumed' },
+      },
+      mergeHistory: true,
+    });
+    expect(pane.canGoBack()).toBe(false);
+
+    leaveAgentsPage(pane);
+
+    const params = pane.content().params;
+    expect(params).not.toHaveProperty('agentPage');
+    expect(params).not.toHaveProperty('agentPageRequest', 'resumed');
+    expect(history.read().path).toBe('/agents');
+    expect(pane.canGoBack()).toBe(false);
   });
 });
