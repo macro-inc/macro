@@ -454,12 +454,12 @@ teammate back. Retry once, after fixing the cause, as the operator — **Needs
 approval**:
 
 ```sh
-curl -sS -X POST -H "x-internal-auth-key: $INTERNAL_API_KEY" \
-  https://gateway.macro.com/agent-harness/internal/computers/<computer id>/retry
+teammates_admin computers retry <computer id>
 ```
 
-with `INTERNAL_API_KEY` from `agent-harness-service` `prd`, loaded without
-printing it. 200 returns its status; 409 means it has not given up.
+with `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY` from `agent-harness-service` `prd`,
+loaded without printing them. It prints its status; a conflict means it has
+not given up.
 
 ## 7. Monitoring
 

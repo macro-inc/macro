@@ -7,7 +7,7 @@ use hosted_runtimes_core::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 use serde::{Deserialize, Serialize};
 
 use crate::areas::agents::{AgentsCommand, AgentsOutcome};
-use crate::areas::computers::{ComputersCommand, ComputersOutcome};
+use crate::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
@@ -31,7 +31,7 @@ pub enum AdminCommand {
     /// Firecracker hosts.
     Hosts(HostCommand),
     /// One computer.
-    Computers(ComputersCommand),
+    Computers(ComputerCommand),
     /// The browser proxy pool.
     Proxies(ProxiesCommand),
     /// Agent mailboxes.
@@ -52,7 +52,7 @@ pub enum AdminOutcome {
     /// A hosts command's outcome.
     Hosts(HostOutcome),
     /// A computers command's outcome.
-    Computers(ComputersOutcome),
+    Computers(ComputerOutcome),
     /// A proxies command's outcome.
     Proxies(ProxiesOutcome),
     /// A mail command's outcome.

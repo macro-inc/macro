@@ -11,6 +11,7 @@ pub mod agent;
 pub mod agent_redelivery;
 pub mod channel_admin;
 pub mod claude_sign_in;
+pub mod computer_admin;
 pub mod enrollment;
 #[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]

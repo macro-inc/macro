@@ -20,7 +20,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { OutlookBetaBadge } from './OutlookBetaBadge';
+import { BetaBadge } from './BetaBadge';
 
 /** What the person came to connect, named by the entry point they used. */
 export type ConnectPurpose = 'email' | 'calendar';
@@ -56,9 +56,9 @@ export function EmailProviderDialog(
           <Dialog.Title class="text-ink text-sm font-semibold">
             <Show
               when={props.purpose === 'calendar'}
-              fallback={t('imap.connectEmail')}
+              fallback={t('emailConnect.connectEmail')}
             >
-              {t('imap.connectCalendar')}
+              {t('emailConnect.connectCalendar')}
             </Show>
           </Dialog.Title>
         </Panel.Header>
@@ -71,15 +71,15 @@ export function EmailProviderDialog(
               when={props.imapAvailable || props.loading || props.failed}
               fallback={
                 props.outlookAvailable
-                  ? t('imap.googleOrMicrosoftDescription')
-                  : t('imap.googleDescription')
+                  ? t('emailConnect.googleOrMicrosoftDescription')
+                  : t('emailConnect.googleDescription')
               }
             >
-              {t('imap.chooseProvider')}
+              {t('emailConnect.chooseProvider')}
             </Show>
           </Dialog.Description>
           <p class="text-ink-muted text-sm/tight">
-            {t('imap.providerPermissions')}
+            {t('emailConnect.providerPermissions')}
           </p>
           <Show when={props.loading}>
             <div
@@ -87,15 +87,15 @@ export function EmailProviderDialog(
               class="flex items-center gap-2 text-sm text-ink-muted"
             >
               <Spinner decorative />
-              {t('imap.loadingProviders')}
+              {t('emailConnect.loadingProviders')}
             </div>
           </Show>
           <Show when={props.failed}>
             <div role="alert" class="text-sm text-ink-muted">
-              {t('imap.loadProvidersFailed')}
+              {t('emailConnect.loadProvidersFailed')}
             </div>
             <Button variant="secondary" onClick={props.onRetry}>
-              {t('imap.retry')}
+              {t('emailConnect.retry')}
             </Button>
           </Show>
           <Show when={!props.loading && !props.failed}>
@@ -105,7 +105,7 @@ export function EmailProviderDialog(
                 disabled={props.disabled}
                 onClick={() => props.onSelect('GMAIL')}
               >
-                {t('imap.gmail')}
+                {t('emailConnect.gmail')}
               </Button>
             </Show>
             <Show when={props.outlookAvailable}>
@@ -114,8 +114,8 @@ export function EmailProviderDialog(
                 disabled={props.disabled}
                 onClick={() => props.onSelect('OUTLOOK')}
               >
-                {t('imap.outlook')}
-                <OutlookBetaBadge />
+                {t('emailConnect.outlook')}
+                <BetaBadge />
               </Button>
             </Show>
             <Show when={props.imapAvailable}>
@@ -124,7 +124,8 @@ export function EmailProviderDialog(
                 disabled={props.disabled}
                 onClick={() => props.onSelect('IMAP')}
               >
-                {t('imap.otherProvider')}
+                {t('emailConnect.otherProvider')}
+                <BetaBadge />
               </Button>
             </Show>
           </Show>
@@ -135,7 +136,7 @@ export function EmailProviderDialog(
             disabled={props.disabled}
             onClick={() => props.onOpenChange(false)}
           >
-            {t('imap.cancel')}
+            {t('common.cancel')}
           </Button>
         </Dialog.Footer>
       </Panel>
