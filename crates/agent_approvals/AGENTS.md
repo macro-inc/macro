@@ -38,8 +38,7 @@ answer and use statements are in `src/outbound/postgres.rs`.
 
 ## Checks
 
-- `cargo test -p agent_approvals` (the postgres tests need a live database,
-  `SQLX_OFFLINE` unset).
+- `cargo test -p agent_approvals` (postgres tests need a live database).
 
 ## Gotchas
 
