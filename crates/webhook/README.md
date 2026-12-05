@@ -460,7 +460,9 @@ encrypts the secret before calling it.
 - **Rollout.** The per-user PostHog flag `enable-mcp-events`
   (`McpEventsRollout`, read by `outbound/flagged_mcp_events.rs`) gates
   subscribing and every delivery, so turning a user off also stops their
-  existing subscriptions. Subscribe refuses an off or unreadable user with 403
+  existing subscriptions. A subscription under ChatGPT's delivery profile
+  also needs `enable-mcp-events-chatgpt` (`McpEventsAccess::allows`), read in
+  the same load. Subscribe refuses an off or unreadable user with 403
   `disabled` before anything is read, called or stored. Delivery checks the
   row's user after loading it: off acknowledges the message without a POST
   (`outcome = disabled`); unreadable sends nothing and retries on the webhook
@@ -469,8 +471,8 @@ encrypts the secret before calling it.
   30 s (`DECISION_LIFETIME`; one `/flags` call per user per 30 s at most,
   concurrent asks sharing it, each bounded by the caller's PostHog timeout),
   so a flag change takes effect within 30 s. A local stack has it on unless
-  PostHog sets the flag. The public MCP server reads the same flag the same
-  way to decide whether to offer MCP Events at all.
+  PostHog sets the flag. The public MCP server reads the same flags the same
+  way to decide whether to offer MCP Events at all, and ChatGPT's profile.
 - **Verification.** A new endpoint must echo a signed
   `{"type":"verification","challenge"}` within the call; a user's live
   subscription to the same URL counts as already verified. Failures map to

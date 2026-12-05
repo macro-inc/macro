@@ -435,7 +435,7 @@ fn service(
 }
 
 /// A rollout with one answer for everyone.
-#[derive(Clone)]
+#[derive(Debug, Clone, Copy)]
 struct FakeRollout(Result<McpEventsAccess, McpRolloutUnavailable>);
 
 impl McpEventsRollout for FakeRollout {
@@ -1475,6 +1475,85 @@ async fn a_chatgpt_subscription_delivers_its_message_id_as_the_event_id() {
     assert_eq!(body["eventId"], message.webhook_message_id.as_str());
     assert_eq!(body["data"]["metadata"]["sender"], "someone");
     assert_eq!(body["data"]["metadata"]["mentioned"]["entity_id"], "me");
+}
+
+/// MCP Events on, ChatGPT's profile off.
+const ROLLOUT_MCP_ONLY: FakeRollout = FakeRollout(Ok(McpEventsAccess {
+    events: true,
+    chatgpt: false,
+}));
+/// ChatGPT's flag on without MCP Events.
+const ROLLOUT_CHATGPT_ONLY: FakeRollout = FakeRollout(Ok(McpEventsAccess {
+    events: false,
+    chatgpt: true,
+}));
+
+#[tokio::test]
+async fn a_chatgpt_subscribe_needs_both_flags() {
+    for (rollout, chatgpt_allowed) in [
+        (ROLLOUT_MCP_ONLY, false),
+        (ROLLOUT_CHATGPT_ONLY, false),
+        (ROLLOUT_UNREADABLE, false),
+        (FakeRollout(Ok(McpEventsAccess::ON)), true),
+    ] {
+        let repo = FakeRepo::default();
+        let endpoint = FakeEndpoint::accepting();
+        let subscribing = McpEventSubscriptionServiceImpl::new(
+            repo.clone(),
+            endpoint.clone(),
+            FakeCipher { fail: false },
+            FakeLimiter::default(),
+            rollout,
+        );
+        let chatgpt = subscribing
+            .subscribe(
+                user(ME),
+                McpSubscribeRequest {
+                    profile: McpDeliveryProfile::Chatgpt,
+                    ..request("mentions", mentions_of_me_in_channels())
+                },
+            )
+            .await;
+        assert_eq!(chatgpt.is_ok(), chatgpt_allowed, "{rollout:?}: {chatgpt:?}");
+        if !chatgpt_allowed {
+            assert!(matches!(chatgpt, Err(McpSubscriptionError::Disabled)));
+            assert_eq!(endpoint.verify_count(), 0, "the endpoint is never called");
+        }
+        // MCP's own profile needs only `enable-mcp-events`.
+        let mcp = subscribing
+            .subscribe(user(ME), at("https://hooks.example.com/mcp", "my mentions"))
+            .await;
+        assert_eq!(
+            mcp.is_ok(),
+            rollout.0.is_ok_and(|access| access.events),
+            "{rollout:?}: {mcp:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn turning_chatgpts_flag_off_drops_only_chatgpt_deliveries() {
+    for (profile, delivered) in [
+        (McpDeliveryProfile::Chatgpt, false),
+        (McpDeliveryProfile::Mcp, true),
+    ] {
+        let repo = FakeRepo::default();
+        let row = subscribed(&repo).await;
+        repo.rows.lock().expect("lock")[0].profile = profile;
+        let endpoint = FakeEndpoint::accepting();
+        let disposition = delivery_under(&repo, &endpoint, false, ROLLOUT_MCP_ONLY)
+            .deliver(
+                McpEventQueueMessage::new(row.id, mentioned_event("channel", ME)),
+                1,
+            )
+            .await;
+        assert_eq!(disposition, WebhookWorkerDisposition::Acknowledge);
+        assert_eq!(
+            !endpoint.delivered.lock().expect("lock").is_empty(),
+            delivered,
+            "{profile:?}"
+        );
+    }
 }
 
 #[tokio::test]

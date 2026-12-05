@@ -186,7 +186,7 @@ where
             .rollout
             .access_for(&user_id)
             .await
-            .is_ok_and(|access| access.events)
+            .is_ok_and(|access| access.allows(request.profile))
         {
             return Err(McpSubscriptionError::Disabled);
         }
@@ -621,7 +621,7 @@ where
         // Nothing is sent while the rollout can't be read; the message waits
         // out the usual backoff, so a short outage loses no event.
         match self.rollout.access_for(&subscription.user_id).await {
-            Ok(access) if access.events => {}
+            Ok(access) if access.allows(subscription.profile) => {}
             Ok(_) => return Attempt::Disabled,
             Err(_) => {
                 return Attempt::Retry(retry_delay(receive_count).unwrap_or(INTERNAL_RETRY_DELAY));

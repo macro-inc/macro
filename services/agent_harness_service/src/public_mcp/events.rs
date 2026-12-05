@@ -26,6 +26,17 @@
 //! (otherwise `-32601`, as for a client never offered it); an open stream
 //! ends at its next 30 s check once the flag is off. A user whose flags can't
 //! be read is off.
+//!
+//! ChatGPT connecting directly is not offered MCP Events: it reaches them
+//! through `services/mcp_chatgpt_service`, which forwards `events/*` under
+//! `com.macro/chatgpt/` whatever credential ChatGPT's token
+//! became. That profile follows the draft OpenAI implements: named types only
+//! (no `macro.events`), webhook delivery, its `-32011`–`-32015` codes, and a
+//! stored `chatgpt` delivery profile whose deliveries name no person. Its
+//! results carry `_meta["com.macro/eventsProfile"]`, which the Worker
+//! requires. It answers only where `enable-mcp-events-chatgpt` is on as well
+//! as `enable-mcp-events`, and the Worker offers ChatGPT the capability only
+//! when ChatGPT's `events/list` answers.
 
 mod catalog;
 mod compiler;

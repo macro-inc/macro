@@ -147,18 +147,34 @@ pub trait McpVerificationLimiter: Clone + Send + Sync + 'static {
     fn give_back(&self, ticket: Self::Ticket) -> impl Future<Output = ()> + Send;
 }
 
-/// A user's place in the MCP Events rollout (`enable-mcp-events`).
+/// A user's place in the MCP Events rollout (`enable-mcp-events`, and
+/// `enable-mcp-events-chatgpt` for ChatGPT's profile).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct McpEventsAccess {
     /// Whether the user may subscribe and receive deliveries.
     pub events: bool,
+    /// Whether ChatGPT's profile is on too; it needs [`Self::events`] as well.
+    pub chatgpt: bool,
 }
 
 impl McpEventsAccess {
     /// Every part of MCP Events on.
-    pub const ON: Self = Self { events: true };
+    pub const ON: Self = Self {
+        events: true,
+        chatgpt: true,
+    };
     /// Every part of MCP Events off.
-    pub const OFF: Self = Self { events: false };
+    pub const OFF: Self = Self {
+        events: false,
+        chatgpt: false,
+    };
+
+    /// Whether subscribing and delivering under `profile` is on: MCP Events,
+    /// and for ChatGPT's profile its own flag too.
+    #[must_use]
+    pub fn allows(self, profile: McpDeliveryProfile) -> bool {
+        self.events && (profile != McpDeliveryProfile::Chatgpt || self.chatgpt)
+    }
 }
 
 /// The rollout could not be read; callers treat the user as off.

@@ -144,26 +144,36 @@ impl<Context> AuthenticatedToolService<Context> {
         if caller(extensions).is_ok_and(|caller| may_be_chatgpt(&caller)) {
             return None;
         }
-        self.events_if_on(extensions).await
+        self.events_allowing(McpDeliveryProfile::Mcp, extensions)
+            .await
     }
 
-    /// The events, for a user MCP Events is on for.
-    async fn events_if_on(&self, extensions: &rmcp::model::Extensions) -> Option<&Arc<McpEvents>> {
+    /// The events, for a user whose rollout allows `profile`: MCP Events on,
+    /// and for ChatGPT's profile `enable-mcp-events-chatgpt` too.
+    async fn events_allowing(
+        &self,
+        profile: McpDeliveryProfile,
+        extensions: &rmcp::model::Extensions,
+    ) -> Option<&Arc<McpEvents>> {
         let events = self.events.as_ref()?;
         let user = Self::authenticated_user_id(extensions).ok()?;
-        events.access_for(&user).await.events.then_some(events)
+        events
+            .access_for(&user)
+            .await
+            .allows(profile)
+            .then_some(events)
     }
 
     /// Events for a request under `profile`: the ChatGPT MCP Worker calls
     /// under ChatGPT's, and gets them whatever credential ChatGPT's token
-    /// became.
+    /// became, where the user's rollout allows ChatGPT's profile.
     async fn events_under(
         &self,
         profile: McpDeliveryProfile,
         extensions: &rmcp::model::Extensions,
     ) -> Option<&Arc<McpEvents>> {
         match profile {
-            McpDeliveryProfile::Chatgpt => self.events_if_on(extensions).await,
+            McpDeliveryProfile::Chatgpt => self.events_allowing(profile, extensions).await,
             McpDeliveryProfile::Mcp => self.events_for(extensions).await,
         }
     }

@@ -1481,6 +1481,61 @@ mod code_mode {
     }
 
     #[tokio::test]
+    async fn chatgpts_profile_needs_enable_mcp_events_chatgpt_too() {
+        use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+        let flags = |events, chatgpt| {
+            Ok(FlagSnapshot::new([
+                ("enable-mcp-events".to_owned(), FlagValue::Boolean(events)),
+                (
+                    "enable-mcp-events-chatgpt".to_owned(),
+                    FlagValue::Boolean(chatgpt),
+                ),
+            ]))
+        };
+        for (label, result, chatgpt_answers, mcp_answers) in [
+            ("both on", flags(true, true), true, true),
+            ("chatgpt off", flags(true, false), false, true),
+            ("events off", flags(false, true), false, false),
+            ("loader error", Err("posthog down".to_owned()), false, false),
+        ] {
+            let mut loaded = FakeFeatureFlags::default();
+            loaded.set(MacroUserIdStr::try_from_email(USER).unwrap(), result);
+            let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
+                crate::public_mcp::events::Rollout(webhook::outbound::FlaggedMcpEvents::new(
+                    loaded,
+                )),
+            )));
+            for method in [
+                "com.macro/chatgpt/events/list",
+                "com.macro/chatgpt/events/subscribe",
+                "com.macro/chatgpt/events/unsubscribe",
+            ] {
+                let answer = rpc_with(
+                    app.clone(),
+                    USER,
+                    mcp_client("ChatGPT"),
+                    method,
+                    serde_json::json!({}),
+                    &[],
+                )
+                .await;
+                // Refused as unknown before anything else reads the request.
+                assert_eq!(
+                    answer["error"]["code"] != -32601,
+                    chatgpt_answers,
+                    "{label} {method}: {answer}"
+                );
+            }
+            // MCP's own profile follows `enable-mcp-events` alone.
+            assert_eq!(
+                events_offered(&app).await,
+                [mcp_answers; 3],
+                "{label}: [initialize, server/discover, events/list]"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn a_server_without_events_offers_none() {
         let app = app(Arc::new(Runs::default()));
         let discovered = rpc_with(
