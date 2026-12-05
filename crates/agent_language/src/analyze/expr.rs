@@ -608,8 +608,19 @@ impl Analyzer<'_> {
                 let left_kind = self.value(left);
                 let right_kind = self.value(right);
                 let (left_kind, right_kind) = (left_kind?, right_kind?);
-                // When `a` is not data-like it is only ever nullish or kept.
-                if !left_kind.is_data_like() {
+                // When `a` is an object kind it is only ever nullish (falsy) or
+                // an object (truthy, so `b` is the value). A caught or opaque
+                // value may be a falsy primitive that comes through: join.
+                let always_an_object = matches!(
+                    left_kind,
+                    Kind::Obj(_)
+                        | Kind::List(_)
+                        | Kind::Tuple(_)
+                        | Kind::Record(_)
+                        | Kind::Promise(_)
+                        | Kind::Stream(_)
+                );
+                if always_an_object {
                     return Some(right_kind);
                 }
                 self.join_branches(whole, left_kind, right_kind, left, right)

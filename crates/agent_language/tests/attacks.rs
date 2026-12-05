@@ -628,6 +628,14 @@ fn r1_nits() {
         "const n = tasks.reduce((total, t) => total, ...ids);",
         ErrorCode::Arg,
     );
+    // N5: a caught value may be a falsy primitive that `&&` lets through.
+    assert_refused(
+        "try { await task.delete(); } catch (e) { const v = e && task; }",
+        ErrorCode::Mixed,
+    );
+    accepted(&program(
+        "const v = task && task.id; const w = tasks && tasks.length;",
+    ));
     // N6: the program never calls main.
     let calls_main = program_with("async function again() { return main({}); }", "");
     assert!(
