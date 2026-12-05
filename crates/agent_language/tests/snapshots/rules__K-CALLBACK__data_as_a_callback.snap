@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:21
+      const r = ids.map(id);
+                        ^^
+found: plain data where `.map` takes a callback
+why:   a callback is an arrow function or the name of a function declared in the program
+write: .map((item) => …)
