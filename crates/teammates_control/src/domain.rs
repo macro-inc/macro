@@ -9,6 +9,9 @@ mod ports;
 
 pub use audit::{Actor, AuditRecord};
 pub use command::{AdminCommand, AdminCommandKind, AdminOutcome};
-pub use control_plane::ControlPlane;
+pub use control_plane::{ControlPlane, Unbuilt};
 pub use error::AdminError;
-pub use ports::{AdminAudit, RuntimeArea};
+pub use ports::{
+    AdminAudit, AdminCommands, AgentsArea, ComputersArea, HostsArea, ImagesArea, MailArea,
+    ProxiesArea, RuntimeArea,
+};

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH matched AS (\n                SELECT key, btrim(document #>> '{input,content,message_id}', '<>') AS \"message_id\"\n                FROM imap_state_entries\n                WHERE link_id = $1\n                    AND kind = 'draft'\n                    AND btrim(document #>> '{input,content,message_id}', '<>') = ANY ($2::text[])\n                UNION\n                SELECT key, btrim(document ->> 'message_id', '<>')\n                FROM imap_state_entries\n                WHERE link_id = $1\n                    AND kind = 'frozen_submission'\n                    AND btrim(document ->> 'message_id', '<>') = ANY ($2::text[])\n            )\n            SELECT\n                matched.message_id AS \"message_id!\",\n                draft.key,\n                jsonb_set(draft.document, '{input,content}', jsonb_build_object(\n                    'message_id', draft.document #> '{input,content,message_id}'\n                )) AS \"document!\"\n            FROM matched\n            JOIN imap_state_entries draft\n                ON draft.link_id = $1 AND draft.kind = 'draft' AND draft.key = matched.key\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "document!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "1ba7e7d11cc7bc86e34038ae2e43f2b952b6bf29a2c8ba287134bc0f7577e590"
+}
