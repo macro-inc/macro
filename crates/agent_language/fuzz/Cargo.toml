@@ -12,6 +12,8 @@ cargo-fuzz = true
 [dependencies]
 agent_language = { path = "..", features = ["generate"] }
 arbitrary = "1.4.2"
+# Thread CPU time for the time budget (a busy machine inflates wall time).
+cpu-time = "1"
 libfuzzer-sys = "0.4"
 
 # Not a member of the root workspace.

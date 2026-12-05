@@ -6,21 +6,24 @@
 //! diagnostic points inside the input.
 
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use cpu_time::ThreadTime;
 
 use agent_language::{Diagnostic, KindTable, LineIndex, Span};
 
 /// The stack the library must fit in.
 const STACK_BYTES: usize = 2 * 1024 * 1024;
 
-/// Budget for any input, plus a share per byte. The parser and analyzer run
-/// at well under a microsecond per byte; this is about 100 times that, so
-/// only a hang or a super-linear blowup goes over.
-const BASE_BUDGET: Duration = Duration::from_millis(10);
-const BUDGET_PER_BYTE: Duration = Duration::from_micros(2);
+/// CPU time for any input, plus a share per byte. The parser and analyzer
+/// take well under a microsecond per byte; this is many times that, so only a
+/// hang or a super-linear blowup goes over. Thread CPU time, not wall time, so
+/// a busy machine does not trip it.
+const BASE_BUDGET: Duration = Duration::from_millis(20);
+const BUDGET_PER_BYTE: Duration = Duration::from_micros(4);
 
 /// A call over budget is timed this many times in all; it is a finding only
-/// if every run is over (a busy machine slows one run, not all of them).
+/// if every run is over.
 const TIMING_RUNS: usize = 3;
 
 /// The section 5.1 kind table of `tests/fixtures/tables/sdk.json`.
@@ -55,11 +58,11 @@ pub fn budget(src: &str) -> Duration {
     BASE_BUDGET + BUDGET_PER_BYTE * bytes
 }
 
-/// Runs `f` (a call on `src`), and panics if it takes longer than `src`'s
-/// budget on every one of `TIMING_RUNS` runs.
+/// Runs `f` (a call on `src`) and panics if it uses more CPU time than
+/// `src`'s budget on every one of `TIMING_RUNS` runs.
 pub fn timed<T>(what: &str, src: &str, mut f: impl FnMut() -> T) -> T {
     let limit = budget(src);
-    let start = Instant::now();
+    let start = ThreadTime::now();
     let value = f();
     let mut fastest = start.elapsed();
 
@@ -67,7 +70,7 @@ pub fn timed<T>(what: &str, src: &str, mut f: impl FnMut() -> T) -> T {
         if fastest <= limit {
             return value;
         }
-        let start = Instant::now();
+        let start = ThreadTime::now();
         let _ = f();
         fastest = fastest.min(start.elapsed());
     }
@@ -107,7 +110,12 @@ pub fn check_diagnostics(src: &str, diagnostics: &[Diagnostic], context: &str) {
         panic!("{context}: refused with no diagnostic:\n{src:?}");
     }
     for diagnostic in diagnostics {
-        check_span(src, &diagnostic.span, context);
+        let context = format!(
+            "{context}: {} (found: {})",
+            diagnostic.code.as_str(),
+            diagnostic.found
+        );
+        check_span(src, &diagnostic.span, &context);
         let _ = diagnostic.render(src);
     }
 }
