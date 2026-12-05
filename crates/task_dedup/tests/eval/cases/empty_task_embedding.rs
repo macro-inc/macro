@@ -8,9 +8,8 @@ use embedding::{
 };
 use task_dedup::domain::ports::{TaskDedupNotifier, TaskDuplicateJudge, TaskMatchRepo};
 use task_dedup::{
-    MatchUpsert,
-    EmbeddingMarkdown, JudgeResult, NewTask, TaskDedupError, TaskDedupService, TaskDuplicate,
-    TaskSearchParameters,
+    EmbeddingMarkdown, JudgeResult, MatchUpsert, NewTask, TaskDedupError, TaskDedupService,
+    TaskDuplicate, TaskSearchParameters,
 };
 use uuid::Uuid;
 
