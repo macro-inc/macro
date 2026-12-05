@@ -12,7 +12,8 @@
 //! is not connected (2), an app gets at most one answer (3), `slack_v2` is
 //! `slack` (4), a native row is an app only at that app's overlay URL (5),
 //! API access comes from the counted connection when its source provides an
-//! API for the app (6), and a failed flag read is off (9).
+//! API for the app (6), and a failed flag read is off (9). With the directory
+//! down, the catalog lists Connect's apps only to a user on the flag (10).
 
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
@@ -187,6 +188,15 @@ pub(crate) fn counted_source(
     } else {
         SourceKind::Pipedream
     }
+}
+
+/// Whether the catalog may list Connect's own apps to a user when the
+/// directory cannot answer. Only with the flag on: then every app Connect
+/// serves counts through Connect (the table's middle column), so each one
+/// listed is one the user can connect. Off, nothing counts through Connect,
+/// and offering its apps would offer apps they cannot connect.
+pub(crate) fn offers_connect_catalog(macro_connect_enabled: MacroConnectEnabledFlag) -> bool {
+    macro_connect_enabled == MacroConnectEnabledFlag::On
 }
 
 /// Whether a connection held by `source` can count for `sought`, whatever the

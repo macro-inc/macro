@@ -7,7 +7,7 @@
 //! overlay table's cache and Connect's catalog cache live in what it builds.
 
 use crate::domain::catalog::Overlays;
-use crate::domain::discovery::{AppDirectory, Catalog};
+use crate::domain::discovery::{AppDirectory, Catalog, DirectoryWithConnect};
 use crate::domain::policy::CachedMacroConnectEnabledFlag;
 use crate::domain::ports::{OverlayCatalog, ServerDirectory, Source};
 use crate::domain::service::Connectors;
@@ -16,7 +16,7 @@ use crate::outbound::github_link::GithubLinkSource;
 use crate::outbound::github_link::auth_service::AuthServiceGithubLink;
 use crate::outbound::guarded_http::{AddressPolicy, McpHttp};
 use crate::outbound::hosted_connections::{HostedRepo, Provider, RevokeGrant};
-use crate::outbound::macro_connect::{ConnectSource, ConnectVendorClient};
+use crate::outbound::macro_connect::{ConnectAppDirectory, ConnectSource, ConnectVendorClient};
 use crate::outbound::native::oauth::OAuthService;
 use crate::outbound::native::pg_server_repo::PgServerRepo;
 use crate::outbound::native::redis_state_store::RedisOAuthStateStore;
@@ -129,7 +129,8 @@ pub fn build(
 /// [`build`], with the catalog and the server sign-ins the routes need.
 ///
 /// The catalog is Pipedream's directory, whatever source a user connects an
-/// app through; without Pipedream it is empty.
+/// app through; without Pipedream it is empty. A user on Macro Connect gets
+/// Connect's own catalog while Pipedream's fails or keeps them waiting.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -173,11 +174,22 @@ pub fn compose(
         }
         None => None,
     };
+    let connect_base_url = config
+        .connect
+        .as_ref()
+        .map(|connect| connect.api_url.clone());
     let connect = config
         .connect
         .map(ConnectVendorClient::new)
         .transpose()?
         .map(Arc::new);
+
+    let connect_directory: Option<Arc<dyn AppDirectory>> = connect
+        .clone()
+        .zip(connect_base_url)
+        .map(|(vendor, base_url)| {
+            Arc::new(ConnectAppDirectory::new(vendor, &base_url)) as Arc<dyn AppDirectory>
+        });
 
     let mut sources: Vec<Arc<dyn Source>> = vec![native.clone(), Arc::new(github)];
     if let Some(client) = &pipedream {
@@ -213,16 +225,28 @@ pub fn compose(
         })
         .transpose()?;
 
+    let macro_connect_enabled = Arc::new(CachedMacroConnectEnabledFlag::new(flags));
+
+    // A user on Connect browses Connect's catalog while the hosted directory
+    // cannot answer (rule 10).
     let directory: Arc<dyn AppDirectory> = match &pipedream {
         Some(client) => Arc::new(HostedAppDirectory::new(client.clone())),
         None => Arc::new(NoAppDirectory),
+    };
+    let directory: Arc<dyn AppDirectory> = match connect_directory {
+        Some(connect) => Arc::new(DirectoryWithConnect::new(
+            directory,
+            connect,
+            macro_connect_enabled.clone(),
+        )),
+        None => directory,
     };
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
     let connectors = Connectors::new(
         sources,
         Some(native as Arc<dyn ServerDirectory>),
-        CachedMacroConnectEnabledFlag::new(flags),
+        macro_connect_enabled,
         overlays.clone(),
     );
 
