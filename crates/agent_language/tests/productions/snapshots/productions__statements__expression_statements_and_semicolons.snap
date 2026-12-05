@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/statements.rs
-expression: "reject_bodies(&[\"n = 1\", \"n = 1\\nn = 2\\nn = 3;\", \"n = 1 n = 2;\", \"n = a b;\",\n\"n = 1, n = 2;\", \"n\\n++\\nn;\", \"{ n = 1 }\",])"
+expression: "reject_bodies(&[\"n = 1\", \"n = 1\\nn = 2\\nn = 3;\", \"n = 1 n = 2;\", \"n = a b;\",\n\"n = 1, n = 2;\", \"n\\n++\\nn;\", \"{ n = 1 }\", \"const type = 1;\\ntype\\nn = 2;\",\n\"if (a) { return }\",])"
 ---
 === n = 1
 error[E-SEMI] 7:6
@@ -54,6 +54,22 @@ write: add `;` at the end of the statement
 error[E-SEMI] 7:8
     { n = 1 }
            ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== const type = 1;⏎type⏎n = 2;
+error[E-SEMI] 8:5
+    type
+        ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== if (a) { return }
+error[E-SEMI] 7:16
+    if (a) { return }
+                   ^
 found: the statement ends without `;`
 why:   statements must end with `;` so that line breaks never change what the program means
 write: add `;` at the end of the statement

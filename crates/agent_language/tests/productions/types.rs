@@ -1,6 +1,6 @@
 //! 2.5 Types.
 
-use agent_language::ast::{BindingTarget, ModuleItem, PredefinedType, TypeKind};
+use agent_language::ast::{BindingTarget, LiteralType, ModuleItem, PredefinedType, TypeKind};
 
 use super::{accept, accept_bodies, reject_bodies};
 
@@ -42,7 +42,30 @@ fn type_annotations() {
     assert!(
         matches!(type_of("(Task | Document)[]"), TypeKind::Array(inner) if matches!(inner.kind, TypeKind::Paren(_)))
     );
-    assert!(matches!(type_of("-1"), TypeKind::Literal(_)));
+    assert!(matches!(type_of("-1"), TypeKind::Literal(LiteralType::Number(n)) if n == -1.0));
+    assert!(matches!(
+        type_of("true"),
+        TypeKind::Literal(LiteralType::Boolean(true))
+    ));
+    assert!(matches!(
+        type_of("false"),
+        TypeKind::Literal(LiteralType::Boolean(false))
+    ));
+    for (word, expected) in [
+        ("any", PredefinedType::Any),
+        ("unknown", PredefinedType::Unknown),
+        ("number", PredefinedType::Number),
+        ("boolean", PredefinedType::Boolean),
+        ("string", PredefinedType::String),
+        ("void", PredefinedType::Void),
+        ("null", PredefinedType::Null),
+        ("undefined", PredefinedType::Undefined),
+        ("never", PredefinedType::Never),
+        ("object", PredefinedType::Object),
+    ] {
+        assert_eq!(type_of(word), TypeKind::Predefined(expected), "{word}");
+        assert_eq!(expected.as_str(), word);
+    }
     accept_bodies(&[
         "let t: any; let u: unknown; let v: number; let w: boolean; let x: void; let y: undefined; let z: never; let o: object;",
         "let t: 'open' | 'done' | 3 | -1 | true | false;",
@@ -101,6 +124,8 @@ fn object_types() {
         "let t: { [key: string]: number };",
         "let t: { m(): void };",
         "let t: { readonly id: string };",
+        "let t: { get id: string };",
+        "let t: { set 'id': string };",
         "let t: { id: string id2: string };",
         "let t: { constructor: string };",
         "let t: { id };",

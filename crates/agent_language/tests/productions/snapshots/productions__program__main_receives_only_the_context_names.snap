@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/program.rs
-expression: "reject_programs(&[&main_with(\"{ macro, token }: CodeContext\"),\n&main_with(\"ctx: CodeContext\"), &main_with(\"\"), &main_with(\"{ macro }\"),\n&main_with(\"{ macro }: Context\"), &main_with(\"{ macro: m }: CodeContext\"),\n&main_with(\"{ macro = null }: CodeContext\"),\n&main_with(\"{ macro, macro }: CodeContext\"),\n&main_with(\"{ macro, ...rest }: CodeContext\"),\n&main_with(\"{ macro }: CodeContext, extra: number\"),\n&main_with(\"[macro]: CodeContext\"),\n\"export async function main({ macro }: CodeContext) {\\n  return { data: token };\\n}\\n\",])"
+expression: "reject_programs(&[&main_with(\"{ macro, token }: CodeContext\"),\n&main_with(\"{ session, token }: CodeContext\"), &main_with(\"ctx: CodeContext\"),\n&main_with(\"\"), &main_with(\"{ macro }\"), &main_with(\"{ macro }: Context\"),\n&main_with(\"{ macro: m }: CodeContext\"),\n&main_with(\"{ macro = null }: CodeContext\"),\n&main_with(\"{ macro, macro }: CodeContext\"),\n&main_with(\"{ macro, ...rest }: CodeContext\"),\n&main_with(\"{ macro }: CodeContext, extra: number\"),\n&main_with(\"[macro]: CodeContext\"),\n\"export async function main({ macro }: CodeContext) {\\n  return { data: token };\\n}\\n\",])"
 ---
 === export async function main({ macro, token }: CodeContext) {⏎  return { data: 1 };⏎}
 error[E-CONTEXT] 1:37
@@ -9,6 +9,14 @@ error[E-CONTEXT] 1:37
 found: `token` in main's parameter
 why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
 write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ session, token }: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:39
+    export async function main({ session, token }: CodeContext) {
+                                          ^^^^^
+found: `token` in main's parameter
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: export async function main({ session }: CodeContext)
 
 === export async function main(ctx: CodeContext) {⏎  return { data: 1 };⏎}
 error[E-CONTEXT] 1:28

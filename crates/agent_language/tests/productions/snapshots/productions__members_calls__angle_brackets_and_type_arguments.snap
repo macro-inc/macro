@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/members_calls.rs
-expression: "reject_bodies(&[\"n = a < b > (c) ? 1 : 0;\",\n\"n = Math.max(a < b, c > (a)) ? 1 : 0;\",\n\"n = Math.max(a < b, c > a) ? 1 : 0;\", \"n = a < b > c ? 1 : 0;\",\n\"n = a < b\\n> c ? 1 : 0;\", \"n = a < b ? c > a : 0;\",\n\"const run = (x: number) => x; n = run < Task > (macro) ? 1 : 0;\",\n\"const f = (x: number) => x; n = f<number>(1);\",\n\"const f = (x: number) => x; n = f<Task[]>(1);\",\n\"const t = macro.tasks.byId<Task>('x');\", \"const t = Math.max<number>(1);\",\n\"const t = s.at(0)<string>(1);\",\n\"const f = (x: number) => x; n = f<number>`x`;\",])"
+expression: "reject_bodies(&[\"n = a < b > (c) ? 1 : 0;\",\n\"n = Math.max(a < b, c > (a)) ? 1 : 0;\",\n\"n = Math.max(a < b, c > a) ? 1 : 0;\", \"n = a < b > c ? 1 : 0;\",\n\"n = a < b\\n> c ? 1 : 0;\", \"n = a < b ? c > a : 0;\",\n\"const run = (x: number) => x; n = run < Task > (macro) ? 1 : 0;\",\n\"const f = (x: number) => x; n = f<number>(1);\",\n\"const f = (x: number) => x; n = f<Task[]>(1);\",\n\"const t = macro.tasks.byId<Task>('x');\", \"const t = Math.max<number>(1);\",\n\"const t = s.at(0)<string>(1);\",\n\"const f = (x: number) => x; n = f<number>`x`;\", \"n = 1<number>(2) ? 1 : 0;\",\n\"n = 'x'<number>(2) ? 1 : 0;\",])"
 ---
 === n = a < b > (c) ? 1 : 0;
 error[E-ANGLE] 7:7
@@ -105,3 +105,19 @@ error[E-TYPEARGS] 7:34
 found: type arguments `<number>` on a call
 why:   it is not part of this language: TypeScript and JavaScript read `f<T>(x)` differently
 write: drop `<…>`
+
+=== n = 1<number>(2) ? 1 : 0;
+error[E-ANGLE] 7:6
+    n = 1<number>(2) ? 1 : 0;
+         ^^^^^^^^
+found: `<number>`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call
+
+=== n = 'x'<number>(2) ? 1 : 0;
+error[E-ANGLE] 7:8
+    n = 'x'<number>(2) ? 1 : 0;
+           ^^^^^^^^
+found: `<number>`, a `<` comparison followed by a `>` comparison
+why:   TypeScript can read `< … >` here as type arguments, where JavaScript reads comparisons
+write: put each comparison in parentheses: `f((a < b), (c > d))`, and remove any type arguments from the call

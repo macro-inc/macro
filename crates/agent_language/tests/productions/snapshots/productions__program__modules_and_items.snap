@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/program.rs
-expression: "reject_programs(&[\"\",\n\"console.log(1);\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"if (true) {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"import Handlebars from 'handlebars';\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"import type { Task } from '@macro-inc/sdk';\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"type Item = { id: string };\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"interface Item { id: string }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"enum Color { Red }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"declare const x: number;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"namespace N {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"class A {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"var x = 1;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"@decorate\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {}\\n}\\n\",])"
+expression: "reject_programs(&[\"\",\n\"console.log(1);\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"if (true) {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"async(1);\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"import Handlebars from 'handlebars';\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"import type { Task } from '@macro-inc/sdk';\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"type Item = { id: string };\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"interface Item { id: string }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"enum Color { Red }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"declare const x: number;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"namespace N {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"class A {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"var x = 1;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"@decorate\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {}\\n}\\n\",])"
 ---
 === 
 error[E-CONTEXT] 1:1
@@ -22,6 +22,14 @@ write: move it into `main` or a helper function
 error[E-TOPLEVEL] 1:1
     if (true) {}
     ^^
+found: a statement outside any function
+why:   nothing runs before `main` except the initializers of top-level `const`s and `let`s
+write: move it into `main` or a helper function
+
+=== async(1);⏎export async function main({ macro }: CodeContext) {}
+error[E-TOPLEVEL] 1:1
+    async(1);
+    ^^^^^
 found: a statement outside any function
 why:   nothing runs before `main` except the initializers of top-level `const`s and `let`s
 write: move it into `main` or a helper function

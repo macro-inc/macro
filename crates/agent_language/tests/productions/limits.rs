@@ -156,3 +156,20 @@ fn parse_time_per_byte_does_not_grow_with_nesting() {
         40,
     );
 }
+
+#[test]
+fn the_depth_limit_is_exact() {
+    on_small_stack(|| {
+        let limit = MAX_DEPTH as usize;
+        // The body's own block is one level, so MAX_DEPTH - 1 more blocks
+        // reach the limit exactly.
+        let blocks = |k: usize| program(&format!("{}{}", "{".repeat(k), "}".repeat(k)));
+        assert_eq!(codes(&blocks(limit - 1)), Vec::<&str>::new());
+        assert_eq!(codes(&blocks(limit)), ["E-DEPTH"]);
+        // A member chain counts one level per link on top of the six levels
+        // around it (two statements, assignment, binary, unary, member).
+        let chain = |k: usize| program(&format!("n = xs{};", ".length".repeat(k)));
+        assert_eq!(codes(&chain(limit - 6)), Vec::<&str>::new());
+        assert_eq!(codes(&chain(limit - 5)), ["E-DEPTH"]);
+    });
+}
