@@ -12,12 +12,6 @@ wires this crate in `services/agent_harness_service/src/code_mode/`.
 - Every whole-program example in `SKILL.md`, `src/inbound/toolset/guides/`, the
   SDK `@agent` guides and the compose-routines skill is fenced `typescript` and
   must type-check (`every_documented_example_type_checks`, run with Deno tests).
-- Agent-permissions turns (`CodeModeKind::Permissions`) read their own texts,
-  `src/inbound/toolset/permissions/` (language guides in `guides/`); flag-off
-  texts stay byte-identical (`permissions/test/flag_off.rs` and the hosts'
-  `flag_off` snapshots). Their whole programs are fenced `typescript` and must
-  analyze and type-check (`every_language_example_type_checks`); module code
-  is fenced `ts`.
 - After changing a review type (or a type a draft reuses), run
   `just gen-agent-review-types` in `apps/web`; CI fails on stale output.
 

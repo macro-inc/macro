@@ -59,5 +59,10 @@ the turn keeps what the other calls ranked.
 - What an entity is for: its `@routing` sentence.
 - Which entities direct hosts and MCP carry inline: `GuideHost` and
   `mcp_guides` in `crates/agent_code_mode/src/domain/documentation.rs`.
+- What a permissions turn reads: `crates/agent_code_mode/src/inbound/toolset/permissions/`
+  (language guides in `guides/`). Flag-off texts stay byte-identical
+  (`permissions/test/flag_off.rs` and the hosts' `flag_off` snapshots). Whole
+  programs there are fenced `typescript` and must analyze and type-check
+  (`every_language_example_type_checks`); module code is fenced `ts`.
 - Measure routing with `entity_route_evaluation` (ignored test in
   `agent_code_mode`; needs `TYPESAFE_API_KEY`).
