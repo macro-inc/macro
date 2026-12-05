@@ -26,7 +26,10 @@ import {
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
-import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlSoupCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
 import { startOfDay } from 'date-fns';
 import {
   type Accessor,
@@ -73,6 +76,7 @@ import { createDriveDataSource } from './queries/drive-data-source';
 import { createDriveFolderContentsSource } from './queries/drive-folder-contents';
 import {
   createDriveShareProvenanceSource,
+  graphqlDriveShareProvenanceCacheRead,
   graphqlDriveShareProvenanceRead,
 } from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
@@ -240,7 +244,8 @@ function DriveComposition(props: { route: DriveRouteState }) {
       return [...folders, ...rows];
     },
     folders: isRedesignEnabled,
-    read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
+    read: graphqlDriveShareProvenanceRead(getGraphqlSoupClient),
+    readCached: graphqlDriveShareProvenanceCacheRead(getGraphqlSoupCacheHost),
   });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),
