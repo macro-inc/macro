@@ -464,10 +464,16 @@ pub(crate) fn set_data(
 ) -> Result<()> {
     chart_data::validate(categories, series)?;
     let part = chart_part(pres, slide_part, shape)?;
+    // Any chart type whose data lives in workbook cells; the others only the
+    // types the cache rewrite knows.
     let sheet_name = {
         let doc = pres.xml(&part)?;
-        editable_plot(doc.as_ref())?;
-        chart_cells::data_sheet(doc.as_ref(), plot_area(doc.as_ref())?)
+        let area = bindable_area(doc.as_ref())?;
+        let name = chart_cells::data_sheet(doc.as_ref(), area);
+        if name.is_none() {
+            editable_plot(doc.as_ref())?;
+        }
+        name
     };
     // A chart whose formulas name its workbook's cells edits those cells in
     // place, and its caches follow them.
@@ -481,8 +487,8 @@ pub(crate) fn set_data(
             ))
         })?;
         let doc = pres.xml_mut(&part)?;
-        let plot = editable_plot(doc)?;
-        chart_cells::rewrite(doc, plot, &mut sheet, name, categories, series)?;
+        let area = bindable_area(doc)?;
+        chart_cells::rewrite(doc, area, &mut sheet, name, categories, series)?;
         pres.pkg.write(&book, sheet.save()?, None);
         return Ok(());
     }
