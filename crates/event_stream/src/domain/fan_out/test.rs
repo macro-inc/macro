@@ -1434,3 +1434,36 @@ mod wildcard_streams {
         assert_eq!(stream.next_event_name().await, None);
     }
 }
+
+/// A stuck access lookup holds the consumer, and with it every stream in the
+/// process: past `RESOLVE_TIMEOUT` it counts as a transient failure, and the
+/// streams the event may reach close as lagged so their clients resume.
+#[tokio::test(start_paused = true)]
+async fn a_hung_audience_lookup_times_out_and_closes_the_matched_streams_as_lagged() {
+    let harness = Harness::default();
+    let listener = user("listener@example.com");
+    let mut stream = harness
+        .open(
+            person(&listener),
+            WebhookScope::User,
+            filter(&["message.posted"]),
+            None,
+        )
+        .await
+        .unwrap();
+    harness.access.state.lock().unwrap().hang = true;
+
+    let started = tokio::time::Instant::now();
+    harness
+        .publish(public(
+            event("message.posted", "channel", CHANNEL),
+            entity(EntityType::Channel, CHANNEL),
+        ))
+        .await;
+
+    assert_eq!(started.elapsed(), crate::domain::fan_out::RESOLVE_TIMEOUT);
+    assert_eq!(
+        stream.next_event_name().await.as_deref(),
+        Some("control:lagged")
+    );
+}

@@ -48,6 +48,8 @@ pub struct AccessState {
     pub fail_times: usize,
     /// Entities whose lookups fail permanently (a bug or bad data).
     pub broken: HashSet<(EntityType, String)>,
+    /// Every lookup hangs (a stuck query).
+    pub hang: bool,
 }
 
 #[derive(Clone, Default)]
@@ -90,7 +92,14 @@ impl FakeAccess {
             .insert((entity_type, entity_id.to_owned()));
     }
 
-    fn check(&self, entity_type: EntityType, entity_id: &str) -> Result<(), AccessLookupError> {
+    async fn check(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<(), AccessLookupError> {
+        if self.state.lock().unwrap().hang {
+            std::future::pending::<()>().await;
+        }
         let mut state = self.state.lock().unwrap();
         if state.broken.contains(&(entity_type, entity_id.to_owned())) {
             return Err(AccessLookupError::Permanent(rootcause::report!(
@@ -154,7 +163,7 @@ impl AccessDirectory for FakeAccess {
         entity_id: &str,
     ) -> Result<Vec<String>, AccessLookupError> {
         self.list_calls.fetch_add(1, Ordering::SeqCst);
-        self.check(entity_type, entity_id)?;
+        self.check(entity_type, entity_id).await?;
         Ok(self
             .state
             .lock()
@@ -172,7 +181,7 @@ impl AccessDirectory for FakeAccess {
         entity_id: &str,
     ) -> Result<bool, AccessLookupError> {
         self.exact_calls.fetch_add(1, Ordering::SeqCst);
-        self.check(entity_type, entity_id)?;
+        self.check(entity_type, entity_id).await?;
         Ok(self
             .state
             .lock()

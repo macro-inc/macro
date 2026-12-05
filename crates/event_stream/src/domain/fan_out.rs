@@ -26,6 +26,11 @@ use std::sync::Arc;
 use tracing::Instrument as _;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
+/// Longest fan-out waits to resolve one event's audience, retries included.
+/// The consumer waits on it, so every stream in the process (and its
+/// heartbeats) waits too; past it the lookup counts as a transient failure.
+pub const RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// One broker record as the consumer hands it to fan-out.
 #[derive(Debug, Clone)]
 pub struct Consumed {
@@ -158,11 +163,17 @@ where
                     preview: matched.preview,
                 })
                 .collect();
-            let admitted = match self
-                .resolver
-                .resolve_retrying(&entry.audience, &candidates)
-                .await
-            {
+            let resolved = tokio::time::timeout(
+                RESOLVE_TIMEOUT,
+                self.resolver.resolve_retrying(&entry.audience, &candidates),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                Err(rootcause::report!(
+                    "resolving the audience took longer than {RESOLVE_TIMEOUT:?}"
+                ))
+            });
+            let admitted = match resolved {
                 Ok(resolution) => {
                     if let Some(count) = resolution.accessor_count {
                         span.record("accessor_count", count);
