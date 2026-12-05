@@ -1421,6 +1421,16 @@ async fn recent_inbox_messages_read_past_an_empty_page_and_stop_at_page_one_or_a
         })
     };
     let inbox = format!("{}/v1.0/me/mailFolders/inbox/messages", server.uri());
+    let mut first_page: reqwest::Url = inbox.parse().unwrap();
+    first_page
+        .query_pairs_mut()
+        .append_pair("$top", "10")
+        .append_pair("$orderby", "receivedDateTime desc")
+        .append_pair("$select", super::messages::RECENT_MESSAGE_FIELDS)
+        .append_pair(
+            "$expand",
+            "singleValueExtendedProperties($filter=id eq 'Integer 0x0E07')",
+        );
     // An empty first page with more to come.
     Mock::given(method("GET"))
         .and(path("/v1.0/me/mailFolders/inbox/messages"))
@@ -1438,10 +1448,7 @@ async fn recent_inbox_messages_read_past_an_empty_page_and_stop_at_page_one_or_a
         .and(query_param("$skiptoken", "page-2"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "value": [message("m1")],
-            "@odata.nextLink": format!(
-                "{inbox}?$top=10&$orderby=receivedDateTime%20desc&$select={}",
-                super::messages::RECENT_MESSAGE_FIELDS
-            )
+            "@odata.nextLink": first_page.as_str()
         })))
         .expect(1)
         .mount(&server)
