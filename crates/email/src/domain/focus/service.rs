@@ -1,7 +1,7 @@
 //! Classifying threads and reading Focus back.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
         Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -20,8 +20,9 @@ use super::{
     dates::focus_dates,
     input::{due_date_input, jev_input, last_written_on},
     models::{
-        FocusAnswers, FocusDates, FocusInboxOwner, FocusMessage, FocusRecord, FocusThread,
-        FocusVerdict, StaleThread, StoredClassification, ThreadDates, ThreadFocus,
+        CheckOutcome, FocusAnswers, FocusCheck, FocusDates, FocusInbox, FocusInboxOwner,
+        FocusMessage, FocusRecord, FocusThread, FocusVerdict, PagedThread, StaleCursor, StalePhase,
+        StaleQuery, StaleThread, StoredClassification, ThreadDates, ThreadFocus,
     },
     ports::{
         ClassifierLane, DueDateExtractor, FocusClassifier, FocusClassifierError, FocusEnrollment,
@@ -89,17 +90,23 @@ pub struct SweepReport {
     /// mail: each about once a day, and every inbox in the first sweep after a
     /// start.
     pub inboxes_read_in_full: usize,
-    /// Threads the sweep found stale.
+    /// Inboxes left at [`SWEEP_PAGES`] with pages unread. A read in full goes
+    /// on from there in the next sweep.
+    pub inboxes_read_partway: usize,
+    /// Threads the sweep's stale reads ruled out by their mail alone and
+    /// recorded as checked, without reading them one by one.
+    pub ruled_out: usize,
+    /// Threads the stale reads left for the service to check.
     pub candidates: usize,
     /// Threads classified.
     pub classified: usize,
     /// Threads decided again from stored answers, without the classifier.
     pub redecided: usize,
-    /// Threads skipped as up to date, missing, not signal or not enabled, or
-    /// already checked at their latest mail.
+    /// Threads checked and skipped as up to date, missing, not signal or not
+    /// enabled.
     pub skipped: usize,
-    /// Threads that failed. A rejected thread waits for new mail; any other
-    /// failure is retried by the next sweep.
+    /// Threads that failed. A rejected thread waits for new mail or for its
+    /// check to come due; any other failure is retried by the next sweep.
     pub failed: usize,
     /// Whether the sweep stopped early because the classifier was unavailable
     /// or kept rejecting requests.
@@ -137,8 +144,23 @@ impl DueDates {
     }
 }
 
-/// Stale threads one backfill read asks for at a time.
-const BACKFILL_PAGE: i64 = 500;
+/// Threads one stale read takes from an inbox, fresh or stale: what bounds
+/// each read's cost, whatever the inbox's size.
+const STALE_PAGE: i64 = 250;
+/// Distinct recipients of one sent message whose ruled-out threads are read
+/// again; the rest wait for their checks to come due.
+const MAX_RECHECK_SENDERS: usize = 20;
+/// Pages in a row with nothing to check that a phase reads ahead of the
+/// others' threads. Its index also holds threads an earlier phase covers (a
+/// received thread the owner replied to sorts among the sent ones), so its
+/// cursor can stay ahead of them for many pages; past this, it goes after
+/// every phase that has not, until it finds a thread to check.
+const DRY_PAGES_AHEAD: usize = 4;
+/// Pages one walk of a sweep reads from one inbox: what bounds a sweep's reads
+/// where the threads to check are few among many ruled out, as in an inbox's
+/// first read in full. A read in full that has more goes on from where it
+/// stopped in the next sweep, after a walk of the inbox's recent mail.
+const SWEEP_PAGES: usize = 40;
 
 /// How often the sweep reads each inbox's stale threads in full. In between
 /// it reads only threads with mail from the last [`REREAD_MAIL`] and signal
@@ -170,13 +192,71 @@ struct Walk {
     /// Only threads with mail since then, and signal threads; all of them
     /// when `None`.
     mail_since: Option<DateTime<Utc>>,
-    /// Stale threads read at a time.
+    /// Threads each stale read takes, fresh or stale.
     page: i64,
-    /// Checks the whole sweep may make; no limit when `None`.
+    /// Checks the whole sweep may make; no limit when `None`. Threads a stale
+    /// read rules out don't count.
     budget: Option<i64>,
+    /// Pages read from each inbox; no limit when `None`.
+    pages: Option<usize>,
     /// Threads at the classifier at once.
     at_once: usize,
     due_dates: DueDates,
+}
+
+/// Where one phase of a walk goes on from: after this thread in its order, or
+/// from the top for `None`.
+type PhaseFrom = (StalePhase, Option<StaleCursor>);
+
+/// A read in full that a sweep left partway, for the next sweep to go on with.
+#[derive(Clone)]
+struct ReadPartway {
+    /// When the read began, which counts as when it was made once it ends.
+    began: DateTime<Utc>,
+    /// The phases with threads left.
+    phases: Vec<PhaseFrom>,
+}
+
+/// One phase of a walk, as far as it has been read.
+struct PhaseRead {
+    query: StaleQuery,
+    /// The last thread in the phase's order handed to a check, or where the
+    /// walk started it: a walk that goes on later starts after it.
+    handled: Option<StaleCursor>,
+    /// Read and not yet checked, in the phase's order.
+    threads: VecDeque<PagedThread>,
+    /// Whether the phase has pages left.
+    more: bool,
+    /// Pages read in a row that held nothing to check.
+    dry: usize,
+}
+
+impl PhaseRead {
+    /// Where a later walk goes on with this phase, unless it has nothing left.
+    fn left(&self) -> Option<PhaseFrom> {
+        if self.threads.is_empty() {
+            self.more.then_some((self.query.phase, self.query.after))
+        } else {
+            Some((self.query.phase, self.handled))
+        }
+    }
+
+    /// Where the phase's next thread to check sits in its order, at most:
+    /// the first one read, else the end of the last page while pages are
+    /// left. `None` once the phase has nothing left.
+    fn next_at(&self) -> Option<(DateTime<Utc>, Uuid)> {
+        match self.threads.front() {
+            Some(head) => Some((head.at, head.thread.thread_id)),
+            None if self.more => Some(
+                self.query
+                    .after
+                    .map_or((DateTime::<Utc>::MAX_UTC, Uuid::max()), |after| {
+                        (after.at, after.thread_id)
+                    }),
+            ),
+            None => None,
+        }
+    }
 }
 
 /// How a walk through one inbox's stale threads ended.
@@ -187,14 +267,14 @@ enum WalkEnd {
     Left,
     /// The sweep stops here: out of budget, or the classifier said to stop.
     Stop,
+    /// The walk read its pages with more left; the sweep goes on to the next.
+    Partway,
 }
 
 /// Where one sweep stands as it moves from inbox to inbox.
 #[derive(Default)]
 struct SweepProgress {
     report: SweepReport,
-    /// Stale threads seen, settled or not.
-    seen: HashSet<Uuid>,
     /// Threads checked so far, against the sweep's limit.
     checks: i64,
     rejections_in_a_row: usize,
@@ -213,17 +293,13 @@ pub struct FocusService<S, P, C, N, D, E> {
     /// every inbox holding Focus. In memory: after a restart an inbox with no
     /// Focus yet joins again with its next mail.
     enrolled: Mutex<HashMap<Uuid, FocusInboxOwner>>,
-    /// Threads a sweep checked at their latest mail without storing a result
-    /// (rejected, nothing to classify, or a result already stored), so later
-    /// sweeps skip them until new mail arrives. Never a thread found out of
-    /// the rollout: that depends on who reads its inbox, not on its mail. In
-    /// memory: a restart retries each once. Keyed by thread, with its inbox and
-    /// latest mail.
-    settled: Mutex<HashMap<Uuid, (Uuid, DateTime<Utc>)>>,
     /// When the sweep last read each inbox's stale threads in full; see
     /// [`FULL_READ_EVERY`]. In memory: the first sweep after a start reads
     /// every inbox in full.
     full_reads: Mutex<HashMap<Uuid, DateTime<Utc>>>,
+    /// Reads in full a sweep left at [`SWEEP_PAGES`], by inbox. In memory: after
+    /// a start the read begins again from the newest threads.
+    reads_partway: Mutex<HashMap<Uuid, ReadPartway>>,
     /// Inboxes being backfilled, which the sweep leaves to the backfill so no
     /// thread goes to the classifier twice at once.
     backfilling: Mutex<HashSet<Uuid>>,
@@ -271,8 +347,8 @@ where
             due_dates,
             enrollment,
             enrolled: Mutex::default(),
-            settled: Mutex::default(),
             full_reads: Mutex::default(),
+            reads_partway: Mutex::default(),
             backfilling: Mutex::default(),
         }
     }
@@ -283,12 +359,14 @@ where
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn settled(&self) -> MutexGuard<'_, HashMap<Uuid, (Uuid, DateTime<Utc>)>> {
-        self.settled.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn full_reads(&self) -> MutexGuard<'_, HashMap<Uuid, DateTime<Utc>>> {
         self.full_reads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn reads_partway(&self) -> MutexGuard<'_, HashMap<Uuid, ReadPartway>> {
+        self.reads_partway
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
@@ -389,20 +467,23 @@ where
         {
             return Ok(ClassifyOutcome::NotEnabled);
         }
+        // Recorded below for outcomes that only new mail, or a change the check
+        // keeps, can alter. Never for one that depends on who reads the inbox.
+        let checked = Checked::of(&inbox);
         let mail = self.store.thread_mail(&inbox).await?;
         let thread = FocusThread::new(inbox, mail);
         let Some(latest) = thread.messages.last() else {
-            return Ok(ClassifyOutcome::Missing);
+            return Ok(self.checked(checked, CheckOutcome::Missing).await);
         };
         if thread.messages.iter().all(|message| message.is_sent) {
-            return Ok(ClassifyOutcome::Missing);
+            return Ok(self.checked(checked, CheckOutcome::Missing).await);
         }
         let stored = thread
             .classified
             .as_ref()
             .filter(|stored| stored.message_id == latest.id);
         if stored.is_some_and(|stored| stored.rule_version == FOCUS_RULE_VERSION) {
-            return Ok(ClassifyOutcome::UpToDate);
+            return Ok(self.checked(checked, CheckOutcome::UpToDate).await);
         }
         let signals = signals(&thread);
         // Same mail, older rule: nothing new for the classifier or the due date
@@ -419,13 +500,13 @@ where
                 .save_verdict(&thread, latest, verdict, *answers, model.clone(), *dates)
                 .await?;
             if !saved {
-                return Ok(ClassifyOutcome::UpToDate);
+                return Ok(self.checked(checked, CheckOutcome::UpToDate).await);
             }
             record_verdict(&verdict, true);
             return Ok(ClassifyOutcome::Redecided(verdict));
         }
         if !thread.is_signal && !signals.is_key_mail(Utc::now()) {
-            return Ok(ClassifyOutcome::NotSignal);
+            return Ok(self.checked(checked, CheckOutcome::NotSignal).await);
         }
 
         // The profile only sharpens the answers; classify without it rather than not at all.
@@ -450,14 +531,16 @@ where
         {
             Ok(probabilities) => probabilities,
             Err(FocusClassifierError::Unavailable) => return Ok(ClassifyOutcome::Unavailable),
-            Err(FocusClassifierError::Rejected) => return Ok(ClassifyOutcome::Rejected),
+            Err(FocusClassifierError::Rejected) => {
+                return Ok(self.checked(checked, CheckOutcome::Rejected).await);
+            }
         };
         let Some(answers) = FocusAnswers::from_probabilities(&probabilities) else {
             tracing::warn!(
                 answers = probabilities.len(),
                 "focus classifier returned the wrong number of answers"
             );
-            return Ok(ClassifyOutcome::Rejected);
+            return Ok(self.checked(checked, CheckOutcome::Rejected).await);
         };
         let verdict = decide(&answers, &signals);
         let model = self.classifier.model().to_owned();
@@ -471,10 +554,42 @@ where
             .await?;
         if !saved {
             // A concurrent classification of a later message won.
-            return Ok(ClassifyOutcome::UpToDate);
+            return Ok(self.checked(checked, CheckOutcome::UpToDate).await);
         }
         record_verdict(&verdict, false);
         Ok(ClassifyOutcome::Classified(verdict))
+    }
+
+    /// Record that a thread was checked without storing a classification, and
+    /// return the matching outcome. A check that can't be recorded only costs
+    /// a later read of the thread.
+    async fn checked(&self, checked: Option<Checked>, outcome: CheckOutcome) -> ClassifyOutcome {
+        if let Some(Checked {
+            thread_id,
+            latest_at,
+            is_signal,
+            inbox_visible,
+            read_at,
+        }) = checked
+        {
+            let check = FocusCheck {
+                thread_id,
+                latest_at,
+                is_signal,
+                inbox_visible,
+                read_at,
+                outcome,
+            };
+            let _ = self.store.record_check(&check).await.inspect_err(
+                |error| tracing::warn!(error = ?error, %thread_id, "focus check not recorded"),
+            );
+        }
+        match outcome {
+            CheckOutcome::RuledOut | CheckOutcome::NotSignal => ClassifyOutcome::NotSignal,
+            CheckOutcome::Missing => ClassifyOutcome::Missing,
+            CheckOutcome::UpToDate => ClassifyOutcome::UpToDate,
+            CheckOutcome::Rejected => ClassifyOutcome::Rejected,
+        }
     }
 
     /// What newly classified mail says about a thread's days, for a thread that
@@ -671,12 +786,13 @@ where
         let walk = Walk {
             since: Utc::now() - window,
             mail_since: None,
-            page: BACKFILL_PAGE,
+            page: STALE_PAGE,
             budget: None,
+            pages: None,
             at_once: at_once.max(1),
             due_dates,
         };
-        self.sweep_inbox(inbox.link_id, &walk, &mut progress)
+        self.sweep_inbox(inbox.link_id, &walk, None, &mut progress)
             .await?;
         let span = tracing::Span::current();
         span.record("candidates", progress.report.candidates);
@@ -695,10 +811,10 @@ where
     /// The inboxes are every inbox holding Focus, so none is forgotten across a
     /// restart, and every inbox seen in the rollout since; an inbox that left the
     /// rollout drops out here, and an inbox being backfilled is left to the
-    /// backfill. A thread checked without storing a result stays stale in the
-    /// store, so the sweep pages past those: taking only the newest `limit`
-    /// would hand every sweep the same threads once enough of them pile up, and
-    /// never reach older ones.
+    /// backfill. Each inbox is read a page of threads at a time; a thread
+    /// checked without storing a classification is recorded as checked, so no
+    /// read hands it back until its mail or state changes or its check comes
+    /// due. `limit` bounds the checks, not the threads a read rules out.
     ///
     /// Each inbox is read in full about once every [`FULL_READ_EVERY`], and in
     /// between only its threads with recent mail and its signal threads.
@@ -708,8 +824,9 @@ where
         let walk = Walk {
             since: started - window,
             mail_since: None,
-            page: limit,
+            page: STALE_PAGE,
             budget: Some(limit),
+            pages: Some(SWEEP_PAGES),
             at_once: 1,
             due_dates: DueDates::Read,
         };
@@ -750,32 +867,61 @@ where
             progress.report.inboxes += 1;
             swept.insert(link_id);
             let last_full_read = self.full_reads().get(&link_id).copied();
-            let in_full = last_full_read.is_none_or(|at| started - at >= FULL_READ_EVERY);
-            let walk = Walk {
-                mail_since: (!in_full).then(|| (started - REREAD_MAIL).max(walk.since)),
+            let partway = self.reads_partway().remove(&link_id);
+            let in_full = partway.is_some()
+                || last_full_read.is_none_or(|at| started - at >= FULL_READ_EVERY);
+            let recent = Walk {
+                mail_since: Some((started - REREAD_MAIL).max(walk.since)),
                 ..walk
             };
-            match self.sweep_inbox(link_id, &walk, &mut progress).await {
-                Ok(WalkEnd::Read) => {
+            let walked = match &partway {
+                // A read in full left partway: the recent mail from the top
+                // first, so none waits for the read to end, then on from where
+                // it stopped.
+                Some(read) => match self
+                    .sweep_inbox(link_id, &recent, None, &mut progress)
+                    .await
+                {
+                    Ok((WalkEnd::Read | WalkEnd::Partway, _)) => {
+                        self.sweep_inbox(link_id, &walk, Some(&read.phases), &mut progress)
+                            .await
+                    }
+                    Ok((end, _)) => Ok((end, Some(read.phases.clone()))),
+                    Err(error) => {
+                        self.reads_partway().insert(link_id, read.clone());
+                        Err(error)
+                    }
+                },
+                None => {
+                    let walk = if in_full { &walk } else { &recent };
+                    self.sweep_inbox(link_id, walk, None, &mut progress).await
+                }
+            };
+            let began = partway.map_or(started, |read| read.began);
+            match walked {
+                Ok((WalkEnd::Read, _)) => {
                     if in_full {
                         progress.report.inboxes_read_in_full += 1;
                         // Spread over the day the full reads that a start
                         // lined up, so each sweep reads about as many.
                         let at = match last_full_read {
-                            Some(_) => started,
-                            None => started - full_read_offset(link_id),
+                            Some(_) => began,
+                            None => began - full_read_offset(link_id),
                         };
                         self.full_reads().insert(link_id, at);
-                        // Threads of the inbox not read now aren't stale.
-                        self.settled().retain(|thread_id, (link, _)| {
-                            *link != link_id || progress.seen.contains(thread_id)
-                        });
                     }
                 }
-                Ok(WalkEnd::Left) => {}
-                Ok(WalkEnd::Stop) => {
-                    saw_them_all = false;
-                    break;
+                Ok((WalkEnd::Left, _)) => {}
+                Ok((end @ (WalkEnd::Partway | WalkEnd::Stop), left)) => {
+                    if in_full && let Some(phases) = left {
+                        self.reads_partway()
+                            .insert(link_id, ReadPartway { began, phases });
+                    }
+                    if matches!(end, WalkEnd::Stop) {
+                        saw_them_all = false;
+                        break;
+                    }
+                    progress.report.inboxes_read_partway += 1;
                 }
                 // One inbox that can't be read leaves the others to sweep.
                 Err(error) => {
@@ -786,152 +932,339 @@ where
             }
         }
 
-        // A full read of an inbox forgets its threads that are no longer
-        // stale. A sweep that got through every inbox also forgets the inboxes
-        // it no longer covers; one that stopped short hasn't seen the rest.
+        // A sweep that got through every inbox forgets the inboxes it no
+        // longer covers; one that stopped short hasn't seen the rest.
         if saw_them_all {
-            self.settled()
-                .retain(|_, (link_id, _)| swept.contains(link_id));
             self.full_reads()
+                .retain(|link_id, _| swept.contains(link_id));
+            self.reads_partway()
                 .retain(|link_id, _| swept.contains(link_id));
         }
         Ok(progress.report)
     }
 
-    /// Page through one inbox's stale threads as `walk` says, until the sweep
-    /// has made its budget of checks.
+    /// Page through one inbox's stale threads as `walk` says until the sweep
+    /// has made its budget of checks. The phases are merged newest first in
+    /// their own orders, so the budget goes to the newest wherever they are,
+    /// and a phase reads a page only when its next thread could be the
+    /// newest: never to look further ahead than the checks need, nor more
+    /// than [`DRY_PAGES_AHEAD`] pages with nothing to check, nor more than
+    /// `walk.pages` pages in all. It starts each phase `from` where an
+    /// earlier walk stopped, if given; a walk that stops short, other than on
+    /// a failure or a classifier that said to stop, says where each phase
+    /// goes on from. A received
+    /// thread ranks by its received mail; the owner's reply in it is
+    /// classified when it is sent. A page that
+    /// can't be read ends its phase and the others go on: the pages before it
+    /// are recorded, and the next sweep reads it again.
     async fn sweep_inbox(
         &self,
         link_id: Uuid,
         walk: &Walk,
+        from: Option<&[PhaseFrom]>,
         progress: &mut SweepProgress,
-    ) -> Result<WalkEnd, Report> {
-        let mut after = None;
+    ) -> Result<(WalkEnd, Option<Vec<PhaseFrom>>), Report> {
+        let from = from.map_or_else(
+            || {
+                StalePhase::walk(walk.mail_since.is_some())
+                    .iter()
+                    .map(|&phase| (phase, None))
+                    .collect()
+            },
+            <[PhaseFrom]>::to_vec,
+        );
+        let mut phases = from
+            .into_iter()
+            .map(|(phase, after)| PhaseRead {
+                query: StaleQuery {
+                    link_id,
+                    phase,
+                    since: walk.since,
+                    mail_since: walk.mail_since,
+                    after,
+                    limit: walk.page,
+                    recipients: None,
+                },
+                handled: after,
+                threads: VecDeque::new(),
+                more: true,
+                dry: 0,
+            })
+            .collect::<Vec<_>>();
+        let page = usize::try_from(walk.page).unwrap_or(1).max(1);
+        let mut recipients = None;
+        let mut failure = None;
+        let mut to_check = Vec::with_capacity(page);
+        let mut pages_read = 0;
         loop {
-            let threads = self
-                .store
-                .stale_threads(link_id, walk.since, walk.mail_since, after, walk.page)
-                .await?;
-            progress.report.candidates += threads.len();
-            let last_page = i64::try_from(threads.len()).is_ok_and(|len| len < walk.page);
-            after = threads.last().copied();
-            if after.is_none() {
-                return Ok(WalkEnd::Read);
-            }
-            let mut to_check = Vec::with_capacity(threads.len());
-            let mut out_of_budget = false;
-            for StaleThread {
-                thread_id,
-                latest_at,
-            } in threads
-            {
-                progress.seen.insert(thread_id);
-                if self.settled().get(&thread_id) == Some(&(link_id, latest_at)) {
-                    progress.report.skipped += 1;
+            // As many as the budget has left, up to a page.
+            let room = walk.budget.map_or(page, |budget| {
+                usize::try_from(budget - progress.checks).map_or(0, |left| left.min(page))
+            });
+            let can_read = walk.pages.is_none_or(|pages| pages_read < pages);
+            let next = if to_check.len() < room {
+                // A phase that has read dry pages for a while goes last.
+                phases
+                    .iter_mut()
+                    .filter(|phase| can_read || !phase.threads.is_empty())
+                    .filter_map(|phase| {
+                        let ahead = phase.dry < DRY_PAGES_AHEAD;
+                        Some(((ahead, phase.next_at()?), phase))
+                    })
+                    .max_by_key(|(rank, _)| *rank)
+                    .map(|(_, phase)| phase)
+            } else {
+                None
+            };
+            // A phase gone dry reads on only once the threads ready are checked.
+            if let Some(phase) = next.filter(|phase| {
+                to_check.is_empty() || phase.dry < DRY_PAGES_AHEAD || !phase.threads.is_empty()
+            }) {
+                if let Some(head) = phase.threads.pop_front() {
+                    phase.handled = Some(StaleCursor {
+                        at: head.at,
+                        thread_id: head.thread.thread_id,
+                    });
+                    to_check.push(head.thread);
                     continue;
                 }
-                if walk.budget.is_some_and(|budget| progress.checks >= budget) {
-                    out_of_budget = true;
-                    break;
-                }
-                progress.checks += 1;
-                to_check.push((thread_id, latest_at));
-            }
-
-            // Once one result says stop, the threads not yet started stay for
-            // a later sweep; those already at the classifier finish. Once a
-            // thread finds the inbox out of the rollout, so do the rest of it.
-            let stop = AtomicBool::new(false);
-            let left = AtomicBool::new(false);
-            let mut outcomes = stream::iter(to_check)
-                .map(|(thread_id, latest_at)| {
-                    let stop = &stop;
-                    let left = &left;
-                    async move {
-                        if stop.load(Ordering::Relaxed) || left.load(Ordering::Relaxed) {
-                            return (thread_id, latest_at, None);
-                        }
-                        (
-                            thread_id,
-                            latest_at,
-                            Some(
-                                self.classify(
-                                    thread_id,
-                                    walk.due_dates.reads(latest_at),
-                                    ClassifierLane::Background,
-                                )
-                                .await,
-                            ),
-                        )
-                    }
-                })
-                .buffer_unordered(walk.at_once);
-            while let Some((thread_id, latest_at, outcome)) = outcomes.next().await {
-                let Some(outcome) = outcome else {
-                    progress.checks -= 1;
-                    continue;
-                };
-                if !matches!(outcome, Ok(ClassifyOutcome::Rejected)) {
-                    progress.rejections_in_a_row = 0;
-                }
-                let report = &mut progress.report;
-                match outcome {
-                    Ok(ClassifyOutcome::Classified(_)) => {
-                        report.classified += 1;
-                        self.settled().remove(&thread_id);
-                    }
-                    Ok(ClassifyOutcome::Redecided(_)) => {
-                        report.redecided += 1;
-                        self.settled().remove(&thread_id);
-                    }
-                    Ok(ClassifyOutcome::Unavailable) => {
-                        report.failed += 1;
-                        report.stopped_early = true;
-                        stop.store(true, Ordering::Relaxed);
-                    }
-                    Ok(ClassifyOutcome::Rejected) => {
-                        report.failed += 1;
-                        self.settled().insert(thread_id, (link_id, latest_at));
-                        progress.rejections_in_a_row += 1;
-                        if progress.rejections_in_a_row >= MAX_REJECTIONS_IN_A_ROW
-                            && !stop.swap(true, Ordering::Relaxed)
-                        {
-                            tracing::warn!(
-                                rejections_in_a_row = progress.rejections_in_a_row,
-                                "focus sweep stopped: the classifier rejects every thread"
-                            );
-                            report.stopped_early = true;
-                        }
-                    }
-                    // Not settled: the answer depends on who reads the inbox,
-                    // not on its mail, so the thread is checked again once the
-                    // inbox is back in the rollout.
-                    Ok(ClassifyOutcome::NotEnabled) => {
-                        report.skipped += 1;
-                        if !left.swap(true, Ordering::Relaxed) {
-                            report.inboxes_left += 1;
-                        }
-                    }
-                    Ok(_) => {
-                        report.skipped += 1;
-                        self.settled().insert(thread_id, (link_id, latest_at));
+                // Nothing read yet could come before this phase's next page.
+                phase.query.recipients = recipients.take();
+                pages_read += 1;
+                match self.store.stale_threads(&phase.query).await {
+                    Ok(read) => {
+                        recipients = read.recipients.or(phase.query.recipients.take());
+                        progress.report.ruled_out += read.ruled_out;
+                        progress.report.candidates += read.threads.len();
+                        phase.dry = if read.threads.is_empty() {
+                            phase.dry + 1
+                        } else {
+                            0
+                        };
+                        phase.threads.extend(read.threads);
+                        phase.more = read.next.is_some();
+                        phase.query.after = read.next;
                     }
                     Err(error) => {
-                        tracing::warn!(error = ?error, %thread_id, "focus sweep could not classify a thread");
-                        report.failed += 1;
+                        recipients = phase.query.recipients.take();
+                        failure.get_or_insert(error);
+                        phase.more = false;
                     }
                 }
+                continue;
             }
-            if progress.report.stopped_early || out_of_budget {
-                return Ok(WalkEnd::Stop);
-            }
-            if left.load(Ordering::Relaxed) {
-                return Ok(WalkEnd::Left);
-            }
-            if last_page {
-                return Ok(WalkEnd::Read);
+            let end = if to_check.is_empty() {
+                // Every phase read, out of budget, or out of pages.
+                if !phases.iter().any(|phase| phase.next_at().is_some()) {
+                    break;
+                }
+                if room == 0 {
+                    WalkEnd::Stop
+                } else {
+                    WalkEnd::Partway
+                }
+            } else {
+                self.check_page(link_id, walk, std::mem::take(&mut to_check), progress)
+                    .await
+            };
+            if !matches!(end, WalkEnd::Read) {
+                // Threads handed to the classifier and not checked, or a
+                // phase that failed, are read again from the top instead.
+                let left = (failure.is_none() && !progress.report.stopped_early)
+                    .then(|| phases.iter().filter_map(PhaseRead::left).collect());
+                // Stopping here still counts a phase that failed; an inbox
+                // that left the rollout has nothing to count.
+                if let Some(error) = failure.take()
+                    && !matches!(end, WalkEnd::Left)
+                {
+                    tracing::error!(error = ?error, %link_id, "focus sweep left part of an inbox: its threads could not be read");
+                    progress.report.inboxes_failed += 1;
+                }
+                return Ok((end, left));
             }
         }
+        match failure {
+            Some(error) => Err(error),
+            None => Ok((WalkEnd::Read, None)),
+        }
+    }
+
+    /// Check one page's stale threads, `walk.at_once` at a time, within the
+    /// sweep's budget.
+    async fn check_page(
+        &self,
+        link_id: Uuid,
+        walk: &Walk,
+        threads: Vec<StaleThread>,
+        progress: &mut SweepProgress,
+    ) -> WalkEnd {
+        let mut to_check = Vec::with_capacity(threads.len());
+        let mut out_of_budget = false;
+        for StaleThread {
+            thread_id,
+            latest_at,
+        } in threads
+        {
+            if walk.budget.is_some_and(|budget| progress.checks >= budget) {
+                out_of_budget = true;
+                break;
+            }
+            progress.checks += 1;
+            to_check.push((thread_id, latest_at));
+        }
+
+        // Once one result says stop, the threads not yet started stay for
+        // a later sweep; those already at the classifier finish. Once a
+        // thread finds the inbox out of the rollout, so do the rest of it.
+        let stop = AtomicBool::new(false);
+        let left = AtomicBool::new(false);
+        let mut outcomes = stream::iter(to_check)
+            .map(|(thread_id, latest_at)| {
+                let stop = &stop;
+                let left = &left;
+                async move {
+                    if stop.load(Ordering::Relaxed) || left.load(Ordering::Relaxed) {
+                        return (thread_id, None);
+                    }
+                    (
+                        thread_id,
+                        Some(
+                            self.classify(
+                                thread_id,
+                                walk.due_dates.reads(latest_at),
+                                ClassifierLane::Background,
+                            )
+                            .await,
+                        ),
+                    )
+                }
+            })
+            .buffer_unordered(walk.at_once);
+        while let Some((thread_id, outcome)) = outcomes.next().await {
+            let Some(outcome) = outcome else {
+                progress.checks -= 1;
+                continue;
+            };
+            if !matches!(outcome, Ok(ClassifyOutcome::Rejected)) {
+                progress.rejections_in_a_row = 0;
+            }
+            let report = &mut progress.report;
+            match outcome {
+                Ok(ClassifyOutcome::Classified(_)) => report.classified += 1,
+                Ok(ClassifyOutcome::Redecided(_)) => report.redecided += 1,
+                Ok(ClassifyOutcome::Unavailable) => {
+                    report.failed += 1;
+                    report.stopped_early = true;
+                    stop.store(true, Ordering::Relaxed);
+                }
+                Ok(ClassifyOutcome::Rejected) => {
+                    report.failed += 1;
+                    progress.rejections_in_a_row += 1;
+                    if progress.rejections_in_a_row >= MAX_REJECTIONS_IN_A_ROW
+                        && !stop.swap(true, Ordering::Relaxed)
+                    {
+                        tracing::warn!(
+                            rejections_in_a_row = progress.rejections_in_a_row,
+                            "focus sweep stopped: the classifier rejects every thread"
+                        );
+                        report.stopped_early = true;
+                    }
+                }
+                // The answer depends on who reads the inbox, not on its mail,
+                // so nothing is recorded: the thread is checked again once the
+                // inbox is back in the rollout.
+                Ok(ClassifyOutcome::NotEnabled) => {
+                    report.skipped += 1;
+                    if !left.swap(true, Ordering::Relaxed) {
+                        report.inboxes_left += 1;
+                    }
+                }
+                Ok(_) => report.skipped += 1,
+                Err(error) => {
+                    tracing::warn!(error = ?error, %thread_id, %link_id, "focus sweep could not classify a thread");
+                    report.failed += 1;
+                }
+            }
+        }
+        if progress.report.stopped_early || out_of_budget {
+            WalkEnd::Stop
+        } else if left.load(Ordering::Relaxed) {
+            WalkEnd::Left
+        } else {
+            WalkEnd::Read
+        }
+    }
+
+    /// The owner of inbox `link_id` wrote to `recipients`, in thread
+    /// `sent_in`: threads from them that a check ruled out can now be from a
+    /// recent contact, so their checks are made due and the next sweep that
+    /// covers them reads them again. Returns how many. Only for an inbox in
+    /// the rollout: as this worker has seen it, else as the sent thread's
+    /// inbox says now, so a worker that has just started misses no write.
+    #[tracing::instrument(
+        name = "email_focus.owner_wrote",
+        skip(self, recipients),
+        err,
+        fields(recipients = recipients.len(), rechecked = Empty)
+    )]
+    pub async fn owner_wrote(
+        &self,
+        sent_in: Uuid,
+        link_id: Uuid,
+        recipients: &[String],
+    ) -> Result<usize, Report> {
+        let mut senders = recipients
+            .iter()
+            .map(|recipient| recipient.trim().to_lowercase())
+            .filter(|recipient| !recipient.is_empty())
+            .collect::<Vec<_>>();
+        senders.sort_unstable();
+        senders.dedup();
+        senders.truncate(MAX_RECHECK_SENDERS);
+        if senders.is_empty() {
+            return Ok(0);
+        }
+        let seen = self.enrolled().contains_key(&link_id);
+        if !seen {
+            let Some(inbox) = self.store.thread_inbox(sent_in).await? else {
+                return Ok(0);
+            };
+            if inbox.link_id != link_id
+                || !self
+                    .is_enrolled(inbox.link_id, &inbox.owner, &inbox.delegates)
+                    .await?
+            {
+                return Ok(0);
+            }
+        }
+        // As far back as the Focus list can read.
+        let since = Utc::now() - Duration::days(i64::from(MAX_WINDOW_DAYS));
+        let threads = self.store.recheck_senders(link_id, &senders, since).await?;
+        tracing::Span::current().record("rechecked", threads.len());
+        Ok(threads.len())
+    }
+}
+
+/// What a check records about a thread, as read before its mail.
+#[derive(Clone, Copy)]
+struct Checked {
+    thread_id: Uuid,
+    latest_at: DateTime<Utc>,
+    is_signal: bool,
+    inbox_visible: bool,
+    read_at: DateTime<Utc>,
+}
+
+impl Checked {
+    /// `None` for a thread with no mail, which no stale read returns.
+    fn of(inbox: &FocusInbox) -> Option<Self> {
+        Some(Self {
+            thread_id: inbox.thread_id,
+            latest_at: inbox.latest_at?,
+            is_signal: inbox.is_signal,
+            inbox_visible: inbox.inbox_visible,
+            read_at: inbox.read_at,
+        })
     }
 }
 
