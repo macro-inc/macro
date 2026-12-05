@@ -271,12 +271,12 @@ async fn send(
         tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(StreamEnd::Cancelled),
-            sent = &mut sending => return sent.map_err(|_| StreamEnd::ClientGone),
             _ = check.recheck.tick() => {
                 if !check.still_on().await {
                     return Err(StreamEnd::Disabled);
                 }
             }
+            sent = &mut sending => return sent.map_err(|_| StreamEnd::ClientGone),
         }
     }
 }
