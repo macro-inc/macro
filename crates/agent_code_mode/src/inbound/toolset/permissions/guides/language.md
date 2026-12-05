@@ -48,7 +48,7 @@ Your usual habits work: `const`/`let`, `await`, arrow functions and `function` d
 7. **Return `{ data }` with plain data only:** `task.id`, `await task.name()`, `task.webUrl()`, never the task itself. Optional `reviews: [await review.reference()]` and `images: [await canvas.render()]` (at most two).
 8. **Await every call you start,** directly or through `Promise.all`.
 9. **End every statement with `;`.** A line break never ends one.
-10. **Not available:** classes, `this`, `new` (except `Date`, `Map`, `Set`, `Error`), `function` expressions, generators, `switch` (use `if`/`else if`), labels, `var`, getters and setters, functions stored in objects or passed to your own functions (built-in methods such as `map` and `then` take them), tagged templates, `delete`, `in`, bitwise operators, `do…while`, `for…in` and optional calls (`f?.()`).
+10. **Not available:** classes, `this`, `new` (except `Date`, `Map`, `Set`, `Error`), `function` expressions, generators, `switch` (use `if`/`else if`), labels, `var`, getters and setters, functions stored in objects or passed to your own functions (built-in methods such as `map` and `then` take them), tagged templates, `delete`, `in`, `instanceof` (except `error instanceof Error`; tell a union's members apart by its `type` field, as `item.type === 'document'`), bitwise operators, `do…while`, `for…in` and optional calls (`f?.()`).
 
 A routine's code step (`macro.routines.create` with a code step) is still a TypeScript module in a string; these rules are for ExecuteCode's `sdk` only.
 

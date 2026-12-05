@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import {
   buildKindTable,
   entityLabel,
+  inheritedSummary,
   type KindTableReview,
   kindTableSnapshot,
   kindText,
@@ -100,6 +101,17 @@ describe('the SDK kind table', () => {
           ).toBeDefined();
       }
     }
+  });
+
+  test('an inherited summary names the class exposing it', () => {
+    expect(call('Document.rename').summary).toBe('Rename the document.');
+    expect(call('Task.rename').summary).toBe('Rename the task.');
+    expect(call('Task.delete').summary).toBe('Delete the task.');
+    expect(call('Task.restore').summary).toBe('Restore a soft-deleted task.');
+    expect(call('Spreadsheet.rename').summary).toBe('Rename the spreadsheet.');
+    expect(call('Task.favorite').summary).toBe(
+      "Add this task to the user's favorites."
+    );
   });
 
   test('reads `this` as the receiver exposing the member', () => {
@@ -376,6 +388,19 @@ describe('kind table helpers', () => {
     expect(
       summaryOf('Rename it, e.g. to {@link Task.name}. Then more.\n\nMore.')
     ).toBe('Rename it, e.g. to Task.name.');
+  });
+
+  test('an inherited summary swaps only the base class noun', () => {
+    expect(
+      inheritedSummary(
+        "The document's name; a markdown document's text.",
+        'Document',
+        'EmailThread'
+      )
+    ).toBe("The email thread's name; a markdown document's text.");
+    expect(
+      inheritedSummary('Show this image.', 'StaticImage', 'GeneratedImage')
+    ).toBe('Show this image.');
   });
 
   test('kind text is stable', () => {

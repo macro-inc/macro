@@ -4,6 +4,35 @@ Every program here is in Macro's SDK language (the language topic has the rules)
 
 Every execution costs a model turn, so write the whole job as one program when its steps need no judgment from the person in between, and return what the answer needs (IDs, names, outcomes, failures). The language topic shows check-then-create; when it returns duplicates, tell the person nothing was created and ask whether to create the task anyway.
 
+**List the person's tasks**
+
+```typescript
+// List the open tasks assigned to me, newest first, with their names and links.
+export async function main({ macro }: CodeContext) {
+  const me = await macro.myPrincipalId();
+  const tasks: Task[] = [];
+  for await (const item of macro.workspace.list({
+    includeTypes: ['document'],
+    df: { l: { dst: 'task' } },
+    propf: { l: { pd: '00000001-0000-0000-0000-000000000001', et: 'TASK', v: { er: me } } },
+    maxItems: 50,
+  })) {
+    if (item.type !== 'document') continue;
+    tasks.push(macro.tasks.byId(item.id));
+  }
+  const summaries = await macro.tasks.summaries(tasks);
+  const open = summaries.filter((summary) => !summary.completed);
+  return {
+    data: {
+      tasks: open.map((summary) => ({ id: summary.task.id, name: summary.name, url: summary.task.webUrl() })),
+      listed: tasks.length,
+    },
+  };
+}
+```
+
+The `propf` filter is the task Assignees property holding the person; leave it out for every task they can see. `macro.workspace.list` yields `WorkspaceItem`, a union told apart by its `type` field (`'document'`, `'email'`, `'channel'`, …), not by `instanceof` or `tag`. Check `item.type` before reading a member's own fields: after `item.type === 'document'`, `item.name` and `item.subType` are there. A task comes back as a `'document'` item whose `entity` is a `Document` handle; reach the task with `macro.tasks.byId(item.id)`, and read many names at once with `macro.tasks.summaries(tasks)`.
+
 **Update what a search finds**
 
 ```typescript
