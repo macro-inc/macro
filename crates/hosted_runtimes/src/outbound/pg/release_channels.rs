@@ -136,6 +136,7 @@ struct ChannelComputerRow {
     driven: bool,
     held_since: Option<DateTime<Utc>>,
     guest_busy: bool,
+    daemon_connected: bool,
 }
 
 /// The settings as stored.
@@ -660,7 +661,9 @@ impl ReleaseChannels for PgReleaseChannels {
                              AND command.outcome_at IS NULL
                              AND command.capability IN ('runtimeInstall', 'runtimeUpdate')
                              AND command.sent_at + command.deadline_ms * interval '1 millisecond' > now()
-                       ) AS "guest_busy!"
+                       ) AS "guest_busy!",
+                       COALESCE((computer.state->>'daemon_connected')::boolean, false)
+                           AS "daemon_connected!"
                 FROM hosted_runtime computer
                 WHERE computer.agent_user_id IS NOT NULL
                   AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
@@ -698,7 +701,9 @@ impl ReleaseChannels for PgReleaseChannels {
                              AND command.outcome_at IS NULL
                              AND command.capability IN ('runtimeInstall', 'runtimeUpdate')
                              AND command.sent_at + command.deadline_ms * interval '1 millisecond' > now()
-                       ) AS "guest_busy!"
+                       ) AS "guest_busy!",
+                       COALESCE((computer.state->>'daemon_connected')::boolean, false)
+                           AS "daemon_connected!"
                 FROM hosted_runtime computer
                 WHERE computer.runtime_channel = $1
                   AND computer.agent_user_id IS NOT NULL
@@ -726,6 +731,7 @@ impl ReleaseChannels for PgReleaseChannels {
                     driven: row.driven,
                     held_since: row.held_since,
                     guest_busy: row.guest_busy,
+                    daemon_connected: row.daemon_connected,
                 })
             })
             .collect()
@@ -763,6 +769,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
                       AND computer.state->'phase'->>'phase' = 'running'
                       AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
+                      -- One without its daemon sits the rollout out.
+                      AND (computer.state->>'daemon_connected')::boolean IS TRUE
                       AND (computer.runtime_bundle, computer.runtime_digest)
                           IS DISTINCT FROM ($6::text, $7::text)
                       AND NOT EXISTS (
@@ -825,6 +833,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.agent_user_id IS NOT NULL
                       AND computer.state->'phase'->>'phase' = 'running'
                       AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
+                      -- One without its daemon sits the rollout out.
+                      AND (computer.state->>'daemon_connected')::boolean IS TRUE
                       AND (computer.runtime_bundle, computer.runtime_digest)
                           IS DISTINCT FROM ($6::text, $7::text)
                       AND NOT EXISTS (
