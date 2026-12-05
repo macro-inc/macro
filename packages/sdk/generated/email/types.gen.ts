@@ -1597,6 +1597,10 @@ export type ImapConnectRequest = {
      */
     confirmedHosts: Array<string>;
     /**
+     * Mailbox address; a reconnect must repeat its link's address.
+     */
+    emailAddress: string;
+    /**
      * IMAP login.
      */
     imap: Login;
@@ -1632,6 +1636,13 @@ export type ImapConnectionErrorResponse = {
  * Provider offered using a catalog entry or a domain-only DNS hint.
  */
 export type ImapConnectionOffer = 'none' | 'gmail' | 'outlook' | 'imap';
+
+/**
+ * Discovery for a typed address; it is never stored.
+ */
+export type ImapDiscoverRequest = {
+    emailAddress: string;
+};
 
 export type ImapSuggestion = {
     email: string;
@@ -4185,7 +4196,7 @@ export type ImapConnectResponses = {
 export type ImapConnectResponse2 = ImapConnectResponses[keyof ImapConnectResponses];
 
 export type ImapDiscoverData = {
-    body?: never;
+    body: ImapDiscoverRequest;
     path?: never;
     query?: never;
     url: '/email/links/imap/discover';
