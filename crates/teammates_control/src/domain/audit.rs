@@ -50,6 +50,8 @@ pub enum AuditRecord {
         command: &'static str,
         /// What it acts on.
         target: Option<String>,
+        /// Why, for the commands that say.
+        reason: Option<&'static str>,
     },
     /// How a command ended: `ok` or the `AdminError` kind.
     Finished {
