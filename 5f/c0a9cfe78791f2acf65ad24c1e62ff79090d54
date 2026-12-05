@@ -1,0 +1,29 @@
+crates/agent_language/src/parser/brackets.rs
+  s_fac9d866fc83a5::t_402f39b3694e86 180-182,186,353-362,367-369,374-376,387
+crates/agent_language/tests/productions/functions.rs
+  s_b8056f265a3576::t_819001a6705160 90-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5fc0a9cfe78791f2acf65ad24c1e62ff79090d54",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fac9d866fc83a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6145325e-ceab-470f-8d20-7a6ba3ab07ec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
