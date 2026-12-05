@@ -114,11 +114,17 @@ The gate is that preview:
   way. `dss-errors-prod` also changes its query and critical threshold
   (150 → 800), and `rds-low-freeable-memory` its query and thresholds
   (critical 2 GB → 250 MB, warning 3 GB → 500 MB) so 2 GiB instances stop
-  alerting at their normal level.
+  alerting at their normal level. `ses-bounce-rate` gains recovery thresholds
+  (critical 4.5%, warning 2.5%), and `ses-high-email-sends` drops its warning
+  and changes `message` to notify instead of page. Its recovery then closes
+  only the Notify alert: if it is alerting at deploy, close its Paging alert
+  in GoAlert by hand.
 - **Already-deployed monitors update their `message`** (GoAlert handles instead
   of the channel), and the GraphQL soup volume, websocket upgrade, gateway
   connections and task count monitors their `query` and thresholds (volume
-  and websocket upgrades also gain recovery thresholds).
+  and websocket upgrades also gain recovery thresholds). The DSS target group
+  5xx monitor becomes a rate (`name`, `query`, thresholds, no warning) and the
+  operation error-rate monitor reads `trace.graphql.server.request`.
 - **125 resources to create**: 85 monitors (41 prod threshold and anomaly, 19 GraphQL soup, 9
   notification retention, 10 WhatsApp session, 1 native call push, 2 harness
   presence, 3 OAuth), 2 webhooks,
