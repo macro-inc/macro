@@ -218,6 +218,8 @@ public_event_registry! {
             "message.mentioned": ["channel", "document", "initiative", "crm_company", "crm_contact", "call"], [Entity], Stable;
             "message.attachment_created": ["channel", "document", "initiative", "crm_company", "crm_contact", "call"], [Entity], Stable;
             "message.attachment_removed": ["channel", "document", "initiative", "crm_company", "crm_contact", "call"], [Entity], Stable;
+            "message.reaction_added": ["channel", "document", "initiative", "crm_company", "crm_contact", "call"], [Entity], Stable;
+            "message.reaction_removed": ["channel", "document", "initiative", "crm_company", "crm_contact", "call"], [Entity], Stable;
         }
         /// Agent session lifecycle events from the
         /// `macro.agent_session_lifecycle` topic.
@@ -241,6 +243,8 @@ public_event_registry! {
         Password(PasswordTopicEvent => PasswordPublicEvent) {
             "passwords.access_request.resolved": ["password_item"], [Recipient], Stable;
             "passwords.credential.changed": ["password_item"], [Recipient], Stable;
+            "passwords.credential_request.created": ["password_credential_request"], [Recipient], Stable;
+            "passwords.credential_request.answered": ["password_credential_request"], [Recipient], Stable;
         }
         /// Facts about an agent teammate's own mailbox from the `macro.agent_mail`
         /// topic, addressed to that agent.

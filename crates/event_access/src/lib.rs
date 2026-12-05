@@ -161,6 +161,8 @@ pub enum PublicEntityType {
     PasswordItem,
     /// A message in an agent teammate's own mailbox.
     AgentMailMessage,
+    /// An agent's request to a channel for a vault credential.
+    PasswordCredentialRequest,
 }
 
 const BOT_ENTITY_TYPE: &str = "bot";
@@ -172,6 +174,7 @@ const PROPERTY_ENTITY_TYPE: &str = "property";
 const GITHUB_INSTALLATION_ENTITY_TYPE: &str = "github_installation";
 const PASSWORD_ITEM_ENTITY_TYPE: &str = "password_item";
 const AGENT_MAIL_MESSAGE_ENTITY_TYPE: &str = "agent_mail_message";
+const PASSWORD_CREDENTIAL_REQUEST_ENTITY_TYPE: &str = "password_credential_request";
 
 impl PublicEntityType {
     /// The wire name, such as `document` or `bot`.
@@ -187,6 +190,7 @@ impl PublicEntityType {
             Self::GithubInstallation => GITHUB_INSTALLATION_ENTITY_TYPE,
             Self::PasswordItem => PASSWORD_ITEM_ENTITY_TYPE,
             Self::AgentMailMessage => AGENT_MAIL_MESSAGE_ENTITY_TYPE,
+            Self::PasswordCredentialRequest => PASSWORD_CREDENTIAL_REQUEST_ENTITY_TYPE,
         }
     }
 }

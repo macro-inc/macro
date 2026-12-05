@@ -29,6 +29,10 @@ fn public_entity_types_use_entity_wire_names() {
         PublicEntityType::AgentMailMessage.as_str(),
         "agent_mail_message"
     );
+    assert_eq!(
+        PublicEntityType::PasswordCredentialRequest.as_str(),
+        "password_credential_request"
+    );
 }
 
 #[test]

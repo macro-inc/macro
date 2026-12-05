@@ -1015,6 +1015,36 @@
       }
     },
     {
+      "event_type": "message.reaction_added",
+      "metadata": {
+        "parent": {
+          "type": "channel",
+          "id": "44444444-4444-4444-4444-444444444444"
+        },
+        "message_id": "55555555-5555-5555-5555-555555555555",
+        "thread_id": null,
+        "root_id": "55555555-5555-5555-5555-555555555555",
+        "actor": "macro|member@example.com",
+        "emoji": "1️⃣",
+        "added_at": "2026-01-02T03:04:05Z"
+      }
+    },
+    {
+      "event_type": "message.reaction_removed",
+      "metadata": {
+        "parent": {
+          "type": "channel",
+          "id": "44444444-4444-4444-4444-444444444444"
+        },
+        "message_id": "55555555-5555-5555-5555-555555555555",
+        "thread_id": null,
+        "root_id": "55555555-5555-5555-5555-555555555555",
+        "actor": "macro|member@example.com",
+        "emoji": "1️⃣",
+        "removed_at": "2026-01-02T03:04:05Z"
+      }
+    },
+    {
       "event_type": "message.mentioned",
       "metadata": {
         "parent": {
@@ -1365,6 +1395,32 @@
       "metadata": {
         "recipientUserId": "macro|agent@example.com",
         "teamId": "00000000-0000-0000-0000-000000000001",
+        "itemId": "00000000-0000-0000-0000-000000000002"
+      }
+    },
+    {
+      "event_type": "passwords.credential_request.created",
+      "metadata": {
+        "agentUserId": "macro|agent@example.com",
+        "teamId": "00000000-0000-0000-0000-000000000001",
+        "requestId": "00000000-0000-0000-0000-000000000003",
+        "channelId": "00000000-0000-0000-0000-000000000004",
+        "need": "login",
+        "host": "example.com",
+        "purpose": "sign in",
+        "expiresAt": "2026-12-05T10:00:00Z",
+        "addressedTo": [
+          "macro|person@example.com"
+        ]
+      }
+    },
+    {
+      "event_type": "passwords.credential_request.answered",
+      "metadata": {
+        "recipientUserId": "macro|agent@example.com",
+        "teamId": "00000000-0000-0000-0000-000000000001",
+        "requestId": "00000000-0000-0000-0000-000000000003",
+        "status": "answered",
         "itemId": "00000000-0000-0000-0000-000000000002"
       }
     }
@@ -2320,6 +2376,15 @@
         "receivedAt": "2026-12-01T10:00:00Z",
         "injectionRisk": "medium",
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      }
+    },
+    {
+      "event_type": "mail.changed",
+      "metadata": {
+        "recipientUserId": "macro|agent@example.com",
+        "messageIds": [
+          "msg-1"
+        ]
       }
     }
   ],

@@ -80,3 +80,15 @@ fn the_public_body_drops_only_the_recipient() {
         assert_eq!(broker["metadata"], expected);
     }
 }
+
+/// A `mail.changed` hint is for the web app's live mailbox view: it never
+/// reaches a webhook or stream.
+#[test]
+fn a_mailbox_change_hint_stays_internal() {
+    let event = AgentMailTopicEvent::Changed(crate::MailChangedMetadata {
+        recipient_user_id: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
+        message_ids: vec!["msg-1".to_owned()],
+    });
+
+    assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
+}

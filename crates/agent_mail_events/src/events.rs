@@ -39,6 +39,11 @@ impl EventAccess for AgentMailTopicEvent {
                 stage: Stage::Stable,
                 payload: Cow::Owned(AgentMailPublicEvent::Received(metadata.into())),
             })),
+            // An id-only hint for the web app's live view of the mailbox (its
+            // team admins), never delivered to the agent's webhooks or stream.
+            Self::Changed(_) => Ok(Access::Internal {
+                reason: "hint for the web app's live mailbox view; never reaches the agent",
+            }),
         }
     }
 }

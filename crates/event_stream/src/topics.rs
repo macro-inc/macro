@@ -30,7 +30,7 @@ use github_pull_requests::broker::GithubPullRequestMacroEvent;
 use initiative::domain::events::InitiativeMacroEvent;
 use macro_event_topics::{
     MacroAgentSessionLogTopic, MacroChannelTimelineTopic, MacroExampleTopic,
-    MacroSoupRealtimeTopic, Topic,
+    MacroPasswordVaultTopic, MacroSoupRealtimeTopic, Topic,
 };
 use messages::outbound::broker::MessageMacroEvent;
 use notification::domain::models::websocket_notification_event::JsonNotificationMacroEvent;
@@ -122,4 +122,7 @@ pub const INTERNAL_TOPICS: &[&str] = &[
     MacroAgentSessionLogTopic::TOPIC_STR,
     // Registered ahead of its producer; no event type exists yet.
     MacroChannelTimelineTopic::TOPIC_STR,
+    // Id-only hints for the web app's live vault view; every event is
+    // internal and none changes an access fact streams cache.
+    MacroPasswordVaultTopic::TOPIC_STR,
 ];
