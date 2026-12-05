@@ -12,7 +12,8 @@ fields); read it before changing ingestion or delivery.
 ## Gotchas
 
 - A new ingestible event goes in `src/domain/ingestion.rs`, both
-  `kafka_consumer.rs` and `kafka_stream_consumer.rs`, and README's event table.
+  `kafka_consumer.rs` and `kafka_stream_consumer.rs`, README's event table and
+  its sentence in `src/domain/mcp/catalog.rs` (a test fails without one).
   Retry changes in `src/domain/delivery.rs` update README's schedule table.
 - Private call notifications, password and agent mail events match only the
   addressed user's personal workspace and stream. `mail.changed` is for the web

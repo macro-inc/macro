@@ -1,6 +1,7 @@
 //! Public workspace MCP and OAuth, hosted on the harness's public listener.
 mod agent_keys;
 mod analytics;
+mod events;
 mod macro_api_tokens;
 mod markdown_images;
 #[cfg(test)]
@@ -8,7 +9,7 @@ mod test;
 mod tool_response;
 mod tool_service;
 
-use crate::config::Config;
+use crate::config::{Config, Environment};
 use analytics::McpAnalytics;
 use analytics_client::{AnalyticsClient, AnalyticsClientConfig, PostHogConfig};
 use anyhow::Context;
@@ -34,6 +35,7 @@ use rmcp::transport::streamable_http_server::{
 use secretsmanager_client::LocalOrRemoteSecret;
 use std::sync::Arc;
 use tool_service::{AuthenticatedToolService, CodeModeSurface};
+use webhook::domain::mcp::ports::McpEventsAccess;
 
 /// User-scoped code execution.
 pub struct PublicCodeMode {
@@ -66,8 +68,18 @@ pub async fn router(
     cancellation: tokio_util::sync::CancellationToken,
     code_mode: Option<PublicCodeMode>,
     rollout: crate::anthropic_gateway::brain::BrainRollout,
+    models: EventFilterModels,
+    redis: redis::Client,
+    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<axum::Router> {
     let public_url = macro_service_urls::McpPublicUrl::new()?;
+    let events = Arc::new(build_events(
+        config,
+        kms.clone(),
+        models,
+        redis,
+        feature_flags,
+    )?);
     let (auth_proxy, backfill) = build_auth_proxy(
         config,
         secrets,
@@ -118,6 +130,7 @@ pub async fn router(
                 static_file_base_url.clone(),
                 analytics.clone(),
             );
+            let service = service.with_events(Arc::clone(&events));
             Ok(match &code_mode {
                 Some(code_mode) => service.with_code_mode(code_mode.clone()),
                 None => service,
@@ -280,6 +293,60 @@ async fn build_auth_proxy(
         macro_api_tokens: Arc::new(macro_api_tokens),
     });
     Ok((auth_proxy, backfill))
+}
+
+/// What compiling a subscription's words into a filter is admitted and
+/// metered by: the subscriber's automation usage.
+pub struct EventFilterModels {
+    pub admission: Arc<dyn ai_billing::AiAdmissionService>,
+    pub recorder: Arc<dyn ai_usage::UsageRecorder>,
+}
+
+/// MCP Events: filters compiled on the router's fast model, subscriptions
+/// and event streams through the document storage service, and signing
+/// secrets encrypted with the MCP OAuth KMS key, which the document storage
+/// service may decrypt, after a per-user subscribe allowance kept in Redis.
+/// Offered to the users `enable-mcp-events` is on for; a local stack offers
+/// them unless PostHog sets the flag, as the document storage service does.
+fn build_events(
+    config: &Config,
+    kms: aws_sdk_kms::Client,
+    models: EventFilterModels,
+    redis: redis::Client,
+    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+) -> anyhow::Result<events::McpEvents> {
+    let local = matches!(config.environment, Environment::Local);
+    let rollout: Arc<dyn events::EventsRollout> = match feature_flags {
+        Some(flags) => Arc::new(events::Rollout(
+            webhook::outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
+        )),
+        None => Arc::new(events::FixedRollout(if local {
+            McpEventsAccess::ON
+        } else {
+            McpEventsAccess::OFF
+        })),
+    };
+    let dss = Arc::new(events::DssEvents::new(
+        url::Url::parse(macro_service_urls::DocumentStorageServiceUrl::new()?.as_ref())?,
+        config.document_storage_service_auth_key.clone(),
+    )?);
+    Ok(events::McpEvents::new(
+        Arc::new(events::ModelFilterCompiler {
+            admission: models.admission,
+            recorder: models.recorder,
+        }),
+        dss.clone(),
+        dss,
+        Arc::new(webhook::outbound::KmsMcpSecretCipher::new(
+            AwsKmsCiphertexts::new(kms, config.mcp_oauth_kms_key_id.as_ref().to_owned()),
+        )),
+        Arc::new(events::RateLimitedSubscribes(
+            rate_limit::RateLimitServiceImpl {
+                repo: rate_limit::RedisRateLimitAdapter { redis },
+            },
+        )),
+        rollout,
+    ))
 }
 
 /// PostHog MCP analytics when `POSTHOG_API_KEY` is set; otherwise disabled.

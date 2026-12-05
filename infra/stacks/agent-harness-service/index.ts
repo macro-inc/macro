@@ -219,6 +219,9 @@ const service = new AgentHarnessService(
       sessionChangesBucket.arn,
       githubPullRequestPatchBucketArn,
     ],
+    mcpEventSecretDecryptorRoleArn: cloudStorageServiceStack.requireOutput(
+      'cloudStorageServiceRoleArn'
+    ),
     teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
     containerEnvVars: [
       { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },

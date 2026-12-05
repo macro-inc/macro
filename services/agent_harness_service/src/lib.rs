@@ -40,6 +40,7 @@ mod external_session_requests;
 mod fireworks_gateway;
 mod harness_bindings;
 mod internal_mcp;
+mod mcp_response_errors;
 mod model_providers;
 mod operational_telemetry;
 mod permission_policy;
@@ -65,6 +66,7 @@ mod test;
 #[cfg(test)]
 mod test_spans;
 
+pub use mcp_response_errors::DROPPED_RMCP_CALLSITES;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_changes::domain::pull_request::PullRequestChanges;
@@ -904,6 +906,12 @@ pub async fn run() -> anyhow::Result<()> {
                 )
             })
             .unwrap_or_default(),
+        public_mcp::EventFilterModels {
+            admission: admission.clone(),
+            recorder: recorder.clone(),
+        },
+        redis.clone(),
+        feature_flags.clone(),
     )
     .await
     .context("failed to compose public MCP")?;

@@ -214,7 +214,8 @@ Kafka messages are traced and skipped so they do not block a partition.
 
 ## Live event stream and resuming
 
-`GET /webhook/events/stream` is ephemeral: each process consumes every event
+`GET /webhook/events/stream` (or `POST` with `{scope, filters}` as a JSON
+body, which keeps filter ids out of the URL) is ephemeral: each process consumes every event
 from the moment it starts and fans it out to its open streams. Each SSE event's
 `id` is the broker event id (a UUIDv7), and its `data` is the envelope persisted
 webhooks deliver. The process also keeps the last two minutes of events, up to
@@ -468,7 +469,8 @@ encrypts the secret before calling it.
   30 s (`DECISION_LIFETIME`; one `/flags` call per user per 30 s at most,
   concurrent asks sharing it, each bounded by the caller's PostHog timeout),
   so a flag change takes effect within 30 s. A local stack has it on unless
-  PostHog sets the flag.
+  PostHog sets the flag. The public MCP server reads the same flag the same
+  way to decide whether to offer MCP Events at all.
 - **Verification.** A new endpoint must echo a signed
   `{"type":"verification","challenge"}` within the call; a user's live
   subscription to the same URL counts as already verified. Failures map to
@@ -507,6 +509,12 @@ encrypts the secret before calling it.
 - **Secret.** The client supplies the `whsec_` secret. The MCP server
   encrypts it with its KMS key (purpose `mcp-event-subscription-secret`,
   bound to the user); this service only decrypts it, per delivery.
+- **Stream mode.** `events/stream` stores nothing here: the MCP server reads
+  this service's live event stream (`POST /webhook/events/stream`, scope
+  `user`, the filter in the body so its ids stay out of access logs) as the
+  subscriber, one connection per `stream_groups` entry, and
+  matches each event against the filter itself, so access is the stream's
+  per-event check.
 - **Internal calls.** `inbound/mcp_router.rs`, nested under `/internal` in
   `document_storage_service`: `PUT /mcp/event_subscriptions` and
   `POST /mcp/event_subscriptions/unsubscribe`, internal key plus acting user.
