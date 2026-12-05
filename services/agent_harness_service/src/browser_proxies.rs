@@ -1,8 +1,8 @@
 //! The residential proxy pool agent teammates' browsers lease from
 //! (`team_agents::domain::browser_proxies`): its `/team_agents` routes, its
-//! round every [`ROUND_INTERVAL`] on every replica, and the operator's
-//! internal `/internal/browser-proxies` routes, which `teammates_admin
-//! proxies` calls so imports are encrypted with this service's KMS grant.
+//! round every [`ROUND_INTERVAL`] on every replica. The operator's imports
+//! come through the control plane's `proxies` area (`runtime_operations`),
+//! so they are encrypted with this service's KMS grant.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,9 +17,6 @@ use sqlx::PgPool;
 use team_agents::domain::browser_proxies::{BrowserProxyService, BrowserProxyServiceImpl};
 use team_agents::inbound::browser_network_router::{
     BrowserNetworkRouterState, browser_network_router,
-};
-use team_agents::inbound::browser_proxies_router::{
-    BrowserProxiesRouterState, browser_proxies_router,
 };
 use team_agents::outbound::agent_addresses::AgentAddresses;
 use team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers;
@@ -102,9 +99,8 @@ pub(crate) fn service(
 /// `GET /team_agents/me/browser_network`, `POST .../renew` and
 /// `POST .../failed` for the agent's computer, with the agent's own key, and
 /// `GET /team_agents/{agent_user_id}/browser_network/events` for its team's
-/// owner and admins; and `POST /internal/browser-proxies/import`,
-/// `GET .../status` and `POST .../drain` for internal callers (the
-/// operator's `teammates_admin proxies`).
+/// owner and admins. The operator's `teammates_admin proxies` goes through
+/// the control plane (`runtime_operations`).
 pub(crate) fn router<Access, Auth>(
     service: Arc<BrowserProxies>,
     entity_access_service: Arc<Access>,
@@ -114,19 +110,14 @@ where
     Access: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    Router::new()
-        .merge(browser_proxies_router(BrowserProxiesRouterState {
-            service: Arc::clone(&service),
-            authorization_state: authorization_state.clone(),
-        }))
-        .nest(
-            "/team_agents",
-            browser_network_router(BrowserNetworkRouterState {
-                service,
-                entity_access_service,
-                authorization_state,
-            }),
-        )
+    Router::new().nest(
+        "/team_agents",
+        browser_network_router(BrowserNetworkRouterState {
+            service,
+            entity_access_service,
+            authorization_state,
+        }),
+    )
 }
 
 /// Runs the pool's round every [`ROUND_INTERVAL`] until `stop`: lapse

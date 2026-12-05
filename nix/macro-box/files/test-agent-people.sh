@@ -23,7 +23,6 @@ program() {
   {
     echo '#!'"$(command -v bash)"
     echo 'set -euo pipefail'
-    echo "image_runtime=$1"
     echo "bundles=$bundles"
     echo "people=$people"
     echo "bun=$bun"
@@ -45,8 +44,11 @@ list='{"v":1,"op":"list","now":"2026-11-05T12:00:00Z"}'
 # A caller's environment never reaches Bun: a preload it names doesn't run.
 echo "require('node:fs').writeFileSync('$root/preloaded', 'ran')" >"$root/evil.ts"
 
-# The image's runtime, with no bundle selected: it answers the list.
-program "$runtime"
+# The runtime selected as a bundle: it answers the list.
+program
+sha=0123456789abcdef0123456789abcdef01234567
+ln -s "$runtime" "$bundles/$sha"
+ln -s "$sha" "$bundles/current"
 status=0
 out=$(echo "$list" | BUN_OPTIONS="--preload $root/evil.ts" "$root/macro-agent-people") || status=$?
 [[ $status == 0 ]] || fail "list exited $status"
@@ -62,14 +64,21 @@ status=0
 out=$(echo 'not json' | "$root/macro-agent-people" 2>/dev/null) || status=$?
 [[ $status == 2 && -z $out ]] || fail "a bad request exited $status with '$out'"
 
-# A selected bundle without people-view.ts is the runtime used: 3.
-sha=0123456789abcdef0123456789abcdef01234567
-mkdir -p "$bundles/$sha/node_modules/@macro-inc/teammate"
-ln -s "$sha" "$bundles/current"
+rm "$bundles/current"
+
+# A selected bundle without people-view.ts (an older runtime): 3.
+older=fedcba9876543210fedcba9876543210fedcba98
+mkdir -p "$bundles/$older/node_modules/@macro-inc/teammate"
+ln -s "$older" "$bundles/current"
 status=0
 out=$(echo "$list" | "$root/macro-agent-people" 2>/dev/null) || status=$?
 [[ $status == 3 && -z $out ]] || fail "a bundle without the script exited $status with '$out'"
 rm "$bundles/current"
+
+# No runtime installed yet: 1.
+status=0
+echo "$list" | "$root/macro-agent-people" >/dev/null 2>&1 || status=$?
+[[ $status == 1 ]] || fail "no runtime exited $status"
 
 # A broken selection is no runtime: 1.
 ln -s ../elsewhere "$bundles/current"
@@ -77,13 +86,6 @@ status=0
 echo "$list" | "$root/macro-agent-people" >/dev/null 2>&1 || status=$?
 [[ $status == 1 ]] || fail "a broken selection exited $status"
 rm "$bundles/current"
-
-# An image runtime without people-view.ts (an older one): 3.
-mkdir -p "$root/old-runtime/node_modules/@macro-inc/teammate"
-program "$root/old-runtime"
-status=0
-echo "$list" | "$root/macro-agent-people" >/dev/null 2>&1 || status=$?
-[[ $status == 3 ]] || fail "an older image runtime exited $status"
 
 if [[ $failed != 0 ]]; then exit 1; fi
 echo "macro-agent-people: all cases passed"

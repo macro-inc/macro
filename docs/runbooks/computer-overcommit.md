@@ -51,19 +51,19 @@ are admitted like starts.
 ## Change a live host
 
 Edit the host through the control plane
-([`teammates_admin hosts`](../../tooling/teammates_admin/AGENTS.md)). An edit
+([`teammates_admin hosts`](teammates-admin.md#hosts)). An edit
 reads the host, changes only the flags given, asks for the host's name, and
 is refused if the host changed since it was read. Incoherent settings
 (watermarks must rise, ratios and durations be positive) are refused:
 
 ```bash
 # Admit more awake memory on one host.
-teammates_admin hosts edit fc-host-1 --ram-allocation-percent 500
+teammates_admin --env <env> hosts edit fc-host-1 --ram-allocation-percent 500
 # Hibernate earlier and stop admitting sooner.
-teammates_admin hosts edit fc-host-1 \
+teammates_admin --env <env> hosts edit fc-host-1 \
   --memory-low-watermark-percent 65 --memory-high-watermark-percent 75
 # Stop new purchases landing on a host (computers on it keep running).
-teammates_admin hosts edit fc-host-1 --admitting false
+teammates_admin --env <env> hosts edit fc-host-1 --admitting false
 ```
 
 - Admission reads the row on every start: watermark and freshness changes

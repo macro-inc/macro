@@ -103,6 +103,7 @@ fn edit(expected: HostSettings, settings: HostSettings) -> HostCommand {
         expected,
         settings,
         confirm: "fc-host-1".to_owned(),
+        dry_run: false,
     }
 }
 
@@ -215,6 +216,7 @@ async fn an_edit_must_be_confirmed_with_the_host_name() {
             expected: defaults(),
             settings: defaults(),
             confirm: "fc-host-2".to_owned(),
+            dry_run: false,
         })
         .await
         .unwrap_err();
@@ -285,4 +287,34 @@ async fn editing_an_unknown_host_is_not_found() {
     let error = admin.run(edit(defaults(), defaults())).await.unwrap_err();
 
     assert!(matches!(error, HostAdminError::NotFound(_)));
+}
+
+#[tokio::test]
+async fn a_dry_run_edit_answers_the_host_as_it_would_be_and_writes_nothing() {
+    let admin = registered().await;
+    let read = HostSettings {
+        admitting: false,
+        ..defaults()
+    };
+    let wanted = HostSettings {
+        admitting: true,
+        ..read
+    };
+
+    let outcome = admin
+        .run(HostCommand::Edit {
+            host: "fc-host-1".to_owned(),
+            expected: read,
+            settings: wanted,
+            confirm: "fc-host-1".to_owned(),
+            dry_run: true,
+        })
+        .await
+        .unwrap();
+
+    let HostOutcome::WouldEdit { host } = outcome else {
+        panic!("not a plan: {outcome:?}");
+    };
+    assert_eq!(host.settings, wanted);
+    assert_eq!(admin.repo.rows.lock().unwrap()[0].settings, read);
 }

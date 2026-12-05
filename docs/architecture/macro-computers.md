@@ -28,14 +28,14 @@ Their isolation and threat model is in
   never reported online, with macrod still connected, is `Running` again at once,
   with the agent handed over anew on that connection. A give-up stops
   nothing, so a sign of life ends one whose cause can pass (`Failure::ended_by`):
-  macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
+  its daemon connecting ends `Power` and `KeptCrashing`, the agent reporting
   online ends those and `AgentNotStarted`; the computer is `Running` again
-  with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`
+  with its failure cleared. `Create`, `SetupExhausted`
   and `HostLost` wait for a retry. A give-up leaves
-  `macrod_connected` as observed.
+  `daemon_connected` as observed.
 - The team sees `ComputerStatusKind::Unhealthy` for a computer past its
-  first connection that is `Running` with macrod missing at one or more
-  `MACROD_GRACE` checks (`macrod_misses >= 1`, so a reconnect flap stays
+  first connection that is `Running` with its daemon missing at one or more
+  `DAEMON_GRACE` checks (`daemon_misses >= 1`, so a reconnect flap stays
   Ready; never while hibernated), `Crashed` with a restart scheduled, or
   `Booting` again after a crash inside `CRASH_WINDOW` or with a missed check
   (a retry boot, or a power-on or move with no recent crash, reads
@@ -98,7 +98,7 @@ require Docker memory for Docker, and the client certificate and key every
 Firecracker host agent trusts for Firecracker (each host's endpoint and pinned
 certificate are on its `hosted_runtime_host` row).
 See [the required variable list](../development/running-locally.md#macro-computers).
-Keep the lifecycle timings (`MACROD_GRACE`, `RESERVATION_TTL`, leases, polling)
+Keep the lifecycle timings (`DAEMON_GRACE`, `RESERVATION_TTL`, leases, polling)
 as named policy constants. Every backoff goes through
 `lifecycle::backoff(Backoff, attempt)` on tokio-retry's `ExponentialBackoff`
 (`CAPACITY_BACKOFF`, `RESTART_BACKOFF`, `AGENT_UNDO_BACKOFF`, the operator's
@@ -420,10 +420,8 @@ attempt, so a busy database never fails a computer or abandons an effect.
 - **Failed first start**: the first start lasts until setup completes and,
   for an agent teammate's computer, until the agent reports online
   (`awaiting_agent`; the report applies `AgentOnline`, and an
-  `AgentStartDue` timer `AGENT_START_DEADLINE` (3 min) after macrod connects
-  fails it with `Failure::AgentNotStarted`; a macrod that dials without the
-  `apply-agent` in its `x-macro-runtime-accepts` dial header fails it at once
-  with `Failure::AgentUnsupported`). A lost host is no strike: a
+  `AgentStartDue` timer `AGENT_START_DEADLINE` (3 min) after its guest daemon
+  connects fails it with `Failure::AgentNotStarted`). A lost host is no strike: a
   host outage must not release every computer setting up on it. The first
   give-up in it waits for a team retry on the same computer,
   unless the agent then reports online after all, which recovers it. The second
@@ -443,15 +441,17 @@ linked to an agent account (`hosted_runtime.agent_user_id`, one computer per
 agent); `ComputerAgents` reads the link. hosted_runtimes knows nothing else about
 the agent: its enrollment names only `role: agent` (`ComputerRole`, which
 picks the guest image and what the guest grants its user) and carries no
-credential. When macrod connects while the agent hasn't reported online, the
-lifecycle queues `Effect::DeliverAgent` (and the `AgentStartDue` deadline);
-the operator publishes `{harness, computer, generation}` (plus trace context)
-on the runtime bus via `Harnesses::deliver_agent`, and only the replica
-holding macrod's socket issues the agent's environment through its
-`AgentEnrollmentSource` (team_agents' `issue_enrollment`, which rotates the
-agent's key) and sends it down that socket as `ToRuntimeMessage::ApplyAgent`,
-with the setup `traceparent` the agent's start joins.
-Each macrod connection hands it over again until the agent reports online.
+credential. It runs no macrod: its presence is the teammate guest daemon's
+socket (`GuestConnected`, `GuestDisconnected`; `docs/design/teammates-control-plane.md`,
+"The teammate guest daemon"). When the daemon connects while the agent hasn't
+reported online, the lifecycle queues `Effect::DeliverAgent` (and the
+`AgentStartDue` deadline); the operator publishes `{computer, generation}`
+(plus trace context) on the runtime bus via `Harnesses::deliver_agent`, and
+only the replica holding the daemon's socket issues the agent's environment
+through its `AgentEnrollmentSource` (team_agents' `issue_enrollment`, which
+rotates the agent's key) and sends it as `agent.deliver`, after
+`runtime.install` of the desired runtime when the guest has none.
+Each connection hands it over again until the agent reports online.
 After that, only an operator's redelivery (`hosted_runtimes::domain::agent_redelivery`,
 `teammates_admin computers redeliver`) hands a running agent its environment
 again, issued with team_agents' `redeliver_enrollment`, which keeps the

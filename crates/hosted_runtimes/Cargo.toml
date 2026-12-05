@@ -87,7 +87,7 @@ strum = { workspace = true }
 teammate_guest_protocol = { path = "../teammate_guest_protocol" }
 tempfile = { workspace = true, optional = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+tokio = { workspace = true, features = ["io-util", "rt", "sync", "time"] }
 tokio-retry = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }

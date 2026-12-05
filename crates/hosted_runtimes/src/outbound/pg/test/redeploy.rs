@@ -7,7 +7,7 @@ async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
     let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "timer-test-host", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
-    for kind in [TimerKind::MacrodMissing, TimerKind::RestartDue] {
+    for kind in [TimerKind::DaemonMissing, TimerKind::RestartDue] {
         sqlx::query!(
             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
             id.as_uuid(),
@@ -19,7 +19,7 @@ async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
         .unwrap();
     }
     let unrelated_host = HostId::new(Uuid::from_u128(99));
-    repo.postpone_macrod_timers(unrelated_host, now() + Duration::minutes(3))
+    repo.postpone_daemon_timers(unrelated_host, now() + Duration::minutes(3))
         .await
         .unwrap();
     assert_eq!(
@@ -29,7 +29,7 @@ async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
             .len(),
         2
     );
-    repo.postpone_macrod_timers(host.id, now() + Duration::minutes(3))
+    repo.postpone_daemon_timers(host.id, now() + Duration::minutes(3))
         .await
         .unwrap();
     let due = repo.due_timers(HostScope::Every, now(), 10).await.unwrap();

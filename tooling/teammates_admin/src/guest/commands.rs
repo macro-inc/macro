@@ -13,7 +13,7 @@ use teammate_guest_protocol::command::{
     RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
-use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle};
+use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeRefusal};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::{Duration, Instant};
 use tokio_util::task::TaskTracker;
@@ -323,17 +323,25 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 };
                 adopt_remote_parent(&span, traceparent);
                 let agent = Arc::clone(&self.agent);
+                let setup_trace = envelope.traceparent.clone();
                 let run = async move {
                     // Files and `systemctl stop` block: off the runtime, in
                     // the command's span.
                     let span = tracing::Span::current();
-                    let outcome =
-                        tokio::task::spawn_blocking(move || span.in_scope(|| agent.run(&command)))
-                            .await
-                            .unwrap_or_else(|error| {
-                                tracing::error!(error = %error, "the agent command panicked");
-                                AgentOutcome::Failed {}
-                            });
+                    let outcome = tokio::task::spawn_blocking(move || {
+                        span.in_scope(|| {
+                            let outcome = agent.run(&command);
+                            if outcome == (AgentOutcome::Delivered {}) {
+                                agent.record_setup_trace(setup_trace.as_deref());
+                            }
+                            outcome
+                        })
+                    })
+                    .await
+                    .unwrap_or_else(|error| {
+                        tracing::error!(error = %error, "the agent command panicked");
+                        AgentOutcome::Failed {}
+                    });
                     commands.finish(id, GuestOutcome::Agent(outcome), received, deadline);
                 };
                 self.tracker.spawn(run.instrument(span));
@@ -400,9 +408,10 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
 fn checked(bundle: &RuntimeBundle) -> Result<(), RuntimeOutcome> {
     let span = tracing::Span::current();
     if !bundle.well_formed() {
-        span.record("reason", "the bundle request is malformed");
+        let reason = RuntimeRefusal::MalformedRequest;
+        span.record("reason", <&str>::from(reason));
         return Err(RuntimeOutcome::Finished {
-            result: GuestRuntimeOutcome::Refused,
+            result: GuestRuntimeOutcome::Refused { reason },
             from: None,
         });
     }

@@ -13,6 +13,7 @@ use teammates_control::domain::areas::mail::{
 };
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 
+use crate::cli::{Context, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 
@@ -61,72 +62,49 @@ fn agent_id(text: &str) -> Result<MacroUserIdStr<'static>, String> {
 }
 
 /// Run one `mail` subcommand.
-pub async fn run(command: MailCommandLine) -> Result<(), rootcause::Report> {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
-    match command {
-        MailCommandLine::List => match mail(&control_plane, MailCommand::List {}).await? {
-            MailOutcome::Mailboxes {
-                environment,
-                mailboxes,
-            } => print_listing(&environment, &mailboxes),
-            other => return Err(unexpected(&other)),
-        },
+pub async fn run(command: MailCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
+    let command = match command {
+        MailCommandLine::List => MailCommand::List {},
         MailCommandLine::Release { agent, yes } => {
-            let confirm = if yes {
-                agent.clone()
-            } else {
-                let typed = confirm::answer(
-                    &format!("Delete {}'s mailbox and all its mail", agent.as_ref()),
-                    agent.as_ref(),
-                )?;
-                agent_id(&typed)
-                    .map_err(|_| rootcause::report!("not confirmed: nothing changed"))?
-            };
-            match mail(&control_plane, MailCommand::Release { agent, confirm }).await? {
-                MailOutcome::NothingToRelease => {
-                    println!("this environment has no mailbox for that agent: nothing to release");
-                }
-                MailOutcome::Released { mailbox } => println!("released {mailbox}"),
-                other => return Err(unexpected(&other)),
-            }
+            let typed = confirm::confirmed(
+                yes,
+                &format!("Delete {}'s mailbox and all its mail", agent.as_ref()),
+                agent.as_ref(),
+            )?;
+            let confirm = agent_id(&typed).map_err(|_| Failure::not_confirmed())?;
+            MailCommand::Release { agent, confirm }
         }
         MailCommandLine::DeleteOrphan { mailbox, yes } => {
-            let confirm = if yes {
-                mailbox.clone()
-            } else {
-                confirm::answer(
-                    &format!("Delete mailbox {mailbox} and all its mail at the provider"),
-                    &mailbox,
-                )?
-            };
-            match mail(
-                &control_plane,
-                MailCommand::DeleteOrphan { mailbox, confirm },
-            )
-            .await?
-            {
-                MailOutcome::Deleted { mailbox } => println!("deleted {mailbox}"),
-                other => return Err(unexpected(&other)),
-            }
+            let confirm = confirm::confirmed(
+                yes,
+                &format!("Delete mailbox {mailbox} and all its mail at the provider"),
+                &mailbox,
+            )?;
+            MailCommand::DeleteOrphan { mailbox, confirm }
         }
-    }
-    Ok(())
-}
-
-async fn mail(
-    control_plane: &ControlPlane,
-    command: MailCommand,
-) -> Result<MailOutcome, rootcause::Report> {
+    };
     match control_plane.run(&AdminCommand::Mail(command)).await? {
-        AdminOutcome::Mail(outcome) => Ok(outcome),
-        other => Err(rootcause::report!(
+        AdminOutcome::Mail(outcome) => context.print(&outcome, human),
+        other => Err(Failure::failed(format!(
             "the harness answered another area's outcome: {other:?}"
-        )),
+        ))),
     }
 }
 
-fn unexpected(outcome: &MailOutcome) -> rootcause::Report {
-    rootcause::report!("the harness answered another command's outcome: {outcome:?}")
+/// What an outcome prints.
+fn human(outcome: &MailOutcome) -> String {
+    match outcome {
+        MailOutcome::Mailboxes {
+            environment,
+            mailboxes,
+        } => listing(environment, mailboxes).join("\n"),
+        MailOutcome::NothingToRelease => {
+            "this environment has no mailbox for that agent: nothing to release".to_owned()
+        }
+        MailOutcome::Released { mailbox } => format!("released {mailbox}"),
+        MailOutcome::Deleted { mailbox } => format!("deleted {mailbox}"),
+    }
 }
 
 /// One listing line per mailbox, then the counts.
@@ -173,10 +151,4 @@ fn listing(environment: &str, mailboxes: &[MailboxView]) -> Vec<String> {
         count("untagged"),
     ));
     lines
-}
-
-fn print_listing(environment: &str, mailboxes: &[MailboxView]) {
-    for line in listing(environment, mailboxes) {
-        println!("{line}");
-    }
 }

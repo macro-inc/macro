@@ -36,7 +36,7 @@ async fn computer_with_a_pending_update(
         let mut computers = operator.repo.computers.lock().unwrap();
         let computer = computers.get_mut(&id).unwrap();
         computer.state.phase = Phase::Running;
-        computer.state.macrod_connected = true;
+        computer.state.daemon_connected = true;
     }
     operator
         .repo

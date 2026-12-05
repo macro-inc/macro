@@ -1,6 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime`, `hosts` and
-//! `computers`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`,
+//! `proxies` and `agents`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use axum::Router;
+use entity_access::domain::ports::EntityAccessService;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
 use hosted_runtimes::domain::computer_admin::ComputerAdmin;
 use hosted_runtimes::domain::host_admin::HostAdmin;
@@ -25,20 +26,30 @@ use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use macro_service_urls::EmailServiceUrl;
 use sqlx::PgPool;
+use team_agents::domain::agent_admin::AgentAdmin;
+use team_agents::domain::proxy_admin::ProxyAdmin;
+use team_agents::outbound::email_service_mail::EmailServiceMailReader;
+use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use teammates_control::domain::ControlPlane;
 use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
 use teammates_control::outbound::PgAdminAudit;
 use teammates_control::outbound::mail::EmailServiceMail;
 
+use crate::agent_invites::AuthAgentInvites;
+use crate::agent_removals::AuthAgentRemovals;
+use crate::browser_proxies::BrowserProxies;
+use crate::browser_proxies::agent_computers;
 use crate::computers::Operator;
 use crate::config::Config;
 
 /// `/internal/admin`, `/internal/release-channels*`, and
 /// `/internal/runtime-updates*` when `operator` is present.
-pub(crate) async fn router<Auth: MacroAuthorizationService>(
+pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccessService>(
     config: &Config,
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
+    proxies: Arc<BrowserProxies>,
+    access: Arc<Access>,
     authorization_state: MacroAuthorizationState<Auth>,
 ) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
@@ -58,6 +69,20 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             )
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
             .with_computers(ComputerAdmin::new(operator.clone()))
+            .with_proxies(ProxyAdmin::new(Arc::clone(&proxies)))
+            .with_agents(AgentAdmin {
+                repository: PgTeamAgentsRepo::new(pool.clone()),
+                computers: agent_computers(pool),
+                invites: AuthAgentInvites::new(&config.authentication_service_secret_key, access)?,
+                removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
+                mail: EmailServiceMailReader::new(
+                    &EmailServiceUrl::new()?,
+                    config.internal_api_key.clone(),
+                )
+                .map_err(|report| anyhow::anyhow!("{report}"))?,
+                pool: proxies,
+                operations: operator.clone(),
+            })
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,
