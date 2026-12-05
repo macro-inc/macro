@@ -845,8 +845,14 @@ async fn a_failed_switch_is_rebuilt_once_per_image() {
 
 #[test]
 fn unknown_capability_names_are_bounded_for_a_span() {
-    let names: Vec<String> = (0..20).map(|index| format!("{index}{}", "x".repeat(80))).collect();
+    let names: Vec<String> = (0..20)
+        .map(|index| format!("{index}{}", "x".repeat(80)))
+        .collect();
     let recorded = unknown_names(&names);
     assert_eq!(recorded.split(',').count(), MAX_UNKNOWN_NAMES);
-    assert!(recorded.split(',').all(|name| name.chars().count() == MAX_UNKNOWN_NAME_CHARS));
+    assert!(
+        recorded
+            .split(',')
+            .all(|name| name.chars().count() == MAX_UNKNOWN_NAME_CHARS)
+    );
 }

@@ -522,10 +522,7 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
         span.record("capability_count", hello.capabilities.known.len());
         if !hello.capabilities.unknown.is_empty() {
             // A newer daemon's: never sent a command. Names are not secrets.
-            span.record(
-                "unknown_capability_count",
-                hello.capabilities.unknown.len(),
-            );
+            span.record("unknown_capability_count", hello.capabilities.unknown.len());
             span.record(
                 "unknown_capabilities",
                 unknown_names(&hello.capabilities.unknown).as_str(),
@@ -885,7 +882,11 @@ fn unknown_names(unknown: &[String]) -> String {
     unknown
         .iter()
         .take(MAX_UNKNOWN_NAMES)
-        .map(|name| name.chars().take(MAX_UNKNOWN_NAME_CHARS).collect::<String>())
+        .map(|name| {
+            name.chars()
+                .take(MAX_UNKNOWN_NAME_CHARS)
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join(",")
 }

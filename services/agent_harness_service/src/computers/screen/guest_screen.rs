@@ -93,7 +93,11 @@ enum Sent {
 
 /// Sends `command` to `computer`'s guest and waits for its outcome; the
 /// span records the outcome kind.
-async fn send(commands: &SharedGuestCommands, computer: ComputerId, command: ScreenCommand) -> Sent {
+async fn send(
+    commands: &SharedGuestCommands,
+    computer: ComputerId,
+    command: ScreenCommand,
+) -> Sent {
     let envelope = Envelope {
         id: uuid::Uuid::now_v7(),
         traceparent: None,
@@ -105,7 +109,10 @@ async fn send(commands: &SharedGuestCommands, computer: ComputerId, command: Scr
     let span = tracing::Span::current();
     match commands.send(computer, envelope, progress).await {
         Ok(GuestOutcome::Screen(outcome)) => {
-            span.record("screen.outcome", outcome_kind(&GuestOutcome::Screen(outcome.clone())));
+            span.record(
+                "screen.outcome",
+                outcome_kind(&GuestOutcome::Screen(outcome.clone())),
+            );
             Sent::Answered(outcome)
         }
         Ok(other) => {
@@ -208,9 +215,13 @@ async fn send_release(
         screen.driver_file = "remove",
         screen.outcome = tracing::field::Empty,
     );
-    send(commands, computer, ScreenCommand::Release { drive, hand_back })
-        .instrument(span)
-        .await;
+    send(
+        commands,
+        computer,
+        ScreenCommand::Release { drive, hand_back },
+    )
+    .instrument(span)
+    .await;
 }
 
 /// Tell `lease`'s agent a person drives, on the take-over's path: the gate

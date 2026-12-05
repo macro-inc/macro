@@ -13,7 +13,8 @@ async fn the_guest_says_whether_a_secret_is_marked() {
         (ClipboardOutcome::Secret {}, ClipboardState::Secret),
         (ClipboardOutcome::Failed {}, ClipboardState::Unknown),
     ] {
-        let guest = FakeGuestCommands::answering(move |_| Ok(GuestOutcome::Clipboard(outcome.clone())));
+        let guest =
+            FakeGuestCommands::answering(move |_| Ok(GuestOutcome::Clipboard(outcome.clone())));
         let secrets = GuestClipboardSecrets::new(guest.shared());
         assert_eq!(secrets.state(COMPUTER).await, state);
         assert_eq!(

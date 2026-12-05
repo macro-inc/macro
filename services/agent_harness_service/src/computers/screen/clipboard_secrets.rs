@@ -17,7 +17,9 @@ use std::time::Duration;
 
 use hosted_runtimes::domain::guest::command::{GuestCommands as _, SharedGuestCommands};
 use hosted_runtimes::domain::ids::ComputerId;
-use teammate_guest_protocol::command::{ClipboardCommand, ClipboardOutcome, GuestCommand, GuestOutcome};
+use teammate_guest_protocol::command::{
+    ClipboardCommand, ClipboardOutcome, GuestCommand, GuestOutcome,
+};
 use teammate_guest_protocol::frame::Envelope;
 
 #[cfg(test)]
