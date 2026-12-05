@@ -3,7 +3,8 @@
 //! It runs as root, claims this computer's credential with its enrollment's
 //! one-time secret, and holds one socket to the harness, on which it serves
 //! `agent.deliver`, `agent.remove`, `runtime.install`, `runtime.update` and
-//! `runtime.status`. Dark: the harness sends commands to no computer yet.
+//! `runtime.status`. It is the harness's only way onto an agent computer
+//! besides the fleet's root exec: agent computers run no macrod.
 
 mod agent;
 mod claim;
@@ -86,11 +87,14 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
 
     let agent = AgentConfig::load(&args.agent_environment)?;
     let unit = Box::new(SystemctlUnit(agent.agent_unit.clone()));
+    let transaction = TransactionConfig::load(&args.runtime_transaction)?;
+    let bundle_origin = transaction.paths.bundle_origin.clone();
     let daemon = Daemon::new(
         args.from,
         StateDirectory::new(args.state),
+        bundle_origin,
         Machine::default(),
-        TransactionConfig::load(&args.runtime_transaction)?.transaction()?,
+        transaction.transaction()?,
         AgentEnvironment::new(agent, unit),
         Timing::DEFAULT,
     )?;
@@ -220,6 +224,8 @@ enum RoundEnd {
 pub(crate) struct Daemon<Transaction> {
     source: EnrollmentSource,
     state: StateDirectory,
+    /// Where a claim records the enrollment's runtime bucket origin.
+    bundle_origin: PathBuf,
     machine: Machine,
     commands: Arc<Commands<Transaction>>,
     timing: Timing,
@@ -231,6 +237,7 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
     pub fn new(
         source: EnrollmentSource,
         state: StateDirectory,
+        bundle_origin: PathBuf,
         machine: Machine,
         transaction: Transaction,
         agent: AgentEnvironment,
@@ -240,6 +247,7 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
             source,
             commands: Arc::new(Commands::new(transaction, agent, state.clone())),
             state,
+            bundle_origin,
             machine,
             timing,
             harness: reqwest::Client::builder()
@@ -325,6 +333,7 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
             Step::Reuse(stored) => stored,
             Step::Claim(enrollment) => match claim::claim(&self.harness, &enrollment).await {
                 Ok(credential) => {
+                    enrollment.record_bundle_origin(&self.bundle_origin)?;
                     let stored = Stored {
                         generation: enrollment.generation,
                         credential,

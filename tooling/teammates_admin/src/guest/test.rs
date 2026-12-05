@@ -50,7 +50,8 @@ fn enrollment_json(generation: u32, harness: &str) -> String {
             "document_storage_url": "https://storage.example.com",
             "app_url": "https://app.example.com",
             "egress_url": "https://egress.example.com",
-            "telemetry_url": "https://telemetry.example.com/otlp"
+            "telemetry_url": "https://telemetry.example.com/otlp",
+            "runtime_bucket_url": "https://bucket.example.com/"
         },
         "role": "agent",
         "guest_secret": SECRET
@@ -95,6 +96,29 @@ fn reads_the_enrollment_fields_the_guest_uses() {
         Some("https://telemetry.example.com/otlp")
     );
     assert!(!format!("{enrollment:?}").contains(SECRET));
+}
+
+#[test]
+fn a_claim_records_the_bundle_origin_or_removes_one_it_lacks() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("runtime-bucket-url");
+    enrollment(7).record_bundle_origin(&path).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "https://bucket.example.com\n"
+    );
+
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&enrollment_json(8, "https://harness.example.com")).unwrap();
+    raw["deployment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("runtime_bucket_url");
+    let without = GuestEnrollment::parse(&raw.to_string()).unwrap().unwrap();
+    without.record_bundle_origin(&path).unwrap();
+    assert!(!path.exists());
+    // Nothing staged is left behind.
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 }
 
 #[test]
@@ -531,9 +555,11 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
             cap: Duration::from_millis(50),
         },
     };
+    let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
     let daemon = Daemon::new(
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
+        bundle_origin.clone(),
         machine,
         transaction,
         agent_environment(directory.path(), FakeUnit::default()),
@@ -596,11 +622,14 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         ]
     );
     assert_eq!(hello.runtime.as_deref(), Some(VERSION));
-    let mode = std::fs::metadata(state.join("credential"))
-        .unwrap()
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o600);
+    let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode(&state.join("credential")) & 0o777, 0o600);
+    // The claim recorded the bucket the runtime downloads from.
+    assert_eq!(
+        std::fs::read_to_string(&bundle_origin).unwrap(),
+        "https://bucket.example.com\n"
+    );
+    assert_eq!(mode(&bundle_origin) & 0o777, 0o644);
 
     assert!(matches!(next().await, Seen::Ping { connection: 1 }));
 

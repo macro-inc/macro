@@ -21,7 +21,8 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::areas::agents::{
-    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, ExpectedAgent,
+    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, CreationReason,
+    ExpectedAgent, RemovalReason,
 };
 use crate::domain::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
@@ -386,7 +387,17 @@ fn agents_example(kind: AgentCommandKind) -> AgentCommand {
                     computer: Some(computer()),
                 },
             },
-            reason: "the owner asked".to_owned(),
+            reason: RemovalReason::SeatEnded,
+            dry_run: true,
+        },
+        AgentCommandKind::Create => AgentCommand::Create {
+            owner: "macro|owner@example.com".to_owned(),
+            team: Some(Uuid::from_u128(5)),
+            name: "Ada".to_owned(),
+            job_description: String::new(),
+            reason: CreationReason::Recreate,
+            purchase_key: "operator-1".to_owned(),
+            confirm: "macro|owner@example.com".to_owned(),
             dry_run: true,
         },
         AgentCommandKind::Restart => AgentCommand::Restart {
@@ -744,4 +755,18 @@ async fn an_images_command_is_flat_json_and_checked_before_its_area() {
         assert_eq!(answer["error"], "invalid");
     }
     assert!(images.received.lock().unwrap().is_empty());
+}
+
+/// Every command with a `dryRun` field reports it to the audit, so no
+/// dry run is logged as a real change.
+#[test]
+fn every_dry_run_field_reaches_the_audit() {
+    let mut dry_runs = 0;
+    for command in examples() {
+        let json = serde_json::to_value(&command).unwrap();
+        let field = json.get("dryRun").and_then(serde_json::Value::as_bool);
+        assert_eq!(command.dry_run(), field.unwrap_or(false), "{json}");
+        dry_runs += usize::from(command.dry_run());
+    }
+    assert!(dry_runs > 0, "no example is a dry run");
 }

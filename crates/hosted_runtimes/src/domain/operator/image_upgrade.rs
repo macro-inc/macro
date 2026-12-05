@@ -27,7 +27,7 @@ use crate::domain::spec::ComputerResources;
 
 /// Why a waiting computer does not start now.
 enum NotNow {
-    /// Someone uses it, or macrod is away: ask again next pass.
+    /// Someone uses it, or its daemon is away: ask again next pass.
     Busy,
     /// It will never start in this upgrade.
     Skip(String),
@@ -409,7 +409,8 @@ where
                     if computer.reconnected() {
                         self.upgraded(computer).await?;
                     } else if computer.timed_out(upgrade.reconnect_timeout, now) {
-                        let reason = "macrod did not connect after the boot".to_owned();
+                        let reason =
+                            "the computer's daemon did not connect after the boot".to_owned();
                         self.roll_back(computer, reason).await?;
                     }
                 }
@@ -435,10 +436,10 @@ where
                     } else if computer.timed_out(upgrade.reconnect_timeout, now) {
                         computer.state = ComputerUpgradeState::RollbackFailed;
                         computer.error = Some(format!(
-                            "{}; macrod did not connect after the rollback either",
+                            "{}; its daemon did not connect after the rollback either",
                             computer.error.as_deref().unwrap_or("upgrade failed")
                         ));
-                        tracing::error!(computer_id = %computer.computer_id, reason = "image upgrade rollback did not bring macrod back", "computer needs an operator");
+                        tracing::error!(computer_id = %computer.computer_id, reason = "image upgrade rollback did not bring the computer's daemon back", "computer needs an operator");
                         self.save_computer(computer).await?;
                     }
                 }
@@ -497,7 +498,7 @@ where
     }
 
     /// Whether `computer` may be replaced now: running and awake on its host,
-    /// macrod connected and no one using it. Answers its host's view of it.
+    /// Its daemon connected and no one using it. Answers its host's view of it.
     async fn ready_to_replace(
         &self,
         upgrade: &ImageUpgrade,
@@ -523,7 +524,7 @@ where
             .held_for_image(computer.id)
             .await
             .map_err(internal)?
-            || !computer.state.macrod_connected
+            || !computer.state.daemon_connected
             || self
                 .relief
                 .in_use
@@ -552,7 +553,7 @@ where
     }
 
     /// Give the computer its new system disk, then settle it from where its
-    /// host says it is: on the new image and running (wait for macrod), on
+    /// host says it is: on the new image and running (wait for its daemon), on
     /// the new image but down (roll back), or still on `old_image` (it was
     /// never moved: failed).
     async fn replace(
@@ -613,7 +614,7 @@ where
         };
         if disk.image == computer.new_image && disk.running {
             if resumed == Resumed::Yes && computer.reconnected() {
-                // The pass that asked died after the boot, and macrod
+                // The pass that asked died after the boot, and its daemon
                 // connected after it asked: done.
                 return self.upgraded(computer).await;
             }
@@ -645,7 +646,7 @@ where
     }
 
     /// Put the computer back on its previous system disk and boot it; then
-    /// wait for macrod from the moment its host answered.
+    /// wait for its daemon from the moment its host answered.
     async fn roll_back(
         &self,
         computer: &mut ComputerUpgrade,
@@ -661,7 +662,7 @@ where
 
     /// Unless its host has the computer running on its old disk, send the
     /// rollback (back to the old disk, then start). After the first send,
-    /// macrod and the reconnect timeout count from the host's answer; a
+    /// its daemon and the reconnect timeout count from the host's answer; a
     /// repeat (a send that failed or was cut short, or a computer that
     /// crashes on its old disk) keeps that time, so a computer that never
     /// comes back reaches the timeout instead of restarting every pass.
@@ -724,7 +725,7 @@ where
         }
     }
 
-    /// macrod connected on the new image: record it.
+    /// Its daemon connected on the new image: record it.
     async fn upgraded(&self, computer: &mut ComputerUpgrade) -> Result<(), ComputerError> {
         self.repo
             .record_image(computer.computer_id, &computer.new_image)
