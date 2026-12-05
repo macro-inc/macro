@@ -210,9 +210,11 @@ export const attachmentSummary = (sent: string | undefined) =>
  * attachments when it includes the reply; otherwise the notification says
  * what it attached (`onlyAttachmentsSent`).
  */
-export function replyCardContent(reply: NotifiedMessage & {
-  messageContent: string;
-}): { content: string; isAttachmentSummary: boolean } {
+export function replyCardContent(
+  reply: NotifiedMessage & {
+    messageContent: string;
+  }
+): { content: string; isAttachmentSummary: boolean } {
   const content = withoutReplyQuotes(reply.messageContent);
   if (content.trim()) return { content, isAttachmentSummary: false };
   const summary = attachmentSummary(onlyAttachmentsSent(reply));

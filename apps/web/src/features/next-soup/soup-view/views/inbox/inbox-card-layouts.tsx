@@ -888,9 +888,7 @@ function threadCardText(item: InboxCardDisplayItem): {
     content = reply.content;
     contentIsAttachmentSummary = reply.isAttachmentSummary;
     const original = withoutReplyQuotes(item.entity.content).trim();
-    context = original.length
-      ? original
-      : attachmentSummary(rootAttachments);
+    context = original.length ? original : attachmentSummary(rootAttachments);
     contextIsAttachmentSummary = !original.length && !!context;
   } else {
     // Root message: fall back to an attachment summary when it has no text.

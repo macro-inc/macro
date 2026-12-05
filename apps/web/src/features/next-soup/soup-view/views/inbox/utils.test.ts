@@ -204,9 +204,7 @@ it('says what a channel message sent only when it sent something', () => {
   expect(onlyAttachmentsSummary('', { messageContent: '' })).toBe(
     'sent an attachment'
   );
-  expect(
-    onlyAttachmentsSummary('', { messageContent: QUOTE })
-  ).toBeUndefined();
+  expect(onlyAttachmentsSummary('', { messageContent: QUOTE })).toBeUndefined();
   expect(
     onlyAttachmentsSummary('On it', {
       messageContent: `${QUOTE}On it`,

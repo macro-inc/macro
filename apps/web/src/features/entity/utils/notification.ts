@@ -352,9 +352,10 @@ export function extractMessageContent(notification: Notification): string {
       },
       (m) => channelMessagePreview(m.content)
     )
-    // A reaction doesn't record what the message attached.
-    .with({ tag: 'channel_message_reaction' }, (m) =>
-      withoutReplyQuotes(m.content.messageContent).trim()
+    .with(
+      { tag: 'channel_message_reaction' },
+      // A reaction doesn't record what the message attached.
+      (m) => withoutReplyQuotes(m.content.messageContent).trim()
     )
     .with({ tag: 'document_mention' }, (m) => m.content.documentName || '')
     .with({ tag: 'mentioned_in_document_comment' }, (m) => m.content.text || '')
