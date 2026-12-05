@@ -517,11 +517,14 @@ routines only). Catalog: main `24e71d141b` on `mheld2`, 18 generations,
 
 | `mheld2`, 3 people | Email cards | Agreement | Held-out week | Key agrees | Named | Unique | Needs met | First suggestion | $ / gen |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| drawn, 0.8 and 5 | 18 (6 each) | 96% (907 of 942) | 89% (226 of 255) | 99% | 100% | 100% | 9 of 40 (23%) | 7 ms after the mail read | $0 |
+| drawn, 0.8 and 5 | 18 (6 each) | 96% (862 of 898) | 91% (222 of 243) | 99% | 100% | 100% | 10 of 40 (25%) | 7 ms after the mail read | $0 |
 | catalog | 80 (4.4 a gen) | – | – | – | 8% | 40% | 31 of 240 (13%) | 80 s | $0.083 |
 
 On `mheld1` the drawn routines at 0.8 and 5 agree 98% (804 of 818) and 98%
-on the held-out week. The two needs-met columns are scored apart (key
+on the held-out week. Both sets were run a second time after a fix that
+credits a sent message only to the newest received message before it in
+its thread (the figures above; the first run read 96% and 89% on
+`mheld2`): they are spent now. The two needs-met columns are scored apart (key
 replay against the judge's marks). On the tune sets, 0.7 kept the same
 cards at 90% agreement (92% held out); 0.9 dropped two of 18 cards on
 `mdev2` for 100% (96% held out); 3 to 12 fires changed one card at most,

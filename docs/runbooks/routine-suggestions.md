@@ -32,7 +32,9 @@ over the month and kept only when it agrees with what they did at least 80%
 of the time over at least 5 messages
 (`scheduled_action::domain::suggestions::mine`). Email then shows only those
 routines, with the count and examples of the replay, and nothing when none
-qualify.
+qualify. Routines kept this way count as a finished result: a generation
+whose sessions all fail is then `partial`, and the week's routine
+suggestions are done.
 
 Each generation is one trace, and logs one `routine_suggestions.generated`
 event with its `trigger`:
