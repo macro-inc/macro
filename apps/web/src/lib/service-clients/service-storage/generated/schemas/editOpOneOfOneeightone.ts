@@ -4,21 +4,31 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfOneeightoneMajor } from './editOpOneOfOneeightoneMajor';
-import type { EditOpOneOfOneeightoneMinor } from './editOpOneOfOneeightoneMinor';
-import type { EditOpOneOfOneeightoneName } from './editOpOneOfOneeightoneName';
+
 import type { EditOpOneOfOneeightoneOp } from './editOpOneOfOneeightoneOp';
+import type { MergeMode } from './mergeMode';
 
 /**
- * Sets the theme's heading (`major`) and body (`minor`) Latin fonts in
-every slide master's theme; text that uses theme fonts follows.
+ * Merges shapes into new outlines (PowerPoint's Shape Format ▸ Merge
+Shapes), working in slide space with each shape's rotation, flips,
+and group transform. The result takes the formatting, text, and
+effects of the first shape (and its rotation, so its fill and text
+keep their orientation) and replaces the shapes. The result's shape
+ids are reported as created: the first is the first shape's id, which
+the result keeps (`fragment` adds the other pieces as new shapes).
+Lines, connectors, tables, charts, and groups cannot be merged; a
+merge that leaves nothing is an error.
  */
 export type EditOpOneOfOneeightone = {
-  /** Heading font (kept when omitted). */
-  major?: EditOpOneOfOneeightoneMajor;
-  /** Body font (kept when omitted). */
-  minor?: EditOpOneOfOneeightoneMinor;
-  /** New name of the font scheme. */
-  name?: EditOpOneOfOneeightoneName;
+  /** `union`, `combine`, `fragment`, `intersect`, or `subtract`. */
+  mode: MergeMode;
   op: EditOpOneOfOneeightoneOp;
+  /** Ids of two or more shapes in selection order; the first one's
+formatting wins (and `subtract` cuts the others out of it). */
+  shapes: number[];
+  /**
+   * Slide id.
+   * @minimum 0
+   */
+  slide: number;
 };
