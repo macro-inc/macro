@@ -10410,6 +10410,10 @@
       "crates/types/s3_key",
       "crates/workspace_hack"
     ],
+    "egress_guard": [
+      "crates/platform/egress_guard",
+      "crates/workspace_hack"
+    ],
     "email_api_client_core": [
       "crates/email/email_api_client/core",
       "crates/email/email_utils",
