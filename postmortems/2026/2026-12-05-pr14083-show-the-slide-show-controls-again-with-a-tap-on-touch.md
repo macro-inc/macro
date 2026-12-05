@@ -1,7 +1,7 @@
 ---
 pr: 14083
 title: "fix(pptx): show the slide show's controls again with a tap on touch"
-date: YYYY-MM-DD
+date: 2026-12-05
 area: "pptx"
 crates:
   - "web"
@@ -13,7 +13,7 @@ source: written
 
 # fix(pptx): show the slide show's controls again with a tap on touch
 
-[#14083](https://github.com/macro-inc/macro/pull/14083), merged YYYY-MM-DD.
+[#14083](https://github.com/macro-inc/macro/pull/14083), merged 2026-12-05.
 
 ## Symptom
 
