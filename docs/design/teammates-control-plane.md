@@ -639,7 +639,8 @@ sign-ins and restarting the daemon.
   says so), so a replaced socket is no miss. They share macrod's transitions:
   `daemon_connected`, `daemon_misses`, the `daemon_missing` timer, `DAEMON_GRACE`
   and `RestartDaemon` (two migrations rename the stored timer kind, state keys
-  and queued effects; no aliases remain), which restarts `teammate-guest.service` on an agent's computer
+  and queued effects, with no aliases; temporary triggers rewrite the previous
+  release's writes during the deploy, dropped the release after), which restarts `teammate-guest.service` on an agent's computer
   and `macrod.service` on a person's over fleet root exec. The page still logs
   `computer needs an operator`. A macrod connecting on an agent's computer
   changes nothing. `AgentUnsupported` and the apply-agent accept are gone.

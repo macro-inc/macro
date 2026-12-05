@@ -126,13 +126,16 @@ async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
     assert_eq!(repo.list_for_team(TEAM).await.unwrap().len(), 2);
 }
 
-/// What `20261205200001_computer_daemon_state` leaves of a row and an effect
-/// written under macrod's names decodes under the daemon's.
+/// During the deploy a replica of the previous release still writes
+/// macrod's names: `20261205200001_computer_daemon_state`'s temporary
+/// triggers land its inserts and updates under the daemon's.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_daemon_names_migration_leaves_rows_that_decode(pool: PgPool) {
+async fn writes_under_macrods_names_land_under_the_daemons(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "daemon-names", 64, 8, 3).await;
+
+    // An update of a computer's state.
     let computer = bought(&repo, 103).await;
     let mut state = serde_json::to_value(&computer.state).unwrap();
     let fields = state.as_object_mut().unwrap();
@@ -148,6 +151,51 @@ async fn the_daemon_names_migration_leaves_rows_that_decode(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    let updated = repo
+        .get(computer.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert!(updated.state.daemon_connected);
+    assert_eq!(updated.state.daemon_misses, 2);
+    let stored = sqlx::query_scalar!(
+        "SELECT state FROM hosted_runtime WHERE id = $1",
+        computer.id.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(stored.get("macrod_connected").is_none());
+    assert!(stored.get("macrod_misses").is_none());
+
+    // An insert of a computer, with only one of macrod's keys.
+    let inserted = Uuid::from_u128(104);
+    sqlx::raw_sql(&format!(
+        r#"
+        INSERT INTO hosted_runtime
+            (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
+             created_by, price_id, purchase_key, host_id, awake)
+        VALUES
+            ('{inserted}', '{TEAM}', 'Old', 4, 8, 100, 'standard@2026-11',
+                '{{"phase": {{"phase": "stopped"}}, "macrod_misses": 1}}',
+                'macro|owner@example.com', 'price_standard', 'buy-old', '{}', false)
+        "#,
+        host.id.into_inner(),
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stored = sqlx::query_scalar!("SELECT state FROM hosted_runtime WHERE id = $1", inserted)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored["daemon_connected"], serde_json::json!(false));
+    assert_eq!(stored["daemon_misses"], serde_json::json!(1));
+    assert!(stored.get("macrod_misses").is_none());
+
+    // An insert of a queued effect, then an update back to macrod's name.
     sqlx::query!(
         r#"INSERT INTO hosted_runtime_effect (computer_id, worker, effect, run_after) VALUES ($1, 'fleet', jsonb_build_object('effect', 'restart_macrod', 'host', $2::uuid), $3)"#,
         computer.id.as_uuid(),
@@ -157,23 +205,13 @@ async fn the_daemon_names_migration_leaves_rows_that_decode(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-
-    sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20261205200001_computer_daemon_state.sql"
+    sqlx::raw_sql(&format!(
+        r#"UPDATE hosted_runtime_effect SET effect = jsonb_set(effect, '{{effect}}', '"restart_macrod"') WHERE computer_id = '{}' AND effect ->> 'effect' = 'restart_daemon'"#,
+        computer.id.as_uuid(),
     ))
     .execute(&pool)
     .await
     .unwrap();
-
-    let migrated = repo
-        .get(computer.id)
-        .await
-        .unwrap()
-        .unwrap()
-        .into_healthy()
-        .unwrap();
-    assert!(migrated.state.daemon_connected);
-    assert_eq!(migrated.state.daemon_misses, 2);
     let queued = sqlx::query_scalar!(
         "SELECT effect FROM hosted_runtime_effect WHERE computer_id = $1 AND worker = 'fleet'",
         computer.id.as_uuid(),
@@ -181,8 +219,15 @@ async fn the_daemon_names_migration_leaves_rows_that_decode(pool: PgPool) {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert!(queued.into_iter().any(|effect| matches!(
-        serde_json::from_value(effect),
-        Ok(crate::domain::lifecycle::Effect::RestartDaemon { .. })
-    )));
+    let restarts: Vec<crate::domain::lifecycle::Effect> = queued
+        .into_iter()
+        .filter(|effect| {
+            effect["effect"] == "restart_daemon" || effect["effect"] == "restart_macrod"
+        })
+        .map(|effect| serde_json::from_value(effect).unwrap())
+        .collect();
+    assert!(matches!(
+        restarts.as_slice(),
+        [crate::domain::lifecycle::Effect::RestartDaemon { .. }]
+    ));
 }
