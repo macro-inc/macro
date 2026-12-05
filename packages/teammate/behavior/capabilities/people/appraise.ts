@@ -7,6 +7,7 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import { userIdPrefix } from '../../context/user-id.ts';
 import { fill } from '../../prompt/fill.ts';
 import appraiseText from './appraise.md' with { type: 'text' };
 import reflectText from './reflect.md' with { type: 'text' };
@@ -163,7 +164,7 @@ export const detailOutcome = 'detail';
 
 /** A sender's display name to record, or '' to keep the one on record: a Macro id or an address is no name. */
 export const nameOf = (from: string): string =>
-  from.startsWith('macro|') || from.includes('@') ? '' : from;
+  from.startsWith(userIdPrefix) || from.includes('@') ? '' : from;
 
 /**
  * Applies what the model proposed. Everything is checked against the messages
