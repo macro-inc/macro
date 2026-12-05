@@ -56,10 +56,10 @@ import { imapHelpUrl } from './help-url';
 import {
   type ConnectOutcome,
   type ConnectRefusal,
+  defaultImapAddress,
   type ImapConnectCommand,
   type ImapConnectEvent,
   type ImapConnectState,
-  defaultImapAddress,
   imapConnectDef,
 } from './imap-connect-machine';
 
