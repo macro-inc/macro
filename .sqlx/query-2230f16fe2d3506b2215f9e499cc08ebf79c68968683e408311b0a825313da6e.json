@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT d.\"fileType\" AS file_type,\n                   EXISTS (\n                       SELECT 1 FROM document_sub_type st\n                       WHERE st.document_id = d.id AND st.sub_type = 'task'\n                   ) AS \"task!\"\n            FROM \"Document\" d\n            WHERE d.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "task!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "2230f16fe2d3506b2215f9e499cc08ebf79c68968683e408311b0a825313da6e"
+}

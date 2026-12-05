@@ -6,6 +6,7 @@ mod harness;
 mod internal;
 mod macro_authorization;
 mod optional;
+mod permission_gated;
 mod policy;
 mod program;
 mod program_json;
@@ -46,6 +47,7 @@ pub use internal::{
 };
 pub use macro_authorization::MacroAuthorizationExtractor;
 pub use optional::OptionalMacroAuthorizationExtractor;
+pub use permission_gated::{SDK_RECEIVER_HEADER, SdkReceiver, request_is_permission_gated};
 pub use policy::{
     AccountHolderOrInternal, ActingUser, ActingUserAuthorization, AnyPrincipal,
     AuthorizationPolicy, BotOnly, HarnessOnly, InternalAuthorization, InternalEntity, InternalOnly,

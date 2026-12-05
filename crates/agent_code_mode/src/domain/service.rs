@@ -540,6 +540,7 @@ impl SessionCodeMode for CodeModeService {
             source: self.module(session.id, request.program).await?,
             timeout_ms: request.timeout_ms,
             module: None,
+            approved_methods: None,
         };
         validate_request(&request)?;
         let permit = Arc::clone(&self.0.admission)

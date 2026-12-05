@@ -179,7 +179,15 @@ export async function main({ macro, module }: CodeContext) {
   redirects: the worker's `fetch` follows them itself, each hop checked
   again. Sockets, WebSocket, `node:net`/`node:http` and fetches to any other
   address are denied by the worker's permissions, so the proxy is its only
-  way out. It sends no trace context to third parties.
+  way out. It sends no trace context to third parties. Per run it allows
+  `Limits::max_module_requests` (200) requests, redirect hops included;
+  `Limits::max_module_response_bytes` (16 MiB) per response body and
+  `Limits::max_module_total_response_bytes` (64 MiB) in all (a declared
+  length over the limit is refused unread, an undeclared one is cut); and
+  `Limits::module_request_timeout` (30 s) per request. Each request's
+  `code_execution.module_egress` span names its destination (scheme, host
+  and port, never the path or query), its refusal reason, its number and
+  the bytes it carried.
 - **npm.** A module imports packages as `npm:<name>@<version>` (a bare
   `handlebars` is the bundled copy, as for programs). Deno downloads them
   from the public registry into a cache shared by runs (`<scratch>/npm`,
@@ -212,6 +220,41 @@ export async function main({ macro, module }: CodeContext) {
   into it with the loader's message.
 - A module can't run unattended (`AdmissionError::UnattendedModule`), and
   is at most `Limits::max_source_bytes` like the program.
+
+## A permission-gated run
+
+A run whose request carries `approved_methods` (the SDK member keys the
+agent permissions gate's analyzer found and its policy allowed) is
+permission-gated. Without it nothing below happens. With it:
+
+- **Audit (GRAMMAR.md Q2, audit mode).** The bootstrap loads
+  `backstop.mjs` and the kind table (`code_mode_assets::KINDS`) before the
+  program. It wraps every kind-table member on its SDK class, found through
+  the bundle's `sdkReceivers` (class names are minified): methods and
+  awaiting getters on their prototypes, lazy fields through the
+  `field`/`mappedField` factories each handle builds them with, and the
+  object-literal sub-objects (`execution.reviews`) of `main`'s context and of
+  any handle a call goes through. Each call records its key as the analyzer
+  names it: `tasks.create`, `Task.rename` and `Document.rename` (one
+  inherited method, keyed by the class it is called on), `Task.name` (a
+  lazy field), `Task.access.grant` (a sub-object, told apart by its owner).
+  Only the program's own calls count: a call whose caller frame is in the
+  SDK bundle or this runtime (a method calling another, a stream's paging)
+  isn't recorded. A request-making call outside the approved set is
+  reported, never refused. The terminal event's `audit` carries `called`,
+  `unapproved` and `unwatched` (request-making members the backstop had no
+  hook for: object-literal sub-objects of handles it never saw), the
+  `code_execution.process` span counts them (`methods_called`,
+  `methods_unapproved_count`, `methods_unapproved` naming up to 32,
+  `methods_unwatched`) and warns on any unapproved call, and
+  `ProgramExecutor::execute_program_audited` returns it.
+- **The handle a request went through.** Requests to SDK hosts made during
+  a call on a handle carry `x-macro-sdk-receiver: <Class>;id=<id>` (the
+  owner's for a sub-object), so a backend can refuse a handle whose class
+  isn't what its id really is (`agent_permissions::inbound::handle_check`).
+- **No code from strings, no prototype changes.** `Function`, `eval` and the
+  async and generator function constructors throw, and the built-in
+  prototypes (not `Error`'s: SDK errors set their own `name`) are frozen.
 
 ## Limits and isolation
 
@@ -297,6 +340,7 @@ The suite covers actual SDK HTTP authentication and concurrency, prebundled
 Handlebars, TypeScript and plain JavaScript entry modules, type checking before
 a run, filesystem/import/process/network
 restrictions including redirects, output bounds, cancellation, deadlines,
-backpressure, and cleanup, and a module's worker (`src/outbound/deno/test/module.rs`:
+backpressure, and cleanup, a gated run's backstop (`src/outbound/deno/test/backstop.rs`),
+and a module's worker (`src/outbound/deno/test/module.rs`:
 calls, npm imports, plain data, its network, permissions and limits; the npm
 test needs the public registry). It makes no model-provider calls.

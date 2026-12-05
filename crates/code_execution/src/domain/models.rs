@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -27,6 +28,33 @@ pub struct ExecuteRequest {
     /// the program exactly as it ran before modules existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
+    /// For a permission-gated run, the SDK member keys the analyzer found
+    /// and the policy allowed (`tasks.create`, `Task.rename`). The run then
+    /// records every member the program calls and reports those outside
+    /// this set in [`EventKind::Finished`]'s audit, without refusing them
+    /// (audit mode), and its requests name the handle they were made
+    /// through. `None` runs the program exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_methods: Option<BTreeSet<String>>,
+}
+
+/// What a permission-gated run's backstop saw: the SDK members the program
+/// called, by the key the analyzer names them with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MethodAudit {
+    /// Every member the program called itself (not those the SDK called
+    /// for it), request-free ones included.
+    pub called: BTreeSet<String>,
+    /// Called members that make a request and are outside the approved set:
+    /// what the analyzer missed or the table got wrong.
+    pub unapproved: BTreeSet<String>,
+    /// Request-making members the backstop had nowhere to watch in this run
+    /// (object-literal sub-objects of handles it never saw), so a call of
+    /// one wouldn't be recorded.
+    pub unwatched: BTreeSet<String>,
+    /// More distinct keys arrived than an audit keeps; the rest are dropped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
 }
 
 /// Run-only credentials and destinations supplied by the authenticated host.
@@ -151,6 +179,15 @@ pub struct Limits {
     /// Calls of the module's functions a program may make; the next one
     /// fails, naming the limit.
     pub max_module_calls: u32,
+    /// Requests a module may send to the internet in one run, redirect hops
+    /// included; the next is refused, naming the limit.
+    pub max_module_requests: u32,
+    /// Bytes a module may read from one response's body.
+    pub max_module_response_bytes: u64,
+    /// Bytes a module may read from every response body in one run.
+    pub max_module_total_response_bytes: u64,
+    /// Longest one of a module's requests may take, its body included.
+    pub module_request_timeout: Duration,
 }
 
 impl Default for Limits {
@@ -169,6 +206,10 @@ impl Default for Limits {
             background: false,
             max_module_value_bytes: 1024 * 1024,
             max_module_calls: 1000,
+            max_module_requests: 200,
+            max_module_response_bytes: 16 * 1024 * 1024,
+            max_module_total_response_bytes: 64 * 1024 * 1024,
+            module_request_timeout: Duration::from_secs(30),
         }
     }
 }
@@ -190,6 +231,12 @@ impl Limits {
             || !(1..=100_000).contains(&self.max_calls_per_operation)
             || !(1024..=16 * 1024 * 1024).contains(&self.max_module_value_bytes)
             || !(1..=100_000).contains(&self.max_module_calls)
+            || !(1..=10_000).contains(&self.max_module_requests)
+            || !(1024..=256 * 1024 * 1024).contains(&self.max_module_response_bytes)
+            || self.max_module_total_response_bytes < self.max_module_response_bytes
+            || self.max_module_total_response_bytes > 1024 * 1024 * 1024
+            || self.module_request_timeout < Duration::from_secs(1)
+            || self.module_request_timeout > Duration::from_secs(300)
             || self
                 .max_cpu
                 .is_some_and(|cpu| cpu < Duration::from_secs(1) || cpu > self.max_duration)
@@ -323,6 +370,9 @@ pub enum EventKind {
     Finished {
         /// Terminal outcome.
         outcome: Outcome,
+        /// A permission-gated run's audit (`ExecuteRequest::approved_methods`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        audit: Option<MethodAudit>,
     },
 }
 

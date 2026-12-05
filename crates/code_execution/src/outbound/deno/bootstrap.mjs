@@ -19,6 +19,11 @@ const hasOwn = Object.hasOwn;
 const SEARCHES_IN_FLIGHT = 4;
 // Calls of one operation that, unfinished at the deadline, read as a loop.
 const LOOP_HINT_CALLS = 50;
+// Names the SDK handle a permission-gated program's request was made
+// through: `<class>;id=<id>` (`macro_authorization::SDK_RECEIVER_HEADER`).
+const SDK_RECEIVER_HEADER = "x-macro-sdk-receiver";
+// main's session and execution, when a gated run's backstop made them.
+let preparedContext;
 // With a module, every frame starts with the run's frame key: its worker
 // shares this process's stdout, and a line without the key is its output,
 // never a frame. The key never leaves this realm.
@@ -197,7 +202,10 @@ async function startModule(config) {
 const unavailable = new Set(entries(parse(Deno.readTextFileSync(new URL("./imports.json", import.meta.url))).imports)
   .filter(([, target]) => target === "./unavailable.mjs").map(([specifier]) => specifier));
 try {
-  const {maxResultBytes, maxCallsPerOperation, remainingMs, operations, unattended, module: moduleConfig, ...context} = await new Response(Deno.stdin.readable).json();
+  const {maxResultBytes, maxCallsPerOperation, remainingMs, operations, unattended, module: moduleConfig, approvedMethods, ...context} = await new Response(Deno.stdin.readable).json();
+  // A permission-gated run's backstop (backstop.mjs), set before the program
+  // loads; a run without an approved set has none and runs as before.
+  let backstop;
   // Started first, so npm packages load while the program does.
   const module = moduleConfig ? await startModule(moduleConfig) : undefined;
   // A dry run answers each write with an empty result, so it shows what the
@@ -270,6 +278,10 @@ try {
       // Marks the request as a program's, not a person's in the app, so an API
       // can ask it to confirm what a person would have chosen by opening it.
       request.headers.set("x-macro-code-execution", "1");
+      // The handle a gated program's call went through, so the backend can
+      // refuse one whose class isn't what its id really is.
+      const handle = backstop?.handle();
+      if (handle) request.headers.set(SDK_RECEIVER_HEADER, `${handle.receiver};id=${handle.id}`);
       // A dry run's backstop: a request to an SDK origin that didn't come
       // through the gate is sent only if a read matches its route.
       if (dryRun && request.method !== "GET" && request.method !== "HEAD") {
@@ -322,6 +334,22 @@ try {
   if (globalThis.process) {
     for (const name of ["getBuiltinModule", "binding"]) globalThis.process[name] = undefined;
   }
+  if (approvedMethods) {
+    const {installBackstop, hardenIntrinsics} = await import(new URL("./backstop.mjs", import.meta.url).href);
+    const contextHandles = {};
+    if (!unattended && context.sessionId) {
+      contextHandles.session = macro.agentSessions.byId(context.sessionId);
+      if (context.executionId) contextHandles.execution = contextHandles.session.codeExecutions.byId(context.executionId);
+    }
+    backstop = installBackstop({
+      kinds: parse(Deno.readTextFileSync(new URL("./kinds.json", import.meta.url))),
+      approved: approvedMethods,
+      emit,
+      context: contextHandles,
+    });
+    hardenIntrinsics();
+    preparedContext = contextHandles;
+  }
   const { main } = await import(program);
   let value;
   if (unattended) {
@@ -360,8 +388,9 @@ try {
     args.inputs ??= {};
     value = await main(args);
   } else {
-    const session = context.sessionId ? macro.agentSessions.byId(context.sessionId) : undefined;
-    const execution = session && context.executionId ? session.codeExecutions.byId(context.executionId) : undefined;
+    // A gated run's backstop already made (and wrapped) them.
+    const session = preparedContext ? preparedContext.session : context.sessionId ? macro.agentSessions.byId(context.sessionId) : undefined;
+    const execution = preparedContext ? preparedContext.execution : session && context.executionId ? session.codeExecutions.byId(context.executionId) : undefined;
     if (typeof main !== "function") throw new Error("Export an async main(context: CodeContext) function.");
     value = await main(module ? {...context, macro, session, execution, module} : {...context, macro, session, execution});
   }

@@ -225,6 +225,17 @@ fn api_router(state: ApiContext) -> Router {
                 .merge(documents_hex::inbound::axum_router::documents_router(
                     state.documents_state.clone(),
                 ))
+                // A permission-gated program reaches a document only through
+                // a handle of its real type (`Task`, not `Document`, for a task).
+                .layer(axum::middleware::from_fn_with_state(
+                    agent_permissions::inbound::handle_check::HandleCheckState::new(
+                        state.authorization_state.clone(),
+                        agent_permissions::outbound::pg_document_kinds::PgDocumentKinds::new(
+                            state.db.clone(),
+                        ),
+                    ),
+                    agent_permissions::inbound::handle_check::refuse_mismatched_handles,
+                ))
                 .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
                     macro_middleware::connection_drop_prevention_handler,
                 ))),

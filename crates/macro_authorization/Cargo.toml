@@ -9,6 +9,7 @@ axum = [
   "dep:axum",
   "dep:macro_auth",
   "dep:model-error-response",
+  "dep:nom",
   "dep:serde",
   "dep:serde_json",
   "dep:sha2",
@@ -31,6 +32,7 @@ macro_env_var = { path = "../macro_env_var", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
 model_user = { path = "../model_user" }
+nom = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

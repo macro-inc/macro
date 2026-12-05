@@ -161,6 +161,7 @@ impl UserCodeMode for UserCodeModeService {
             source: self.module(user, request.program).await?,
             timeout_ms: request.timeout_ms,
             module: None,
+            approved_methods: None,
         };
         span.record("source_bytes", request.source.len());
         validate_request(&request)?;

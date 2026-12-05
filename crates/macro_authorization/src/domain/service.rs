@@ -169,6 +169,10 @@ where
         self.validator.validate_credential(jwt)
     }
 
+    async fn is_permission_gated(&self, jwt: &str) -> bool {
+        self.validator.permission_gated(jwt)
+    }
+
     #[tracing::instrument(
         err(level = Level::DEBUG),
         skip_all,

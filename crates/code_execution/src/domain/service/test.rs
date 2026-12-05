@@ -44,6 +44,7 @@ fn request(timeout_ms: u64) -> ExecuteRequest {
         source: "return 42;".into(),
         timeout_ms,
         module: None,
+        approved_methods: None,
     }
 }
 
@@ -74,6 +75,7 @@ async fn validates_before_admission_and_bounds_queue() {
                 source: " ".into(),
                 timeout_ms: 1,
                 module: None,
+                approved_methods: None,
             },
             RunEnvironment::default()
         ),
@@ -122,7 +124,7 @@ async fn queued_deadline_does_not_start_another_process() {
         .unwrap();
     let mut terminal = None;
     while let Some(event) = second.events.recv().await {
-        if let EventKind::Finished { outcome } = event.kind {
+        if let EventKind::Finished { outcome, .. } = event.kind {
             terminal = Some(outcome)
         }
     }
@@ -141,6 +143,7 @@ fn advisory_progress_cannot_consume_the_log_budget() {
         sequence: 0,
         remaining: 2,
         remaining_progress: 2,
+        audit: None,
     };
     sink.progress(serde_json::json!({"event": 1}));
     sink.progress(serde_json::json!({"event": 2}));
@@ -237,7 +240,7 @@ impl ProgramChecker for Answers {
 
 async fn finish(mut handle: ExecutionHandle) -> Outcome {
     while let Some(event) = handle.events.recv().await {
-        if let EventKind::Finished { outcome } = event.kind {
+        if let EventKind::Finished { outcome, .. } = event.kind {
             return outcome;
         }
     }
@@ -266,6 +269,7 @@ async fn a_program_with_type_errors_never_runs() {
                     source: source.into(),
                     timeout_ms: 10_000,
                     module: None,
+                    approved_methods: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),
@@ -691,6 +695,7 @@ async fn a_program_that_turns_checking_off_is_refused() {
                 source: "// @ts-nocheck\nexport async function main() { return {data: 1}; }".into(),
                 timeout_ms: 10_000,
                 module: None,
+                approved_methods: None,
             },
             ContextShape::default(),
             CancellationToken::new(),
@@ -707,6 +712,7 @@ async fn a_program_that_turns_checking_off_is_refused() {
 fn with_module(module: &str) -> ExecuteRequest {
     ExecuteRequest {
         module: Some(module.into()),
+        approved_methods: None,
         ..request(10_000)
     }
 }
