@@ -15,6 +15,7 @@ mod limits;
 mod literals;
 mod members_calls;
 mod program;
+mod spans;
 mod statements;
 mod static_rules;
 mod tree;
