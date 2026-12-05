@@ -1,7 +1,4 @@
-import {
-  RouteDetailSkeleton,
-  RouteSkeleton,
-} from '@app/components/view-shell/RouteSkeleton';
+import { RouteDetailSkeleton } from '@app/components/view-shell/RouteSkeleton';
 import { ROUTER_BASE } from '@app/constants/routerBase';
 import { ActivityViewSkeleton } from '@app/features/activity/activity-view-skeleton';
 import { AgentScreenSkeleton } from '@app/features/agent-screen/agent-screen-skeleton';
