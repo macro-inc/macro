@@ -21,8 +21,12 @@ backlog: turn off `public-event-log-email` so the other topics catch up.
 
 `events.stream.fan_out_lag` is high in one process: look at its
 `events.stream.fan_out` and `events.stream.resolve_access` spans. A slow
-access lookup holds every later event; a failing one closes the streams it
-would reach as `lagged`, and clients resume.
+access lookup holds every later event. A transiently failing one is retried
+(about 300 ms per event, inline) and then closes the streams it would reach
+as `lagged`, and clients resume: during an `entity_access` or database outage
+expect fan-out lag to grow and a wave of reconnects that replay into the same
+failing lookups. A permanently failing one (missing entity, bad data) admits
+nobody and logs at error; no stream closes.
 
 ## Tail gaps
 

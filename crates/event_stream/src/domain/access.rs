@@ -35,8 +35,10 @@ pub const ACCESS_CACHE_TTL: Duration = Duration::from_secs(5);
 pub const EXACT_CHECK_MAX: usize = 8;
 
 /// Waits between attempts to resolve an audience; one more attempt than
-/// waits. A lookup that still fails is never read as "nobody": callers close
-/// the streams that would have received the event, so clients resume.
+/// waits. A transient lookup failure that persists is never read as
+/// "nobody": callers close the streams that would have received the event,
+/// so clients resume. A permanent failure (a bug or bad data) admits nobody
+/// through that entity instead, and is never retried.
 const RESOLVE_RETRY_BACKOFF: [Duration; 2] =
     [Duration::from_millis(50), Duration::from_millis(250)];
 
@@ -366,6 +368,10 @@ where
                 match self.access.accessors(*entity_type, entity_id).await {
                     Ok(accessors) => Ok(Ok(Arc::new(accessors.into_iter().collect()))),
                     Err(AccessLookupError::Unsupported(_)) => Ok(Err(Unsupported)),
+                    Err(AccessLookupError::Permanent(report)) => {
+                        log_permanent(*entity_type, entity_id, &report);
+                        Ok(Err(Unsupported))
+                    }
                     Err(AccessLookupError::Failed(report)) => Err(report),
                 }
             })
@@ -506,6 +512,10 @@ where
             {
                 Ok(admitted) => Ok(admitted),
                 Err(AccessLookupError::Unsupported(_)) => Ok(false),
+                Err(AccessLookupError::Permanent(report)) => {
+                    log_permanent(*entity_type, entity_id, &report);
+                    Ok(false)
+                }
                 Err(AccessLookupError::Failed(report)) => Err(report),
             }
         });
@@ -537,6 +547,10 @@ where
             {
                 Ok(admitted) => Ok(admitted),
                 Err(AccessLookupError::Unsupported(_)) => Ok(false),
+                Err(AccessLookupError::Permanent(report)) => {
+                    log_permanent(*entity_type, entity_id, &report);
+                    Ok(false)
+                }
                 Err(AccessLookupError::Failed(report)) => Err(report),
             }
         });
@@ -623,6 +637,19 @@ where
             }
         }
     }
+}
+
+/// A lookup that fails the same way on every attempt admits nobody through
+/// the entity: retrying or closing streams would only replay into it. The
+/// answer is cached like any other, so each lookup logs at most once per
+/// [`ACCESS_CACHE_TTL`].
+fn log_permanent(entity_type: EntityType, entity_id: &str, report: &Report) {
+    tracing::error!(
+        error = ?report,
+        entity_type = ?entity_type,
+        entity_id,
+        "audience lookup failed permanently; admitting nobody through this entity"
+    );
 }
 
 fn collect_entities(audience: &Audience, entities: &mut Vec<EntityKey>) {

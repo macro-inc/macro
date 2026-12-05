@@ -60,11 +60,17 @@ delivers. Subscribers are:
   workspace ids and only webhooks in those workspaces match
   (`resolve_audience_and_enqueue` in `crates/webhook/src/domain/ingestion.rs`).
 
-A lookup that cannot answer (an unsupported entity type) admits nobody
-(`crates/event_stream/src/domain/access.rs`). A lookup that fails is retried
-briefly (`resolve_retrying`); if it still fails, every stream the event may
-reach closes as `lagged` rather than skip it, so a resuming client replays it
-(`crates/event_stream/src/domain/fan_out.rs`, and replay in `stream.rs`).
+A lookup that cannot answer (an unsupported entity type, a malformed id, an
+entity that no longer exists) admits nobody
+(`crates/event_stream/src/domain/access.rs`). Lookup errors are classified as
+webhook ingestion classifies them (`lookup_error` in
+`crates/event_stream/src/outbound/entity_access.rs`): only a transient one
+(`AccessError::Unavailable`) is retried briefly (`resolve_retrying`), and if it
+still fails, every stream the event may reach closes as `lagged` rather than
+skip it, so a resuming client replays it
+(`crates/event_stream/src/domain/fan_out.rs`, and replay in `stream.rs`). A
+permanent one (`Internal`, `Unauthorized`) is logged and admits nobody through
+that entity: the event is dropped for those streams, which stay open.
 
 ### Link-share viewers are excluded
 

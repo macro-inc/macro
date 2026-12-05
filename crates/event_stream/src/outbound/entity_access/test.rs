@@ -197,3 +197,38 @@ async fn a_link_only_visitor_is_never_an_accessor_at_any_level() {
 
     assert!(!visitor);
 }
+
+#[test]
+fn lookup_errors_are_classified_like_webhook_ingestion() {
+    use super::lookup_error;
+    use crate::domain::ports::AccessLookupError;
+
+    assert!(matches!(
+        lookup_error(AccessError::NotFound("Call not found")),
+        AccessLookupError::Unsupported(_)
+    ));
+    assert!(matches!(
+        lookup_error(AccessError::BadRequest("bad id")),
+        AccessLookupError::Unsupported(_)
+    ));
+    assert!(matches!(
+        lookup_error(AccessError::Unavailable(
+            rootcause::report!("pool timeout").into_dynamic()
+        )),
+        AccessLookupError::Failed(_)
+    ));
+    assert!(matches!(
+        lookup_error(AccessError::Internal(
+            rootcause::report!("bad row").into_dynamic()
+        )),
+        AccessLookupError::Permanent(_)
+    ));
+    assert!(matches!(
+        lookup_error(AccessError::Unauthorized),
+        AccessLookupError::Permanent(_)
+    ));
+    assert!(matches!(
+        lookup_error(AccessError::UnauthorizedWithMessage("no")),
+        AccessLookupError::Permanent(_)
+    ));
+}

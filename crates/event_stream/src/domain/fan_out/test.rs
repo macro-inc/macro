@@ -814,6 +814,51 @@ async fn a_transient_access_failure_is_retried_and_delivers() {
     assert_eq!(harness.access.state.lock().unwrap().fail_times, 0);
 }
 
+/// A lookup that fails the same way every time (a bug or bad data) admits
+/// nobody: it is not retried, and the matched streams stay open and keep
+/// receiving.
+#[tokio::test(start_paused = true)]
+async fn a_permanent_access_failure_delivers_to_nobody_and_keeps_streams_open() {
+    let harness = Harness::default();
+    let listener = user("listener@example.com");
+    harness
+        .access
+        .grant(EntityType::Channel, CHANNEL, listener.as_ref());
+    harness
+        .access
+        .grant(EntityType::Document, DOC, listener.as_ref());
+    let mut stream = harness
+        .open(
+            person(&listener),
+            WebhookScope::User,
+            filter(&["message.posted", "document.created"]),
+            None,
+        )
+        .await
+        .unwrap();
+    harness.access.break_entity(EntityType::Channel, CHANNEL);
+
+    harness
+        .publish(public(
+            event("message.posted", "channel", CHANNEL),
+            entity(EntityType::Channel, CHANNEL),
+        ))
+        .await;
+    harness
+        .publish(public(
+            event("document.created", "document", DOC),
+            entity(EntityType::Document, DOC),
+        ))
+        .await;
+
+    assert_eq!(
+        stream.next_event_name().await.as_deref(),
+        Some("document.created")
+    );
+    assert_eq!(stream.next_event_name().await, None);
+    assert_eq!(harness.access.exact_calls.load(Ordering::SeqCst), 2);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_deleted_bot_loses_its_streams() {
     let harness = Harness::default();

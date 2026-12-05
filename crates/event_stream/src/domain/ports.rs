@@ -89,11 +89,15 @@ pub trait AccessDirectory: Send + Sync + 'static {
 /// Why an access lookup failed.
 #[derive(Debug, thiserror::Error)]
 pub enum AccessLookupError {
-    /// The entity type has no accessor expansion, or its id is malformed:
-    /// nobody can be admitted through it.
+    /// The entity type has no accessor expansion, its id is malformed, or
+    /// the entity no longer exists: nobody can be admitted through it.
     #[error("entity has no accessor expansion: {0}")]
     Unsupported(String),
-    /// The lookup failed.
+    /// The lookup failed in a way retrying will not fix (a bug or bad data):
+    /// nobody is admitted through it, it is logged, and no stream closes.
+    #[error("access lookup failed permanently")]
+    Permanent(Report),
+    /// The lookup failed transiently; retrying may succeed.
     #[error("access lookup failed")]
     Failed(Report),
 }

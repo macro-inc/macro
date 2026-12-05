@@ -24,10 +24,22 @@ impl<A> EntityAccessDirectory<A> {
     }
 }
 
+/// Classified as webhook ingestion does: only an unavailable backend is worth
+/// retrying. A missing entity has no accessors, and a bug or bad data fails
+/// the same way on every attempt.
 fn lookup_error(error: AccessError) -> AccessLookupError {
     match error {
-        AccessError::BadRequest(message) => AccessLookupError::Unsupported(message.to_owned()),
-        other => AccessLookupError::Failed(rootcause::report!(other).into_dynamic()),
+        AccessError::BadRequest(message) | AccessError::NotFound(message) => {
+            AccessLookupError::Unsupported(message.to_owned())
+        }
+        AccessError::Unavailable(_) => {
+            AccessLookupError::Failed(rootcause::report!(error).into_dynamic())
+        }
+        AccessError::Internal(_)
+        | AccessError::Unauthorized
+        | AccessError::UnauthorizedWithMessage(_) => {
+            AccessLookupError::Permanent(rootcause::report!(error).into_dynamic())
+        }
     }
 }
 

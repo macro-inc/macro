@@ -133,6 +133,39 @@ async fn replay_closes_as_lagged_when_access_cannot_be_resolved() {
     }
 }
 
+/// A replayed event whose lookup fails permanently (a deleted call's bad
+/// data, a bug) admits nobody: replay skips it and continues, rather than
+/// closing at it on every resume.
+#[tokio::test(start_paused = true)]
+async fn replay_skips_an_event_whose_access_fails_permanently_and_continues() {
+    let (harness, reader) = flagged();
+    harness
+        .access
+        .grant(EntityType::Channel, CHANNEL, reader.as_ref());
+    let start = harness.publish(doc_event("document.created")).await;
+    harness
+        .publish(public(
+            event("message.posted", "channel", CHANNEL),
+            entity(EntityType::Channel, CHANNEL),
+        ))
+        .await;
+    let after = harness.publish(doc_event("document.updated")).await;
+    harness.access.break_entity(EntityType::Channel, CHANNEL);
+
+    let mut stream = harness
+        .open(
+            person(&reader),
+            WebhookScope::User,
+            filter(&["message.posted", "document.updated"]),
+            Some(start.to_string()),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(next_id(&mut stream).await, Some(after.to_string()));
+    assert_eq!(next_id(&mut stream).await, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_cursor_older_than_the_window_is_refused() {
     let (harness, reader) = flagged();

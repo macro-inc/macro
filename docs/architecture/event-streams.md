@@ -61,9 +61,14 @@ turns it into an `event: heartbeat` on every stream.
 - Metrics (`src/metrics.rs`, global OTel meter): `events.stream.open`,
   `events.stream.closes{reason}`, `events.stream.fan_out_lag`,
   `events.log.append_lag`, `events.stream.tail_gaps`. No ids as attributes.
-- An audience lookup that fails is retried twice (50 ms, 250 ms); if it
-  still fails, every stream the event may reach (and a replaying stream)
-  closes as `lagged` instead of skipping it, so resuming clients replay it.
+- Audience lookup errors are classified as webhook ingestion does
+  (`outbound/entity_access.rs`). Only a transient one (`AccessError::Unavailable`)
+  is retried twice (50 ms, 250 ms); if it still fails, every stream the event
+  may reach (and a replaying stream) closes as `lagged` instead of skipping
+  it, so resuming clients replay it. A missing entity (`NotFound`, such as a
+  deleted call) admits nobody, and a permanent error (`Internal`,
+  `Unauthorized`) is logged at error and admits nobody: the event is dropped
+  and no stream closes, so a resume never loops on it.
   Upstream is at most once (no outbox); SSE is at least once
   within the replay window when the client resumes with its cursor.
 - `channel.participant_removed` is `Entity` only (unchanged behaviour of a

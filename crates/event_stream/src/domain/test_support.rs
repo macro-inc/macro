@@ -46,6 +46,8 @@ pub struct AccessState {
     pub fail: bool,
     /// Fail this many more lookups, then answer.
     pub fail_times: usize,
+    /// Entities whose lookups fail permanently (a bug or bad data).
+    pub broken: HashSet<(EntityType, String)>,
 }
 
 #[derive(Clone, Default)]
@@ -79,8 +81,22 @@ impl FakeAccess {
         }
     }
 
-    fn check(&self) -> Result<(), AccessLookupError> {
+    /// Make every lookup of an entity fail permanently.
+    pub fn break_entity(&self, entity_type: EntityType, entity_id: &str) {
+        self.state
+            .lock()
+            .unwrap()
+            .broken
+            .insert((entity_type, entity_id.to_owned()));
+    }
+
+    fn check(&self, entity_type: EntityType, entity_id: &str) -> Result<(), AccessLookupError> {
         let mut state = self.state.lock().unwrap();
+        if state.broken.contains(&(entity_type, entity_id.to_owned())) {
+            return Err(AccessLookupError::Permanent(rootcause::report!(
+                "access broken"
+            )));
+        }
         if state.fail_times > 0 {
             state.fail_times -= 1;
             return Err(AccessLookupError::Failed(rootcause::report!("access blip")));
@@ -138,7 +154,7 @@ impl AccessDirectory for FakeAccess {
         entity_id: &str,
     ) -> Result<Vec<String>, AccessLookupError> {
         self.list_calls.fetch_add(1, Ordering::SeqCst);
-        self.check()?;
+        self.check(entity_type, entity_id)?;
         Ok(self
             .state
             .lock()
@@ -156,7 +172,7 @@ impl AccessDirectory for FakeAccess {
         entity_id: &str,
     ) -> Result<bool, AccessLookupError> {
         self.exact_calls.fetch_add(1, Ordering::SeqCst);
-        self.check()?;
+        self.check(entity_type, entity_id)?;
         Ok(self
             .state
             .lock()
