@@ -10,6 +10,7 @@ use crate::domain::registry::STREAM_BUFFER;
 use crate::domain::stream::{COALESCE_WINDOW, REVALIDATE_INTERVAL, StreamError};
 use crate::domain::test_support::*;
 use event_access::{EntityType, Stage};
+use futures::StreamExt as _;
 use std::sync::atomic::Ordering;
 
 mod heartbeat;
@@ -121,7 +122,12 @@ async fn replay_closes_as_lagged_when_access_cannot_be_resolved() {
         .await
         .unwrap();
 
-    match stream.next_now().await {
+    // The lookup is retried with a backoff before the stream gives up.
+    let item = tokio::time::timeout(std::time::Duration::from_secs(1), stream.items.next())
+        .await
+        .ok()
+        .flatten();
+    match item {
         Some(StreamItem::Control(ControlEvent::Lagged { .. })) => {}
         other => panic!("expected a lagged close, got {other:?}"),
     }
