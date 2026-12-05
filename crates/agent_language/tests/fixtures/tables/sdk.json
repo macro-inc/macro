@@ -324,15 +324,6 @@
       }
      }
     },
-    "origin": {
-     "call": {
-      "hint": "read",
-      "request": true,
-      "returns": {
-       "promise": "opaque"
-      }
-     }
-    },
     "prompt": {
      "call": {
       "hint": "delete",
@@ -4777,16 +4768,6 @@
     },
     "toJSON": "hidden",
     "toTemplate": "hidden",
-    "trigger": {
-     "call": {
-      "hint": "read",
-      "lazy": true,
-      "request": true,
-      "returns": {
-       "promise": "opaque"
-      }
-     }
-    },
     "update": {
      "call": {
       "hint": "write",
@@ -7708,105 +7689,7 @@
       "request": true,
       "returns": {
        "stream": {
-        "oneOf": [
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "AgentSession"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "CalendarEvent"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "CallRecord"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "Channel"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "Chat"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "Company"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "Document",
-             "Spreadsheet",
-             "Task"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "EmailThread"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "channel": {
-            "object": [
-             "Channel"
-            ]
-           },
-           "entity": {
-            "object": [
-             "Message"
-            ]
-           }
-          }
-         },
-         {
-          "record": {
-           "entity": {
-            "object": [
-             "Project"
-            ]
-           }
-          }
-         }
-        ]
+        "shape": "SearchResult"
        }
       }
      }
@@ -7993,7 +7876,7 @@
    }
   }
  },
- "sdk": "fixture:0.7.0+8941d45d6855",
+ "sdk": "fixture:0.7.0+2fea9e5f3f8a",
  "types": {
   "AgentSession": {
    "object": [
@@ -8187,108 +8070,111 @@
    "record": {
     "results": {
      "list": {
-      "oneOf": [
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "AgentSession"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "CalendarEvent"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "CallRecord"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "Channel"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "Chat"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "Company"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "Document",
-           "Spreadsheet",
-           "Task"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "EmailThread"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "channel": {
-          "object": [
-           "Channel"
-          ]
-         },
-         "entity": {
-          "object": [
-           "Message"
-          ]
-         }
-        }
-       },
-       {
-        "record": {
-         "entity": {
-          "object": [
-           "Project"
-          ]
-         }
-        }
-       }
-      ]
+      "shape": "SearchResult"
      }
     }
    }
+  },
+  "SearchResult": {
+   "oneOf": [
+    {
+     "record": {
+      "channel": {
+       "object": [
+        "Channel"
+       ]
+      },
+      "entity": {
+       "object": [
+        "Message"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "AgentSession"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "CalendarEvent"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "CallRecord"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "Channel"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "Chat"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "Company"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "Document",
+        "Spreadsheet",
+        "Task"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "EmailThread"
+       ]
+      }
+     }
+    },
+    {
+     "record": {
+      "entity": {
+       "object": [
+        "Project"
+       ]
+      }
+     }
+    }
+   ]
   },
   "SessionPullRequest": {
    "record": {

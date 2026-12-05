@@ -318,7 +318,8 @@ pub enum KindTableError {
 }
 
 /// Something the loader accepted but the analyzer reads differently than
-/// written: a `oneOf` with no join, which it reads as `opaque`.
+/// written: a `oneOf` whose variants have no join at some position, which it
+/// reads as `opaque` there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KindTableWarning {
     /// Where the kind is, e.g. `search.all`.
@@ -463,64 +464,81 @@ impl KindTable {
     /// The join of a `oneOf`'s variants (5.1): field by field and element by
     /// element, which is sound for a value the SDK has just produced (no
     /// program holds it yet), so containers join covariantly here, unlike
-    /// the analyzer's own join. A field missing from a variant is nullish
-    /// there. `None` when there is no join; the analyzer then reads the
-    /// value as `opaque`.
-    pub fn join_one_of(&self, variants: &[Kind]) -> Option<Kind> {
-        let (first, rest) = variants.split_first()?;
-        rest.iter().try_fold(first.clone(), |joined, variant| {
-            self.join_kinds(&joined, variant)
+    /// the analyzer's own join. A field missing from a variant is absent
+    /// there (the generator lists, in each variant, every field some variant
+    /// holds a non-data value in). Where two variants have no join (data in
+    /// one, an SDK object in the other) that position is `opaque`: a value
+    /// the analyzer only passes back to the SDK or drops, which is sound for
+    /// either variant. [`KindTable::warnings`] lists each such `oneOf`.
+    pub fn join_one_of(&self, variants: &[Kind]) -> Kind {
+        self.join_variants(variants, &mut 0)
+    }
+
+    fn join_variants(&self, variants: &[Kind], conflicts: &mut usize) -> Kind {
+        let Some((first, rest)) = variants.split_first() else {
+            *conflicts += 1;
+            return Kind::Opaque;
+        };
+        rest.iter().fold(first.clone(), |joined, variant| {
+            self.join_kinds(&joined, variant, conflicts)
         })
     }
 
-    /// The join of two kinds, as [`KindTable::join_one_of`] joins variants.
-    fn join_kinds(&self, left: &Kind, right: &Kind) -> Option<Kind> {
-        let left = self.resolve_shape(left)?;
-        let right = self.resolve_shape(right)?;
+    /// The join of two kinds, as [`KindTable::join_one_of`] joins variants,
+    /// counting the positions that became `opaque`.
+    fn join_kinds(&self, left: &Kind, right: &Kind, conflicts: &mut usize) -> Kind {
+        let (Some(left), Some(right)) = (self.resolve_shape(left), self.resolve_shape(right))
+        else {
+            *conflicts += 1;
+            return Kind::Opaque;
+        };
 
         if self.is_data(left) && self.is_data(right) {
-            return Some(Kind::Data);
+            return Kind::Data;
         }
 
         match (left, right) {
-            (Kind::Opaque, Kind::Opaque) => Some(Kind::Opaque),
             (Kind::Object(left), Kind::Object(right)) => {
                 let mut receivers: Vec<String> = left.iter().chain(right).cloned().collect();
                 receivers.sort();
                 receivers.dedup();
-                Some(Kind::Object(receivers))
+                Kind::Object(receivers)
             }
             (Kind::List(left), Kind::List(right)) => {
-                Some(Kind::List(Box::new(self.join_kinds(left, right)?)))
+                Kind::List(Box::new(self.join_kinds(left, right, conflicts)))
             }
             (Kind::Promise(left), Kind::Promise(right)) => {
-                Some(Kind::Promise(Box::new(self.join_kinds(left, right)?)))
+                Kind::Promise(Box::new(self.join_kinds(left, right, conflicts)))
             }
             (Kind::Stream(left), Kind::Stream(right)) => {
-                Some(Kind::Stream(Box::new(self.join_kinds(left, right)?)))
+                Kind::Stream(Box::new(self.join_kinds(left, right, conflicts)))
             }
-            (Kind::Tuple(left), Kind::Tuple(right)) if left.len() == right.len() => left
-                .iter()
-                .zip(right)
-                .map(|(left, right)| self.join_kinds(left, right))
-                .collect::<Option<Vec<_>>>()
-                .map(Kind::Tuple),
+            (Kind::Tuple(left), Kind::Tuple(right)) if left.len() == right.len() => Kind::Tuple(
+                left.iter()
+                    .zip(right)
+                    .map(|(left, right)| self.join_kinds(left, right, conflicts))
+                    .collect(),
+            ),
             (Kind::Record(left), Kind::Record(right)) => {
                 let mut fields = left.clone();
                 for (name, kind) in right {
                     let joined = match fields.get(name) {
-                        Some(existing) => self.join_kinds(existing, kind)?,
+                        Some(existing) => self.join_kinds(existing, kind, conflicts),
                         None => kind.clone(),
                     };
                     fields.insert(name.clone(), joined);
                 }
-                Some(Kind::Record(fields))
+                Kind::Record(fields)
             }
             (Kind::OneOf(variants), other) | (other, Kind::OneOf(variants)) => {
-                let joined = self.join_one_of(variants)?;
-                self.join_kinds(&joined, other)
+                let joined = self.join_variants(variants, conflicts);
+                self.join_kinds(&joined, other, conflicts)
             }
-            _ => None,
+            (Kind::Opaque, Kind::Opaque) => Kind::Opaque,
+            _ => {
+                *conflicts += 1;
+                Kind::Opaque
+            }
         }
     }
 
@@ -593,10 +611,14 @@ impl KindTable {
                 for item in variants {
                     self.collect_one_of_warnings(item, at, warnings);
                 }
-                if self.join_one_of(variants).is_none() {
+                let mut conflicts = 0;
+                self.join_variants(variants, &mut conflicts);
+                if conflicts > 0 {
                     warnings.push(KindTableWarning {
                         at: at.to_owned(),
-                        message: "a `oneOf` whose variants have no join; read as opaque".to_owned(),
+                        message: format!(
+                            "a `oneOf` whose variants have no join at {conflicts} position(s), read as opaque there"
+                        ),
                     });
                 }
             }

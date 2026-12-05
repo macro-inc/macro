@@ -172,11 +172,11 @@ impl<'t> TableView<'t> {
             Table::Shape(name) => self.shape(name),
             Table::Promise(item) => Kind::promise(self.resolve(item)),
             Table::Stream(item) => Kind::stream(self.resolve(item)),
-            // The loader's join of the variants, or `Opaque` (5.1).
-            Table::OneOf(variants) => match self.table.join_one_of(variants) {
-                Some(joined) => self.resolve(&joined),
-                None => Kind::Opaque,
-            },
+            // The loader's join of the variants, `Opaque` where they conflict (5.1).
+            Table::OneOf(variants) => {
+                let joined = self.table.join_one_of(variants);
+                self.resolve(&joined)
+            }
         }
     }
 }

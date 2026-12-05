@@ -393,7 +393,8 @@ fn one_of_is_joined_field_by_field_or_read_as_opaque() {
         table.warnings(),
         [KindTableWarning {
             at: "tasks.mixed".to_owned(),
-            message: "a `oneOf` whose variants have no join; read as opaque".to_owned()
+            message: "a `oneOf` whose variants have no join at 1 position(s), read as opaque there"
+                .to_owned()
         }]
     );
 
@@ -408,13 +409,13 @@ fn one_of_is_joined_field_by_field_or_read_as_opaque() {
     };
     assert_eq!(
         table.join_one_of(variants),
-        Some(Kind::Record(BTreeMap::from([
+        Kind::Record(BTreeMap::from([
             ("channel".to_owned(), Kind::Object(vec!["macro".to_owned()])),
             (
                 "entity".to_owned(),
                 Kind::Object(vec!["Task".to_owned(), "tasks".to_owned()])
             ),
-        ])))
+        ]))
     );
 
     let Lookup::Call(lists) = table.lookup("tasks", "lists") else {
@@ -425,24 +426,53 @@ fn one_of_is_joined_field_by_field_or_read_as_opaque() {
     };
     assert_eq!(
         table.join_one_of(variants),
-        Some(Kind::List(Box::new(Kind::Object(vec![
+        Kind::List(Box::new(Kind::Object(vec![
             "Task".to_owned(),
             "tasks".to_owned()
-        ]))))
+        ])))
     );
 
-    // Data and a record of data join; a data variant and an object do not.
+    // Data and a record of data join; a data variant and an object do not,
+    // and only the position where they meet is opaque.
     assert_eq!(
         table.join_one_of(&[Kind::Data, Kind::Record(BTreeMap::new())]),
-        Some(Kind::Data)
+        Kind::Data
     );
     assert_eq!(
         table.join_one_of(&[Kind::Data, Kind::Object(vec!["Task".to_owned()])]),
-        None
+        Kind::Opaque
+    );
+    let knob = |value: Kind| {
+        Kind::Record(BTreeMap::from([
+            ("value".to_owned(), value),
+            ("owner".to_owned(), Kind::Object(vec!["Task".to_owned()])),
+        ]))
+    };
+    assert_eq!(
+        table.join_one_of(&[
+            knob(Kind::Data),
+            knob(Kind::Object(vec!["tasks".to_owned()]))
+        ]),
+        knob(Kind::Opaque)
     );
 }
 
 #[test]
-fn the_embedded_table_joins_every_one_of() {
-    assert_eq!(table().warnings(), []);
+fn the_embedded_table_joins_the_shapes_programs_build() {
+    // A union whose variants hold data in one place and a handle in the
+    // other (a knob's `value`) is opaque at that place only; the shapes a
+    // program builds and passes to the SDK join everywhere else.
+    let warned: Vec<&str> = table().warnings().iter().map(|w| w.at.as_str()).collect();
+    for shape in [
+        "types.RoutineOptions",
+        "types.RoutineTriggerOptions",
+        "types.RoutineStepOptions",
+        "types.EntityReference",
+        "search.all",
+    ] {
+        assert!(
+            !warned.contains(&shape),
+            "{shape} has a conflict: {warned:?}"
+        );
+    }
 }
