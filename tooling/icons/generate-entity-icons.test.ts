@@ -1,9 +1,35 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { committedIconNames, validateCatalog } from "./generate-entity-icons";
+
+// Variables that would point git, run from a hook or `git rebase --exec`, at the real repository.
+const repositoryVariables = [
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_COMMON_DIR",
+];
+const savedEnvironment = { ...process.env };
+
+// Keep every git call here, ours and committedIconNames', inside the temporary repository.
+beforeAll(() => {
+	for (const name of Object.keys(process.env)) {
+		if (repositoryVariables.includes(name) || name.startsWith("GIT_CONFIG")) {
+			delete process.env[name];
+		}
+	}
+	process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+	process.env.GIT_CONFIG_NOSYSTEM = "1";
+});
+
+afterAll(() => {
+	for (const name of Object.keys(process.env)) delete process.env[name];
+	Object.assign(process.env, savedEnvironment);
+});
 
 const icons = new Map([
 	["star", '<svg data-macro-icon="star"><path d="M1 2L3 4"/></svg>'],
@@ -107,12 +133,23 @@ describe("permanent entity icon catalog", () => {
 
 	it("retains committed names through manifest moves, trimming, and discarded merge changes", async () => {
 		const root = await mkdtemp(join(tmpdir(), "entity-icons-history-"));
+		// Identity per command, so no config file is written.
 		const git = (...args: string[]) =>
-			execFileSync("git", args, { cwd: root, stdio: "pipe" });
+			execFileSync(
+				"git",
+				[
+					"-c",
+					"user.name=Test",
+					"-c",
+					"user.email=test@example.com",
+					"-c",
+					"core.hooksPath=/dev/null",
+					...args,
+				],
+				{ cwd: root, stdio: "pipe" },
+			);
 		try {
 			git("init", "-q");
-			git("config", "user.name", "Test");
-			git("config", "user.email", "user@example.com");
 			await mkdir(join(root, "tooling/icons"), { recursive: true });
 			const path = join(root, "tooling/icons/entity-icon-names.json");
 			await writeFile(path, JSON.stringify(["retired", "star"]));
