@@ -37,7 +37,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use teammate_guest_protocol::command::RuntimeOutcome;
 use teammate_guest_protocol::runtime::{
-    BundleOrigin, GuestRuntimeOutcome, RuntimeBundle, RuntimePhase, RuntimeUpdateProgress,
+    BundleOrigin, GuestRuntimeOutcome, RuntimeBundle, RuntimePhase, RuntimeRefusal,
+    RuntimeUpdateProgress,
 };
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::Instrument as _;
@@ -106,25 +107,34 @@ pub(crate) struct RustTransaction<Service, View, Download> {
     timing: TransactionTiming,
 }
 
-/// Why a transaction ended without applying, and the result it reports.
+/// Why a transaction ended without applying, which decides the result it
+/// reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Stop {
-    result: GuestRuntimeOutcome,
-    /// Fixed text or a revision: never a path or anything the agent wrote.
-    reason: String,
+enum Stop {
+    Refused(RuntimeRefusal),
+    /// Fixed text.
+    Busy(&'static str),
+    /// Fixed text and a revision: never a path or anything else the agent
+    /// wrote.
+    Incompatible(String),
 }
 
-fn refused(reason: &str) -> Stop {
-    Stop {
-        result: GuestRuntimeOutcome::Refused,
-        reason: reason.to_owned(),
+impl Stop {
+    fn result(&self) -> GuestRuntimeOutcome {
+        match self {
+            Self::Refused(reason) => GuestRuntimeOutcome::Refused { reason: *reason },
+            Self::Busy(_) => GuestRuntimeOutcome::Busy {},
+            Self::Incompatible(_) => GuestRuntimeOutcome::Incompatible {},
+        }
     }
-}
 
-fn busy(reason: &str) -> Stop {
-    Stop {
-        result: GuestRuntimeOutcome::Busy,
-        reason: reason.to_owned(),
+    /// The span's `reason`: a refusal's string form, or the text.
+    fn reason(&self) -> &str {
+        match self {
+            Self::Refused(reason) => reason.into(),
+            Self::Busy(reason) => reason,
+            Self::Incompatible(reason) => reason,
+        }
     }
 }
 
@@ -444,7 +454,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         runtimes: &[&Path],
     ) -> Result<(), Stop> {
         let Some(good) = self.view.read(&self.paths.last_good).await else {
-            return Err(refused("invalid last-good revision"));
+            return Err(Stop::Refused(RuntimeRefusal::LastGoodRevisionUnreadable));
         };
         self.verify_revisions(&[head.as_str(), trimmed(&good)], runtimes)
             .await
@@ -456,10 +466,9 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             if !self.compatible(revision, runtimes).await {
                 let named =
                     Commit::parse(revision).map_or("that is not a commit id", |_| *revision);
-                return Err(Stop {
-                    result: GuestRuntimeOutcome::Incompatible,
-                    reason: format!("behavior revision {named} is incompatible"),
-                });
+                return Err(Stop::Incompatible(format!(
+                    "behavior revision {named} is incompatible"
+                )));
             }
         }
         Ok(())
@@ -472,13 +481,11 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             .ok()
             .and_then(|text| Url::parse(text.trim()).ok())
             .and_then(|url| BundleOrigin::new(url).ok())
-            .ok_or_else(|| refused("invalid runtime bucket record"))?;
+            .ok_or(Stop::Refused(RuntimeRefusal::NoBundleOrigin))?;
         if !bundle.valid(&origin) {
-            return Err(refused(
-                "URL is not the requested version's bundle in this computer's runtime bucket",
-            ));
+            return Err(Stop::Refused(RuntimeRefusal::NotFromBundleOrigin));
         }
-        Commit::parse(&bundle.version).ok_or_else(|| refused("invalid bundle request"))
+        Commit::parse(&bundle.version).ok_or(Stop::Refused(RuntimeRefusal::MalformedRequest))
     }
 
     /// Stage `bundle` as `version`'s bundle, unless it already is.
@@ -491,7 +498,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         if self.bundles.staged(version) {
             return match self.bundles.identity(&Selection::Bundle(version.clone())) {
                 Ok(staged) if staged == identity => Ok(()),
-                _ => Err(refused("version already staged with a different digest")),
+                _ => Err(Stop::Refused(RuntimeRefusal::StagedWithAnotherDigest)),
             };
         }
 
@@ -499,7 +506,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             .bundles
             .stage()
             .inspect_err(|error| tracing::error!(error = %error, "the bundle could not be staged"))
-            .map_err(|_| refused("the bundle could not be staged"))?;
+            .map_err(|_| Stop::Refused(RuntimeRefusal::StageUnavailable))?;
         let archive = stage.path().join("archive");
 
         let span = phase_span(RuntimePhase::Download);
@@ -512,7 +519,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
                 |error| tracing::warn!(parent: &span, error = %error, "the bundle download failed"),
             );
         span.record("completed", downloaded.is_ok());
-        downloaded.map_err(|_| refused("bundle download failed"))?;
+        downloaded.map_err(|_| Stop::Refused(RuntimeRefusal::DownloadFailed))?;
 
         let span = phase_span(RuntimePhase::Digest);
         let digest = bundle.digest.clone();
@@ -524,7 +531,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
                 .is_ok_and(|matched| matched.is_ok_and(|matched| matched));
         span.record("completed", matched);
         if !matched {
-            return Err(refused("bundle digest mismatch"));
+            return Err(Stop::Refused(RuntimeRefusal::DigestMismatch));
         }
 
         let span = phase_span(RuntimePhase::Extract);
@@ -545,13 +552,13 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
                 .install_stage(&runtime, version)
                 .map_err(|error| {
                     tracing::error!(parent: &span, error = %error, "the bundle could not be installed");
-                    refused("the bundle could not be installed")
+                    Stop::Refused(RuntimeRefusal::BundleNotInstalled)
                 }),
             Ok(Err(error)) => {
                 tracing::warn!(parent: &span, error = %error, "the bundle could not be extracted");
-                Err(refused(error.reason()))
+                Err(Stop::Refused(error.refusal()))
             }
-            Err(_) => Err(refused("the bundle could not be extracted")),
+            Err(_) => Err(Stop::Refused(RuntimeRefusal::ExtractFailed)),
         };
         span.record("completed", extracted.is_ok());
         extracted
@@ -572,32 +579,33 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         let previous_identity = self
             .bundles
             .identity(previous)
-            .map_err(|_| Unowned(refused("the selected runtime has no identity")))?;
+            .map_err(|_| Unowned(Stop::Refused(RuntimeRefusal::SelectedRuntimeUnidentified)))?;
         let invocation = self
             .service
             .invocation()
             .await
-            .ok_or_else(|| Unowned(refused("baseline agent is inactive")))?;
-        let head = self
-            .head_revision()
-            .await
-            .ok_or_else(|| Unowned(refused("could not resolve the live revision")))?;
+            .ok_or(Unowned(Stop::Refused(RuntimeRefusal::AgentInactive)))?;
+        let head = self.head_revision().await.ok_or(Unowned(Stop::Refused(
+            RuntimeRefusal::LiveRevisionUnresolved,
+        )))?;
         let boot_revision = self
             .view
             .read(&self.paths.boot_head)
             .await
-            .ok_or_else(|| Unowned(refused("invalid boot revision")))?;
+            .ok_or(Unowned(Stop::Refused(RuntimeRefusal::BootRevisionInvalid)))?;
         let boot_revision = match Commit::parse(trimmed(&boot_revision)) {
             Some(boot) if self.view.behavior_matches(&boot, &head).await => boot,
-            _ => return Err(Unowned(refused("the live behavior differs from HEAD"))),
+            _ => {
+                return Err(Unowned(Stop::Refused(
+                    RuntimeRefusal::LiveBehaviorDiffersFromHead,
+                )));
+            }
         };
         if !self
             .baseline_receipt(&invocation, &previous_identity, &boot_revision)
             .await
         {
-            return Err(Unowned(refused(
-                "baseline has no matching chat readiness receipt",
-            )));
+            return Err(Unowned(Stop::Refused(RuntimeRefusal::NoReadinessReceipt)));
         }
 
         let identity = format!("{}:{}", version.as_str(), bundle.digest);
@@ -627,11 +635,11 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         };
         self.bundles
             .record(&journal)
-            .map_err(|_| Unowned(refused("the runtime journal could not be written")))?;
+            .map_err(|_| Unowned(Stop::Refused(RuntimeRefusal::JournalNotWritten)))?;
         // From here every stop goes through the journal.
         self.bundles
             .raise_fence(&token)
-            .map_err(|_| Owned(refused("the fence could not be raised")))?;
+            .map_err(|_| Owned(Stop::Refused(RuntimeRefusal::FenceNotRaised)))?;
 
         let span = phase_span(RuntimePhase::DrainWait);
         let _ = progress.send(RuntimeUpdateProgress::Fenced {});
@@ -641,7 +649,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             .await;
         span.record("completed", drained);
         if !drained {
-            return Err(Owned(busy("active work did not drain")));
+            return Err(Owned(Stop::Busy("active work did not drain")));
         }
 
         let span = phase_span(RuntimePhase::Switch);
@@ -676,12 +684,12 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         .await;
         span.record("completed", ready);
         if !ready {
-            return Err(Owned(refused("candidate did not become ready")));
+            return Err(Owned(Stop::Refused(RuntimeRefusal::CandidateNotReady)));
         }
         tracing::info!(identity = %identity, "the new runtime is ready");
         self.bundles
             .clear()
-            .map_err(|_| Owned(refused("the runtime journal could not be cleared")))
+            .map_err(|_| Owned(Stop::Refused(RuntimeRefusal::JournalNotCleared)))
     }
 
     /// The switch, once drained: under the restart and land locks, nothing
@@ -692,30 +700,30 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             .lock_restarts(&self.paths.restart_lock)
             .ok()
             .flatten()
-            .ok_or_else(|| busy("agent restart is in progress"))?;
+            .ok_or(Stop::Busy("agent restart is in progress"))?;
         from.held.restart = Some(restart);
         let land = self
             .view
             .lock_land()
             .await
-            .ok_or_else(|| busy("a land or commit is in progress"))?;
+            .ok_or(Stop::Busy("a land or commit is in progress"))?;
         from.held.land = Some(land);
 
         let head = self
             .head_revision()
             .await
-            .ok_or_else(|| refused("could not resolve the live revision"))?;
+            .ok_or(Stop::Refused(RuntimeRefusal::LiveRevisionUnresolved))?;
         if !self.view.behavior_matches(from.boot_revision, &head).await {
-            return Err(refused("behavior changed while draining"));
+            return Err(Stop::Refused(RuntimeRefusal::BehaviorChangedWhileDraining));
         }
         if self.view.restart_marker().await != *from.restart_before {
-            return Err(busy("agent restart requested while draining"));
+            return Err(Stop::Busy("agent restart requested while draining"));
         }
         if !self
             .baseline_receipt(from.invocation, from.previous_identity, from.boot_revision)
             .await
         {
-            return Err(refused("baseline changed while draining"));
+            return Err(Stop::Refused(RuntimeRefusal::BaselineChangedWhileDraining));
         }
         self.verify_live_and_last_good(&head, from.runtimes).await?;
 
@@ -723,16 +731,16 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         from.journal.phase = JournalPhase::Swapping;
         self.bundles
             .record(from.journal)
-            .map_err(|_| refused("the runtime journal could not be written"))?;
+            .map_err(|_| Stop::Refused(RuntimeRefusal::JournalNotWritten))?;
         self.bundles
             .select(&Selection::Bundle(from.version.clone()))
-            .map_err(|_| refused("the runtime could not be selected"))
+            .map_err(|_| Stop::Refused(RuntimeRefusal::NotSelected))
     }
 
     /// End an owned transaction that stopped: a drain or switch that never
     /// swapped only releases the fence; one that swapped rolls back.
     async fn abort(&self, stop: Stop) -> GuestRuntimeOutcome {
-        tracing::Span::current().record("reason", stop.reason.as_str());
+        tracing::Span::current().record("reason", stop.reason());
         let swapped = matches!(
             self.bundles.journal(),
             Ok(Some(Journal {
@@ -744,20 +752,20 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             if self.reconcile(Mode::Recover).await.is_err() {
                 self.bundles.remove_fence();
             }
-            return stop.result;
+            return stop.result();
         }
 
         let span = phase_span(RuntimePhase::Rollback);
         let rolled_back = self.reconcile(Mode::Recover).instrument(span.clone()).await;
         span.record("completed", rolled_back.is_ok());
         match rolled_back {
-            Ok(()) => GuestRuntimeOutcome::RolledBack,
+            Ok(()) => GuestRuntimeOutcome::RolledBack {},
             Err(Unreconciled::Kept) => {
                 // Release the dispatcher even though the journal stays.
                 self.bundles.remove_fence();
-                GuestRuntimeOutcome::RollbackFailed
+                GuestRuntimeOutcome::RollbackFailed {}
             }
-            Err(Unreconciled::NotReady) => GuestRuntimeOutcome::RollbackFailed,
+            Err(Unreconciled::NotReady) => GuestRuntimeOutcome::RollbackFailed {},
         }
     }
 
@@ -772,8 +780,9 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             }
             Err(error) => {
                 tracing::error!(error = %error, "the runtime lock could not be taken");
-                span.record("reason", "the runtime lock could not be taken");
-                return Err(finished(GuestRuntimeOutcome::Refused, None));
+                let stop = Stop::Refused(RuntimeRefusal::LockUnavailable);
+                span.record("reason", stop.reason());
+                return Err(finished(stop.result(), None));
             }
         };
         self.bundles.remove_stages();
@@ -833,23 +842,18 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             Ok(lock) => lock,
             Err(outcome) => return outcome,
         };
+        let stop = |stop: Stop| {
+            span.record("reason", stop.reason());
+            finished(stop.result(), None)
+        };
         let version = match self.checked_version(bundle) {
             Ok(version) => version,
-            Err(stop) => {
-                span.record("reason", stop.reason.as_str());
-                return finished(stop.result, None);
-            }
+            Err(reason) => return stop(reason),
         };
         let previous = match self.bundles.selection() {
-            Ok(Selection::None) => {
-                span.record("reason", "no runtime is installed: install one instead");
-                return finished(GuestRuntimeOutcome::Refused, None);
-            }
+            Ok(Selection::None) => return stop(Stop::Refused(RuntimeRefusal::NotInstalled)),
             Ok(previous) => previous,
-            Err(_) => {
-                span.record("reason", "the runtime selection names no bundle version");
-                return finished(GuestRuntimeOutcome::Refused, None);
-            }
+            Err(_) => return stop(Stop::Refused(RuntimeRefusal::UnreadableSelection)),
         };
         span.record("from_version", previous.to_string());
         let _ = progress.send(RuntimeUpdateProgress::Replacing {
@@ -864,10 +868,10 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             .replace(bundle, &version, &previous, &progress, &mut held)
             .await
         {
-            Ok(()) => GuestRuntimeOutcome::Applied,
+            Ok(()) => GuestRuntimeOutcome::Applied {},
             Err(Failure::Unowned(stop)) => {
-                span.record("reason", stop.reason.as_str());
-                stop.result
+                span.record("reason", stop.reason());
+                stop.result()
             }
             Err(Failure::Owned(stop)) => self.abort(stop).await,
         };
@@ -882,8 +886,8 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             Err(outcome) => return outcome,
         };
         let stop = |stop: Stop| {
-            span.record("reason", stop.reason.as_str());
-            finished(stop.result, None)
+            span.record("reason", stop.reason());
+            finished(stop.result(), None)
         };
         let version = match self.checked_version(bundle) {
             Ok(version) => version,
@@ -897,16 +901,16 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             && *selected == version
         {
             return match self.bundles.identity(&Selection::Bundle(selected.clone())) {
-                Ok(staged) if staged == identity => finished(GuestRuntimeOutcome::Applied, None),
-                _ => stop(refused("version already staged with a different digest")),
+                Ok(staged) if staged == identity => finished(GuestRuntimeOutcome::Applied {}, None),
+                _ => stop(Stop::Refused(RuntimeRefusal::StagedWithAnotherDigest)),
             };
         }
         // A running agent's runtime is replaced by an update, which drains it.
         if self.service.running().await {
-            return stop(refused("the agent is running: update its runtime instead"));
+            return stop(Stop::Refused(RuntimeRefusal::AgentRunning));
         }
         if !matches!(selection, Ok(Selection::None)) {
-            return stop(refused("a runtime is already installed: update it instead"));
+            return stop(Stop::Refused(RuntimeRefusal::AlreadyInstalled));
         }
 
         if let Err(reason) = self.stage(bundle, &version, &identity).await {
@@ -927,7 +931,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             }
         }
         if self.bundles.select(&Selection::Bundle(version)).is_err() {
-            return stop(refused("the runtime could not be selected"));
+            return stop(Stop::Refused(RuntimeRefusal::NotSelected));
         }
         // The agent's unit waits for a selection: start it now. Without its
         // environment yet, its other condition keeps it down until
@@ -936,6 +940,6 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
         if !self.service.restart().await {
             tracing::warn!("the agent did not start on its first runtime");
         }
-        finished(GuestRuntimeOutcome::Applied, None)
+        finished(GuestRuntimeOutcome::Applied {}, None)
     }
 }

@@ -26,7 +26,7 @@ use crate::domain::release_channel::{
 };
 use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
+    RuntimeBundle, RuntimeRefusal, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -193,6 +193,8 @@ pub enum RuntimeOutcome {
         id: Uuid,
         /// Its outcome.
         result: Option<RuntimeUpdateOutcome>,
+        /// Why the guest refused it, when it did.
+        refusal: Option<RuntimeRefusal>,
     },
 }
 
@@ -409,9 +411,11 @@ where
             }
             RuntimeCommand::Status { id } => {
                 let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
+                let result = updates.outcome(id).await?;
                 Ok(RuntimeOutcome::Status {
                     id,
-                    result: updates.outcome(id).await?,
+                    result: result.map(|result| result.outcome),
+                    refusal: result.and_then(|result| result.refusal),
                 })
             }
         }

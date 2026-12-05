@@ -9,8 +9,8 @@ use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::ChannelName;
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_update::{
-    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress, RuntimeUpdates,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeRefusal, RuntimeUpdate, RuntimeUpdateDowntime,
+    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
 };
 
 /// One stored request and its timing stamps.
@@ -28,6 +28,8 @@ pub struct StoredRuntimeUpdate {
     pub lease_holder: Option<Uuid>,
     /// The terminal outcome.
     pub outcome: Option<RuntimeUpdateOutcome>,
+    /// Why the guest refused it.
+    pub refusal: Option<RuntimeRefusal>,
     /// The runtime it replaced.
     pub from_version: Option<String>,
     /// When the fence went up.
@@ -63,6 +65,7 @@ impl StoredRuntimeUpdate {
             deadline: now() + Duration::minutes(65),
             lease_holder: None,
             outcome: None,
+            refusal: None,
             from_version: None,
             fenced_at: None,
             restarted_at: None,
@@ -240,13 +243,16 @@ impl RuntimeUpdates for FakeRepo {
     async fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> Result<Option<RuntimeUpdateOutcome>, FakeError> {
+    ) -> Result<Option<RuntimeUpdateResult>, FakeError> {
         let updates = self.runtime_updates.lock().unwrap();
         let update = updates
             .iter()
             .find(|update| update.id == id)
             .ok_or(FakeError::Storage)?;
-        Ok(update.outcome)
+        Ok(update.outcome.map(|outcome| RuntimeUpdateResult {
+            outcome,
+            refusal: update.refusal,
+        }))
     }
 
     async fn claim_runtime_update(
@@ -370,11 +376,12 @@ impl RuntimeUpdates for FakeRepo {
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> Result<bool, FakeError> {
         Ok(self
             .leased_runtime_update(holder, id, |update| {
-                update.outcome = Some(outcome);
+                update.outcome = Some(result.outcome);
+                update.refusal = result.refusal;
                 update.lease_holder = None;
                 update.finished_at = Some(now());
             })

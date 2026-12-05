@@ -13,7 +13,10 @@ use crate::frame::{
     Build, Envelope, GuestEvent, GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
     Progress,
 };
-use crate::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeUpdateProgress};
+use crate::runtime::{
+    GuestRuntimeOutcome, GuestRuntimeOutcomeKind, RuntimeBundle, RuntimeRefusal,
+    RuntimeUpdateProgress,
+};
 
 fn bundle() -> RuntimeBundle {
     RuntimeBundle {
@@ -72,13 +75,32 @@ fn outcomes() -> Vec<GuestOutcome> {
     outcomes.extend(
         AgentRefusal::iter().map(|reason| GuestOutcome::Agent(AgentOutcome::Refused { reason })),
     );
-    outcomes.extend(GuestRuntimeOutcome::iter().map(|result| {
+    outcomes.extend(runtime_results().into_iter().map(|result| {
         GuestOutcome::Runtime(RuntimeOutcome::Finished {
             result,
             from: Some("c".repeat(40)),
         })
     }));
     outcomes
+}
+
+/// Every runtime result, every refusal among them, so a new kind fails
+/// here until it has one.
+fn runtime_results() -> Vec<GuestRuntimeOutcome> {
+    GuestRuntimeOutcomeKind::iter()
+        .flat_map(|kind| match kind {
+            GuestRuntimeOutcomeKind::Applied => vec![GuestRuntimeOutcome::Applied {}],
+            GuestRuntimeOutcomeKind::Refused => RuntimeRefusal::iter()
+                .map(|reason| GuestRuntimeOutcome::Refused { reason })
+                .collect(),
+            GuestRuntimeOutcomeKind::RolledBack => vec![GuestRuntimeOutcome::RolledBack {}],
+            GuestRuntimeOutcomeKind::RollbackFailed => {
+                vec![GuestRuntimeOutcome::RollbackFailed {}]
+            }
+            GuestRuntimeOutcomeKind::Busy => vec![GuestRuntimeOutcome::Busy {}],
+            GuestRuntimeOutcomeKind::Incompatible => vec![GuestRuntimeOutcome::Incompatible {}],
+        })
+        .collect()
 }
 
 #[test]
@@ -157,6 +179,38 @@ fn the_json_is_flat_and_camel_case() {
         json["browserNetwork"]["MACRO_BROWSER_NETWORK_KEY"],
         "secret-value"
     );
+}
+
+#[test]
+fn a_refusal_carries_its_reason_and_nothing_else() {
+    let outcome = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::Refused {
+            reason: RuntimeRefusal::NoReadinessReceipt,
+        },
+        from: None,
+    });
+    let json = serde_json::to_value(&outcome).expect("serializes");
+    assert_eq!(
+        json["result"],
+        serde_json::json!({"outcome": "refused", "reason": "noReadinessReceipt"})
+    );
+    assert_eq!(
+        <&str>::from(RuntimeRefusal::NoReadinessReceipt),
+        "noReadinessReceipt"
+    );
+
+    for json in [
+        r#"{"outcome": "refused"}"#,
+        r#"{"outcome": "refused", "reason": "noReadinessReceipt", "detail": "x"}"#,
+        r#"{"outcome": "refused", "reason": "the baseline has no receipt"}"#,
+        r#"{"outcome": "applied", "reason": "noReadinessReceipt"}"#,
+        r#""refused""#,
+    ] {
+        assert!(
+            serde_json::from_str::<GuestRuntimeOutcome>(json).is_err(),
+            "{json}"
+        );
+    }
 }
 
 #[test]

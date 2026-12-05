@@ -57,7 +57,7 @@ use hosted_runtimes::domain::guest::{
 };
 use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::DesiredBundle;
-use hosted_runtimes::domain::runtime_update::RuntimeUpdateOutcome;
+use hosted_runtimes::domain::runtime_update::RuntimeUpdateResult;
 use teammate_guest_protocol::command::{
     AgentOutcome, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };
@@ -850,6 +850,7 @@ pub(crate) async fn ensure_runtime<CommandStore: GuestCommandStore, Bus: GuestCo
         version = tracing::field::Empty,
         release = tracing::field::Empty,
         outcome = tracing::field::Empty,
+        refusal = tracing::field::Empty,
         recorded = tracing::field::Empty,
     );
     *installed = install_desired_runtime(commands, computer_id, desired)
@@ -894,9 +895,13 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
     let (progress, _) = mpsc::unbounded_channel();
     match commands.send(computer_id, envelope, progress).await {
         Ok(GuestOutcome::Runtime(RuntimeOutcome::Finished { result, .. })) => {
-            let outcome: RuntimeUpdateOutcome = result.into();
+            let RuntimeUpdateResult { outcome, refusal } = result.into();
             span.record("outcome", outcome.as_ref());
-            if result == GuestRuntimeOutcome::Applied {
+            let refusal = refusal.map(<&str>::from);
+            if let Some(refusal) = refusal {
+                span.record("refusal", refusal);
+            }
+            if result == (GuestRuntimeOutcome::Applied {}) {
                 // The guest runs it either way; an unrecorded install only
                 // costs a release rollout update to the same release.
                 match (desired.installed)(computer_id, release).await {
@@ -910,7 +915,7 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
                 }
                 return true;
             }
-            tracing::error!(%computer_id, outcome = outcome.as_ref(), "a guest could not install its first runtime");
+            tracing::error!(%computer_id, outcome = outcome.as_ref(), refusal, "a guest could not install its first runtime");
             false
         }
         Ok(other) => {

@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress,
-    RuntimeUpdates,
+    RuntimeBundle, RuntimeRefusal, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
 };
 
 /// A running agent computer on a Firecracker host, one with a connection.
@@ -122,7 +122,7 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
         None
     );
     assert!(
-        repo.finish_runtime_update(holder, id, RuntimeUpdateOutcome::Applied)
+        repo.finish_runtime_update(holder, id, RuntimeUpdateOutcome::Applied.into())
             .await
             .unwrap()
     );
@@ -159,7 +159,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
         .unwrap()
     );
     assert!(
-        repo.finish_runtime_update(holder, older, RuntimeUpdateOutcome::RolledBack)
+        repo.finish_runtime_update(holder, older, RuntimeUpdateOutcome::RolledBack.into())
             .await
             .unwrap()
     );
@@ -202,7 +202,7 @@ async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
         .unwrap()
     );
     assert!(
-        repo.finish_runtime_update(holder, update, RuntimeUpdateOutcome::RollbackFailed)
+        repo.finish_runtime_update(holder, update, RuntimeUpdateOutcome::RollbackFailed.into())
             .await
             .unwrap()
     );
@@ -235,15 +235,61 @@ async fn a_busy_or_incompatible_update_is_recorded_as_such(pool: PgPool) {
             .unwrap()
             .unwrap();
         assert!(
-            repo.finish_runtime_update(holder, update, outcome)
+            repo.finish_runtime_update(holder, update, outcome.into())
                 .await
                 .unwrap()
         );
         assert_eq!(
             repo.runtime_update_outcome(update).await.unwrap(),
-            Some(outcome)
+            Some(outcome.into())
         );
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_guest_refusal_is_recorded_with_its_reason(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let update = repo
+        .request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = Uuid::now_v7();
+    repo.claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let refused = RuntimeUpdateResult {
+        outcome: RuntimeUpdateOutcome::Refused,
+        refusal: Some(RuntimeRefusal::NoReadinessReceipt),
+    };
+    assert!(
+        repo.finish_runtime_update(holder, update, refused)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.runtime_update_outcome(update).await.unwrap(),
+        Some(refused)
+    );
+    let stored = sqlx::query_scalar!(
+        "SELECT refusal FROM agent_runtime_update WHERE id = $1",
+        update
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.as_deref(), Some("noReadinessReceipt"));
+
+    // A reason is only ever a refusal's.
+    let applied_with_reason = sqlx::query!(
+        "UPDATE agent_runtime_update SET outcome = 'applied' WHERE id = $1",
+        update
+    )
+    .execute(&pool)
+    .await;
+    assert!(applied_with_reason.is_err());
 }
 
 /// Another running agent computer like `first`, for teammate `n`.
@@ -387,7 +433,7 @@ async fn settle(
         .unwrap();
     assert_eq!(claimed.computer, computer);
     assert!(
-        repo.finish_runtime_update(holder, claimed.id, outcome)
+        repo.finish_runtime_update(holder, claimed.id, outcome.into())
             .await
             .unwrap()
     );
@@ -503,7 +549,7 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             batch: 1,
         })
     );
-    repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied)
+    repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied.into())
         .await
         .unwrap();
 
@@ -1408,7 +1454,7 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
         .await
         .unwrap();
     assert!(
-        repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied)
+        repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied.into())
             .await
             .unwrap()
     );
@@ -1592,7 +1638,7 @@ async fn finishing_an_update_and_starting_the_next_never_deadlock(pool: PgPool) 
             .unwrap();
         let next = bundle(&format!("{:f>40}", round));
         let (finished, started) = tokio::join!(
-            repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied),
+            repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied.into()),
             repo.request_runtime_update(computer, &next, &hosts),
         );
         assert!(finished.unwrap(), "round {round}");

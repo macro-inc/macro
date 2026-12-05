@@ -11,7 +11,8 @@ use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, Setu
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
     BundleOrigin, GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAdmin,
-    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateRequested, RuntimeUpdates,
+    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateRequested, RuntimeUpdateResult,
+    RuntimeUpdates,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -115,7 +116,7 @@ where
                 .await
                 .map_err(internal)?
                 .is_some();
-        let (outcome, from_version, deferred) = if running.is_some() && eligible {
+        let (result, from_version, deferred) = if running.is_some() && eligible {
             if attempt_deadline.saturating_duration_since(tokio::time::Instant::now())
                 < ATTEMPT - std::time::Duration::from_secs(60)
                 || request.deadline - self.clock.now() < Duration::minutes(20)
@@ -144,7 +145,7 @@ where
             });
             let (report, _) = tokio::join!(update, stamps);
             let report = report.map_err(internal)?.map_err(internal)?;
-            (report.outcome, report.from_version, false)
+            (report.result, report.from_version, false)
         } else {
             if request.attempted {
                 // The deadline stops new attempts. Let guest recovery finish
@@ -186,17 +187,18 @@ where
             // its channel paused or moved on: no try of the guest, which a
             // release rollout defers rather than counts.
             let deferred = outcome == RuntimeUpdateOutcome::Refused && (asleep || request.halted);
-            (outcome, None, deferred)
+            (outcome.into(), None, deferred)
         };
 
         let finished = if deferred {
             self.repo.defer_runtime_update(holder, request.id).await
         } else {
             self.repo
-                .finish_runtime_update(holder, request.id, outcome)
+                .finish_runtime_update(holder, request.id, result)
                 .await
         }
         .map_err(internal)?;
+        let outcome = result.outcome;
         if finished {
             tracing::info!(
                 update_id = %request.id,
@@ -204,6 +206,7 @@ where
                 from_version = from_version.as_deref(),
                 to_version = %request.bundle.version,
                 outcome = outcome.as_ref(),
+                refusal = result.refusal.map(<&str>::from),
                 deferred,
                 "runtime update completed"
             );
@@ -323,7 +326,7 @@ where
         ))
     }
 
-    async fn outcome(&self, id: uuid::Uuid) -> Result<Option<RuntimeUpdateOutcome>, ComputerError> {
+    async fn outcome(&self, id: uuid::Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
         self.repo.runtime_update_outcome(id).await.map_err(internal)
     }
 }
