@@ -376,4 +376,117 @@ pub const GAPS: &[Case] = &[
         "const { owner = 'none' } = { owner: task };",
         ErrorCode::Mixed,
     ),
+    // rule: K-PENDING: only `.length` leaves a pending binding pending.
+    refuse(
+        "K-PENDING",
+        "other_member_fixes_it_as_data",
+        "",
+        "const xs = []; const m = xs.at; xs.push(task);",
+        ErrorCode::Kind,
+    ),
+    refuse(
+        "K-PENDING",
+        "length_of_a_nullish_start_is_data",
+        "",
+        "let x = null; const n = x.length; const t = tasks[n];",
+        ErrorCode::Key,
+    ),
+    accept(
+        "K-PENDING",
+        "length_of_an_empty_start_is_a_number",
+        "",
+        "const xs = []; const n = xs.length; const t = tasks[n]; await t.delete();",
+        &["Task.delete"],
+    ),
+    // rule: K-OBJECT: data before a spread is fine.
+    accept(
+        "K-OBJECT",
+        "data_before_a_record_spread",
+        "",
+        "const o = { n: 1, ...{ t: task } }; await o.t.delete();",
+        &["Task.delete"],
+    ),
+    // rule: K-OP: `+` is a number only when both sides are.
+    refuse(
+        "K-OP",
+        "number_plus_text_is_not_an_index",
+        "",
+        "const n = 1 + id; const t = tasks[n];",
+        ErrorCode::Key,
+    ),
+    accept(
+        "K-EQ",
+        "raw_loose_comparison",
+        "",
+        "const b = ids.at == 'x'; const u = task == undefined;",
+        &[],
+    ),
+    // rule: K-AS
+    accept(
+        "K-AS",
+        "null_cast_takes_the_type",
+        "",
+        "const t = null as Task; await t.delete();",
+        &["Task.delete"],
+    ),
+    refuse(
+        "K-AS",
+        "empty_cast_is_fixed",
+        "",
+        "const xs = [] as Task[]; xs.push(channel);",
+        ErrorCode::Kind,
+    ),
+    accept(
+        "K-AS",
+        "a_non_empty_cast_changes_nothing",
+        "",
+        "const xs = [1] as Task[]; const n = xs[0];",
+        &[],
+    ),
+    // rule: K-FN: a declared result is met by the value, not its promise.
+    refuse(
+        "K-FN",
+        "promise_for_a_declared_handle",
+        "function make(m: Macro): Task { return m.tasks.create({ name: 'x' }); }",
+        "",
+        ErrorCode::ReturnType,
+    ),
+    accept(
+        "K-FN",
+        "numeric_default_is_a_number",
+        "function pick(xs: Task[], i = 0) { return xs[i]; }\nfunction last(xs: Task[], i = -1) { return xs[i]; }",
+        "const t = pick(tasks); await t.delete();",
+        &["Task.delete"],
+    ),
+    refuse(
+        "K-FN",
+        "null_default_is_null",
+        "function f(x = null) { return x.length; }",
+        "",
+        ErrorCode::NoMember,
+    ),
+    refuse(
+        "K-FN",
+        "undefined_default_is_null",
+        "function f(x = undefined) { return x.length; }",
+        "",
+        ErrorCode::NoMember,
+    ),
+    // rule: K-RESULT
+    accept(
+        "K-RESULT",
+        "empty_and_mixed_images",
+        "",
+        "const image = await macro.documents.byId('d').canvas().render(); if (flag) { return { data: 1, images: [] }; } return { data: 1, images: [image, null] };",
+        &["Document.canvas.render"],
+    ),
+    // rule: K-PENDING: a parameter is never pending; a caller's array may be what it holds.
+    refuse("K-PENDING", "empty_parameter_default_is_not_pending", "function f(xs = [], t: Task) { xs.push(t); }", "", ErrorCode::Kind),
+    refuse(
+        "K-PENDING",
+        "a_callee_cannot_fill_a_callers_empty_array",
+        "function fill(xs = [], t: Task) { xs.push(t); }",
+        "const out = []; fill(out, task); await out[0].delete();",
+        ErrorCode::Kind,
+    ),
 ];

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-FN] 10:22
+      await channel.send(helper);
+                         ^^^^^^
+found: a function passed to `Channel.send`
+why:   functions can be called by name or given to built-in methods (`map`, `filter`, `then`, …), not stored or passed on
+write: write the steps where they happen, or call the function by name there

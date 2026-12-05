@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RETURNTYPE] 1:40
+    function make(m: Macro): Task { return m.tasks.create({ name: 'x' }); }
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+found: returns a promise where the result type says a Task
+why:   a declared result type is checked at every `return`
+write: change the result type to `Promise<Task>`

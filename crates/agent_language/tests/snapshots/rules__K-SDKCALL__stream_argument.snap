@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SDKARG] 10:22
+      await channel.send(macro.tasks.search('x'));
+                         ^^^^^^^^^^^^^^^^^^^^^^^
+found: a stream passed to `Channel.send`
+why:   SDK methods take data and SDK objects
+write: collect it first with `for await (const item of macro.tasks.search('x'))`

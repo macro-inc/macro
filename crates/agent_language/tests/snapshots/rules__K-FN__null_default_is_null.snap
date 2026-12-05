@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOMEMBER] 1:33
+    function f(x = null) { return x.length; }
+                                    ^^^^^^
+found: `length` on `null`
+why:   `null` and `undefined` have no members
+write: test it first
