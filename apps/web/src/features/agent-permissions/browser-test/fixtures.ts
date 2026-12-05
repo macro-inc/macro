@@ -120,7 +120,20 @@ export const SHOW: ShowPermissionsResult = {
       state: 'deny',
       level: 'kind',
     },
-    { target: { method: 'Task.rename' }, state: 'allow', level: 'session' },
+    {
+      target: { method: 'Task.rename' },
+      state: 'allow',
+      level: 'session',
+      methods: [
+        {
+          method: 'Task.rename',
+          entity: 'tasks',
+          entityLabel: 'Tasks',
+          kind: 'write',
+          summary: 'Rename the task.',
+        },
+      ],
+    },
   ],
   message: 'Shown to the person.',
 };
@@ -163,4 +176,31 @@ export const CHANNELS_PROPOSAL: ChangePermissionsResult = {
     },
   ],
   message: 'Proposed to the person.',
+};
+
+/** One method's change, named in its row from the catalog. */
+export const METHOD_PROPOSAL: ChangePermissionsResult = {
+  agentId: 'bot-macro',
+  policyId: 'policy-1',
+  sessionId: 'session-1',
+  reason: 'Propose changing task deletes to ask.',
+  applied: [],
+  proposed: [
+    {
+      target: { method: 'Task.delete' },
+      current: 'deny',
+      proposed: 'ask',
+      methodCount: 1,
+    },
+  ],
+  message: 'Proposed to the person.',
+};
+
+/** What the catalog says of the methods the fixtures name. */
+export const METHOD_LABELS: Record<
+  string,
+  { entityLabel: string; kind: 'read' | 'write' | 'send' | 'delete' }
+> = {
+  'Task.delete': { entityLabel: 'Tasks', kind: 'delete' },
+  'Task.rename': { entityLabel: 'Tasks', kind: 'write' },
 };

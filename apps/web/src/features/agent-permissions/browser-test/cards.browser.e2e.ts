@@ -20,6 +20,7 @@ const STATES = [
   'show',
   'proposal-tasks',
   'proposal-channels',
+  'proposal-method',
   'proposal-applied',
   'proposal-not-owner',
   'proposal-not-changed',
@@ -183,4 +184,18 @@ test('denying a proposal collapses it', async ({ page }) => {
 test('only the owner can answer a proposal', async ({ page }) => {
   const card = await open(page, 'proposal-not-owner');
   await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+test('a single-method row names its entity and action, with the key beneath', async ({
+  page,
+}) => {
+  const show = await open(page, 'show');
+  const row = show.locator('[data-state]').last();
+  await expect(row).toContainText('Tasks');
+  await expect(row).toContainText('Task.rename');
+  await expect(row).toContainText('Write');
+  const proposal = await open(page, 'proposal-method');
+  await expect(proposal).toContainText('Tasks');
+  await expect(proposal).toContainText('Task.delete');
+  await expect(proposal).toContainText('Delete');
 });

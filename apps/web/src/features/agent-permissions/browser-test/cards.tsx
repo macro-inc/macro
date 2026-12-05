@@ -27,6 +27,8 @@ import {
   BLOCKED,
   CHANNELS_PROPOSAL,
   HOLD,
+  METHOD_LABELS,
+  METHOD_PROPOSAL,
   OWNER,
   SEND_HOLD,
   SHOW,
@@ -111,6 +113,7 @@ function Proposal(props: {
         setStatus('not_changed');
       }}
       onEditPermissions={record('edit-permissions')}
+      methodLabel={(method) => METHOD_LABELS[method]}
     />
   );
 }
@@ -229,6 +232,11 @@ const FIXTURES: { name: string; label: string; render: () => JSX.Element }[] = [
     name: 'proposal-channels',
     label: 'ChangePermissions · one change',
     render: () => <Proposal result={CHANNELS_PROPOSAL} />,
+  },
+  {
+    name: 'proposal-method',
+    label: 'ChangePermissions · one method',
+    render: () => <Proposal result={METHOD_PROPOSAL} />,
   },
   {
     name: 'proposal-applied',
