@@ -7,6 +7,8 @@ pub mod docker_fleet;
 #[cfg(feature = "outbound")]
 pub mod firecracker_fleet;
 #[cfg(feature = "outbound")]
+pub mod guest_runtime_update;
+#[cfg(feature = "outbound")]
 pub mod host_fleets;
 #[cfg(feature = "outbound")]
 pub mod pg;
@@ -20,3 +22,16 @@ pub mod runtime_release_bucket;
 pub mod runtime_release_catalog;
 #[cfg(feature = "outbound")]
 mod stderr_tail;
+
+/// The root command that restarts a computer's daemon: macrod on a
+/// person's computer, the teammate guest daemon on an agent's (the image's
+/// unit names, `nix/macro-box`).
+#[cfg(feature = "outbound")]
+pub(crate) fn daemon_restart(role: crate::domain::enrollment::ComputerRole) -> [&'static str; 3] {
+    use crate::domain::enrollment::ComputerRole;
+    let unit = match role {
+        ComputerRole::Person => "macrod.service",
+        ComputerRole::Agent => "teammate-guest.service",
+    };
+    ["systemctl", "restart", unit]
+}

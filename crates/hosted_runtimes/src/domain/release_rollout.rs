@@ -4,8 +4,9 @@
 //! else is kept between passes, so any replica can run the next one.
 //!
 //! A rollout rolls the channel's candidate, or with none its target to
-//! computers that do not run it yet (a new computer keeps its image's
-//! runtime until then). Each computer belongs to the batch of its first
+//! computers that do not run it yet (a new computer first installs the
+//! desired runtime, which the rollout then records as the guest answers an
+//! update to the runtime it already runs). Each computer belongs to the batch of its first
 //! attempt. A batch starts only once every computer of the batch before it
 //! runs the release, was excluded or is deferred, the batch holds as many
 //! computers as the plan gives it (or no running computer is left to add);
@@ -64,7 +65,7 @@ pub struct ChannelComputer {
     /// The computer.
     pub id: ComputerId,
     /// The runtime release it runs, recorded with the outcome of the update
-    /// that applied it; `None` for its image's runtime or a bundle that is
+    /// that applied it; `None` for one its guest installed on connecting, or a bundle that is
     /// no release (the CLI's). A new image clears it.
     pub runtime_version: Option<Version>,
     /// Running and awake. Otherwise it is deferred: it blocks no batch and

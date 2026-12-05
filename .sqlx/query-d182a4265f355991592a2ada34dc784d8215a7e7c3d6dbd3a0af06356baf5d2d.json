@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1 AND runtime_version IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d182a4265f355991592a2ada34dc784d8215a7e7c3d6dbd3a0af06356baf5d2d"
+}

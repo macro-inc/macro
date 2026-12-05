@@ -35,7 +35,12 @@ fn read() -> HostSettings {
 
 #[test]
 fn edit_changes_only_the_flags_given_over_what_was_read() {
-    let HostCommandLine::Edit { host, changes, yes } = parse(&[
+    let HostCommandLine::Edit {
+        host,
+        changes,
+        dry_run,
+        yes,
+    } = parse(&[
         "edit",
         "fc-host-1",
         "--admitting",
@@ -43,13 +48,14 @@ fn edit_changes_only_the_flags_given_over_what_was_read() {
         "--max-concurrent-starts",
         "8",
         "--yes",
-    ]) else {
+    ])
+    else {
         panic!("not edit");
     };
-    assert!(yes);
+    assert!(yes && !dry_run);
 
     assert_eq!(
-        edit(host, read(), &changes, "fc-host-1".to_owned()),
+        edit(host, read(), &changes, "fc-host-1".to_owned(), false),
         HostCommand::Edit {
             host: "fc-host-1".to_owned(),
             expected: read(),
@@ -59,6 +65,7 @@ fn edit_changes_only_the_flags_given_over_what_was_read() {
                 ..read()
             },
             confirm: "fc-host-1".to_owned(),
+            dry_run: false,
         }
     );
 }

@@ -7,7 +7,7 @@ use std::time::Duration;
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use reqwest::header::{HeaderMap, HeaderValue};
 
-use crate::domain::areas::mail::{MAIL_ADMIN_PATH, MailCommand, MailOutcome};
+use crate::domain::areas::mail::{MAIL_ADMIN_PATH, MailAdminRefusal, MailCommand, MailOutcome};
 use crate::domain::{AdminError, MailArea};
 
 /// How long email_service has to answer: a listing reads every mailbox's
@@ -90,12 +90,26 @@ impl MailArea for EmailServiceMail {
                 }
             });
         }
-        // email_service answers its refusals as the same error.
         Err(
-            serde_json::from_slice::<AdminError>(&body).unwrap_or_else(|_| AdminError::Upstream {
-                message: format!("email_service answered {status}"),
-            }),
+            serde_json::from_slice::<MailAdminRefusal>(&body).map_or_else(
+                |_| AdminError::Upstream {
+                    message: format!("email_service answered {status}"),
+                },
+                admin_error,
+            ),
         )
+    }
+}
+
+/// The control plane's error for email_service's refusal: the same kind and
+/// message, as the same JSON.
+fn admin_error(refusal: MailAdminRefusal) -> AdminError {
+    match refusal {
+        MailAdminRefusal::Invalid { message } => AdminError::Invalid { message },
+        MailAdminRefusal::NotFound { message } => AdminError::NotFound { message },
+        MailAdminRefusal::Refused { message } => AdminError::Refused { message },
+        MailAdminRefusal::Upstream { message } => AdminError::Upstream { message },
+        MailAdminRefusal::Internal => AdminError::Internal,
     }
 }
 

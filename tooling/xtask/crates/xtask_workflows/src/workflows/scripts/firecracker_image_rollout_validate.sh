@@ -32,6 +32,7 @@ git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \
 
 # Empty: every agent computer in the environment, which image-upgrade reads
 # from its database (at most 50 there too).
+count="every agent"
 if [ -n "$COMPUTERS" ]; then
   uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
   [[ "$COMPUTERS" =~ ^$uuid(,$uuid)*$ ]] || fail "computers must be comma-separated computer ids"

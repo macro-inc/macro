@@ -10,8 +10,10 @@ use std::time::Duration;
 use hosted_runtimes::domain::host_admin::{HostCommand, HostOutcome, HostSettings, HostState};
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 
+use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
+use crate::table;
 
 #[cfg(test)]
 mod test;
@@ -35,12 +37,20 @@ pub enum HostCommandLine {
         #[arg(long)]
         certificate: PathBuf,
     },
+    /// One host and its settings.
+    Show {
+        /// The host's name.
+        host: String,
+    },
     /// Change a host's settings; the ones not given stay as read.
     Edit {
         /// The host's name.
         host: String,
         #[command(flatten)]
         changes: SettingsChanges,
+        /// Check the edit and show the host as it would be; change nothing.
+        #[arg(long)]
+        dry_run: bool,
         /// Skip the typed confirmation.
         #[arg(long)]
         yes: bool,
@@ -136,99 +146,91 @@ fn edit(
     read: HostSettings,
     changes: &SettingsChanges,
     confirm: String,
+    dry_run: bool,
 ) -> HostCommand {
     HostCommand::Edit {
         settings: changes.over(read),
         expected: read,
         host,
         confirm,
+        dry_run,
     }
 }
 
 /// Run one `hosts` subcommand.
-pub async fn run(command: HostCommandLine) -> Result<(), rootcause::Report> {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
-    match command {
-        HostCommandLine::List => {
-            for host in list(&control_plane).await? {
-                print_host(&host);
-            }
-        }
+pub async fn run(command: HostCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
+    let outcome = match command {
+        HostCommandLine::List => hosts(&control_plane, HostCommand::List {}).await?,
+        HostCommandLine::Show { host } => HostOutcome::Host {
+            host: find(&control_plane, &host).await?,
+        },
         HostCommandLine::Register {
             name,
             endpoint,
             certificate,
         } => {
-            let server_certificate_pem = std::fs::read_to_string(certificate)?;
-            print_host(
-                &one(
-                    &control_plane,
-                    HostCommand::Register {
-                        name,
-                        endpoint,
-                        server_certificate_pem,
-                    },
-                )
-                .await?,
-            );
+            let server_certificate_pem =
+                std::fs::read_to_string(certificate).map_err(Failure::failed)?;
+            hosts(
+                &control_plane,
+                HostCommand::Register {
+                    name,
+                    endpoint,
+                    server_certificate_pem,
+                },
+            )
+            .await?
         }
-        HostCommandLine::Edit { host, changes, yes } => {
-            let read = list(&control_plane)
-                .await?
-                .into_iter()
-                .find(|state| state.name == host)
-                .ok_or_else(|| rootcause::report!("no host {host}"))?
-                .settings;
+        HostCommandLine::Edit {
+            host,
+            changes,
+            dry_run,
+            yes,
+        } => {
+            let read = find(&control_plane, &host).await?.settings;
             let wanted = changes.over(read);
             if wanted == read {
-                println!("host {host}: nothing to change");
-                return Ok(());
+                return Err(Failure::new(
+                    Exit::Invalid,
+                    rootcause::report!("host {host}: nothing to change"),
+                ));
             }
-            let confirm = if yes {
+            let confirm = if dry_run {
                 host.clone()
             } else {
-                confirm::answer(
+                confirm::confirmed(
+                    yes,
                     &format!("Change host {host}: {}", difference(&read, &wanted)),
                     &host,
                 )?
             };
-            print_host(&one(&control_plane, edit(host, read, &changes, confirm)).await?);
+            hosts(&control_plane, edit(host, read, &changes, confirm, dry_run)).await?
         }
-    }
-    Ok(())
+    };
+    context.print(&outcome, human)
 }
 
-async fn hosts(
-    control_plane: &ControlPlane,
-    command: HostCommand,
-) -> Result<HostOutcome, rootcause::Report> {
+async fn hosts(control_plane: &ControlPlane, command: HostCommand) -> Result<HostOutcome, Failure> {
     match control_plane.run(&AdminCommand::Hosts(command)).await? {
         AdminOutcome::Hosts(outcome) => Ok(outcome),
-        other => Err(rootcause::report!(
+        other => Err(Failure::failed(format!(
             "the harness answered another area's outcome: {other:?}"
-        )),
+        ))),
     }
 }
 
-async fn list(control_plane: &ControlPlane) -> Result<Vec<HostState>, rootcause::Report> {
-    match hosts(control_plane, HostCommand::List {}).await? {
-        HostOutcome::Hosts { hosts } => Ok(hosts),
-        other => Err(rootcause::report!(
-            "the harness answered another command's outcome: {other:?}"
-        )),
-    }
-}
-
-async fn one(
-    control_plane: &ControlPlane,
-    command: HostCommand,
-) -> Result<HostState, rootcause::Report> {
-    match hosts(control_plane, command).await? {
-        HostOutcome::Host { host } => Ok(host),
-        other => Err(rootcause::report!(
-            "the harness answered another command's outcome: {other:?}"
-        )),
-    }
+/// The host named `name`, as listed.
+async fn find(control_plane: &ControlPlane, name: &str) -> Result<HostState, Failure> {
+    let HostOutcome::Hosts { hosts } = hosts(control_plane, HostCommand::List {}).await? else {
+        return Err(Failure::failed(
+            "the harness answered another command's outcome",
+        ));
+    };
+    hosts
+        .into_iter()
+        .find(|state| state.name == name)
+        .ok_or_else(|| Failure::new(Exit::NotFound, rootcause::report!("no host {name}")))
 }
 
 /// The settings that differ, as `name old -> new`.
@@ -249,25 +251,67 @@ fn difference(read: &HostSettings, wanted: &HostSettings) -> String {
         .join(", ")
 }
 
-fn print_host(host: &HostState) {
-    let admitting = if host.settings.admitting {
-        "admitting"
-    } else {
-        "not admitting"
-    };
-    let hardware = match (host.total_vcpus, host.total_memory_mib) {
-        (Some(vcpus), Some(memory)) => format!("{vcpus} vCPUs, {memory} MiB"),
-        _ => "hardware not reported".to_owned(),
-    };
-    let memory = match (host.resident_memory_mib, host.memory_reported_at) {
-        (Some(resident), Some(at)) => format!("resident {resident} MiB at {at}"),
-        _ => "no memory report".to_owned(),
-    };
-    println!(
-        "{} {} ({admitting}): {hardware}; {memory}; units awake {} sold {}; {} computers",
-        host.name, host.id, host.awake_capacity_units, host.sold_capacity_units, host.computers
-    );
-    if let Ok(settings) = serde_json::to_string(&host.settings) {
-        println!("  {settings}");
+/// An outcome as people read it.
+fn human(outcome: &HostOutcome) -> String {
+    match outcome {
+        HostOutcome::Hosts { hosts } => hosts_table(hosts),
+        HostOutcome::Host { host } => format!(
+            "{}\n{}",
+            hosts_table(std::slice::from_ref(host)),
+            settings_lines(&host.settings)
+        ),
+        HostOutcome::WouldEdit { host } => format!(
+            "dry run: nothing changed; the host would be\n{}\n{}",
+            hosts_table(std::slice::from_ref(host)),
+            settings_lines(&host.settings)
+        ),
     }
+}
+
+/// Hosts as a table.
+pub fn hosts_table(hosts: &[HostState]) -> String {
+    table::render(
+        &[
+            "NAME",
+            "ID",
+            "ADMITTING",
+            "VCPUS",
+            "MEMORY_MIB",
+            "RESIDENT_MIB",
+            "REPORTED",
+            "AWAKE",
+            "SOLD",
+            "COMPUTERS",
+        ],
+        &hosts
+            .iter()
+            .map(|host| {
+                vec![
+                    host.name.clone(),
+                    host.id.to_string(),
+                    host.settings.admitting.to_string(),
+                    table::or_dash(host.total_vcpus),
+                    table::or_dash(host.total_memory_mib),
+                    table::or_dash(host.resident_memory_mib),
+                    table::or_dash(host.memory_reported_at),
+                    host.awake_capacity_units.to_string(),
+                    host.sold_capacity_units.to_string(),
+                    host.computers.to_string(),
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn settings_lines(settings: &HostSettings) -> String {
+    let Ok(serde_json::Value::Object(fields)) = serde_json::to_value(settings) else {
+        return String::new();
+    };
+    table::render(
+        &["SETTING", "VALUE"],
+        &fields
+            .iter()
+            .map(|(name, value)| vec![name.clone(), value.to_string()])
+            .collect::<Vec<_>>(),
+    )
 }

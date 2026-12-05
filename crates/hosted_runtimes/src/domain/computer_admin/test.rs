@@ -74,12 +74,17 @@ impl AgentRedeliveries for RecordingOperations {
             .unwrap()
             .push(format!("redeliver {}", agent.as_ref()));
         Err(AgentRedeliveryError::NotRedeliverable(
-            NotRedeliverable::MacrodDisconnected,
+            NotRedeliverable::GuestDisconnected,
         ))
     }
 }
 
 impl ComputerOperations for RecordingOperations {
+    async fn show(&self, computer: ComputerId) -> Result<Option<ComputerFacts>, ComputerError> {
+        self.asked.lock().unwrap().push(format!("show {computer}"));
+        Ok(None)
+    }
+
     async fn start_move(
         &self,
         computer: ComputerId,
@@ -225,7 +230,7 @@ async fn a_refused_redelivery_says_why() {
 
     assert!(matches!(
         error,
-        ComputerAdminError::NotRedeliverable(NotRedeliverable::MacrodDisconnected)
+        ComputerAdminError::NotRedeliverable(NotRedeliverable::GuestDisconnected)
     ));
 }
 
@@ -305,4 +310,18 @@ fn a_command_naming_an_agent_has_no_span_target() {
 
     assert_eq!(wake.target(), None);
     assert_eq!(by_computer.target(), Some(computer().to_string()));
+}
+
+#[tokio::test]
+async fn showing_an_unknown_computer_is_not_found() {
+    let (_, admin) = admin();
+
+    let error = admin
+        .run(ComputerCommand::Show {
+            computer: computer(),
+        })
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, ComputerAdminError::NotFound));
 }

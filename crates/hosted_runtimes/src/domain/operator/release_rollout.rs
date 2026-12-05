@@ -14,8 +14,7 @@ use semver::Version;
 use crate::domain::release_rollout::{
     BUNDLE_URL_LIFETIME, MAX_IN_FLIGHT, RolloutPlan, RolloutScope, RolloutStart, plan_rollout,
 };
-use crate::domain::runtime_release::RuntimeRelease;
-use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdates};
+use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::service::{Clock, ComputerError};
 
 /// Rolls each release channel's runtime release out to its computers.
@@ -177,7 +176,7 @@ where
                 .map(|start| RolloutStart {
                     computer: start.computer,
                     batch: start.batch,
-                    bundle: bundle(&release, url.clone()),
+                    bundle: release.bundle(url.clone()),
                     after: start.after,
                 })
                 .collect();
@@ -390,15 +389,6 @@ enum PauseSource {
     /// The pass found it paused (by an operator's CLI, or by a pass that
     /// stopped before paging).
     Found,
-}
-
-/// `release`'s bundle, downloaded from `url`.
-fn bundle(release: &RuntimeRelease, url: String) -> RuntimeBundle {
-    RuntimeBundle {
-        version: release.source_sha().to_owned(),
-        digest: release.digest().to_owned(),
-        url,
-    }
 }
 
 #[cfg(test)]

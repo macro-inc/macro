@@ -411,7 +411,7 @@ pub enum ComputerUpgradeState {
     Skipped,
     /// Back on its previous image with macrod connected; finished.
     RolledBack,
-    /// The rollback did not bring macrod back; finished, needs an operator.
+    /// The rollback did not bring the computer's daemon back; finished, needs an operator.
     RollbackFailed,
     /// The host refused, or failed before the computer left its own disk:
     /// it runs its old image; finished.
