@@ -3,10 +3,19 @@ import type { DriveFolderNode } from '@app/features/drive-view/core/types';
 import { createFreshSearch, NAME_MATCH_RANKING } from '@core/util/freshSort';
 import type { FolderRow } from '@queries/storage/folder-list';
 import { match } from 'ts-pattern';
-import { type EntityData, getEntityProjectId } from '../types/entity';
+import type { EntityData } from '../types/entity';
 
 /** My Drive's key in the picker. Folder ids are UUIDs, so it never collides. */
 export const ROOT_KEY = 'my-drive';
+
+/**
+ * The item's folder (false: My Drive), or undefined when its data doesn't
+ * say: Quick Access entries and forms carry no folder field, and reading them
+ * as My Drive would refuse to move a nested file there.
+ */
+function knownLocation(entity: EntityData): string | false | undefined {
+  return 'projectId' in entity ? (entity.projectId ?? false) : undefined;
+}
 
 export type FolderSection = 'mine' | 'shared';
 
@@ -93,7 +102,7 @@ export function entitiesToMove<TEntity extends EntityData>(
   folders: ReadonlyMap<string, FolderRow>
 ): TEntity[] {
   if (folderId === null) {
-    return entities.filter((entity) => getEntityProjectId(entity) !== false);
+    return entities.filter((entity) => knownLocation(entity) !== false);
   }
   const ancestors = new Set(
     folderAncestry(folders, folderId).map((folder) => folder.id)
@@ -101,7 +110,7 @@ export function entitiesToMove<TEntity extends EntityData>(
   if (entities.some((e) => e.type === 'project' && ancestors.has(e.id))) {
     return [];
   }
-  return entities.filter((entity) => getEntityProjectId(entity) !== folderId);
+  return entities.filter((entity) => knownLocation(entity) !== folderId);
 }
 
 function destinationState(
@@ -215,7 +224,7 @@ function currentLocationKey(
   picker: FolderPicker,
   entities: readonly EntityData[]
 ): string | undefined {
-  const locations = new Set(entities.map(getEntityProjectId));
+  const locations = new Set(entities.map(knownLocation));
   if (locations.size !== 1) return undefined;
   const [location] = locations;
   if (location === false) return ROOT_KEY;
@@ -227,8 +236,8 @@ function currentLocationKey(
 /**
  * The picker opens on the items' folder, with it and the folders open in a
  * split revealed. Items in several places start on My Drive; items whose one
- * folder isn't listed (yet) start on no row, so Enter can't move them before
- * the folder list says where they are.
+ * folder isn't listed (yet), or isn't known, start on no row, so Enter can't
+ * move them before the user says where.
  */
 export function initialFolderView(
   picker: FolderPicker,
@@ -251,7 +260,7 @@ export function initialFolderView(
     ],
     active:
       current ??
-      (new Set(options.entities.map(getEntityProjectId)).size > 1
+      (new Set(options.entities.map(knownLocation)).size > 1
         ? ROOT_KEY
         : undefined),
   };

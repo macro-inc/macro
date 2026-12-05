@@ -57,7 +57,16 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
 /** `?folder` moves the Projects folder itself; otherwise two documents that
  * sit in Q4 launch. */
 const entities: EntityData[] = params.has('folder')
-  ? [{ id: PROJECTS, type: 'project', name: 'Projects', ownerId: VIEWER }]
+  ? [
+      // At My Drive's root, said as Soup's rows say it.
+      {
+        id: PROJECTS,
+        type: 'project',
+        name: 'Projects',
+        ownerId: VIEWER,
+        projectId: undefined,
+      },
+    ]
   : [
       {
         id: '01a23e68-0000-7000-8000-000000000001',

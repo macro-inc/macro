@@ -132,6 +132,25 @@ describe('folderPicker', () => {
   it('marks My Drive current when nothing is in a folder', () => {
     expect(picker(TREE, [doc('loose')]).root.state).toBe('current');
   });
+
+  it('marks nothing current, or chosen, for an item whose data has no folder', () => {
+    // Quick Access's entries carry no folder field.
+    const recent: EntityData = {
+      id: 'recent',
+      type: 'document',
+      name: 'recent',
+      ownerId: 'macro|me',
+    };
+    const tree = picker(TREE, [recent]);
+    const view = initialFolderView(tree, {
+      entities: [recent],
+      openFolderIds: [],
+    });
+
+    expect(tree.root.state).toBe('available');
+    expect(tree.byKey.get('work')?.state).toBe('available');
+    expect(view.active).toBeUndefined();
+  });
 });
 
 describe('initialFolderView', () => {
