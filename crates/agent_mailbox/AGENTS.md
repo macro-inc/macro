@@ -18,6 +18,11 @@ hosts it; authentication_service provisions and releases it. Design:
 - Mail is untrusted: read only ids from the webhook body and read the message
   back; nothing from mail enters `mail.received` or a wake text, and
   `arrivals::screen` runs before any model. Mail never authorizes anything.
+- Automated mail (no-reply, auto-submitted, lists) never wakes the agent,
+  except from a domain it expects: `POST /email/agent-mailbox/expectations`
+  (`src/domain/expectations.rs`, at most an hour, 10 open) lets such mail from
+  that domain or a subdomain wake it, marked `expectedFromDomain` on
+  `mail.received` and the arrivals listing. High-risk mail never wakes it.
 - The raw HTML body is `serde(skip)` and never reaches the agent; only the
   admins' one-message read carries it, sanitized.
 - HTML-only mail (most sign-up and verification mail) has no text part: every

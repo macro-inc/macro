@@ -80,6 +80,12 @@ export type MailQuery = {
   readonly since: string;
 };
 
+/** Mail a skill is about to wait for: from this domain, until this ISO instant. */
+export type MailExpected = {
+  readonly fromDomain: string;
+  readonly until: string;
+};
+
 /**
  * What must be true on the page for a claim to hold. Every part given must
  * hold. Model text is never proof: these are read from the page itself.
@@ -133,6 +139,12 @@ export type Kit = {
   readonly mailbox: {
     /** The agent's own address. */
     readonly address: () => Promise<string>;
+    /**
+     * Says the agent expects mail from a site's domain until an ISO instant,
+     * so its automated mail (a code from a no-reply sender) wakes the agent.
+     * Call it before the site sends the mail.
+     */
+    readonly expect: (expected: MailExpected) => Promise<void>;
     /** The newest verification code in matching mail, waiting a while for it to arrive. */
     readonly code: (query: MailQuery) => Promise<string | undefined>;
     /** The newest confirmation or sign-in link in matching mail, waiting a while for it. */

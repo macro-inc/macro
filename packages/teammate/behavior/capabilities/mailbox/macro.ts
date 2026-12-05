@@ -118,18 +118,33 @@ export type Mailbox = {
    * (it goes out); fails once it is no longer queued.
    */
   readonly cancelQueued: (queuedId: string) => Promise<'cancelled' | 'sending'>;
+  /**
+   * Tells Macro the agent expects mail from `fromDomain` (or a subdomain of
+   * it) until `untilIso` (at most an hour ahead). Macro leaves out automated
+   * mail (a no-reply sender's verification code too); while this is open,
+   * that domain's automated mail wakes the agent instead. Register it before
+   * a site sends the mail, and waiting is woken when it comes.
+   */
+  readonly expect: (fromDomain: string, untilIso: string) => Promise<void>;
 };
 
 /**
  * Mail Macro says arrived in the agent's own mailbox, by id only. Macro
- * already left out automated mail (auto-replies, lists, no-reply senders)
- * and mail it judged `high` risk: those never arrive here.
+ * already left out automated mail (auto-replies, lists, no-reply senders),
+ * except from a domain the agent said it expects (`Mailbox.expect`), and
+ * mail it judged `high` risk: those never arrive here.
  */
 export type Arrival = {
   readonly messageId: string;
   /** When the mailbox recorded it, ISO. */
   readonly receivedAt: string;
   readonly injectionRisk: InjectionRisk;
+  /**
+   * The domain the agent said it expects mail from (`Mailbox.expect`), when
+   * only that let this automated mail through; mail that would have woken
+   * the agent anyway has none.
+   */
+  readonly expected: { readonly fromDomain: string } | undefined;
   /** The server's trace the agent's turn joins; absent for mail found by catching up. */
   readonly traceparent: string | undefined;
   /**
@@ -168,6 +183,9 @@ export const arrivalsPage = 50;
 
 const mailEvents = ['mail.received'] as const;
 
+const expectedFrom = (fromDomain: string | undefined): Arrival['expected'] =>
+  fromDomain === undefined ? undefined : { fromDomain };
+
 /** The agent's mail events, through the SDK, on a stream of their own. */
 export const sdkMailEvents =
   ({ macro }: { readonly macro: () => Promise<Macro> }): MailEvents =>
@@ -178,6 +196,7 @@ export const sdkMailEvents =
         messageId: event.metadata.messageId,
         receivedAt: event.receivedAt.toISOString(),
         injectionRisk: event.injectionRisk,
+        expected: expectedFrom(event.expectedFromDomain),
         traceparent: event.traceparent,
       })
     );
@@ -198,12 +217,19 @@ export const sdkMailArrivals =
   ({ macro }: { readonly macro: () => Promise<Macro> }): MailArrivals =>
   async (after) =>
     (await (await macro()).agentMailbox.arrivals({ after })).map(
-      ({ eventId, message, receivedAt, injectionRisk }) => ({
+      ({
+        eventId,
+        message,
+        receivedAt,
+        injectionRisk,
+        expectedFromDomain,
+      }) => ({
         eventId,
         arrival: {
           messageId: message.id,
           receivedAt: receivedAt.toISOString(),
           injectionRisk,
+          expected: expectedFrom(expectedFromDomain),
           traceparent: undefined,
         },
       })
@@ -306,6 +332,14 @@ export const sdkMailbox = ({
           ),
         })
       );
+    }),
+  expect: (fromDomain, untilIso) =>
+    trace('mailbox.expect', async (span) => {
+      span.set('mailbox.from_domain', fromDomain);
+      await (await macro()).agentMailbox.expect({
+        fromDomain,
+        until: new Date(untilIso),
+      });
     }),
   cancelQueued: (queuedId) =>
     trace('mailbox.cancel_queued', async () => {

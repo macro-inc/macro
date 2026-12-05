@@ -2173,6 +2173,7 @@ export * from './logTimeRequestStartedAt';
 export * from './macroUserIdStr';
 export * from './mailboxDomainConflict';
 export * from './mailReceivedMetadata';
+export * from './mailReceivedMetadataExpectedFromDomain';
 export * from './mailReceivedMetadataTraceparent';
 export * from './markRead';
 export * from './meeting';
