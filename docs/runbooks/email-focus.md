@@ -158,8 +158,11 @@ thread's first check after the recheck ran; and threads of a sender with more
 than 500 messages in the inbox beyond the 500 read. A thread with more than
 100 messages is judged from its latest message as the worker reads it and from
 its senders (with more than 200 senders, from whether one of the owner's
-recent recipients wrote in it). The worker reads a thread's newest 1,000
-messages, so one whose newest 1,000 are all drafts or trash reads as empty.
+recent recipients wrote in it, looked up at most 20,000 times a page; the
+threads past that go to the worker unjudged). The worker reads a thread's
+newest 1,000 messages, so one whose newest 1,000 are all drafts or trash
+reads as empty, and a thread whose latest time is shared by more messages
+than that also goes to the worker, which judges it itself.
 Deleting a thread's check row makes the next sweep that covers it read it
 again.
 

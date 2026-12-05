@@ -3318,6 +3318,58 @@ async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_latest_ma
     .await?;
     assert!(ruled_out_again().await?);
 
+    // A calendar change with more drafts at its own time than the service
+    // reads of a thread: the service reads the newest by id at that time,
+    // the change among them. Which it reads hangs on ids no index orders,
+    // so the thread is left to the service: kept.
+    sqlx::query!(
+        "DELETE FROM email_messages WHERE thread_id = $1 AND is_draft",
+        NOISE,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE email_messages SET subject = 'Meeting rescheduled: Weekly numbers'
+         WHERE thread_id = $1 AND internal_date_ts = $2",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id, is_sent, is_draft, from_contact_id,
+                                     internal_date_ts)
+         SELECT ('00000000-0000-0000-0000-f' || lpad(to_hex(g), 11, '0'))::uuid, $1,
+                '00000000-0000-0000-0000-000000000f01', false, true,
+                '00000000-0000-0000-0000-0000000cf002', $2::timestamptz
+         FROM generate_series(1, $3::int) g",
+        NOISE,
+        now,
+        i32::try_from(THREAD_READ_LIMIT)? * 2,
+    )
+    .execute(&pool)
+    .await?;
+    let latest = repo.messages(NOISE).await?.into_iter().next();
+    assert_eq!(
+        latest.and_then(|message| message.subject).as_deref(),
+        Some("Meeting rescheduled: Weekly numbers")
+    );
+    assert!(!ruled_out_again().await?);
+    sqlx::query!(
+        "DELETE FROM email_messages WHERE thread_id = $1 AND is_draft",
+        NOISE,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE email_messages SET subject = NULL WHERE thread_id = $1 AND internal_date_ts = $2",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(ruled_out_again().await?);
+
     // As many senders as it looks up one by one, the stranger's among them:
     // ruled out. More, none of them written to lately: ruled out too.
     let add_senders = |first: i64, last: i64| {
@@ -3371,6 +3423,29 @@ async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_latest_ma
     .execute(&pool)
     .await?;
     assert!(!ruled_out_again().await?);
+
+    // Without that recipient, and with more recent recipients than a page
+    // may look up in it: left to the service, never ruled out unread.
+    sqlx::query!(
+        "DELETE FROM email_message_recipients r
+         USING email_contacts c
+         WHERE c.id = r.contact_id AND c.email_address = $1",
+        format!("sender{}@numbers.example", OVERFLOW_SENDERS + 2),
+    )
+    .execute(&pool)
+    .await?;
+    assert!(ruled_out_again().await?);
+    sqlx::query!("DELETE FROM email_thread_focus_checks")
+        .execute(&pool)
+        .await?;
+    let many = OwnerRecipients {
+        contact_ids: (0..=WIDE_PROBES)
+            .map(|_| macro_uuid::generate_uuid_v7())
+            .collect(),
+        read_at: Utc::now(),
+    };
+    let (threads, _) = walk_with_recipients(&repo, since, Some(many)).await?;
+    assert!(threads.contains(&NOISE));
     Ok(())
 }
 
