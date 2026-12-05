@@ -50,6 +50,9 @@ pub enum AuditRecord {
         command: &'static str,
         /// What it acts on.
         target: Option<String>,
+        /// Why the operator ran it, as they wrote it; required of
+        /// destructive commands. Free text: kept in the audit row only.
+        reason: Option<String>,
     },
     /// How a command ended: `ok` or the `AdminError` kind.
     Finished {

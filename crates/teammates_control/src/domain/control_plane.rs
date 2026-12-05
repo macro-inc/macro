@@ -36,6 +36,7 @@ impl<Audit: AdminAudit, Runtime: RuntimeArea> ControlPlane<Audit, Runtime> {
         let area: &'static str = command.area().into();
         let name = command.command();
         let target = command.target();
+        let reason = command.reason();
         let span = tracing::info_span!(
             "teammates.admin",
             command_id = %command_id,
@@ -54,6 +55,7 @@ impl<Audit: AdminAudit, Runtime: RuntimeArea> ControlPlane<Audit, Runtime> {
                     area,
                     command: name,
                     target,
+                    reason,
                 })
                 .await
                 .map_err(|error| {
