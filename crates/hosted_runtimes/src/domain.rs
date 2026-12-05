@@ -6,9 +6,9 @@ pub mod agent_redelivery;
 pub mod channel_admin;
 pub mod claude_sign_in;
 pub mod enrollment;
-pub mod first_runtime;
 #[cfg(test)]
 pub(crate) mod fakes;
+pub mod first_runtime;
 pub mod guest;
 pub mod host_admin;
 pub mod ids;
