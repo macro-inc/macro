@@ -1,27 +1,42 @@
 import { analytics } from '@app/lib/analytics';
 import { Telemetry } from '@macro-inc/observability';
-import { createBulkMoveToProjectDssEntityMutation } from '../queries/dss';
+import {
+  createBulkMoveToProjectDssEntityMutation,
+  createBulkRemoveFromProjectDssEntityMutation,
+} from '../queries/dss';
 import type { EntityData } from '../types/entity';
 
-/** Rejects when the move fails, for the caller to report. */
+/**
+ * Rejects when the move fails, for the caller to report. A null folder id is
+ * Drive's root: the items leave their folders.
+ */
 export function createMoveEntitiesToFolder(source: string) {
-  const mutation = createBulkMoveToProjectDssEntityMutation();
+  const move = createBulkMoveToProjectDssEntityMutation();
+  const remove = createBulkRemoveFromProjectDssEntityMutation();
 
-  return (entities: EntityData[], folder: { id: string; name: string }) =>
+  return (
+    entities: EntityData[],
+    folder: { id: string | null; name: string }
+  ) =>
     Telemetry.span('entity.move_to_folder', async (span) => {
-      span.setAttr('folder.id', folder.id);
+      span.setAttr('folder.id', folder.id ?? 'root');
       span.setAttr('entity.count', entities.length);
       span.setAttr('move.source', source);
 
+      const named = entities.map((entity) => ({
+        ...entity,
+        name: entity.name || entity.id,
+      }));
+      const { id } = folder;
       try {
-        await mutation.mutateAsync({
-          entities: entities.map((entity) => ({
-            ...entity,
-            name: entity.name || entity.id,
-          })),
-          project: folder,
-          parentSpan: span,
-        });
+        if (id === null)
+          await remove.mutateAsync({ entities: named, parentSpan: span });
+        else
+          await move.mutateAsync({
+            entities: named,
+            project: { id, name: folder.name },
+            parentSpan: span,
+          });
       } catch (error) {
         span.setAttr('move.outcome', 'failed');
         span.error(error);

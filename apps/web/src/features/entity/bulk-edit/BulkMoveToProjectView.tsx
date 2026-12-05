@@ -5,17 +5,13 @@ import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
-import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
-import { createFolderList } from '@queries/storage/folder-list';
+import { createFolderList, type FolderRow } from '@queries/storage/folder-list';
 import { createProject } from '@queries/storage/projects';
 import {
   Button,
-  CommandMenuEmptyState,
-  CommandMenuList,
   CommandMenuSearchInput,
   CommandMenuShell,
-  createCommandListController,
   Dialog,
 } from '@ui';
 import {
@@ -25,27 +21,57 @@ import {
   onMount,
   Show,
 } from 'solid-js';
-import { match } from 'ts-pattern';
 import type { EntityData } from '../types/entity';
 import { EntityActionSelection } from './components/EntityActionSelection';
 import {
+  FolderPickerResults,
+  FolderPickerTree,
+  folderRowId,
+  searchRowId,
+} from './components/FolderPicker';
+import {
   entitiesToMove,
-  type FolderGroup,
-  type FolderPickerItem,
-  folderDestinations,
-  folderPickerItems,
+  type FolderPickerView,
+  type FolderSearchRow,
+  type FolderTreeKey,
+  folderPicker,
+  folderTreeKeyStep,
   indexFolders,
+  initialFolderView,
+  newFolderParentKey,
+  type PickerFolder,
+  ROOT_KEY,
+  revealFolder,
+  searchFolderRows,
+  toggleFolder,
 } from './folder-destinations';
 import { createMoveEntitiesToFolder } from './move-entities-to-folder';
 
-const groupLabel = (group: FolderGroup) =>
-  match(group)
-    .with('open', () => t('entityActions.movePickerOpenInSplit'))
-    .with('created', () => t('entityActions.movePickerCreatedByYou'))
-    .with('shared', () => t('entityActions.movePickerSharedWithYou'))
-    .exhaustive();
+/** Where the items went; a null id is My Drive, outside every folder. */
+export type MovedFolder = { id: string | null; name: string };
 
-export type MovedFolder = { id: string; name: string };
+type MoveTarget =
+  | { kind: 'folder'; folder: PickerFolder }
+  | { kind: 'create'; name: string };
+
+const TREE_KEYS: Record<string, FolderTreeKey> = {
+  ArrowDown: 'ArrowDown',
+  ArrowUp: 'ArrowUp',
+  ArrowRight: 'ArrowRight',
+  ArrowLeft: 'ArrowLeft',
+  Home: 'Home',
+  End: 'End',
+};
+
+/** The arrow a key press means: arrows, plus Ctrl+J and Ctrl+K. */
+function arrowKey(event: KeyboardEvent): FolderTreeKey | undefined {
+  if (event.ctrlKey && event.key === 'j') return 'ArrowDown';
+  if (event.ctrlKey && event.key === 'k') return 'ArrowUp';
+  return TREE_KEYS[event.key];
+}
+
+const isMovable = (row: FolderSearchRow | undefined) =>
+  row?.kind === 'create' || row?.folder.state === 'available';
 
 export const BulkMoveToProjectView = (props: {
   entities: EntityData[];
@@ -59,37 +85,97 @@ export const BulkMoveToProjectView = (props: {
   const moveEntities = createMoveEntitiesToFolder('bulk_move');
   const [attachHotkeys] = useHotkeyDOMScope('bulk-move-to-project', true);
   let searchInput!: HTMLInputElement;
+  let body!: HTMLDivElement;
   onMount(() => attachHotkeys(searchInput));
   const [query, setQuery] = createSignal('');
   const [isPending, setIsPending] = createSignal(false);
+  // Folders made here show at once, before the folder list refetches.
+  const [created, setCreated] = createSignal<readonly FolderRow[]>([]);
+  // Undefined until the user expands or chooses a row: until then the view
+  // follows the folder list as it loads.
+  const [userView, setUserView] = createSignal<FolderPickerView>();
+  const [searchIndex, setSearchIndex] = createSignal<number>();
+  const [createIn, setCreateIn] = createSignal<string>();
 
-  const destinations = createMemo(() =>
-    folderDestinations({
-      folders: folderList.folders(),
-      openFolderIds: openFolderIds(globalSplitManager()),
+  const folders = createMemo(() => {
+    const loaded = folderList.folders();
+    const known = new Set(loaded.map((folder) => folder.id));
+    return [...loaded, ...created().filter((folder) => !known.has(folder.id))];
+  });
+  const picker = createMemo(() =>
+    folderPicker({
+      folders: folders(),
       userId: userId(),
       entities: props.entities,
+      rootName: t('drive.myDrive'),
+      sharedName: t('drive.sharedFolders'),
     })
   );
-  const items = createMemo(() => folderPickerItems(destinations(), query()));
+  const view = () =>
+    userView() ??
+    initialFolderView(picker(), {
+      entities: props.entities,
+      openFolderIds: openFolderIds(globalSplitManager()),
+    });
 
-  const newFolder = async (name: string) => {
-    const folderId = await createProject({ name, source: 'bulk_move' });
-    if (!folderId) toast.failure(t('create.failedToCreateFolder'));
-    return folderId ? { id: folderId, name } : undefined;
+  const searching = () => query().trim().length > 0;
+  const searchRows = createMemo(() =>
+    searchFolderRows(
+      picker(),
+      query(),
+      openFolderIds(globalSplitManager())
+    )
+  );
+  const activeSearch = () =>
+    searchIndex() ?? Math.max(searchRows().findIndex(isMovable), 0);
+
+  const target = (): MoveTarget | undefined => {
+    if (searching()) {
+      const row = searchRows()[activeSearch()];
+      return isMovable(row) ? row : undefined;
+    }
+    const folder = picker().byKey.get(view().active);
+    return folder?.state === 'available' ? { kind: 'folder', folder } : undefined;
   };
 
-  const moveTo = async (item: FolderPickerItem) => {
+  const activeRowId = () => {
+    if (searching())
+      return searchRows().length ? searchRowId(id, activeSearch()) : undefined;
+    return folderRowId(id, view().active);
+  };
+
+  const revealActive = () =>
+    body
+      .querySelector('[aria-selected="true"] > [data-folder-row]')
+      ?.scrollIntoView({ block: 'nearest' });
+
+  const newFolder = async (name: string, parentId?: string) => {
+    const folderId = await createProject({
+      name,
+      parentId,
+      source: 'bulk_move',
+    });
+    if (!folderId) {
+      toast.failure(t('create.failedToCreateFolder'));
+      return undefined;
+    }
+    setCreated((list) => [
+      ...list,
+      { id: folderId, name, parentId: parentId ?? null, userId: userId() ?? '' },
+    ]);
+    return { id: folderId, name };
+  };
+
+  const moveTo = async (target: MoveTarget) => {
     setIsPending(true);
     try {
-      const folder = item.kind === 'folder' ? item : await newFolder(item.name);
+      const folder =
+        target.kind === 'folder'
+          ? { id: target.folder.id, name: target.folder.name }
+          : await newFolder(target.name);
       if (!folder) return;
       await moveEntities(
-        entitiesToMove(
-          props.entities,
-          folder.id,
-          indexFolders(folderList.folders())
-        ),
+        entitiesToMove(props.entities, folder.id, indexFolders(folders())),
         folder
       );
       props.onMoved(folder);
@@ -101,11 +187,67 @@ export const BulkMoveToProjectView = (props: {
     }
   };
 
-  const select = (item: FolderPickerItem) => {
-    if (!isPending()) fireAndForget(moveTo(item), 'bulk-move-to-project');
+  const move = (next: MoveTarget | undefined) => {
+    if (next && !isPending() && createIn() === undefined)
+      fireAndForget(moveTo(next), 'bulk-move-to-project');
   };
 
-  const list = createCommandListController({ items, onSelect: select });
+  const moveToKey = (key: string) => {
+    const folder = picker().byKey.get(key);
+    if (folder?.state === 'available') move({ kind: 'folder', folder });
+  };
+
+  const startCreate = () => {
+    const parentKey = newFolderParentKey(picker(), view().active);
+    setUserView(revealFolder(picker(), view(), parentKey));
+    setCreateIn(parentKey);
+  };
+
+  const finishCreate = () => {
+    setCreateIn(undefined);
+    searchInput.focus();
+  };
+
+  // A failed write leaves the field open with the name, to retry or cancel.
+  const commitCreate = async (name: string) => {
+    const parentKey = createIn();
+    if (parentKey === undefined) return;
+    const folder = await newFolder(
+      name,
+      parentKey === ROOT_KEY ? undefined : parentKey
+    );
+    if (!folder) return;
+    setUserView(revealFolder(picker(), view(), folder.id));
+    finishCreate();
+    revealActive();
+  };
+
+  const onSearchKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      move(target());
+      return;
+    }
+    const key = arrowKey(event);
+    if (!key) return;
+    if (searching()) {
+      if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+      event.preventDefault();
+      const last = searchRows().length - 1;
+      const step = key === 'ArrowDown' ? 1 : -1;
+      setSearchIndex(Math.min(Math.max(activeSearch() + step, 0), last));
+    } else {
+      event.preventDefault();
+      setUserView(folderTreeKeyStep(picker(), view(), key));
+    }
+    revealActive();
+  };
+
+  const hint = () => {
+    if (isPending()) return t('entityActions.movePickerMoving');
+    if (searching()) return t('entityActions.movePickerSearchHint');
+    return t('entityActions.movePickerKeyboardHint');
+  };
 
   return (
     <CommandMenuShell>
@@ -115,37 +257,16 @@ export const BulkMoveToProjectView = (props: {
           aria-label={t('entityActions.movePickerSearch')}
           role="combobox"
           aria-expanded="true"
-          aria-controls={`${id}-folders`}
-          aria-activedescendant={
-            items().length ? `${id}-${list.selectedIndex()}` : undefined
-          }
+          aria-controls={searching() ? `${id}-results` : `${id}-tree`}
+          aria-activedescendant={activeRowId()}
           placeholder={t('entityActions.movePickerSearch')}
           value={query()}
           disabled={isPending()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
-            list.setSelectedIndex(0);
+            setSearchIndex(undefined);
           }}
-          onKeyDown={(event) => {
-            if (
-              event.key === 'ArrowDown' ||
-              (event.ctrlKey && event.key === 'j')
-            ) {
-              event.preventDefault();
-              list.selectNext();
-            }
-            if (
-              event.key === 'ArrowUp' ||
-              (event.ctrlKey && event.key === 'k')
-            ) {
-              event.preventDefault();
-              list.selectPrevious();
-            }
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              list.selectSelected();
-            }
-          }}
+          onKeyDown={onSearchKeyDown}
         />
       </CommandMenuShell.Header>
       <CommandMenuShell.Toolbar class="flex-col items-start gap-2 px-4 py-3">
@@ -157,91 +278,77 @@ export const BulkMoveToProjectView = (props: {
         <EntityActionSelection entities={props.entities} />
       </CommandMenuShell.Toolbar>
       <CommandMenuShell.Body class="flex flex-col">
-        <CommandMenuList
-          id={`${id}-folders`}
-          items={items()}
-          selectedIndex={list.selectedIndex()}
-          scrollSelectedIntoView={list.shouldScrollSelectedIntoView()}
-          itemId={(_, index) => `${id}-${index}`}
-          itemDisabled={isPending}
-          beforeItem={(item, index) => {
-            if (item.kind !== 'folder' || query().trim()) return null;
-            const previous = items()[index - 1];
-            if (previous?.kind === 'folder' && previous.group === item.group)
-              return null;
-            return (
-              <div class="px-2 pt-3 pb-1 text-xs font-medium text-ink-extra-muted first:pt-0">
-                {groupLabel(item.group)}
-              </div>
-            );
-          }}
-          onItemMouseMove={list.setSelectedIndexFromPointer}
-          onSelect={select}
-          class="min-h-0 max-h-80 mobile:[&_[role=option]]:h-auto mobile:[&_[role=option]]:min-h-12 mobile:[&_[role=option]]:py-2"
-        >
-          {(item) => (
-            <Show
-              when={item.kind === 'folder' ? item : undefined}
-              fallback={
-                <>
-                  <FolderPlusIcon class="size-4 shrink-0 text-ink-muted" />
-                  <span class="min-w-0 flex-1 truncate font-medium">
-                    {t('entityActions.movePickerCreate', {
-                      name: item.name,
-                    })}
-                  </span>
-                </>
-              }
-            >
-              {(folder) => (
-                <>
-                  <FolderIcon class="size-4 shrink-0 text-ink-muted" />
-                  <div class="flex min-w-0 flex-1 items-center gap-2 mobile:flex-col mobile:items-start mobile:gap-0.5">
-                    <span class="min-w-0 max-w-full flex-1 truncate font-medium mobile:flex-none">
-                      {folder().name}
-                    </span>
-                    <Show when={folder().path}>
-                      <span class="max-w-48 truncate text-xs font-normal text-ink-placeholder mobile:max-w-full">
-                        {folder().path}
-                      </span>
-                    </Show>
-                  </div>
-                </>
-              )}
-            </Show>
-          )}
-        </CommandMenuList>
-        <Show when={!items().length}>
-          <CommandMenuEmptyState>
-            {folderList.isPending()
-              ? t('entityActions.movePickerLoading')
-              : t('entityActions.movePickerEmpty')}
-          </CommandMenuEmptyState>
-        </Show>
-      </CommandMenuShell.Body>
-      <CommandMenuShell.Footer>
-        <span role="status">
+        <div ref={body} class="flex min-h-0 flex-col">
           <Show
-            when={!isPending()}
-            fallback={t('entityActions.movePickerMoving')}
+            when={searching()}
+            fallback={
+              <FolderPickerTree
+                id={id}
+                picker={picker()}
+                view={view()}
+                loading={folderList.isPending()}
+                createIn={createIn()}
+                onChoose={(key) => setUserView({ ...view(), active: key })}
+                onToggle={(key) =>
+                  setUserView(toggleFolder(picker(), view(), key))
+                }
+                onMove={moveToKey}
+                onCommitCreate={commitCreate}
+                onCancelCreate={finishCreate}
+              />
+            }
           >
-            <span class="mobile:hidden">
-              {t('entityActions.movePickerKeyboardHint')}
-            </span>
-            <span class="hidden mobile:inline">
-              {t('entityActions.movePickerTouchHint')}
-            </span>
+            <FolderPickerResults
+              id={id}
+              rows={searchRows()}
+              active={activeSearch()}
+              onChoose={setSearchIndex}
+              onMove={(index) => {
+                setSearchIndex(index);
+                move(target());
+              }}
+            />
           </Show>
+        </div>
+      </CommandMenuShell.Body>
+      <Dialog.Footer class="gap-2 px-4 py-2">
+        <Show when={!searching()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            class="shrink-0"
+            disabled={isPending() || createIn() !== undefined}
+            onClick={startCreate}
+          >
+            <FolderPlusIcon class="size-4" />
+            {t('entityActions.movePickerNewFolder')}
+          </Button>
+        </Show>
+        <span
+          role="status"
+          class="min-w-0 flex-1 truncate text-xs text-ink-extra-muted mobile:sr-only"
+        >
+          {hint()}
         </span>
         <Button
           variant="ghost"
-          type="button"
-          class="ml-auto shrink-0 text-ink-muted hover:text-ink mobile:min-h-11 mobile:px-2"
+          size="sm"
+          class="ml-auto shrink-0"
           onClick={props.onCancel}
         >
           {t('common.cancel')}
         </Button>
-      </CommandMenuShell.Footer>
+        <Button
+          variant="primary"
+          size="sm"
+          class="shrink-0"
+          loading={isPending()}
+          disabled={!target() || createIn() !== undefined}
+          onClick={() => move(target())}
+        >
+          {t('entityActions.movePickerMove')}
+        </Button>
+      </Dialog.Footer>
     </CommandMenuShell>
   );
 };

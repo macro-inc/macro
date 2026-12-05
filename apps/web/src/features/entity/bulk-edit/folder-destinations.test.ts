@@ -3,9 +3,17 @@ import { describe, expect, it } from 'vitest';
 import type { EntityData } from '../types/entity';
 import {
   entitiesToMove,
-  folderDestinations,
-  folderPickerItems,
+  type FolderPickerView,
+  type FolderTreeKey,
+  folderPicker,
+  folderTreeKeyStep,
   indexFolders,
+  initialFolderView,
+  newFolderParentKey,
+  ROOT_KEY,
+  searchFolderRows,
+  toggleFolder,
+  visibleFolders,
 } from './folder-destinations';
 
 const folder = (
@@ -75,128 +83,176 @@ describe('entitiesToMove', () => {
   });
 });
 
-describe('folderDestinations', () => {
-  const names = (options: Parameters<typeof folderDestinations>[0]) =>
-    folderDestinations(options).map((destination) => [
-      destination.group,
-      destination.name,
-    ]);
-
-  it('lists open folders first, then created, then shared, newest first', () => {
-    expect(
-      names({
-        folders: [
-          folder('old-shared', 'Old shared', {
-            userId: 'macro|teammate',
-            createdAt: '2026-01-01T00:00:00Z',
-          }),
-          folder('old-mine', 'Old mine', { createdAt: '2026-02-01T00:00:00Z' }),
-          folder('open-b', 'Open B', { userId: 'macro|teammate' }),
-          folder('new-mine', 'New mine', { createdAt: '2026-03-01T00:00:00Z' }),
-          folder('new-shared', 'New shared', {
-            userId: 'macro|teammate',
-            createdAt: '2026-04-01T00:00:00Z',
-          }),
-          folder('open-a', 'Open A'),
-        ],
-        openFolderIds: ['open-a', 'open-b'],
-        userId: 'macro|me',
-        entities: [doc('item')],
-      })
-    ).toEqual([
-      ['open', 'Open A'],
-      ['open', 'Open B'],
-      ['created', 'New mine'],
-      ['created', 'Old mine'],
-      ['shared', 'New shared'],
-      ['shared', 'Old shared'],
-    ]);
+const picker = (
+  folders: readonly FolderRow[],
+  entities: readonly EntityData[] = [doc('item')]
+) =>
+  folderPicker({
+    folders,
+    userId: 'macro|me',
+    entities,
+    rootName: 'My Drive',
+    sharedName: 'Shared folders',
   });
 
-  it('shows nested folders with their parents as the path', () => {
-    const [nested] = folderDestinations({
-      folders: [
-        folder('notes', 'Notes', { parentId: 'q4' }),
-        folder('q4', 'Q4', { parentId: 'work' }),
-        folder('work', 'Work'),
-      ],
-      openFolderIds: ['notes'],
-      userId: 'macro|me',
-      entities: [doc('item')],
-    });
+const TREE = [
+  folder('work', 'Work'),
+  folder('q4', 'Q4', { parentId: 'work' }),
+  folder('notes', 'Notes', { parentId: 'q4' }),
+  folder('home', 'Home'),
+  folder('team', 'Team', { userId: 'macro|teammate' }),
+  folder('specs', 'Specs', { userId: 'macro|teammate', parentId: 'team' }),
+];
 
-    expect(nested).toMatchObject({ name: 'Notes', path: 'Work / Q4' });
+describe('folderPicker', () => {
+  it('puts owned folders under My Drive and shared ones after it', () => {
+    const tree = picker(TREE);
+
+    expect(tree.root.children.map((f) => f.name)).toEqual(['Home', 'Work']);
+    expect(tree.shared.map((f) => f.name)).toEqual(['Team']);
+    expect(tree.byKey.get('notes')?.path).toEqual(['My Drive', 'Work', 'Q4']);
+    expect(tree.byKey.get('specs')?.path).toEqual(['Shared folders', 'Team']);
   });
 
-  it('leaves out the open folder the items already live in', () => {
-    expect(
-      names({
-        folders: [folder('here', 'Here'), folder('there', 'There')],
-        openFolderIds: ['here', 'there'],
-        userId: 'macro|me',
-        entities: [doc('a', 'here'), doc('b', 'here')],
-      })
-    ).toEqual([['open', 'There']]);
+  it('marks where the items are, the moved folder, and what is under it', () => {
+    const tree = picker(TREE, [folderRow('q4', 'work')]);
+    const state = (key: string) => tree.byKey.get(key)?.state;
+
+    expect(state('work')).toBe('current');
+    expect(state('q4')).toBe('moving');
+    expect(state('notes')).toBe('inside-moving');
+    expect(state(ROOT_KEY)).toBe('available');
+    expect(state('home')).toBe('available');
   });
 
-  it('keeps a folder that holds only some of the items', () => {
-    expect(
-      names({
-        folders: [folder('here', 'Here')],
-        openFolderIds: [],
-        userId: 'macro|me',
-        entities: [doc('a', 'here'), doc('b')],
-      })
-    ).toEqual([['created', 'Here']]);
-  });
-
-  it('leaves out a moved folder and everything under it', () => {
-    expect(
-      names({
-        folders: [
-          folder('work', 'Work'),
-          folder('q4', 'Q4', { parentId: 'work' }),
-          folder('other', 'Other'),
-        ],
-        openFolderIds: ['q4'],
-        userId: 'macro|me',
-        entities: [folderRow('work')],
-      })
-    ).toEqual([['created', 'Other']]);
+  it('marks My Drive current when nothing is in a folder', () => {
+    expect(picker(TREE, [doc('loose')]).root.state).toBe('current');
   });
 });
 
-describe('folderPickerItems', () => {
-  const destinations = folderDestinations({
-    folders: [
-      folder('roadmap', 'Roadmap'),
-      folder('road', 'Road', { userId: 'macro|teammate' }),
-      folder('broad', 'Broad strokes'),
-      folder('unrelated', 'Invoices'),
-    ],
-    openFolderIds: ['broad'],
-    userId: 'macro|me',
-    entities: [doc('item')],
-  });
-  const rows = (query: string) =>
-    folderPickerItems(destinations, query).map((item) =>
-      item.kind === 'folder' ? item.name : `create:${item.name}`
-    );
+describe('initialFolderView', () => {
+  it('opens on the items’ folder with the rows above it expanded', () => {
+    const tree = picker(TREE, [doc('a', 'notes'), doc('b', 'notes')]);
+    const view = initialFolderView(tree, {
+      entities: [doc('a', 'notes'), doc('b', 'notes')],
+      openFolderIds: [],
+    });
 
-  it('keeps the priority order until something is typed', () => {
-    expect(rows('  ')).toEqual([
-      'Broad strokes',
-      'Roadmap',
-      'Invoices',
-      'Road',
+    expect(view.active).toBe('notes');
+    expect(visibleFolders(tree, view.expanded).map((f) => f.key)).toEqual([
+      ROOT_KEY,
+      'home',
+      'work',
+      'q4',
+      'notes',
+      'team',
     ]);
   });
 
+  it('reveals folders open in a split and starts on My Drive when items are spread out', () => {
+    const entities = [doc('a', 'home'), doc('b', 'work')];
+    const view = initialFolderView(picker(TREE, entities), {
+      entities,
+      openFolderIds: ['specs'],
+    });
+
+    expect(view.active).toBe(ROOT_KEY);
+    expect(view.expanded).toEqual([ROOT_KEY, 'team']);
+  });
+});
+
+describe('folderTreeKeyStep', () => {
+  const tree = picker(TREE);
+  const press = (view: FolderPickerView, ...keys: FolderTreeKey[]) =>
+    keys.reduce((next, key) => folderTreeKeyStep(tree, next, key), view);
+  const start: FolderPickerView = { expanded: [ROOT_KEY], active: ROOT_KEY };
+
+  it('walks the visible rows across both sections', () => {
+    expect(press(start, 'ArrowDown').active).toBe('home');
+    expect(press(start, 'ArrowDown', 'ArrowDown', 'ArrowDown').active).toBe(
+      'team'
+    );
+    expect(press(start, 'End').active).toBe('team');
+    expect(press(start, 'End', 'Home').active).toBe(ROOT_KEY);
+    expect(press(start, 'ArrowUp')).toEqual(start);
+  });
+
+  it('opens a row, steps into it, then out and closes it', () => {
+    const onWork = { ...start, active: 'work' };
+    const opened = press(onWork, 'ArrowRight');
+
+    expect(opened).toEqual({ expanded: [ROOT_KEY, 'work'], active: 'work' });
+    expect(press(opened, 'ArrowRight').active).toBe('q4');
+    expect(press(opened, 'ArrowRight', 'ArrowLeft').active).toBe('work');
+    expect(press(opened, 'ArrowLeft')).toEqual(onWork);
+  });
+
+  it('leaves a row without children alone on ArrowRight', () => {
+    const onHome = { ...start, active: 'home' };
+
+    expect(press(onHome, 'ArrowRight')).toEqual(onHome);
+  });
+});
+
+describe('toggleFolder', () => {
+  it('chooses the row it closes when the chosen row was inside it', () => {
+    const tree = picker(TREE);
+    const view = { expanded: [ROOT_KEY, 'work', 'q4'], active: 'notes' };
+
+    expect(toggleFolder(tree, view, 'work')).toEqual({
+      expanded: [ROOT_KEY, 'q4'],
+      active: 'work',
+    });
+    expect(toggleFolder(tree, view, 'home').expanded).toContain('home');
+  });
+});
+
+describe('newFolderParentKey', () => {
+  it('creates inside an owned folder that can take the items, else in My Drive', () => {
+    const tree = picker(TREE, [folderRow('q4', 'work')]);
+
+    expect(newFolderParentKey(tree, 'home')).toBe('home');
+    expect(newFolderParentKey(tree, 'work')).toBe('work');
+    expect(newFolderParentKey(tree, 'q4')).toBe(ROOT_KEY);
+    expect(newFolderParentKey(tree, 'notes')).toBe(ROOT_KEY);
+    expect(newFolderParentKey(tree, 'team')).toBe(ROOT_KEY);
+  });
+});
+
+describe('searchFolderRows', () => {
+  const tree = picker([
+    folder('roadmap', 'Roadmap'),
+    folder('road', 'Road', { userId: 'macro|teammate' }),
+    folder('broad', 'Broad strokes'),
+    folder('unrelated', 'Invoices'),
+    folder('a-notes', 'Notes', { parentId: 'roadmap' }),
+    folder('b-notes', 'Notes', { parentId: 'unrelated' }),
+  ]);
+  const rows = (query: string, openFolderIds: string[] = []) =>
+    searchFolderRows(tree, query, openFolderIds).map((row) =>
+      row.kind === 'folder' ? row.folder.name : `create:${row.name}`
+    );
+
+  it('lists nothing until something is typed', () => {
+    expect(rows('  ')).toEqual([]);
+  });
+
   it('puts better name matches ahead of an open folder', () => {
-    expect(rows('road').slice(0, 3)).toEqual([
+    expect(rows('road', ['broad']).slice(0, 3)).toEqual([
       'Road',
       'Roadmap',
       'Broad strokes',
+    ]);
+  });
+
+  it('tells same-named folders apart by their path', () => {
+    const paths = searchFolderRows(tree, 'notes', []).map((row) =>
+      row.kind === 'folder' ? row.folder.path.join(' / ') : row.name
+    );
+
+    expect(paths.toSorted()).toEqual([
+      'My Drive / Invoices',
+      'My Drive / Roadmap',
     ]);
   });
 
@@ -204,5 +260,6 @@ describe('folderPickerItems', () => {
     expect(rows('road')).not.toContain('create:road');
     expect(rows('Inv')).toEqual(['Invoices', 'create:Inv']);
     expect(rows('  Plans ')).toEqual(['create:Plans']);
+    expect(rows('my drive')).toEqual(['My Drive', 'create:my drive']);
   });
 });
