@@ -330,6 +330,7 @@ mod code_mode {
                 activity_truncated: false,
                 result: Some(serde_json::json!({"data": source.len()})),
                 error: None,
+                permission: None,
             })
         }
     }
@@ -1231,4 +1232,5 @@ mod code_mode {
     }
 
     mod flag_off;
+    mod permissions;
 }

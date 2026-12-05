@@ -3,7 +3,13 @@ use crate::public_mcp::analytics::{
 };
 use crate::public_mcp::markdown_images::MarkdownImageResolver;
 use crate::public_mcp::tool_response::tool_result_with_media;
-use agent_code_mode::{domain::UserCodeMode, inbound::toolset::UserCodeModeToolContext};
+use agent_code_mode::{
+    domain::{CodeModeKind, UserCodeMode},
+    inbound::toolset::{
+        UserCodeModeToolContext, permissions::refuse_other_shape,
+        user_permissions::user_session_toolset,
+    },
+};
 use agent_inmem::domain::tool_mode::ToolMode;
 use ai_toolset::ToolCaller;
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
@@ -361,7 +367,17 @@ where
     ) -> Result<ListToolsResult, rmcp::ErrorData> {
         Self::authenticated_user_id(&context.extensions)?;
         let mode = self.tool_mode(&context.extensions);
-        let mut tools = self.tool_definitions_for(mode);
+        let mut tools = match (mode, &self.code_mode) {
+            // A managed session's permissions turn lists its own ExecuteCode;
+            // every other caller lists what it always has.
+            (ToolMode::Code, Some(code_mode)) => {
+                match code_mode_kind(code_mode, &context.extensions).await {
+                    CodeModeKind::TypeScript => self.tool_definitions_for(mode),
+                    kind => definitions(&user_session_toolset(kind)).collect(),
+                }
+            }
+            _ => self.tool_definitions_for(mode),
+        };
         if caller(&context.extensions).is_ok_and(|caller| may_be_chatgpt(&caller)) {
             tools.retain(|tool| !HIDDEN_FROM_CHATGPT.contains(&tool.name.as_ref()));
         }
@@ -476,23 +492,40 @@ where
                 );
             }
             request_context.cancel = context.ct.clone();
-            let result = match code_mode
-                .tools
-                .try_tool_call(
-                    UserCodeModeToolContext {
-                        session: context.extensions.get::<http::request::Parts>()
-                            .and_then(|parts| parts.extensions.get::<mcp_auth_proxy::inbound::middleware::ManagedAgentSession>())
-                            .map(|session| session.0),
-                        service: code_mode.service.clone(),
-                        cognition: code_mode.cognition.clone(),
-                        caller,
-                    },
-                    request_context,
-                    &request.name,
-                    &arguments,
-                )
-                .await
+            let session = managed_session(&context.extensions);
+            let kind = code_mode_kind(code_mode, &context.extensions).await;
+            // A call written for the other kind is told how to fix it.
+            if request.name.as_ref() == "ExecuteCode"
+                && let Some(refusal) = arguments
+                    .as_object()
+                    .and_then(|arguments| refuse_other_shape(kind, arguments))
             {
+                return (
+                    ToolCallOutcome::ToolError,
+                    Ok(CallToolResult::error(vec![ContentBlock::text(refusal)])),
+                );
+            }
+            let tools = match kind {
+                CodeModeKind::TypeScript => Arc::clone(&code_mode.tools),
+                kind => Arc::new(user_session_toolset(kind)),
+            };
+            let call = tools.try_tool_call(
+                UserCodeModeToolContext {
+                    session,
+                    service: code_mode.service.clone(),
+                    cognition: code_mode.cognition.clone(),
+                    caller,
+                },
+                request_context,
+                &request.name,
+                &arguments,
+            );
+            // A permissions program may wait for its owner's approval: keep
+            // a client that asked for progress waiting meanwhile.
+            let progress = (kind == CodeModeKind::Permissions)
+                .then(|| context.meta.get_progress_token())
+                .flatten();
+            let result = match keep_alive(call, progress, &context.peer).await {
                 Ok(result) => result,
                 Err(error) => {
                     return (
@@ -559,6 +592,68 @@ where
                     ContentBlock::text(error.description),
                 ])),
             ),
+        }
+    }
+}
+
+/// The managed agent session the request's bearer was minted for, if any.
+fn managed_session(extensions: &rmcp::model::Extensions) -> Option<uuid::Uuid> {
+    extensions
+        .get::<http::request::Parts>()
+        .and_then(|parts| {
+            parts
+                .extensions
+                .get::<mcp_auth_proxy::inbound::middleware::ManagedAgentSession>()
+        })
+        .map(|session| session.0)
+}
+
+/// The code-mode kind the request is held to: its managed session's turn's,
+/// TypeScript for every caller without one.
+async fn code_mode_kind(
+    code_mode: &CodeModeSurface,
+    extensions: &rmcp::model::Extensions,
+) -> CodeModeKind {
+    match managed_session(extensions) {
+        Some(session) => code_mode.service.code_mode_kind(Some(session)).await,
+        None => CodeModeKind::TypeScript,
+    }
+}
+
+/// How often a waiting call tells its client it is still going.
+const KEEP_ALIVE_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Await `call`, sending a progress notification under `token` every
+/// [`KEEP_ALIVE_EVERY`] until it finishes, so a client that resets its
+/// timeout on progress keeps waiting through an approval.
+async fn keep_alive<T>(
+    call: impl Future<Output = T>,
+    token: Option<rmcp::model::ProgressToken>,
+    peer: &rmcp::Peer<rmcp::RoleServer>,
+) -> T {
+    let Some(token) = token else {
+        return call.await;
+    };
+    tokio::pin!(call);
+    let mut ticks = tokio::time::interval_at(
+        tokio::time::Instant::now() + KEEP_ALIVE_EVERY,
+        KEEP_ALIVE_EVERY,
+    );
+    let mut progress = 0_u32;
+    loop {
+        tokio::select! {
+            result = &mut call => return result,
+            _ = ticks.tick() => {
+                progress += 1;
+                let notice = rmcp::model::ProgressNotificationParam::new(
+                    token.clone(),
+                    f64::from(progress),
+                )
+                .with_message("Waiting for approval or the program");
+                if let Err(error) = peer.notify_progress(notice).await {
+                    tracing::warn!(error = ?error, "could not send a keep-alive");
+                }
+            }
         }
     }
 }
