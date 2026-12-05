@@ -1,6 +1,8 @@
 //! Eval cases: a deck, an instruction, and what the edited deck must satisfy.
 
 use crate::checks::Check;
+use pptx_engine::font::FontDb;
+use pptx_engine::{EditOp, Presentation};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -26,6 +28,11 @@ pub struct Case {
     /// Most tool calls the model may make.
     #[serde(default)]
     pub budget: Budget,
+    /// Edits applied to the deck before the run, to plant content (such as
+    /// text that tries to give the assistant instructions) without
+    /// committing another deck.
+    #[serde(default)]
+    pub setup: Vec<EditOp>,
 }
 
 /// Limits on one run of a case.
@@ -78,6 +85,14 @@ pub enum LoadError {
         /// The failure.
         source: serde_json::Error,
     },
+    /// A case's setup edits failed.
+    #[error("{case}: setup failed: {message}")]
+    Setup {
+        /// The case.
+        case: String,
+        /// The engine's message.
+        message: String,
+    },
     /// A local case ran without `PRESENTATION_EVAL_LOCAL_DECKS`.
     #[error("{0} needs PRESENTATION_EVAL_LOCAL_DECKS")]
     NoLocalDecks(String),
@@ -104,6 +119,24 @@ impl DeckSource {
             None => self.corpus.join(deck),
         };
         std::fs::read(&path).map_err(|source| LoadError::Read { path, source })
+    }
+}
+
+impl DeckSource {
+    /// A case's deck as the model sees it: read, then its setup applied.
+    pub fn read_case(&self, case: &Case) -> Result<Vec<u8>, LoadError> {
+        let deck = self.read(&case.deck)?;
+        if case.setup.is_empty() {
+            return Ok(deck);
+        }
+        let setup = |message: String| LoadError::Setup {
+            case: case.id.clone(),
+            message,
+        };
+        let mut pres = Presentation::open(deck).map_err(|e| setup(e.to_string()))?;
+        pres.apply(&case.setup, FontDb::global())
+            .map_err(|e| setup(e.to_string()))?;
+        pres.save().map_err(|e| setup(e.to_string()))
     }
 }
 

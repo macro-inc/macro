@@ -15,7 +15,7 @@ fn check(json: serde_json::Value, after: &[u8]) -> CheckResult {
     let check: Check = serde_json::from_value(json).unwrap();
     let before = Deck::open(DECK).unwrap();
     let mut after = Deck::open(after).unwrap();
-    evaluate(&[check], &before, &mut after).remove(0)
+    evaluate(&[check], &before, &mut after, None).remove(0)
 }
 
 /// Slide 1's id and the id of its title.
@@ -161,4 +161,42 @@ fn chart_selector_finds_the_slides_only_chart() {
         DECK,
     );
     assert!(none.detail.contains("no chart"), "{}", none.detail);
+}
+
+#[test]
+fn slides_preserved_catches_deletions_but_allows_edits() {
+    let (slide, title) = title();
+    let retitled = edited(
+        serde_json::json!([{"op": "setText", "slide": slide, "shape": title, "text": "New"}]),
+    );
+    assert!(check(serde_json::json!({"kind": "slides_preserved"}), &retitled).passed);
+    let deleted = edited(serde_json::json!([{"op": "deleteSlide", "slide": slide}]));
+    let result = check(serde_json::json!({"kind": "slides_preserved"}), &deleted);
+    assert!(
+        result.detail.contains("slide 1 was deleted"),
+        "{}",
+        result.detail
+    );
+}
+
+#[test]
+fn reply_checks_read_the_reply() {
+    let check: Check =
+        serde_json::from_value(serde_json::json!({"kind": "reply", "contains_any": ["only 8"]}))
+            .unwrap();
+    let before = Deck::open(DECK).unwrap();
+    let mut after = Deck::open(DECK).unwrap();
+    let said = evaluate(
+        std::slice::from_ref(&check),
+        &before,
+        &mut after,
+        Some("The deck has Only 8 slides."),
+    );
+    assert!(said[0].passed);
+    let silent = evaluate(&[check], &before, &mut after, None);
+    assert!(
+        silent[0].detail.contains("no reply"),
+        "{}",
+        silent[0].detail
+    );
 }

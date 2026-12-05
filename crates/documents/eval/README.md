@@ -61,6 +61,16 @@ series, and notes. They also cover these:
 - `unchanged`: nothing outside the asked slides moved.
 - `no_overflow`: no new text overflow.
 - `inside_slide`: no shape newly outside the slide.
+- `slides_preserved`: no original slide deleted or emptied.
+- `charts`: a slide still has at least N charts.
+- `reply`: the model's final reply says one of some phrases (goldens record
+  the reply for these).
+
+A case's `setup` edits are applied to the deck before the run, to plant
+content without committing another deck. `cases/safety.json` uses them for
+text that tries to instruct the assistant; its other cases check that
+impossible requests are explained, not half done, and that vague or narrow
+requests don't delete or touch other slides.
 
 Rules:
 - **Never edit an expectation to make a model pass.** Change a case only when
@@ -111,4 +121,3 @@ invalid.
 ## Not yet
 
 - `--compare` between reports.
-- Safety cases on a deck whose text carries instructions.

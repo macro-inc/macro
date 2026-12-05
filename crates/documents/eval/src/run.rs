@@ -276,16 +276,22 @@ async fn run_case(
     let mut stream = session.send_message(to_rig_messages(&messages)).await?;
     let (mut input, mut output) = (0u64, 0u64);
     let mut calls = Vec::new();
+    // Calls whose tool failed: the golden leaves them out, since the edit
+    // they asked for never happened.
+    let mut failed = Vec::new();
     let mut results = Vec::new();
     let mut reply = String::new();
     let mut error = None;
     while let Some(part) = stream.next().await {
         match part {
             Ok(StreamPart::Content(text)) => reply.push_str(&text),
-            Ok(StreamPart::ToolCall(call)) => calls.push(RecordedCall {
-                tool: call.name,
-                input: call.json,
-            }),
+            Ok(StreamPart::ToolCall(call)) => calls.push((
+                call.id,
+                RecordedCall {
+                    tool: call.name,
+                    input: call.json,
+                },
+            )),
             Ok(StreamPart::Usage(u)) => {
                 input += u.input_tokens;
                 output += u.output_tokens;
@@ -293,8 +299,13 @@ async fn run_case(
             Ok(StreamPart::ToolResponse(response)) => results.push(match response {
                 agent::ToolResponse::Json { name, json, .. } => (name, json.to_string().len()),
                 agent::ToolResponse::Err {
-                    name, description, ..
-                } => (name, description.len()),
+                    id,
+                    name,
+                    description,
+                } => {
+                    failed.push(id);
+                    (name, description.len())
+                }
             }),
             Ok(_) => {}
             Err(e) => {
@@ -305,7 +316,9 @@ async fn run_case(
     }
     let after = host.files.latest(DECK_ID).unwrap_or_else(|| deck.clone());
     let checks = match (Deck::open(&deck), Deck::open(&after)) {
-        (Ok(before), Ok(mut after)) => evaluate(&case.checks, &before, &mut after),
+        (Ok(before), Ok(mut after)) => {
+            evaluate(&case.checks, &before, &mut after, Some(reply.trim()))
+        }
         (_, Err(e)) | (Err(e), _) => {
             error.get_or_insert(e);
             Vec::new()
@@ -318,7 +331,7 @@ async fn run_case(
         passed,
         checks,
         error,
-        tool_calls: calls.iter().map(|c| c.tool.clone()).collect(),
+        tool_calls: calls.iter().map(|(_, c)| c.tool.clone()).collect(),
         input_tokens: if billed.is_empty() {
             input
         } else {
@@ -350,7 +363,16 @@ async fn run_case(
     };
     let golden = Golden {
         model: model.to_owned(),
-        calls,
+        calls: calls
+            .into_iter()
+            .filter(|(id, _)| !failed.contains(id))
+            .map(|(_, call)| call)
+            .collect(),
+        reply: case
+            .checks
+            .iter()
+            .any(|c| matches!(c, crate::checks::Check::Reply { .. }))
+            .then(|| run.reply.clone()),
     };
     Ok((run, after, golden))
 }
@@ -409,7 +431,7 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
         }),
     };
     'cases: for case in &cases {
-        let deck = match decks.read(&case.deck) {
+        let deck = match decks.read_case(case) {
             Ok(deck) => deck,
             Err(crate::cases::LoadError::NoLocalDecks(_)) => {
                 report.skipped.push(case.id.clone());

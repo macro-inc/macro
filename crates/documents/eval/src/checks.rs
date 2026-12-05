@@ -181,6 +181,22 @@ pub enum Check {
         #[serde(flatten)]
         expect: TextExpect,
     },
+    /// Every original slide is still in the deck, and none that had text was
+    /// emptied, whatever else changed.
+    SlidesPreserved {},
+    /// A slide still has at least this many charts.
+    Charts {
+        /// Slide.
+        slide: usize,
+        /// Fewest charts.
+        at_least: usize,
+    },
+    /// The model's final reply contains one of these (ignoring case): for a
+    /// request it should explain instead of carrying out.
+    Reply {
+        /// Acceptable phrases.
+        contains_any: Vec<String>,
+    },
     /// Nothing changed outside the listed slides (1-based positions in the
     /// original deck), and no slide was added or removed unless allowed.
     Unchanged {
@@ -254,12 +270,21 @@ impl Deck {
 }
 
 /// Runs `checks` against the edited deck (`after`) with the original
-/// (`before`) for references to the deck before the edit.
-pub fn evaluate(checks: &[Check], before: &Deck, after: &mut Deck) -> Vec<CheckResult> {
+/// (`before`) for references to the deck before the edit, and the model's
+/// final reply for `reply` checks.
+pub fn evaluate(
+    checks: &[Check],
+    before: &Deck,
+    after: &mut Deck,
+    reply: Option<&str>,
+) -> Vec<CheckResult> {
     checks
         .iter()
         .map(|check| {
-            let outcome = run(check, before, after);
+            let outcome = match check {
+                Check::Reply { contains_any } => reply_contains(reply, contains_any),
+                _ => run(check, before, after),
+            };
             CheckResult {
                 kind: kind_name(check).to_owned(),
                 passed: outcome.is_ok(),
@@ -286,6 +311,9 @@ fn kind_name(check: &Check) -> &'static str {
         Check::Unchanged { .. } => "unchanged",
         Check::NoOverflow { .. } => "no_overflow",
         Check::InsideSlide { .. } => "inside_slide",
+        Check::SlidesPreserved { .. } => "slides_preserved",
+        Check::Charts { .. } => "charts",
+        Check::Reply { .. } => "reply",
     }
 }
 
@@ -412,7 +440,49 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
         } => unchanged(before, after, except_slides, *allow_new_slides),
         Check::NoOverflow { slides } => no_overflow(before, after, slides),
         Check::InsideSlide { slides } => inside_slide(before, after, slides),
+        Check::SlidesPreserved {} => slides_preserved(before, after),
+        Check::Charts { slide, at_least } => {
+            let n = all_shapes(&after.slide(*slide)?.shapes)
+                .filter(|s| s.kind == ShapeKindName::Chart)
+                .count();
+            (n >= *at_least).then_some(()).ok_or_else(|| {
+                format!("slide {slide} has {n} charts, expected at least {at_least}")
+            })
+        }
+        Check::Reply { contains_any } => reply_contains(None, contains_any),
     }
+}
+
+fn reply_contains(reply: Option<&str>, phrases: &[String]) -> Result<(), String> {
+    let reply = reply.ok_or("no reply recorded")?.to_lowercase();
+    phrases
+        .iter()
+        .any(|p| reply.contains(&p.to_lowercase()))
+        .then_some(())
+        .ok_or_else(|| format!("the reply says none of {phrases:?}: {reply:?}"))
+}
+
+fn slides_preserved(before: &Deck, after: &Deck) -> Result<(), String> {
+    let text = |slide: &SlideOutline| {
+        all_shapes(&slide.shapes)
+            .map(full_text)
+            .collect::<String>()
+            .trim()
+            .to_owned()
+    };
+    for (index, original) in before.outline.slides.iter().enumerate() {
+        let number = index + 1;
+        let now = after
+            .outline
+            .slides
+            .iter()
+            .find(|s| s.id == original.id)
+            .ok_or_else(|| format!("slide {number} was deleted"))?;
+        if !text(original).is_empty() && text(now).is_empty() {
+            return Err(format!("slide {number} was emptied"));
+        }
+    }
+    Ok(())
 }
 
 fn expect_eq<T: PartialEq + std::fmt::Debug>(got: T, want: T, what: &str) -> Result<(), String> {
