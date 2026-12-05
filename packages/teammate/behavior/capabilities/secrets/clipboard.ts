@@ -14,8 +14,8 @@
  * Before the value goes on the clipboard, the shell around it writes a mark
  * in `$HOME/state/shared/clipboard-secrets` (`/home/macro/agent/...`) that
  * holds when the value's time is up, in Unix seconds; until then the harness
- * never relays the clipboard to a person driving the screen
- * (`services/agent_harness_service/src/computers/screen/clipboard_secrets.rs`).
+ * never relays the clipboard to a person driving the screen (the guest
+ * daemon's `clipboard.check`, `tooling/teammates_admin/src/guest/agent_home/clipboard.rs`).
  * The mark lasts the whole time even when the value goes sooner (a paste:
  * the VNC server reads a new clipboard at once, which can be that paste),
  * and by the clock, so a shell frozen during a person's drive doesn't hold

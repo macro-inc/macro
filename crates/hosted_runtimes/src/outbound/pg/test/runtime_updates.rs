@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeRefusal, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
+    RuntimeBundle, RuntimeRefusal, RuntimeUpdateAbandoned, RuntimeUpdateDowntime,
+    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
 };
 
 /// A running agent computer on a Firecracker host, one with a connection.
@@ -1922,6 +1922,134 @@ async fn channel_computers_say_whose_guest_runs_a_runtime_command(pool: PgPool) 
 
     send("runtimeUpdate", 900_000).await;
     assert!(busy().await);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_update_its_guest_never_started_is_abandoned_and_frees_its_computer(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let to = "c".repeat(40);
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_bundle = $2, runtime_digest = $3 WHERE id = $1",
+        computer.as_uuid(),
+        "a".repeat(40),
+        "d".repeat(64),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id = repo
+        .request_runtime_update(computer, &bundle(&to), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    // A lease holds it, as one whose guest is unreachable keeps renewing.
+    let holder = Uuid::now_v7();
+    repo.claim_runtime_update(holder, Duration::minutes(21), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        repo.apply(computer, Event::PowerOff, now()).await.unwrap(),
+        Some(Applied::Rejected(Rejected::RuntimeUpdateInProgress))
+    ));
+
+    assert_eq!(
+        repo.abandon_runtime_update(id).await.unwrap(),
+        RuntimeUpdateAbandoned::Abandoned
+    );
+
+    let row = sqlx::query!(
+        r#"SELECT outcome, finished_at IS NOT NULL AS "finished!", lease_holder, source_url
+           FROM agent_runtime_update WHERE id = $1"#,
+        id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.outcome.as_deref(), Some("abandoned"));
+    assert!(row.finished);
+    assert_eq!((row.lease_holder, row.source_url), (None, None));
+    // The lease may have sent it to the guest: what the computer runs is
+    // unknown.
+    let running = sqlx::query!(
+        "SELECT runtime_bundle, runtime_digest FROM hosted_runtime WHERE id = $1",
+        computer.as_uuid(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (running.runtime_bundle, running.runtime_digest),
+        (None, None)
+    );
+    // The holder's late stamps and outcome are ignored.
+    assert!(
+        !repo
+            .record_runtime_update_progress(holder, id, &RuntimeUpdateProgress::Fenced {}, now())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repo
+            .finish_runtime_update(holder, id, RuntimeUpdateOutcome::Applied.into())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.runtime_update_outcome(id).await.unwrap(),
+        Some(RuntimeUpdateOutcome::Abandoned.into())
+    );
+    assert_eq!(
+        repo.abandon_runtime_update(id).await.unwrap(),
+        RuntimeUpdateAbandoned::Abandoned
+    );
+    // It no longer holds the computer.
+    assert!(!matches!(
+        repo.apply(computer, Event::PowerOff, now()).await.unwrap(),
+        Some(Applied::Rejected(Rejected::RuntimeUpdateInProgress))
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_update_its_guest_started_or_that_ended_is_not_abandoned(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let id = repo
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = Uuid::now_v7();
+    repo.claim_runtime_update(holder, Duration::minutes(21), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        repo.record_runtime_update_progress(holder, id, &RuntimeUpdateProgress::Fenced {}, now())
+            .await
+            .unwrap()
+    );
+
+    assert_eq!(
+        repo.abandon_runtime_update(id).await.unwrap(),
+        RuntimeUpdateAbandoned::Started
+    );
+    assert_eq!(repo.runtime_update_outcome(id).await.unwrap(), None);
+
+    assert!(
+        repo.finish_runtime_update(holder, id, RuntimeUpdateOutcome::RolledBack.into())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.abandon_runtime_update(id).await.unwrap(),
+        RuntimeUpdateAbandoned::Settled(RuntimeUpdateOutcome::RolledBack)
+    );
+    assert_eq!(
+        repo.abandon_runtime_update(Uuid::now_v7()).await.unwrap(),
+        RuntimeUpdateAbandoned::NotFound
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

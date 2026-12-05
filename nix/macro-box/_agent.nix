@@ -323,8 +323,9 @@ let
     AmbientCapabilities = "";
     ProtectSystem = "strict";
     ProtectHome = "tmpfs";
-    # The display gate's driver file: macro (the harness) owns the directory,
-    # and the agent runs as macro too, so only the mask keeps it out.
+    # The display gate's driver file: macro owns the directory (the guest
+    # daemon writes it as macro's), and the agent runs as macro too, so only
+    # the mask keeps it out.
     # No "-": the agent doesn't start rather than start without the mask.
     InaccessiblePaths = [
       screenState
@@ -534,6 +535,20 @@ let
     group = config.users.groups.${user.group}.gid;
     setupTraceparent = setupTraceparent;
   };
+  # The guest daemon's view of the agent's home (`--agent-home`): the drive
+  # files `screen.*` write, the marks `clipboard.check` reads, and the
+  # rebuild `home.rebuild` runs again. Paths below `home` are relative: the
+  # daemon opens them through no symlink, as the agent can write them.
+  agentHomeFiles = json.generate "macro-agent-home.json" {
+    inherit home;
+    state = lib.removePrefix "${home}/" state;
+    clipboardMarks = "shared/clipboard-secrets";
+    homeStatus = ".local/state/macro-home/status";
+    displayGate = screenState;
+    homeRebuildUnit = "macro-home-rebuild.service";
+    user = user.uid;
+    group = config.users.groups.${user.group}.gid;
+  };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
   '';
@@ -655,7 +670,7 @@ in
         group = "root";
         mode = "0755";
       };
-      # The harness (as macro) writes the driver file; the gate reads it.
+      # The guest daemon writes the driver file (macro's); the gate reads it.
       ${screenState}.d = {
         user = "macro";
         group = gateUser;
@@ -788,6 +803,8 @@ in
           runtimeTransaction
           "--agent-environment"
           agentEnvironmentFiles
+          "--agent-home"
+          agentHomeFiles
         ];
         Restart = "always";
         RestartSec = 2;
@@ -804,16 +821,22 @@ in
           # runtime bucket's origin: /var/lib/macrod, or on the data disk
           # where it links (which ProtectHome would hide).
           config.macro.box.macrodStateDirectory
+          # The agent's home: its drive files, clipboard marks and Home
+          # Manager status. The whole home, which the agent can't replace,
+          # rather than a directory in it, which it could swap for a symlink
+          # before the bind is made; the daemon opens what is below it
+          # through no symlink.
+          "-${home}"
         ];
-        # Its fence and the inspection's git metadata, the restart lock, and
-        # the setup trace it leaves for start-agent.
+        # Its fence and the inspection's git metadata, the restart lock, the
+        # setup trace it leaves for start-agent, and the display gate's
+        # driver file (screen.*).
         ReadWritePaths = [
           runtimeControl
           restartState
           setupTraceDirectory
+          screenState
         ];
-        # The hello's Home Manager status.
-        BindReadOnlyPaths = [ "-${home}/.local/state/macro-home" ];
         CapabilityBoundingSet = [
           "CAP_CHOWN"
           "CAP_DAC_OVERRIDE"

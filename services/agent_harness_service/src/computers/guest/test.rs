@@ -12,7 +12,8 @@ use hosted_runtimes::domain::guest::{
 };
 use hosted_runtimes::domain::runtime_update::RuntimeBundle;
 use teammate_guest_protocol::command::{
-    Capability, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+    Capabilities, Capability, GuestCommand, GuestOutcome, HomeOutcome, RuntimeCommand,
+    RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Build, HomeStatus, PROTOCOL_VERSION, Progress};
 use teammate_guest_protocol::runtime::{
@@ -327,7 +328,11 @@ fn hello_frame(protocol: u16, generation: u64) -> tungstenite::Message {
                 version: "0.1.0".to_owned(),
                 commit: "abc123".to_owned(),
             },
-            capabilities: vec![Capability::AgentDeliver],
+            // A newer daemon's capability rides along, unknown here.
+            capabilities: Capabilities {
+                known: vec![Capability::AgentDeliver],
+                unknown: vec!["browserLease".to_owned()],
+            },
             image: None,
             generation,
             runtime: None,
@@ -404,6 +409,8 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     assert_eq!(connected["protocol"], PROTOCOL_VERSION.to_string());
     assert_eq!(connected["build.commit"], "abc123");
     assert_eq!(connected["capability_count"], "1");
+    assert_eq!(connected["unknown_capability_count"], "1");
+    assert_eq!(connected["unknown_capabilities"], "browserLease");
 
     let recorded = served.routes.sockets.live();
     assert_eq!(recorded.len(), 1);
@@ -690,7 +697,7 @@ impl GuestCommandStore for AnsweredCommands {
         Ok(Some(GuestPresence {
             replica: HarnessReplica::from_uuid(Uuid::from_u128(7)),
             connection: GuestConnectionId::from_uuid(Uuid::from_u128(9)),
-            capabilities: vec![Capability::RuntimeInstall],
+            capabilities: vec![Capability::RuntimeInstall, Capability::HomeRebuild],
         }))
     }
 
@@ -808,5 +815,44 @@ async fn an_applied_first_install_is_recorded_as_the_computers_release() {
     assert_eq!(
         *sent.lock().unwrap(),
         vec![Capability::RuntimeInstall, Capability::RuntimeInstall]
+    );
+}
+
+/// A guest whose last switch failed is sent `home.rebuild`, once per
+/// computer and image on a replica.
+#[tokio::test]
+async fn a_failed_switch_is_rebuilt_once_per_image() {
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let commands = GuestCommandService::new(
+        AnsweredCommands {
+            outcome: GuestOutcome::Home(HomeOutcome::Rebuilt {}),
+            sent: Arc::clone(&sent),
+        },
+        FakeBus::default(),
+    );
+    assert_eq!(
+        rebuild_home(&commands, COMPUTER).await,
+        Some(GuestOutcome::Home(HomeOutcome::Rebuilt {}))
+    );
+    assert_eq!(*sent.lock().unwrap(), vec![Capability::HomeRebuild]);
+
+    let sockets = GuestSockets::new(HarnessReplica::from_uuid(Uuid::from_u128(7)));
+    let image = Some("macro-box:1".to_owned());
+    assert!(sockets.first_home_rebuild(COMPUTER, image.clone()));
+    assert!(!sockets.first_home_rebuild(COMPUTER, image));
+    assert!(sockets.first_home_rebuild(COMPUTER, Some("macro-box:2".to_owned())));
+}
+
+#[test]
+fn unknown_capability_names_are_bounded_for_a_span() {
+    let names: Vec<String> = (0..20)
+        .map(|index| format!("{index}{}", "x".repeat(80)))
+        .collect();
+    let recorded = unknown_names(&names);
+    assert_eq!(recorded.split(',').count(), MAX_UNKNOWN_NAMES);
+    assert!(
+        recorded
+            .split(',')
+            .all(|name| name.chars().count() == MAX_UNKNOWN_NAME_CHARS)
     );
 }

@@ -1,4 +1,4 @@
-use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
+use teammate_guest_protocol::command::{Capabilities, Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{Build, Hello, HomeStatus, PROTOCOL_VERSION};
 use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 
@@ -191,7 +191,11 @@ async fn the_newest_socket_is_the_computers_and_revocation_ends_everything(pool:
             version: "0.1.0".to_owned(),
             commit: "abc123".to_owned(),
         },
-        capabilities: vec![Capability::AgentDeliver, Capability::RuntimeStatus],
+        // A capability this build doesn't know is not stored.
+        capabilities: Capabilities {
+            known: vec![Capability::AgentDeliver, Capability::RuntimeStatus],
+            unknown: vec!["browserLease".to_owned()],
+        },
         image: Some("macro-box:1".to_owned()),
         generation: 1,
         runtime: None,
@@ -309,7 +313,7 @@ async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
                     version: "0.1.0".to_owned(),
                     commit: "abc123".to_owned(),
                 },
-                capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus],
+                capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus].into(),
                 image: None,
                 generation: 1,
                 runtime: None,

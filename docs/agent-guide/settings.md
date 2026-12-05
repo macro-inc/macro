@@ -1003,6 +1003,17 @@ below 640px Status hides too and its dot moves beside the name. A name's badges
 wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
 
+While the PostHog flag `pipedream-outage-banner` is on (off by default
+everywhere; `VITE_PIPEDREAM_OUTAGE_BANNER=true` forces it locally), the page
+opens with a warning notice above the search, `role="status"`, that cannot be
+dismissed: "We're experiencing an outage with our third party integrations".
+The same notice tops the Agents workspace's main pane (new conversation, agent
+roster, routines), where it has a **Dismiss** button. The dismissal is kept in
+localStorage (`macro:integrations-outage:dismissed`) under the outage id: the
+flag's payload when it is a non-empty string, else the flag key. It is cleared
+once the flag loads off or with another id, so the next outage shows again.
+Turning the flag off in PostHog removes both without a deploy.
+
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that
   provider's flow; Outlook checks availability first. **Manage** opens Email

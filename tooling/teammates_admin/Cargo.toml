@@ -15,7 +15,6 @@ default = ["operator"]
 # bakes in (`.#macro-box-teammate-guest`), which must stay free of the
 # harness's domain crates (sqlx, axum, AWS).
 operator = [
-  "dep:chrono",
   "dep:hosted_runtimes",
   "dep:macro_authorization",
   "dep:macro_env_var",
@@ -31,7 +30,8 @@ operator = [
 release = ["operator", "hosted_runtimes/release-bucket"]
 
 [dependencies]
-chrono = { workspace = true, optional = true }
+# The drive record's times (`guest/agent_home/screen.rs`).
+chrono = { workspace = true }
 clap = { workspace = true }
 computer_id = { path = "../../crates/computer_id" }
 computer_types = { path = "../../crates/computer_types" }
