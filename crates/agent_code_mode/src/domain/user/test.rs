@@ -12,6 +12,7 @@ impl UserExecutionCredentials for Credentials {
         user: &MacroUserIdStr<'static>,
         caller: &ToolCaller,
         _session: Option<uuid::Uuid>,
+        _gated: bool,
     ) -> Result<RunEnvironment, CodeModeError> {
         self.0
             .lock()

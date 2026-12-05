@@ -7,7 +7,9 @@ use super::{
 };
 use crate::domain::CodeModeError;
 use async_trait::async_trait;
-use code_execution::domain::{Outcome, RunEnvironment};
+use crate::domain::permissions::MethodKey;
+use code_execution::domain::{MethodAudit, Outcome, RunEnvironment};
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
@@ -94,6 +96,8 @@ impl PermissionHolds for FakeHolds {
 #[derive(Default)]
 pub(crate) struct FakeRunner {
     pub(crate) runs: Mutex<Vec<(SdkProgram, String)>>,
+    /// The approved method set each run was given.
+    pub(crate) approved: Mutex<Vec<BTreeSet<MethodKey>>>,
 }
 
 impl FakeRunner {
@@ -108,17 +112,22 @@ impl SdkRunner for FakeRunner {
     async fn run(
         &self,
         program: &SdkProgram,
+        approved: &BTreeSet<MethodKey>,
         _timeout_ms: u64,
         environment: RunEnvironment,
         _cancel: CancellationToken,
         _progress: tokio::sync::mpsc::Sender<serde_json::Value>,
-    ) -> Outcome {
+    ) -> (Outcome, Option<MethodAudit>) {
         self.runs
             .lock()
             .unwrap()
             .push((program.clone(), environment.token.clone()));
-        Outcome::Succeeded {
-            value: serde_json::json!({"data": "ran"}),
-        }
+        self.approved.lock().unwrap().push(approved.clone());
+        (
+            Outcome::Succeeded {
+                value: serde_json::json!({"data": "ran"}),
+            },
+            None,
+        )
     }
 }

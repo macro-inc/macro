@@ -469,6 +469,7 @@ CwIDAQAB
 
         let claims = MacroApiToken {
             agent_correlation_id: None,
+            permission_gated: None,
             agent_session_id: None,
             agent_id: None,
             agent_via: None,

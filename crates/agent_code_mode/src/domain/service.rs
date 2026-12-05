@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use agent_session::domain::model::{AgentSession, AgentSessionId};
 use async_trait::async_trait;
-use code_execution::domain::{ContextShape, ExecuteRequest, Limits, Outcome, ProgramExecutor};
+use code_execution::domain::{
+    ContextShape, ExecuteRequest, Limits, MethodAudit, Outcome, ProgramExecutor,
+};
 use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::sync::Semaphore;
@@ -236,8 +238,13 @@ impl CodeModeService {
                 methods = tracing::field::Empty,
                 outcome = tracing::field::Empty,
                 approval_id = tracing::field::Empty,
+                audit_called = tracing::field::Empty,
+                audit_unapproved = tracing::field::Empty,
+                audit_unwatched = tracing::field::Empty,
             ),
         };
+        // The analyzer's method set: what the run's backstop audits against.
+        let mut approved = std::collections::BTreeSet::new();
         // A program with type errors, or one the permission gate refuses,
         // stops here, before the owner is asked to approve it or a
         // credential is minted for it.
@@ -260,7 +267,10 @@ impl CodeModeService {
                 timeout_ms,
             } => {
                 let methods = match gate.analyze(program) {
-                    Ok(methods) => methods,
+                    Ok(methods) => {
+                        approved = methods.iter().cloned().collect();
+                        methods
+                    }
                     Err(stop) => {
                         return self.stop(&identity, record, &gate_span, Ok(stop)).await;
                     }
@@ -336,7 +346,12 @@ impl CodeModeService {
         } = match self
             .0
             .credentials
-            .issue(&identity, actor, cancel.clone())
+            .issue(
+                &identity,
+                actor,
+                matches!(planned, Planned::Permissions { .. }),
+                cancel.clone(),
+            )
             .await
         {
             Ok(issued) => issued,
@@ -354,14 +369,20 @@ impl CodeModeService {
             return Ok((receipt(&record), None));
         }
         let (progress, mut updates) = tokio::sync::mpsc::channel(512);
-        let mut execution: std::pin::Pin<Box<dyn Future<Output = Outcome> + Send + '_>> =
-            match planned {
-                Planned::TypeScript(request) => executor.execute_program_with_progress(
-                    request,
-                    environment,
-                    cancel.clone(),
-                    progress,
-                ),
+        let mut execution: std::pin::Pin<
+            Box<dyn Future<Output = (Outcome, Option<MethodAudit>)> + Send + '_>,
+        > = match planned {
+                Planned::TypeScript(request) => {
+                    let cancel = cancel.clone();
+                    Box::pin(async move {
+                        (
+                            executor
+                                .execute_program_with_progress(request, environment, cancel, progress)
+                                .await,
+                            None,
+                        )
+                    })
+                }
                 Planned::Permissions {
                     program,
                     timeout_ms,
@@ -370,7 +391,7 @@ impl CodeModeService {
                     let cancel = cancel.clone();
                     Box::pin(async move {
                         gate.runner
-                            .run(&program, timeout_ms, environment, cancel, progress)
+                            .run(&program, &approved, timeout_ms, environment, cancel, progress)
                             .await
                     })
                 }
@@ -419,6 +440,8 @@ impl CodeModeService {
                 }
             }
         };
+        let (outcome, audit) = outcome;
+        super::gate::record_audit(&gate_span, audit.as_ref());
         while let Ok(value) = updates.try_recv() {
             super::activity::observe(&mut record.activity, &mut record.activity_truncated, value);
         }
@@ -771,6 +794,7 @@ impl SessionCodeMode for CodeModeService {
                     source: self.module(session.id, program).await?,
                     timeout_ms: request.timeout_ms,
                     module: None,
+                    approved_methods: None,
                 };
                 validate_request(&request)?;
                 Planned::TypeScript(request)

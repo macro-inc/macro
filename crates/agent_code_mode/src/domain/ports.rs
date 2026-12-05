@@ -32,11 +32,14 @@ pub trait ExecutionCredentials: Send + Sync + 'static {
         cancel: CancellationToken,
     ) -> Result<MacroUserIdStr<'static>, CodeModeError>;
     /// Mint the credential for `actor`, the account [`Self::approve`]
-    /// returned. Implementations never persist it.
+    /// returned. `gated` marks a run the permission gate let through, so the
+    /// credential carries the signed `permission_gated` claim services hold
+    /// to the gate's rules. Implementations never persist it.
     async fn issue(
         &self,
         identity: &ExecutionIdentity,
         actor: MacroUserIdStr<'static>,
+        gated: bool,
         cancel: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError>;
 }

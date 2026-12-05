@@ -104,6 +104,7 @@ impl ExecutionService {
             sequence: 0,
             remaining: self.limits.max_events,
             remaining_progress: self.limits.max_events,
+            audit: None,
         };
         let service = self.clone();
         let job = ExecutionJob {
@@ -205,6 +206,10 @@ impl ExecutionService {
                                 process.cpu_ms = tracing::field::Empty,
                                 process.peak_rss_kib = tracing::field::Empty,
                                 process.killed = tracing::field::Empty,
+                                methods_called = tracing::field::Empty,
+                                methods_unapproved = tracing::field::Empty,
+                                methods_unapproved_count = tracing::field::Empty,
+                                methods_unwatched = tracing::field::Empty,
                             ))
                             .await
                     }
@@ -391,6 +396,8 @@ pub struct EventSink {
     sequence: u64,
     remaining: usize,
     remaining_progress: usize,
+    /// A permission-gated run's audit, sent with the terminal event.
+    audit: Option<MethodAudit>,
 }
 
 impl EventSink {
@@ -430,6 +437,11 @@ impl EventSink {
         }
     }
 
+    /// Attach a permission-gated run's audit to its terminal event.
+    pub fn set_audit(&mut self, audit: MethodAudit) {
+        self.audit = Some(audit);
+    }
+
     /// Resolve when the caller drops its event receiver.
     pub async fn closed(&self) {
         self.sender.closed().await;
@@ -439,7 +451,10 @@ impl EventSink {
         let _ = self.sender.try_send(ExecutionEvent {
             run_id: self.run_id,
             sequence: self.sequence,
-            kind: EventKind::Finished { outcome },
+            kind: EventKind::Finished {
+                outcome,
+                audit: self.audit,
+            },
         });
     }
 }

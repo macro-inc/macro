@@ -355,6 +355,7 @@ async fn every_language_example_type_checks() {
                     source: program.sdk.clone(),
                     timeout_ms: 30_000,
                     module: program.module.clone(),
+                    approved_methods: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),
@@ -367,7 +368,7 @@ async fn every_language_example_type_checks() {
             .unwrap();
         let outcome = loop {
             match handle.events.recv().await.unwrap().kind {
-                EventKind::Finished { outcome } => break outcome,
+                EventKind::Finished { outcome, .. } => break outcome,
                 _ => continue,
             }
         };

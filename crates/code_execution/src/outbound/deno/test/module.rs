@@ -39,6 +39,7 @@ async fn run_with_module(
                     source: source.into(),
                     timeout_ms,
                     module: Some(module.into()),
+                    approved_methods: None,
                 },
                 environment,
             )

@@ -46,7 +46,13 @@ steps) records the execution, then:
    session (`NeedsPerson`); anyone with edit access cancels. "Allow in this
    session" calls `AgentPolicies::allow_for_session`; declines record
    `permission.status = "declined"`;
-6. only then is a credential minted and the program run (`SdkRunner`).
+6. only then is a credential minted and the program run (`SdkRunner`). The
+   credential carries the signed `permission_gated` claim (services refuse a
+   Document-family handle of the wrong type for such runs), and the run gets
+   the analyzer's method set as `approved_methods`: the runtime backstop
+   audits every SDK call against it, never blocking, and the gate records
+   what it saw (`audit_called`, `audit_unapproved`, `audit_unwatched` on
+   `agent_permissions.gate`, plus a warning naming unapproved keys).
 
 Between steps 1 and 2 the program is type-checked; one that doesn't
 type-check fails like a TypeScript program would, before anyone is asked.

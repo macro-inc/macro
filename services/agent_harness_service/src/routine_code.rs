@@ -353,6 +353,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 source: run.step.source.clone(),
                 timeout_ms: STEP_TIMEOUT_MS,
                 module: None,
+                approved_methods: None,
             },
             environment,
             CancellationToken::new(),

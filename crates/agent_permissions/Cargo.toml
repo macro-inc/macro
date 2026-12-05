@@ -8,7 +8,7 @@ description = "Per-person agent permission policies: which SDK methods an agent'
 [features]
 default = []
 # The HTTP API.
-inbound = ["dep:axum", "dep:macro_authorization", "dep:tracing"]
+inbound = ["dep:axum", "dep:macro_authorization", "dep:serde_json", "dep:tracing"]
 # The Postgres store.
 postgres = ["dep:sqlx", "dep:tracing"]
 # The catalog from the SDK's generated kind table.
@@ -26,6 +26,7 @@ nom = { workspace = true }
 rootcause = { workspace = true }
 sdk_catalog = { path = "../sdk_catalog", optional = true }
 serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }

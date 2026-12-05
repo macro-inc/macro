@@ -3,7 +3,8 @@
 use super::*;
 use crate::domain::gate::fake::{FakeAnalyzer, FakeHolds, FakeRunner, UNREADABLE};
 use crate::domain::permissions::fake::{FakeCatalog, FakePolicies};
-use crate::domain::permissions::{PermissionState, Target};
+use crate::domain::permissions::{MethodKey, PermissionState, Target};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The owner's flag, flipped by the test.
@@ -216,6 +217,16 @@ async fn an_all_allowed_program_runs_without_asking_and_records_no_permission() 
     let (program, token) = gated.runner.runs.lock().unwrap()[0].clone();
     assert_eq!(program.sdk, "@tasks.list @Task.rename");
     assert_eq!(token, "run-only-secret");
+    // The run is audited against the analyzer's set, and its credential is
+    // marked as gated.
+    assert_eq!(
+        gated.runner.approved.lock().unwrap()[0],
+        BTreeSet::from([
+            MethodKey("Task.rename".into()),
+            MethodKey("tasks.list".into()),
+        ])
+    );
+    assert_eq!(*gated.credentials.1.lock().unwrap(), [true]);
     let record = gated
         .store
         .get(gated.session.id, receipt.execution_id)
@@ -463,6 +474,8 @@ async fn flag_off_typescript_programs_run_as_before() {
     );
     assert_eq!(gated.holds.count(), 0);
     assert_eq!(gated.runner.count(), 0);
+    // A TypeScript run's credential carries no permission_gated claim.
+    assert_eq!(*gated.credentials.1.lock().unwrap(), [false]);
 }
 
 #[tokio::test]

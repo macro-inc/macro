@@ -66,8 +66,9 @@ impl ExecutionTurns for TestTurns {
     }
 }
 
+/// Records whom it minted for and whether each run was permission-gated.
 #[derive(Default)]
-struct Credentials(Mutex<Vec<(String, bot_id::BotId)>>);
+struct Credentials(Mutex<Vec<(String, bot_id::BotId)>>, Mutex<Vec<bool>>);
 #[async_trait]
 impl ExecutionCredentials for Credentials {
     async fn approve(
@@ -82,12 +83,14 @@ impl ExecutionCredentials for Credentials {
         &self,
         identity: &ExecutionIdentity,
         _: MacroUserIdStr<'static>,
+        gated: bool,
         _: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
         self.0
             .lock()
             .unwrap()
             .push((identity.owner.to_string(), identity.agent_id));
+        self.1.lock().unwrap().push(gated);
         Ok(IssuedRun {
             environment: code_execution::domain::RunEnvironment {
                 token: "run-only-secret".into(),

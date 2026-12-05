@@ -237,7 +237,8 @@ impl ExecutionCredentials for RunCredentials {
         &self,
         identity: &ExecutionIdentity,
         actor: MacroUserIdStr<'static>,
-        _cancel: CancellationToken,
+        gated: bool,
+        cancel: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
         let scope = scope_of(self.scopes.as_ref(), identity.session.as_uuid()).await?;
         let correlation = self
@@ -265,6 +266,8 @@ impl ExecutionCredentials for RunCredentials {
                 Some(SignedCorrelation {
                     id: correlation,
                     scope,
+                    // The gate sets this for runs it gated.
+                    permission_gated: gated,
                 }),
             )
             .await
@@ -309,6 +312,7 @@ impl UserExecutionCredentials for UserRunCredentials {
         user: &MacroUserIdStr<'static>,
         caller: &ai_toolset::ToolCaller,
         session: Option<uuid::Uuid>,
+        gated: bool,
     ) -> Result<RunEnvironment, CodeModeError> {
         let agent = match caller {
             ai_toolset::ToolCaller::Agent(agent) => *agent,
@@ -327,7 +331,11 @@ impl UserExecutionCredentials for UserRunCredentials {
                         tracing::error!(?error, "could not persist code-mode correlation");
                         CodeModeError::Unavailable
                     })?;
-                Some(SignedCorrelation { id, scope })
+                Some(SignedCorrelation {
+                    id,
+                    scope,
+                    permission_gated: gated,
+                })
             }
             None => None,
         };

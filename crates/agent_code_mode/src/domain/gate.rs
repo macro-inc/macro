@@ -15,7 +15,9 @@ use std::sync::Arc;
 
 use agent_session::domain::model::{AgentSession, AgentSessionId, SessionSource};
 use async_trait::async_trait;
-use code_execution::domain::{ExecuteRequest, Outcome, ProgramExecutor, RunEnvironment};
+use code_execution::domain::{
+    ExecuteRequest, MethodAudit, Outcome, ProgramExecutor, RunEnvironment,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -94,14 +96,17 @@ pub struct SdkProgram {
 pub trait SdkRunner: Send + Sync + 'static {
     /// Run `program` with `environment`'s credential; the outcome is the
     /// same `{data, reviews, images}` result a TypeScript program returns.
+    /// `approved` is the analyzer's method set: the run audits every SDK
+    /// call against it (never blocking) and returns what it saw.
     async fn run(
         &self,
         program: &SdkProgram,
+        approved: &BTreeSet<MethodKey>,
         timeout_ms: u64,
         environment: RunEnvironment,
         cancel: CancellationToken,
         progress: tokio::sync::mpsc::Sender<serde_json::Value>,
-    ) -> Outcome;
+    ) -> (Outcome, Option<MethodAudit>);
 }
 
 /// Runs a checked [`SdkProgram`] on code execution's two-piece runtime:
@@ -114,20 +119,23 @@ impl SdkRunner for ExecutorSdkRunner {
     async fn run(
         &self,
         program: &SdkProgram,
+        approved: &BTreeSet<MethodKey>,
         timeout_ms: u64,
         mut environment: RunEnvironment,
         cancel: CancellationToken,
         progress: tokio::sync::mpsc::Sender<serde_json::Value>,
-    ) -> Outcome {
+    ) -> (Outcome, Option<MethodAudit>) {
         // Checked, should the run check it again, as the SDK language.
         environment.sdk_language = true;
+        let mut request = program.request(timeout_ms);
+        request.approved_methods = Some(
+            approved
+                .iter()
+                .map(|method| method.as_str().to_owned())
+                .collect(),
+        );
         self.0
-            .execute_program_with_progress(
-                program.request(timeout_ms),
-                environment,
-                cancel,
-                progress,
-            )
+            .execute_program_audited(request, environment, cancel, Some(progress))
             .await
     }
 }
@@ -139,6 +147,7 @@ impl SdkProgram {
             source: self.sdk.clone(),
             timeout_ms,
             module: self.module.clone(),
+            approved_methods: None,
         }
     }
 }
@@ -508,6 +517,27 @@ impl PermissionGate {
                 outcome: "declined",
             })),
         }
+    }
+}
+
+/// Record what the run's backstop saw against the analyzer's set on the
+/// gate's span (`audit_called`, `audit_unapproved`, `audit_unwatched`), and
+/// warn naming any call the analyzer didn't report: an analyzer or kind-table
+/// gap to fix. Audit only: the run already happened.
+pub(super) fn record_audit(span: &tracing::Span, audit: Option<&MethodAudit>) {
+    let Some(audit) = audit else {
+        return;
+    };
+    span.record("audit_called", audit.called.len());
+    span.record("audit_unapproved", audit.unapproved.len());
+    span.record("audit_unwatched", audit.unwatched.len());
+    if !audit.unapproved.is_empty() {
+        tracing::warn!(
+            parent: span,
+            unapproved = ?audit.unapproved,
+            truncated = audit.truncated,
+            "a permissions program called SDK methods the analyzer did not report"
+        );
     }
 }
 

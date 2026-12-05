@@ -304,9 +304,20 @@ export type KindTableReview = {
   unknownAsData: readonly string[];
 };
 
+/**
+ * The SDK class behind a receiver at run time, for code execution's runtime
+ * backstop (not part of `kinds.json`): one class can back several receivers
+ * (`EntityAccess` is `Task.access`, `Document.access`, …), and `owner` names
+ * the fields of a sub-object built with its owner (`new EntityAccess(…,
+ * this)`), which tell those receivers apart. Object-literal sub-objects
+ * (`execution.reviews`) have no class and no entry.
+ */
+export type ReceiverClass = { class: string; owner?: string[] };
+
 export function buildKindTable(sdk: string): {
   table: KindTable;
   review: KindTableReview;
+  runtime: Record<string, ReceiverClass>;
 } {
   const errors = new Set<string>();
   const unknownAsData = new Set<string>();
@@ -1094,7 +1105,17 @@ export function buildKindTable(sdk: string): {
   const images = [imageBase, ...concreteSubclasses(imageBase)];
   for (const image of images) enqueueClass(image);
 
-  for (let item = pending.shift(); item; item = pending.shift()) describe(item);
+  const runtime = new Map<string, ReceiverClass>();
+  for (let item = pending.shift(); item; item = pending.shift()) {
+    if (item.declaration)
+      runtime.set(item.key, {
+        class: className(item.declaration),
+        ...(item.backReference
+          ? { owner: [...item.backReference.members].sort() }
+          : {}),
+      });
+    describe(item);
+  }
 
   for (const image of images)
     if (receivers.get(classKey(image))?.members.toJSON !== 'hidden')
@@ -1177,6 +1198,11 @@ export function buildKindTable(sdk: string): {
       entities,
     },
     review: { unknownAsData: [...unknownAsData].sort() },
+    runtime: Object.fromEntries(
+      [...runtime]
+        .filter(([key]) => receivers.has(key))
+        .sort(([left], [right]) => left.localeCompare(right))
+    ),
   };
 }
 

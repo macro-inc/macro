@@ -19,7 +19,9 @@ use bot_id::BotId;
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
 use connectors::Selection;
 use lru::LruCache;
-use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token};
+use macro_auth::macro_api_token::{
+    EncodeMacroApiTokenArgs, ExtraMacroApiTokenClaims, encode_macro_api_token_with,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::num::NonZeroUsize;
 use std::sync::Mutex;
@@ -321,6 +323,7 @@ impl MacroApiTokenSigner {
             agent_correlation_id: correlation.map(|correlation| correlation.id),
             agent_scope: correlation.and_then(|correlation| correlation.scope),
             routine_id: None,
+            permission_gated: correlation.is_some_and(|correlation| correlation.permission_gated),
         };
         self.sign(owner, lifetime_seconds, claims).await
     }
@@ -356,6 +359,7 @@ impl MacroApiTokenSigner {
             agent_correlation_id,
             agent_scope,
             routine_id,
+            permission_gated,
         } = claims;
         if !(1..=MINTED_TOKEN_LIFETIME_SECONDS).contains(&lifetime_seconds) {
             return Err(EgressError::Internal(rootcause::report!(
@@ -389,20 +393,23 @@ impl MacroApiTokenSigner {
             ))
         })?;
 
-        encode_macro_api_token(EncodeMacroApiTokenArgs {
-            agent_correlation_id,
-            agent_session_id,
-            fusionauth_id: fusion_root_id.to_string(),
-            macro_user_id,
-            organization_id,
-            issuer: self.issuer.clone(),
-            private_key: self.private_key.clone(),
-            expiry_seconds: lifetime_seconds,
-            agent_id,
-            agent_via,
-            routine_id,
-            agent_scope: agent_scope.map(|scope| scope.as_str().to_owned()),
-        })
+        encode_macro_api_token_with(
+            EncodeMacroApiTokenArgs {
+                agent_correlation_id,
+                agent_session_id,
+                fusionauth_id: fusion_root_id.to_string(),
+                macro_user_id,
+                organization_id,
+                issuer: self.issuer.clone(),
+                private_key: self.private_key.clone(),
+                expiry_seconds: lifetime_seconds,
+                agent_id,
+                agent_via,
+                routine_id,
+                agent_scope: agent_scope.map(|scope| scope.as_str().to_owned()),
+            },
+            ExtraMacroApiTokenClaims { permission_gated },
+        )
         .map_err(|error| {
             EgressError::Internal(rootcause::report!(
                 "could not sign a Macro API token: {error}"
@@ -419,6 +426,10 @@ pub struct SignedCorrelation {
     pub id: uuid::Uuid,
     /// The session's scope (`agent_scope`), if narrower than its person's access.
     pub scope: Option<agent_correlation::scope::SessionScope>,
+    /// The run's program passed the agent permissions gate
+    /// (`permission_gated`), so services hold it to the gate's rules, such as
+    /// refusing an SDK handle whose class isn't its entity's real type.
+    pub permission_gated: bool,
 }
 
 /// The optional claims a minted token signs besides the owner.
@@ -430,6 +441,7 @@ struct SignedClaims {
     agent_correlation_id: Option<uuid::Uuid>,
     agent_scope: Option<agent_correlation::scope::SessionScope>,
     routine_id: Option<macro_uuid::Uuid>,
+    permission_gated: bool,
 }
 
 impl SignedClaims {
@@ -447,6 +459,7 @@ impl SignedClaims {
             agent_correlation_id: None,
             agent_scope: scope,
             routine_id: Some(routine_id),
+            permission_gated: false,
         }
     }
 }

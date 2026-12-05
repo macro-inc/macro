@@ -22,11 +22,14 @@ use tokio_util::sync::CancellationToken;
 pub trait UserExecutionCredentials: Send + Sync + 'static {
     /// The user and caller come from the authenticated request, never from
     /// generated code; an agent caller's SDK writes are attributed to it.
+    /// `gated` marks a run the permission gate let through (it carries the
+    /// signed `permission_gated` claim).
     async fn issue(
         &self,
         user: &MacroUserIdStr<'static>,
         caller: &ToolCaller,
         session: Option<uuid::Uuid>,
+        gated: bool,
     ) -> Result<RunEnvironment, CodeModeError>;
 }
 
@@ -189,6 +192,9 @@ impl UserCodeModeService {
             methods = tracing::field::Empty,
             outcome = tracing::field::Empty,
             approval_id = tracing::field::Empty,
+            audit_called = tracing::field::Empty,
+            audit_unapproved = tracing::field::Empty,
+            audit_unwatched = tracing::field::Empty,
         )
     )]
     async fn execute_permissions(
@@ -242,6 +248,8 @@ impl UserCodeModeService {
             Err(stop) => return Ok(stopped(stop)),
         };
         span.record("methods", methods.len());
+        // The analyzer's method set: what the run's backstop audits against.
+        let approved: std::collections::BTreeSet<_> = methods.iter().cloned().collect();
         // Type-checked after the analyzer, before anyone is asked or a
         // credential is minted.
         if let Err(outcome) = self
@@ -300,18 +308,20 @@ impl UserCodeModeService {
         );
         let environment = self
             .credentials
-            .issue(user, caller, Some(session.id.as_uuid()))
+            .issue(user, caller, Some(session.id.as_uuid()), true)
             .await?;
         // The deadline starts now, after any hold.
         let (progress, updates) = tokio::sync::mpsc::channel(512);
         let execution = gate.runner.run(
             &program,
+            &approved,
             request.timeout_ms,
             environment,
             cancel.child_token(),
             progress,
         );
-        let (outcome, activity, truncated) = observe(execution, updates).await;
+        let ((outcome, audit), activity, truncated) = observe(execution, updates).await;
+        super::gate::record_audit(&span, audit.as_ref());
         let (status, result, error) = settle(outcome, Reviews::Rejected);
         Ok(UserExecutionReceipt {
             execution_id,
@@ -394,6 +404,7 @@ impl UserCodeMode for UserCodeModeService {
             source: self.module(user, request.program).await?,
             timeout_ms: request.timeout_ms,
             module: None,
+            approved_methods: None,
         };
         span.record("source_bytes", request.source.len());
         validate_request(&request)?;
@@ -426,7 +437,10 @@ impl UserCodeMode for UserCodeModeService {
                 permission: None,
             });
         }
-        let environment = self.credentials.issue(user, caller, session).await?;
+        let environment = self
+            .credentials
+            .issue(user, caller, session, false)
+            .await?;
         let (progress, updates) = tokio::sync::mpsc::channel(512);
         let execution = self.executor.execute_program_with_progress(
             request,
@@ -462,14 +476,10 @@ impl UserCodeMode for UserCodeModeService {
 }
 
 /// Wait for `execution`, folding its advisory progress into activity.
-async fn observe(
-    execution: impl std::future::Future<Output = code_execution::domain::Outcome>,
+async fn observe<Ended>(
+    execution: impl std::future::Future<Output = Ended>,
     mut updates: tokio::sync::mpsc::Receiver<Value>,
-) -> (
-    code_execution::domain::Outcome,
-    Vec<ExecutionActivity>,
-    bool,
-) {
+) -> (Ended, Vec<ExecutionActivity>, bool) {
     tokio::pin!(execution);
     let mut activity = Vec::new();
     let mut truncated = false;
