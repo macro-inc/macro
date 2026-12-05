@@ -1334,3 +1334,36 @@ async fn discussions_reach_the_owners_of_the_copied_deals(pool: PgPool) {
     .unwrap();
     assert!(deal_owners(&pool, in_sales).await.is_empty());
 }
+
+#[sqlx::test(migrations = false)]
+async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
+    use crm::domain::companies_repo::CompaniesRepository;
+    use crm::outbound::companies_repo::CompaniesRepositoryImpl;
+
+    let team = fixture(&pool, DEAL_COPY).await;
+    let archived = company(&pool, team, true).await;
+    stage(&pool, archived, StageOption::Demo).await;
+    owner(&pool, archived, MEMBER).await;
+    revenue(&pool, archived, 1250.75).await;
+    migrate(&pool).await.unwrap();
+    assert!(copy(&pool, archived).await.is_none());
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap();
+    let copied = copy(&pool, archived)
+        .await
+        .expect("restore preserves the deal in a pipeline");
+    let copied_cells = cells(&pool, copied.row).await;
+    assert_eq!(copied_cells["Stage"], json!("Demo"));
+    assert_eq!(copied_cells["Revenue"], json!(1250.75));
+    assert_eq!(
+        copied_cells["Owner"],
+        json!([{"entity_id": MEMBER, "entity_type": "USER", "specific_message_id": null}])
+    );
+    repo.set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap();
+    assert_eq!(copy(&pool, archived).await.unwrap().row, copied.row);
+}

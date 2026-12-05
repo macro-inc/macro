@@ -435,3 +435,40 @@ async fn a_teams_own_deal_stage_of_another_type_stays_readable() {
         .collect();
     assert_eq!(ids, vec![team_text_deal_stage().id]);
 }
+
+#[tokio::test]
+async fn an_uncopied_company_owner_remains_readable() {
+    let definition = system_field(SystemPropertyKey::COMPANY_OWNER_UUID, DataType::Entity);
+    let stored = vec![info(&definition)];
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_entity_properties()
+        .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    let properties = service
+        .get_entity_properties(&view_receipt(COMPANY, EntityType::Company))
+        .await
+        .unwrap();
+    assert_eq!(properties.len(), 1);
+    assert_eq!(properties[0].property_definition_id, definition.id);
+}
+
+#[tokio::test]
+async fn a_teams_own_single_select_deal_stage_on_a_contact_remains_readable() {
+    let definition = team_stage();
+    let stored = vec![info(&definition)];
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_editable_property_definition_ids()
+        .returning(|ids, _| {
+            let ids = ids.to_vec();
+            Box::pin(async move { Ok(ids) })
+        });
+    repo.expect_get_entity_properties()
+        .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    let properties = service
+        .get_entity_properties(&view_receipt("contact-1", EntityType::Contact))
+        .await
+        .unwrap();
+    assert_eq!(properties.len(), 1);
+    assert_eq!(properties[0].property_definition_id, definition.id);
+}
