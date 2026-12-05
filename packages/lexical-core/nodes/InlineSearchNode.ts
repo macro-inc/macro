@@ -235,8 +235,11 @@ export function $handleInlineSearchNodeMutation(
 export function $createInlineSearchNode(text?: string) {
   const node = new InlineSearchNode(text ?? '');
   const sel = $getSelection();
+  // Take the caret's format and style (a text color), or the typed search
+  // term would land in a new text node beside this one.
   if ($isRangeSelection(sel)) {
     node.setFormat(sel.format);
+    node.setStyle(sel.style);
   }
   return $applyNodeReplacement(node);
 }
@@ -259,7 +262,11 @@ export function $collapseInlineSearch(peerIdValidator?: PeerIdValidator) {
       $isNodePeerIdValid(node, peerIdValidator)
     ) {
       didReplaceNode = true;
-      node.replace($createTextNode(node.getTextContent()));
+      node.replace(
+        $createTextNode(node.getTextContent())
+          .setFormat(node.getFormat())
+          .setStyle(node.getStyle())
+      );
     }
   }
   return didReplaceNode;
