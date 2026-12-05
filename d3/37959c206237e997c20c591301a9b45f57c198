@@ -1,0 +1,40 @@
+crates/agent_mail_events/src/lib.rs
+  s_d86f8d6bdfc970::t_7abf3d7bb8dd5e 69-71
+crates/password_events/src/events.rs
+  s_d86f8d6bdfc970::t_535a5f6fa117c9 7,10,13,62-117,137-142,192-214,216-218
+  s_d86f8d6bdfc970::t_83c41f43bb6986 215
+crates/event_access/src/lib.rs
+  s_d86f8d6bdfc970::t_09d196fd32191a 164-165,177,193
+crates/agent_mail_events/src/events.rs
+  s_d86f8d6bdfc970::t_baa7af069e031a 42-46
+crates/event_stream/src/topics.rs
+  s_d86f8d6bdfc970::t_fd4169c0d6758f 33,125-127
+crates/password_events/src/events/test.rs
+  s_d86f8d6bdfc970::t_7abf3d7bb8dd5e 115-239
+crates/agent_mail_events/src/test.rs
+  s_d86f8d6bdfc970::t_7abf3d7bb8dd5e 77,79
+crates/agent_mail_events/src/events/test.rs
+  s_d86f8d6bdfc970::t_baa7af069e031a 83-94
+crates/event_stream/src/domain/catalog.rs
+  s_d86f8d6bdfc970::t_f8fae9c6032281 221-222,246-247
+crates/event_access/src/test.rs
+  s_d86f8d6bdfc970::t_535a5f6fa117c9 32-35
+crates/event_stream/src/domain/catalog/access_samples.json
+  s_d86f8d6bdfc970::t_f8fae9c6032281 1017-1046,1400-1425,2380-2388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d337959c206237e997c20c591301a9b45f57c198",
+  "prompts": {},
+  "sessions": {
+    "s_d86f8d6bdfc970": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8406a3ed-e149-4e21-b597-16c1cd056a30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
