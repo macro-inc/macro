@@ -137,10 +137,47 @@ Explained transpiler categories (still written to triage):
   binding elisions; pinned Deno 2.9.6 runtime verified not to. The test checks
   iterator advancement in both `.ts` and JavaScript. This is an older-emitter
   divergence, not a general semantics-preserving rewrite.
+- `swc-logical-regroup`: `a || (b || c)` emitted as `a || b || c` (also `&&`,
+  `??`), associative in value and evaluation order.
+- `swc-block-wrap`: a lone statement under `if` or a loop emitted in braces.
+- `swc-negated-literal`: `-(2 * x)` emitted as `-2 * x` (also `/`), exact for
+  a numeric-literal left operand.
+
+The emitted JavaScript is reparsed as JavaScript (`ts.ScriptKind.JS`), where
+`a < b > (c)` is two comparisons. The old emitter also drops required
+parentheses in a few places (`await (x => …)`, `(await e) ** n`, a statement
+or concise body starting with `({`); Deno 2.9.6 keeps the first and the last,
+and `(await e) ** n` is refused (E-PAREN) because Deno 2.9.6 drops those. The
+program generator avoids all of them, so they stay failures here.
 
 Explanations apply only when the strict Rust/TypeScript trees already agree.
 Leading elisions, changed binding identity, moved holes and changed property
 names remain failures.
+
+## Generated programs
+
+`crates/agent_language/src/generate` (cargo feature `generate`, on for the
+crate's tests and examples) writes programs from section 2 of the spec, one-step
+mutations of them, random kind tables, and SDK-calling programs drawn from a
+kind table. `examples/generate.rs` writes them as JSONL:
+
+```sh
+cargo run -q -p agent_language --example generate -- --count 1000 --kind both > g.jsonl
+cargo run -q -p agent_language --example generate -- --kind sdk --table T.json --count 1000 > s.jsonl
+just agent-language-generated 500        # generated + mutated through differential.ts
+just agent-language-oracles-generated 500 # SDK programs through both oracles
+```
+
+Every generated program must be accepted by both judges (`--reference-only`
+counts `judgeRejected: 0` for `--kind generated`); a rejection is a generator
+or reference bug. The reference follows the parser's decisions where the spec
+left a choice: G4 reaches into inner brackets only for a `>` followed by `(`,
+a template or a line break; template substitutions are separate levels; no
+line break after `.`/`?.`; `return`/`break`/`continue` newline `;` is fine; S2
+arity misuse and called S2 constants are E-NOTVALUE; TDZ uses (own initializer,
+own pattern default, parameter default, `for…of` iterable, outside a nested
+function) are E-NAME; reserved words are not type names; `export` precedes
+`async`; `(await e) ** n` is E-PAREN.
 
 ## Verification snapshot
 
