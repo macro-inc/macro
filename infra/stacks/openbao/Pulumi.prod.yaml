@@ -1,0 +1,18 @@
+config:
+  aws:region: us-east-1
+  # The default provider (the workflow's `main` profile) must be the main account.
+  aws:allowedAccountIds:
+    - "569036502058"
+  openbao:deployRoleArn: arn:aws:iam::169344408001:role/openbao-deploy/openbao-deploy-prod
+  # The account vault (vault.ts, topology.ts); the same code as dev.
+  openbao:hostname: openbao.macro-internal.com
+  openbao:instanceType: m7i.large
+  # One node per zone; Raft keeps serving with one down.
+  openbao:nodeCount: 3
+  # Never dev's 10.89.0.0/16.
+  openbao:vpcCidr: 10.90.0.0/16
+  # The seal and snapshot keys' replicas, and the snapshot copy.
+  openbao:replicaRegion: us-west-2
+  openbao:snapshotRetentionDays: 30
+  # No main-account legacy vault; this vault owns `hostname`'s record.
+  openbao:legacyVault: false

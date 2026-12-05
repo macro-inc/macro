@@ -30,9 +30,8 @@ const MAIN_ACCOUNT_ID: &str = "569036502058";
 const OPENBAO_ACCOUNT_ID: &str = "169344408001";
 const REGION: &str = "us-east-1";
 
-/// The `env` input: which stack. Only `dev` exists; add `prod` to the choice
-/// in [`deploy_openbao`] once `infra/stacks/openbao` has a `Pulumi.prod.yaml`
-/// and accepts the stack.
+/// The `env` input: which stack, one per `Pulumi.<env>.yaml` in
+/// `infra/stacks/openbao`.
 fn environment() -> Expr<Str> {
     input("env")
 }
@@ -49,8 +48,7 @@ pub fn deploy_openbao() -> Workflow {
             WorkflowDispatch::default()
                 .add_input(
                     "env",
-                    // `prod` comes back once its stack exists; see `environment`.
-                    WorkflowInput::choice(["dev"])
+                    WorkflowInput::choice(["dev", "prod"])
                         .description("The stack: macro-inc/openbao/<env>.")
                         .required(true)
                         .default("dev"),

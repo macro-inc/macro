@@ -135,8 +135,10 @@ fn build() -> Job {
                 .id(BUILD_CLI.id())
                 .add_env(("CLI_PACKAGE", "teammates_admin"))
                 .add_env(("CLI_BIN", "teammates_admin"))
-                // Without `mail`, which links Kafka's C library.
+                // The operator subcommands, without `mail`, which links
+                // Kafka's C library.
                 .add_env(("CLI_DEFAULT_FEATURES", "false"))
+                .add_env(("CLI_FEATURE", "operator"))
                 .shell("bash"),
         )
         .add_step(steps::upload_artifact(CLI_ARTIFACT, CLI_PATH))
