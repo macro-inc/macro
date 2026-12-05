@@ -1,8 +1,10 @@
-use teammate_guest_protocol::command::Capability;
+use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{Build, Hello, HomeStatus, PROTOCOL_VERSION};
+use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 
 use super::*;
 use crate::domain::enrollment::{EnrollmentGeneration, GuestSecret};
+use crate::domain::guest::command::{GuestCommandStore, GuestPresence, Sent, SentCommand};
 use crate::domain::guest::{
     ClaimVerdict, GuestClaim, GuestConnection, GuestConnectionId, GuestCredential,
     GuestCredentialId, GuestStore, HarnessReplica, StoredCredential,
@@ -269,4 +271,174 @@ async fn the_newest_socket_is_the_computers_and_revocation_ends_everything(pool:
             .unwrap()
             .is_empty()
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let guests = PgGuests::new(pool.clone());
+    assert_eq!(guests.presence(computer.id).await.unwrap(), None);
+
+    let secret = GuestSecret::generate();
+    repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), secret.hash())
+        .await
+        .unwrap();
+    let credential = GuestCredential::generate();
+    guests
+        .claim(claim_of(&computer, 1, &secret, &credential))
+        .await
+        .unwrap();
+    let identity = guests
+        .authenticate(credential.hash())
+        .await
+        .unwrap()
+        .unwrap();
+    let replica = HarnessReplica::from_uuid(Uuid::from_u128(0xa));
+    let connection = GuestConnectionId::generate();
+    guests
+        .connected(GuestConnection {
+            id: connection,
+            identity,
+            replica,
+            hello: Hello {
+                protocol: PROTOCOL_VERSION,
+                build: Build {
+                    version: "0.1.0".to_owned(),
+                    commit: "abc123".to_owned(),
+                },
+                capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus],
+                image: None,
+                generation: 1,
+                runtime: None,
+                home: HomeStatus::Active,
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        guests.presence(computer.id).await.unwrap(),
+        Some(GuestPresence {
+            replica,
+            connection,
+            capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus],
+        })
+    );
+
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    let command = SentCommand {
+        id: Uuid::now_v7(),
+        computer_id: computer.id,
+        capability: Capability::RuntimeUpdate,
+        deadline: std::time::Duration::from_secs(60),
+        traceparent: Some(traceparent.to_owned()),
+    };
+    assert_eq!(guests.record_sent(&command).await.unwrap(), Sent::Pending);
+    // A retry renews it.
+    assert_eq!(guests.record_sent(&command).await.unwrap(), Sent::Pending);
+    assert_eq!(
+        guests
+            .record_sent(&SentCommand {
+                capability: Capability::RuntimeStatus,
+                ..command.clone()
+            })
+            .await
+            .unwrap(),
+        Sent::Mismatch
+    );
+    assert!(
+        guests
+            .unsettled(
+                computer.id,
+                &[Capability::RuntimeUpdate, Capability::RuntimeInstall]
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        !guests
+            .unsettled(computer.id, &[Capability::HomeRebuild])
+            .await
+            .unwrap()
+    );
+
+    let progressed = guests
+        .record_progress(computer.id, command.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progressed.traceparent.as_deref(), Some(traceparent));
+    assert_eq!(
+        guests
+            .record_progress(computer.id, Uuid::now_v7())
+            .await
+            .unwrap(),
+        None
+    );
+
+    let applied = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::Applied,
+        from: Some("c".repeat(40)),
+    });
+    let rolled_back = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::RolledBack,
+        from: None,
+    });
+    let first = guests
+        .record_outcome(computer.id, command.id, &applied)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(first.first);
+    assert_eq!(first.traceparent.as_deref(), Some(traceparent));
+    let replayed = guests
+        .record_outcome(computer.id, command.id, &rolled_back)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!replayed.first);
+    assert_eq!(
+        guests.outcome(command.id).await.unwrap(),
+        Some(applied.clone())
+    );
+    assert_eq!(
+        guests.record_sent(&command).await.unwrap(),
+        Sent::Finished(applied)
+    );
+    assert!(
+        !guests
+            .unsettled(computer.id, &[Capability::RuntimeUpdate])
+            .await
+            .unwrap()
+    );
+    // Another computer's frame for the id finds no command.
+    let unknown = ComputerId::new_from_uuid(Uuid::from_u128(0xdead));
+    assert_eq!(
+        guests
+            .record_outcome(unknown, command.id, &rolled_back)
+            .await
+            .unwrap(),
+        None
+    );
+
+    guests.record_ack(computer.id, command.id).await.unwrap();
+    let first_ack = sqlx::query_scalar!(
+        "SELECT acked_at FROM hosted_runtime_guest_command WHERE id = $1",
+        command.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(first_ack.is_some());
+    guests.record_ack(computer.id, command.id).await.unwrap();
+    let second_ack = sqlx::query_scalar!(
+        "SELECT acked_at FROM hosted_runtime_guest_command WHERE id = $1",
+        command.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(first_ack, second_ack);
 }

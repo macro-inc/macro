@@ -233,9 +233,11 @@ fn empty_models(redis: redis::Client) -> MacrodModels {
     )
 }
 
-fn no_delivery()
--> Arc<dyn Fn(DeliverAgent) -> futures::future::BoxFuture<'static, ()> + Send + Sync> {
-    Arc::new(|_| Box::pin(async {}))
+fn no_delivery() -> ComputerBusHandlers {
+    ComputerBusHandlers {
+        deliver_agent: Arc::new(|_| Box::pin(async {})),
+        forward_guest_command: Arc::new(|_| Box::pin(async {})),
+    }
 }
 
 const AGENT_HARNESS: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(
@@ -470,6 +472,31 @@ fn a_hand_off_on_the_bus_carries_no_credential_and_reads_back_as_one() {
 
     let read: RuntimeBusEvent = serde_json::from_value(wire).unwrap();
     assert!(matches!(read, RuntimeBusEvent::DeliverAgent(request) if request == hand_off()));
+}
+
+#[test]
+fn a_guest_command_on_the_bus_reads_back_as_one() {
+    use teammate_guest_protocol::command::{GuestCommand, RuntimeCommand};
+    use teammate_guest_protocol::frame::Envelope;
+
+    let envelope = Envelope {
+        id: uuid::Uuid::from_u128(0xd01),
+        traceparent: None,
+        deadline_ms: 60_000,
+        command: GuestCommand::Runtime(RuntimeCommand::Status {}),
+    };
+    let wire = serde_json::to_value(crate::computers::guest::ForwardGuestCommand {
+        guest_command_replica: uuid::Uuid::from_u128(7),
+        guest_computer_id: hosted_runtimes::domain::ids::ComputerId::new_from_uuid(
+            uuid::Uuid::from_u128(0xc01),
+        ),
+        guest_connection: uuid::Uuid::from_u128(8),
+        envelope: envelope.clone(),
+    })
+    .unwrap();
+
+    let read: RuntimeBusEvent = serde_json::from_value(wire).unwrap();
+    assert!(matches!(read, RuntimeBusEvent::GuestCommand(request) if request.envelope == envelope));
 }
 
 /// A hand-off sent again (the lifecycle repeats it until the agent reports
