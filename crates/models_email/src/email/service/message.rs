@@ -517,6 +517,8 @@ pub enum RecentMailFolder {
     Inbox,
     /// Outgoing mail in Sent.
     Sent,
+    /// Incoming and outgoing mail, including archived mail, excluding drafts, spam and trash.
+    All,
 }
 
 /// One recent message read straight from Gmail or Outlook.
@@ -535,7 +537,14 @@ pub struct RecentInboxMessage {
     /// default, or up to 500 from the body when a caller asks for more.
     pub snippet: Option<String>,
     pub received_at: Option<DateTime<Utc>>,
-    /// The message's labels or folders, by name.
+    /// The provider's thread ID (Gmail threadId or Outlook conversationId).
+    pub thread_id: Option<String>,
+    /// The Macro thread ID when the provider thread has been synced.
+    pub macro_thread_id: Option<Uuid>,
+    /// `INBOX` for inbox membership, `UNREAD` for unread mail and `SENT` for
+    /// mail sent by the mailbox owner. Includes user labels or categories by
+    /// display name. Gmail also includes other system label IDs and uses IDs
+    /// for labels whose names could not be resolved.
     #[serde(default)]
     pub labels: Vec<String>,
     /// The body as plain text, for a longer preview; never sent.

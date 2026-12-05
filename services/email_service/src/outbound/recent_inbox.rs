@@ -1,6 +1,7 @@
 //! Storage and provider adapters for reading a user's recent mail
 //! straight from Gmail and Outlook.
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::time::Duration;
 
@@ -12,7 +13,7 @@ use email::domain::recent_inbox::{
 };
 use email_api_client::GmailApiClientRepository;
 use email_api_client::domain::{
-    models::{EmailApiError, MailboxAccess, RateLimitOrigin},
+    models::{EmailApiError, MailboxAccess, MailboxMessage, RateLimitOrigin},
     ports::{
         MailboxContentReader, MailboxTokenSource, ProviderRateLimiter, ProviderRequestGate,
         ProviderTokenSource, ScopedMailboxRepository,
@@ -21,8 +22,8 @@ use email_api_client::domain::{
 };
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::email::service::label::system_labels;
-use models_email::email::service::message::{Message, RecentInboxMessage};
+use models_email::email::service::label::{LabelType, system_labels};
+use models_email::email::service::message::{Message, RecentInboxMessage, is_spam_or_trash};
 use models_email::service::link::UserProvider;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -69,6 +70,15 @@ impl RecentInboxMailboxes for PgRecentInboxes {
             })
             .collect())
     }
+
+    async fn synced_thread_ids(
+        &self,
+        threads: &HashSet<(Uuid, String)>,
+    ) -> Result<HashMap<(Uuid, String), Uuid>, MailboxError> {
+        email_db_client::threads::get::get_thread_ids_by_provider_keys(&self.0, threads)
+            .await
+            .map_err(|_| MailboxError::Persistence)
+    }
 }
 
 /// Gmail reads take permits from the Gmail request gate; Graph reads go
@@ -96,13 +106,27 @@ where
         mailbox: &RecentInboxMailbox,
         read: RecentRead,
     ) -> Result<Vec<RecentInboxMessage>, RecentInboxReadError> {
-        let messages = match mailbox.provider {
-            UserProvider::Gmail => {
-                gmail_recent_messages(&self.gmail, &self.gmail_window, mailbox.key.link_id, read)
-                    .await?
-            }
-            UserProvider::Imap => imap_recent_messages(&self.imap, mailbox.key, read).await?,
-            UserProvider::Outlook => self
+        let summarize_labeled = |message: Message| {
+            let labels = gmail_labels(&message);
+            summarize(&mailbox.email_address, message, labels, false)
+        };
+        match mailbox.provider {
+            UserProvider::Gmail => Ok(gmail_recent_messages(
+                &self.gmail,
+                &self.gmail_window,
+                mailbox.key.link_id,
+                read,
+            )
+            .await?
+            .into_iter()
+            .map(summarize_labeled)
+            .collect()),
+            UserProvider::Imap => Ok(imap_recent_messages(&self.imap, mailbox.key, read)
+                .await?
+                .into_iter()
+                .map(summarize_labeled)
+                .collect()),
+            UserProvider::Outlook => Ok(self
                 .outlook
                 .recent_inbox_messages(
                     MailboxAccess {
@@ -117,19 +141,9 @@ where
                 )
                 .await?
                 .into_iter()
-                .map(|message| message.content.message)
-                .collect(),
-        };
-
-        // Each message is dated the way its provider's list was filtered:
-        // Gmail's `after:` reads the message's internal date, Graph's sent
-        // window its `sentDateTime`.
-        let dated_by_sending =
-            mailbox.provider == UserProvider::Outlook && read.folder == RecentMailFolder::Sent;
-        Ok(messages
-            .into_iter()
-            .map(|message| summarize(&mailbox.email_address, message, dated_by_sending))
-            .collect())
+                .map(|message| summarize_outlook(&mailbox.email_address, message, read.folder))
+                .collect()),
+        }
     }
 }
 
@@ -166,13 +180,13 @@ async fn gmail_recent_messages<T: ProviderTokenSource, L: ProviderRequestGate>(
     let (gmail, ids, deadline) = match read.since {
         Some(since) => {
             let deadline = Instant::now() + GMAIL_WINDOW_WAIT;
-            let label = match read.folder {
-                RecentMailFolder::Inbox => system_labels::INBOX,
-                RecentMailFolder::Sent => system_labels::SENT,
+            let labels: &[_] = match read.folder {
+                RecentMailFolder::Inbox => &[system_labels::INBOX],
+                RecentMailFolder::Sent => &[system_labels::SENT],
+                RecentMailFolder::All => &[],
             };
-            let labels = [label];
             let ids = wait_out_refusals(Some(deadline), || {
-                gmail_window.list_messages_since(link_id, limit, &labels, since)
+                gmail_window.list_messages_since(link_id, limit, labels, since)
             })
             .await?;
             (gmail_window, ids, Some(deadline))
@@ -196,9 +210,17 @@ async fn gmail_recent_messages<T: ProviderTokenSource, L: ProviderRequestGate>(
 
     let mut messages = Vec::new();
     let mut failed = 0usize;
-    for read in reads {
-        match read {
-            Ok(Some(message)) => messages.push(message.message),
+    for result in reads {
+        match result {
+            // The provider's list excludes these, but a message can move or
+            // change between the list and the individual reads.
+            Ok(Some(message))
+                if read.folder != RecentMailFolder::All
+                    || (!message.message.is_draft && !is_spam_or_trash(&message.message)) =>
+            {
+                messages.push(message.message);
+            }
+            Ok(Some(_)) => {}
             Ok(None) => {}
             Err(error) => {
                 failed += 1;
@@ -209,6 +231,31 @@ async fn gmail_recent_messages<T: ProviderTokenSource, L: ProviderRequestGate>(
 
     if failed > 0 {
         tracing::warn!(%link_id, failed_message_count = failed, "left out recent Gmail messages that failed to read");
+    }
+
+    if messages.iter().any(|message| {
+        message
+            .labels
+            .iter()
+            .any(|label| !system_labels::is_system(&label.provider_label_id))
+    }) {
+        match wait_out_refusals(deadline, || gmail.list_labels(link_id)).await {
+            Ok(labels) => {
+                let names: HashMap<_, _> = labels
+                    .into_iter()
+                    .filter(|label| matches!(label.type_, Some(LabelType::User)))
+                    .filter_map(|label| Some((label.provider_label_id, label.name?)))
+                    .collect();
+                for label in messages.iter_mut().flat_map(|message| &mut message.labels) {
+                    if let Some(name) = names.get(&label.provider_label_id) {
+                        label.name = Some(name.clone());
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::debug!(%link_id, error = %error, "could not resolve recent Gmail label names")
+            }
+        }
     }
 
     Ok(messages)
@@ -278,7 +325,55 @@ fn window_date(
     }
 }
 
-fn summarize(inbox: &str, message: Message, dated_by_sending: bool) -> RecentInboxMessage {
+fn gmail_labels(message: &Message) -> Vec<String> {
+    message
+        .labels
+        .iter()
+        .map(|label| {
+            label
+                .name
+                .as_ref()
+                .unwrap_or(&label.provider_label_id)
+                .clone()
+        })
+        .collect()
+}
+
+fn summarize_outlook(
+    inbox: &str,
+    message: MailboxMessage,
+    folder: RecentMailFolder,
+) -> RecentInboxMessage {
+    let mut labels = message.tags;
+    labels.retain(|name| {
+        !matches!(
+            name.as_str(),
+            system_labels::INBOX | system_labels::UNREAD | system_labels::SENT
+        )
+    });
+    for (present, label) in [
+        (message.state.in_inbox, system_labels::INBOX),
+        (!message.state.is_read, system_labels::UNREAD),
+        (message.content.message.is_sent, system_labels::SENT),
+    ] {
+        if present {
+            labels.push(label.to_owned());
+        }
+    }
+    summarize(
+        inbox,
+        message.content.message,
+        labels,
+        folder == RecentMailFolder::Sent,
+    )
+}
+
+fn summarize(
+    inbox: &str,
+    message: Message,
+    labels: Vec<String>,
+    dated_by_sending: bool,
+) -> RecentInboxMessage {
     let received_at = window_date(message.internal_date_ts, message.sent_at, dated_by_sending);
     RecentInboxMessage {
         inbox: inbox.to_owned(),
@@ -296,11 +391,9 @@ fn summarize(inbox: &str, message: Message, dated_by_sending: bool) -> RecentInb
         subject: message.subject,
         snippet: message.snippet,
         received_at,
-        labels: message
-            .labels
-            .into_iter()
-            .map(|label| label.name.unwrap_or(label.provider_label_id))
-            .collect(),
+        thread_id: message.provider_thread_id,
+        macro_thread_id: None,
+        labels,
         body: message.body_text,
     }
 }

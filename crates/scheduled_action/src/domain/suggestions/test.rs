@@ -10,7 +10,9 @@ use super::ports::{BriefPart, InboxMessage, RoutineSuggestionApi, WorkModel};
 use super::state::RoutineSuggestionEvent;
 use super::*;
 use crate::domain::ports::NoRoutineCode;
-use crate::domain::service::test::{TestService, configuration, service, user};
+use crate::domain::service::test::{
+    CodeTestService, TestService, code_service, configuration, service, user,
+};
 
 /// One person's suggestions, and what was logged.
 #[derive(Default)]
@@ -102,6 +104,7 @@ impl SuggestionRepo for FakeRepo {
             dismissed_at: None,
             retired_at: None,
             created_at: now,
+            evidence: suggestion.evidence.clone(),
         });
         *self.kept.lock().unwrap().entry(session).or_default() += 1;
         self.changes
@@ -231,6 +234,40 @@ impl SuggestionSources for FakeSources {
             snippet: Some("Confirmed for Friday".to_owned()),
             received_at: None,
         }])
+    }
+
+    async fn month(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        days: u16,
+        limit: u16,
+    ) -> Result<Vec<mine::MailboxMessage>> {
+        assert_eq!((days, limit), (mine::MONTH_DAYS, MINE_MESSAGES));
+        // A supplier's order mail, labeled and left in the inbox each time.
+        Ok((0..6)
+            .map(|n| mine::MailboxMessage {
+                inbox: "me@bakery.example".to_owned(),
+                thread: Some(format!("order-{n}")),
+                macro_thread: None,
+                from: Some(mine::Sender {
+                    name: Some("Supplier".to_owned()),
+                    address: "orders@supplier.example".to_owned(),
+                }),
+                to: vec!["me@bakery.example".to_owned()],
+                subject: Some(format!("Order {n}")),
+                labels: vec![mine::labels::INBOX.to_owned(), "Suppliers".to_owned()],
+                at: Some(Utc::now() - chrono::Duration::days(2 + 3 * n)),
+            })
+            .collect())
+    }
+
+    async fn email_tasks(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        days: u16,
+    ) -> Result<Vec<mine::EmailTask>> {
+        assert_eq!(days, mine::MONTH_DAYS);
+        Ok(Vec::new())
     }
 
     async fn apps(&self, _: &MacroUserIdStr<'static>) -> Result<Vec<String>> {
@@ -571,7 +608,15 @@ async fn a_session_may_keep_only_so_many() {
 fn templates_skip_what_was_saved_and_fill_each_surface_to_three() {
     let me = user();
     let saved = template_id(&me, "inbox");
-    let shown = fill(&me, &[], &[], &[saved], Some(Surface::Email), PER_SURFACE);
+    let shown = fill(
+        &me,
+        &[],
+        &[],
+        &[saved],
+        Some(Surface::Email),
+        PER_SURFACE,
+        false,
+    );
     let available = CATALOG
         .iter()
         .filter(|routine| routine.suggest && routine.surfaces.contains(&Surface::Email))
@@ -603,9 +648,10 @@ fn at_most_two_safe_catalog_picks_start_on() {
             dismissed_at: None,
             retired_at: None,
             created_at: Utc::now(),
+            evidence: None,
         })
         .collect();
-    let shown = fill(&me, &stored, &[], &[], None, PER_SURFACE);
+    let shown = fill(&me, &stored, &[], &[], None, PER_SURFACE, false);
     assert_eq!(
         shown
             .iter()
@@ -633,6 +679,7 @@ async fn a_saved_routine_names_the_suggestion_it_came_from() {
         dismissed_at: None,
         retired_at: None,
         created_at: Utc::now(),
+        evidence: None,
     });
     let origins = StoredSuggestionOrigins(repo);
     assert_eq!(
@@ -703,6 +750,7 @@ fn stored(pick: StoredPick, surfaces: &[Surface], keep: f32) -> StoredSuggestion
         dismissed_at: None,
         retired_at: None,
         created_at: Utc::now(),
+        evidence: None,
     }
 }
 
@@ -752,6 +800,7 @@ fn a_surface_shows_drafted_routines_then_picks_then_templates_each_once() {
         &[],
         Some(Surface::Email),
         PER_SURFACE,
+        false,
     );
     // Drafted routines first despite their lower estimates; a second routine
     // with the same name is left out, and a catalog pick named like a drafted
@@ -793,6 +842,7 @@ fn a_pick_that_affects_others_never_starts_on() {
         &[],
         Some(Surface::Chat),
         PER_SURFACE,
+        false,
     );
     assert!(!shown[0].on_by_default);
 }
@@ -817,7 +867,15 @@ fn with_the_finding_flag_a_surface_shows_more_drafted_routines_only() {
     );
     let stored: Vec<StoredSuggestion> = drafts.iter().cloned().chain([pick]).collect();
     // Today's cap: three, all drafted.
-    let today = fill(&me, &stored, &[], &[], Some(Surface::Email), PER_SURFACE);
+    let today = fill(
+        &me,
+        &stored,
+        &[],
+        &[],
+        Some(Surface::Email),
+        PER_SURFACE,
+        false,
+    );
     assert_eq!(today.len(), PER_SURFACE);
     // Raised: drafted routines to their own cap; the catalog pick and Macro's
     // templates still stop at three, so neither takes a place.
@@ -828,6 +886,7 @@ fn with_the_finding_flag_a_surface_shows_more_drafted_routines_only() {
         &[],
         Some(Surface::Email),
         DRAFTED_PER_SURFACE,
+        false,
     );
     assert_eq!(raised.len(), DRAFTED_PER_SURFACE);
     assert!(
@@ -848,9 +907,86 @@ fn with_the_finding_flag_a_surface_shows_more_drafted_routines_only() {
         &[],
         Some(Surface::Email),
         DRAFTED_PER_SURFACE,
+        false,
     );
     assert_eq!(few.len(), PER_SURFACE);
     assert!(matches!(few[2].pick, SuggestedPick::Catalog { .. }));
+}
+
+/// A routine drawn from the person's own mail, replayed over `fires` emails.
+fn mined(name: &str, fires: u32) -> StoredSuggestion {
+    let mut routine = configuration(false);
+    routine.name = name.to_owned();
+    let mut suggestion = stored(StoredPick::Routine { routine }, &[Surface::Email], 0.9);
+    suggestion.evidence = Some(mine::Replay {
+        fires,
+        agreed: fires,
+        days: mine::MONTH_DAYS,
+        examples: Vec::new(),
+    });
+    suggestion
+}
+
+#[test]
+fn with_mined_routines_email_shows_only_those_or_nothing() {
+    let me = user();
+    let pick = stored(
+        StoredPick::Catalog {
+            key: "inbox".to_owned(),
+            knobs: Map::new(),
+        },
+        &[Surface::Email],
+        0.95,
+    );
+    let mut drafted_routine = configuration(false);
+    drafted_routine.name = "Drafted from a brief".to_owned();
+    let drafted = stored(
+        StoredPick::Routine {
+            routine: drafted_routine,
+        },
+        &[Surface::Email, Surface::Chat],
+        0.5,
+    );
+    let first = mined("Label supplier mail", 12);
+    let second = mined("Archive newsletters", 30);
+    let all = [pick, drafted.clone(), first.clone(), second.clone()];
+
+    let email = fill(
+        &me,
+        &all,
+        &[],
+        &[],
+        Some(Surface::Email),
+        DRAFTED_PER_SURFACE,
+        true,
+    );
+    let ids: HashSet<Uuid> = email.iter().map(|suggestion| suggestion.id).collect();
+    assert_eq!(ids, HashSet::from([first.id, second.id]));
+    assert!(email.iter().all(|suggestion| suggestion.evidence.is_some()));
+
+    // Elsewhere, a suggestion that also offered itself for Email stays, but
+    // no longer on Email; Macro's Email-only templates never show.
+    let everywhere = fill(&me, &all, &[], &[], None, DRAFTED_PER_SURFACE, true);
+    let shared = everywhere
+        .iter()
+        .find(|suggestion| suggestion.id == drafted.id)
+        .unwrap();
+    assert_eq!(shared.surfaces, vec![Surface::Chat]);
+    assert!(everywhere.iter().all(|suggestion| {
+        suggestion.evidence.is_some() || !suggestion.surfaces.contains(&Surface::Email)
+    }));
+
+    // Nothing mined: Email is empty rather than generic.
+    let none = fill(
+        &me,
+        &all[..2],
+        &[],
+        &[],
+        Some(Surface::Email),
+        DRAFTED_PER_SURFACE,
+        true,
+    );
+    assert!(none.is_empty());
 }
 
 #[tokio::test]
@@ -1475,4 +1611,100 @@ async fn a_drafting_session_reads_the_streams_found_as_untrusted_data() {
     let found = brief.rsplit_once("<untrusted>").unwrap().1;
     assert!(found.contains("Supplier deliveries"));
     assert_eq!(found.matches("</untrusted>").count(), 1);
+}
+
+/// The service with the person's flag `flag`, saving code steps as mined
+/// routines are, and its store.
+fn mining(
+    flag: bool,
+) -> (
+    RoutineSuggestionService<
+        CodeTestService,
+        FakeRepo,
+        FakeSources,
+        NoRoutineCode,
+        FakeFeatureFlags,
+    >,
+    Arc<FakeRepo>,
+) {
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        user(),
+        Ok(FlagSnapshot::new([
+            (
+                ROUTINE_SUGGESTIONS_FLAG.to_owned(),
+                FlagValue::Boolean(flag),
+            ),
+            (EVENT_ROUTINES_FLAG.to_owned(), FlagValue::Boolean(true)),
+        ])),
+    );
+    let repo = Arc::new(FakeRepo::default());
+    let generations = Arc::new(FakeGenerations::default());
+    let service = RoutineSuggestionService::new(
+        code_service(),
+        Arc::clone(&repo),
+        Arc::new(FakeSources),
+        Arc::new(NoRoutineCode),
+        Arc::new(SameSession),
+        generations.clone(),
+        generations,
+        Some(flags),
+        RoutineBriefing {
+            guide: "The routines guide.",
+            agent_model: "test-model".to_owned(),
+            conditions: true,
+        },
+    );
+    (service, repo)
+}
+
+#[tokio::test]
+async fn mail_a_person_labels_alike_becomes_one_switched_off_email_routine_with_its_replay() {
+    let (service, repo) = mining(true);
+    let mined = service
+        .mine(&user(), Uuid::now_v7(), Uuid::now_v7())
+        .await
+        .unwrap();
+    assert_eq!(
+        (mined.messages, mined.tasks, mined.rules, mined.kept),
+        (6, 0, 1, 1)
+    );
+    let stored = repo.suggestions.lock().unwrap().clone();
+    assert_eq!(stored.len(), 1);
+    let suggestion = &stored[0];
+    assert_eq!(suggestion.surfaces, [Surface::Email]);
+    let evidence = suggestion.evidence.as_ref().unwrap();
+    assert_eq!((evidence.fires, evidence.agreed), (6, 6));
+    assert_eq!(evidence.examples.len(), mine::EXAMPLES);
+    let StoredPick::Routine { routine } = &suggestion.pick else {
+        panic!("a mined suggestion is a drafted routine");
+    };
+    assert!(!routine.enabled);
+    assert!(
+        suggestion.reason.contains("Suppliers"),
+        "{}",
+        suggestion.reason
+    );
+    // The routines dialog shows it; the Suggestions feed doesn't.
+    assert!(repo.cards.lock().unwrap().is_empty());
+
+    // Another night finds the same routine: it is not offered twice.
+    let again = service
+        .mine(&user(), Uuid::now_v7(), Uuid::now_v7())
+        .await
+        .unwrap();
+    assert_eq!((again.rules, again.kept), (1, 0));
+    assert_eq!(repo.suggestions.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn mining_is_off_without_the_flag() {
+    let (service, repo) = mining(false);
+    assert!(
+        service
+            .mine(&user(), Uuid::now_v7(), Uuid::now_v7())
+            .await
+            .is_err()
+    );
+    assert!(repo.suggestions.lock().unwrap().is_empty());
 }

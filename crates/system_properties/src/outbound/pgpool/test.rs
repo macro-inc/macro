@@ -713,3 +713,102 @@ async fn a_status_update_stamps_the_row_with_its_time(pool: Pool<Postgres>) -> a
     );
     Ok(())
 }
+
+// ============================================================================
+// Tasks made from email
+// ============================================================================
+
+/// A task document of `owner`'s, made `days_ago` days ago.
+async fn task_document(
+    pool: &Pool<Postgres>,
+    id: &str,
+    owner: &str,
+    days_ago: i32,
+    deleted: bool,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        r#"
+        INSERT INTO "Document" (id, name, owner, "fileType", "createdAt", "updatedAt", "deletedAt")
+        VALUES (
+            $1, $1, $2, 'md',
+            now() - make_interval(days => $3),
+            now() - make_interval(days => $3),
+            CASE WHEN $4 THEN now() END
+        )
+        "#,
+        id,
+        owner,
+        days_ago,
+        deleted,
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+        id
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn email_source_tasks_are_the_owners_recent_tasks_from_threads(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PgSystemPropertiesRepository::new(pool.clone());
+    let owner = "macro|owner@example.com";
+    let source = SystemPropertyKey::SOURCE_UUID;
+    let thread = Uuid::now_v7();
+    let older_thread = Uuid::now_v7();
+    let project = Uuid::now_v7();
+    for (id, who, days_ago, deleted) in [
+        ("newest", owner, 1, false),
+        ("older", owner, 10, false),
+        ("before-window", owner, 40, false),
+        ("deleted", owner, 2, true),
+        ("from-a-channel", owner, 2, false),
+        ("no-source", owner, 2, false),
+        ("someone-else", "macro|other@example.com", 2, false),
+    ] {
+        task_document(&pool, id, who, days_ago, deleted).await?;
+    }
+    for id in ["newest", "before-window", "deleted", "someone-else"] {
+        set_task_reference(&pool, id, source, &thread.to_string(), "THREAD").await?;
+    }
+    set_task_reference(&pool, "older", source, &older_thread.to_string(), "THREAD").await?;
+    set_task_reference(
+        &pool,
+        "from-a-channel",
+        source,
+        &thread.to_string(),
+        "CHANNEL",
+    )
+    .await?;
+    set_task_reference(
+        &pool,
+        "older",
+        SystemPropertyKey::PROJECT_UUID,
+        &project.to_string(),
+        "INITIATIVE",
+    )
+    .await?;
+
+    assert_eq!(
+        repo.email_source_tasks(owner, 30, 10).await?,
+        [
+            EmailSourceTask {
+                task_id: "newest".to_owned(),
+                thread_id: thread,
+                project_id: None,
+            },
+            EmailSourceTask {
+                task_id: "older".to_owned(),
+                thread_id: older_thread,
+                project_id: Some(project),
+            },
+        ]
+    );
+    assert_eq!(repo.email_source_tasks(owner, 30, 1).await?.len(), 1);
+    Ok(())
+}

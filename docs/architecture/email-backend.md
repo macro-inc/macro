@@ -44,6 +44,24 @@ acknowledgement and visibility renewal. Backfill's visibility heartbeat remains
 around its operation; link manager's visibility-renewal wrapper remains around
 each delivery. Those are transport lifecycles, distinct from domain retry policy.
 
+## Recent mail windows
+
+`GET /internal/recent_messages/{user_id}` reads the user's own linked mailboxes
+directly from the providers. With `days` (up to 30), it accepts `folder=inbox`
+(the default), `folder=sent` or `folder=all` and returns up to 500 messages,
+newest first. All mail includes archived and filed messages and excludes spam,
+trash and drafts. Gmail lists without a label filter and checks the labels
+again when it reads each message. Outlook lists `/me/messages` by received
+time and uses Graph's folder roles and draft flag to exclude messages.
+
+Each message carries the provider's thread ID. After merging and capping the
+results, the service looks up Macro thread IDs in one batch keyed by mailbox
+link and provider thread ID. A thread that has yet to sync has no Macro ID.
+`labels` includes `INBOX`, `UNREAD` and `SENT` where applicable. Gmail user
+labels use display names from the mailbox's label catalog when available, and
+Outlook categories use the names returned with the message. Those three
+uppercase names are reserved for mailbox state.
+
 ## IMAP integration
 
 The [engine architecture](imap-engine.md) covers protocol, credential,

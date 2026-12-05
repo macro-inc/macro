@@ -1268,6 +1268,47 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         let problems = code.check_program(&program(steps)).await.unwrap();
         assert_eq!(problems, Vec::new(), "the Compose Routines example");
     }
+
+    /// Routines mined from a person's mail are offered as they are, one per
+    /// act, so each act's code must check against today's SDK, a task's with
+    /// and without its project.
+    #[tokio::test]
+    #[ignore = "requires pinned Deno runtime"]
+    async fn every_mined_routine_type_checks() {
+        use scheduled_action::domain::suggestions::mine::{
+            Act, MinedRule, Replay, SenderKey, routine::routine,
+        };
+        let (_root, code) = code("http://127.0.0.1:9").await;
+        let rule = |act: Act, project: Option<&str>| MinedRule {
+            act,
+            senders: vec![(
+                SenderKey::Domain("vendor.test".to_owned()),
+                "vendor.test".to_owned(),
+            )],
+            skip_inbox: true,
+            project: project.map(str::to_owned),
+            replay: Replay {
+                fires: 6,
+                agreed: 6,
+                days: 30,
+                examples: Vec::new(),
+            },
+        };
+        let rules = [
+            rule(Act::Label("Receipts".to_owned()), None),
+            rule(Act::Archive, None),
+            rule(Act::Reply, None),
+            rule(Act::Forward("books@accounting.test".to_owned()), None),
+            rule(Act::Task, None),
+            rule(Act::Task, Some("0190f4c4-0000-7000-8000-000000000001")),
+        ];
+        for rule in rules {
+            let mined = routine(&rule, "macro|owner@example.com").unwrap();
+            let program = routine_program::RoutineProgram::from_task(&mined.routine.task).unwrap();
+            let problems = code.check_program(&program).await.unwrap();
+            assert_eq!(problems, Vec::new(), "mined {:?} routine", rule.act);
+        }
+    }
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use chrono::SubsecRound as _;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Map, json};
 use strum::VariantArray;
@@ -5,6 +6,7 @@ use strum::VariantArray;
 use super::*;
 use crate::domain::ports::ScheduledActionRepo;
 use crate::domain::service::test::configuration;
+use crate::domain::suggestions::mine::{Replay, ReplayExample};
 use crate::domain::suggestions::model::CheckedRoutineSuggestionCard;
 use crate::outbound::pg_scheduled_action_repo::test::{
     USER_A, USER_B, insert_user, sample_action, test_repo, user_owner,
@@ -26,6 +28,7 @@ fn catalog(key: &str) -> CheckedSuggestion {
             knobs,
         },
         card: None,
+        evidence: None,
     }
 }
 
@@ -41,6 +44,17 @@ fn drafted() -> CheckedSuggestion {
             title: "Plan the week".to_owned(),
             importance: 30,
             categories: Vec::new(),
+        }),
+        evidence: Some(Replay {
+            fires: 9,
+            agreed: 8,
+            days: 30,
+            examples: vec![ReplayExample {
+                subject: "Invoice 12".to_owned(),
+                from: "Supplier".to_owned(),
+                at: Utc::now().trunc_subsecs(0),
+                thread: Some(Uuid::now_v7()),
+            }],
         }),
     }
 }
@@ -179,6 +193,10 @@ async fn suggestions_round_trip_and_dismissals_and_saves_are_the_persons(pool: P
     assert_eq!(stored[0].surfaces, [Surface::Email, Surface::Tasks]);
     assert_eq!(stored[0].pick, catalog("email_tags").pick);
     assert_eq!(stored[1].pick, drafted().pick);
+    assert_eq!(stored[0].evidence, None);
+    let evidence = stored[1].evidence.as_ref().unwrap();
+    assert_eq!((evidence.fires, evidence.agreed, evidence.days), (9, 8, 30));
+    assert_eq!(evidence.examples[0].subject, "Invoice 12");
     assert!(repo.suggestions(&b).await.unwrap().is_empty());
 
     // Someone else can't dismiss it; dismissing it again changes nothing.

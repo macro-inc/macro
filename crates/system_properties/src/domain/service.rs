@@ -12,8 +12,8 @@ use crate::{
     StatusOption,
     domain::{
         model::{
-            CrmRecordLink, EmailAttachmentInput, EmailAttachmentProperty, PropertyRow,
-            SystemPropertyError, SystemPropertyKey,
+            CrmRecordLink, EmailAttachmentInput, EmailAttachmentProperty, EmailSourceTask,
+            PropertyRow, SystemPropertyError, SystemPropertyKey,
         },
         port::SystemPropertiesRepository,
     },
@@ -92,6 +92,16 @@ pub trait SystemPropertiesService: Clone + Send + Sync + 'static {
         &self,
         task_ids: Vec<String>,
     ) -> impl Future<Output = Result<HashMap<String, Uuid>, SystemPropertyError>> + Send;
+
+    /// The live tasks `owner` made in the last `days` days from an email
+    /// thread (their Source names it), newest first, at most `limit`, each
+    /// with its project. They are the owner's own, so no further check.
+    fn email_source_tasks(
+        &self,
+        owner: &str,
+        days: u16,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<EmailSourceTask>, SystemPropertyError>> + Send;
 }
 
 /// Implementation of SystemPropertiesService using a repository.
@@ -208,6 +218,16 @@ where
             // Writes store canonical ids; anything else names no project.
             .filter_map(|(task_id, project_id)| Some((task_id, project_id.parse().ok()?)))
             .collect())
+    }
+
+    #[tracing::instrument(err, skip(self, owner))]
+    async fn email_source_tasks(
+        &self,
+        owner: &str,
+        days: u16,
+        limit: u16,
+    ) -> Result<Vec<EmailSourceTask>, SystemPropertyError> {
+        self.repository.email_source_tasks(owner, days, limit).await
     }
 }
 

@@ -105,6 +105,7 @@ describe('suggestion actions', () => {
       from: 'macro',
       kind: 'catalog',
       catalogKey: 'email_tags',
+      mined: false,
     });
     expect(analytics.track).toHaveBeenCalledWith(
       'routine_suggestion_enabled',

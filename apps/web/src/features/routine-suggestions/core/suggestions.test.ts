@@ -102,6 +102,26 @@ describe('drafted suggestions', () => {
     expect(item?.draft.id).toBeUndefined();
     expect(item && suggestionAction(item)).toBe('review');
   });
+
+  it('turn on in a click with their replay when drawn from the person’s mail', () => {
+    const evidence = {
+      fires: 6,
+      agreed: 6,
+      days: 30,
+      examples: [
+        {
+          subject: 'Order shipped',
+          from: 'Supplier',
+          at: '2026-11-30T10:00:00Z',
+        },
+      ],
+    };
+    const item = required(
+      suggestionItem({ ...drafted, evidence }, [], context(true))
+    );
+    expect(item).toMatchObject({ evidence, reviewFirst: false });
+    expect(suggestionAction(item)).toBe('turn-on');
+  });
 });
 
 describe('templates beside the suggestions', () => {

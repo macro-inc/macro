@@ -1024,6 +1024,9 @@ where
                 apps: crate::routine_sessions::RoutineConnectedApps::new(connectors),
                 teams: entity_access::outbound::PgAccessRepository::new(db.clone()),
                 crm: crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+                properties: system_properties::SystemPropertiesServiceImpl::new(
+                    system_properties::PgSystemPropertiesRepository::new(db.clone()),
+                ),
             }),
             suggestion_code,
             request_sessions,

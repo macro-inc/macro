@@ -25,6 +25,7 @@ pub(super) const RECENT_MESSAGE_FIELDS: &str = "id,conversationId,parentFolderId
 /// Most pages one recent read follows. Graph answers up to `$top` messages
 /// a page, so a read takes one page unless Graph answers short.
 const MAX_RECENT_PAGES: u32 = 10;
+const MESSAGE_FLAGS_PROPERTY: &str = "Integer 0x0E07";
 
 const ARCHIVE_ROLE_PROPERTY: &str =
     "String {81f532e3-7ace-4e0b-bae9-312ce0d50c8c} Name MacroFolderRole";
@@ -302,15 +303,47 @@ impl MailboxContentReader for OutlookApiClientRepository {
     ) -> Result<Vec<MailboxMessage>, EmailApiError> {
         // Received mail is dated by its arrival, sent mail by when it was
         // sent: the window's start and its order read the same date.
-        let (folder_name, dated_by) = match folder {
-            RecentMailFolder::Inbox => ("inbox", "receivedDateTime"),
-            RecentMailFolder::Sent => ("sentitems", "sentDateTime"),
+        let (mut url, dated_by) = match folder {
+            RecentMailFolder::Inbox => (
+                self.endpoint(&["me", "mailFolders", "inbox", "messages"])?,
+                "receivedDateTime",
+            ),
+            RecentMailFolder::Sent => (
+                self.endpoint(&["me", "mailFolders", "sentitems", "messages"])?,
+                "sentDateTime",
+            ),
+            RecentMailFolder::All => (self.endpoint(&["me", "messages"])?, "receivedDateTime"),
         };
-        let mut url = self.endpoint(&["me", "mailFolders", folder_name, "messages"])?;
+        let catalog;
+        let folders = if folder == RecentMailFolder::All && folders.is_empty() {
+            catalog = match self.folders(token).await? {
+                MailFolderCatalog::Folders(folders) => folders,
+                MailFolderCatalog::NoMailbox { .. } => return Err(EmailApiError::NotFound),
+            };
+            catalog.as_slice()
+        } else {
+            folders
+        };
+        let drafts = folders
+            .iter()
+            .find(|folder| folder.role == FolderRole::Drafts);
+        // A received message in a folder the person made reads, without its
+        // folder, as archived; it is left out instead.
+        let own_folder = |id: Option<&ProviderId>| {
+            id.and_then(|id| folders.iter().find(|folder| &folder.id == id))
+                .is_some_and(|folder| folder.role == FolderRole::Other)
+        };
         url.query_pairs_mut()
             .append_pair("$select", RECENT_MESSAGE_FIELDS)
             .append_pair("$orderby", &format!("{dated_by} desc"))
             .append_pair("$top", &limit.to_string());
+        if folder != RecentMailFolder::Sent {
+            // The FromMe flag identifies sent mail even after a folder move.
+            url.query_pairs_mut().append_pair(
+                "$expand",
+                &format!("singleValueExtendedProperties($filter=id eq '{MESSAGE_FLAGS_PROPERTY}')"),
+            );
+        }
         // Graph orders by a filtered property only when the filter names it
         // first, as this one does.
         if let Some(since) = since {
@@ -354,7 +387,27 @@ impl MailboxContentReader for OutlookApiClientRepository {
                     .map_err(|_| invalid_response("a message that does not decode"))
                     .and_then(|message| normalize(message, Vec::new(), link_id, folders));
                 match read {
-                    Ok(message) => messages.push(message),
+                    Ok(mut message) => {
+                        match folder {
+                            RecentMailFolder::Inbox => message.state.in_inbox = true,
+                            RecentMailFolder::Sent => message.content.message.is_sent = true,
+                            RecentMailFolder::All => {
+                                let state = &message.state;
+                                if state.is_draft
+                                    || state.in_junk
+                                    || state.in_trash
+                                    || drafts.is_some_and(|drafts| {
+                                        message.folder_id.as_ref() == Some(&drafts.id)
+                                    })
+                                    || (!message.content.message.is_sent
+                                        && own_folder(message.folder_id.as_ref()))
+                                {
+                                    continue;
+                                }
+                            }
+                        }
+                        messages.push(message);
+                    }
                     Err(error) => {
                         failed += 1;
                         tracing::debug!(%link_id, error = %error, "could not read a recent Outlook message");
@@ -518,7 +571,7 @@ pub(super) fn normalize(
                     .single_value_extended_properties
                     .iter()
                     .any(|property| {
-                        property.id.eq_ignore_ascii_case("Integer 0x0E07")
+                        property.id.eq_ignore_ascii_case(MESSAGE_FLAGS_PROPERTY)
                             && property
                                 .value
                                 .parse::<u32>()

@@ -810,6 +810,112 @@ async fn recent_inbox_messages_retry_a_rejected_token_and_read_one_newest_first_
 }
 
 #[tokio::test]
+async fn recent_all_mail_skips_deleted_subfolders_junk_drafts_and_received_mail_in_own_folders_before_the_limit()
+ {
+    let (server, api, token) = setup().await;
+    let folders = [
+        "inbox",
+        "sentitems",
+        "drafts",
+        "archive",
+        "deleteditems",
+        "junkemail",
+    ];
+    let mut catalog = Vec::new();
+    for folder in folders {
+        let row = json!({"id": format!("id-{folder}"), "displayName": folder,
+            "childFolderCount": u32::from(folder == "deleteditems")});
+        Mock::given(method("GET"))
+            .and(path(format!("/v1.0/me/mailFolders/{folder}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&row))
+            .expect(1)
+            .mount(&server)
+            .await;
+        catalog.push(row);
+    }
+    catalog.push(json!({"id": "own-folder", "displayName": "Clients", "childFolderCount": 0}));
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/mailFolders"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": catalog})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/mailFolders/id-deleteditems/childFolders"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": [{
+            "id": "trashed-folder", "parentFolderId": "id-deleteditems", "displayName": "Filed"
+        }]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/messages"))
+        .and(query_param("$top", "4"))
+        .and(query_param("$orderby", "receivedDateTime desc"))
+        .and(query_param("$filter", "receivedDateTime ge 2026-11-01T00:00:00Z"))
+        .and(query_param("$expand", "singleValueExtendedProperties($filter=id eq 'Integer 0x0E07')"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "value": [
+                {"id": "deleted", "conversationId": "deleted-c", "parentFolderId": "trashed-folder"},
+                {"id": "junk", "conversationId": "junk-c", "parentFolderId": "id-junkemail"},
+                {"id": "draft", "conversationId": "draft-c", "parentFolderId": "id-archive", "isDraft": true},
+                {"id": "filed", "conversationId": "filed-c", "parentFolderId": "own-folder",
+                 "receivedDateTime": "2026-11-22T00:00:00Z"}
+            ],
+            "@odata.nextLink": format!("{}/v1.0/me/messages?$skip=3", server.uri())
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/messages"))
+        .and(query_param("$skip", "3"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": [
+            {"id": "received", "conversationId": "conversation", "parentFolderId": "id-archive",
+             "receivedDateTime": "2026-11-21T00:00:00Z", "isRead": false, "categories": ["Work"]},
+            {"id": "sent", "conversationId": "conversation", "parentFolderId": "id-archive",
+             "receivedDateTime": "2026-11-20T00:00:00Z", "isRead": true,
+             "singleValueExtendedProperties": [{"id": "Integer 0x0E07", "value": "32"}]},
+            {"id": "inbox", "conversationId": "another", "parentFolderId": "id-inbox",
+             "receivedDateTime": "2026-11-19T00:00:00Z", "isRead": true},
+            {"id": "sent-filed", "conversationId": "filed-c", "parentFolderId": "own-folder",
+             "receivedDateTime": "2026-11-18T00:00:00Z", "isRead": true,
+             "singleValueExtendedProperties": [{"id": "Integer 0x0E07", "value": "32"}]}
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let messages = api
+        .recent_inbox_messages(
+            &token,
+            Uuid::now_v7(),
+            RecentMailFolder::All,
+            4,
+            "2026-11-01T00:00:00Z".parse().ok(),
+            &[],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(messages.len(), 4);
+    let received = &messages[0];
+    assert_eq!(
+        received.content.message.provider_thread_id.as_deref(),
+        Some("conversation")
+    );
+    assert_eq!(received.tags, ["Work"]);
+    assert!(!received.state.is_read);
+    assert!(!received.state.in_inbox);
+    assert!(!received.content.message.is_sent);
+    assert!(messages[1].content.message.is_sent);
+    assert!(messages[2].state.in_inbox);
+    // Sent mail in the person's own folder is kept; received mail there isn't.
+    assert!(messages[3].content.message.is_sent);
+}
+
+#[tokio::test]
 async fn an_invitation_whose_source_fails_reads_without_calendar_parts() {
     let (server, api, token) = setup().await;
     Mock::given(method("GET"))
@@ -1329,6 +1435,16 @@ async fn recent_inbox_messages_read_past_an_empty_page_and_stop_at_page_one_or_a
         })
     };
     let inbox = format!("{}/v1.0/me/mailFolders/inbox/messages", server.uri());
+    let mut first_page: reqwest::Url = inbox.parse().unwrap();
+    first_page
+        .query_pairs_mut()
+        .append_pair("$top", "10")
+        .append_pair("$orderby", "receivedDateTime desc")
+        .append_pair("$select", super::messages::RECENT_MESSAGE_FIELDS)
+        .append_pair(
+            "$expand",
+            "singleValueExtendedProperties($filter=id eq 'Integer 0x0E07')",
+        );
     // An empty first page with more to come.
     Mock::given(method("GET"))
         .and(path("/v1.0/me/mailFolders/inbox/messages"))
@@ -1346,10 +1462,7 @@ async fn recent_inbox_messages_read_past_an_empty_page_and_stop_at_page_one_or_a
         .and(query_param("$skiptoken", "page-2"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "value": [message("m1")],
-            "@odata.nextLink": format!(
-                "{inbox}?$top=10&$orderby=receivedDateTime%20desc&$select={}",
-                super::messages::RECENT_MESSAGE_FIELDS
-            )
+            "@odata.nextLink": first_page.as_str()
         })))
         .expect(1)
         .mount(&server)

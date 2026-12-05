@@ -15,14 +15,17 @@
 //   mail never reaches. The month of their sent mail
 //   (`&folder=sent`, at most `SENT_MESSAGES` with text for the newest
 //   `SENT_TEXTS`) comes from `sent/{email}.json`, empty for a person written
-//   without it, and any other folder or sent window is refused. Every other
-//   request, and a person with no file, goes to the real email_service.
+//   without it. All their mail of the month (`&folder=all`, at most
+//   `MAILBOX_MESSAGES`, no text), the read that draws Email routines, comes
+//   from `mailbox/{email}.json`. Any other folder or window of them is
+//   refused. Every other request, and a person with no file, goes to the
+//   real email_service.
 
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { SENT_MESSAGES, SENT_TEXTS, WINDOW_DAYS, WINDOW_MESSAGES, WINDOW_SNIPPET_CHARS, WINDOW_TEXTS } from './personas';
+import { MAILBOX_MESSAGES, SENT_MESSAGES, SENT_TEXTS, WINDOW_DAYS, WINDOW_MESSAGES, WINDOW_SNIPPET_CHARS, WINDOW_TEXTS } from './personas';
 
 const ALIAS = 'suggestions-bench-stub';
 const IMAGE = 'caddy:2-alpine';
@@ -58,12 +61,21 @@ const CADDYFILE = `{
 			header Content-Type application/json
 			file_server
 		}
+		@mailbox {
+			query days=${WINDOW_DAYS} limit=${MAILBOX_MESSAGES} texts=0 snippet_chars=${WINDOW_SNIPPET_CHARS} folder=all
+			file /mailbox/{re.user.1}.json
+		}
+		handle @mailbox {
+			rewrite * /mailbox/{re.user.1}.json
+			header Content-Type application/json
+			file_server
+		}
 		@otherFolder {
 			query folder=*
 			file /window/{re.user.1}.json
 		}
 		handle @otherFolder {
-			respond "the bench's stand-in serves only folder=sent with days=${WINDOW_DAYS}&limit=${SENT_MESSAGES}&texts=${SENT_TEXTS}&snippet_chars=${WINDOW_SNIPPET_CHARS}" 400
+			respond "the bench's stand-in serves only folder=sent with days=${WINDOW_DAYS}&limit=${SENT_MESSAGES}&texts=${SENT_TEXTS}&snippet_chars=${WINDOW_SNIPPET_CHARS}, and folder=all with days=${WINDOW_DAYS}&limit=${MAILBOX_MESSAGES}&texts=0&snippet_chars=${WINDOW_SNIPPET_CHARS}" 400
 		}
 		@window {
 			query days=${WINDOW_DAYS} limit=${WINDOW_MESSAGES} texts=${WINDOW_TEXTS} snippet_chars=${WINDOW_SNIPPET_CHARS}
@@ -119,6 +131,7 @@ export function startStub(instance: string) {
   mkdirSync(join(dir, 'inbox'), { recursive: true });
   mkdirSync(join(dir, 'window'), { recursive: true });
   mkdirSync(join(dir, 'sent'), { recursive: true });
+  mkdirSync(join(dir, 'mailbox'), { recursive: true });
   writeFileSync(join(dir, 'Caddyfile'), CADDYFILE);
   if (!existsSync(join(dir, 'flags.json'))) writeFlags(instance, {});
   const name = container(instance);
@@ -151,17 +164,18 @@ export function writeFlags(instance: string, on: Record<string, boolean>) {
   writeFileSync(join(stubDir(instance), 'flags.json'), JSON.stringify({ flags, errorsWhileComputingFlags: false }));
 }
 
-/** Serve `newest` as `email`'s newest mail, `month` as their mail of a window of days, and `sent` as what they sent in it. */
-export function writeInbox(instance: string, email: string, newest: unknown, month: unknown, sent: unknown) {
-  // A stand-in started before the month or sent read has no folder for it.
-  for (const folder of ['window', 'sent']) mkdirSync(join(stubDir(instance), folder), { recursive: true });
+/** Serve `newest` as `email`'s newest mail, `month` as their mail of a window of days, `sent` as what they sent in it, and `mailbox` as all of it. */
+export function writeInbox(instance: string, email: string, newest: unknown, month: unknown, sent: unknown, mailbox: unknown) {
+  // A stand-in started before the month, sent or mailbox read has no folder for it.
+  for (const folder of ['window', 'sent', 'mailbox']) mkdirSync(join(stubDir(instance), folder), { recursive: true });
   writeFileSync(join(stubDir(instance), 'inbox', `${email}.json`), JSON.stringify(newest));
   writeFileSync(join(stubDir(instance), 'window', `${email}.json`), JSON.stringify(month));
   writeFileSync(join(stubDir(instance), 'sent', `${email}.json`), JSON.stringify(sent));
+  writeFileSync(join(stubDir(instance), 'mailbox', `${email}.json`), JSON.stringify(mailbox));
 }
 
 export function clearInbox(instance: string, email: string) {
-  for (const folder of ['inbox', 'window', 'sent']) rmSync(join(stubDir(instance), folder, `${email}.json`), { force: true });
+  for (const folder of ['inbox', 'window', 'sent', 'mailbox']) rmSync(join(stubDir(instance), folder, `${email}.json`), { force: true });
 }
 
 /** Ask the stand-in, from inside the network, what it serves for `path` on `port`. */

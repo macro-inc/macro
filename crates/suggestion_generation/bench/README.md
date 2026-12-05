@@ -20,6 +20,7 @@ with one number and its parts underneath.
 | `sides.ts` | One side of a comparison joined from run files, and the checks two sides must pass to be set side by side. |
 | `report.ts` | The summary table. |
 | `heldout.ts` | Writing held-out personas, the ledger of their use and the answer keys each person was first scored against. |
+| `mine.ts` | The `mine` command: Email routines drawn from a month set's mail by `scheduled_action`'s mining (its `mine_bench` example), offline, against catalog runs of the same people. |
 
 It shares `stack.ts` (the stack, sign-in, the per-stack lock) and `seedId`
 with the routine drafting eval in `crates/scheduled_action/bench/`, and
@@ -304,7 +305,9 @@ Writing one took $4.50 to $4.91 a person (three at once in about ten
 minutes), and $5.70 with sent mail. The stand-in serves the month to the read
 the finding step makes (`?days=30&limit=500&texts=100&snippet_chars=500`),
 what they sent to its sent read (`&folder=sent` with `limit=200&texts=50`),
-refuses any other window or folder, and serves the newest 100 to the old
+all of it to the read that draws Email routines (`&folder=all` with
+`limit=500&texts=0`, threaded by subject), refuses any other window or
+folder, and serves the newest 100 to the old
 read; the inbox reads hold the inbox alone, as Gmail and Outlook are read,
 all cut at the exact start of the window and with texts cut by characters,
 as the service cuts them. The routines judge (`v5`) reads what a person
@@ -361,6 +364,42 @@ alike is spelled in ASCII (accents dropped, any other non-ASCII character
 removed), or tagged where that would match another of the persona's
 addresses in any case or leave the local part empty (`asciiSpellings` in
 `personas.ts`). `bun test $B` checks those spellings.
+
+### Email routines drawn from mail
+
+`mine` measures the Email routines drawn from a month set's mail
+(`scheduled_action::domain::suggestions::mine`, the routines Email shows
+with `routine-suggestions-find-work` on) without a stack or a model, so it
+is free and repeatable. It feeds each person's received and sent mail
+through `crates/scheduled_action/examples/mine_bench.rs` at every pair of a
+sweep (agreement 0.6 to 0.9 against 3 to 12 fires), and reports per pair:
+
+- *agreement*: how often a kept routine's replay agrees with what the person
+  did, over the month it was drawn from;
+- *held-out week*: the same for routines drawn from all but the last week,
+  replayed on that week (*silent*: those that never fired in it);
+- *key agrees*: how often the streams key says the person does what the
+  routine did to the mail it fired on (`does`, `to`, the stream's labels);
+- *needs met*: needs of the routines key whose streams hold at least half a
+  routine's fires, the key agreeing on at least half of those;
+- *named*: routines whose values name the person's own labels, senders or
+  destinations; *unique*: routines no other person's read the same as;
+- *ms*: the median time to draw a person's routines from their read mail
+  (a debug build; the mail read itself is not in it).
+
+With `--catalog <run.json>,...` (routines runs of the same set) it reports
+the catalog's Email cards on the same people beside it: cards, catalog
+picks, *named*, *unique*, needs met (the judge's marks), and the median time
+to the first suggestion and cost of a generation. A catalog routine is
+judged by a model as it runs, so it has no replay agreement to set beside.
+
+```sh
+bun $B/bench.ts mine --set mdev2 --label tune --catalog <run.json>,<run.json>
+```
+
+A month persona's mail carries no thread ids: a thread is its subject
+without reply and forward prefixes. Its tasks are none and no message
+leaves the inbox, so task and archive routines aren't measured.
 
 ## Baseline
 
@@ -468,6 +507,30 @@ bench's retries):
 Sonnet's two missing lists, and every list of Gemini 3.8 Flash at its
 default thinking (6 of 6), ran past the stack's 90-second limit.
 
+### Email routines drawn from mail, against the catalog
+
+Branch `synoet/routines-suggest-depth` with `mine`, 2026-12-05. Tuned on
+`mdev1` and `mdev2`, then run once on held-out `mheld2` (sent mail with
+what the person does to each stream) and `mheld1` (no sent mail, so label
+routines only). Catalog: main `24e71d141b` on `mheld2`, 18 generations,
+2026-11-21.
+
+| `mheld2`, 3 people | Email cards | Agreement | Held-out week | Key agrees | Named | Unique | Needs met | First suggestion | $ / gen |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| drawn, 0.8 and 5 | 18 (6 each) | 96% (862 of 898) | 91% (222 of 243) | 99% | 100% | 100% | 10 of 40 (25%) | 7 ms after the mail read | $0 |
+| catalog | 80 (4.4 a gen) | – | – | – | 8% | 40% | 31 of 240 (13%) | 80 s | $0.083 |
+
+On `mheld1` the drawn routines at 0.8 and 5 agree 98% (804 of 818) and 98%
+on the held-out week. Both sets were run a second time after a fix that
+credits a sent message only to the newest received message before it in
+its thread (the figures above; the first run read 96% and 89% on
+`mheld2`): they are spent now. The two needs-met columns are scored apart (key
+replay against the judge's marks). On the tune sets, 0.7 kept the same
+cards at 90% agreement (92% held out); 0.9 dropped two of 18 cards on
+`mdev2` for 100% (96% held out); 3 to 12 fires changed one card at most,
+as these people get 250 to 500 messages a month. The defaults stay at 0.8
+and 5.
+
 ### Cold mail and disclosed figures
 
 The feed personas with their cold mail, judged by judge v6, 2026-12-02 on
@@ -527,7 +590,8 @@ cost nothing beyond the model calls.
   section's flags, and email_service's `/internal/recent_messages/{user}`
   answers with the persona's mailbox (the routines brief reads it from Gmail
   or Outlook, which seeded mail never reaches): the newest 100, the month
-  for exactly the month read, or what they sent for exactly the sent read.
+  for exactly the month read, what they sent for exactly the sent read, or
+  all of it for exactly the read that draws Email routines.
   A person with a month answers any other window or folder with a 400; everything else goes to email_service. The suggestions service trusts a flag for a minute, so the
   bench waits a minute after changing them.
 - **Clean runs.** Every attempt seeds its persona again with the seed CLI's

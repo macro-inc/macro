@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{
     StatusOption,
     domain::{
-        model::{PropertyRow, SystemPropertyError, SystemPropertyKey},
+        model::{EmailSourceTask, PropertyRow, SystemPropertyError, SystemPropertyKey},
         port::SystemPropertiesRepository,
     },
 };
@@ -345,6 +345,77 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         Ok(rows
             .into_iter()
             .map(|row| (row.entity_id, row.project_id))
+            .collect())
+    }
+
+    async fn email_source_tasks(
+        &self,
+        owner: &str,
+        days: u16,
+        limit: u16,
+    ) -> Result<Vec<EmailSourceTask>, SystemPropertyError> {
+        // Only the owner's 2,000 most recently updated live documents are
+        // candidates (idx_document_owner_updated_live; a task made in the
+        // window was updated in it too), so an owner with a month of
+        // thousands of documents costs a bounded number of probes. A task's
+        // Source and Project are read together from its own few properties
+        // by entity id, which leaves the planner no property-definition scan
+        // to choose when statistics are stale.
+        let rows = sqlx::query!(
+            r#"
+            WITH recent AS MATERIALIZED (
+                SELECT d.id, d."createdAt"
+                FROM "Document" d
+                WHERE d.owner = $1
+                  AND d."deletedAt" IS NULL
+                  AND d."updatedAt" >= now() - make_interval(days => $2)
+                ORDER BY d."updatedAt" DESC, d.id DESC
+                LIMIT 2000
+            )
+            SELECT
+                recent.id AS "task_id!",
+                task.thread_id AS "thread_id!",
+                task.project_id
+            FROM recent
+            JOIN document_sub_type dst ON dst.document_id = recent.id AND dst.sub_type = 'task'
+            CROSS JOIN LATERAL (
+                SELECT
+                    max(p.values->'value'->0->>'entity_id') FILTER (
+                        WHERE p.property_definition_id = $3
+                          AND p.values->'value'->0->>'entity_type' = 'THREAD'
+                    ) AS thread_id,
+                    max(p.values->'value'->0->>'entity_id') FILTER (
+                        WHERE p.property_definition_id = $4
+                          AND p.values->'value'->0->>'entity_type' = 'INITIATIVE'
+                    ) AS project_id
+                FROM entity_properties p
+                WHERE p.entity_id = recent.id
+                  AND p.entity_type = 'TASK'
+            ) task
+            WHERE recent."createdAt" >= now() - make_interval(days => $2)
+              AND task.thread_id IS NOT NULL
+            ORDER BY recent."createdAt" DESC
+            LIMIT $5
+            "#,
+            owner,
+            i32::from(days),
+            SystemPropertyKey::SOURCE_UUID,
+            SystemPropertyKey::PROJECT_UUID,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            // Writes store canonical ids; anything else names no thread or
+            // project.
+            .filter_map(|row| {
+                Some(EmailSourceTask {
+                    task_id: row.task_id,
+                    thread_id: row.thread_id.parse().ok()?,
+                    project_id: row.project_id.and_then(|id| id.parse().ok()),
+                })
+            })
             .collect())
     }
 }

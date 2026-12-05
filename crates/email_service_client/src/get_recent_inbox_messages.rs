@@ -58,6 +58,9 @@ impl EmailServiceClient {
     /// `window.days` days (at most 30), newest first, at most `window.limit`
     /// (500) of them, read straight from Gmail and Outlook. Only the newest
     /// `window.texts` carry a snippet, of up to `window.snippet_chars`.
+    /// `RecentMailFolder::All` includes archived and sent mail and excludes
+    /// drafts, spam and trash, and mail received into an Outlook folder the
+    /// person made.
     #[tracing::instrument(
         skip_all,
         fields(
@@ -84,7 +87,7 @@ impl EmailServiceClient {
                 .append_pair("snippet_chars", &window.snippet_chars.to_string());
             match window.folder {
                 RecentMailFolder::Inbox => {}
-                RecentMailFolder::Sent => {
+                RecentMailFolder::Sent | RecentMailFolder::All => {
                     query.append_pair("folder", window.folder.as_ref());
                 }
             }

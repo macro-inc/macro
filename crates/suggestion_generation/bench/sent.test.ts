@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { JobMark, RoutineMark } from './judge';
 import { followedUp, replySubject, sentDelay } from './month';
-import { type Inbox, type Persona, type RoutinesTruth, SENT_MESSAGES, SENT_TEXTS, type SentMessage, type StreamsTruth, hasSent, sentMessages, variantOf, windowMessages } from './personas';
+import { type Inbox, MAILBOX_MESSAGES, type Persona, type RoutinesTruth, SENT_MESSAGES, SENT_TEXTS, type SentMessage, type StreamsTruth, hasSent, mailboxMessages, sentMessages, variantOf, windowMessages } from './personas';
 import type { Generation, RoutineRow } from './run';
 import { withheldAcross } from './report';
 import { type Attempt, failedScore, marginsOf, noiseMargins, scoreRoutines, summary, verdict } from './score';
@@ -55,6 +55,23 @@ describe('the sent read', () => {
     const seat = variantOf({ ...persona(1, 1), seat: 2 }, 'full');
     expect(seat.inbox.sent![0].from.email).toBe('ana@acme-s2.example');
     expect(sentMessages({ ...persona(1, 1), seat: 2 }, 'full', ANCHOR).messages[0].from.email).toBe('ana@acme-s2.example');
+  });
+});
+
+describe('the mailbox read', () => {
+  test('serves received, archived and sent mail together, newest first, with no text, threaded by subject', () => {
+    const ana = persona(2, 2);
+    ana.inbox.messages[1] = { ...ana.inbox.messages[1], labels: ['Receipts'] };
+    ana.inbox.sent![0] = { ...ana.inbox.sent![0], subject: 'Re: INBOX 1' };
+    const { messages } = mailboxMessages(ana, 'full', ANCHOR);
+    expect(messages.map((m) => m.subject)).toEqual(['INBOX 1', 'Re: INBOX 1', 'INBOX 2', 'SENT 2']);
+    expect(messages.map((m) => m.labels[0])).toEqual(['INBOX', 'SENT', 'Receipts', 'SENT']);
+    expect(messages[0].thread_id).toBe(messages[1].thread_id);
+    expect(messages.every((m) => m.snippet === null)).toBe(true);
+  });
+
+  test('stops at its limit', () => {
+    expect(mailboxMessages(persona(MAILBOX_MESSAGES, 40), 'full', ANCHOR).messages).toHaveLength(MAILBOX_MESSAGES);
   });
 });
 

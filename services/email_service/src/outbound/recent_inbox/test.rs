@@ -12,7 +12,7 @@ use super::*;
 use crate::outbound::email_api::StaticTokenSource;
 
 #[tokio::test]
-async fn gmail_lists_sent_mail_with_the_same_window_filter_as_inbox() {
+async fn gmail_lists_all_mail_without_a_label_filter_and_resolves_label_names() {
     let live = MockServer::start().await;
     let window = MockServer::start().await;
     let gmail = |server: &MockServer| {
@@ -68,6 +68,75 @@ async fn gmail_lists_sent_mail_with_the_same_window_filter_as_inbox() {
         .await
         .unwrap();
     }
+
+    Mock::given(method("GET"))
+        .and(path("/users/me/messages"))
+        .and(query_param_is_missing("labelIds"))
+        .and(query_param_is_missing("includeSpamTrash"))
+        .and(query_param(
+            "q",
+            format!("after:{} -in:drafts", since.timestamp() - 1),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"messages": [
+                {"id": "archived"}, {"id": "sent"}, {"id": "draft"}, {"id": "spam"}, {"id": "trash"}
+            ]})),
+        )
+        .expect(1)
+        .mount(&window)
+        .await;
+    for (id, labels) in [
+        ("archived", vec!["UNREAD", "Label_42"]),
+        ("sent", vec!["SENT"]),
+        ("draft", vec!["DRAFT"]),
+        ("spam", vec!["SPAM"]),
+        ("trash", vec!["TRASH"]),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/users/me/messages/{id}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": id, "threadId": "thread-1", "labelIds": labels, "snippet": "Preview",
+                "sizeEstimate": 100, "historyId": "10", "internalDate": since.timestamp_millis().to_string(),
+                "payload": {"mimeType": "text/plain", "headers": [
+                    {"name": "Message-ID", "value": "<message@example.com>"}
+                ]}
+            })))
+            .expect(1)
+            .mount(&window)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/users/me/labels"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"labels": [
+            {"id": "Label_42", "name": "Work/Receipts", "type": "user"},
+            {"id": "UNREAD", "name": "Unread", "type": "system"}
+        ]})))
+        .expect(1)
+        .mount(&window)
+        .await;
+
+    let messages = gmail_recent_messages(
+        &gmail_live,
+        &gmail_window,
+        Uuid::now_v7(),
+        RecentRead {
+            folder: RecentMailFolder::All,
+            limit: 500,
+            since: Some(since),
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(messages.len(), 2);
+    let mut messages = messages.into_iter().map(|message| {
+        let labels = gmail_labels(&message);
+        summarize("owner@example.com", message, labels, false)
+    });
+    let archived = messages.next().unwrap();
+    assert_eq!(archived.thread_id.as_deref(), Some("thread-1"));
+    assert_eq!(archived.labels, ["UNREAD", "Work/Receipts"]);
+    assert_eq!(messages.next().unwrap().labels, ["SENT"]);
 
     gmail_recent_messages(
         &gmail_live,
