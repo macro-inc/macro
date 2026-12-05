@@ -113,10 +113,11 @@ let
     translation = "Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.";
     comparison = "Live from 2026-11-30 08:03 UTC, the rule's first hour: macro-db-prod critical (13 thousand IOPS) and its read replica warning (9.4 thousand), as in Datadog (Alert since 06:38, Warn since 07:47).";
   };
-  # Every five minutes of the prod instances' connections, each a series
-  # labelled with its instance.
+  # Every five minutes of the prod instances' connections but macro-db-prod's
+  # (Datadog's `name:*-prod,!name:macro-db-prod`), each a series labelled with
+  # its instance.
   connections = suffix: {
-    expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"DatabaseConnections\" (DBInstanceIdentifier=\"macro-db-prod\" OR DBInstanceIdentifier=\"fusionauthdb-prod\")', 'Average', 300)${suffix}";
+    expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"DatabaseConnections\" DBInstanceIdentifier=\"fusionauthdb-prod\"', 'Average', 300)${suffix}";
     label = "\${PROP('Dim.DBInstanceIdentifier')}";
   };
 in
@@ -226,7 +227,7 @@ in
       comparator = ">=";
       critical = 2;
       noData = "KeepLast";
-      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
+      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod,!name:macro-db-prod` is fusionauthdb-prod; an instance added later needs adding here. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
     }
     {
       monitor = "macrodb-low-burst-balance";

@@ -1,13 +1,15 @@
 // GraphQL soup monitors, added for its rollout.
 //
 // New monitors, not adopted from the UI, so they are not `protect`ed — tune or
-// remove them freely once the rollout settles.
+// remove them freely once the rollout settles. The rollout-era capacity
+// monitors (DSS CPU and task count, macro-db-prod connections, gateway bytes
+// and active connections) were removed on 2026-12-05: they fired on ordinary
+// traffic. Two capacity monitors replace them: CPU at the task cap and gateway
+// connection rejections. macrodb.ts watches database connections.
 //
 // Thresholds sit above the 7 days before the 2026-10-11 ramp: none of these
-// would have fired in that week except where noted. Gateway connections and
-// task count were raised on 2026-10-29 above the 7 days before it, after the
-// rollout outgrew the pre-ramp numbers; request volume and websocket upgrades
-// were raised again on 2026-11-04 from post-rollout traffic. PostHog covers
+// would have fired in that week except where noted. Request volume and
+// websocket upgrades were raised on 2026-11-04 from post-rollout traffic. PostHog covers
 // the client side (exceptions, browser cache and draft-queue logs, usage) on
 // https://us.posthog.com/project/299018/dashboard/2198651.
 //
@@ -48,7 +50,7 @@ function rolloutMonitor(
     query: string;
     description: string;
     critical: string;
-    warning: string;
+    warning?: string;
     criticalRecovery?: string;
     warningRecovery?: string;
     service: string;
@@ -223,15 +225,18 @@ rolloutMonitor('graphql-soup-websocket-surge', {
   service: 'cloud-storage-service',
 });
 
-// Document storage service capacity.
-rolloutMonitor('graphql-soup-dss-cpu', {
-  name: '[PROD] GraphQL soup: cloud-storage-service CPU high',
+// Document storage service capacity. CPU alone isn't news: autoscaling adds
+// tasks at 70% (infra/stacks/cloud-storage-service/cloud-storage-service.ts),
+// so this fires only once the service runs at its cap of 7 tasks
+// (`maxCapacity`) and is still above that target. The second factor is 1 at
+// 7 desired tasks and 0 below; change it with the cap.
+rolloutMonitor('dss-cpu-at-capacity', {
+  name: '[PROD] cloud-storage-service CPU high at its task cap',
   type: 'query alert',
-  query: `avg(last_15m):avg:aws.ecs.service.cpuutilization{${DSS}} > 60`,
+  query: `avg(last_15m):avg:aws.ecs.service.cpuutilization{${DSS}} * clamp_max(clamp_min(avg:aws.ecs.service.desired{${DSS}} - 6, 0), 1) > 70`,
   description:
-    'cloud-storage-service CPU is above {{threshold}}% (pre-rollout max was 15%).',
-  critical: '60',
-  warning: '40',
+    'cloud-storage-service CPU is above {{threshold}}% while it already runs its maximum of 7 tasks, so autoscaling cannot add more. Raise the cap or find the expensive requests.',
+  critical: '70',
   service: 'cloud-storage-service',
 });
 
@@ -243,19 +248,6 @@ rolloutMonitor('graphql-soup-dss-memory', {
     'cloud-storage-service memory is above {{threshold}}% (pre-rollout max was 41%). GraphQL request bodies are unbounded, so check for oversized requests.',
   critical: '70',
   warning: '50',
-  service: 'cloud-storage-service',
-});
-
-// Each task opens its own DB pool, so a scale-out also eats DB connection
-// headroom. It scaled to at most 9 in the 7 days to 2026-10-29.
-rolloutMonitor('graphql-soup-dss-tasks', {
-  name: '[PROD] GraphQL soup: cloud-storage-service scaled out',
-  type: 'query alert',
-  query: `max(last_15m):avg:aws.ecs.service.running{${DSS}} >= 10`,
-  description:
-    'cloud-storage-service is running {{value}} tasks (weekly max was 9). Check macro-db-prod connections: each task adds a connection pool.',
-  critical: '10',
-  warning: '9',
   service: 'cloud-storage-service',
 });
 
@@ -272,20 +264,6 @@ rolloutMonitor('graphql-soup-dss-5xx', {
   severe: true,
 });
 
-// Database. About 2,100 connections are available at 7 DSS tasks.
-rolloutMonitor('graphql-soup-db-connections', {
-  name: '[PROD] GraphQL soup: macro-db-prod connections high',
-  type: 'query alert',
-  query:
-    'avg(last_15m):avg:aws.rds.database_connections{name:macro-db-prod} > 1400',
-  description:
-    'macro-db-prod has {{value}} connections (pre-rollout max was 968). Headroom runs out around 2,100.',
-  critical: '1400',
-  warning: '1100',
-  service: 'macro-db-prod',
-  severe: true,
-});
-
 rolloutMonitor('graphql-soup-db-cpu', {
   name: '[PROD] GraphQL soup: macro-db-prod CPU high',
   type: 'query alert',
@@ -297,28 +275,16 @@ rolloutMonitor('graphql-soup-db-cpu', {
   service: 'macro-db-prod',
 });
 
-// Load balancer. The gateway ALB is shared by every prod-gateway service and
-// there is no per-route size metric, so these only catch large shifts. Active
-// connections peaked at 10.1k in the 7 days to 2026-10-29.
-rolloutMonitor('graphql-soup-alb-bytes', {
-  name: '[PROD] GraphQL soup: prod-gateway-alb processed bytes surge',
+// Load balancer. The gateway ALB is shared by every prod-gateway service; it
+// reports rejected connections only when it has some, so no data is healthy.
+// A rejection means the load balancer hit its connection limit.
+rolloutMonitor('gateway-alb-rejected-connections', {
+  name: '[PROD] prod-gateway-alb rejecting connections',
   type: 'query alert',
-  query: `sum(last_15m):sum:aws.applicationelb.processed_bytes{${GATEWAY_ALB}}.as_count() > 8000000000`,
+  query: `sum(last_15m):sum:aws.applicationelb.rejected_connection_count{${GATEWAY_ALB}}.as_count() > 4`,
   description:
-    'prod-gateway-alb processed {{value}} bytes in 15 minutes (the 7 days to 2026-10-29 averaged 0.7 GB and peaked at 4.1 GB). GraphQL request bodies are unbounded.',
-  critical: '8000000000',
-  warning: '6000000000',
-  service: 'prod-gateway-alb',
-});
-
-rolloutMonitor('graphql-soup-alb-connections', {
-  name: '[PROD] GraphQL soup: prod-gateway-alb active connections high',
-  type: 'query alert',
-  query: `avg(last_15m):sum:aws.applicationelb.active_connection_count{${GATEWAY_ALB}}.as_count() > 15000`,
-  description:
-    'prod-gateway-alb active connections are at {{value}} (weekly peak 10.1k). Long-lived GraphQL websockets hold connections for up to the 3,600s idle timeout.',
-  critical: '15000',
-  warning: '12000',
+    'prod-gateway-alb rejected {{value}} connections in 15 minutes because it reached its maximum connection count. Clients see connection failures for every service behind the gateway.',
+  critical: '4',
   service: 'prod-gateway-alb',
 });
 
