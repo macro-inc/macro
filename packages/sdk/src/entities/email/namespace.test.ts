@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { MacroClient } from '../../utils/client';
 import { Document } from '../documents/document';
-import { EmailDraft } from './draft';
+import { draftBody, EmailDraft } from './draft';
 import { Link } from './link';
 import { EmailMessage } from './message';
 import { EmailNamespace } from './namespace';
@@ -195,6 +195,47 @@ describe('EmailDraft.send', () => {
     expect(request.headers).toEqual({ 'X-Email-Link-Id': 'work-link' });
     expect(request.body.user_confirmation).toBe('send it');
     expect(Date.parse(request.body.send_time)).toBeGreaterThan(before);
+  });
+});
+
+describe('draft bodies', () => {
+  const subject = 'Your next steps';
+  const markdownBody = [
+    'Hi,',
+    '',
+    '**⭐ Your next steps ⭐**',
+    '',
+    '1. Open **Payments** at https://example.com/pay',
+    '2. Click **Approve** on each $1.00 bill',
+    '',
+    '\\- Sam',
+  ].join('\n');
+
+  test('refuses Markdown as the only, plain-text body', () => {
+    expect(() => draftBody({ subject, bodyText: markdownBody })).toThrow(
+      /bodyHtml/,
+    );
+    expect(() =>
+      draftBody({ subject, bodyText: 'See [the guide](https://x.io)' }),
+    ).toThrow(/bodyHtml/);
+    expect(() =>
+      draftBody({ subject, bodyText: '## Steps\nOpen it.' }),
+    ).toThrow(/bodyHtml/);
+  });
+
+  test('keeps plain text, lists included, and Markdown beside an HTML body', () => {
+    for (const plain of [
+      'Hi,\n\n1. Open the app\n- then click Send\n\n*Sam*',
+      'Signature: ________  Date: ________',
+      'The bug is in __init__.py, line 4.',
+      '# of seats: 12',
+    ]) {
+      expect(draftBody({ subject, bodyText: plain }).body_text).toBe(plain);
+    }
+    expect(
+      draftBody({ subject, bodyText: markdownBody, bodyHtml: '<p>Hi</p>' })
+        .body_text,
+    ).toBe(markdownBody);
   });
 });
 

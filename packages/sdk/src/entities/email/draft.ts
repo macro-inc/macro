@@ -28,7 +28,11 @@ export type DraftOptions = Omit<
 > & {
   /** Generation captured when editing began; defaults to the loaded draft. */
   draftGeneration?: number;
-  /** Plain text body. */
+  /**
+   * Plain-text body, saved and sent verbatim. A Markdown body here (bold,
+   * links, headings) is refused, since it would go out unrendered; pass HTML
+   * in `bodyHtml` instead.
+   */
   bodyText?: string;
   /** HTML body. */
   bodyHtml?: string;
@@ -416,8 +420,42 @@ export interface DraftAttachmentFile {
   pending: boolean;
 }
 
-/** Translate draft content to the generated contract. */
+// Markup no one types into a plain-text email by hand: `**bold**`, a Markdown
+// link, a heading line and a code fence. Lists, single asterisks and
+// underscores (form blanks, `__init__`) are left out, since plain text uses
+// them too, and so is a line opening with "# of", the "number of" shorthand.
+const MARKDOWN_MARKUP = [
+  /\*\*[^*\n]+\*\*/,
+  /\[[^\]\n]+\]\([^)\s]+\)/,
+  /^#{1,6}[ \t]+(?!of\b)\S/m,
+  /^```/m,
+];
+
+/**
+ * Refuse a plain-text-only draft body that is Markdown. A draft is sent as
+ * saved, so its `bodyText` would reach the recipient with the `**` and `#`
+ * showing; failing here keeps that draft from ever being saved or sent.
+ */
+function rejectMarkdownBodyText(options: DraftOptions): void {
+  const { bodyText, bodyHtml, bodyMacro } = options;
+  // Code-mode programs are untyped, so an empty or null HTML body counts as none.
+  if (!bodyText || bodyHtml || bodyMacro) return;
+  if (!MARKDOWN_MARKUP.some((markup) => markup.test(bodyText))) return;
+  throw new Error(
+    'Draft bodyText is sent verbatim as plain text, and this body is Markdown, ' +
+      'so the recipient would see the raw markup. Pass the formatted body as ' +
+      'HTML in bodyHtml, or send it with email.sendConfirmed, which renders ' +
+      'Markdown.',
+  );
+}
+
+/**
+ * Translate draft content to the generated contract.
+ *
+ * Throws when `bodyText` is the only body and it is Markdown.
+ */
 export function draftBody(options: DraftOptions): ApiDraftInput {
+  rejectMarkdownBodyText(options);
   const {
     bodyText,
     bodyHtml,
