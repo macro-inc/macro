@@ -183,7 +183,7 @@ impl TaskDedupRunner {
         let span = tracing::info_span!(
             "task_dedup.detect",
             document_id = %task.document_id,
-            team_id = ?task.team_id,
+            team_id = Empty,
             queued_ms = Empty,
             outcome = Empty,
             candidates = Empty,
@@ -195,6 +195,9 @@ impl TaskDedupRunner {
             pairs_upserted = Empty,
             otel.status_code = Empty,
         );
+        if let Some(team_id) = task.team_id {
+            span.record("team_id", tracing::field::display(team_id));
+        }
         let document_id = task.document_id.clone();
         let outcome = self.inner.push(task, span.clone());
         if outcome != JobOutcome::Queued {
