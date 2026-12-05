@@ -53,8 +53,10 @@ async fn every_documented_example_type_checks() {
         include_str!("../../../../ai/code_mode/agent_code_mode/SKILL.md").to_owned(),
         include_str!("../../../../ai/code_mode/agent_code_mode/inbound/src/toolset/guides/ai.md")
             .to_owned(),
-        include_str!("../../../../ai/code_mode/agent_code_mode/inbound/src/toolset/guides/templates.md")
-            .to_owned(),
+        include_str!(
+            "../../../../ai/code_mode/agent_code_mode/inbound/src/toolset/guides/templates.md"
+        )
+        .to_owned(),
         system_skills::compose_routines::CODE.to_string(),
     ]
     .into_iter()

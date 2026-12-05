@@ -1,17 +1,16 @@
 //! Live-database regressions for credential requests and their answers.
 use super::*;
 use crate::postgres::test::support::folder_fixture;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use passwords_core::{
     agent::{
         AgentAction, StoredRequestStatus,
         ports::{
-            AccessTransition, AgentRepository, Expected, NewRequest, RequestLimits,
-            RequestOutcome,
+            AccessTransition, AgentRepository, Expected, NewRequest, RequestLimits, RequestOutcome,
         },
     },
     models::{Grant, GranteeKind, Permission},
 };
-use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
 const LIMITS: RequestLimits = RequestLimits {

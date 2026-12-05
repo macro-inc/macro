@@ -5,7 +5,10 @@ use entity_access_core::{
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../../../../comms/call/fixtures", scripts("call_repo"))
+    fixtures(
+        path = "../../../../../../../comms/call/fixtures",
+        scripts("call_repo")
+    )
 )]
 async fn channel_call_chat_uses_current_channel_grants_without_direct_participant_grants(
     pool: PgPool,
@@ -102,7 +105,10 @@ async fn channel_call_chat_uses_current_channel_grants_without_direct_participan
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../../../../comms/call/fixtures", scripts("call_repo"))
+    fixtures(
+        path = "../../../../../../../comms/call/fixtures",
+        scripts("call_repo")
+    )
 )]
 async fn current_channel_users_are_the_members_who_have_not_left(
     pool: PgPool,

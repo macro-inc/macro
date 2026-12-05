@@ -206,7 +206,9 @@ fn the_harness_announced_by_initialize_names_the_agent() {
     let mut projector = projector(ContentPolicy::enabled());
     replay(
         &mut projector,
-        include_str!("../../../../../../folds/agent_fold/core/fixtures/real/real_single_turn.jsonl"),
+        include_str!(
+            "../../../../../../folds/agent_fold/core/fixtures/real/real_single_turn.jsonl"
+        ),
     );
     let spans = finished(&exporter, &provider);
 

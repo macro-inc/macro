@@ -295,7 +295,9 @@ fn ids(items: &[SoupItem<()>]) -> Vec<Uuid> {
 }
 
 #[sqlx::test(
-    fixtures("../../../../../../../../../macro_db/macro_db_client/fixtures/mixed_items_expanded.sql"),
+    fixtures(
+        "../../../../../../../../../macro_db/macro_db_client/fixtures/mixed_items_expanded.sql"
+    ),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn flat_pages_match_bound_id_sets(pool: PgPool) -> anyhow::Result<()> {
@@ -367,7 +369,9 @@ async fn flat_pages_match_bound_id_sets(pool: PgPool) -> anyhow::Result<()> {
 }
 
 #[sqlx::test(
-    fixtures("../../../../../../../../../macro_db/macro_db_client/fixtures/mixed_items_expanded.sql"),
+    fixtures(
+        "../../../../../../../../../macro_db/macro_db_client/fixtures/mixed_items_expanded.sql"
+    ),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn flat_continuations_keep_bound_id_sets(pool: PgPool) -> anyhow::Result<()> {
