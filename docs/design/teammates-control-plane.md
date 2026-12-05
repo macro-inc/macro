@@ -379,6 +379,11 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   - A claim of a newer generation revokes the older credential, and so does `Destroy`. The
     harness closes a live socket whose credential is revoked, rather than only refusing the
     next upgrade.
+  - The right secret for the current generation is always granted, even again. A re-claim
+    revokes that generation's earlier credential and issues a new one, so a daemon that
+    crashed between the answer and writing the credential recovers. The secret is in MMDS
+    only until the harness removes it, so holding it still proves the computer. There is no
+    "already claimed" answer: 401 is a wrong secret, 410 a stale generation.
   - Stored in `/home/.system/teammate-guest/credential` (root, 0600, on the data disk, masked
     from the agent sandbox).
   - A newer generation (reprovisioning) claims again, as macrod's marker does today. The
@@ -395,6 +400,17 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   can't talk to it.
   - Its state and credential are under paths the agent sandbox masks.
   - The agent's own channel to Macro stays its key from `agent.env`.
+- **As built (step 3, dark).**
+  - The claim logic and storage live in `hosted_runtimes::domain::guest`. Both routes are
+    served by `agent_harness_service` (`computers/guest.rs`).
+  - A claim waits at most 2 s for the enrollment guard, which the operator holds through
+    the fleet's create. Past that it answers 503 with `Retry-After: 2`, changing nothing.
+  - Close codes beyond the contract's: 45 s of silence closes 4408, and a first frame that
+    is not a hello (or is malformed) closes 4400. A hello whose `generation` is not its
+    credential's closes 4401; the daemon re-claims only if its enrollment is newer.
+    `GUEST_GRACE` remains the lifecycle's miss, for when the lifecycle reacts to the socket.
+  - A revoked credential's socket closes (4401) at the holding replica's next presence
+    renewal, within 10 s. A socket another replica took over closes 4409 the same way.
 
 ### Privileges
 
@@ -468,6 +484,37 @@ but no agent computer depends on it.
 8. `browser.lease`; `agent-browser-net` and the browser network key go.
 9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
    agent-only paths in the harness.
+
+### As built: the guest's runtime commands (step 4, guest side, dark)
+
+- The daemon serves `runtime.update` and `runtime.status` and lists only those two
+  capabilities; `runtime.install` waits for the image pin to go. Code:
+  `tooling/teammates_admin/src/guest/{commands,runtime}.rs`.
+- `runtime.update` checks the bundle with `well_formed()`, asks the updater's `status`
+  first (a pending transaction is `busy`), then runs `macro-agent-runtime-update submit`
+  with the bundle on stdin, exactly as the harness's fleet exec did. The daemon parses its
+  `phase=`, `from=`, `reason=` and `result=` lines with nom into `Replacing`, `Fenced`
+  (at `drain_wait`), `Restarted` (at `restart_ready`) and one `finished` outcome. `from`
+  is reported as the updater said it, `image` included. A missing updater (exit 127) is
+  `refused`.
+- A run with no result and no `from=` line never reached the selection (another
+  transaction took the unit or the lock first): `busy`.
+- A run with a `from=` line and no final result line was interrupted: the daemon asks `status` until the
+  updater's own recovery settles (at most 10 minutes). Then it reports `applied` if the
+  bundle is selected, else `rolledBack`, or `rollbackFailed` if recovery never settles.
+- The selection is the updater's `current` symlink under `/home/.macro-agent-runtime`
+  (absent: the image's runtime, `None`). `runtime.status` and the hello's `runtime` both
+  report it.
+- The script sits behind a `RuntimeTransaction` trait, which step 4c's Rust
+  transaction implements in its place.
+- Outcomes are kept in `outcomes/<id>.json` (0600) under the daemon's state until acked,
+  and replayed after every hello. A running command's id answers with its latest progress.
+  A daemon restart forgets running commands, and the updater's lock then answers a repeat
+  `busy`.
+- Spans: `teammates.guest.runtime.update` / `.status`, parented on the envelope's
+  `traceparent`. Each phase is a child span (`teammates.guest.runtime.<phase>`). The
+  reason (at most 200 characters), `from_version`, `interrupted` and `deadline_passed`
+  are fields.
 
 ## Related
 

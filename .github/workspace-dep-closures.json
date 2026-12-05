@@ -1243,6 +1243,7 @@
       "crates/task_dedup",
       "crates/team_agents",
       "crates/teammate_billing",
+      "crates/teammate_guest_protocol",
       "crates/teammate_work_log",
       "crates/teammates_control",
       "crates/teams",
@@ -1463,6 +1464,7 @@
       "crates/system_skills",
       "crates/task_date_firings",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -2472,6 +2474,7 @@
       "crates/system_skills",
       "crates/task_date_firings",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -2875,6 +2878,7 @@
       "crates/system_status",
       "crates/task_dedup",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
@@ -4172,6 +4176,7 @@
       "crates/system_skills",
       "crates/task_date_firings",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -4756,6 +4761,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/trigger_context",
       "crates/user_events",
@@ -5246,6 +5252,7 @@
       "crates/task_date_firings",
       "crates/task_dedup",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -5258,8 +5265,7 @@
       "crates/workspace-hack"
     ],
     "computer_id": [
-      "crates/computer_id",
-      "crates/workspace-hack"
+      "crates/computer_id"
     ],
     "computer_screen": [
       "crates/computer_id",
@@ -5270,8 +5276,7 @@
       "crates/workspace-hack"
     ],
     "computer_types": [
-      "crates/computer_types",
-      "crates/workspace-hack"
+      "crates/computer_types"
     ],
     "computer_wake_client": [
       "crates/computer_wake_client",
@@ -6727,6 +6732,7 @@
       "crates/task_dedup",
       "crates/task_templates",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -11829,6 +11835,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/user_api_key",
       "crates/user_events",
@@ -12290,6 +12297,7 @@
       "crates/prompt",
       "crates/remote_env_var",
       "crates/single_flight",
+      "crates/teammate_guest_protocol",
       "crates/workspace-hack"
     ],
     "image_generation": [
@@ -15299,8 +15307,7 @@
       "crates/workspace-hack"
     ],
     "pairing_id": [
-      "crates/pairing_id",
-      "crates/workspace-hack"
+      "crates/pairing_id"
     ],
     "password_events": [
       "crates/agent_correlation",
@@ -19095,6 +19102,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/user_api_key",
       "crates/user_events",
@@ -19121,6 +19129,9 @@
       "crates/teammate_billing",
       "crates/user_api_key",
       "crates/workspace-hack"
+    ],
+    "teammate_guest_protocol": [
+      "crates/teammate_guest_protocol"
     ],
     "teammate_work_log": [
       "crates/cowlike",
@@ -19237,6 +19248,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teammates_control",
       "crates/teams",
       "crates/user_api_key",
@@ -19294,6 +19306,7 @@
       "crates/prompt",
       "crates/remote_env_var",
       "crates/single_flight",
+      "crates/teammate_guest_protocol",
       "crates/teammates_control",
       "crates/workspace-hack"
     ],

@@ -1,5 +1,6 @@
 //! The host operator calls one fixed executable with a JSON request on stdin.
 
+use teammate_guest_protocol::runtime::RuntimePhase;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
@@ -136,7 +137,7 @@ impl ConfiguredFleet {
             stdin.shutdown().await?;
             Ok::<_, RuntimeUpdateTransportError>(())
         };
-        let mut phases = GuestPhases {
+        let mut phases = RuntimePhases {
             guest: guest.clone(),
             computer,
             update,
@@ -175,7 +176,7 @@ struct GuestOutput {
 /// phase spans and sending progress as each line arrives.
 async fn read_guest_output(
     stdout: impl AsyncRead + Unpin,
-    phases: &mut GuestPhases,
+    phases: &mut RuntimePhases,
     progress: &UnboundedSender<RuntimeUpdateProgress>,
 ) -> Result<GuestOutput, RuntimeUpdateTransportError> {
     let mut output = GuestOutput::default();
@@ -185,8 +186,8 @@ async fn read_guest_output(
             GuestLine::PhaseStart(phase) => {
                 phases.start(phase);
                 let step = match phase {
-                    GuestPhase::DrainWait => Some(RuntimeUpdateProgress::Fenced),
-                    GuestPhase::RestartReady => Some(RuntimeUpdateProgress::Restarted),
+                    RuntimePhase::DrainWait => Some(RuntimeUpdateProgress::Fenced {}),
+                    RuntimePhase::RestartReady => Some(RuntimeUpdateProgress::Restarted {}),
                     _ => None,
                 };
                 // The receiver only goes away with the whole update.
@@ -198,7 +199,9 @@ async fn read_guest_output(
             GuestLine::From(version) if output.from_version.is_none() => {
                 phases.guest.record("from_version", version);
                 output.from_version = Some(version.to_owned());
-                let _ = progress.send(RuntimeUpdateProgress::Replacing(version.to_owned()));
+                let _ = progress.send(RuntimeUpdateProgress::Replacing {
+                    from: version.to_owned(),
+                });
             }
             GuestLine::Reason(reason) if output.reason.is_none() => {
                 output.reason = Some(reason.chars().take(REASON_LIMIT).collect());
@@ -217,23 +220,10 @@ async fn read_guest_output(
     Ok(output)
 }
 
-/// A step of the guest's transaction, as the guest's `macro-agent-runtime-update` names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::AsRefStr)]
-#[strum(serialize_all = "snake_case")]
-enum GuestPhase {
-    Download,
-    Digest,
-    Extract,
-    DrainWait,
-    Switch,
-    RestartReady,
-    Rollback,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 enum GuestLine<'a> {
-    PhaseStart(GuestPhase),
-    PhaseEnd(GuestPhase),
+    PhaseStart(RuntimePhase),
+    PhaseEnd(RuntimePhase),
     From(&'a str),
     /// Why the update ended without applying.
     Reason(&'a str),
@@ -256,7 +246,7 @@ fn guest_line(line: &str) -> GuestLine<'_> {
         tag("macro-agent-runtime-phase="),
         map_res(
             take_while1(|c: char| c.is_ascii_lowercase() || c == '_'),
-            str::parse::<GuestPhase>,
+            str::parse::<RuntimePhase>,
         ),
         tag(":"),
         alt((tag("start"), tag("end"))),
@@ -290,15 +280,15 @@ fn guest_line(line: &str) -> GuestLine<'_> {
 /// The phase span open under the guest span. It closes when its end
 /// arrives, as `completed = false` when the next phase starts or the
 /// output ends first.
-struct GuestPhases {
+struct RuntimePhases {
     guest: tracing::Span,
     computer: ComputerId,
     update: Uuid,
-    open: Option<(GuestPhase, tracing::Span)>,
+    open: Option<(RuntimePhase, tracing::Span)>,
 }
 
-impl GuestPhases {
-    fn start(&mut self, phase: GuestPhase) {
+impl RuntimePhases {
+    fn start(&mut self, phase: RuntimePhase) {
         self.close(false);
         let (parent, computer, update) = (&self.guest, self.computer, self.update);
         macro_rules! phase_span {
@@ -313,18 +303,18 @@ impl GuestPhases {
             };
         }
         let span = match phase {
-            GuestPhase::Download => phase_span!("computer.runtime_update.download"),
-            GuestPhase::Digest => phase_span!("computer.runtime_update.digest"),
-            GuestPhase::Extract => phase_span!("computer.runtime_update.extract"),
-            GuestPhase::DrainWait => phase_span!("computer.runtime_update.drain_wait"),
-            GuestPhase::Switch => phase_span!("computer.runtime_update.switch"),
-            GuestPhase::RestartReady => phase_span!("computer.runtime_update.restart_ready"),
-            GuestPhase::Rollback => phase_span!("computer.runtime_update.rollback"),
+            RuntimePhase::Download => phase_span!("computer.runtime_update.download"),
+            RuntimePhase::Digest => phase_span!("computer.runtime_update.digest"),
+            RuntimePhase::Extract => phase_span!("computer.runtime_update.extract"),
+            RuntimePhase::DrainWait => phase_span!("computer.runtime_update.drain_wait"),
+            RuntimePhase::Switch => phase_span!("computer.runtime_update.switch"),
+            RuntimePhase::RestartReady => phase_span!("computer.runtime_update.restart_ready"),
+            RuntimePhase::Rollback => phase_span!("computer.runtime_update.rollback"),
         };
         self.open = Some((phase, span));
     }
 
-    fn end(&mut self, phase: GuestPhase) {
+    fn end(&mut self, phase: RuntimePhase) {
         if self.open.as_ref().is_some_and(|(open, _)| *open == phase) {
             self.close(true);
         }
@@ -337,7 +327,7 @@ impl GuestPhases {
     }
 }
 
-impl Drop for GuestPhases {
+impl Drop for RuntimePhases {
     fn drop(&mut self) {
         self.close(false);
     }

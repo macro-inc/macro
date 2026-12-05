@@ -2543,22 +2543,41 @@ async fn patch_call_record_adds_channel_share_permission(
 async fn patch_call_record_removes_channel_share_permission(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
+    use entity_access::{domain::ports::AccessRepository, outbound::PgAccessRepository};
     let repo = repo(pool.clone());
     let channel_id = CH1.to_string();
-
-    // Sanity: the fixture seeded a ChannelSharePermission for CH1.
-    let pre_count = sqlx::query_scalar!(
-        r#"
-        SELECT COUNT(*) as "count!"
-        FROM "ChannelSharePermission"
-        WHERE share_permission_id = $1 AND channel_id = $2
-        "#,
-        SP_ARCHIVED,
-        &channel_id,
+    // Keep another intentional share and team-link access while revoking this channel.
+    repo.patch_call_record(
+        &CALL_ARCHIVED,
+        &EditCallRecordRepoArgs {
+            share_permission: Some(UpdateSharePermissionRequestV2 {
+                link_share: Some(Some(LinkShare::Team)),
+                link_share_access_level: Some(Some(AccessLevel::View)),
+                team_share_access_level: None,
+                channel_share_permissions: Some(vec![UpdateChannelSharePermission {
+                    operation: UpdateOperation::Add,
+                    channel_id: CH2.to_string(),
+                    access_level: Some(AccessLevel::View),
+                }]),
+            }),
+            team_share: None,
+            live_share_with_team: None,
+            custom_name: None,
+        },
     )
-    .fetch_one(&pool)
     .await?;
-    assert_eq!(pre_count, 1);
+    let before = repo
+        .get_call_share_permissions(&CALL_ARCHIVED)
+        .await?
+        .unwrap();
+    assert_eq!(before.channel_share_permissions.as_ref().unwrap().len(), 2);
+    let access = PgAccessRepository::new(pool.clone());
+    assert_eq!(
+        access
+            .get_call_access(&CALL_ARCHIVED.to_string(), Some(&USER_C))
+            .await?,
+        Some(AccessLevel::View)
+    );
 
     repo.patch_call_record(
         &CALL_ARCHIVED,
@@ -2569,7 +2588,7 @@ async fn patch_call_record_removes_channel_share_permission(
                 team_share_access_level: None,
                 channel_share_permissions: Some(vec![UpdateChannelSharePermission {
                     operation: UpdateOperation::Remove,
-                    channel_id: channel_id.clone(),
+                    channel_id,
                     access_level: None,
                 }]),
             }),
@@ -2580,18 +2599,30 @@ async fn patch_call_record_removes_channel_share_permission(
     )
     .await?;
 
-    let post_count = sqlx::query_scalar!(
-        r#"
-        SELECT COUNT(*) as "count!"
-        FROM "ChannelSharePermission"
-        WHERE share_permission_id = $1 AND channel_id = $2
-        "#,
-        SP_ARCHIVED,
-        &channel_id,
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(post_count, 0);
+    let after = repo
+        .get_call_share_permissions(&CALL_ARCHIVED)
+        .await?
+        .unwrap();
+    assert_eq!(after.link_share, before.link_share);
+    assert_eq!(
+        after.link_share_access_level,
+        before.link_share_access_level
+    );
+    let grants = after.channel_share_permissions.unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].channel_id, CH2.to_string());
+    assert_eq!(
+        access
+            .get_call_access(&CALL_ARCHIVED.to_string(), Some(&USER_C))
+            .await?,
+        None
+    );
+    assert_eq!(
+        access
+            .get_call_access(&CALL_ARCHIVED.to_string(), Some(&USER_D))
+            .await?,
+        Some(AccessLevel::View)
+    );
     Ok(())
 }
 
@@ -4107,6 +4138,32 @@ async fn attach_meeting_recording_racing_archival_keeps_the_recording(
         repo.set_recording_key_by_egress_id("racing-recording", "recording.mp4")
             .await?
             .is_some()
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn call_share_permissions_cover_live_imported_and_missing_calls(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let live = repo.get_call_share_permissions(&CALL1).await?.unwrap();
+    assert_eq!(live.owner, USER_A.as_ref());
+    assert_eq!(
+        live.channel_share_permissions.unwrap()[0].channel_id,
+        CH1.to_string()
+    );
+    assert!(repo.get_call_share_permissions(&CALL2).await?.is_none());
+    sqlx::query!(
+        "INSERT INTO call_entities (id, user_id, created_via, share_permission_id) VALUES ($1, $2, 'manual', $3)",
+        CALL2, USER_A.as_ref(), SP_ARCHIVED
+    ).execute(&pool).await?;
+    assert_eq!(
+        repo.get_call_share_permissions(&CALL2).await?,
+        repo.get_call_share_permissions(&CALL_ARCHIVED).await?
     );
     Ok(())
 }
