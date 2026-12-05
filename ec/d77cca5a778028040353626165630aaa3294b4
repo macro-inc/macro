@@ -1,0 +1,21 @@
+connect/tooling/import/patches/0004-connect-integration-drops-unused-serde.patch
+  s_b463fef64282d1::t_9dfade2fc5789d 1-12
+connect/tooling/import/patches/0005-client-agents-md-names-its-monorepo-neighbours.patch
+  s_b463fef64282d1::t_f80ddf5d8bed70 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ecd77cca5a778028040353626165630aaa3294b4",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
