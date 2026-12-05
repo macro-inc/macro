@@ -14,8 +14,10 @@
 //! when a worker dies or a rebalance moves its partitions, the next reader
 //! replays at most the last second of events, and one in flight then is lost
 //! like any failed classification. The backfill and the sweep that run when
-//! the worker starts pick those up, newest first. A recheck lost that way
-//! leaves its threads to their checks' expiry.
+//! the worker starts pick those up, newest first. A recheck runs to its end
+//! even then, on a task a stopping worker waits for, since nothing else makes
+//! its checks due before they expire; only a worker that dies mid-recheck
+//! loses one.
 //!
 //! A consumer that has held no partition for [`UNASSIGNED_LIMIT`] stops the
 //! worker, which then restarts with a new client. librdkafka revokes every
@@ -41,7 +43,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
 use rootcause::Report;
 use tokio::time::MissedTickBehavior;
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{Instrument as _, field::Empty};
 use uuid::Uuid;
 
@@ -336,10 +338,16 @@ async fn recheck<S, P, C, N, D, E>(
 }
 
 /// The work for one event: waiting for a slot, then classifying or
-/// rechecking, in the event's trace. Nothing happens until it runs.
+/// rechecking, in the event's trace. Nothing happens until it runs. A
+/// recheck runs on a task of `rechecks`, so dropping the work doesn't end it.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one event's work and what it runs on"
+)]
 fn classification<S, P, C, N, D, E>(
     service: Arc<FocusService<S, P, C, N, D, E>>,
     work: FocusWork,
+    rechecks: TaskTracker,
     owner: Option<MacroUserIdStr<'static>>,
     ahead: AheadDrafts,
     published_at_ms: Option<i64>,
@@ -383,14 +391,22 @@ where
                 )
                 .await;
             }
-            FocusWork::Recheck(work) => recheck(&service, work).await,
+            // Holds its slot until done, so rechecks stay bounded too.
+            FocusWork::Recheck(work) => {
+                let _ = rechecks
+                    .spawn(async move { recheck(&service, work).await }.in_current_span())
+                    .await
+                    .inspect_err(
+                        |error| tracing::error!(error = ?error, "focus recheck task failed"),
+                    );
+            }
         }
     }
     .instrument(event_span)
 }
 
 /// Consume `macro.email` under the `email-focus` group until `shutdown`, which
-/// drops the classifications in flight. Receive and commit failures are logged
+/// drops the classifications in flight and waits for the rechecks. Receive and commit failures are logged
 /// and skipped, as in the activity consumer: a restart would only re-run the
 /// startup sweep. Fails once the consumer has held no partition for
 /// [`UNASSIGNED_LIMIT`], so the worker restarts.
@@ -419,6 +435,7 @@ where
         "email focus consumer listening"
     );
     let mut classifications = Classifications::new(MAX_CONCURRENT_CLASSIFICATIONS);
+    let rechecks = TaskTracker::new();
     let mut commits = tokio::time::interval(COMMIT_INTERVAL);
     commits.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut uncommitted = false;
@@ -477,6 +494,7 @@ where
                     classification(
                         Arc::clone(&service),
                         FocusWork::Recheck(wrote),
+                        rechecks.clone(),
                         None,
                         ahead.clone(),
                         published_at_ms,
@@ -491,6 +509,7 @@ where
                     classification(
                         Arc::clone(&service),
                         FocusWork::Classify(thread_id),
+                        rechecks.clone(),
                         owner,
                         ahead.clone(),
                         published_at_ms,
@@ -505,6 +524,8 @@ where
         commit_read(&consumer);
     }
     classifications.shutdown().await;
+    rechecks.close();
+    rechecks.wait().await;
     let Some(unassigned_for) = unassigned_for else {
         return Ok(());
     };
