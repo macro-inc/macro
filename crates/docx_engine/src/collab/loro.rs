@@ -12,7 +12,7 @@ use crate::model::content::DeltaOp;
 use ::loro::{
     ExpandType, LoroDoc, LoroMap, LoroText, LoroValue, StyleConfig, TextDelta, ValueOrContainer,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Containers of the first format.
 mod legacy {
@@ -221,17 +221,18 @@ pub fn read_state(doc: &LoroDoc) -> CollabState {
         .iter()
         .map(|block| (block.id.as_str().to_owned(), block.p.clone()))
         .collect();
-    // Depth below the top level, bounded so a cycle from concurrent moves ends.
+    // How many of its ancestors the room holds, however deep; a cycle left
+    // by concurrent moves is walked once.
     let depth = |block: &BlockRecord| {
-        let mut depth = 0;
-        let mut parent = parents.get(&block.p);
-        while let Some(id) = parent
-            && depth < 64
-        {
-            depth += 1;
-            parent = parents.get(id);
+        let mut ancestors = HashSet::new();
+        let mut parent = block.p.as_str();
+        while let Some(grandparent) = parents.get(parent) {
+            if !ancestors.insert(parent) {
+                break;
+            }
+            parent = grandparent.as_str();
         }
-        depth
+        ancestors.len()
     };
     blocks.sort_by_cached_key(depth);
     CollabState {
