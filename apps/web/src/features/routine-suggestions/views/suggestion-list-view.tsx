@@ -58,6 +58,7 @@ function cardModel(
     drafted: item.kind === 'routine',
     template: item.template,
     ...(item.reason ? { reason: item.reason } : {}),
+    ...(item.evidence ? { examples: item.evidence.examples.slice(0, 3) } : {}),
   };
 }
 

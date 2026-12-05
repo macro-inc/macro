@@ -1,5 +1,6 @@
 import type {
   ActionConfiguration,
+  Replay,
   RoutineSuggestion,
   ScheduledAction,
   SuggestionFrom,
@@ -47,6 +48,11 @@ export type SuggestionItem = {
   chain: SuggestionChain;
   /** Why it fits the person, for AI's picks. */
   reason?: string;
+  /**
+   * For a routine drawn from the person's own mail: how often it would have
+   * acted over the month it was replayed on, and the newest mail it agreed on.
+   */
+  evidence?: Replay;
   /** Saving it needs the person's own tags to exist first. */
   needsPersonalTags: boolean;
   /**
@@ -196,8 +202,11 @@ export function suggestionItem(
       action: step?.kind === 'code' ? step.title : 'Ask AI',
       actionAi: step?.kind !== 'code',
     },
+    ...(suggestion.evidence ? { evidence: suggestion.evidence } : {}),
     needsPersonalTags: false,
-    reviewFirst: true,
+    // One drawn from the person's mail was checked and replayed, and its
+    // values change on its card, so it turns on in a click.
+    reviewFirst: !suggestion.evidence,
     draft: { ...draft, enabled: true, suggestionId: suggestion.id },
   };
 }

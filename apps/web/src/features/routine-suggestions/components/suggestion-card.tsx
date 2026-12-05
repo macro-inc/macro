@@ -1,10 +1,11 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
+import type { ReplayExample } from '@service-scheduled-action/generated/schemas';
 import { Badge, Button, Card, cn } from '@ui';
-import { type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
+import { For, type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { RoutineSurface } from '../../routines/components/routine-editor';
 import {
@@ -44,6 +45,11 @@ export type SuggestionCardModel = {
   template: boolean;
   /** Why AI picked it. */
   reason?: string;
+  /**
+   * For a routine drawn from the person's mail, the newest mail it would
+   * have acted on as they did; its reason gives the count.
+   */
+  examples?: ReplayExample[];
 };
 
 type CardHandlers = {
@@ -186,6 +192,41 @@ function SuggestionText(props: {
   );
 }
 
+/** The day an example arrived, as "Mar 3". */
+function exampleDay(at: string) {
+  return new Intl.DateTimeFormat(formatLocale(), {
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(at));
+}
+
+/** The newest mail a routine drawn from the person's mail would have acted on. */
+function Examples(props: { examples: ReplayExample[] }) {
+  return (
+    <ul
+      aria-label={t('routineSuggestions.examplesLabel')}
+      class="flex min-w-0 flex-col gap-1"
+    >
+      <For each={props.examples}>
+        {(example) => (
+          <li class="flex min-w-0 items-baseline gap-2 text-xs text-ink-muted">
+            <span class="min-w-0 flex-1 truncate">
+              <span class="text-ink">
+                {example.subject || t('routineSuggestions.noSubject')}
+              </span>
+              {' · '}
+              {example.from}
+            </span>
+            <span class="shrink-0 text-ink-extra-muted">
+              {exampleDay(example.at)}
+            </span>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
+}
+
 function Failure(props: { status: SuggestionStatus }) {
   return (
     <Show when={props.status.kind === 'failed' && props.status}>
@@ -298,6 +339,11 @@ export function SuggestionCard(
           onKnob={props.onKnob}
         />
         <RoutineChain surface={props.model.surface} {...props.model.chain} />
+        <Show
+          when={props.model.examples?.length ? props.model.examples : undefined}
+        >
+          {(examples) => <Examples examples={examples()} />}
+        </Show>
         <Failure status={props.model.status} />
         <div class="mt-auto flex min-w-0 items-center gap-2 border-t border-edge-divider pt-3">
           <span class="min-w-0 flex-1 text-xs text-pretty text-ink-extra-muted">

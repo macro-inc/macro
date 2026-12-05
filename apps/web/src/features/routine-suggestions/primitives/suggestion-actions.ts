@@ -76,6 +76,8 @@ export function createSuggestionActions(deps: SuggestionActionsDeps) {
       from: item.from,
       kind: item.kind,
       catalogKey: item.catalogKey,
+      // Drawn from the person's own mail, to compare with the others.
+      mined: item.evidence !== undefined,
     };
   };
   const track = (event: SuggestionEvent, item: SuggestionItem, extra = {}) => {
@@ -94,6 +96,7 @@ export function createSuggestionActions(deps: SuggestionActionsDeps) {
     span.setAttr('routine.suggestion.kind', props.kind);
     if (props.catalogKey)
       span.setAttr('routine.suggestion.catalog_key', props.catalogKey);
+    if (props.mined) span.setAttr('routine.suggestion.mined', 'true');
   };
 
   const setStatus = (id: string, status: SuggestionStatus) =>
