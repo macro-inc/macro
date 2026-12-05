@@ -380,25 +380,23 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         ImapMailboxGateway,
         fake::{Call, FakeImapEngine},
     };
-    use email::{
-        domain::{
-            mailbox::{
-                MailboxError,
-                drafts::{
-                    MailboxDraftService,
-                    models::{
-                        DraftCheckpoint, DraftClaimMode, DraftFile, DraftLease, DraftStage,
-                        PreparedDraft,
-                    },
-                    ports::{DraftMaterializer, DraftRepository},
-                },
-            },
-            models::{ResolvedDraftInput, UpsertedContacts, UserProvider},
-            ports::EmailRepo,
-        },
-        outbound::{EmailPgRepo, mailbox_pg::PgMailboxSync},
-    };
     use email_api_client_core::models::ProviderId;
+    use email_core::{
+        mailbox::{
+            MailboxError,
+            drafts::{
+                MailboxDraftService,
+                models::{
+                    DraftCheckpoint, DraftClaimMode, DraftFile, DraftLease, DraftStage,
+                    PreparedDraft,
+                },
+                ports::{DraftMaterializer, DraftRepository},
+            },
+        },
+        models::{ResolvedDraftInput, UpsertedContacts, UserProvider},
+        ports::EmailRepo,
+    };
+    use email_outbound::{EmailPgRepo, mailbox_pg::PgMailboxSync};
     use imap_engine_core::models::{Binding, Draft, OperationClass, SubmissionOutcome};
     use std::{
         sync::{

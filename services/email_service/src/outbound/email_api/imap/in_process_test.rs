@@ -3,16 +3,15 @@
 use super::*;
 use email_api_client_core::models::{DraftRequest, SendRequest};
 use email_core::mailbox::drafts::ports::DraftGateway;
-use imap_engine::{
-    domain::service::{Engine, RuntimePorts, VerificationScopeKey},
-    outbound::{
-        crypto::KmsCipher,
-        discovery::MailDiscovery,
-        network::Connector,
-        postgres::{PgConfigurationFeed, PgRepository},
-        protocol::ProtocolTransport,
-    },
-};
+use imap_engine_core::service::Engine;
+use imap_engine_core::service::RuntimePorts;
+use imap_engine_core::service::VerificationScopeKey;
+use imap_engine_outbound::crypto::KmsCipher;
+use imap_engine_outbound::discovery::MailDiscovery;
+use imap_engine_outbound::network::Connector;
+use imap_engine_outbound::postgres::PgConfigurationFeed;
+use imap_engine_outbound::postgres::PgRepository;
+use imap_engine_outbound::protocol::ProtocolTransport;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
