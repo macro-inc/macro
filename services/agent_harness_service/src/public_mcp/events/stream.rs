@@ -159,7 +159,25 @@ pub(crate) async fn run(
             "com.macro/interpretation": plan.interpretation,
         },
     });
-    if let Err(end) = send(sink, &cancel, "notifications/events/active", active).await {
+    let mut recheck = tokio::time::interval_at(
+        tokio::time::Instant::now() + ROLLOUT_RECHECK,
+        ROLLOUT_RECHECK,
+    );
+    recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut check = RolloutCheck {
+        rollout: &*rollout,
+        user: &user,
+        recheck,
+    };
+    if let Err(end) = send(
+        sink,
+        &cancel,
+        &mut check,
+        "notifications/events/active",
+        active,
+    )
+    .await
+    {
         return (end, stats);
     }
     let opened_at = sources.opened_at;
@@ -169,17 +187,12 @@ pub(crate) async fn run(
     let mut recent = RecentIds::default();
     let heartbeat = tokio::time::sleep(plan.heartbeat);
     tokio::pin!(heartbeat);
-    let mut recheck = tokio::time::interval_at(
-        tokio::time::Instant::now() + ROLLOUT_RECHECK,
-        ROLLOUT_RECHECK,
-    );
-    recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         let (method, params) = tokio::select! {
             biased;
             () = cancel.cancelled() => return (StreamEnd::Cancelled, stats),
-            _ = recheck.tick() => {
-                if rollout.access_for(&user).await.events {
+            _ = check.recheck.tick() => {
+                if check.still_on().await {
                     continue;
                 }
                 return (StreamEnd::Disabled, stats);
@@ -213,7 +226,7 @@ pub(crate) async fn run(
                 json!({"cursor": null, "_meta": meta}),
             ),
         };
-        if let Err(end) = send(sink, &cancel, method, params).await {
+        if let Err(end) = send(sink, &cancel, &mut check, method, params).await {
             return (end, stats);
         }
         // Counted once the transport confirms the send; one cancelled while
@@ -227,19 +240,44 @@ pub(crate) async fn run(
     }
 }
 
-/// Sends one notification unless the request is cancelled first: a client
-/// that stops reading leaves a send pending, and the user's stream slot is
-/// released only when [`run`] returns.
+/// The stream's periodic look at the user's MCP Events rollout. The tick is
+/// awaited in each `select!` and the check after it, so another branch never
+/// drops a check half done.
+struct RolloutCheck<'a> {
+    rollout: &'a dyn EventsRollout,
+    user: &'a MacroUserIdStr<'static>,
+    recheck: tokio::time::Interval,
+}
+
+impl RolloutCheck<'_> {
+    async fn still_on(&self) -> bool {
+        self.rollout.access_for(self.user).await.events
+    }
+}
+
+/// Sends one notification unless the request is cancelled, or the user's
+/// MCP Events is turned off, first: a client that stops reading leaves a send
+/// pending, and the user's stream slot is released only when [`run`] returns.
 async fn send(
     sink: &impl NotificationSink,
     cancel: &CancellationToken,
+    check: &mut RolloutCheck<'_>,
     method: &'static str,
     params: Value,
 ) -> Result<(), StreamEnd> {
-    tokio::select! {
-        biased;
-        () = cancel.cancelled() => Err(StreamEnd::Cancelled),
-        sent = sink.send(method, params) => sent.map_err(|_| StreamEnd::ClientGone),
+    let sending = sink.send(method, params);
+    tokio::pin!(sending);
+    loop {
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => return Err(StreamEnd::Cancelled),
+            sent = &mut sending => return sent.map_err(|_| StreamEnd::ClientGone),
+            _ = check.recheck.tick() => {
+                if !check.still_on().await {
+                    return Err(StreamEnd::Disabled);
+                }
+            }
+        }
     }
 }
 
