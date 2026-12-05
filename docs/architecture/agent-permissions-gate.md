@@ -23,7 +23,7 @@ the flag:
 - `ExecuteCode` itself, which refuses a call written for the other kind with
   a fix-it message and records nothing.
 
-The flag-off surfaces are pinned by two snapshots generated from main before
+The flag-off surfaces are pinned by snapshots generated from main before
 the kind existed: `crates/agent_inmem/src/outbound/rig_engine/test/flag_off_typescript.json`
 and `services/agent_harness_service/src/internal_mcp/test/flag_off_typescript.json`.
 Regenerate them with `UPDATE_FLAG_OFF_SNAPSHOT=1` only for a change meant to
@@ -54,6 +54,21 @@ type-check fails like a TypeScript program would, before anyone is asked.
 Records and receipts carry `module` and `permission` only when present, so
 flag-off ones serialize as before. Spans: `agent_permissions.gate` (methods,
 outcome, approval id) and `agent_permissions.hold`; never code text.
+
+## Public MCP (managed sessions)
+
+macrod and other egress-routed agents reach code mode through the public MCP
+with a managed bearer that names their agent session. A run attributed to a
+session follows that session's per-turn kind (`UserPermissions` on
+`UserCodeModeService`, sharing the session code mode's memo). On a
+permissions turn `tools/list` shows the `{sdk, module?, timeout_ms?}`
+`ExecuteCode` and the same gate runs, held in that session so its owner
+answers on the card in Macro; a request with a progress token gets a progress
+notification every 15 s while it waits, and the run deadline starts after the
+hold. With no turn to ask in, an asked program is refused, naming its methods
+and saying the person can allow them in Macro. Callers without a session (OAuth,
+API keys, ChatGPT) are never gated and see exactly what they did, pinned by
+`services/agent_harness_service/src/public_mcp/tool_service/test/code_mode/flag_off_typescript.json`.
 
 ## Wiring
 
