@@ -6,7 +6,7 @@
 use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::domain::areas::agents::{AgentCommand, AgentOutcome};
 use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
@@ -37,7 +37,7 @@ pub enum AdminCommand {
     /// Agent mailboxes.
     Mail(MailCommand),
     /// Teammate provisioning.
-    Agents(AgentsCommand),
+    Agents(AgentCommand),
 }
 
 /// What an [`AdminCommand`] did, in the same area.
@@ -58,7 +58,7 @@ pub enum AdminOutcome {
     /// A mail command's outcome.
     Mail(MailOutcome),
     /// An agents command's outcome.
-    Agents(AgentsOutcome),
+    Agents(AgentOutcome),
 }
 
 impl AdminCommand {

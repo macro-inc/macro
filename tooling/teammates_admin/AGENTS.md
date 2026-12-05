@@ -2,14 +2,14 @@
 
 The one operator CLI for agent teammates: `mail`, `proxies`, `hosts`, `computers`,
 `channels` (release channels) and `runtime` (the desired runtime, one
-computer's update). `mail`, `hosts` and `runtime` go through `src/control_plane.rs`
+computer's update). All but `channels` go through `src/control_plane.rs`
 (`POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, `GITHUB_RUN_ID`); the
 harness forwards `mail` to email_service. `guest serve` is the root guest
 daemon on an agent computer (`guest/transaction` runs runtime updates, keeping
 outcomes until acked). Default feature `operator` is all but `guest`, built
 musl-static for rollouts; the computer image builds `--no-default-features`,
-free of sqlx, axum and AWS (outside workspace-hack). Add provisioning and
-removal under `agents`.
+free of sqlx, axum and AWS (outside workspace-hack). `agents` removes and
+restarts teammates.
 
 ## Recipes
 

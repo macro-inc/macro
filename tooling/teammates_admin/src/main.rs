@@ -6,6 +6,8 @@
 //! Without the `operator` feature it is only `guest serve`.
 
 #[cfg(feature = "operator")]
+mod agents;
+#[cfg(feature = "operator")]
 mod channels;
 #[cfg(feature = "operator")]
 mod computers;
@@ -46,6 +48,10 @@ enum Command {
     #[cfg(feature = "operator")]
     #[command(subcommand)]
     Proxies(proxies::ProxyCommandLine),
+    /// Agent teammates: list, show, remove on the owner's behalf, restart.
+    #[cfg(feature = "operator")]
+    #[command(subcommand)]
+    Agents(agents::AgentCommandLine),
     /// Firecracker hosts: register one, and its admission and overcommit.
     #[cfg(feature = "operator")]
     #[command(subcommand)]
@@ -74,6 +80,8 @@ async fn main() -> ExitCode {
         Command::Mail(command) => mail::run(command).await,
         #[cfg(feature = "operator")]
         Command::Proxies(command) => proxies::run(command).await,
+        #[cfg(feature = "operator")]
+        Command::Agents(command) => agents::run(command).await,
         #[cfg(feature = "operator")]
         Command::Hosts(command) => hosts::run(command).await,
         #[cfg(feature = "operator")]
