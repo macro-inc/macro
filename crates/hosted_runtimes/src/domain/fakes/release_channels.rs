@@ -26,6 +26,8 @@ pub struct ComputerRuntime {
     pub host: Option<HostId>,
     /// Since when it is held for operator recovery.
     pub held_since: Option<DateTime<Utc>>,
+    /// Its guest is running a runtime command.
+    pub guest_busy: bool,
 }
 
 /// Channels by name, and the computers that exist.
@@ -332,6 +334,7 @@ impl ReleaseChannels for FakeReleaseChannels {
                 ready: runtime.ready,
                 driven: runtime.host.is_none_or(|host| hosts.contains(&host)),
                 held_since: runtime.held_since,
+                guest_busy: runtime.guest_busy,
             })
             .collect();
         computers.sort_by_key(|computer| computer.id.as_uuid());

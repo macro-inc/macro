@@ -1172,3 +1172,114 @@ async fn the_channel_span_names_the_release_it_followed() {
     assert_eq!(field("followed").as_deref(), Some("1.1.0"));
     assert_eq!(field("candidate").as_deref(), Some("1.1.0"));
 }
+
+/// Whether `computer`'s guest is running a runtime command.
+fn set_guest_busy(rollout: &Rollout, computer: ComputerId, busy: bool) {
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer)
+        .unwrap()
+        .guest_busy = busy;
+}
+
+/// The race of a new computer's first install with a pass: while its guest
+/// installs the release, the pass starts nothing on it and counts nothing
+/// for it; once the install recorded the release, there is nothing to do.
+#[tokio::test]
+async fn a_computer_installing_its_first_runtime_sits_the_rollout_out() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1), computer(2)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+
+    // A new computer whose guest is installing 1.1.0, not yet recorded.
+    let new = computer(3);
+    rollout.channels.add_computer(new);
+    set_ready(&rollout, new, true);
+    set_guest_busy(&rollout, new, true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert!(running(&rollout).is_empty());
+    assert_eq!(updates(&rollout).len(), 2);
+
+    // The install lands and records the release: nothing to roll.
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&new)
+        .unwrap()
+        .version = Some(version("1.1.0"));
+    set_guest_busy(&rollout, new, false);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(updates(&rollout).len(), 2);
+    assert_eq!(channel(&rollout).pause, None);
+}
+
+/// A guest busy with another update (an operator's) holds back a computer
+/// the rollout has not started, but never the rollout's own update.
+#[tokio::test]
+async fn a_busy_guest_holds_back_only_a_computer_the_rollout_has_not_started() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    set_guest_busy(&rollout, computer(2), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    // The rollout's own update keeps its computer busy; it still counts,
+    // and its batch waits for it.
+    set_guest_busy(&rollout, computer(1), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_ne!(channel(&rollout).target, Some(version("1.1.0")));
+
+    set_guest_busy(&rollout, computer(1), false);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    set_guest_busy(&rollout, computer(2), false);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+}
+
+/// A computer refused while it already ran the release (an update that
+/// raced its first install) is done: no retry after the backoff.
+#[tokio::test]
+async fn a_refusal_of_a_computer_already_on_the_release_is_not_retried() {
+    let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+    // The guest refused, then its install recorded the release.
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Refused,
+        now(),
+    );
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer(1))
+        .unwrap()
+        .version = Some(version("1.1.0"));
+
+    clock.advance(Duration::hours(2));
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(updates(&rollout).len(), 1);
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+}

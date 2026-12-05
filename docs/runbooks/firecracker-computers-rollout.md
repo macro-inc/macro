@@ -335,7 +335,11 @@ changed. For each unpaused channel:
    channel wait or run at once (`MAX_IN_FLIGHT`), so none expires waiting
    for a claim; a batch fills as they finish. The runtime update pass runs
    each as it runs the CLI's, one at a time per replica, between the
-   teammate's wakes (the guest's drain guarantees that).
+   teammate's wakes (the guest's drain guarantees that). A computer whose
+   guest is running a `runtime.install` or another `runtime.update` (a
+   `hosted_runtime_guest_command` with no outcome, before its deadline) sits
+   the pass out: nothing starts on it and it counts toward nothing
+   (`guest_busy` on the pass's span), unless that update is the rollout's own.
 4. Batches follow the channel's cumulative percents of its computers (at
    least one more computer per batch). A batch starts only when every
    computer of the batch before it applied the release, was excluded or is
@@ -350,7 +354,9 @@ changed. For each unpaused channel:
 6. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
    `expired` and `refused` retry the computer in its batch after 5
    minutes, doubling per consecutive failure to an hour; after 3 guest
-   refusals in a row the computer is skipped for the release.
+   refusals in a row the computer is skipped for the release. A computer
+   whose `runtime_version` is the release is done whatever its last try
+   said (one refused while its first install landed is not retried).
    `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,
    with `computer_id`, `channel`, `version`, `reason`). `rolled_back` and `rollback_failed` pause the

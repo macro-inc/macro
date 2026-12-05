@@ -699,6 +699,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             ready: true,
             driven: true,
             held_since: None,
+            guest_busy: false,
         }]
     );
     assert_eq!(
@@ -712,6 +713,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             ready: false,
             driven: true,
             held_since: None,
+            guest_busy: false,
         }]
     );
 
@@ -1604,4 +1606,65 @@ async fn a_claim_after_a_pass_halted_the_channel_sees_the_halt(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert!(claimed.halted);
+}
+
+/// A computer's guest is busy while a runtime command it was sent has no
+/// outcome and its deadline has not passed; other commands don't count.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn channel_computers_say_whose_guest_runs_a_runtime_command(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let busy = || async {
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .guest_busy
+    };
+    let send = |capability: &'static str, deadline_ms: i64| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query!(
+                "INSERT INTO hosted_runtime_guest_command (id, computer_id, capability, deadline_ms)
+                 VALUES ($1, $2, $3, $4)",
+                id,
+                computer.as_uuid(),
+                capability,
+                deadline_ms,
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            id
+        }
+    };
+
+    assert!(!busy().await);
+    // Not a runtime command.
+    send("agentDeliver", 60_000).await;
+    assert!(!busy().await);
+    // A runtime command whose deadline passed with no outcome: lost.
+    send("runtimeInstall", 0).await;
+    assert!(!busy().await);
+
+    let install = send("runtimeInstall", 900_000).await;
+    assert!(busy().await);
+    sqlx::query!(
+        r#"UPDATE hosted_runtime_guest_command
+           SET outcome = '{"area": "runtime"}', outcome_at = now() WHERE id = $1"#,
+        install,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!busy().await);
+
+    send("runtimeUpdate", 900_000).await;
+    assert!(busy().await);
 }

@@ -78,6 +78,7 @@ where
                 excluded = Empty,
                 deferred = Empty,
                 unstarted = Empty,
+                guest_busy = Empty,
                 idle = Empty,
                 locked_elsewhere = Empty,
                 changed = Empty,
@@ -364,6 +365,7 @@ fn record_counts(plan: &RolloutPlan) {
     span.record("excluded", plan.counts.excluded);
     span.record("deferred", plan.counts.deferred);
     span.record("unstarted", plan.counts.unstarted);
+    span.record("guest_busy", plan.counts.guest_busy);
 }
 
 /// Record the channel's target and candidate on its span.
