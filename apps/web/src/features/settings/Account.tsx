@@ -715,10 +715,8 @@ function NameInput(props: {
     }
   };
 
-  // Pull the box out by its padding and border (12px + 1px) so the text, not the
-  // border, lines up with the other values in the column.
   return (
-    <div class="ph-no-capture group settings-input relative -ml-[13px] flex w-[calc(100%+13px)] items-center gap-1.5 focus-within:ring-2 focus-within:ring-edge-muted">
+    <div class="ph-no-capture group settings-input relative flex w-full items-center gap-1.5 focus-within:ring-2 focus-within:ring-edge-muted">
       <input
         type="text"
         class="flex-1 min-w-0 bg-transparent outline-none border-0 p-0 placeholder:text-ink-placeholder"

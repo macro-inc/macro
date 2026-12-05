@@ -34,9 +34,11 @@ macro_tower_layers = { path = "../../crates/macro_tower_layers" }
 macro_user_id = { path = "../../crates/macro_user_id" }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
+semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
+teammates_control = { path = "../../crates/teammates_control" }
 team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
 tokio = { workspace = true }
 tracing = { workspace = true }

@@ -1,13 +1,17 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { FloatingInputLoader } from '@core/component/FloatingInputLoader';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import type { EmailMessageAction } from '../../email-message/components/message-actions';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { EmailMessageView } from '../../email-message/views/email-message';
+import { DraftReplyButton } from '../components/draft-reply-button';
 import { DraftReplyPreview } from '../components/draft-reply-preview';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { draftPreviewText } from '../core/draft-preview';
+import { discardReplyDraft } from '../primitives/discard-reply-draft';
+import { createDraftRefresh } from '../primitives/draft-refresh';
 import {
   offersReplyAll,
   openEmailReplyComposerForMessage,
@@ -34,6 +38,7 @@ export function MessageContainer(props: MessageContainerProps) {
     thread: threadContext,
     rendering,
     compose,
+    draftReply,
   } = useEmailThreadViewContext();
   const isTouchDevice = threadContext.isTouch;
   const context = useEmailThreadState();
@@ -69,11 +74,41 @@ export function MessageContainer(props: MessageContainerProps) {
       context.drafts.initialDraftsSettled()
   );
 
-  // Touch replies open full screen, so a saved one would otherwise be invisible.
+  // Touch replies open full screen, so a saved one shows as a card at the end
+  // of the message it answers, where desktop has its inline composer; opening
+  // the thread never opens it.
   const touchDraft = () =>
     isTouchDevice() && context.permissions().canReply
       ? draftChild()
       : undefined;
+
+  const [deletingDraft, setDeletingDraft] = createSignal(false);
+  const deleteTouchDraft = async () => {
+    const draft = touchDraft();
+    const messageId = props.message.db_id;
+    if (!draft || !messageId || deletingDraft()) return;
+    setDeletingDraft(true);
+    await discardReplyDraft(
+      {
+        drafts: compose.drafts,
+        notices: compose.notices,
+        forget: context.drafts.deleteDraftForMessage,
+        refresh: context.query.refetch,
+      },
+      messageId,
+      draft
+    );
+    setDeletingDraft(false);
+  };
+
+  // Without one, Draft reply takes that place on the last message, as it ends
+  // the desktop Reply… bar there.
+  const touchDraftReply = () => {
+    if (!isTouchDevice() || !props.isLastMessage || touchDraft()) return;
+    if (!context.permissions().canReply) return;
+    if (!context.drafts.initialDraftsSettled()) return;
+    return draftReply?.available() ? draftReply : undefined;
+  };
 
   const showInlineReplyArea = createMemo(
     () =>
@@ -182,20 +217,52 @@ export function MessageContainer(props: MessageContainerProps) {
           : undefined
       }
     >
-      <Show when={touchDraft()}>
-        {(draft) => (
-          <div class="-mx-4 mt-3 border-t border-edge-muted px-4">
-            <DraftReplyPreview
-              text={draftPreviewText(draft())}
-              onOpen={() => {
-                const messageId = props.message.db_id;
-                if (messageId)
-                  context.mobileReplyComposer.openForMessage(messageId);
-              }}
-            />
-          </div>
-        )}
-      </Show>
+      <Switch>
+        <Match when={touchDraft()}>
+          {(draft) => (
+            <div class="-mx-4 mt-3 border-t border-edge-muted">
+              <div class="px-4">
+                <DraftReplyPreview
+                  text={draftPreviewText(draft())}
+                  deleting={deletingDraft()}
+                  onDelete={() =>
+                    fireAndForget(deleteTouchDraft(), 'email-thread')
+                  }
+                  onOpen={() => {
+                    // A draft being deleted no longer opens.
+                    if (deletingDraft()) return;
+                    const messageId = props.message.db_id;
+                    if (messageId)
+                      context.mobileReplyComposer.openForMessage(messageId);
+                  }}
+                />
+              </div>
+              <Show when={draft().db_id} keyed>
+                {(draftId) => {
+                  // The card holds no editor: after a Rewrite the thread is
+                  // read again once the agent finishes, so the card shows
+                  // the new text.
+                  const refresh = createDraftRefresh({
+                    unedited: () => true,
+                    present: threadContext.present ?? (() => true),
+                    refresh: context.query.refetch,
+                  });
+                  return rendering.renderDraftOrigin?.(draftId, {
+                    onRewrite: refresh.followRewrite,
+                  });
+                }}
+              </Show>
+            </div>
+          )}
+        </Match>
+        <Match when={touchDraftReply()}>
+          {(capability) => (
+            <div class="-mx-4 mt-3 flex min-h-11 items-center border-t border-edge-muted px-1.5 py-1">
+              <DraftReplyButton draftReply={capability()} />
+            </div>
+          )}
+        </Match>
+      </Switch>
       <Show when={showInlineReplyArea()}>
         <div class="relative -mx-4 mb-0 border-t border-edge-frame mt-4">
           <Show when={props.isLastMessage && !isTouchDevice()}>

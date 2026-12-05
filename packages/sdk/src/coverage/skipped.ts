@@ -279,8 +279,13 @@ export const emailExcluded = [
   'deleteLink',
   'disableLinkCalendar',
   'disableSync',
+  // Draft reply is a Mail button and its settings: an agent writes its own
+  // reply drafts with the draft methods it already has.
+  'draftReply',
+  'draftReplyOrigins',
   'getBackfillGmail',
   'getBackfillGmailActive',
+  'getDraftReplySettings',
   'getMessagesBatch',
   'getReadReceiptPixel',
   'healthCheckLinks',
@@ -288,6 +293,7 @@ export const emailExcluded = [
   'initUser',
   'listBackfillGmail',
   'patchSettings',
+  'putDraftReplySettings',
   'resyncLink',
 ] as const satisfies readonly (keyof EmailSdk)[];
 
@@ -445,6 +451,8 @@ export const storageExcluded = [
   'getLocationHandler',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
+  // Suggestions for the web app's assignee picker.
+  'getOutsideTeamPeople',
   'getPendingProjectsHandler',
   'getProjectsHandler',
   'getRingStatus',
@@ -485,11 +493,14 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsAnswerCredentialRequest',
   'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
   'passwordsCreateFolder',
+  'passwordsCredentialRequest',
+  'passwordsDeclineCredentialRequest',
   'passwordsDetail',
   'passwordsFolders',
   'passwordsGrants',
