@@ -9,7 +9,7 @@ paths:
   - "crates/hosted_runtimes/src/domain/release_rollout.rs"
   - "crates/hosted_runtimes/src/outbound/pg.rs"
   - "crates/hosted_runtimes/src/outbound/pg/runtime_updates.rs"
-  - "crates/macro_db_client/migrations/20261205100000_hosted_runtime_image_changed_at.sql"
+  - "crates/macro_db_client/migrations/20261205210000_hosted_runtime_image_changed_at.sql"
   - "postmortems/2026/2026-12-05-pr14150-a-new-image-gets-its-own-tries-at-a-release.md"
 severity: internal
 source: written
