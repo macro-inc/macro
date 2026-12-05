@@ -1,9 +1,10 @@
 # `start-agent run`: clones the agent's repo into its workspace on first
-# start, configures git, links the image's packages, rolls back to the last
-# good commit after repeated failed boots, then runs the runtime.
+# start, configures git, links the selected runtime's packages, rolls back to
+# the last good commit after repeated failed boots, then runs the runtime.
 # `_agent.nix` prepends `workspace`, `last_good`, `failures`, `boot_head`,
-# `helper`, `helper_credentials`, `runtime`, `max_failed_boots`,
-# `setup_traceparent`, `setup_traceparent_used` and `computer_image`. The runtime gets the time
+# `helper`, `helper_credentials`, `runtime_bundles`, `runtime_control`,
+# `max_failed_boots`, `setup_traceparent`, `setup_traceparent_used` and
+# `computer_image`. The runtime gets the time
 # of each step in MACRO_LAUNCH_TIMINGS, for its `agent.launch` spans.
 umask 077
 # The runtime has the exporter, so this script only times its steps: Unix
@@ -137,62 +138,22 @@ fi
 echo "$head" > "$boot_head"
 finish rollback
 
-# The image's packages, installed from the teammate package's bun.lock. A lock
-# that differs because the image was updated is adopted (committed, so the
-# runtime pushes it); one that differs because the agent changed its
-# dependencies fails the boot, which rolls back: new packages need a new
-# image. The agent changed them if its package.json's dependency fields (as
-# checked out, so uncommitted changes count) differ from the template's (the
-# repository's first commit); scripts and other fields don't matter. A
-# rollback restores the template's, so a rolled-back agent boots again.
-# `dependency_fields` prints them canonically (keys sorted) from stdin.
-dependency_fields() {
-  bun -e '
-    const sorted = (value) =>
-      Array.isArray(value) ? value.map(sorted)
-      : value !== null && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
-        : value;
-    const json = JSON.parse(await Bun.stdin.text());
-    const fields = ["dependencies", "devDependencies", "optionalDependencies",
-      "peerDependencies", "workspaces", "overrides"];
-    console.log(JSON.stringify(fields.map((field) => [field, sorted(json[field] ?? null)])));
-  '
-}
-dependencies_edited() {
-  local template ours theirs
-  template=$(wgit rev-list --max-parents=0 HEAD | tail -n 1)
-  theirs=$(wgit show "$template:package.json" | dependency_fields) || return 0
-  ours=$(dependency_fields <"$workspace/package.json") || return 0
-  [[ $ours != "$theirs" ]]
-}
 begin
-# Only an image can adopt a workspace lockfile. A service-only update uses
-# the already staged, compatible modules while leaving the behavior intact.
-image_runtime=$runtime
-if [[ -n ${runtime_bundles:-} ]]; then
-  export MACRO_AGENT_RUNTIME_ID=image
-  export MACRO_AGENT_RUNTIME_CONTROL=$runtime_control
-  if [[ -L $runtime_bundles/current ]]; then
-    runtime_version=$(readlink "$runtime_bundles/current")
-    [[ $runtime_version =~ ^[0-9a-f]{40}$ ]] || exit 79
-    runtime="$runtime_bundles/$runtime_version"
-    MACRO_AGENT_RUNTIME_ID=$(cat "$runtime/identity")
-  fi
+# The runtime the teammate guest daemon selected. The image carries none:
+# the agent's unit waits for `runtime.install` to select one, so none here
+# means it was removed under the unit. Like code that needs a newer image
+# (79), retrying can't help and the boot never counts; the daemon starts the
+# agent once it installs one.
+export MACRO_AGENT_RUNTIME_CONTROL=$runtime_control
+if [[ ! -L $runtime_bundles/current ]]; then
+  echo "no runtime is installed on this computer" >&2
+  exit 79
 fi
-if [[ $runtime == "$image_runtime" && ! -e ${runtime_control:-/nonexistent}/fence ]] &&
-  ! cmp -s "$workspace/bun.lock" "$runtime/bun.lock"; then
-  if dependencies_edited; then
-    echo "bun.lock differs from the image's and the agent changed its dependencies; new packages need a new image" >&2
-    exit 1
-  fi
-  echo "adopting the image's bun.lock" >&2
-  cp "$runtime/bun.lock" "$workspace/bun.lock"
-  wgit add bun.lock
-  wgit commit -qm "chore(agent): adopt the image's bun.lock"
-  head=$(wgit rev-parse HEAD)
-  echo "$head" > "$boot_head"
-fi
+runtime_version=$(readlink "$runtime_bundles/current")
+[[ $runtime_version =~ ^[0-9a-f]{40}$ ]] || exit 79
+runtime="$runtime_bundles/$runtime_version"
+MACRO_AGENT_RUNTIME_ID=$(cat "$runtime/identity")
+export MACRO_AGENT_RUNTIME_ID
 finish packages
 
 # The agent's patches to the libraries it runs on (`patches/` in its repo),

@@ -24,13 +24,15 @@ describe('sanitizeNext', () => {
 
 describe('afterOnboardingTarget', () => {
   it('prefers the first valid deep link', () => {
-    expect(afterOnboardingTarget('/home', '/channel/x', '/md/y')).toBe(
-      '/channel/x'
-    );
+    expect(
+      afterOnboardingTarget(['/home', '/channel/x', '/md/y'], '/mail')
+    ).toBe('/channel/x');
   });
 
-  it('falls back to Home', () => {
-    expect(afterOnboardingTarget(undefined, '//evil.com')).toBe('/home');
+  it('falls back to the default page', () => {
+    expect(afterOnboardingTarget([undefined, '//evil.com'], '/mail')).toBe(
+      '/mail'
+    );
   });
 });
 

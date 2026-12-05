@@ -675,6 +675,7 @@ describe('a job that waited over the limit, then ran', () => {
 
 describe('messages', () => {
   const docs = `[What to do](${REPO}/blob/main/${WHAT_TO_DO})`;
+  const noRecovery = `No message follows when Dev deploys again: [the deploy runs on main](${REPO}/actions/workflows/deploy_on_push.yml?query=branch%3Amain) show the current status.`;
 
   test('a job waiting for a runner', async () => {
     const now = '2026-11-25T23:22:00Z';
@@ -685,6 +686,7 @@ describe('messages', () => {
         `🚨 · **Dev deploy is stuck waiting for a runner** · push of \`9a242fb\` fix(search): read a tag named by an emoji or holding quotes as typed ([#12229](${REPO}/pull/12229))`,
         '`Deploy Cloud Storage Services / Run Database Migrations` has waited 1 h 6 min for a runner labelled `db-migrator`.',
         `Dev last deployed \`00ba60e\` 1 h 30 min ago · [changes since](${REPO}/compare/${DEPLOYED.head_sha}...${STUCK_SHA})`,
+        noRecovery,
         `[Run](${REPO}/actions/runs/45708325975) · ${docs}`,
       ].join('\n'),
     );
@@ -700,6 +702,7 @@ describe('messages', () => {
         'Cancelled 2 h 9 min after the push, past the 90 min after which `Cancel Stuck Cloud Storage Deploys` cancels a deploy.',
         'Still waiting then: `Deploy Cloud Storage Services / Run Database Migrations` waited 1 h 45 min for a runner labelled `db-migrator`.',
         `Dev last deployed \`00ba60e\` 2 h 11 min ago · [changes since](${REPO}/compare/${DEPLOYED.head_sha}...${STUCK_SHA})`,
+        noRecovery,
         `[Run](${REPO}/actions/runs/45708325975) · ${docs}`,
       ].join('\n'),
     );
@@ -731,6 +734,7 @@ describe('messages', () => {
         `🚨 · **Dev has not deployed for 3 h 30 min** · since the push of \`bbbbbbb\` feat: a change ([#12300](${REPO}/pull/12300))`,
         'No `Deploy on Push` run started for the newest push: check that the workflow is enabled.',
         'Dev last deployed `00ba60e` 14 h 38 min ago',
+        noRecovery,
         `[Runs](${REPO}/actions/workflows/deploy_on_push.yml) · ${docs}`,
       ].join('\n'),
     );
@@ -825,6 +829,7 @@ async function runMain(api: Api) {
   return {
     outputs: readFileSync(files.GITHUB_OUTPUT, 'utf8').trim().split('\n'),
     message: readFileSync(files.DEV_DEPLOY_ALERT_MESSAGE, 'utf8'),
+    summary: readFileSync(files.GITHUB_STEP_SUMMARY, 'utf8'),
     asked,
   };
 }
@@ -983,7 +988,7 @@ describe('main', () => {
     const before = deployRun(9001, 1, 'b'.repeat(40), 'feat: before (#1)', ago(600), { updated_at: ago(560) });
     const deployed = deployRun(9002, 2, 'd'.repeat(40), 'feat: deployed (#2)', ago(300), { updated_at: ago(1) });
     const told = { ...alertRun(1), updated_at: ago(9) };
-    const { outputs, message } = await runMain(
+    const { outputs, message, summary } = await runMain(
       api({
         deploys: [deployed, before],
         succeeded: [before],
@@ -992,8 +997,10 @@ describe('main', () => {
         alertRuns: [told],
       }),
     );
-    assert.deepEqual(outputs, ['shows=deploying', 'post=true']);
-    assert.deepEqual(message.split('\n')[0], '✅ Resolved · **Dev deploys again** · push of `ddddddd` feat: deployed ([#2](https://github.com/macro-inc/macro/pull/2))');
-    assert.match(message, /Dev had last deployed `bbbbbbb`/);
+    // Macro Alerts is told of failures only: the recovery goes to the job summary.
+    assert.deepEqual(outputs, ['shows=deploying', 'post=false']);
+    assert.equal(message, '');
+    assert.match(summary, /^### Macro Alerts\n\nNothing posted to Macro Alerts, which is told of failures only:\n\n> ✅ Resolved · \*\*Dev deploys again\*\* · push of `ddddddd` feat: deployed /);
+    assert.match(summary, /> Dev had last deployed `bbbbbbb`/);
   });
 });

@@ -202,3 +202,12 @@ Kafka cluster stack so it consumes the regenerated
 `.github/kafka-cluster-topics.json`, then deploy DSS in the same release or
 afterward. If DSS starts producing before the topic is available, mutations
 still succeed but events may be lost under the at-most-once contract.
+
+## Task Status catalog and selections
+
+- Share the fixed category vocabulary through `models_properties::shared::status`; option `status` contains only `category`, while task builtin identities remain in `shared::task_status`.
+- Select generic option `status_category` in the existing option read and convert it through the database model; never add per-option or enrichment round trips.
+- Preserve raw selections for every `is_status` definition in single/bulk reads; never remove unknown IDs or duplicates before category validation.
+- Reject new task Status assignments outside this build's supported builtin IDs before option validation or persistence; keep unknown stored selections readable.
+- `transition_task_status` preserves same-category selections and selects a supported default for the requested category; catalog visibility and retirement policy belong to custom-status support.
+- Index categories for valid single selected status options on any entity type and definition; malformed selections and foreign-definition IDs stay unresolved.

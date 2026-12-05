@@ -934,3 +934,8 @@ updated atomically with fenced deferral; absent metadata starts at zero for
 existing queued writes. Commit, rollback, replacement, and clear remove it.
 The storage schema/database identity and the all-attempt backoff counter stay
 unchanged. Failed mutations are not retained in a DLQ.
+
+## Task Status cache profiles
+
+- `cargo test -p cache-turso --lib batch_uses_indexed_point_lookups_in_a_large_population -- --nocapture` verifies the shared record-batch plan and VM budget at 10k/20k rows, including catalog option keys.
+- `cargo test -p cache-turso --lib singleton_status_queries_remain_profile_scoped_at_ten_and_twenty_thousand_rows -- --nocapture` verifies current/legacy profile isolation and positive/negative Status query VM costs at 10k/20k rows.

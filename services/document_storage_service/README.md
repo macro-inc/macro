@@ -111,3 +111,7 @@ After completing your feature work, you may need to re-generate the sqlx
 cache so that our CI is able to successfully test and build the service.
 To do this, run `make prepare_db` with your local postgres instance running in
 docker.
+
+## Task-status delegation
+
+- `src/api/context.rs` delegates automated task-status intents to `PropertiesService::transition_task_status`, sharing category defaults and hidden-category rules with agent tools.

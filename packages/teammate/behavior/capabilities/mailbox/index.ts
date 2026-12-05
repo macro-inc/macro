@@ -178,7 +178,9 @@ export const replyToMyEmail = async (
   };
   const { injectionRisk } = await context.mailbox.read(id);
   if (unanswerable.has(injectionRisk))
-    throw new Error(fill(refusedReplyText, { messageId: id, injectionRisk }).trim());
+    throw new Error(
+      fill(refusedReplyText, { messageId: id, injectionRisk }).trim()
+    );
   return filed(context, await context.mailbox.reply(id, reply));
 };
 
