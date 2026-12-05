@@ -38,6 +38,16 @@ public MCP: shared rules + databases, CRM and document-content guides;
             DescribeCodeTools returns entities with their guide
 ```
 
+With agent permissions on for the turn (`CodeModeKind::Permissions`), programs
+are written in Macro's SDK language, a TypeScript subset, so the turn reads the
+same guidance through `in_language` (`toolset/permissions.rs`): the search
+guide's program is swapped for one in the language and `import type` lines of
+SDK names are dropped. The language itself is taught by that toolset's
+`DescribeCodeTools` topics (`language`, `errors`, `module`, `examples`), its
+`ExecuteCode` description and the prompt's `agent_permissions` section. An
+`@agent` example that the language refuses (`in`, imports, a data type holding
+SDK objects) reaches permissions turns too, so prefer forms valid in both.
+
 The selection runs in the turn's pre-turn join, alongside the memory fetch.
 Its span records the Jev calls (`batches`), selected entities, bytes and
 status. A call that fails or misses the deadline loses only its own entities;
@@ -49,5 +59,10 @@ the turn keeps what the other calls ranked.
 - What an entity is for: its `@routing` sentence.
 - Which entities direct hosts and MCP carry inline: `GuideHost` and
   `mcp_guides` in `crates/agent_code_mode/src/domain/documentation.rs`.
+- What a permissions turn reads: `crates/agent_code_mode/src/inbound/toolset/permissions/`
+  (language guides in `guides/`). Flag-off texts stay byte-identical
+  (`permissions/test/flag_off.rs` and the hosts' `flag_off` snapshots). Whole
+  programs there are fenced `typescript` and must analyze and type-check
+  (`every_language_example_type_checks`); module code is fenced `ts`.
 - Measure routing with `entity_route_evaluation` (ignored test in
   `agent_code_mode`; needs `TYPESAFE_API_KEY`).
