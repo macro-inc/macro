@@ -1500,7 +1500,8 @@ async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
         settle(&repo, microvm, computer, RuntimeUpdateOutcome::Refused).await;
     }
     let refused = own_attempts(&repo, &rollout, computer).await;
-    let mut own: Vec<&hosted_runtimes_core::release_rollout::RolloutAttempt> = refused.iter().collect();
+    let mut own: Vec<&hosted_runtimes_core::release_rollout::RolloutAttempt> =
+        refused.iter().collect();
     own.sort_by_key(|attempt| attempt.id);
     assert_eq!(
         hosted_runtimes_core::release_rollout::exclusion(&own),
@@ -1537,7 +1538,8 @@ async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
     .unwrap();
     let reimaged = own_attempts(&repo, &rollout, computer).await;
     assert!(reimaged.iter().all(|attempt| attempt.before_image));
-    let mut own: Vec<&hosted_runtimes_core::release_rollout::RolloutAttempt> = reimaged.iter().collect();
+    let mut own: Vec<&hosted_runtimes_core::release_rollout::RolloutAttempt> =
+        reimaged.iter().collect();
     own.sort_by_key(|attempt| attempt.id);
     assert_eq!(hosted_runtimes_core::release_rollout::exclusion(&own), None);
 }
