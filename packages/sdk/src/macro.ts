@@ -70,7 +70,11 @@ export type {
   ActivityEvent,
   ActivityRange,
 } from './entities/activity/namespace';
-export type { AgentSession } from './entities/agent-sessions/agent-session';
+export type {
+  AgentSession,
+  CreateManagedSessionOptions,
+  SessionPullRequest,
+} from './entities/agent-sessions/agent-session';
 export { CodeExecution } from './entities/agent-sessions/code-execution';
 export type { QueuedAction } from './entities/agent-sessions/queued-action';
 export type {
@@ -81,8 +85,23 @@ export type {
 } from './entities/ai/namespace';
 export type { Booking } from './entities/calendar/booking';
 export type { BookingLink } from './entities/calendar/booking-link';
+export type {
+  BookingInsightsQuery,
+  BookingLinkListing,
+  BookingScope,
+} from './entities/calendar/booking-namespace';
 export type { Calendar } from './entities/calendar/calendar';
-export type { CalendarEvent } from './entities/calendar/event';
+export type {
+  CalendarEvent,
+  DeleteEventOptions,
+  InviteGuestsOptions,
+  RsvpEventOptions,
+  UpdateEventOptions,
+} from './entities/calendar/event';
+export type {
+  ConfirmedEventOptions,
+  CreateEventOptions,
+} from './entities/calendar/namespace';
 export type { CalendarReplacement } from './entities/calendar/replacement';
 export { CallRecord } from './entities/calls/call-record';
 export { CallConnection, type JoinOptions } from './entities/calls/connection';
@@ -149,6 +168,7 @@ export {
   CrmMergeNamespace,
   type CrmMergeOutcome,
   type CrmMergePreview,
+  type CrmPeopleMerge,
 } from './entities/crm-merges/merges';
 export type { DatabaseColumn } from './entities/databases/column';
 export {
@@ -167,13 +187,24 @@ export type { DatabaseTable } from './entities/databases/table';
 export type { DatabaseView } from './entities/databases/view';
 export type { DatabaseWebhook } from './entities/databases/webhook';
 export type { Comment } from './entities/documents/comment';
-export type { Document } from './entities/documents/document';
+export type { CommentThread, Document } from './entities/documents/document';
+export type { PresentationCopy } from './entities/documents/office-files';
 export type { SystemSkill } from './entities/documents/system-skill';
 export type { EmailAttachment } from './entities/email/attachment';
 export type { Label } from './entities/email/label';
 export type { Link } from './entities/email/link';
-export type { EmailMessage } from './entities/email/message';
-export type { EmailThread } from './entities/email/thread';
+export type {
+  ConfirmedEmailOptions,
+  EmailMessage,
+  ForwardEmailOptions,
+  SentEmail,
+} from './entities/email/message';
+export type {
+  EmailReadReceipt,
+  EmailThread,
+  ReplyEmailOptions,
+} from './entities/email/thread';
+export type { Propertied, PropertyOptionDelta } from './entities/entity';
 export type { ForeignEntity } from './entities/foreign/foreign-entity';
 export {
   Form,
@@ -197,8 +228,21 @@ export {
 export { FormOption, FormQuestion } from './entities/forms/question';
 export { FormResponse } from './entities/forms/response';
 export { FormSection } from './entities/forms/section';
-export type { ImportEntry } from './entities/imports/entry';
-export type { DiscussionComment } from './entities/messages/discussion';
+export type { ImportEntry, ImportedItem } from './entities/imports/entry';
+export type {
+  NotionPageImport,
+  TrackedImport,
+} from './entities/imports/namespace';
+export type {
+  DiscussionComment,
+  DiscussionThread,
+} from './entities/messages/discussion';
+export type {
+  NotificationLink,
+  SendNotificationOptions,
+  SendNotificationResult,
+  SkippedNotificationRecipient,
+} from './entities/notifications/namespace';
 export type { Notification } from './entities/notifications/notification';
 export type { CapturedProjectTemplate } from './entities/project-templates/namespace';
 export {
@@ -218,9 +262,14 @@ export type {
   CreatedEntity,
   SpawnOptions,
 } from './entities/routines/namespace';
-export type { RoutineRun, RoutineTemplate } from './entities/routines/routine';
-export type { Task } from './entities/tasks/task';
-export type { Team } from './entities/teams/team';
+export type {
+  RoutineKnobOptions,
+  RoutineRun,
+  RoutineStepOptions,
+  RoutineTemplate,
+} from './entities/routines/routine';
+export type { SimilarTask, Task } from './entities/tasks/task';
+export type { Team, TeamMembership } from './entities/teams/team';
 export {
   AppLink,
   UiNamespace,
@@ -645,7 +694,7 @@ export {
   type DocumentMarkdownWritten,
   type SetContentOptions,
 } from './entities/documents/markdown';
-export type { FileContent } from './entities/documents/namespace';
+export type { FileContent, SkillListing } from './entities/documents/namespace';
 export {
   CommentQuoteNotPlacedError,
   type TextComment,
@@ -694,6 +743,7 @@ export type {
 } from './entities/initiatives/namespace';
 export {
   MeNamespace,
+  type UpdateAgentProfileOptions,
   type UpdateMeOptions,
   type UploadProfilePictureOptions,
 } from './entities/me/namespace';
