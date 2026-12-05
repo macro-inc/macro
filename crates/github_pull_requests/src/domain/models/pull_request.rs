@@ -349,10 +349,6 @@ pub struct GithubPullRequestDetails {
     /// Complete review-thread state, or unknown when the GraphQL read failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
-    /// Start of the provider observation; not a GitHub event timestamp.
-    #[serde(skip)]
-    #[cfg_attr(feature = "schema", schema(ignore))]
-    pub review_threads_observed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Check runs collected from the pull request head commit, when enrichment includes them.
     #[serde(
         default,
@@ -480,10 +476,6 @@ pub struct EnrichedGithubPullRequest {
     /// Complete review-thread state, or unknown before a successful sync.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
-    /// Start of the provider observation; never exposed as a provider timestamp.
-    #[serde(skip)]
-    #[cfg_attr(feature = "schema", schema(ignore))]
-    pub review_threads_observed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Check runs collected from the pull request head commit, when enrichment includes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Vec<GithubPullRequestCheckRun>>,
@@ -563,7 +555,6 @@ impl EnrichedGithubPullRequest {
             description: None,
             comments: None,
             review_threads: None,
-            review_threads_observed_at: None,
             checks: None,
             participant_github_user_ids: None,
             draft: None,
@@ -608,7 +599,6 @@ impl EnrichedGithubPullRequest {
             description: details.description,
             comments: details.comments,
             review_threads: details.review_threads,
-            review_threads_observed_at: details.review_threads_observed_at,
             checks: details.checks,
             participant_github_user_ids: details.participant_github_user_ids,
             draft: details.draft,
@@ -644,7 +634,7 @@ impl EnrichedGithubPullRequest {
         existing_metadata: Option<&serde_json::Value>,
     ) -> serde_json::Result<serde_json::Value> {
         let mut metadata = serde_json::to_value(self)?;
-        // Thread snapshots have a separate fenced writer and authoritative typed storage.
+        // Thread snapshots and their bodies belong exclusively to the fenced queue.
         if let Some(object) = metadata.as_object_mut() {
             object.remove("reviewThreads");
         }
@@ -662,7 +652,7 @@ impl EnrichedGithubPullRequest {
             }
         }
         let Some(existing_object) = existing_metadata.and_then(|value| value.as_object()) else {
-            return with_review_decision(metadata);
+            return finalize_metadata(metadata);
         };
         let Some(metadata_object) = metadata.as_object_mut() else {
             return Ok(metadata);
@@ -755,13 +745,22 @@ impl EnrichedGithubPullRequest {
             );
         }
 
-        with_review_decision(metadata)
+        finalize_metadata(metadata)
     }
 }
 
 // Realtime messages carry stored metadata rather than the listing's typed-row
 // overlay, so keep their aggregate decision consistent with the same domain rule.
-fn with_review_decision(mut metadata: serde_json::Value) -> serde_json::Result<serde_json::Value> {
+fn finalize_metadata(mut metadata: serde_json::Value) -> serde_json::Result<serde_json::Value> {
+    // Purge legacy copies on the next source write, while untouched source records remain frozen.
+    if let Some(comments) = metadata
+        .get_mut("comments")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        comments.retain(|comment| {
+            comment.get("source").and_then(serde_json::Value::as_str) != Some("review_comment")
+        });
+    }
     if metadata.get("reviews").is_none() && metadata.get("requestedReviewerGithubUserIds").is_none()
     {
         return Ok(metadata);

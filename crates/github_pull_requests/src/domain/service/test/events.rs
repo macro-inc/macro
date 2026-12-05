@@ -277,7 +277,7 @@ async fn new_source_still_succeeds_and_publishes_when_stack_read_fails() {
 }
 
 #[tokio::test]
-async fn initializing_threads_publishes_even_when_source_metadata_is_unchanged() {
+async fn ordinary_refresh_does_not_initialize_or_publish_threads() {
     let foreign = StubForeignEntityService::default();
     let rows = StubPullRequestRows::default();
     let events = Arc::new(Mutex::new(Vec::new()));
@@ -287,14 +287,14 @@ async fn initializing_threads_publishes_even_when_source_metadata_is_unchanged()
         fail: false,
     });
     let mut open = pull_request(GithubPullRequestStatus::Open);
-    let personal = service
+    let _personal = service
         .upsert_pull_request(UpsertGithubPullRequest {
             pull_request: open.clone(),
             stored_for: user(),
         })
         .await
         .unwrap();
-    let shared = service
+    let _shared = service
         .upsert_pull_request(UpsertGithubPullRequest {
             pull_request: open.clone(),
             stored_for: team(),
@@ -305,13 +305,12 @@ async fn initializing_threads_publishes_even_when_source_metadata_is_unchanged()
     open.review_threads = Some(Vec::new());
     open.comments = Some(Vec::new());
     service.refresh_pull_request(&open).await.unwrap();
+    assert!(rows.rows()[0].review_threads.is_none());
+    events.lock().unwrap().clear();
+    service.refresh_pull_request(&open).await.unwrap();
     let published = events.lock().unwrap();
-    assert_eq!(published.len(), 1);
-    assert_eq!(
-        published[0].foreign_entity_ids,
-        vec![personal.foreign_entity.id, shared.foreign_entity.id]
-    );
-    assert_eq!(rows.rows()[0].review_threads, Some(Vec::new()));
+    assert!(published.is_empty());
+    assert!(rows.rows()[0].review_threads.is_none());
     assert!(
         !foreign.records()[0]
             .metadata
@@ -344,7 +343,7 @@ async fn failed_review_thread_publication_retries_unchanged_snapshot() {
     });
     assert!(
         failing
-            .update_review_threads(42, 7, &[], &[], Utc::now())
+            .update_review_threads(42, 7, 123, &[], &[], Utc::now())
             .await
             .is_err()
     );
@@ -358,7 +357,7 @@ async fn failed_review_thread_publication_retries_unchanged_snapshot() {
     });
     assert!(
         retry
-            .update_review_threads(42, 7, &[], &[], Utc::now())
+            .update_review_threads(42, 7, 123, &[], &[], Utc::now())
             .await
             .unwrap()
     );

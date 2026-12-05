@@ -284,7 +284,7 @@ fn canonical_review_comments_preserve_issue_comments() {
 }
 
 #[test]
-fn incomplete_thread_membership_never_initializes_the_shared_snapshot() {
+fn ordinary_metadata_cannot_initialize_queue_owned_threads() {
     let mut pr = EnrichedGithubPullRequest::from_reference(pull_request_reference());
     let mut comment = pull_request_comment();
     comment.source = "review_comment".into();
@@ -298,20 +298,34 @@ fn incomplete_thread_membership_never_initializes_the_shared_snapshot() {
         original_line: None,
         comment_ids: vec![comment.id],
     }]);
-    pr.review_threads_observed_at = Some(chrono::Utc::now());
     for comments in [None, Some(vec![])] {
         pr.comments = comments;
-        let write = GithubPullRequestWrite::from_enriched(&pr).unwrap();
-        assert!(write.review_threads.is_none());
-        assert!(write.review_thread_comments.is_none());
-        assert!(write.review_threads_observed_at.is_none());
+        let row = GithubPullRequestWrite::from_enriched(&pr)
+            .unwrap()
+            .merge(None);
+        assert!(row.review_threads.is_none());
+        assert!(row.review_thread_comments.is_none());
+        assert!(row.review_threads_observed_at.is_none());
     }
     pr.comments = Some(vec![comment.clone()]);
-    let write = GithubPullRequestWrite::from_enriched(&pr).unwrap();
-    assert_eq!(write.review_threads, pr.review_threads);
-    assert_eq!(write.review_thread_comments, Some(vec![comment]));
-    assert_eq!(
-        write.review_threads_observed_at,
-        pr.review_threads_observed_at
-    );
+    let row = GithubPullRequestWrite::from_enriched(&pr)
+        .unwrap()
+        .merge(None);
+    assert!(row.review_threads.is_none());
+    assert!(row.review_thread_comments.is_none());
+    assert!(row.review_threads_observed_at.is_none());
+}
+
+#[test]
+fn source_writes_remove_both_legacy_and_incoming_review_comment_copies() {
+    let mut pr = EnrichedGithubPullRequest::from_reference(pull_request_reference());
+    let mut inline = pull_request_comment();
+    inline.source = "review_comment".into();
+    let issue = pull_request_comment();
+    let existing = serde_json::json!({"comments":[inline.clone(),issue.clone()]});
+    let sparse = pr.foreign_entity_metadata(Some(&existing)).unwrap();
+    assert_eq!(sparse["comments"], serde_json::json!([issue.clone()]));
+    pr.comments = Some(vec![inline, issue.clone()]);
+    let refreshed = pr.foreign_entity_metadata(Some(&existing)).unwrap();
+    assert_eq!(refreshed["comments"], serde_json::json!([issue]));
 }

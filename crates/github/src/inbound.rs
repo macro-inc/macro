@@ -58,6 +58,10 @@ impl axum::response::IntoResponse for crate::domain::models::GithubError {
                 rejection,
                 message,
             } => (update_rejection_status(rejection), message.into()),
+            crate::domain::models::GithubError::ReviewThreadUnavailable => (
+                StatusCode::BAD_GATEWAY,
+                "review-thread target is unavailable".into(),
+            ),
             crate::domain::models::GithubError::ReviewThreadSnapshotTooLarge => (
                 StatusCode::BAD_GATEWAY,
                 "review-thread snapshot exceeds supported bounds".into(),

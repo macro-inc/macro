@@ -150,6 +150,36 @@ pub struct ValidatedGithubWebhookEvent {
     pub delivery_id: Option<String>,
 }
 
+/// Quiet interval before refreshing a newly invalidated pull request.
+pub const REVIEW_THREAD_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs(3);
+/// Maximum coalescing delay before a pending generation becomes eligible.
+pub const REVIEW_THREAD_MAX_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs(15);
+/// Lease exceeds the complete refresh deadline.
+pub const REVIEW_THREAD_LEASE: std::time::Duration = std::time::Duration::from_secs(60);
+/// Maximum duration of one provider read and persistence attempt.
+pub const REVIEW_THREAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+/// Delay between initial backfill jobs for one installation.
+pub const REVIEW_THREAD_BACKFILL_STAGGER: std::time::Duration =
+    std::time::Duration::from_millis(250);
+/// Maximum attempts for a generation without a new invalidation.
+pub const REVIEW_THREAD_MAX_ATTEMPTS: u32 = 6;
+/// Retry classification controls whether an entire installation waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewThreadRetry {
+    /// A temporary failure of one refresh.
+    Transient(std::time::Duration),
+    /// GitHub throttled the installation, so all of its refreshes must wait.
+    RateLimited(std::time::Duration),
+}
+
+impl ReviewThreadRetry {
+    /// The delay before the failed work becomes eligible again.
+    pub fn delay(self) -> std::time::Duration {
+        match self {
+            Self::Transient(delay) | Self::RateLimited(delay) => delay,
+        }
+    }
+}
 /// A verified repository and PR requiring a live review-thread read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewThreadRefreshRequest {
@@ -163,6 +193,10 @@ pub struct ReviewThreadRefreshRequest {
     pub owner: String,
     /// Current repository name used for the provider lookup.
     pub repo: String,
+    /// Trace that admitted the latest invalidation, without user or repository content.
+    pub trace_id: Option<String>,
+    /// Initial admission delay, used to spread backfills rather than live deliveries.
+    pub delay: std::time::Duration,
 }
 
 /// A fenced snapshot of a queued refresh.
@@ -178,6 +212,8 @@ pub struct ClaimedReviewThreadRefresh {
     pub claimed_at: chrono::DateTime<chrono::Utc>,
     /// Coalesced deliveries included in this read.
     pub event_count: i64,
+    /// Number of attempts for this pending generation, including expired leases.
+    pub attempts: u32,
 }
 
 impl ValidatedGithubWebhookEvent {
@@ -335,18 +371,22 @@ impl ValidatedGithubWebhookEvent {
     /// Returns whether this webhook payload is associated with a pull request.
     pub fn is_associated_with_pull_request(&self) -> bool {
         match self.parsed_event_type() {
-            GithubWebhookEventType::PullRequest => self.payload.get("pull_request").is_some(),
+            GithubWebhookEventType::PullRequest => self
+                .payload
+                .get("pull_request")
+                .is_some_and(serde_json::Value::is_object),
             GithubWebhookEventType::IssueComment => self
                 .payload
                 .get("issue")
                 .and_then(|issue| issue.get("pull_request"))
                 .is_some(),
             GithubWebhookEventType::PullRequestReview
-            | GithubWebhookEventType::PullRequestReviewComment => {
-                self.payload.get("pull_request").is_some()
-            }
+            | GithubWebhookEventType::PullRequestReviewComment
+            | GithubWebhookEventType::PullRequestReviewThread => self
+                .payload
+                .get("pull_request")
+                .is_some_and(serde_json::Value::is_object),
             GithubWebhookEventType::CheckRun => self.pull_number().is_some(),
-            GithubWebhookEventType::PullRequestReviewThread => self.pull_number().is_some(),
             GithubWebhookEventType::Installation | GithubWebhookEventType::Unknown(_) => false,
         }
     }

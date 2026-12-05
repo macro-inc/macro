@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     GithubAppInstallationSource, GithubKey, MacroTaskId, ResolvedTeamTaskReference,
-    TeamTaskReference,
+    ReviewThreadRefreshRequest, TeamTaskReference,
 };
 use crate::domain::ports::GithubSyncRepo;
 use crate::outbound::pg_github_sync_repo::PgGithubSyncRepo;
@@ -988,6 +988,8 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
 
     let repo = PgGithubSyncRepo::new(pool.clone());
     let request = ReviewThreadRefreshRequest {
+        trace_id: None,
+        delay: std::time::Duration::ZERO,
         repository_id: 101,
         pull_number: 7,
         installation_id: 9,
@@ -1008,7 +1010,7 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
     assert_eq!(count, 2);
 
     sqlx::query!(
-        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+	        "WITH jobs AS (UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at = clock_timestamp() - interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)",
     )
     .execute(&pool)
     .await
@@ -1042,7 +1044,7 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
             .unwrap()
             .is_empty()
     );
-    repo.finish_review_thread_refresh(&first, true)
+    repo.finish_review_thread_refresh(&first, None)
         .await
         .unwrap();
     assert!(
@@ -1052,7 +1054,7 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
             .is_empty()
     );
     sqlx::query!(
-        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+	        "WITH jobs AS (UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at = clock_timestamp() - interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)",
     )
     .execute(&pool)
     .await
@@ -1065,7 +1067,7 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
         .unwrap();
     assert_eq!(second.generation, 4);
     assert_eq!(second.event_count, 2);
-    repo.finish_review_thread_refresh(&first, true)
+    repo.finish_review_thread_refresh(&first, None)
         .await
         .unwrap();
     assert!(
@@ -1073,7 +1075,7 @@ async fn review_thread_queue_debounces_and_preserves_one_follow_up(pool: Pool<Po
             .await
             .unwrap()
     );
-    repo.finish_review_thread_refresh(&second, true)
+    repo.finish_review_thread_refresh(&second, None)
         .await
         .unwrap();
     assert!(
@@ -1099,6 +1101,8 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
 
     let repo = PgGithubSyncRepo::new(pool.clone());
     repo.request_review_thread_refresh(&ReviewThreadRefreshRequest {
+        trace_id: None,
+        delay: std::time::Duration::ZERO,
         repository_id: 105,
         pull_number: 8,
         installation_id: 11,
@@ -1108,7 +1112,7 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
     .await
     .unwrap();
     sqlx::query!(
-        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+	        "WITH jobs AS (UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at = clock_timestamp() - interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)",
     )
     .execute(&pool)
     .await
@@ -1119,7 +1123,7 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
         .unwrap()
         .pop()
         .unwrap();
-    sqlx::query!("UPDATE github_review_thread_refresh SET lease_until = clock_timestamp() - interval '1 second'")
+    sqlx::query!("WITH jobs AS (UPDATE github_review_thread_refresh SET lease_until = clock_timestamp() - interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at = clock_timestamp() - interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)")
         .execute(&pool).await.unwrap();
     assert!(
         !repo
@@ -1133,7 +1137,7 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
         .unwrap()
         .pop()
         .unwrap();
-    repo.finish_review_thread_refresh(&expired, true)
+    repo.finish_review_thread_refresh(&expired, None)
         .await
         .unwrap();
     assert!(
@@ -1141,12 +1145,19 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
             .await
             .unwrap()
     );
-    repo.finish_review_thread_refresh(&retry, false)
-        .await
-        .unwrap();
+    repo.finish_review_thread_refresh(
+        &retry,
+        Some(crate::domain::models::ReviewThreadRetry::Transient(
+            std::time::Duration::from_secs(5),
+        )),
+    )
+    .await
+    .unwrap();
     let retry_due = sqlx::query_scalar!("SELECT due_at FROM github_review_thread_refresh WHERE repository_id = 105 AND pull_number = 8")
         .fetch_one(&pool).await.unwrap();
     repo.request_review_thread_refresh(&ReviewThreadRefreshRequest {
+        trace_id: None,
+        delay: std::time::Duration::ZERO,
         repository_id: 105,
         pull_number: 8,
         installation_id: 11,
@@ -1165,7 +1176,7 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
             .is_empty()
     );
     sqlx::query!(
-        "UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second'",
+	        "WITH jobs AS (UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at = clock_timestamp() - interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)",
     )
     .execute(&pool)
     .await
@@ -1178,4 +1189,167 @@ async fn review_thread_queue_retries_failed_and_expired_claims(pool: Pool<Postgr
         .unwrap();
     assert_eq!(final_claim.generation, 2);
     assert_eq!(final_claim.event_count, 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn review_thread_debounce_is_capped_and_preserves_provider_retry_time(pool: Pool<Postgres>) {
+    let repo = PgGithubSyncRepo::new(pool.clone());
+    let request = ReviewThreadRefreshRequest {
+        repository_id: 201,
+        pull_number: 7,
+        installation_id: 9,
+        owner: "org".into(),
+        repo: "repo".into(),
+        trace_id: Some("11111111111111111111111111111111".into()),
+        delay: std::time::Duration::ZERO,
+    };
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    sqlx::query!("UPDATE github_review_thread_refresh SET first_requested_at = clock_timestamp() - interval '16 seconds' WHERE repository_id=201").execute(&pool).await.unwrap();
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    let claim = repo
+        .claim_review_thread_refreshes(1)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(claim.attempts, 1);
+    assert_eq!(claim.request.trace_id, request.trace_id);
+    repo.finish_review_thread_refresh(
+        &claim,
+        Some(crate::domain::models::ReviewThreadRetry::RateLimited(
+            std::time::Duration::from_secs(120),
+        )),
+    )
+    .await
+    .unwrap();
+    let retry_at = sqlx::query_scalar!(
+        "SELECT retry_not_before FROM github_review_thread_refresh WHERE repository_id=201"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    repo.request_review_thread_refresh(&request).await.unwrap();
+    let due_at = sqlx::query_scalar!(
+        "SELECT due_at FROM github_review_thread_refresh WHERE repository_id=201"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(due_at >= retry_at);
+    assert!(
+        repo.claim_review_thread_refreshes(1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn review_thread_backfill_batches_keep_delays_and_reject_oversized_input(
+    pool: Pool<Postgres>,
+) {
+    let repo = PgGithubSyncRepo::new(pool.clone());
+    let first = ReviewThreadRefreshRequest {
+        repository_id: 202,
+        pull_number: 7,
+        installation_id: 9,
+        owner: "org".into(),
+        repo: "repo".into(),
+        trace_id: None,
+        delay: std::time::Duration::ZERO,
+    };
+    let second = ReviewThreadRefreshRequest {
+        pull_number: 8,
+        delay: std::time::Duration::from_secs(5),
+        ..first.clone()
+    };
+    repo.request_review_thread_refreshes(&[first.clone(), second])
+        .await
+        .unwrap();
+    let due = sqlx::query_scalar!("SELECT due_at FROM github_review_thread_refresh WHERE repository_id=202 ORDER BY pull_number").fetch_all(&pool).await.unwrap();
+    assert!((due[1] - due[0]).num_milliseconds() >= 5_000);
+    assert!(
+        repo.request_review_thread_refreshes(&vec![first; 101])
+            .await
+            .is_err()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn review_thread_rate_limit_pauses_existing_new_and_inflight_installation_jobs(
+    pool: Pool<Postgres>,
+) {
+    use crate::domain::models::ReviewThreadRetry;
+    let repo = PgGithubSyncRepo::new(pool.clone());
+    let request = ReviewThreadRefreshRequest {
+        repository_id: 300,
+        pull_number: 7,
+        installation_id: 9,
+        owner: "org".into(),
+        repo: "repo".into(),
+        trace_id: None,
+        delay: std::time::Duration::ZERO,
+    };
+    repo.request_review_thread_refreshes(&[
+        request.clone(),
+        ReviewThreadRefreshRequest {
+            pull_number: 8,
+            ..request.clone()
+        },
+    ])
+    .await
+    .unwrap();
+    sqlx::query!("WITH jobs AS (UPDATE github_review_thread_refresh SET due_at=clock_timestamp()-interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at=clock_timestamp()-interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)").execute(&pool).await.unwrap();
+    let mut claims = repo.claim_review_thread_refreshes(2).await.unwrap();
+    assert_eq!(claims.len(), 2);
+    let first = claims.remove(0);
+    let inflight = claims.remove(0);
+    repo.finish_review_thread_refresh(
+        &first,
+        Some(ReviewThreadRetry::RateLimited(
+            std::time::Duration::from_secs(120),
+        )),
+    )
+    .await
+    .unwrap();
+    assert!(
+        !repo
+            .review_thread_refresh_lease_valid(&inflight)
+            .await
+            .unwrap()
+    );
+    repo.finish_review_thread_refresh(
+        &inflight,
+        Some(ReviewThreadRetry::Transient(
+            std::time::Duration::from_secs(5),
+        )),
+    )
+    .await
+    .unwrap();
+    repo.request_review_thread_refresh(&ReviewThreadRefreshRequest {
+        pull_number: 9,
+        ..request.clone()
+    })
+    .await
+    .unwrap();
+    repo.request_review_thread_refresh(&ReviewThreadRefreshRequest {
+        repository_id: 400,
+        installation_id: 10,
+        ..request
+    })
+    .await
+    .unwrap();
+    sqlx::query!("WITH jobs AS (UPDATE github_review_thread_refresh SET due_at=clock_timestamp()-interval '1 second' RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at=clock_timestamp()-interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)").execute(&pool).await.unwrap();
+    let ready = repo.claim_review_thread_refreshes(4).await.unwrap();
+    assert_eq!(ready.len(), 1);
+    assert_eq!(ready[0].request.installation_id, 10);
+    repo.finish_review_thread_refresh(&ready[0], None)
+        .await
+        .unwrap();
+    assert!(
+        repo.claim_review_thread_refreshes(1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

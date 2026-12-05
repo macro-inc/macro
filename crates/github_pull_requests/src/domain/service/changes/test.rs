@@ -237,6 +237,7 @@ impl GithubPullRequestService for StubPullRequests {
         &self,
         _: i64,
         _: i64,
+        _: i64,
         _: &[crate::domain::models::GithubPullRequestReviewThread],
         _: &[crate::domain::models::GithubPullRequestComment],
         _: chrono::DateTime<chrono::Utc>,

@@ -30,19 +30,6 @@ pub(crate) async fn fetch_pull_request_metadata(
     number: u64,
 ) -> Result<GithubPullRequestDetails, anyhow::Error> {
     let pull_request = fetch_pull_request(client, access_token, owner, repo, number).await?;
-    let review_threads_observed_at = chrono::Utc::now();
-    let thread_result = review_threads::fetch(
-        client,
-        GITHUB_API_BASE_URL,
-        access_token,
-        owner,
-        repo,
-        number,
-    )
-    .await;
-    let thread_result = thread_result
-        .inspect_err(|_| tracing::warn!(number, "failed to fetch complete GitHub review threads"))
-        .ok();
     let discussion = fetch_comments(
         client,
         GITHUB_API_BASE_URL,
@@ -50,7 +37,6 @@ pub(crate) async fn fetch_pull_request_metadata(
         owner,
         repo,
         number,
-        thread_result.as_ref(),
     )
     .await;
     let checks = fetch_check_runs(
@@ -66,8 +52,6 @@ pub(crate) async fn fetch_pull_request_metadata(
     participant_ids.extend(discussion.participant_ids);
     let comments = discussion.comments;
     let reviews = discussion.reviews;
-    // Only publish a thread observation together with its complete comment membership.
-    let thread_result = thread_result.filter(|_| comments.is_some());
     // A failed comments fetch still yields the partial author/reviewer/assignee set; stored
     // metadata merges participants as a union, so partial sets are safe.
     let participant_github_user_ids =
@@ -92,8 +76,7 @@ pub(crate) async fn fetch_pull_request_metadata(
         author_id,
         description: pull_request.body,
         comments,
-        review_threads: thread_result.as_ref().map(|result| result.threads.clone()),
-        review_threads_observed_at: thread_result.as_ref().map(|_| review_threads_observed_at),
+        review_threads: None,
         checks,
         participant_github_user_ids,
         draft: pull_request.draft,
@@ -467,8 +450,7 @@ async fn fetch_pull_request(
 
 /// The comments collected for a pull request plus every discussion author's stable numeric id.
 ///
-/// The ids are collected separately because comment conversion drops some authors (reviews with
-/// an empty body, such as a plain approval, never become comments).
+/// The ids remain available even when an independent discussion read fails.
 struct FetchedDiscussion {
     comments: Vec<GithubPullRequestComment>,
     participant_ids: BTreeSet<u64>,
@@ -489,27 +471,22 @@ pub(super) async fn fetch_comments(
     owner: &str,
     repo: &str,
     number: u64,
-    threads: Option<&review_threads::FetchedThreads>,
 ) -> FetchedPullRequestDiscussion {
     let issues = fetch_issue_comments(client, base_url, access_token, owner, repo, number).await;
-    // A GraphQL or issue-comment failure must not suppress independent approvals.
+    // An issue-comment failure must not suppress independent review decisions.
     let reviews = fetch_reviews(client, base_url, access_token, owner, repo, number).await;
     let mut participant_ids = BTreeSet::new();
     if let Some(issues) = &issues {
         participant_ids.extend(&issues.participant_ids);
     }
-    if let Some(threads) = threads {
-        participant_ids.extend(&threads.participant_ids);
-    }
     if let Some(reviews) = &reviews {
         participant_ids.extend(&reviews.participant_ids);
     }
-    let comments = match (&issues, threads, &reviews) {
-        (Some(issues), Some(threads), Some(reviews)) => Some(
+    let comments = match (&issues, &reviews) {
+        (Some(issues), Some(reviews)) => Some(
             issues
                 .comments
                 .iter()
-                .chain(&threads.comments)
                 .chain(&reviews.comments)
                 .cloned()
                 .collect(),
@@ -757,7 +734,6 @@ impl GithubOpenPullRequestResponse {
             description: self.body,
             comments: None,
             review_threads: None,
-            review_threads_observed_at: None,
             checks: None,
             participant_github_user_ids: (!participant_ids.is_empty())
                 .then(|| participant_ids.iter().map(u64::to_string).collect()),

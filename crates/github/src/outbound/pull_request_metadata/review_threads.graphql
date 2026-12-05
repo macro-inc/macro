@@ -16,9 +16,11 @@ query PullRequestReviewThreads($owner: String!, $repo: String!, $number: Int!, $
               fullDatabaseId
               body
               author {
+                __typename
                 login
                 ... on User { fullDatabaseId: databaseId }
                 ... on Bot { fullDatabaseId: databaseId }
+                ... on Mannequin { fullDatabaseId: databaseId }
               }
               authorAssociation
               url

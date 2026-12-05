@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE github_review_thread_schedule SET retry_not_before = GREATEST(retry_not_before, clock_timestamp() + $2 * interval '1 second')\n                   WHERE installation_id = $1 AND EXISTS (\n                       SELECT 1 FROM github_review_thread_refresh WHERE repository_id = $3 AND pull_number = $4\n                         AND installation_id = $1 AND lease_token = $5 AND lease_until > clock_timestamp())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float8",
+        "Int8",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a2a2bfb0d729a4786bcb609e720dfa51a1ed2a718d6f01d77c601931786719b"
+}

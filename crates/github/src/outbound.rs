@@ -1,6 +1,8 @@
 //! Outbound adapters for the github domain.
 
 #[cfg(any(feature = "link", feature = "sync"))]
+pub(crate) mod github_http;
+#[cfg(any(feature = "link", feature = "sync"))]
 pub(crate) mod graphql;
 
 #[cfg(feature = "sync")]

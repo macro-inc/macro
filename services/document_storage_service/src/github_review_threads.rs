@@ -1,4 +1,4 @@
-//! Drain durable GitHub thread invalidations with bounded shutdown.
+//! Drain durable GitHub thread invalidations with independent bounded workers.
 
 use std::{sync::Arc, time::Duration};
 
@@ -6,8 +6,13 @@ use github::domain::ports::GithubSyncService;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
-/// Each process competes for fenced database claims; idle workers poll once per second.
+/// Each slot owns its claim and read; slow providers cannot block the other slots.
 pub(crate) async fn run<S: GithubSyncService>(service: Arc<S>, cancellation: CancellationToken) {
+    futures::future::join_all((0..4).map(|_| run_slot(service.clone(), cancellation.clone())))
+        .await;
+}
+
+async fn run_slot<S: GithubSyncService>(service: Arc<S>, cancellation: CancellationToken) {
     let mut interval = tokio::time::interval(Duration::from_secs(1));
     interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {

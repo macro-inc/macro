@@ -24,6 +24,7 @@ use crate::domain::{
 pub struct PgGithubPullRequestRepo {
     pool: PgPool,
     locks: PgPool,
+    thread_locks: PgPool,
 }
 
 impl PgGithubPullRequestRepo {
@@ -38,7 +39,20 @@ impl PgGithubPullRequestRepo {
                     .clone()
                     .options([("lock_timeout", "5s"), ("statement_timeout", "10s")]),
             );
-        Self { pool, locks }
+        // Long thread reads cannot consume stack-guard or ordinary data connections.
+        let thread_locks = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(4)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect_lazy_with(
+                (*pool.connect_options())
+                    .clone()
+                    .options([("lock_timeout", "5s"), ("statement_timeout", "10s")]),
+            );
+        Self {
+            pool,
+            locks,
+            thread_locks,
+        }
     }
 }
 
@@ -112,7 +126,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                       github_updated_at, github_created_at, requested_reviewers, default_branch,
                       assignees, labels, reviews,
                       base_ref, base_sha, head_ref, head_sha,
-                      review_threads, review_thread_comments, review_threads_observed_at
+                      review_threads_installation_id
                FROM github_pull_request
                WHERE github_key = $1
                   OR (lower(github_key) = lower($1) AND repository_id = $2 AND number = $3)
@@ -192,17 +206,10 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                         .map_err(|error| sqlx::Error::Decode(error.into()))?,
                     reviews,
                     review_decision,
-                    review_threads: stored
-                        .review_threads
-                        .map(serde_json::from_value)
-                        .transpose()
-                        .map_err(|error| sqlx::Error::Decode(error.into()))?,
-                    review_thread_comments: stored
-                        .review_thread_comments
-                        .map(serde_json::from_value)
-                        .transpose()
-                        .map_err(|error| sqlx::Error::Decode(error.into()))?,
-                    review_threads_observed_at: stored.review_threads_observed_at,
+                    review_threads: None,
+                    review_thread_comments: None,
+                    review_threads_observed_at: None,
+                    review_threads_installation_id: stored.review_threads_installation_id,
                     base: (stored.base_ref.is_some() || stored.base_sha.is_some()).then_some(
                         GitRef {
                             name: stored.base_ref,
@@ -226,18 +233,6 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         let requested_reviewers = json(serde_json::to_value(&row.requested_reviewers))?;
         let labels = json(serde_json::to_value(&row.labels))?;
         let reviews = json(serde_json::to_value(&row.reviews))?;
-        let review_threads = row
-            .review_threads
-            .as_ref()
-            .map(serde_json::to_value)
-            .transpose()
-            .map_err(|error| sqlx::Error::Encode(error.into()))?;
-        let review_comments = row
-            .review_thread_comments
-            .as_ref()
-            .map(serde_json::to_value)
-            .transpose()
-            .map_err(|error| sqlx::Error::Encode(error.into()))?;
         sqlx::query!(
             r#"
             INSERT INTO github_pull_request (
@@ -264,15 +259,12 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 head_sha,
                 github_created_at,
                 requested_reviewers,
-                default_branch,
-                review_threads,
-                review_threads_observed_at,
-                review_thread_comments
+                default_branch
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
                 $14::jsonb, $15::jsonb, $16::jsonb, $17, $18, $19, $20, $21,
-                $24, $25::jsonb, $26, $27::jsonb, $28, $29::jsonb
+                $24, $25::jsonb, $26
             )
             ON CONFLICT (github_key) DO UPDATE SET
                 repository_id = COALESCE(EXCLUDED.repository_id, github_pull_request.repository_id),
@@ -290,9 +282,6 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 github_created_at = EXCLUDED.github_created_at,
                 requested_reviewers = EXCLUDED.requested_reviewers,
                 default_branch = EXCLUDED.default_branch,
-                review_thread_comments = CASE WHEN github_pull_request.review_threads IS NULL THEN EXCLUDED.review_thread_comments ELSE github_pull_request.review_thread_comments END,
-                review_threads = COALESCE(github_pull_request.review_threads, EXCLUDED.review_threads),
-                review_threads_observed_at = CASE WHEN github_pull_request.review_threads IS NULL THEN EXCLUDED.review_threads_observed_at ELSE github_pull_request.review_threads_observed_at END,
                 assignees = EXCLUDED.assignees,
                 labels = EXCLUDED.labels,
                 reviews = EXCLUDED.reviews,
@@ -329,9 +318,6 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             row.github_created_at,
             requested_reviewers,
             row.default_branch.as_deref(),
-            review_threads,
-            row.review_threads_observed_at,
-            review_comments,
         )
         .execute(&mut *tx)
         .await?;
@@ -398,7 +384,8 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 head_sha,
                 review_threads,
                 review_thread_comments,
-                review_threads_observed_at
+                review_threads_observed_at,
+                review_threads_installation_id
             FROM github_pull_request
             WHERE github_key = $1
             "#,
@@ -436,6 +423,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             review_threads: row.review_threads.map(decode).transpose()?,
             review_thread_comments: row.review_thread_comments.map(decode).transpose()?,
             review_threads_observed_at: row.review_threads_observed_at,
+            review_threads_installation_id: row.review_threads_installation_id,
             review_decision: row
                 .review_decision
                 .map(|decision| decode(serde_json::Value::String(decision)))
@@ -457,13 +445,75 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         &self,
         repository_id: i64,
         number: i64,
+        installation_id: i64,
         threads: &[crate::domain::models::GithubPullRequestReviewThread],
         comments: &[crate::domain::models::GithubPullRequestComment],
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
-        self.save_review_threads(repository_id, number, threads, comments, observed_at)
-            .await
+        self.save_review_threads(
+            repository_id,
+            number,
+            installation_id,
+            threads,
+            comments,
+            observed_at,
+        )
+        .await
     }
+    async fn acknowledge_review_threads(
+        &self,
+        repository_id: i64,
+        number: i64,
+        installation_id: i64,
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "UPDATE github_pull_request SET review_threads_publish_pending = false WHERE repository_id = $1 AND number = $2 AND review_threads_installation_id = $3 AND review_threads_observed_at = $4",
+            repository_id,
+            number,
+            installation_id,
+            observed_at,
+        ).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    async fn review_thread_source_visible(
+        &self,
+        installation_id: i64,
+        source: &foreign_entity::domain::models::SourceId,
+        viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        let team_id = if source.auth_entity == "team" {
+            uuid::Uuid::parse_str(&source.id).ok()
+        } else {
+            None
+        };
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                SELECT 1 FROM (
+                    SELECT source_id FROM github_app_installation
+                    WHERE id = $1 AND source_id = $2
+                      AND source_type = CASE $3
+                          WHEN 'user' THEN 'user'::github_app_installation_source_type
+                          WHEN 'team' THEN 'team'::github_app_installation_source_type
+                      END
+                    LIMIT 1 OFFSET 0
+                ) installation
+                WHERE (($3 = 'user' AND $2 = $4)
+                       OR ($3 = 'team' AND EXISTS (
+                           SELECT 1 FROM team_user WHERE team_id = $5 AND user_id = $4
+                       )))
+            ) AS "visible!""#,
+            installation_id.to_string(),
+            source.id,
+            source.auth_entity,
+            viewer.as_ref(),
+            team_id,
+        )
+        .fetch_one(&self.pool)
+        .await
+    }
+
     #[tracing::instrument(skip_all, err)]
     async fn lock_stack_sync(&self, repository: &str) -> Result<Box<dyn Send>, Self::Err> {
         let mut tx = self.locks.begin().await?;

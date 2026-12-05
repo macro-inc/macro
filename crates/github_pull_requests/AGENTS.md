@@ -42,6 +42,6 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub
   account, else the lowest Macro id. Spans record counts, never Macro ids.
-- Keep nullable `reviewThreads` in the typed PR row, serialize live refreshes by repository ID and PR number, and publish committed source IDs through existing access checks.
+- Only the queue writes thread snapshots. Changed snapshots retain publication pending until acknowledged; unchanged observations advance the fence without rewriting JSON. Read shared threads and comments only for viewer-authorized sources in the snapshot installation. Excluded sources keep local comments.
 
 Rules: `.agents/rules/rust/db.md`.

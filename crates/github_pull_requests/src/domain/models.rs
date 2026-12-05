@@ -49,6 +49,7 @@ pub use pull_request::{
     GithubPullRequestUser, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     latest_reviews,
 };
+#[cfg(any(feature = "service", feature = "outbound", test))]
 pub(crate) use review_thread::valid_review_threads;
 pub use review_thread::{GithubPullRequestReviewThread, GithubPullRequestReviewThreads};
 pub use update::{
@@ -142,6 +143,8 @@ pub struct GithubPullRequestRow {
     pub review_thread_comments: Option<Vec<GithubPullRequestComment>>,
     /// Local observation start used to reject older snapshots.
     pub review_threads_observed_at: Option<DateTime<Utc>>,
+    /// Installation that supplied the complete thread snapshot.
+    pub review_threads_installation_id: Option<i64>,
 }
 
 impl GithubPullRequestRow {
@@ -189,6 +192,7 @@ impl GithubPullRequestRow {
             review_threads: None,
             review_thread_comments: None,
             review_threads_observed_at: None,
+            review_threads_installation_id: None,
         })
     }
 }
@@ -240,12 +244,6 @@ pub struct GithubPullRequestWrite {
     pub base: Option<GitRef>,
     /// Head ref, if supplied; its name and SHA form one update.
     pub head: Option<GitRef>,
-    /// Complete provider snapshot; ordinary writes only initialize unknown state.
-    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
-    /// Review comments accompanying the complete thread snapshot.
-    pub review_thread_comments: Option<Vec<GithubPullRequestComment>>,
-    /// Start of the provider observation, not a provider event timestamp.
-    pub review_threads_observed_at: Option<DateTime<Utc>>,
 }
 
 impl GithubPullRequestWrite {
@@ -258,28 +256,6 @@ impl GithubPullRequestWrite {
 
     /// Retain which fields enrichment supplied, rather than projecting a complete row.
     pub fn from_enriched(pull_request: &EnrichedGithubPullRequest) -> Option<Self> {
-        let thread_snapshot = pull_request
-            .review_threads
-            .as_ref()
-            .zip(pull_request.comments.as_ref())
-            .map(|(threads, comments)| {
-                (
-                    threads.clone(),
-                    comments
-                        .iter()
-                        .filter(|comment| comment.source == "review_comment")
-                        .cloned()
-                        .collect::<Vec<_>>(),
-                )
-            })
-            .filter(|(threads, comments)| valid_review_threads(threads, comments));
-        let observed_at = thread_snapshot
-            .as_ref()
-            .and(pull_request.review_threads_observed_at);
-        let (review_threads, review_thread_comments) = match thread_snapshot {
-            Some((threads, comments)) => (Some(threads), Some(comments)),
-            None => (None, None),
-        };
         Some(Self {
             initial_row: None,
             github_key: pull_request.github_key.clone(),
@@ -307,9 +283,6 @@ impl GithubPullRequestWrite {
             reviews: pull_request.reviews.clone(),
             base: pull_request.base.clone(),
             head: pull_request.head.clone(),
-            review_threads,
-            review_thread_comments,
-            review_threads_observed_at: observed_at,
         })
     }
 
@@ -349,13 +322,8 @@ impl GithubPullRequestWrite {
                 review_threads: None,
                 review_thread_comments: None,
                 review_threads_observed_at: None,
+                review_threads_installation_id: None,
             });
-        if row.review_threads.is_none() && self.review_threads.is_some() {
-            row.review_threads = self.review_threads.clone();
-            row.review_thread_comments = self.review_thread_comments.clone();
-            // Reconciliation supplies its database-issued fence; an initial API read does not.
-            row.review_threads_observed_at = None;
-        }
         row.repository_id = self.repository_id.or(row.repository_id);
         row.number = self.number;
         row.owner = self.owner.clone();
@@ -436,9 +404,6 @@ impl From<&GithubPullRequestRow> for GithubPullRequestWrite {
             reviews: Some(row.reviews.clone()),
             base: row.base.clone(),
             head: row.head.clone(),
-            review_threads: row.review_threads.clone(),
-            review_thread_comments: row.review_thread_comments.clone(),
-            review_threads_observed_at: row.review_threads_observed_at,
         }
     }
 }

@@ -21,7 +21,7 @@ impl PgGithubPullRequestRepo {
         repository_id: i64,
         number: i64,
     ) -> Result<Box<dyn Send>, sqlx::Error> {
-        let mut tx = self.locks.begin().await?;
+        let mut tx = self.thread_locks.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
@@ -40,12 +40,14 @@ impl PgGithubPullRequestRepo {
         &self,
         repository_id: i64,
         number: i64,
+        installation_id: i64,
         threads: &[GithubPullRequestReviewThread],
         comments: &[crate::domain::models::GithubPullRequestComment],
         observed_at: DateTime<Utc>,
     ) -> Result<BTreeMap<String, Vec<Uuid>>, sqlx::Error> {
         if repository_id <= 0
             || number <= 0
+            || installation_id <= 0
             || !crate::domain::models::valid_review_threads(threads, comments)
         {
             return Err(sqlx::Error::Protocol(
@@ -67,6 +69,7 @@ impl PgGithubPullRequestRepo {
             snapshot,
             observed_at,
             comments,
+            installation_id,
         )
         .fetch_all(&mut *tx)
         .await?;

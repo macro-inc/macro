@@ -27,6 +27,12 @@ pub trait GithubSyncRepo: Send + Sync + 'static {
         request: &ReviewThreadRefreshRequest,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Enqueue at most 100 backfill requests in one transaction, preserving each initial delay.
+    fn request_review_thread_refreshes(
+        &self,
+        requests: &[ReviewThreadRefreshRequest],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
     /// Atomically claim no more than `limit` due, unleased jobs for 60 seconds.
     fn claim_review_thread_refreshes(
         &self,
@@ -39,12 +45,12 @@ pub trait GithubSyncRepo: Send + Sync + 'static {
         claim: &ClaimedReviewThreadRefresh,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Mark only the claimed generation applied; preserve in-flight invalidations.
-    /// Failures schedule a retry without discarding the generation.
+    /// Complete only the claimed generation, preserving newer invalidations.
+    /// A retry delay keeps the generation pending until its backoff expires.
     fn finish_review_thread_refresh(
         &self,
         claim: &ClaimedReviewThreadRefresh,
-        success: bool,
+        retry_after: Option<crate::domain::models::ReviewThreadRetry>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Provides a list of all task ids for a given github key
@@ -306,8 +312,8 @@ pub trait GithubSyncService: Send + Sync + 'static {
         webhook_event: &ValidatedGithubWebhookEvent,
     ) -> impl Future<Output = Result<(), GithubError>> + Send;
 
-    /// Process at most four due refreshes concurrently. Each per-PR lock holds a
-    /// `locks` pool connection during the GitHub read. Failed refreshes remain queued.
+    /// Claim and process one due refresh in an independent worker slot.
+    /// A dedicated thread-lock pool protects the read; classified failures retain bounded retries.
     fn process_due_review_thread_refreshes(
         &self,
     ) -> impl Future<Output = Result<usize, GithubError>> + Send;

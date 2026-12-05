@@ -351,7 +351,6 @@ fn merge_request(merge_method: Option<GithubMergeMethod>) -> MergeGithubPullRequ
 fn default_pull_request_details() -> GithubPullRequestDetails {
     GithubPullRequestDetails {
         review_threads: None,
-        review_threads_observed_at: None,
         title: "Add token validation".to_string(),
         state: "open".to_string(),
         repository_id: None,
@@ -1016,6 +1015,24 @@ type TestGithubLinkService = GithubLinkServiceImpl<
 struct NoPullRequestRows;
 
 impl GithubPullRequestRepository for NoPullRequestRows {
+    async fn acknowledge_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), Self::Err> {
+        Ok(())
+    }
+    async fn review_thread_source_visible(
+        &self,
+        _: i64,
+        _: &foreign_entity::domain::models::SourceId,
+        _: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        Ok(true)
+    }
+
     async fn stored_sources(
         &self,
         _: &str,
@@ -1028,6 +1045,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
     }
     async fn update_review_threads(
         &self,
+        _: i64,
         _: i64,
         _: i64,
         _: &[github_pull_requests::domain::models::GithubPullRequestReviewThread],

@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH updated AS (\n    UPDATE github_pull_request\n    SET review_threads = CASE WHEN review_threads IS DISTINCT FROM $3::jsonb THEN $3::jsonb ELSE review_threads END,\n        review_thread_comments = CASE WHEN review_thread_comments IS DISTINCT FROM $5::jsonb THEN $5::jsonb ELSE review_thread_comments END,\n        review_threads_installation_id = CASE WHEN review_threads IS DISTINCT FROM $3::jsonb\n            OR review_thread_comments IS DISTINCT FROM $5::jsonb\n            OR review_threads_installation_id IS DISTINCT FROM $6 THEN $6 ELSE review_threads_installation_id END,\n        review_threads_publish_pending = review_threads_publish_pending\n            OR review_threads IS DISTINCT FROM $3::jsonb\n            OR review_thread_comments IS DISTINCT FROM $5::jsonb\n            OR review_threads_installation_id IS DISTINCT FROM $6,\n        review_threads_observed_at = $4,\n        updated_at = CASE WHEN review_threads IS DISTINCT FROM $3::jsonb\n                              OR review_thread_comments IS DISTINCT FROM $5::jsonb\n                              OR review_threads_installation_id IS DISTINCT FROM $6\n                          THEN now() ELSE updated_at END\n    WHERE repository_id = $1 AND number = $2\n      AND (review_threads_observed_at IS NULL OR review_threads_observed_at <= $4)\n    RETURNING github_key, review_threads_publish_pending\n)\nSELECT updated.github_key AS \"github_key!\", record.id\nFROM updated\nLEFT JOIN LATERAL (\n    SELECT entity.id\n    FROM (\n        SELECT id, stored_for_id, stored_for_auth_entity\n        FROM foreign_entity\n        WHERE lower(foreign_entity_id) = lower(updated.github_key)\n          AND foreign_entity_source = 'github_pull_request'\n        OFFSET 0\n    ) entity\n    WHERE EXISTS (\n        SELECT 1 FROM github_app_installation installation\n        WHERE installation.id = $6::text\n          AND installation.source_id = entity.stored_for_id\n          AND installation.source_type = CASE entity.stored_for_auth_entity\n              WHEN 'user' THEN 'user'::github_app_installation_source_type\n              WHEN 'team' THEN 'team'::github_app_installation_source_type\n          END\n        OFFSET 0\n    )\n) AS record ON true\nWHERE updated.review_threads_publish_pending\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "github_key!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Jsonb",
+        "Timestamptz",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "548a38e3ed2466aaf70d6b3d8cde71600ae2283e37fafc34f8bb67f67fa0d314"
+}

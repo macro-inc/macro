@@ -173,29 +173,40 @@ established when the app owner compares and applies these settings.
 
 ## Review-thread synchronization
 
-Review comments come from paginated GraphQL `reviewThreads` reads, including nested
-comment pagination, rather than the REST review-comments endpoint. A normal page
-of 100 threads costs about one GraphQL point; extra comment pages require extra
-requests. Issue comments and submitted reviews retain their existing paths.
-Failed or incomplete reads retain the previous snapshot. A complete empty read
-stores an empty array; PRs never successfully read retain null thread state.
+Review comments come only from durable workers using paginated GraphQL
+`reviewThreads`, including nested comment pages, rather than the REST
+review-comments endpoint or inline metadata reads. A normal page of 100 threads
+costs about one GraphQL point; extra comment pages require extra requests. Issue
+comments and submitted reviews keep their independent REST paths. Bot authors
+retain the `[bot]` suffix, and mannequin IDs remain available when GitHub supplies
+them. Failed or incomplete reads retain the previous snapshot; a complete empty
+read stores an empty array, and unknown thread state remains null.
 
-`pull_request_review_thread` resolution deliveries are invalidations, not state
-patches: GitHub supplies no trustworthy resolution timestamp. A durable per-PR
-queue coalesces arrivals with a three-second trailing edge. Queue admission precedes
-PR side effects and routine publication, so a rejected delivery can be replayed
-without duplicating those effects. GitHub does not automatically redeliver failed
-webhooks; failed admission still requires delivery recovery. Three seconds absorbs
-short review bursts without adding the full five-second delay. The worker reads
-current GitHub state with the installation token, serializes each PR's refresh,
-and fences commits with database-issued ordering. Arrivals during a read leave
-one follow-up refresh pending. Successful refreshes delete fully covered queue
-entries; failed reads and newer invalidations remain pending. Fixed size-limit
-failures preserve the previous snapshot and stop retrying that generation until
-another invalidation arrives. New invalidations never shorten retry deadlines.
-Missing source records and failed snapshot publications remain pending until retry
-succeeds; source checks read only identity columns and never rewrite known records.
-Traces record identifiers and counts, never bodies or resolving-user logins.
+Only actual PR `pull_request`, `pull_request_review`,
+`pull_request_review_comment`, and `pull_request_review_thread` deliveries admit
+refreshes. Resolution payloads are invalidations, not state patches: GitHub has no
+trustworthy resolution timestamp. Queue admission precedes other webhook effects;
+failed admission requires delivery recovery because GitHub does not automatically
+redeliver failed webhooks.
+
+The per-PR trailing edge is three seconds, capped at fifteen seconds. Backfills
+admit batches of at most 100 jobs with staggered initial deadlines. Four independent
+worker slots use a separate thread-lock pool; slow reads never hold stack-lock or
+ordinary data connections. Leases and observation fences serialize complete
+snapshots. Missing or inaccessible PRs, missing typed rows, and oversized snapshots
+finish without creating placeholder records. Transient failures back off from five
+seconds to a five-minute cap and stop after six attempts. Rate limits honor
+`Retry-After` or `x-ratelimit-reset` and pause the whole installation through an
+indexed schedule, including already-claimed jobs before their next provider read.
+A new invalidation never shortens an active retry deadline.
+
+Changed snapshots atomically retain a publication-pending marker until publishing
+succeeds. No-op reads advance only observation fencing, without rewriting thread
+JSON or publishing. Listing and detail hydration expose shared threads and bodies
+only to viewers who belong to a current source of the snapshot's installation.
+Legacy source-local review-comment copies disappear on the next source write;
+untouched excluded records remain frozen. Traces retain the admitting trace ID,
+coalesced count, attempt, and classified outcome without comment content or logins.
 
 Soup exposes the authoritative nullable array at `sourceMetadata.reviewThreads`.
 Each entry contains `id`, `isResolved`, `isOutdated`, `resolvedBy`, `path`, `line`,

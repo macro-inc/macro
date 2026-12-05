@@ -44,4 +44,4 @@ live config); every verified delivery is published to `macro.github_webhooks`.
   another method.
 - `closedBy` comes only from the closing webhook's sender; clear closing
   details only on a confirmed reopen.
-- Reconcile review threads through the durable per-PR three-second queue on backfill and PR webhook invalidations; never replay resolution payload state or invent provider event timestamps. Hold the dedicated per-PR guard through the live read and fenced write, retain in-flight invalidations for one follow-up, and record coalesced delivery counts without content.
+- Read review threads only in durable workers; admit only actual PR events, cap coalescing at 15 s, share installation cooldowns, and bound transient retries. Preserve request trace IDs and pending publications without logging content.

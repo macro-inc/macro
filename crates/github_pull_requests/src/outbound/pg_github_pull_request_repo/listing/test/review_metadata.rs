@@ -282,10 +282,16 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
         unknown[0].metadata.get("reviewThreads"),
         Some(&serde_json::Value::Null)
     );
-    for (source, source_key) in [("viewer", key), ("other", "OWNER/REPO/pull/7")] {
+    for (source, source_key) in [
+        ("macro|viewer@example.com", key),
+        ("macro|other@example.com", "OWNER/REPO/pull/7"),
+    ] {
         let mut request =
             create_request_for_source(source_key, "github_pull_request", source, "user");
         request.metadata["repositoryId"] = json!(99);
+        if source == "macro|viewer@example.com" {
+            request.metadata["comments"] = json!(["malformed comment"]);
+        }
         source_ids.push(
             foreign_repo
                 .create_foreign_entity(Uuid::now_v7(), request)
@@ -294,14 +300,20 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
                 .id,
         );
     }
+    for source in ["macro|viewer@example.com", "macro|other@example.com"] {
+        sqlx::query!(
+            "INSERT INTO github_app_installation (id, source_id, source_type) VALUES ('123', $1, 'user')",
+            source,
+        ).execute(&repo.pool).await.unwrap();
+    }
     let sources = repo.stored_sources("OWNER/REPO/pull/7").await.unwrap();
     assert_eq!(
         sources
             .into_iter()
             .collect::<std::collections::HashSet<_>>(),
         std::collections::HashSet::from([
-            SourceId::new("viewer", "user"),
-            SourceId::new("other", "user"),
+            SourceId::new("macro|viewer@example.com", "user"),
+            SourceId::new("macro|other@example.com", "user"),
         ])
     );
     assert!(
@@ -340,7 +352,7 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
         ]))
         .unwrap();
     let changed = repo
-        .update_review_threads(99, 7, &threads, &comments, now)
+        .update_review_threads(99, 7, 123, &threads, &comments, now)
         .await
         .unwrap();
     let mut published = changed[key].clone();
@@ -348,13 +360,44 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
     source_ids.sort();
     assert_eq!(published, source_ids);
     assert!(
-        repo.update_review_threads(100, 7, &[], &[], now)
+        sqlx::query_scalar!(
+            "SELECT review_threads_publish_pending FROM github_pull_request WHERE github_key = $1",
+            key
+        )
+        .fetch_one(&repo.pool)
+        .await
+        .unwrap()
+    );
+    // A failed publisher leaves the snapshot pending across an unchanged observation.
+    let retried_at = now + chrono::Duration::milliseconds(1);
+    assert_eq!(
+        repo.update_review_threads(99, 7, 123, &threads, &comments, retried_at)
+            .await
+            .unwrap()[key]
+            .len(),
+        2
+    );
+    repo.acknowledge_review_threads(99, 7, 123, now)
+        .await
+        .unwrap();
+    assert!(
+        sqlx::query_scalar!(
+            "SELECT review_threads_publish_pending FROM github_pull_request WHERE github_key = $1",
+            key
+        )
+        .fetch_one(&repo.pool)
+        .await
+        .unwrap()
+    );
+
+    assert!(
+        repo.update_review_threads(100, 7, 123, &[], &[], now)
             .await
             .unwrap()
             .is_empty()
     );
     assert!(
-        repo.update_review_threads(99, 7, &[], &[], older)
+        repo.update_review_threads(99, 7, 123, &[], &[], older)
             .await
             .unwrap()
             .is_empty()
@@ -370,8 +413,8 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
     );
     let rows = repo
         .list_pull_requests(
-            None,
-            vec![SourceId::new("viewer", "user")],
+            Some("macro|viewer@example.com".to_string()),
+            vec![SourceId::new("macro|viewer@example.com", "user")],
             50,
             list_query(SimpleSortMethod::UpdatedAt),
             None,
@@ -384,10 +427,54 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
         serde_json::to_value(&threads).unwrap()
     );
     assert_eq!(
-        rows[0].metadata["comments"][0]["body"],
+        rows[0].metadata["comments"][1]["body"],
         "First inline comment"
     );
-    repo.update_review_threads(99, 7, &[], &[], now + chrono::Duration::seconds(1))
+    assert_eq!(rows[0].metadata["comments"][0], "malformed comment");
+    repo.acknowledge_review_threads(99, 7, 123, retried_at)
+        .await
+        .unwrap();
+    assert!(
+        repo.update_review_threads(
+            99,
+            7,
+            123,
+            &threads,
+            &comments,
+            now + chrono::Duration::milliseconds(1)
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        !sqlx::query_scalar!(
+            "SELECT review_threads_publish_pending FROM github_pull_request WHERE github_key = $1",
+            key
+        )
+        .fetch_one(&repo.pool)
+        .await
+        .unwrap()
+    );
+    let mut excluded = rows.clone();
+    repo.hydrate_review_metadata(&mut excluded, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        excluded[0].metadata["reviewThreads"],
+        serde_json::Value::Null
+    );
+    sqlx::query!("DELETE FROM github_app_installation WHERE id = '123' AND source_id = 'macro|viewer@example.com'")
+        .execute(&repo.pool).await.unwrap();
+    let mut excluded = rows;
+    repo.hydrate_review_metadata(&mut excluded, Some("macro|viewer@example.com"))
+        .await
+        .unwrap();
+    assert_eq!(
+        excluded[0].metadata["reviewThreads"],
+        serde_json::Value::Null
+    );
+    repo.update_review_threads(99, 7, 123, &[], &[], now + chrono::Duration::seconds(1))
         .await
         .unwrap();
     assert_eq!(
@@ -431,5 +518,70 @@ async fn review_thread_guards_do_not_hold_data_connections(pool: PgPool) {
     .unwrap()
     .unwrap();
     drop(released);
+    let mut thread_guards = Vec::new();
+    for number in 0..4 {
+        thread_guards.push(repo.lock_review_thread_sync(99, number).await.unwrap());
+    }
+    let first_stack = repo.lock_stack_sync("owner/repo-a").await.unwrap();
+    let second_stack = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        repo.lock_stack_sync("owner/repo-b"),
+    )
+    .await
+    .expect("thread guards must not starve stack guards")
+    .unwrap();
+    drop(second_stack);
+    drop(first_stack);
+    drop(thread_guards);
     one.close().await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn shared_comments_remain_source_scoped_with_duplicate_pr_keys(pool: PgPool) {
+    let foreign = PgForeignEntityRepo::new(pool.clone());
+    let repo = PgGithubPullRequestRepo::new(pool.clone());
+    let key = "owner/repo/pull/7";
+    let mut records = Vec::new();
+    for source in ["macro|viewer@example.com", "macro|other@example.com"] {
+        let mut request = create_request_for_source(key, "github_pull_request", source, "user");
+        request.metadata["repositoryId"] = json!(99);
+        records.push(
+            foreign
+                .create_foreign_entity(Uuid::now_v7(), request)
+                .await
+                .unwrap(),
+        );
+        sqlx::query!("INSERT INTO github_app_installation(id, source_id, source_type) VALUES('123', $1, 'user')", source).execute(&pool).await.unwrap();
+    }
+    let write = GithubPullRequestWrite::from_metadata(&json!({
+        "githubKey":key,"owner":"owner","repo":"repo","number":7,"repositoryId":99,
+        "url":"https://github.com/owner/repo/pull/7","displayName":"PR"
+    }))
+    .unwrap();
+    repo.upsert_row(&write).await.unwrap();
+    let threads = serde_json::from_value::<Vec<crate::domain::models::GithubPullRequestReviewThread>>(json!([{
+        "id":"thread","isResolved":false,"isOutdated":false,"resolvedBy":null,"path":"a.rs","line":null,"originalLine":null,"commentIds":[100]
+    }])).unwrap();
+    let comments =
+        serde_json::from_value::<Vec<crate::domain::models::GithubPullRequestComment>>(json!([{
+            "id":100,"body":"current shared body","source":"review_comment"
+        }]))
+        .unwrap();
+    repo.update_review_threads(99, 7, 123, &threads, &comments, chrono::Utc::now())
+        .await
+        .unwrap();
+    repo.hydrate_review_metadata(&mut records, Some("macro|viewer@example.com"))
+        .await
+        .unwrap();
+    assert_eq!(
+        records[0].metadata["comments"][0]["body"],
+        "current shared body"
+    );
+    assert!(records[1].metadata["reviewThreads"].is_null());
+    assert!(
+        records[1]
+            .metadata
+            .get("comments")
+            .is_none_or(|value| value.as_array().is_none_or(Vec::is_empty))
+    );
 }

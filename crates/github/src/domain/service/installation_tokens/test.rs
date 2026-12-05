@@ -37,6 +37,13 @@ struct FakeRepo {
 }
 
 impl GithubSyncRepo for FakeRepo {
+    async fn request_review_thread_refreshes(
+        &self,
+        _: &[crate::domain::models::ReviewThreadRefreshRequest],
+    ) -> Result<(), Self::Err> {
+        unreachable!("no thread refresh in this fixture")
+    }
+
     async fn request_review_thread_refresh(
         &self,
         _: &crate::domain::models::ReviewThreadRefreshRequest,
@@ -58,7 +65,7 @@ impl GithubSyncRepo for FakeRepo {
     async fn finish_review_thread_refresh(
         &self,
         _: &crate::domain::models::ClaimedReviewThreadRefresh,
-        _: bool,
+        _: Option<crate::domain::models::ReviewThreadRetry>,
     ) -> Result<(), Self::Err> {
         unreachable!("no thread refresh in this fixture")
     }

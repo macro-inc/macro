@@ -65,6 +65,13 @@ impl GithubSyncRepo for PgGithubSyncRepo {
         self.enqueue_review_thread_refresh(request).await
     }
 
+    async fn request_review_thread_refreshes(
+        &self,
+        requests: &[ReviewThreadRefreshRequest],
+    ) -> Result<(), Self::Err> {
+        self.enqueue_review_thread_refreshes(requests).await
+    }
+
     async fn claim_review_thread_refreshes(
         &self,
         limit: u32,
@@ -82,9 +89,9 @@ impl GithubSyncRepo for PgGithubSyncRepo {
     async fn finish_review_thread_refresh(
         &self,
         claim: &ClaimedReviewThreadRefresh,
-        success: bool,
+        retry_after: Option<crate::domain::models::ReviewThreadRetry>,
     ) -> Result<(), Self::Err> {
-        self.finish_review_thread_lease(claim, success).await
+        self.finish_review_thread_lease(claim, retry_after).await
     }
 
     #[tracing::instrument(skip(self), err)]

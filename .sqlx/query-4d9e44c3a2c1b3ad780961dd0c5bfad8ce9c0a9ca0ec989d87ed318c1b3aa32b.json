@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE github_review_thread_schedule schedule SET next_due_at = (\n                   SELECT GREATEST(due_at, lease_until) FROM github_review_thread_refresh\n                   WHERE installation_id = schedule.installation_id AND requested_generation > applied_generation\n                   ORDER BY GREATEST(due_at, lease_until), repository_id, pull_number LIMIT 1\n               ) WHERE schedule.installation_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d9e44c3a2c1b3ad780961dd0c5bfad8ce9c0a9ca0ec989d87ed318c1b3aa32b"
+}

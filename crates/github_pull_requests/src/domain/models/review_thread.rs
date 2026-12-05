@@ -39,6 +39,7 @@ pub struct GithubPullRequestReviewThreads {
 }
 
 /// Validate complete bounded thread membership before committing provider data.
+#[cfg(any(feature = "service", feature = "outbound", test))]
 pub(crate) fn valid_review_threads(
     threads: &[GithubPullRequestReviewThread],
     comments: &[super::GithubPullRequestComment],

@@ -19,10 +19,6 @@ pub(crate) struct GraphqlError {
     )]
     pub(crate) message: String,
     #[serde(rename = "type")]
-    #[cfg_attr(
-        not(feature = "link"),
-        expect(dead_code, reason = "Sync rejects every partial GraphQL error")
-    )]
     pub(crate) kind: Option<String>,
 }
 

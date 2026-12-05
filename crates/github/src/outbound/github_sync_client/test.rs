@@ -696,13 +696,16 @@ async fn review_threads_reject_incomplete_nested_comment_page() {
 }
 
 #[tokio::test]
-async fn discussion_refresh_keeps_approvals_when_threads_fail() {
-    for issue_response in [
-        MockResponse::json(serde_json::json!([])),
-        MockResponse {
-            status: "503 Service Unavailable",
-            body: "{}".to_owned(),
-        },
+async fn discussion_refresh_keeps_approvals_when_issue_comments_fail() {
+    for (issue_response, comments_available) in [
+        (MockResponse::json(serde_json::json!([])), true),
+        (
+            MockResponse {
+                status: "503 Service Unavailable",
+                body: "{}".to_owned(),
+            },
+            false,
+        ),
     ] {
         let server = MockServer::start(vec![
             issue_response,
@@ -718,13 +721,9 @@ async fn discussion_refresh_keeps_approvals_when_threads_fail() {
             "owner",
             "repo",
             1,
-            None,
         )
         .await;
-        assert!(
-            discussion.comments.is_none(),
-            "retain previously stored complete comments"
-        );
+        assert_eq!(discussion.comments.is_some(), comments_available);
         let reviews = discussion
             .reviews
             .expect("independent review fetch succeeds");
@@ -736,5 +735,101 @@ async fn discussion_refresh_keeps_approvals_when_threads_fail() {
         let requests = server.finish();
         assert_eq!(requests.len(), 2);
         assert!(requests[1].starts_with("GET /repos/owner/repo/pulls/1/reviews?"));
+    }
+}
+
+#[tokio::test]
+async fn review_thread_errors_distinguish_gone_throttled_and_transient() {
+    for (status, kind, throttled, gone) in [
+        (429, "RATE_LIMITED", true, false),
+        (403, "RATE_LIMITED", true, false),
+        (200, "RATE_LIMITED", true, false),
+        (404, "NOT_FOUND", false, true),
+        (200, "NOT_FOUND", false, true),
+        (403, "FORBIDDEN", false, true),
+        (500, "INTERNAL", false, false),
+    ] {
+        let server = wiremock::MockServer::start().await;
+        let mut response = wiremock::ResponseTemplate::new(status).set_body_json(
+            serde_json::json!({"data":null,"errors":[{"type":kind,"message":"provider failure"}]}),
+        );
+        if throttled {
+            response = response.insert_header("Retry-After", "120");
+        }
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .respond_with(response)
+            .expect(1)
+            .mount(&server)
+            .await;
+        let client = GithubSyncClientImpl::with_api_base_url(server.uri());
+        let error = client
+            .get_pull_request_review_threads("token", "owner", "repo", 7)
+            .await
+            .err()
+            .unwrap();
+        match error {
+            GithubError::Upstream(upstream_error::UpstreamError {
+                failure: upstream_error::UpstreamFailure::RateLimited { retry_after },
+                ..
+            }) => {
+                assert!(throttled);
+                assert_eq!(retry_after, Some(Duration::from_secs(120)));
+            }
+            GithubError::ReviewThreadUnavailable => assert!(gone),
+            GithubError::Upstream(_) => assert!(!throttled && !gone),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+    let server = wiremock::MockServer::start().await;
+    let reset = chrono::Utc::now().timestamp() + 120;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(403)
+                .insert_header("x-ratelimit-remaining", "0")
+                .insert_header("x-ratelimit-reset", reset.to_string())
+                .set_body_string("rate limit"),
+        )
+        .mount(&server)
+        .await;
+    let error = GithubSyncClientImpl::with_api_base_url(server.uri())
+        .get_pull_request_review_threads("token", "owner", "repo", 7)
+        .await
+        .err()
+        .unwrap();
+    let GithubError::Upstream(upstream_error::UpstreamError {
+        failure:
+            upstream_error::UpstreamFailure::RateLimited {
+                retry_after: Some(delay),
+            },
+        ..
+    }) = error
+    else {
+        panic!("expected primary quota reset")
+    };
+    assert!((110..=120).contains(&delay.as_secs()));
+}
+
+#[tokio::test]
+async fn review_thread_authors_keep_bot_suffixes_and_mannequin_ids() {
+    for (kind, login, expected) in [
+        ("Bot", "reviewer", "reviewer[bot]"),
+        ("User", "reviewer", "reviewer"),
+        ("Mannequin", "imported", "imported"),
+    ] {
+        let server = MockServer::start(vec![MockResponse::json(
+            serde_json::json!({"data":{"repository":{"databaseId":42,"pullRequest":{"reviewThreads":{
+                "nodes":[{"id":"thread","isResolved":false,"isOutdated":false,"path":"a.rs","comments":{
+                    "nodes":[{"fullDatabaseId":"10","body":"review","author":{"__typename":kind,"login":login,"fullDatabaseId":17}}],
+                    "pageInfo":{"hasNextPage":false,"endCursor":null}
+                }}],"pageInfo":{"hasNextPage":false,"endCursor":null}
+            }}}}}),
+        )]);
+        let result = GithubSyncClientImpl::with_api_base_url(server.base_url.clone())
+            .get_pull_request_review_threads("token", "owner", "repo", 7)
+            .await
+            .unwrap();
+        assert_eq!(result.comments[0].author_login.as_deref(), Some(expected));
+        assert_eq!(result.comments[0].author_id, Some(17));
+        server.finish();
     }
 }

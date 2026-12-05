@@ -20,6 +20,14 @@ const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 #[error("review-thread snapshot exceeds supported bounds")]
 pub(crate) struct SnapshotLimitExceeded;
 
+#[derive(Debug, thiserror::Error)]
+#[error("review-thread target is unavailable")]
+pub(crate) struct SnapshotUnavailable;
+
+#[derive(Debug, thiserror::Error)]
+#[error("review-thread provider rate limit")]
+pub(crate) struct SnapshotRateLimited(pub(crate) Option<Duration>);
+
 #[derive(Deserialize)]
 struct Data {
     repository: Option<Repository>,
@@ -63,6 +71,8 @@ struct Thread {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Actor {
+    #[serde(rename = "__typename", default)]
+    kind: Option<String>,
     login: Option<String>,
     #[serde(default, deserialize_with = "database_id")]
     full_database_id: Option<u64>,
@@ -174,16 +184,16 @@ async fn fetch_complete(
         let repository = answer
             .data
             .and_then(|data| data.repository)
-            .ok_or_else(|| anyhow::anyhow!("review threads missing repository"))?;
+            .ok_or(SnapshotUnavailable)?;
         if repository.database_id == 0
             || (result.repository_id != 0 && result.repository_id != repository.database_id)
         {
-            bail!("review thread repository identity changed during pagination");
+            return Err(SnapshotUnavailable.into());
         }
         result.repository_id = repository.database_id;
         let mut connection = repository
             .pull_request
-            .ok_or_else(|| anyhow::anyhow!("review threads missing pull request"))?
+            .ok_or(SnapshotUnavailable)?
             .review_threads;
         total_bytes += bytes;
         if total_bytes > MAX_TOTAL_BYTES {
@@ -235,7 +245,18 @@ async fn fetch_complete(
                             .author
                             .as_ref()
                             .and_then(|author| author.full_database_id),
-                        author_login: comment.author.and_then(|author| author.login),
+                        author_login: comment.author.and_then(|author| {
+                            let login = author.login?;
+                            Some(
+                                if author.kind.as_deref() == Some("Bot")
+                                    && !login.ends_with("[bot]")
+                                {
+                                    format!("{login}[bot]")
+                                } else {
+                                    login
+                                },
+                            )
+                        }),
                         author_association: comment.author_association,
                         url: comment.url,
                         created_at: comment.created_at,
@@ -337,12 +358,8 @@ async fn graphql<T: serde::de::DeserializeOwned>(
         .json(&serde_json::json!({"query": query, "variables": variables}))
         .send()
         .await?;
-    if !response.status().is_success() {
-        bail!(
-            "review GraphQL request failed with status {}",
-            response.status()
-        );
-    }
+    let status = response.status();
+    let headers = response.headers().clone();
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
@@ -350,8 +367,41 @@ async fn graphql<T: serde::de::DeserializeOwned>(
         }
         body.extend_from_slice(&chunk);
     }
+    if let Some(upstream_error::UpstreamFailure::RateLimited { retry_after }) =
+        crate::outbound::github_http::throttling(status, &headers, &String::from_utf8_lossy(&body))
+    {
+        return Err(SnapshotRateLimited(retry_after).into());
+    }
+    if matches!(
+        status,
+        reqwest::StatusCode::NOT_FOUND
+            | reqwest::StatusCode::GONE
+            | reqwest::StatusCode::FORBIDDEN
+            | reqwest::StatusCode::UNAUTHORIZED
+    ) {
+        return Err(SnapshotUnavailable.into());
+    }
+    if !status.is_success() {
+        bail!("review GraphQL request failed with status {status}");
+    }
     let length = body.len();
     let answer: GraphqlResponse<T> = serde_json::from_slice(&body)?;
+    if answer
+        .errors
+        .iter()
+        .any(|error| error.kind.as_deref() == Some("RATE_LIMITED"))
+    {
+        return Err(
+            SnapshotRateLimited(crate::outbound::github_http::retry_delay(&headers, true)).into(),
+        );
+    }
+    if answer
+        .errors
+        .iter()
+        .any(|error| matches!(error.kind.as_deref(), Some("NOT_FOUND" | "FORBIDDEN")))
+    {
+        return Err(SnapshotUnavailable.into());
+    }
     if !answer.errors.is_empty() {
         bail!("review GraphQL response contains errors");
     }

@@ -53,6 +53,7 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         &self,
         repository_id: i64,
         number: i64,
+        installation_id: i64,
         threads: &[super::models::GithubPullRequestReviewThread],
         comments: &[super::models::GithubPullRequestComment],
         observed_at: chrono::DateTime<chrono::Utc>,
@@ -163,11 +164,29 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         &self,
         repository_id: i64,
         number: i64,
+        installation_id: i64,
         threads: &[super::models::GithubPullRequestReviewThread],
         comments: &[super::models::GithubPullRequestComment],
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
     + Send;
+
+    /// Acknowledge a publication only if its observation still owns the pending snapshot.
+    fn acknowledge_review_threads(
+        &self,
+        repository_id: i64,
+        number: i64,
+        installation_id: i64,
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Whether this record's source is still associated with the snapshot installation and viewer.
+    fn review_thread_source_visible(
+        &self,
+        installation_id: i64,
+        source: &SourceId,
+        viewer: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Source identities for a PR key without loading stored metadata.
     fn stored_sources(

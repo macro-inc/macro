@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM github_review_thread_schedule\n               WHERE installation_id = $1 AND retry_not_before <= statement_timestamp()\n                 AND (SELECT repository_id FROM github_review_thread_refresh\n                     WHERE installation_id = $1 AND requested_generation > applied_generation\n                     ORDER BY GREATEST(due_at, lease_until), repository_id, pull_number LIMIT 1) IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4435152a96e5681c1800e65fb900209ed7ed288c5a969372afe60b06c21f964a"
+}

@@ -242,7 +242,26 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         let existing_metadata = existing
             .or_else(|| records.first())
             .map(|record| &record.metadata);
-        let metadata = pull_request.foreign_entity_metadata(existing_metadata)?;
+        // A newly attached source does not inherit another source's frozen review comments.
+        let inherited = existing
+            .is_none()
+            .then(|| {
+                existing_metadata.cloned().map(|mut metadata| {
+                    if let Some(comments) = metadata
+                        .get_mut("comments")
+                        .and_then(serde_json::Value::as_array_mut)
+                    {
+                        comments.retain(|comment| {
+                            comment.get("source").and_then(serde_json::Value::as_str)
+                                != Some("review_comment")
+                        });
+                    }
+                    metadata
+                })
+            })
+            .flatten();
+        let metadata =
+            pull_request.foreign_entity_metadata(inherited.as_ref().or(existing_metadata))?;
         let changed = existing.is_none_or(|record| record.metadata != metadata);
         let participant_github_user_ids = participant_github_user_ids(&metadata);
 
@@ -272,20 +291,10 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             }
         };
         records.push(foreign_entity.clone());
-        let row_stored = self.store_row(&pull_request, &records).await;
-        let thread_snapshot_supplied = row_stored && pull_request.review_threads.is_some();
-        if changed || thread_snapshot_supplied {
-            let ids = if thread_snapshot_supplied {
-                records
-                    .iter()
-                    .map(|record| record.id)
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .collect()
-            } else {
-                vec![foreign_entity.id]
-            };
-            self.publish_updated(&pull_request.github_key, ids).await;
+        self.store_row(&pull_request, &records).await;
+        if changed {
+            self.publish_updated(&pull_request.github_key, vec![foreign_entity.id])
+                .await;
         }
 
         Ok(UpsertedGithubPullRequest {
@@ -329,14 +338,13 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         if let Some(error) = first_error {
             return Err(error);
         }
-        let mut row_stored = false;
         if !refreshed.is_empty() {
             // Sparse serialization can clear optional source scalars. Keep the pre-refresh
             // records as initialization-only evidence; an existing typed row ignores them.
             records.extend(refreshed.iter().cloned());
-            row_stored = self.store_row(pull_request, &records).await;
+            self.store_row(pull_request, &records).await;
         }
-        if changed || (row_stored && pull_request.review_threads.is_some()) {
+        if changed {
             // The typed row is shared by every source. Include records already refreshed by
             // an earlier partial attempt, since that attempt could not publish the shared row.
             self.publish_updated(
@@ -363,6 +371,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         &self,
         repository_id: i64,
         number: i64,
+        installation_id: i64,
         threads: &[super::models::GithubPullRequestReviewThread],
         comments: &[super::models::GithubPullRequestComment],
         observed_at: chrono::DateTime<chrono::Utc>,
@@ -374,7 +383,14 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         }
         let changed = self
             .repo
-            .update_review_threads(repository_id, number, threads, comments, observed_at)
+            .update_review_threads(
+                repository_id,
+                number,
+                installation_id,
+                threads,
+                comments,
+                observed_at,
+            )
             .await
             .map_err(repository_error)?;
         let exists = if changed.is_empty() {
@@ -387,7 +403,16 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             true
         };
         for (key, ids) in changed {
+            if self.events.is_none() && !ids.is_empty() {
+                return Err(GithubPullRequestError::Repository(anyhow::anyhow!(
+                    "review-thread publication requires a publisher"
+                )));
+            }
             self.publish_updated_checked(&key, ids).await?;
+            self.repo
+                .acknowledge_review_threads(repository_id, number, installation_id, observed_at)
+                .await
+                .map_err(repository_error)?;
         }
         Ok(exists)
     }
@@ -507,6 +532,30 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
                     .map_err(repository_error)?
                     .filter(|row| row.repository_id == Some(repository_id));
             }
+        }
+        if let Some(snapshot_installation) = row
+            .as_ref()
+            .and_then(|row| row.review_threads_installation_id)
+        {
+            let source = SourceId::new(
+                record.stored_for_id.clone(),
+                record.stored_for_auth_entity.clone(),
+            );
+            let visible = if let Some(viewer) = viewer.as_ref() {
+                self.repo
+                    .review_thread_source_visible(snapshot_installation, &source, viewer)
+                    .await
+                    .map_err(repository_error)?
+            } else {
+                false
+            };
+            if !visible && let Some(row) = row.as_mut() {
+                row.review_threads = None;
+                row.review_thread_comments = None;
+            }
+        } else if let Some(row) = row.as_mut() {
+            row.review_threads = None;
+            row.review_thread_comments = None;
         }
         let stored_identity = row
             .as_ref()
