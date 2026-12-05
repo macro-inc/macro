@@ -90,7 +90,7 @@ prodMonitor('event-stream-tail-gaps', {
   monitorThresholds: { critical: '1' },
   pages: false,
   description:
-    'A process lost its place in the public event log {{value}} times in 10 minutes and reset every open stream: the log was trimmed past its tail (volume above `MAX_LEN`, or Redis evicting).',
+    'A process lost its place in the public event log {{value}} times in 10 minutes and reset every open stream: the log was trimmed past its tail (volume above `MAX_LEN` within the hour; the log has no TTL and is never evicted).',
   dashboard: dashboard.url,
   runbook: `${RUNBOOK}#tail-gaps`,
 });

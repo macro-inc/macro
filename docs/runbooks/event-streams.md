@@ -31,6 +31,15 @@ nobody and logs at error; no stream closes.
 ## Tail gaps
 
 `events.stream.tail_gaps` counted: a process's tail fell behind the log's
-trim and reset every stream. Check Redis memory and evictions (Redis alerts
-dashboard) and whether volume exceeds `MAX_LEN` (1.5M entries) within the
-hour of retention.
+trim and reset every stream. The log has no TTL and is never evicted, so the
+trim is its own cap: volume exceeded `MAX_LEN` (200,000 entries) within the
+hour of retention, usually email (`public-event-log-email`). Check the
+writer's `trimmed_by_length` on `events.log.xadd` spans.
+
+## Redis memory
+
+`events:v1` sits on the shared `macro-cache-prod`, which rejects writes at
+`maxmemory` for every service on it ([capacity](../architecture/event-streams.md#capacity),
+[Redis runbook](redis.md#memory)). Its worst case is about 200-400 MB. If the
+cache is near full, turn off `public-event-log-email` first (email is most of
+the volume); the kill switch stops the log growing at all.

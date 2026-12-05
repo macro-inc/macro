@@ -31,10 +31,25 @@ pub const STREAM_KEY: &str = "events:v1";
 /// laptop waking up. Longer catch-up is what webhooks are for.
 pub const RETENTION: Duration = Duration::from_secs(60 * 60);
 
-/// Hard cap on entries, trimmed approximately. Sized above an hour of every
-/// family at peak, so it bites only if volume outgrows retention; when it
-/// does, the replay window shrinks and the floor key says by how much.
-pub const MAX_LEN: usize = 1_500_000;
+/// Hard cap on entries, trimmed approximately. The log shares
+/// `macro-cache-prod`, never expires (no TTL, so `volatile-lru` never evicts
+/// it) and fails every user's writes if that cache fills, so the cap bounds
+/// its memory: about 200-400 MB at 1-2 KB an entry. That holds the full hour
+/// of every family but email at peak with headroom; with email on, the
+/// replay window shrinks to about 20 minutes at peak, and the floor key says
+/// by how much. Capacity: `docs/architecture/event-streams.md`.
+pub const MAX_LEN: usize = 200_000;
+
+/// What one entry is budgeted at in Redis (measured about 1 KB for the access
+/// samples; real ids, names and message text run longer).
+pub const ENTRY_BUDGET_BYTES: usize = 2_048;
+
+/// The most memory the log may take on the shared cache.
+pub const MEMORY_BUDGET_BYTES: usize = 512 * 1024 * 1024;
+
+// Raising the cap is a capacity decision on a cache other services share:
+// the worst case must stay inside the budget the capacity doc states.
+const _: () = assert!(MAX_LEN * ENTRY_BUDGET_BYTES <= MEMORY_BUDGET_BYTES);
 
 /// Wire format version, carried on every entry.
 pub const WIRE_VERSION: u8 = 1;

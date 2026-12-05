@@ -13,7 +13,7 @@ are relative to `crates/event_stream/src`.
 
 `public-event-log` (grouped Kafka consumer, `inbound/log_writer.rs`) appends
 each public event with its audience, plus access invalidations, to the Redis
-Stream `events:v1` (1 h, MAXLEN ~1.5M). Every DSS process tails it from `$`
+Stream `events:v1` (1 h, MAXLEN ~200k; see [Capacity](#capacity)). Every DSS process tails it from `$`
 (`outbound/redis_log.rs`) and `domain/fan_out.rs` delivers each entry once:
 filter index → resolve the audience once for all matching local streams
 (`domain/access.rs`) → per-stream buffer. `domain/stream.rs` replays from a
@@ -110,3 +110,38 @@ turns it into an `event: heartbeat` on every stream.
   `family.*` is a literal name, preview events are never delivered, and any
   `*` string passes validation as a literal. `filters::WildcardSupport` says
   which wildcards each delivery honours.
+
+## Capacity
+
+`events:v1` lives on DSS's `REDIS_URI`, the shared ElastiCache
+`macro-cache-prod` (`infra/stacks/cloud-storage-service/Pulumi.prod.yaml`),
+which authentication-service, mcp-server and sha-cleanup also use. The
+cluster is not declared in Pulumi, so its node type and `maxmemory` are not
+in the repo; read them from the console or `INFO memory` before raising
+anything here. It runs `volatile-lru` (`infra/stacks/monitoring/monitors/redis.ts`):
+only keys with a TTL are evicted. The log has no TTL (`XADD` trimmed by
+`MINID`/`MAXLEN`, never `EXPIRE`), so it is never evicted; it only grows
+toward its cap, and at `maxmemory` writes fail for every user of the cache,
+sign-in and rate limits included.
+
+- Entry size: the access samples encoded as `RedisEventLog::append` writes
+  them average 774 B of record (p95 1,175 B, max 1,432 B); with the version,
+  timestamp and `traceparent` fields, 50,000 entries took 1,015 B each
+  (`MEMORY USAGE`). Real ids, names and message text are longer: budget 2 KB.
+- Steady state, email off (the default, `public-event-log-email`): measured
+  prod topics (7 days, 2026-11) give about 12k entries an hour at the median
+  and 60k in the peak hour (documents 9.3k/38k, properties 0.4k/15k, GitHub
+  deliveries and pull requests 1.5k/4k, messages 0.1k/1.3k, the rest under
+  0.5k). Calendar and activity have only lower bounds (at least 2.9k and 1.8k
+  an hour). That is roughly 15-35 MB at the median and 65-130 MB at peak.
+- Email on: `macro.email` adds 186k entries an hour at the median and 529k
+  in the peak hour.
+- Worst case: `MAX_LEN` (200,000 entries) of 1-2 KB, about 200-400 MB; a
+  compile-time check keeps `MAX_LEN` at 2 KB an entry within 512 MiB
+  (`MEMORY_BUDGET_BYTES` in `outbound/redis_log.rs`).
+  Email off, the cap holds the full hour with about 3x headroom over the
+  measured peak; email on, it holds about an hour at the median and about
+  20 minutes in the peak hour (a `?cursor=` from before the trim gets 410,
+  as one past the hour does).
+- At rest it holds up to an hour of public event bodies, message and agent
+  trigger text included.
