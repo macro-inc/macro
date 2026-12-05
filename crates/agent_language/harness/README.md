@@ -94,13 +94,41 @@ is external to this harness.
   timeouts. This fake self-check establishes T1–T4 for the fake, not correctness
   of the real SDK table.
 - `oracle-checker.ts --table T`: the TypeScript checker loads real
-  `packages/sdk/src` declarations, with ambient context and SDK types. It
+  `packages/sdk/src` declarations, with ambient context and SDK types (every SDK
+  class name is an ambient type, as the host declares them for `deno check`). It
   resolves each reported member-token location to declarations and maps the
   static receiver to table names, preserving subclasses, unions, namespaces and
-  sub-object owners. It reports agreements, mismatches and unresolved sites
-  separately. `--sdk DIR` overrides the SDK source location. Casts, narrowing or
-  conservative subclass sets can legitimately differ from the analyzer; those
-  remain visible for triage.
+  sub-object owners. `--sdk DIR` overrides the SDK source location. Each site is
+  classified by comparing the checker's key set with Rust's:
+  - `agree`: equal sets.
+  - `over-report`: the checker's set is a strict subset. It is explained when
+    every extra key is on a transitive table subclass (`class`/`extends`) of a
+    checker receiver with the same member (Q7/N11 lists every subclass), on a
+    union constituent the checker could not resolve the member on, or on a
+    receiver TypeScript narrowed away by control flow (Q8: the analyzer does not
+    narrow). Sites and extra keys are counted per explanation.
+  - `mismatch`: a checker key is missing from Rust's set, a soundness failure.
+  - `unresolved`: the checker named no key because TypeScript could not resolve
+    the receiver (usually `any` after an upstream type error). No checker key
+    can be missing, so it cannot show a soundness failure and does not fail. A
+    Rust site with no member access at its location is counted apart
+    (`unlocated`) and fails.
+
+  An intersection receiver (`AgentVault<AgentWake> & AgentRunVault`, from an
+  overloaded call TypeScript recovered) maps to the table receivers its members
+  map to, by class, ignoring type arguments. The run exits nonzero only on a
+  mismatch, an unexplained over-report or an unlocated site; every non-agreeing
+  site is printed and written to `--out` for triage. It also prints each
+  program's TypeScript diagnostics and counts the programs with any
+  (`typeErrorPrograms`): static types of an ill-typed program are not reliable
+  evidence. Section 8 examples 5 and 10 analyze but do not type-check against
+  the real SDK, so the oracle runs on `../tests/fixtures/examples-typed/`,
+  minimally fixed copies of every example (its README lists the fixes);
+  `../tests/fixtures/examples/` stays the analyzer tests' input:
+
+  ```sh
+  just agent-language-oracles crates/agent_language/tests/fixtures/tables/sdk.json crates/agent_language/tests/fixtures/examples-typed
+  ```
 
 Both oracles skip analyzer-rejected programs. Use the generated catalog when
 available, otherwise the analyzer fixture table. `oracle-checker-smoke.ts`
@@ -117,10 +145,47 @@ Explained transpiler categories (still written to triage):
   binding elisions; pinned Deno 2.9.6 runtime verified not to. The test checks
   iterator advancement in both `.ts` and JavaScript. This is an older-emitter
   divergence, not a general semantics-preserving rewrite.
+- `swc-logical-regroup`: `a || (b || c)` emitted as `a || b || c` (also `&&`,
+  `??`), associative in value and evaluation order.
+- `swc-block-wrap`: a lone statement under `if` or a loop emitted in braces.
+- `swc-negated-literal`: `-(2 * x)` emitted as `-2 * x` (also `/`), exact for
+  a numeric-literal left operand.
+
+The emitted JavaScript is reparsed as JavaScript (`ts.ScriptKind.JS`), where
+`a < b > (c)` is two comparisons. The old emitter also drops required
+parentheses in a few places (`await (x => …)`, `(await e) ** n`, a statement
+or concise body starting with `({`); Deno 2.9.6 keeps the first and the last,
+and `(await e) ** n` is refused (E-PAREN) because Deno 2.9.6 drops those. The
+program generator avoids all of them, so they stay failures here.
 
 Explanations apply only when the strict Rust/TypeScript trees already agree.
 Leading elisions, changed binding identity, moved holes and changed property
 names remain failures.
+
+## Generated programs
+
+`crates/agent_language/src/generate` (cargo feature `generate`, on for the
+crate's tests and examples) writes programs from section 2 of the spec, one-step
+mutations of them, random kind tables, and SDK-calling programs drawn from a
+kind table. `examples/generate.rs` writes them as JSONL:
+
+```sh
+cargo run -q -p agent_language --example generate -- --count 1000 --kind both > g.jsonl
+cargo run -q -p agent_language --example generate -- --kind sdk --table T.json --count 1000 > s.jsonl
+just agent-language-generated 500        # generated + mutated through differential.ts
+just agent-language-oracles-generated 500 # SDK programs through both oracles
+```
+
+Every generated program must be accepted by both judges (`--reference-only`
+counts `judgeRejected: 0` for `--kind generated`); a rejection is a generator
+or reference bug. The reference follows the parser's decisions where the spec
+left a choice: G4 reaches into inner brackets only for a `>` followed by `(`,
+a template or a line break; template substitutions are separate levels; no
+line break after `.`/`?.`; `return`/`break`/`continue` newline `;` is fine; S2
+arity misuse and called S2 constants are E-NOTVALUE; TDZ uses (own initializer,
+own pattern default, parameter default, `for…of` iterable, outside a nested
+function) are E-NAME; reserved words are not type names; `export` precedes
+`async`; `(await e) ** n` is E-PAREN.
 
 ## Verification snapshot
 
@@ -132,14 +197,18 @@ On Deno 2.9.6, before the Rust CLI was available:
   from 12,375 files; 54,122 Test262 files). Raw plus wrapped: 141,678 checks in
   63 seconds, 674 accepted; 668 exact transpiler trees, five explained renames,
   one explained older-emitter elision, zero unexplained differences.
-- Real SDK checker: nine programs, 15 agreeing sites; all 15 incorrect-key
-  mutations detected. Fake runtime: 16 seeds, 72 observed request keys, zero
-  missing keys; deliberate underreporting detected 18 violations over four
-  seeds.
+- Real SDK checker: ten programs, 16 agreeing sites; all 16 incorrect-key
+  mutations detected. Against the Rust CLI and `tables/sdk.json`:
+  `examples-typed` has 57 sites, 56 agree, one over-report explained by
+  narrowing (example 10's `content`, also with subclass keys), zero type errors;
+  the original `examples` add example 10's `webUrl` over-report (explained by
+  subclass) and two ill-typed programs. Fake runtime: 16 seeds, 72 observed
+  request keys, zero missing keys; deliberate underreporting detected 18
+  violations over four seeds.
 - B2 fixture table: 64 seeds, 67,136 member and 221,524 value self-checks; zero
-  invariant failures. Eight harness tests pass, including 2,000 streamed batch
-  requests, 16 rewrite-classifier cases, killed infinite-loop handling, deep
-  parser input and pinned-runtime elision behavior.
+  invariant failures. Nine harness tests pass, including 2,000 streamed batch
+  requests, 16 rewrite-classifier cases, checker site classification, killed
+  infinite-loop handling, deep parser input and pinned-runtime elision behavior.
 
 These figures validate the independent harness and fixtures. They are not Rust
 parser/analyzer agreement results; run the recipes against the integrated CLI

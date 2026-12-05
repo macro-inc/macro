@@ -1,0 +1,13 @@
+export async function main({ macro, session, execution, module }: CodeContext) {
+  const task = macro.tasks.byId('t-1');
+  const channel = macro.channels.byId('c-1');
+  const tasks = [task, macro.tasks.byId('t-2')];
+  const channels = [channel, macro.channels.byId('c-2')];
+  const ids = ['a', 'b'];
+  const id = 'a';
+  const flag = ids.length > 1;
+  await m\u0061cro.tasks.byId(id).delete();
+  const а = 1;
+  const b​ = 2;
+  return { data: null };
+}

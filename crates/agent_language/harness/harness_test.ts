@@ -2,6 +2,7 @@ import { checkReference } from "./reference.ts";
 import { parseTypescript, printTree } from "./tree.ts";
 import { programs, rustBatch } from "./io.ts";
 import { runCheckerSmoke } from "./oracle-checker-smoke.ts";
+import { classifySite, superclassesOf } from "./oracle-checker.ts";
 
 function equal(actual: unknown, expected: unknown, context: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -70,8 +71,94 @@ Deno.test("batch protocol streams thousands through one child", async () => {
 Deno.test("checker resolves real SDK declarations and catches changed reports", () => {
   equal(
     runCheckerSmoke(),
-    { programs: 9, sites: 15, mutations: 15 },
+    { programs: 10, sites: 16, mutations: 16 },
     "SDK checker",
+  );
+});
+
+Deno.test("checker sites classify as agree, over-report, mismatch or unresolved", () => {
+  const parents = superclassesOf({
+    receivers: {
+      Document: { class: "Document", extends: "PropertiedEntity", members: {} },
+      Task: { class: "Task", extends: "Document", members: {} },
+      Spreadsheet: { class: "Spreadsheet", extends: "Document", members: {} },
+      Message: { class: "Message", extends: "FavoritableEntity", members: {} },
+      "Task.access": { members: {} },
+      "Document.access": { members: {} },
+    },
+  });
+  const site = (
+    rust: string[],
+    checker: string[],
+    context?: { unresolved?: string[]; narrowed?: string[] },
+  ) => {
+    const { status, explanation, missing } = classifySite(
+      rust,
+      checker,
+      parents,
+      context,
+    );
+    return { status, explanation, missing };
+  };
+  equal(
+    site(["Document.content", "Task.content"], [
+      "Task.content",
+      "Document.content",
+    ]),
+    { status: "agree", missing: [] },
+    "equal sets",
+  );
+  equal(
+    site(["Document.content", "Spreadsheet.content", "Task.content"], [
+      "Document.content",
+    ]),
+    { status: "over-report", explanation: "subclass", missing: [] },
+    "subclasses of a checker class",
+  );
+  equal(
+    site(["Document.access.grant", "Task.access.grant"], [
+      "Document.access.grant",
+    ]),
+    { status: "over-report", explanation: "subclass", missing: [] },
+    "sub-object on a subclass owner",
+  );
+  equal(
+    site(["Document.content", "Message.content"], ["Document.content"]),
+    { status: "over-report", missing: [] },
+    "Message is not a Document subclass and nothing else explains it",
+  );
+  equal(
+    site(["Document.content", "Task.title"], ["Document.content"]),
+    { status: "over-report", missing: [] },
+    "a subclass key with a different member",
+  );
+  equal(
+    site(["Document.webUrl", "Message.webUrl"], ["Document.webUrl"], {
+      unresolved: ["Message"],
+    }),
+    {
+      status: "over-report",
+      explanation: "unresolved-union",
+      missing: [],
+    },
+    "member of an unresolved union constituent",
+  );
+  equal(
+    site(["Document.content", "Message.content", "Task.content"], [
+      "Document.content",
+    ], { narrowed: ["Document", "Message"] }),
+    { status: "over-report", explanation: "narrowing", missing: [] },
+    "TypeScript narrowed the receiver",
+  );
+  equal(
+    site(["Document.content", "Message.content"], []),
+    { status: "unresolved", missing: [] },
+    "TypeScript resolved no receiver: no checker key can be missing",
+  );
+  equal(
+    site(["Task.content"], ["Document.content", "Task.content"]),
+    { status: "mismatch", missing: ["Document.content"] },
+    "checker key missing from the Rust set",
   );
 });
 
@@ -139,7 +226,7 @@ Deno.test("explained SWC rewrites preserve binding identity and property spellin
   const { runExplainedTreeSmoke } = await import("./explain-tree-smoke.ts");
   equal(
     runExplainedTreeSmoke(),
-    { checked: 16, passed: 16 },
+    { checked: 22, passed: 22 },
     "rewrite classification",
   );
 });

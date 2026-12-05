@@ -221,6 +221,8 @@ interface Binding {
   node: ts.Identifier;
   mutable: boolean;
   hoisted: boolean;
+  /** Nodes in which a use, not inside a nested function, is in its TDZ. */
+  initializing: ts.Node[];
 }
 interface Scope {
   parent?: Scope;
@@ -241,10 +243,15 @@ export function checkReference(src: string): ReferenceResult {
     mutable: boolean,
     hoisted = false,
     main = false,
+    initializing: ts.Node[] = [],
   ) {
     if (!ts.isIdentifier(name)) {
       for (const e of name.elements) {
-        if (ts.isBindingElement(e)) bind(e.name, scope, mutable);
+        // A name is initialized when its own element is: an earlier
+        // element's name may appear in a later default.
+        if (ts.isBindingElement(e)) {
+          bind(e.name, scope, mutable, false, false, [...initializing, e]);
+        }
       }
       return;
     }
@@ -256,7 +263,12 @@ export function checkReference(src: string): ReferenceResult {
     if (scope.bindings.has(name.text)) {
       fail("E-REDECLARE", name, "duplicate binding");
     }
-    scope.bindings.set(name.text, { node: name, mutable, hoisted });
+    scope.bindings.set(name.text, {
+      node: name,
+      mutable,
+      hoisted,
+      initializing,
+    });
   }
   function collect(node: ts.Node, inherited: Scope) {
     if (ts.isFunctionDeclaration(node) && node.name) {
@@ -280,13 +292,21 @@ export function checkReference(src: string): ReferenceResult {
       scopes.set(node, scope);
     }
     scopeOf.set(node, scope);
-    if (ts.isParameter(node)) bind(node.name, scope, false);
+    // A name is in its TDZ in its declaration's initializer, its own
+    // pattern element, and for `for…of` the iterated expression.
+    if (ts.isParameter(node)) {
+      bind(node.name, scope, false, false, false, initializerOf(node));
+    }
     if (ts.isVariableDeclaration(node)) {
+      const forOf = node.parent.parent;
       bind(
         node.name,
         scope,
         ts.isVariableDeclarationList(node.parent) &&
           !!(node.parent.flags & ts.NodeFlags.Let),
+        false,
+        false,
+        ts.isForOfStatement(forOf) ? [forOf.expression] : initializerOf(node),
       );
     }
     ts.forEachChild(node, (child) => collect(child, scope));
@@ -298,6 +318,19 @@ export function checkReference(src: string): ReferenceResult {
       if (b) return b;
       scope = scope.parent;
     }
+  }
+  function initializerOf(
+    node: ts.ParameterDeclaration | ts.VariableDeclaration,
+  ): ts.Node[] {
+    return node.initializer ? [node.initializer] : [];
+  }
+  /** `node` lies inside `region` with no function boundary between them. */
+  function withinFunction(node: ts.Node, region: ts.Node): boolean {
+    for (let p: ts.Node | undefined = node; p; p = p.parent) {
+      if (ts.isFunctionLike(p)) return false;
+      if (p === region) return true;
+    }
+    return false;
   }
   function isTypePosition(node: ts.Node): boolean {
     for (let p: ts.Node | undefined = node; p; p = p.parent) {
@@ -339,7 +372,12 @@ export function checkReference(src: string): ReferenceResult {
       !p.questionDotToken
     ) {
       const member = p.name.text;
-      if (constants[node.text]?.includes(member)) return;
+      if (constants[node.text]?.includes(member)) {
+        if (ts.isCallExpression(p.parent) && p.parent.expression === p) {
+          fail("E-NOTVALUE", p, "S2 constant called");
+        }
+        return;
+      }
       if (
         members[node.text]?.includes(member) && ts.isCallExpression(p.parent) &&
         p.parent.expression === p && !p.parent.questionDotToken
@@ -351,7 +389,7 @@ export function checkReference(src: string): ReferenceResult {
             (member === "stringify" &&
               !(args.length === 1 ||
                 args.length === 3 && args[1].kind === K.NullKeyword)))
-        ) fail("E-SYNTAX", p, "JSON form");
+        ) fail("E-NOTVALUE", p, "JSON form");
         return;
       }
     }
@@ -396,6 +434,9 @@ export function checkReference(src: string): ReferenceResult {
         if (!b || !b.hoisted && b.node.getStart(file) >= node.getStart(file)) {
           fail("E-NAME", node, "unresolved or forward lexical name");
         }
+        if (b.initializing.some((region) => withinFunction(node, region))) {
+          fail("E-NAME", node, "used in its own initializer");
+        }
       }
     }
     if (
@@ -438,7 +479,11 @@ export function checkReference(src: string): ReferenceResult {
     ) {
       const first = node.getFirstToken(file);
       const next = node.getChildren(file)[1];
-      if (first && next) restricted(node, first, next);
+      // `return` newline `;` is the production `return ;`: ECMAScript
+      // restricts the line break only before an expression (or label).
+      if (first && next && next.kind !== K.SemicolonToken) {
+        restricted(node, first, next);
+      }
     }
     if (
       (ts.isBreakStatement(node) || ts.isContinueStatement(node)) &&
@@ -467,6 +512,11 @@ export function checkReference(src: string): ReferenceResult {
       if (
         mods.some((m) => ![K.AsyncKeyword, K.ExportKeyword].includes(m.kind))
       ) fail("E-SYNTAX", node, "function modifier");
+      // `async export function` is TypeScript's grammar error, not its
+      // parser's: only `export async` is the language's order.
+      if (
+        mods.length === 2 && mods[0].kind === K.AsyncKeyword
+      ) fail("E-TOPLEVEL", node, "modifier order");
       const a = mods.find((m) => m.kind === K.AsyncKeyword);
       if (a) {
         const next = node.getChildren(file).find((c) =>
@@ -592,7 +642,7 @@ export function checkReference(src: string): ReferenceResult {
         (name === "Map" || name === "Set") &&
           (node.arguments?.length ?? 0) > 1 ||
         name === "Error" && node.arguments?.length !== 1
-      ) fail("E-SYNTAX", node, "S2 constructor arguments");
+      ) fail("E-NOTVALUE", node, "S2 constructor arguments");
     }
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
@@ -616,6 +666,16 @@ export function checkReference(src: string): ReferenceResult {
         (ts.isPrefixUnaryExpression(node.left) ||
           ts.isTypeOfExpression(node.left) || ts.isAwaitExpression(node.left))
       ) fail("E-PAREN", node, "unary exponent base");
+      // Deno 2.9.6 strips the parentheses of `(await e) ** n` along with the
+      // types, and V8 then refuses the module.
+      let base: ts.Expression = node.left;
+      while (
+        ts.isParenthesizedExpression(base) || ts.isAsExpression(base) ||
+        ts.isNonNullExpression(base)
+      ) base = base.expression;
+      if (op === K.AsteriskAsteriskToken && ts.isAwaitExpression(base)) {
+        fail("E-PAREN", node, "parenthesized await as exponent base");
+      }
       if (
         [K.QuestionQuestionToken, K.BarBarToken, K.AmpersandAmpersandToken]
           .includes(op) &&
@@ -679,6 +739,16 @@ export function checkReference(src: string): ReferenceResult {
       );
       if (rest) restricted(node, expr, rest);
     }
+    if (ts.isPropertyAccessExpression(node)) {
+      // TypeScript reads `a.` newline `b c` as a missing name; no line
+      // terminator may follow `.` or `?.`.
+      const dot = node.getChildren(file).find((c) =>
+        c.kind === K.DotToken || c.kind === K.QuestionDotToken
+      );
+      if (dot && lineBreak(dot.end, node.name.getStart(file))) {
+        fail("E-LINEBREAK", node.name, "line break after a dot");
+      }
+    }
     const property = ts.isPropertyAccessExpression(node)
       ? node.name
       : ts.isPropertyAssignment(node) ||
@@ -703,6 +773,15 @@ export function checkReference(src: string): ReferenceResult {
         fail("E-REGEX", node, "invalid regex");
       }
     }
+    if (
+      ts.isLiteralTypeNode(node) &&
+      ts.isNoSubstitutionTemplateLiteral(node.literal)
+    ) fail("E-SYNTAX", node, "template literal type");
+    if (
+      ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) &&
+      reserved.has(node.typeName.text) &&
+      !(node.typeName.text === "const" && ts.isAsExpression(node.parent))
+    ) fail("E-SYNTAX", node, "reserved word as a type name");
     if (ts.isTypeReferenceNode(node) && !ts.isIdentifier(node.typeName)) {
       fail("E-SYNTAX", node, "qualified type");
     }
@@ -744,7 +823,9 @@ export function checkReference(src: string): ReferenceResult {
     // AST tokens retain contextual regex/template rescanning. Inspect only trivia in
     // gaps, so Unicode literal contents and escaped strings are never treated as code.
     const tokens: ts.Node[] = [];
+    // JSDoc nodes are comments, not code.
     const leaves = (n: ts.Node) => {
+      if (ts.isJSDoc(n)) return;
       const children = n.getChildren(file);
       if (!children.length) tokens.push(n);
       else for (const c of children) leaves(c);
@@ -760,7 +841,14 @@ export function checkReference(src: string): ReferenceResult {
       }
       previous = token.end;
     }
-    // G4 operates across comma-separated arguments at the same bracket level.
+    // G4 operates across comma-separated arguments at the same bracket level:
+    // there any binary `>` after a binary `<` is refused, until `&&`, `||`,
+    // `??` or `;` at that level. A pending `<` also reaches into brackets (and
+    // `${…}` substitutions) opened after it: TypeScript's speculative
+    // type-argument parse crosses them, since a missing closer is only an
+    // error (`a < (b > (c))`). There a `>` pairs with it when TypeScript could
+    // close type arguments with it: `(`, a template or a line break follows.
+    // Each template substitution is its own level.
     const angle = [false];
     const typeRanges: [number, number][] = [];
     const types = (n: ts.Node) => {
@@ -774,26 +862,50 @@ export function checkReference(src: string): ReferenceResult {
       ts.forEachChild(n, types);
     };
     types(file);
+    const typeArgumentBracket = (t: ts.Node) =>
+      (t.kind === K.LessThanToken || t.kind === K.GreaterThanToken) &&
+      (ts.isNewExpression(t.parent) || ts.isCallExpression(t.parent)) &&
+      !!t.parent.typeArguments;
     let typeIndex = 0;
-    for (const t of tokens) {
+    for (const [index, t] of tokens.entries()) {
       while (
         typeRanges[typeIndex] && typeRanges[typeIndex][1] <= t.getStart(file)
       ) typeIndex++;
       const range = typeRanges[typeIndex];
       if (range && t.getStart(file) >= range[0] && t.end <= range[1]) continue;
+      if (typeArgumentBracket(t)) {
+        // G8 permits type arguments on `new`; they are not comparisons.
+        if (ts.isNewExpression(t.parent)) continue;
+        if (t.kind === K.GreaterThanToken) {
+          const call = t.parent as ts.CallExpression;
+          fail(
+            call.typeArguments &&
+              call.expression.end === call.typeArguments.pos - 1
+              ? "E-TYPEARGS"
+              : "E-ANGLE",
+            t,
+            "call type arguments",
+          );
+        }
+      }
       if (
         [K.OpenParenToken, K.OpenBracketToken, K.OpenBraceToken, K.TemplateHead]
           .includes(t.kind)
       ) angle.push(false);
-      else if (
+      else if (t.kind === K.TemplateMiddle) {
+        angle.pop();
+        angle.push(false);
+      } else if (
         [
           K.CloseParenToken,
           K.CloseBracketToken,
           K.CloseBraceToken,
           K.TemplateTail,
         ].includes(t.kind)
-      ) angle.pop();
-      else if (
+      ) {
+        angle.pop();
+        if (!angle.length) angle.push(false);
+      } else if (
         [
           K.SemicolonToken,
           K.AmpersandAmpersandToken,
@@ -803,23 +915,17 @@ export function checkReference(src: string): ReferenceResult {
       ) angle[angle.length - 1] = false;
       else if (t.kind === K.LessThanToken) angle[angle.length - 1] = true;
       else if (t.kind === K.GreaterThanToken && angle.at(-1)) {
-        // Constructor type arguments are permitted by G8.
-        let p: ts.Node | undefined = t.parent;
-        while (p && !ts.isNewExpression(p) && !ts.isStatement(p)) p = p.parent;
-        if (
-          p && ts.isNewExpression(p) && p.typeArguments &&
-          t.end <= p.typeArguments.end + 1
-        ) continue;
-        let call: ts.Node | undefined = t.parent;
-        while (call && !ts.isCallExpression(call) && !ts.isStatement(call)) {
-          call = call.parent;
-        }
-        if (
-          call && ts.isCallExpression(call) && call.typeArguments &&
-          t.end <= call.typeArguments.end + 1 &&
-          call.expression.end === call.typeArguments.pos - 1
-        ) fail("E-TYPEARGS", t, "call type arguments");
         fail("E-ANGLE", t, "unseparated < and >");
+      } else if (t.kind === K.GreaterThanToken && angle.includes(true)) {
+        const next = tokens[index + 1];
+        if (
+          next &&
+          ([
+            K.OpenParenToken,
+            K.NoSubstitutionTemplateLiteral,
+            K.TemplateHead,
+          ].includes(next.kind) || lineBreak(t.end, next.getStart(file)))
+        ) fail("E-ANGLE", t, "inner > can close type arguments");
       }
     }
     collect(file, { bindings: new Map() });

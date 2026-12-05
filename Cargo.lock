@@ -941,15 +941,16 @@ dependencies = [
 name = "agent_language"
 version = "0.1.0"
 dependencies = [
+ "agent_language",
+ "arbitrary",
  "clap",
  "insta",
  "nom 8.0.0",
  "proptest",
  "regress",
+ "sdk_catalog",
  "serde",
  "serde_json",
- "strum 0.27.2",
- "thiserror 2.0.18",
  "workspace-hack",
 ]
 
@@ -25173,6 +25174,7 @@ dependencies = [
  "ahash",
  "aho-corasick",
  "anyhow",
+ "arbitrary",
  "arrayvec 0.7.6",
  "async-graphql",
  "async-openai",

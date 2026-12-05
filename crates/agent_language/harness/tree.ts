@@ -3,39 +3,48 @@ import names from "./syntax-kinds.json" with { type: "json" };
 
 function parseTypescriptUnchecked(
   src: string,
+  kind: ts.ScriptKind,
 ): { file: ts.SourceFile; diagnostics: readonly ts.Diagnostic[] } {
+  const name = kind === ts.ScriptKind.JS ? "main.js" : "main.ts";
   const file = ts.createSourceFile(
-    "main.ts",
+    name,
     src,
     ts.ScriptTarget.Latest,
     true,
-    ts.ScriptKind.TS,
+    kind,
   );
   // Public Program API exposes parser diagnostics without a type checker or SDK.
   const host: ts.CompilerHost = {
-    getSourceFile: (name) => name === "main.ts" ? file : undefined,
+    getSourceFile: (path) => path === name ? file : undefined,
     getDefaultLibFileName: () => "lib.d.ts",
     writeFile: () => {},
     getCurrentDirectory: () => "",
     getDirectories: () => [],
-    fileExists: (name) => name === "main.ts",
-    readFile: (name) => name === "main.ts" ? src : undefined,
+    fileExists: (path) => path === name,
+    readFile: (path) => path === name ? src : undefined,
     getCanonicalFileName: (name) => name,
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",
   };
-  const program = ts.createProgram(["main.ts"], {
+  const program = ts.createProgram([name], {
     noLib: true,
     noResolve: true,
+    allowJs: true,
   }, host);
   return { file, diagnostics: program.getSyntacticDiagnostics(file) };
 }
 
+/**
+ * Parses as TypeScript, or as JavaScript with `ts.ScriptKind.JS`: transpiler
+ * output is JavaScript, where `a < b > (c)` is two comparisons, not a call
+ * with type arguments.
+ */
 export function parseTypescript(
   src: string,
+  kind: ts.ScriptKind = ts.ScriptKind.TS,
 ): { file: ts.SourceFile; diagnostics: readonly ts.Diagnostic[] } {
   try {
-    return parseTypescriptUnchecked(src);
+    return parseTypescriptUnchecked(src, kind);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     const file = ts.createSourceFile(
@@ -65,10 +74,81 @@ export function printTree(
     unwrapParentheses?: boolean;
     identifierName?: (identifier: ts.Identifier) => string;
     omitTrailingBindingElisions?: boolean;
+    /** `a || (b || c)` and `(a || b) || c` print alike (also `&&`, `??`). */
+    flattenLogicalChains?: boolean;
+    /** A block holding one non-declaration statement under `if`/loops prints as it. */
+    unwrapSingleStatementBlocks?: boolean;
+    /** `-(2 * x)` prints as `(-2) * x` (also `/`): equal for a numeric literal. */
+    distributeLiteralNegation?: boolean;
   } = {},
 ): string {
   const table: Record<string, string> = names;
+  const logical = new Set([
+    ts.SyntaxKind.BarBarToken,
+    ts.SyntaxKind.AmpersandAmpersandToken,
+    ts.SyntaxKind.QuestionQuestionToken,
+  ]);
+  // What a node is once parentheses (when unwrapped) and type syntax are erased.
+  function erased(node: ts.Expression): ts.Expression {
+    if (
+      ts.isAsExpression(node) || ts.isNonNullExpression(node) ||
+      ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node) ||
+      (options.unwrapParentheses && ts.isParenthesizedExpression(node))
+    ) return erased(node.expression);
+    return node;
+  }
+  // The operands of a chain of one associative short-circuit operator.
+  function chainOperands(
+    node: ts.Expression,
+    operator: ts.SyntaxKind,
+  ): ts.Expression[] {
+    const inner = erased(node);
+    if (
+      ts.isBinaryExpression(inner) && inner.operatorToken.kind === operator
+    ) {
+      return [
+        ...chainOperands(inner.left, operator),
+        ...chainOperands(inner.right, operator),
+      ];
+    }
+    return [inner];
+  }
   function print(node: ts.Node): string | undefined {
+    if (
+      options.distributeLiteralNegation && ts.isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.MinusToken
+    ) {
+      const operand = erased(node.operand);
+      if (
+        ts.isBinaryExpression(operand) &&
+        [ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken].includes(
+          operand.operatorToken.kind,
+        ) && ts.isNumericLiteral(erased(operand.left))
+      ) {
+        const left = print(erased(operand.left));
+        const operator = table[String(operand.operatorToken.kind)];
+        return `(BinaryExpression (PrefixUnaryExpression - ${left}) (${operator}) ${
+          print(operand.right)
+        })`;
+      }
+    }
+    if (
+      options.flattenLogicalChains && ts.isBinaryExpression(node) &&
+      logical.has(node.operatorToken.kind)
+    ) {
+      const operator = node.operatorToken.kind;
+      const operands = chainOperands(node, operator).map(print);
+      return `(LogicalChain ${table[String(operator)]} ${operands.join(" ")})`;
+    }
+    if (
+      options.unwrapSingleStatementBlocks && ts.isBlock(node) &&
+      node.statements.length === 1 &&
+      (ts.isIfStatement(node.parent) ||
+        ts.isIterationStatement(node.parent, false)) &&
+      !ts.isVariableStatement(node.statements[0]) &&
+      !ts.isFunctionDeclaration(node.statements[0]) &&
+      !ts.isClassDeclaration(node.statements[0])
+    ) return print(node.statements[0]);
     if (
       ts.isTypeNode(node) || ts.isTypeParameterDeclaration(node) ||
       node.kind === ts.SyntaxKind.EndOfFileToken

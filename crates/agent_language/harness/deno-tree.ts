@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { transpile } from "@deno/emit";
 import { parseTypescript, printTree } from "./tree.ts";
 
@@ -28,7 +29,7 @@ export async function denoEmit(src: string): Promise<string> {
 
 export async function denoTree(src: string): Promise<string> {
   const javascript = await denoEmit(src);
-  const { file, diagnostics } = parseTypescript(javascript);
+  const { file, diagnostics } = parseTypescript(javascript, ts.ScriptKind.JS);
   if (diagnostics.length) {
     throw new Error("Deno transpiler emitted invalid JavaScript");
   }

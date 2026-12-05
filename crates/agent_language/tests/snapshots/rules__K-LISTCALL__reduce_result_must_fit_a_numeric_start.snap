@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:30
+      const count = tasks.reduce((n, t) => t.id, 0);
+                                 ^^^^^^^^^^^^^^
+found: the callback of `.reduce` returns plain data where a number is kept
+why:   the value a callback returns must fit what the method carries on
+write: return the same kind as the initial value

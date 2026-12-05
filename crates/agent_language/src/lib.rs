@@ -22,6 +22,8 @@
 pub mod analyze;
 pub mod ast;
 pub mod diagnostic;
+#[cfg(feature = "generate")]
+pub mod generate;
 pub mod kinds;
 mod parser;
 mod rules;
@@ -32,7 +34,7 @@ pub use analyze::{Analysis, CallSite, Outcome, SiteKind, analyze_module};
 pub use ast::Module;
 pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 pub use kinds::{Kind, Receiver};
-pub use table::{Hint, KindTable, KindTableError, Lookup};
+pub use table::{Hint, KindTable, KindTableError, KindTableWarning, Lookup};
 
 pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
 

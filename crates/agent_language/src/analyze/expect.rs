@@ -126,7 +126,7 @@ impl Analyzer<'_> {
             return false;
         };
 
-        if kind.fits(expected) {
+        if kind.fits(expected) || (*expected == Kind::Opaque && passable_to_the_sdk(&kind)) {
             return true;
         }
 
@@ -411,6 +411,19 @@ impl Analyzer<'_> {
             }
         }
     }
+}
+
+/// Whether a value may stand where the table expects `Opaque`: anything an
+/// SDK method takes (K-SDKCALL's arguments). A value held as `Opaque` is
+/// only passed back to the SDK or dropped, so what it is beyond that cannot
+/// matter (a routine knob's `value` is data for one knob type and a handle
+/// for another).
+fn passable_to_the_sdk(kind: &Kind) -> bool {
+    kind.is_data_like()
+        || matches!(
+            kind,
+            Kind::Obj(_) | Kind::List(_) | Kind::Tuple(_) | Kind::Record(_) | Kind::Opaque
+        )
 }
 
 /// "first", "second", … for parameter positions (from 0).

@@ -160,6 +160,7 @@ proptest! {
     fn unused_receivers_change_nothing(walk in walk()) {
         let mut json = walk.table.json.clone();
         json["receivers"]["Unused"] = json!({
+            "entity": "things",
             "members": {
                 "go": { "call": { "returns": { "object": ["Unused"] }, "request": true, "hint": "delete" } },
                 "toJSON": "hidden"
@@ -181,12 +182,13 @@ fn walks_are_often_accepted() {
         "sdk": "walk",
         "context": { "macro": { "object": ["macro"] } },
         "receivers": {
-            "macro": { "members": { "c0": { "prop": { "kind": { "object": ["C0"] } } } } },
-            "C0": { "members": { "make": { "call": { "returns": { "promise": { "object": ["C0"] } }, "request": true, "hint": "write" } } } }
+            "macro": { "entity": "things", "members": { "c0": { "prop": { "kind": { "object": ["C0"] } } } } },
+            "C0": { "entity": "things", "members": { "make": { "call": { "returns": { "promise": { "object": ["C0"] } }, "request": true, "hint": "write" } } } }
         },
         "types": {},
         "images": [],
-        "errorFields": []
+        "errorFields": [],
+        "entities": [{ "entity": "things", "label": "Things", "description": "Things." }]
     });
     let src = walk_program(&table, &[(0, 0), (1, 0), (2, 0)]);
     let analysis = analyze(&src, &load(&table)).unwrap();

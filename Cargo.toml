@@ -2,7 +2,7 @@
 resolver = "2"
 # Patched third-party crates ([patch.crates-io]) and nightly-only cargo-fuzz
 # crates, not workspace members.
-exclude = ["vendor", "crates/password_import/fuzz"]
+exclude = ["vendor", "crates/password_import/fuzz", "crates/agent_language/fuzz"]
 
 members = [
   "crates/pg_conflict_retry",
@@ -304,6 +304,7 @@ apollo-parser = "0.8"
 agent-client-protocol = { git = "https://github.com/agentclientprotocol/rust-sdk", rev = "8769d16d10e0c9fa7e662ee18424a4313b06ea88", features = [
   "unstable_elicitation",
 ] }
+arbitrary = "1.4.2"
 arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }
 # Templates use built-in defaults; omit the unused config parser and basic-toml.
 askama = { version = "0.14", default-features = false, features = ["derive", "std", "urlencode"] }

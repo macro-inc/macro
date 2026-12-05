@@ -13,6 +13,8 @@
 #[rustfmt::skip]
 pub mod actions;
 mod actionlint;
+mod agent_language_check;
+mod agent_language_nightly;
 mod agent_runtime_rollout;
 mod alert_native_build_failures;
 mod android_apk_on_release;
@@ -198,6 +200,16 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "connectors_e2e",
         file_name: "connectors_e2e.yml",
         render_yaml: || render_gh_workflow(connectors_e2e::connectors_e2e)(),
+    },
+    WorkflowFile {
+        slug: "agent_language_check",
+        file_name: "agent_language_check.yml",
+        render_yaml: || render_gh_workflow(agent_language_check::agent_language_check)(),
+    },
+    WorkflowFile {
+        slug: "agent_language_nightly",
+        file_name: "agent_language_nightly.yml",
+        render_yaml: || render_gh_workflow(agent_language_nightly::agent_language_nightly)(),
     },
     WorkflowFile {
         slug: "captcha_vision_lab",

@@ -173,6 +173,20 @@ pub const CASES: &[Case] = &[
         "const names = await Promise.all(tasks.map((t) => t.name())); const open = tasks.filter((t) => t.id !== id); const one = tasks.find((t) => t.id === id); tasks.push(task); const n = tasks.reduce((sum, t) => sum + 1, 0);",
         &["Task.name"],
     ),
+    accept(
+        "K-LISTCALL",
+        "reduce_keeps_a_numeric_start",
+        "",
+        "const count = tasks.reduce((n, t) => n + 1, 0); await tasks[count].delete();",
+        &["Task.delete"],
+    ),
+    refuse(
+        "K-LISTCALL",
+        "reduce_result_must_fit_a_numeric_start",
+        "",
+        "const count = tasks.reduce((n, t) => t.id, 0);",
+        ErrorCode::Arg,
+    ),
     refuse(
         "K-LISTCALL",
         "join_of_tasks",
@@ -236,6 +250,47 @@ pub const CASES: &[Case] = &[
         "named_function_of_another_class",
         "function label(t: Channel) { return t.id; }",
         "const labels = tasks.map(label);",
+        ErrorCode::Arg,
+    ),
+];
+
+/// Mutation-testing gaps: each case fails if the check it names is removed.
+pub const GAPS: &[Case] = &[
+    // rule: K-SDKCALL: spreading into an SDK call.
+    accept(
+        "K-SDKCALL",
+        "spread_of_a_list_of_handles",
+        "",
+        "await channel.send(...[task.id]); await task.rename(...ids);",
+        &["Channel.send", "Task.rename"],
+    ),
+    refuse(
+        "K-SDKCALL",
+        "spread_of_a_handle",
+        "",
+        "await channel.send(...task);",
+        ErrorCode::Spread,
+    ),
+    refuse(
+        "K-SDKCALL",
+        "spread_of_a_promise",
+        "",
+        "await channel.send(...task.name());",
+        ErrorCode::Spread,
+    ),
+    // rule: K-CALLBACK: a callback is an arrow or a function name.
+    refuse(
+        "K-CALLBACK",
+        "chosen_function",
+        "function f(x: string) { return x; }\nfunction g(x: string) { return x; }",
+        "const r = ids.map(flag ? f : g);",
+        ErrorCode::NotValue,
+    ),
+    refuse(
+        "K-CALLBACK",
+        "data_as_a_callback",
+        "",
+        "const r = ids.map(id);",
         ErrorCode::Arg,
     ),
 ];

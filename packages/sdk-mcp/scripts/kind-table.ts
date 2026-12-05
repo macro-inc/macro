@@ -41,6 +41,7 @@ import {
   isSdkSource,
   macroClass,
   parentClass,
+  program,
   sdkClasses,
   sdkRoot,
   staticById,
@@ -366,9 +367,7 @@ export function buildKindTable(sdk: string): {
     if (classes.length > 1 && !isAbstract(declaration))
       widened.set(classes.map(classKey).sort().join('|'), declaration);
     if (!classes.length) {
-      errors.add(
-        `${className(declaration)}: an abstract class with no subclass`
-      );
+      problem(`${className(declaration)}: an abstract class with no subclass`);
       return 'opaque';
     }
     return { object: classes.map(classKey).sort() };
@@ -390,6 +389,17 @@ export function buildKindTable(sdk: string): {
 
   const inProgress = new Set<ts.Type>();
   const known = new Map<ts.Type, Map<string, Kind | undefined>>();
+  /**
+   * While reading a parameter's type (an input shape, which only names
+   * `types`), problems that would fail a result are not errors: the
+   * value is the program's, checked by the analyzer, so it is read
+   * as `opaque` where the table can't describe it.
+   */
+  let readingInput = false;
+
+  function problem(message: string) {
+    if (!readingInput) errors.add(message);
+  }
 
   /**
    * What a value of `type` is, `nil` (`null`/`undefined`) as `undefined`;
@@ -402,14 +412,15 @@ export function buildKindTable(sdk: string): {
     depth = 0
   ): Kind | undefined {
     const bySelf = known.get(type);
-    if (bySelf?.has(self)) return bySelf.get(self);
+    const cacheKey = readingInput ? `input:${self}` : self;
+    if (bySelf?.has(cacheKey)) return bySelf.get(cacheKey);
     if (depth > 100) {
-      errors.add(`${where}: nested too deep to read`);
+      problem(`${where}: nested too deep to read`);
       return 'opaque';
     }
     const kind = readKind(type, self, where, depth + 1);
     const cache = bySelf ?? new Map<string, Kind | undefined>();
-    cache.set(self, kind);
+    cache.set(cacheKey, kind);
     known.set(type, cache);
     return kind;
   }
@@ -429,16 +440,34 @@ export function buildKindTable(sdk: string): {
     }
     if (type.flags & NIL_FLAGS) return undefined;
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
-      unknownAsData.add(where);
+      if (!readingInput) unknownAsData.add(where);
       return 'data';
     }
     if (type.flags & (PRIMITIVE_FLAGS | ts.TypeFlags.NonPrimitive))
       return 'data';
     if (type.isUnion()) {
-      const kinds = type.types
-        .map((member) => kindOf(member, self, where, depth))
-        .filter((kind): kind is Kind => kind !== undefined);
-      return kinds.length ? union(kinds) : undefined;
+      const members = type.types.filter((member) => !(member.flags & NIL_FLAGS));
+      if (!members.length) return undefined;
+      // `T | undefined` is `T`.
+      const [only] = members;
+      if (only && members.length === 1) return kindOf(only, self, where, depth);
+      // A union that contains itself (a formula tree) reads as data where it
+      // recurs, as a recursive plain object does below.
+      if (inProgress.has(type)) return 'data';
+      inProgress.add(type);
+      const kind = unionOf(members, self, where, depth);
+      inProgress.delete(type);
+      // A named union (`RoutineOptions`) is a shape too, so annotations can
+      // name it, unless an SDK class already has that name.
+      const name = shapeName(type);
+      if (!name || kind === 'data' || kind === 'opaque') return kind;
+      if (sdkClasses.some((declaration) => className(declaration) === name))
+        return kind;
+      const existing = shapeTypes.get(name);
+      if (existing && existing !== type) return kind;
+      shapeTypes.set(name, type);
+      shapes.set(name, kind);
+      return { shape: name };
     }
     if (
       type.isIntersection() &&
@@ -460,7 +489,7 @@ export function buildKindTable(sdk: string): {
         ? checker.getTypeArguments(type as ts.TypeReference)
         : [];
       if (!item) {
-        errors.add(
+        problem(
           `${where}: an async iterable the table can't read (${checker.typeToString(type)})`
         );
         return 'opaque';
@@ -483,7 +512,7 @@ export function buildKindTable(sdk: string): {
     const declaration = classOf(type);
     if (declaration) {
       if (agentExcluded(declaration)) {
-        errors.add(
+        problem(
           `${where}: returns ${className(declaration)}, which is @agent-exclude; exclude the member too`
         );
         return 'opaque';
@@ -532,6 +561,92 @@ export function buildKindTable(sdk: string): {
     shapeTypes.set(name, type);
     shapes.set(name, record);
     return { shape: name };
+  }
+
+  /** A plain object type: properties only, no index, class or call signature. */
+  function isPlainObject(type: ts.Type): boolean {
+    if (type.flags & (PRIMITIVE_FLAGS | ts.TypeFlags.NonPrimitive)) return false;
+    if (type.isIntersection())
+      return type.types.every((member) => isPlainObject(member));
+    if (!(type.flags & ts.TypeFlags.Object)) return false;
+    if (checker.isArrayType(type) || checker.isTupleType(type)) return false;
+    if (classOf(type) || type.getCallSignatures().length) return false;
+    const symbolName = type.getSymbol()?.name ?? '';
+    if (
+      DATA_CLASSES.has(symbolName) ||
+      OPAQUE_CLASSES.has(symbolName) ||
+      CONTAINER_CLASSES.has(symbolName) ||
+      symbolName === 'Promise' ||
+      isAsyncIterable(type)
+    )
+      return false;
+    return (
+      checker.getIndexInfosOfType(type).length === 0 &&
+      checker.getPropertiesOfType(type).length > 0
+    );
+  }
+
+  /**
+   * The kind of a union's members (nil already dropped). Members that are
+   * plain objects are written as records that list every field some member
+   * holds a non-data value in, as `data` where this member's is data, so the
+   * loader's field-by-field join (5.1) is exact: a field absent from a
+   * record is absent from that member, not data in it. A union of plain
+   * objects all of data is data.
+   */
+  function unionOf(
+    members: readonly ts.Type[],
+    self: string,
+    where: string,
+    depth: number
+  ): Kind {
+    if (!members.every(isPlainObject))
+      return union(
+        members
+          .map((member) => kindOf(member, self, where, depth))
+          .filter((kind): kind is Kind => kind !== undefined)
+      );
+
+    const variants = members.map((member) => {
+      const fields = new Map<string, Kind>();
+      for (const property of checker.getPropertiesOfType(member)) {
+        if (property.name.startsWith('__@')) continue;
+        const type = checker.getTypeOfSymbol(property);
+        // `steps?: never` says the member has no such field.
+        if (checker.getNonNullableType(type).flags & ts.TypeFlags.Never) continue;
+        const field = kindOf(
+          type,
+          self,
+          `${where}.${property.name}`,
+          depth
+        );
+        fields.set(property.name, field ?? 'data');
+      }
+      return fields;
+    });
+    const telling = new Set<string>();
+    for (const fields of variants)
+      for (const [name, kind] of fields) if (kind !== 'data') telling.add(name);
+    if (!telling.size) return 'data';
+
+    const records = new Map<string, Kind>();
+    for (const fields of variants) {
+      const record: Record<string, Kind> = {};
+      for (const name of [...telling].sort()) {
+        const field = fields.get(name);
+        if (field !== undefined) record[name] = field;
+      }
+      const kind: Kind = { record };
+      records.set(kindText(kind), kind);
+    }
+    const [only] = records.values();
+    return only && records.size === 1
+      ? only
+      : {
+          oneOf: [...records.entries()]
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([, kind]) => kind),
+        };
   }
 
   /** A class with no `byId`, reached only through its owner. */
@@ -1004,6 +1119,19 @@ export function buildKindTable(sdk: string): {
         declared && returnsThis(declared.getReturnType())
           ? declared.getReturnType()
           : undefined;
+      // Input shapes: a parameter type whose fields can hold SDK objects
+      // (`RoutineOptions`) becomes a name in `types`, so a program can
+      // annotate a binding with it and have its literal checked.
+      readingInput = true;
+      for (const signature of signatures)
+        for (const parameter of signature.getParameters())
+          kindOf(
+            checker.getTypeOfSymbol(parameter),
+            item.key,
+            `${where}(${parameter.name})`
+          );
+      readingInput = false;
+
       let request = false;
       const returned: Kind[] = [];
       for (const signature of signatures) {
@@ -1108,6 +1236,18 @@ export function buildKindTable(sdk: string): {
     if (types[name]) errors.add(`shape ${name} has the name of an SDK class`);
     types[name] = shape;
   }
+  // A program names these in annotations, and the type check declares them
+  // from the SDK root, so each must be exported there.
+  const rootExports = new Set(
+    (() => {
+      const root = program.getSourceFile(`${sdkRoot}src/macro.ts`);
+      const symbol = root && checker.getSymbolAtLocation(root);
+      return symbol ? checker.getExportsOfModule(symbol).map((each) => each.name) : [];
+    })()
+  );
+  for (const name of Object.keys(types))
+    if (name !== 'Macro' && !rootExports.has(name))
+      errors.add(`types: ${name} is not exported from the SDK root (src/macro.ts)`);
 
   // Data fields an error from the SDK carries beyond message, name and stack.
   const errorBase = sdkClass(ERROR_BASE);

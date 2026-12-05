@@ -122,6 +122,28 @@ fn check_example(number: u32, src: &str, report: &str) -> Analysis {
     analysis
 }
 
+/// The same example against the table generated from the SDK this build
+/// bundles: its report is snapshotted, and must equal the fixture's.
+fn check_embedded(number: u32, src: &str, fixture: &Analysis) -> Analysis {
+    let table = sdk_catalog::embedded().unwrap();
+    let analysis = match analyze(src, table) {
+        Ok(analysis) => analysis,
+        Err(diagnostics) => {
+            let rendered: Vec<String> = diagnostics.iter().map(|d| d.render(src)).collect();
+            panic!(
+                "example {number} refused with the embedded table:\n{}",
+                rendered.join("\n")
+            );
+        }
+    };
+    assert_eq!(
+        render(&analysis),
+        render(fixture),
+        "example {number}: embedded and fixture reports differ"
+    );
+    analysis
+}
+
 macro_rules! example {
     ($test:ident, $number:literal, $file:literal) => {
         #[test]
@@ -130,6 +152,9 @@ macro_rules! example {
             let report = include_str!(concat!("fixtures/examples/", $file, ".report"));
             let analysis = check_example($number, src, report);
             insta::assert_snapshot!(render(&analysis));
+
+            let embedded = check_embedded($number, src, &analysis);
+            insta::assert_snapshot!(concat!(stringify!($test), "_embedded"), render(&embedded));
         }
     };
 }
