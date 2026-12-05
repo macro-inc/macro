@@ -1,7 +1,8 @@
+import { propertiesKeys } from '@queries/properties/keys';
 import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
 import { storageServiceClient } from '@service-storage/client';
 import { cleanup, render } from '@solidjs/testing-library';
-import { QueryClient } from '@tanstack/solid-query';
+import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSetCompanyHiddenMutation } from './companies';
@@ -154,4 +155,47 @@ it('re-reads cache-maintained company lists on restore, People lists both ways, 
   } finally {
     unregister();
   }
+});
+
+it('settles the committed write and remaining refreshes when restored Properties fail', async () => {
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(ok(company));
+  const properties = propertiesKeys.entity({
+    entityType: 'COMPANY',
+    entityId: company.id,
+  }).queryKey;
+  client.setQueryData(properties, ['legacy owner']);
+  let failed!: () => void;
+  const propertyFailed = new Promise<void>((resolve) => {
+    failed = resolve;
+  });
+  const observer = new QueryObserver(client, {
+    queryKey: properties,
+    staleTime: Infinity,
+    queryFn: async () => {
+      failed();
+      throw new Error('Properties unavailable');
+    },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  let release!: () => void;
+  let committed = false;
+  cache.commit.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    committed = true;
+  });
+  cache.refreshCompanyDeals.mockImplementationOnce(async () => {
+    expect(committed).toBe(true);
+  });
+  const restoring = mount().mutateAsync({
+    companyId: company.id,
+    hidden: false,
+  });
+  await propertyFailed;
+  release();
+  await expect(restoring).resolves.toBeUndefined();
+  expect(cache.refreshCompanyDeals).toHaveBeenCalledOnce();
+  expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce();
+  unsubscribe();
 });

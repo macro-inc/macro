@@ -162,9 +162,16 @@ export async function updateVisibilityDetails(
       keys.map((queryKey) => client.cancelQueries({ queryKey }))
     );
     if (!isCurrent()) return;
-    await Promise.all(
-      keys.map((queryKey) => client.invalidateQueries({ queryKey }))
+    const results = await Promise.allSettled(
+      keys.map((queryKey) =>
+        client.invalidateQueries({ queryKey }, { throwOnError: true })
+      )
     );
+    const errors = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    );
+    if (errors.length)
+      throw new AggregateError(errors, 'Deal properties refresh failed');
   }
 }
 

@@ -1,5 +1,5 @@
 import { propertiesKeys } from '@queries/properties/keys';
-import { QueryClient } from '@tanstack/solid-query';
+import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { expect, it } from 'vitest';
 import { crmKeys } from './keys';
 import {
@@ -263,5 +263,58 @@ it('restore refreshes copied deal values and the team pipeline catalog while lea
   expect(
     await client.fetchQuery({ queryKey: unrelated, queryFn: async () => [] })
   ).toEqual(['existing pipeline']);
+  client.clear();
+});
+
+it('reports a failed active Properties read after the pipeline refresh settles', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const properties = propertiesKeys.entity({
+    entityType: 'COMPANY',
+    entityId: 'company-1',
+  }).queryKey;
+  const pipelines = crmKeys.pipelines('team-1').queryKey;
+  client.setQueryData(properties, ['legacy owner']);
+  client.setQueryData(pipelines, []);
+  const failure = new Error('Properties unavailable');
+  let release!: (value: string[]) => void;
+  let started!: () => void;
+  const pipelineStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const propertyObserver = new QueryObserver(client, {
+    queryKey: properties,
+    staleTime: Infinity,
+    queryFn: async () => {
+      throw failure;
+    },
+  });
+  const pipelineObserver = new QueryObserver(client, {
+    queryKey: pipelines,
+    staleTime: Infinity,
+    queryFn: () =>
+      new Promise<string[]>((resolve) => {
+        release = resolve;
+        started();
+      }),
+  });
+  const stopProperties = propertyObserver.subscribe(() => {});
+  const stopPipelines = pipelineObserver.subscribe(() => {});
+  const updating = updateVisibilityDetails(client, {
+    kind: 'company',
+    id: 'company-1',
+    teamId: 'team-1',
+    hidden: false,
+  });
+  const reported = expect(updating).rejects.toMatchObject({
+    errors: [failure],
+  });
+  await pipelineStarted;
+  release(['copied deal pipeline']);
+  await reported;
+  expect(client.getQueryData(pipelines)).toEqual(['copied deal pipeline']);
+  stopProperties();
+  stopPipelines();
   client.clear();
 });

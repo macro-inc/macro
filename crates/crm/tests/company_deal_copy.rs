@@ -1435,10 +1435,13 @@ async fn a_failed_deal_copy_rolls_back_restore(pool: PgPool) {
     .await;
     migrate(&pool).await.unwrap();
     let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let error = repo
+        .set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap_err();
     assert!(
-        repo.set_company_hidden(&team, &archived, false)
-            .await
-            .is_err()
+        format!("{error:?}").contains("Company deal copy found invalid revenue"),
+        "restore must fail at Revenue validation: {error:?}"
     );
     assert!(
         sqlx::query_scalar!("SELECT hidden FROM crm_companies WHERE id = $1", archived)
@@ -1504,5 +1507,112 @@ async fn renamed_mapped_stage_stays_readable_until_its_new_label_is_copied(pool:
             .await
             .unwrap(),
         vec![(visible, SystemPropertyKey::STAGE_UUID)]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_reference_changed_during_discovery_does_not_cover_the_former_company(pool: PgPool) {
+    let team = fixture(&pool, DEAL_COPY).await;
+    let original = company(&pool, team, false).await;
+    owner(&pool, original, OWNER).await;
+    migrate(&pool).await.unwrap();
+    let existing = copy(&pool, original).await.unwrap();
+    let replacement = company(&pool, team, false).await;
+    sqlx::query!(
+        "DELETE FROM crm_company_deal_copies WHERE company_id = $1",
+        original
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Pause after discovery has materialized the existing entry, before its locks.
+    // Session advisory locks form a handshake with the controller connection;
+    // unlike NOTIFY, releasing one is visible before the copy transaction commits.
+    sqlx::raw_sql(
+        r#"
+        CREATE FUNCTION pause_deal_discovery() RETURNS event_trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_TAG = 'CREATE TABLE AS' AND EXISTS (
+                SELECT 1 FROM pg_event_trigger_ddl_commands()
+                WHERE classid = 'pg_class'::regclass
+                  AND objid = to_regclass('pg_temp.deal_entries')
+            ) THEN
+                PERFORM pg_advisory_unlock(1413824845, 809201);
+                PERFORM pg_advisory_xact_lock(1413824845, 809202);
+            END IF;
+        END $$;
+        CREATE EVENT TRIGGER pause_deal_discovery ON ddl_command_end
+            EXECUTE FUNCTION pause_deal_discovery();
+    "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut copier = pool.acquire().await.unwrap();
+    let mut controller = pool.acquire().await.unwrap();
+    sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)")
+        .execute(&mut *copier)
+        .await
+        .unwrap();
+    sqlx::query!("SELECT pg_advisory_lock(1413824845, 809202)")
+        .execute(&mut *controller)
+        .await
+        .unwrap();
+    let copying = tokio::spawn(async move {
+        sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[original])
+            .execute(&mut *copier)
+            .await
+            .unwrap();
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)").execute(&mut *controller),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    sqlx::query!(
+        r#"UPDATE entity_properties cell SET values = jsonb_build_object(
+                'type', 'EntityReference', 'value', jsonb_build_array(jsonb_build_object(
+                    'entity_type', 'COMPANY', 'entity_id', $2::text, 'specific_message_id', NULL)))
+           FROM crm_pipeline_entities p JOIN database_columns c ON c.id = p.primary_column_id
+           WHERE p.id = $3 AND cell.entity_type = 'DATABASE_ROW'
+             AND cell.entity_id = $1 AND cell.property_definition_id = c.property_definition_id"#,
+        existing.row.to_string(),
+        replacement.to_string(),
+        existing.pipeline
+    )
+    .execute(&mut *controller)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "SELECT pg_advisory_unlock(1413824845, 809202) AS gate, pg_advisory_unlock(1413824845, 809201) AS ready"
+    )
+    .fetch_one(&mut *controller)
+    .await
+    .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(15), copying)
+        .await
+        .unwrap()
+        .unwrap();
+    sqlx::raw_sql("DROP EVENT TRIGGER pause_deal_discovery; DROP FUNCTION pause_deal_discovery();")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let preserved = copy(&pool, original).await.unwrap();
+    assert_ne!(preserved.row, existing.row);
+    assert_eq!(
+        cells(&pool, preserved.row).await["Owner"],
+        serde_json::to_value(user(OWNER)).unwrap()
+    );
+    assert_eq!(
+        cells(&pool, preserved.row).await["Company"]["value"][0]["entity_id"],
+        original.to_string()
+    );
+    assert_eq!(
+        cells(&pool, existing.row).await["Company"]["value"][0]["entity_id"],
+        replacement.to_string()
     );
 }

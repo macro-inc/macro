@@ -46,8 +46,9 @@ A trashed, private or incompatible pipeline is replaced by a new copy pipeline.
 
 The ledger records the exact source values and resolved stage label. Repeating
 the same snapshot does nothing, even if a user edited or deleted its pipeline
-entry afterwards. A legacy write made after the snapshot gets a new entry and
-updates the ledger; the previous entry stays unchanged. Stage resolution follows
+entry afterwards. A legacy write made after the snapshot records a matching
+live team-shared entry, or appends a new entry if none matches, and updates the
+ledger; the previous entry stays unchanged. Stage resolution follows
 the original company's customized stage, legacy mapping and label fallback.
 Outcome is Won/Lost for Closed won/lost, otherwise Open; currency is USD.
 
@@ -57,7 +58,11 @@ Uncopied values stay readable on the company under its existing archive access
 rules. Restore takes the copy lock before the company row lock and, in the same
 transaction as visibility, contact restore and email eligibility, copies the
 legacy deal. A failed copy rolls restore back. The existing team domain exclusions
-and consent-aware email history behavior remain in effect.
+and consent-aware email history behavior remain in effect. Restores without
+legacy values also take the global copy lock. A long-running copy can make one
+time out (15 seconds when the caller has no statement timeout); the transaction
+rolls back and can be retried. Skipping this lock needs a second source check and
+transaction restart to handle late writers without reversing lock order.
 
 The second-pass procedure `crm_retry_company_deal_copies()` runs only as a
 top-level CALL, outside a transaction. It pages by company id, calls the same
@@ -65,7 +70,10 @@ copy with at most 100 explicit ids, and commits each batch. The nontransactional
 SQLx migration consists of that single CALL. A restart is safe. Each batch skips
 locked company rows and rechecks visibility under a share lock, preventing archive
 from committing partway through its copy. Busy append pipelines are deferred after
-five seconds; their source values remain readable for a later pass. Restore uses
+five seconds; their source values remain readable for a later pass. Contention on
+the global copy lock instead aborts the procedure before advancing its page;
+rerun the CALL after the competing copy finishes. Earlier pages stay committed.
+Restore uses
 the strict form, so contention or validation failure cannot commit half a restore.
 
 Property reads hide a company value only when the ledger proves its current value

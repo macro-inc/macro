@@ -78,7 +78,9 @@ committed batches. Hide only matching ledger snapshots and use recorded
 retirement ids for company catalogs; other entity values remain readable.
 Refresh the restored record's property and pipeline caches, draining pre-write
 GraphQL requests before the final read. Disable edit/remove controls for frozen
-legacy fields.
+legacy fields. Recheck existing entries' company references under their cell
+locks before recording coverage, and drain all restore refresh work before
+reporting a failed read.
 
 ## How it was found
 
@@ -87,7 +89,8 @@ Full diff review, read-only dev reproduction, and failing data/service regressio
 ## Prevention
 
 Regressions cover uncopied reads, same-name custom selects, restore idempotence,
-late source changes without overwriting pipeline edits, restore rollback, and pending-read/session races.
+late source changes without overwriting pipeline edits, restore rollback,
+concurrent entry reference edits, refresh failures, and pending-read/session races.
 Database review checks narrowed restore plans with stale and fresh statistics.
 
 ## Prior art

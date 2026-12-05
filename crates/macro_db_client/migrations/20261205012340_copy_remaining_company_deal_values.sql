@@ -259,7 +259,14 @@ SELECT w.company_id, cells.pipeline_id, r.id AS row_id, r.position,
      ORDER BY c.position, c.id LIMIT 1) AS revenue_value
 FROM deal_references cells
 JOIN deal_wanted w ON w.company_id = cells.company_id
-JOIN database_rows r ON r.id = cells.row_id;
+JOIN database_rows r ON r.id = cells.row_id
+JOIN crm_pipeline_entities p ON p.id = cells.pipeline_id AND p.table_id = r.table_id
+JOIN database_columns primary_column ON primary_column.id = p.primary_column_id
+JOIN entity_properties company_cell ON company_cell.entity_type = 'DATABASE_ROW'
+    AND company_cell.entity_id = r.id::text
+    AND company_cell.property_definition_id = primary_column.property_definition_id
+WHERE company_cell.values ->> 'type' = 'EntityReference'
+  AND company_cell.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', w.company_id::text));
 
 CREATE TEMP TABLE deal_entries ON COMMIT DROP AS SELECT * FROM deal_entry_cells;
 
@@ -307,6 +314,8 @@ BEGIN
     END LOOP;
 END;
 TRUNCATE deal_entries;
+-- Re-read the Company cell too: discovery may have raced with a reference edit.
+-- The row/cell locks above keep the confirmed association stable through the ledger write.
 INSERT INTO deal_entries SELECT * FROM deal_entry_cells e WHERE e.row_id IN (SELECT m.row_id FROM deal_matches m);
 DROP VIEW deal_entry_cells;
 
@@ -574,7 +583,13 @@ BEGIN
         ) page;
         EXIT WHEN company_ids IS NULL;
         PERFORM set_config('lock_timeout', '5s', true);
-        PERFORM crm_copy_company_deal_fields(company_ids, false);
+        BEGIN
+            PERFORM crm_copy_company_deal_fields(company_ids, false);
+        EXCEPTION WHEN lock_not_available THEN
+            RAISE EXCEPTION 'Company deal retry could not acquire the copy lock; this page was not committed'
+                USING ERRCODE = '55P03',
+                    HINT = 'Run CALL crm_retry_company_deal_copies() again; earlier pages are committed and safe to repeat.';
+        END;
         after_company := company_ids[cardinality(company_ids)];
         COMMIT;
     END LOOP;
