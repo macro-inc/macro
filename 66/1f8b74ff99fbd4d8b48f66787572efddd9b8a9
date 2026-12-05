@@ -1,0 +1,19 @@
+crates/agent_language/TESTING.md
+  s_ed6f990f9fb697::t_b661d95214b266 101-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "661f8b74ff99fbd4d8b48f66787572efddd9b8a9",
+  "prompts": {},
+  "sessions": {
+    "s_ed6f990f9fb697": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fdb9b98-b988-4901-9fa1-2713d9972986",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
