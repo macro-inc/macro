@@ -1,5 +1,6 @@
 //! 2.4 Expressions, and the arrow functions of 2.3.
 
+use super::brackets::AfterParen;
 use super::lexical::is_reserved;
 use super::{PError, PResult, Parser, cut};
 use crate::ast::{
@@ -182,18 +183,6 @@ fn has_optional_link(expression: &Expression) -> bool {
             ExpressionKind::NonNull(inner) => current = inner,
             _ => return false,
         }
-    }
-}
-
-/// Clears the speculative flag when arrow parameters are done.
-struct Speculation<'p> {
-    /// The parser's counter.
-    counter: &'p std::cell::Cell<u32>,
-}
-
-impl Drop for Speculation<'_> {
-    fn drop(&mut self) {
-        self.counter.set(self.counter.get().saturating_sub(1));
     }
 }
 
@@ -383,8 +372,9 @@ impl<'a> Parser<'a> {
         Ok((rest, Some(arrow)))
     }
 
-    /// `( FormalParameters ) =>`, tried once per `(`: the parameters are
-    /// read speculatively and the reading is dropped unless `=>` follows.
+    /// `( FormalParameters ) =>`: the text is read as parameters only when
+    /// `=>` follows its matching `)` (found by a bracket scan, so each `(` is
+    /// parsed once); otherwise it is left to `parenthesized_expression`.
     fn parenthesized_arrow(
         &self,
         i: &'a str,
@@ -392,67 +382,38 @@ impl<'a> Parser<'a> {
         is_async: bool,
         start: usize,
     ) -> PResult<'a, Option<Expression>> {
-        let key = self.offset(at_paren);
-        if self.failed_arrows.borrow().contains(&key) {
-            return Ok((i, None));
-        }
-
-        let attempt = {
-            self.speculative.set(self.speculative.get() + 1);
-            let _speculation = Speculation {
-                counter: &self.speculative,
-            };
-            self.arrow_parameters(at_paren)
-        };
-        let (rest, params) = match attempt {
-            Ok(parsed) => parsed,
-            Err(nom::Err::Error(_)) => {
-                self.failed_arrows.borrow_mut().insert(key);
-                return Ok((i, None));
-            }
-            Err(nom::Err::Failure(error)) => {
-                // The text is not valid parameters. It is an arrow with bad
-                // parameters only if `=>` follows it; otherwise it is a
-                // parenthesized expression (`({ ...b.c })`), read again by the
-                // caller. Every `(` inside is now marked, so the second
-                // reading tries no arrows and stays linear.
-                self.failed_arrows.borrow_mut().insert(key);
-                return match self.parenthesized_expression(at_paren) {
-                    Ok((after, _)) if !self.at_punct(after, "=>") => Ok((i, None)),
-                    Err(nom::Err::Failure(PError::Fatal(depth)))
-                        if depth.code == ErrorCode::Depth =>
-                    {
-                        Err(nom::Err::Failure(PError::Fatal(depth)))
-                    }
-                    _ => Err(nom::Err::Failure(error)),
+        match self.after_matching_paren(self.offset(at_paren)) {
+            AfterParen::Other => Ok((i, None)),
+            AfterParen::Colon { after_close } => {
+                // `(x): T => …` is TypeScript's result type on an arrow;
+                // `c ? (x) : y` is a conditional.
+                let after = self.src.get(after_close..).unwrap_or("");
+                let Ok((after, ())) = self.ws(after) else {
+                    return Ok((i, None));
                 };
+                if let Ok((after_type, _)) = self.type_annotation(after)
+                    && self.at_punct(after_type, "=>")
+                {
+                    let colon = self.offset(after);
+                    return self.removed(
+                        ErrorCode::ArrowType,
+                        colon,
+                        self.end_of(after_type),
+                        "a result type on an arrow function",
+                        "move the result type to a `function` declaration: `async function load(id: string): Promise<Task> { … }`",
+                    );
+                }
+                Ok((i, None))
             }
-            Err(error) => return Err(error),
-        };
-
-        if self.at_punct(rest, ":") {
-            // `(x): T => …`: TypeScript's result type on an arrow.
-            if let Ok((after_type, _)) = self.type_annotation(rest)
-                && self.at_punct(after_type, "=>")
-            {
-                let colon = self.offset(rest);
-                return self.removed(
-                    ErrorCode::ArrowType,
-                    colon,
-                    self.end_of(after_type),
-                    "a result type on an arrow function",
-                    "move the result type to a `function` declaration: `async function load(id: string): Promise<Task> { … }`",
-                );
+            AfterParen::Arrow => {
+                let (rest, params) = self.arrow_parameters(at_paren)?;
+                if !self.at_punct(rest, "=>") {
+                    return self.unexpected(rest, "`=>`");
+                }
+                let (rest, arrow) = self.arrow_rest(rest, params, is_async, start)?;
+                Ok((rest, Some(arrow)))
             }
-            self.failed_arrows.borrow_mut().insert(key);
-            return Ok((i, None));
         }
-        if !self.at_punct(rest, "=>") {
-            self.failed_arrows.borrow_mut().insert(key);
-            return Ok((i, None));
-        }
-        let (rest, arrow) = self.arrow_rest(rest, params, is_async, start)?;
-        Ok((rest, Some(arrow)))
     }
 
     /// `[no LineTerminator here] => ConciseBody`.
@@ -945,13 +906,7 @@ impl<'a> Parser<'a> {
     /// `TypeArgumentList` followed by `(` or a template. Otherwise returns
     /// and the `<` is a comparison (and G4 decides).
     fn refuse_call_type_arguments(&self, i: &'a str, start: usize) -> Result<(), nom::Err<PError>> {
-        let reading = {
-            self.speculative.set(self.speculative.get() + 1);
-            let _speculation = Speculation {
-                counter: &self.speculative,
-            };
-            self.type_arguments(i)
-        };
+        let reading = self.type_arguments(i);
         if let Ok((rest, _)) = reading
             && (self.at_punct(rest, "(") || rest.starts_with('`'))
         {

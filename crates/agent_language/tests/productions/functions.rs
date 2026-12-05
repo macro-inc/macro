@@ -61,6 +61,15 @@ fn arrow_functions() {
         "const r = a ? (x) => x : (y) => y;",
         "const r = (a) ? b : c;",
         "const f = async => async;",
+        // The `)` that closes the parameters is found past strings,
+        // templates, regular expressions and comments holding `)`.
+        "const f = (re = /\\)/) => re;",
+        "const f = (t = ')') => t;",
+        "const f = (t = `)${')'}`) => t;",
+        "const f = (x) /* ) */ => x;",
+        "const f = (x = a / b / 2) => x;",
+        "const f = (x = [(a)], y = { k: (b) }) => x;",
+        "const v = (a) / 2 + (b);",
         // Parentheses that start like parameters but are expressions.
         "const y = ([...[]] && 1);",
         "const y = ([...[a]]);",

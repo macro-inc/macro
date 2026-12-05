@@ -8,6 +8,8 @@ publish = false
 url = { workspace = true }
 axum = { workspace = true }
 macro_tower_layers = { path = "../macro_tower_layers" }
+macro_service_urls = { path = "../macro_service_urls" }
+public_address = { path = "../public_address" }
 secret_masking = { path = "../secret_masking" }
 opentelemetry = { workspace = true, features = ["trace"] }
 tracing-opentelemetry = { workspace = true }

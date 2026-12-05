@@ -6,6 +6,7 @@ exclude = ["vendor", "crates/password_import/fuzz", "crates/agent_language/fuzz"
 
 members = [
   "crates/pg_conflict_retry",
+  "crates/agent_permissions",
   "crates/passwords",
   "crates/password_events",
   "crates/password_realtime",
@@ -41,6 +42,7 @@ members = [
   "crates/agent_language",
   "crates/agent_correlation",
   "crates/code_mode_assets",
+  "crates/sdk_catalog",
   "crates/dynamic_ui",
   "crates/agent_inmem",
   "crates/agent_runtime_protocol", "crates/agent_session", "crates/agent_session_realtime",
@@ -172,6 +174,7 @@ members = [
   "crates/messages",
   "crates/model_owner",
   "crates/connectors",
+  "crates/public_address",
   "crates/mcp_toolset",
   "crates/natural_time",
   "crates/notification_inbox",

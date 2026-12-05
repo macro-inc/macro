@@ -2,7 +2,9 @@
  * Read the SDK's declarations and write the MCP operation catalog
  * (`src/generated/catalog.ts`): one operation per public method of every
  * namespace under `Macro` and every handle class, with parameter schemas
- * from its TypeScript types and the hint class from its TSDoc tags.
+ * from its TypeScript types and the hint class from its TSDoc tags. Also
+ * writes the SDK kind table (`src/generated/kinds.json`, see
+ * `kind-table.ts`) that agent permissions are checked against.
  *
  * Usage: bun scripts/generate.ts
  *
@@ -16,26 +18,45 @@
 import { dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript6';
-import { entityDirectories } from '../../code-mode-sdk/scripts/catalog';
 import type {
   Catalog,
   HandleReference,
   HintClass,
   Operation,
   Parameter,
-  PathStep,
   Property,
   Schema,
 } from '../src/catalog';
 import { buildTools } from '../src/tools';
+import { buildKindTable } from './kind-table';
+import {
+  checker,
+  className,
+  classOf,
+  description,
+  docText,
+  excludedReason,
+  extendsClass,
+  groupOf,
+  groupRouting,
+  hasModifier,
+  hintClasses,
+  lowerFirst,
+  macroClass,
+  methodsOf,
+  publicMethods,
+  returnShape,
+  sdkClasses,
+  staticById,
+  stepsOf,
+} from './sdk';
 
-const sdkRoot = fileURLToPath(new URL('../../sdk/', import.meta.url));
 const outputPath = fileURLToPath(
   new URL('../src/generated/catalog.ts', import.meta.url)
 );
-
-/** Methods every handle has that operations don't wrap. */
-const SKIPPED_METHODS = new Set(['byId', 'toJSON']);
+const kindTablePath = fileURLToPath(
+  new URL('../src/generated/kinds.json', import.meta.url)
+);
 
 /** Types whose values MCP's JSON arguments cannot carry. */
 const OPAQUE_TYPES = new Set([
@@ -56,79 +77,13 @@ const OPAQUE_TYPES = new Set([
   'WeakMap',
 ]);
 
-const program = ts.createProgram([`${sdkRoot}src/macro.ts`], {
-  strict: true,
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  skipLibCheck: true,
-});
-const checker = program.getTypeChecker();
 const errors = new Set<string>();
-
-function isSdkSource(file: ts.SourceFile) {
-  return (
-    file.fileName.startsWith(`${sdkRoot}src/`) &&
-    !file.fileName.endsWith('.test.ts')
-  );
-}
-
-function classOf(type: ts.Type): ts.ClassDeclaration | undefined {
-  const declaration = type.getSymbol()?.declarations?.[0];
-  if (!declaration || !ts.isClassDeclaration(declaration)) return undefined;
-  return isSdkSource(declaration.getSourceFile()) ? declaration : undefined;
-}
-
-function className(declaration: ts.ClassDeclaration) {
-  if (!declaration.name) throw new Error('anonymous SDK class');
-  return declaration.name.text;
-}
-
-function hasModifier(node: ts.Node, flag: ts.ModifierFlags) {
-  return (ts.getCombinedModifierFlags(node as ts.Declaration) & flag) !== 0;
-}
-
-function isPublicMember(member: ts.ClassElement) {
-  if (
-    hasModifier(member, ts.ModifierFlags.Private | ts.ModifierFlags.Protected)
-  )
-    return false;
-  if (!member.name || ts.isComputedPropertyName(member.name)) return false;
-  const name = member.name.getText();
-  return !name.startsWith('_') && !name.startsWith('#');
-}
-
-/** The raw TSDoc block above a declaration, tags included. */
-function docText(node: ts.Node) {
-  return ts
-    .getJSDocCommentsAndTags(node)
-    .map((doc) => doc.getText())
-    .join('\n');
-}
-
-function description(symbol: ts.Symbol | undefined) {
-  if (!symbol) return '';
-  return ts
-    .displayPartsToString(symbol.getDocumentationComment(checker))
-    .trim();
-}
-
-function excludedReason(node: ts.Node) {
-  return /@mcp-exclude\s+([^\n*]+)/.exec(docText(node))?.[1]?.trim();
-}
 
 type Hints = { hint: HintClass; openWorld: boolean; idempotent: boolean };
 
 function hintsOf(where: string, node: ts.Node): Hints | undefined {
   const text = docText(node);
-  const classes = (
-    [
-      ['read', /@readonly\b/],
-      ['write', /@write\b/],
-      ['send', /@send\b/],
-      ['delete', /@destructive\b/],
-    ] as const
-  ).filter(([, tag]) => tag.test(text));
+  const classes = hintClasses(node);
   const [only, ...more] = classes;
   if (!only || more.length) {
     errors.add(
@@ -137,33 +92,18 @@ function hintsOf(where: string, node: ts.Node): Hints | undefined {
     return undefined;
   }
   return {
-    hint: only[0],
+    hint: only,
     // Sending leaves Macro by definition.
-    openWorld: only[0] === 'send' || /@openworld\b/.test(text),
-    idempotent: only[0] === 'read' || /@idempotent\b/.test(text),
+    openWorld: only === 'send' || /@openworld\b/.test(text),
+    idempotent: only === 'read' || /@idempotent\b/.test(text),
   };
 }
-
-const sdkClasses = program
-  .getSourceFiles()
-  .filter(isSdkSource)
-  .flatMap((file) => file.statements.filter(ts.isClassDeclaration))
-  .sort((left, right) => className(left).localeCompare(className(right)));
 
 // Handle classes: SDK classes with a `static byId`, minted from a reference.
 
 const handles = new Map<string, HandleReference>();
 const handleDeclarations = new Map<string, ts.ClassDeclaration>();
 const unaddressable = new Map<string, string>();
-
-function staticById(declaration: ts.ClassDeclaration) {
-  return declaration.members.find(
-    (member): member is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(member) &&
-      hasModifier(member, ts.ModifierFlags.Static) &&
-      member.name.getText() === 'byId'
-  );
-}
 
 /** Register `declaration` as a handle, or record why it can't be one. */
 function addressable(declaration: ts.ClassDeclaration): boolean {
@@ -219,21 +159,6 @@ function addressable(declaration: ts.ClassDeclaration): boolean {
   }
   handles.set(name, { ...reference, parameters });
   return true;
-}
-
-/** Whether `declaration` extends `ancestor`, directly or through others. */
-function extendsClass(
-  declaration: ts.ClassDeclaration,
-  ancestor: ts.ClassDeclaration
-): boolean {
-  const base = declaration.heritageClauses?.find(
-    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
-  )?.types[0];
-  const parent = base
-    ? classOf(checker.getTypeAtLocation(base.expression))
-    : undefined;
-  if (!parent) return false;
-  return parent === ancestor || extendsClass(parent, ancestor);
 }
 
 /** A reference that is one plain id, which a Macro URL can stand for. */
@@ -547,134 +472,6 @@ function convertObject(type: ts.Type, failures: string[]): Schema {
 
 // Methods to operations.
 
-function returnShape(method: ts.MethodDeclaration) {
-  const signature = checker.getSignatureFromDeclaration(method);
-  if (!signature) throw new Error(`no signature for ${method.name.getText()}`);
-  const returned = checker.getReturnTypeOfSignature(signature);
-  const awaited = checker.getAwaitedType(returned) ?? returned;
-  const iterable = checker
-    .getPropertiesOfType(returned)
-    .some((property) => property.name.startsWith('__@asyncIterator'));
-  const sync = checker.getAwaitedType(returned) === returned;
-  return { returned: awaited, iterable, sync };
-}
-
-function isSubObject(type: ts.Type) {
-  const declaration = classOf(type);
-  return (
-    declaration !== undefined &&
-    !staticById(declaration) &&
-    publicMethods(declaration).length > 0
-  );
-}
-
-function publicMethods(declaration: ts.ClassDeclaration) {
-  return declaration.members.filter(
-    (member): member is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(member) &&
-      !hasModifier(member, ts.ModifierFlags.Static) &&
-      isPublicMember(member) &&
-      !SKIPPED_METHODS.has(member.name.getText())
-  );
-}
-
-/** A class's own methods, plus those of the abstract bases it extends. */
-function methodsOf(declaration: ts.ClassDeclaration) {
-  const methods = new Map<string, ts.MethodDeclaration>();
-  let current: ts.ClassDeclaration | undefined = declaration;
-  while (current) {
-    for (const method of publicMethods(current))
-      if (!methods.has(method.name.getText()))
-        methods.set(method.name.getText(), method);
-    const base: ts.ExpressionWithTypeArguments | undefined =
-      current.heritageClauses?.find(
-        (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
-      )?.types[0];
-    const parent: ts.ClassDeclaration | undefined = base
-      ? classOf(checker.getTypeAtLocation(base.expression))
-      : undefined;
-    current =
-      parent && hasModifier(parent, ts.ModifierFlags.Abstract)
-        ? parent
-        : undefined;
-  }
-  return [...methods.values()];
-}
-
-/** Readonly properties and argument-free calls leading to sub-objects. */
-function stepsOf(declaration: ts.ClassDeclaration) {
-  const steps: { step: PathStep; target: ts.ClassDeclaration }[] = [];
-  for (const member of declaration.members) {
-    if (!isPublicMember(member) || hasModifier(member, ts.ModifierFlags.Static))
-      continue;
-    if (
-      ts.isPropertyDeclaration(member) &&
-      hasModifier(member, ts.ModifierFlags.Readonly)
-    ) {
-      const type = checker.getTypeAtLocation(member);
-      const target = classOf(type);
-      if (target && isSubObject(type))
-        steps.push({
-          step: { name: member.name.getText(), call: false },
-          target,
-        });
-    }
-    if (ts.isMethodDeclaration(member) && member.parameters.length === 0) {
-      const { returned, sync } = returnShape(member);
-      const target = classOf(returned);
-      if (sync && target && isSubObject(returned))
-        steps.push({
-          step: { name: member.name.getText(), call: true },
-          target,
-        });
-    }
-  }
-  return steps;
-}
-
-function lowerFirst(name: string) {
-  return name.charAt(0).toLowerCase() + name.slice(1);
-}
-
-/**
- * Tool group names for entity directories whose own name says little to a
- * model or a reviewer, and for directories code mode doesn't route on that
- * still deserve a group of their own. Every other directory keeps its name.
- */
-const GROUP_NAMES: Readonly<Record<string, string>> = {
-  'account-managers': 'account_managers',
-  foreign: 'linked_items',
-  harnesses: 'agent_hosts',
-  messages: 'comments',
-  'task-templates': 'tasks',
-  'project-templates': 'projects',
-  time: 'tasks',
-};
-
-/**
- * What the groups code mode folds into its `core` entity are for. Code mode
- * takes one `@routing` sentence per entity, so these live here, not in the
- * SDK's TSDoc.
- */
-const GROUP_ROUTING: Readonly<Record<string, string>> = {
-  account_managers:
-    "Use when asking an agent account to manage the user's account, or approving, declining, listing or revoking those grants; not sharing a single item.",
-  comments:
-    'Use when replying to, editing, resolving or deleting a comment or comment thread on a document, channel, call, CRM record or initiative; not posting a new channel message (`macro.channels`).',
-};
-
-function groupOf(declaration: ts.ClassDeclaration) {
-  const path = relative(`${sdkRoot}src`, declaration.getSourceFile().fileName);
-  const [top, directory] = path.split('/');
-  if (top !== 'entities' || !directory) return 'core';
-  const named = GROUP_NAMES[directory];
-  if (named) return named;
-  // The same entities code mode routes on; the rest is shared plumbing.
-  return entityDirectories.includes(directory)
-    ? directory.replaceAll('-', '_')
-    : 'core';
-}
-
 const operations: Operation[] = [];
 const reached = new Set<ts.ClassDeclaration>();
 const RESERVED_INPUTS = new Set(['op', 'maxItems']);
@@ -778,13 +575,6 @@ function addOperations(
   }
 }
 
-const macroFile = program.getSourceFile(`${sdkRoot}src/macro.ts`);
-const macroClass = macroFile?.statements.find(
-  (statement): statement is ts.ClassDeclaration =>
-    ts.isClassDeclaration(statement) && statement.name?.text === 'Macro'
-);
-if (!macroClass) throw new Error('Macro class not found');
-
 // Namespaces are `Macro`'s readonly properties, recursively.
 // The client's own methods (`myPrincipalId`) are about who the caller is.
 addOperations(macroClass, { kind: 'namespace', path: [] }, 'macro', 'me');
@@ -835,16 +625,7 @@ for (const operation of operations) {
 }
 
 // What each group is for: its entity's one `@routing` sentence.
-const groups: Record<string, string> = {};
-for (const declaration of sdkClasses) {
-  const routing = /@routing\s+([^@]*?)\s*(?:\n\s*\*\s*@|\*\/)/s
-    .exec(docText(declaration))?.[1]
-    ?.replace(/\s*\n\s*\*\s*/g, ' ')
-    .trim();
-  if (routing) groups[groupOf(declaration)] ??= routing;
-}
-for (const [group, routing] of Object.entries(GROUP_ROUTING))
-  groups[group] ??= routing;
+const groups = groupRouting();
 for (const operation of operations)
   if (!groups[operation.group])
     errors.add(`group ${operation.group} has no @routing sentence`);
@@ -948,6 +729,10 @@ export const catalog: Catalog = ${JSON.stringify(catalog, null, 2)};
 
 await Bun.write(outputPath, output);
 
+// The code-mode assets stamp the real fingerprint; tests only read the shape.
+const { table: kindTable } = buildKindTable('sdk-mcp');
+await Bun.write(kindTablePath, `${JSON.stringify(kindTable, null, 2)}\n`);
+
 console.log(
-  `${operations.length} operations over ${handles.size} handle classes`
+  `${operations.length} operations over ${handles.size} handle classes; kind table: ${Object.keys(kindTable.receivers).length} receivers`
 );

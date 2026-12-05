@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT agent_id, updated_at\n            FROM agent_permission_agent_policy\n            WHERE policy_id = $1 AND user_id = $2\n            ORDER BY updated_at, agent_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c073dd02096cad02cf1ce3c3c275d6b0484f3f1218dc1b54548af33392d07f4f"
+}

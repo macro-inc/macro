@@ -134,6 +134,11 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
    * is the whole recording of a call never stopped or resumed).
    */
   readonly recording = {
+    /**
+     * The recording's bytes.
+     *
+     * @readonly
+     */
     bytes: async (options?: { part?: number }): Promise<Uint8Array> => {
       const blob = unwrap(
         await this.client.storage.getCallRecording({
