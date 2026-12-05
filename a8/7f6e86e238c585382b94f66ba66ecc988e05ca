@@ -1,0 +1,126 @@
+apps/web/src/features/block-model/views/mobile/model-header.tsx
+  s_088af639dfe27e::t_93ae2dfe956039 1-32
+apps/web/src/lib/core/constant/allBlocks.test.ts
+  s_088af639dfe27e::t_8933efe68c9be3 34-37
+apps/web/src/lib/core/blockMethodRegistry.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 36
+apps/web/src/features/block-model/primitives/create-model-viewer.test.ts
+  s_088af639dfe27e::t_9fd33ecfbef214 31-35
+  s_088af639dfe27e::t_8a655a2d14b498 1-30,36-161
+apps/web/src/lib/core/block.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 137,165
+rules/ast-grep/tsx-feature-layers-use-context.yml
+  s_088af639dfe27e::t_8933efe68c9be3 224-228
+apps/web/src/lib/core/component/EntityIcon.tsx
+  s_088af639dfe27e::t_0fd2bd2041cb11 81
+  s_088af639dfe27e::t_9fd33ecfbef214 38
+  s_088af639dfe27e::t_61deb72eefe783 236-241
+  s_088af639dfe27e::t_c0d18f577bcf15 242
+rules/ast-grep/ts-feature-data-no-ui.yml
+  s_088af639dfe27e::t_8933efe68c9be3 109-110
+apps/web/src/lib/core/component/FileList/constants.tsx
+  s_088af639dfe27e::t_f45b4e4e6b4f98 71
+apps/web/src/components/icon/system/regular/file-3d.svg
+  s_088af639dfe27e::t_beeea216b0eeb0 1-7
+apps/web/src/components/icon/system/bold/file-3d-bold.svg
+  s_088af639dfe27e::t_beeea216b0eeb0 1-7
+apps/web/src/features/block-model/core/model-file.ts
+  s_088af639dfe27e::t_9fd33ecfbef214 38,54,83
+  s_088af639dfe27e::t_9025158c9a5ab0 1-17,21-26,28-37,39-53,55-82,84-90
+  s_088af639dfe27e::t_97d75b50328924 18-20,27
+apps/web/src/features/block-model/views/model-viewer.tsx
+  s_088af639dfe27e::t_b099e1b736e861 2,8,32-39,49-50,52-56,58-63,65-66
+  s_088af639dfe27e::t_5eed1ce530cf65 1,3-7,9-31,40-48,51,57,64,67-105
+apps/web/src/features/block-model/model-block.tsx
+  s_088af639dfe27e::t_ef0ef0d306dfac 1-28,30-121
+  s_088af639dfe27e::t_9fd33ecfbef214 29
+apps/web/src/routes/routes.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 286
+apps/web/src/features/block-model/components/model-unavailable.tsx
+  s_088af639dfe27e::t_9be063901f7727 1-22
+apps/web/src/features/entity/utils/buildEntityData.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 117
+apps/web/src/features/next-soup/actions/make-download-action.test.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 68-69
+apps/web/src/features/next-soup/actions/make-download-action.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 40
+rules/ast-grep/tsx-feature-components-presentational.yml
+  s_088af639dfe27e::t_8933efe68c9be3 64
+apps/web/src/features/block-model/definition.test.ts
+  s_088af639dfe27e::t_d95e2e29643a40 1-96
+apps/web/src/features/block-model/definition.ts
+  s_088af639dfe27e::t_a9ace33a38d601 1-53
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_088af639dfe27e::t_f261815512af5a 1089-1098
+  s_088af639dfe27e::t_0097c68b2d7035 1088
+apps/web/src/features/agent-cards/core/labels.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 16-17
+apps/web/src/features/block-model/views/model-header.tsx
+  s_088af639dfe27e::t_93ae2dfe956039 1-43
+rules/ast-grep/tsx-feature-core-pure.yml
+  s_088af639dfe27e::t_8933efe68c9be3 63
+rules/ast-grep/tsx-feature-data-no-ui.yml
+  s_088af639dfe27e::t_8933efe68c9be3 109-110
+rules/ast-grep/ts-feature-layers-use-context.yml
+  s_088af639dfe27e::t_8933efe68c9be3 224-228
+apps/web/src/lib/constants/block-registry.ts
+  s_088af639dfe27e::t_f45b4e4e6b4f98 22-23
+rules/ast-grep/ts-feature-components-presentational.yml
+  s_088af639dfe27e::t_8933efe68c9be3 64
+apps/web/src/features/block-model/primitives/webgl-support.ts
+  s_088af639dfe27e::t_9fd33ecfbef214 7
+  s_088af639dfe27e::t_9be063901f7727 1-6,8-17
+apps/web/src/features/block-model/views/shared/model-header-parts.tsx
+  s_088af639dfe27e::t_93ae2dfe956039 1-50
+rules/ast-grep/ts-feature-core-pure.yml
+  s_088af639dfe27e::t_8933efe68c9be3 63
+apps/web/src/features/block-model/core/model-file.test.ts
+  s_088af639dfe27e::t_1936dea633a5b6 32-38
+  s_088af639dfe27e::t_97d75b50328924 1-31,39-40
+apps/web/src/features/block-model/primitives/create-model-viewer.ts
+  s_088af639dfe27e::t_c8e51418eca5d9 1-11,14-21,29-75,77-85,90-95,98-115
+  s_088af639dfe27e::t_9fd33ecfbef214 22-28
+  s_088af639dfe27e::t_bff320e8f229cd 12-13,76
+  s_088af639dfe27e::t_76a763ddebb1bc 86-89,96-97
+apps/web/src/features/block-model/components/model-viewport.tsx
+  s_088af639dfe27e::t_9be063901f7727 1-3,5,8-21,23-26
+  s_088af639dfe27e::t_f0646d78a6d4b2 4,6-7,22
+apps/web/src/features/block-model/AGENTS.md
+  s_ad2b174e5eab3c::t_30f7d62e745d25 1-37
+apps/web/src/features/block-model/CLAUDE.md
+  s_ad2b174e5eab3c::t_2d9ff356c9bdbb 1
+rules/ast-grep/tsx-no-device-composition.yml
+  s_35064523eca3b7::t_30cee78a5d0a2b 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a87f6e86e238c585382b94f66ba66ecc988e05ca",
+  "prompts": {},
+  "sessions": {
+    "s_088af639dfe27e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28ced192-2f03-4383-b94d-1229ee96c4b7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35064523eca3b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db72c3ed-9c57-4421-ae16-e4cca6fdfe2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
