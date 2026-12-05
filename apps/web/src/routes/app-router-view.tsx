@@ -19,6 +19,7 @@ import {
   HomeDetailRouteView,
 } from '@app/features/home/home-view';
 import { HomeRouteView } from '@app/features/home/route-views';
+import { PasswordsViewSkeleton } from '@app/features/passwords/passwords-view-skeleton';
 import { ReviewsViewSkeleton } from '@app/features/reviews-view/reviews-view-skeleton';
 import { TasksViewSkeleton } from '@app/features/tasks-view/tasks-view-skeleton';
 import { TeamInviteAcceptance } from '@app/features/team-invitations/TeamInviteAcceptance';
@@ -445,7 +446,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={passwordsRoute}
           component={PasswordsRouteView}
-          loading={RouteSkeleton}
+          loading={PasswordsViewSkeleton}
         />
         <Route
           definition={notificationsRoute}
