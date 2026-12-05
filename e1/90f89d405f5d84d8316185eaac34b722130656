@@ -1,0 +1,97 @@
+crates/agent_language/tests/table.rs
+  s_ad2b174e5eab3c::t_44c1eb8e1da7d0 6,11-18,34-37
+  s_ad2b174e5eab3c::t_ca08462d3ac712 42-55
+.github/workspace-dep-closures.json
+  s_ad2b174e5eab3c::t_a41aeb517591bf 1469-1470
+crates/agent_language/src/analyze/call.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 17,288,290,296,311,319,344
+crates/agent_language/tests/properties.rs
+  s_ad2b174e5eab3c::t_c25907417bd410 163,185-186,190-191
+crates/agent_language/src/table.rs
+  s_ad2b174e5eab3c::t_ca08462d3ac712 107-111
+  s_ad2b174e5eab3c::t_68a2d4d7b56934 1-5,7,9,11,13,15,26,28,37,39,46-51,54-59,64-67,70-84,86-87,91-93,97-102,115-137,140-144,146-147,150-152,154-158,160-163,165-170,172-179
+crates/agent_language/tests/examples.rs
+  s_ad2b174e5eab3c::t_ca08462d3ac712 133-136,139-143
+  s_ad2b174e5eab3c::t_67a42266d0c9c8 125-132,137-138,144-146,155-157
+crates/agent_language/tests/fixtures/tables/sdk.json
+  s_ad2b174e5eab3c::t_b0dcc32d0e3526 19-105,124,509,740,1137,1200,1619,1909,2023,2056,2071,2199,2478,3144,3209,3278,3469,3893,3946,4195,4453,4552,4811,4911,5651,5716,5785,5821,6592,6657,6726,6925,7061,7158,7371,7533,7628,7703,7832,7915,7996
+crates/agent_language/src/analyze/messages.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 5,115,119-121
+crates/agent_language/src/analyze/member.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 14,195,197,202,216,223,240,274,315
+crates/agent_language/tests/properties.proptest-regressions
+  s_ad2b174e5eab3c::t_44c1eb8e1da7d0 1-10
+crates/agent_language/src/lib.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 35
+crates/agent_language/tests/fixtures/tables/derive_sdk.py
+  s_ad2b174e5eab3c::t_b0dcc32d0e3526 6-7,91,111-114
+  s_ad2b174e5eab3c::t_c25907417bd410 110
+crates/agent_language/tests/fixtures/tables/minimal.json
+  s_ad2b174e5eab3c::t_c25907417bd410 4-10,13,15-23,30,32-67,72,74-121,128-146,148-161
+crates/agent_language/src/table/test.rs
+  s_ad2b174e5eab3c::t_fbf9e2571b8dbf 1-2,5-37,40-41,45-47,49,52-53,56-57,59-68,73,77-79,81-82,84-91
+  s_ad2b174e5eab3c::t_ca08462d3ac712 70-71
+crates/agent_language/src/analyze/annot.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 69
+crates/agent_language/src/analyze/function.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 263,629,637,640
+crates/agent_language/src/analyze.rs
+  s_ad2b174e5eab3c::t_06e70fc822211a 29,179,201
+crates/agent_language/Cargo.toml
+  s_ad2b174e5eab3c::t_06e70fc822211a 11
+crates/agent_language/tests/support/table_strategy.rs
+  s_ad2b174e5eab3c::t_290bb79ff0d144 174
+  s_ad2b174e5eab3c::t_c25907417bd410 122
+Cargo.lock
+  s_ad2b174e5eab3c::t_5340cce2f8c200 949
+crates/agent_language/AGENTS.md
+  s_ad2b174e5eab3c::t_6c7e0d30dc1b12 52-54
+crates/agent_language/tests/snapshots/examples__example_01_list_and_update_tasks_embedded.snap
+  s_ad2b174e5eab3c::t_3c2a003fb0a9ac 1-9
+crates/agent_language/tests/snapshots/examples__example_02_check_then_create_embedded.snap
+  s_ad2b174e5eab3c::t_108380737205cf 1-6
+crates/agent_language/tests/snapshots/examples__example_03_read_documents_embedded.snap
+  s_ad2b174e5eab3c::t_7dc0091f41f1a7 1-6
+crates/agent_language/tests/snapshots/examples__example_04_send_a_message_with_a_mention_embedded.snap
+  s_ad2b174e5eab3c::t_e7f67fcb63aec9 1-9
+crates/agent_language/tests/snapshots/examples__example_05_fan_out_with_a_typed_helper_embedded.snap
+  s_ad2b174e5eab3c::t_80b55db6ac1cc0 1-10
+crates/agent_language/tests/snapshots/examples__example_06_drafts_with_a_module_embedded.snap
+  s_ad2b174e5eab3c::t_4ec8e060e50e39 1-7
+crates/agent_language/tests/snapshots/examples__example_07_render_a_canvas_embedded.snap
+  s_ad2b174e5eab3c::t_b610d95233a7f4 1-9
+crates/agent_language/tests/snapshots/examples__example_08_present_a_view_embedded.snap
+  s_ad2b174e5eab3c::t_568bbd109e8aeb 1-6
+crates/agent_language/tests/snapshots/examples__example_09_module_then_write_and_share_embedded.snap
+  s_ad2b174e5eab3c::t_cd66736d32bc6f 1-13
+crates/agent_language/tests/snapshots/examples__example_10_search_across_kinds_embedded.snap
+  s_ad2b174e5eab3c::t_ce2dbd22b347f4 1-19
+crates/agent_language/tests/snapshots/examples__example_11_task_with_assignee_and_due_date_embedded.snap
+  s_ad2b174e5eab3c::t_10403603eba185 1-8
+crates/agent_language/tests/snapshots/examples__example_12_routine_embedded.snap
+  s_ad2b174e5eab3c::t_ebf06aafbbc57c 1-5
+crates/agent_language/tests/snapshots/examples__example_13_edit_documents_and_report_failures_embedded.snap
+  s_ad2b174e5eab3c::t_ee56aa53e98f43 1-6
+crates/agent_language/tests/snapshots/examples__example_14_one_helper_for_two_classes_embedded.snap
+  s_ad2b174e5eab3c::t_74f6940309c258 1-10
+crates/agent_language/tests/snapshots/examples__example_15_share_a_document_embedded.snap
+  s_ad2b174e5eab3c::t_050c5314b1854f 1-9
+crates/agent_language/tests/snapshots/examples__example_16_count_with_a_map_embedded.snap
+  s_ad2b174e5eab3c::t_6cfca48fc5021d 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e190f89d405f5d84d8316185eaac34b722130656",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
