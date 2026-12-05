@@ -1,0 +1,45 @@
+docs/agent-guide/README.md
+  s_bfa77acc1d0294::t_f6f6a28e983742 12
+apps/web/src/features/block-model/components/display-panel.tsx
+  s_bfa77acc1d0294::t_234461dbaa5c8b 170
+apps/web/src/features/block-model/components/animation-bar.tsx
+  s_bfa77acc1d0294::t_dc300c153f2817 61,83,92
+apps/web/src/features/block-model/components/viewer-popover.tsx
+  s_bfa77acc1d0294::t_dc300c153f2817 44
+docs/agent-guide/documents.md
+  s_bfa77acc1d0294::t_f6f6a28e983742 2259-2324
+apps/web/src/features/block-model/AGENTS.md
+  s_bfa77acc1d0294::t_5ab8a9db51a26b 5-7,11-17,21-36,41
+apps/web/src/features/block-model/browser-test/README.md
+  s_bfa77acc1d0294::t_ac64ab0c649f0a 3-8,10-11,17-32,35-40,43-44
+apps/web/src/features/block-model/browser-test/fixture.tsx
+  s_bfa77acc1d0294::t_888ea37cc090c7 10,49-50,109-112,126-135,163
+apps/web/src/features/block-model/browser-test/model-block.browser.e2e.ts
+  s_bfa77acc1d0294::t_cf0831ff446cf9 69-81
+apps/web/src/features/block-model/components/help-sheet.tsx
+  s_2e37038c9657a9::t_ba29a820fec212 30-31,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8980c772a70f588b9086c64a9154bcd7650e4fc8",
+  "prompts": {},
+  "sessions": {
+    "s_2e37038c9657a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff633b0f-e85d-4aba-80c9-edcc6f5d3f64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_bfa77acc1d0294": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00dd01f7-6b21-492f-8573-a780bd94f347",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
