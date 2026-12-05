@@ -257,6 +257,8 @@ impl ExecutionCredentials for RunCredentials {
                 Some(SignedCorrelation {
                     id: correlation,
                     scope,
+                    // The gate sets this for runs it gated.
+                    permission_gated: false,
                 }),
             )
             .await
@@ -318,7 +320,11 @@ impl UserExecutionCredentials for UserRunCredentials {
                         tracing::error!(?error, "could not persist code-mode correlation");
                         CodeModeError::Unavailable
                     })?;
-                Some(SignedCorrelation { id, scope })
+                Some(SignedCorrelation {
+                    id,
+                    scope,
+                    permission_gated: false,
+                })
             }
             None => None,
         };

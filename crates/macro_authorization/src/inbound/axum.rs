@@ -6,6 +6,7 @@ mod harness;
 mod internal;
 mod macro_authorization;
 mod optional;
+mod permission_gated;
 mod policy;
 mod program;
 mod program_json;
@@ -54,6 +55,7 @@ pub use policy::{
     UserOrInternalCaller, UserOrInternalEntity, UserOrInternalService,
     UserOrInternalServiceAuthorization,
 };
+pub use permission_gated::{SDK_RECEIVER_HEADER, SdkReceiver, request_is_permission_gated};
 pub use program::{CODE_EXECUTION_HEADER, PROGRAM_SIGN_IN_REFUSAL, is_agent_run, is_program_run};
 pub use program_json::{request_is_program, rewrite_program_json};
 pub use user_api_key::USER_API_KEY_HEADER;
