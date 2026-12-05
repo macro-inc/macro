@@ -63,6 +63,14 @@ export function BulkAccess(props: {
   // Acting on access that is being read again could act on what has changed.
   const disabled = () => props.locked || applying() || props.summary.refreshing;
   const total = () => props.summary.total;
+  // Restrict removes channels whose names couldn't be read, which have no
+  // Remove of their own; its confirmation says so.
+  const unnamedChannels = () =>
+    props.summary.recipients.filter(
+      ({ recipient }) =>
+        recipient.t === 'channel' &&
+        props.recipientName(recipient) === undefined
+    ).length;
   const run = (action: AccessAction) => {
     setConfirming(undefined);
     props.onRun(action);
@@ -205,7 +213,7 @@ export function BulkAccess(props: {
                   fallback={
                     <SettingRow
                       title="Restrict access"
-                      state="Remove everyone above and turn off link and team sharing. Access through a parent folder stays."
+                      state="Remove everyone above and turn off link and team sharing. Access through a folder you didn't select stays."
                       action={
                         <Button
                           variant="secondary"
@@ -229,7 +237,16 @@ export function BulkAccess(props: {
                   >
                     Restrict access to {itemCount(props.summary.shared.length)}?
                     Everyone listed above loses access, and link and team
-                    sharing turn off. Access through a parent folder stays.
+                    sharing turn off. Access through a folder you didn't select
+                    stays.
+                    <Show when={unnamedChannels() > 0}>
+                      {' '}
+                      This includes{' '}
+                      {unnamedChannels() === 1
+                        ? 'a conversation'
+                        : `${unnamedChannels()} conversations`}{' '}
+                      whose name couldn't be loaded.
+                    </Show>
                   </ConfirmAction>
                 </Show>
               </Show>
@@ -387,8 +404,8 @@ function AccessNotices(props: { summary: AccessSummary }) {
         </Show>
         <Show when={props.summary.cascadingFolders > 0}>
           <li>
-            Removing someone from a folder also removes the access they had
-            through it to everything in the folder.
+            Taking access away from a folder also takes away the access it gave
+            to everything in the folder.
           </li>
         </Show>
       </ul>

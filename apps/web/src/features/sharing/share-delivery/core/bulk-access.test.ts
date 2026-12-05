@@ -105,7 +105,9 @@ describe('readItemAccess', () => {
     expect(readItemAccess('database', policy, grants, OWNER).link).toBe(
       undefined
     );
-    expect(readItemAccess('email', policy, grants, OWNER).team).toBe(false);
+    const email = readItemAccess('email', policy, grants, OWNER);
+    expect(email.team).toBe(false);
+    expect(email.link).toBe(undefined);
     const form = readItemAccess('form', policy, grants, OWNER);
     expect(form.channels.size).toBe(1);
     expect(form.people.size).toBe(0);
@@ -277,7 +279,7 @@ describe('summarizeAccess', () => {
     expect(summary.link.sweeps).toEqual({ items: 2, people: 2 });
   });
 
-  it('counts folders whose recipients reach everything inside them', () => {
+  it('counts folders whose sharing reaches everything inside them', () => {
     const summary = summarizeAccess([
       loaded('f', { channels: channels(['c1', 'view']) }, 'project'),
       loaded(
@@ -285,11 +287,12 @@ describe('summarizeAccess', () => {
         { people: new Map([['macro|guest@example.com', 'view']]) },
         'project'
       ),
+      loaded('t', { team: true }, 'project'),
       loaded('g', {}, 'project'),
       loaded('d', { channels: channels(['c1', 'view']) }),
     ]);
 
-    expect(summary.cascadingFolders).toBe(2);
+    expect(summary.cascadingFolders).toBe(3);
   });
 
   it('reports items still loading, unreadable or unsupported', () => {

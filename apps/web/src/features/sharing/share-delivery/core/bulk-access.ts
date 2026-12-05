@@ -57,9 +57,10 @@ const NO_CONTROLS = {
   team: false,
 } as const satisfies AccessControls;
 
-// The single-item Share dialog offers the same controls per kind. A folder or
-// email thread can still have a link (set by an agent or a team default), and
-// anyone with it can open the item.
+// The single-item Share dialog offers the same controls per kind. A folder can
+// still have a link (set by an agent or a team default), and anyone with it can
+// open the folder. An email thread starts without one and its permissions read
+// returns none, so the card can't show one.
 const ACCESS_CONTROLS = {
   document: ALL_CONTROLS,
   chat: ALL_CONTROLS,
@@ -67,7 +68,7 @@ const ACCESS_CONTROLS = {
   agent_session: ALL_CONTROLS,
   project: { ...ALL_CONTROLS, link: 'when-on' },
   database: { ...ALL_CONTROLS, link: false },
-  email: { ...ALL_CONTROLS, link: 'when-on', team: false },
+  email: { ...ALL_CONTROLS, link: false, team: false },
   // A form's public link is its audience, set on the form.
   form: { ...NO_CONTROLS, channels: true },
   initiative: NO_CONTROLS,
@@ -208,8 +209,8 @@ export type AccessSummary = {
   /** Items anyone but their owner has, which restricting changes. */
   readonly shared: readonly ItemKey[];
   /**
-   * Folders shared with anyone directly. Removing someone from a folder also
-   * removes the access they had through it to everything in the folder, as
+   * Folders shared with anyone directly or with the team. Taking access away
+   * from a folder also takes away what it gave everything in the folder, as
    * the folder's own Share dialog does.
    */
   readonly cascadingFolders: number;
@@ -310,7 +311,7 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
     cascadingFolders: loaded.filter(
       ({ item, access }) =>
         item.kind === 'project' &&
-        (access.channels.size > 0 || access.people.size > 0)
+        (access.channels.size > 0 || access.people.size > 0 || access.team)
     ).length,
   };
 }

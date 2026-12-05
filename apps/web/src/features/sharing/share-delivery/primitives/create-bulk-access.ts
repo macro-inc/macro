@@ -100,11 +100,13 @@ export function createBulkAccess(
           : summarizeAccessChange(action, results);
       span.setAttr('share.changed', outcome.changed.length);
       span.setAttr('share.failed', outcome.failed.length);
+      // A retry also reads again the items it couldn't, so the next one can
+      // include them.
+      const reread = previous
+        ? previous.failed.map(({ change }) => change.item)
+        : plan.map(({ item }) => item);
       await span.span('share.bulk_access.refresh', (refresh) =>
-        context.refresh(
-          plan.map(({ item }) => item),
-          refresh
-        )
+        context.refresh(reread, refresh)
       );
       setStatus({ t: 'done', outcome });
       return outcome;
