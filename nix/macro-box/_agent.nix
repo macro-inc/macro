@@ -32,6 +32,9 @@ let
   failures = "${state}/failed-boots";
   bootHead = "${state}/boot-head";
   restartFile = "${home}/.restart";
+  # The teammate guest daemon's credential and state (`teammates_admin guest
+  # serve`), root's, on the data disk; masked from the agent's sandbox.
+  guestState = "/home/.system/teammate-guest";
   # The volume is mounted at /home. This directory is outside the
   # unprivileged user's home so the image can trust a selection after reboot.
   runtimeBundles = "/home/.macro-agent-runtime";
@@ -324,6 +327,9 @@ let
       "-/run/macro-agent-inbox"
       # With no data disk, harnessd's state is outside the masked /home.
       "-${config.macro.box.harnessd.stateDirectory}"
+      # ProtectHome=tmpfs hides it already; this keeps it hidden should the
+      # sandbox ever bind more of /home. "-": absent until the first claim.
+      "-${guestState}"
     ];
     BindPaths = [ home ];
     ReadWritePaths = [ desktopRuntime ];
@@ -539,6 +545,28 @@ in
       default = mcpServers;
       description = "The stdio MCP servers the runtime gives every wake (MUPPET_MCP_SERVERS_JSON).";
     };
+    guest = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Run the teammate guest daemon (`teammates_admin guest serve`): it
+          claims this computer's credential from its enrollment and holds
+          its socket to the harness. Dark until the cut-over: off by default,
+          and nothing depends on it.
+        '';
+      };
+      package = lib.mkOption {
+        type = lib.types.package;
+        description = "teammates_admin, built without `mail` (`.#macro-box-teammate-guest`).";
+      };
+      stateDirectory = lib.mkOption {
+        type = lib.types.str;
+        readOnly = true;
+        default = guestState;
+        description = "Where the daemon keeps its credential: root's, masked from the agent.";
+      };
+    };
   };
 
   # Only an agent teammate's computer runs it.
@@ -670,6 +698,79 @@ in
         RestartPreventExitStatus = 79;
         # A call is a child process; a restart must not hang up on anyone.
         KillMode = "process";
+      };
+    };
+
+    # The teammate guest daemon: root, as its later commands install the
+    # agent's credentials and runtime, confined by its unit instead
+    # (`docs/design/teammates-control-plane.md`, "Privileges"). It serves no
+    # local socket.
+    # Its state directory, which its sandbox binds and so must exist before
+    # it starts; an ExecStartPre=+ can't make it (the unit's namespace is set
+    # up first, and fails on the missing bind).
+    systemd.services.teammate-guest-state = lib.mkIf cfg.guest.enable {
+      description = "Make the teammate guest daemon's state directory";
+      unitConfig.RequiresMountsFor = "/home";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.coreutils}/bin/install -d -m 0700 -o root -g root ${guestState}";
+      };
+    };
+    systemd.services.teammate-guest = lib.mkIf cfg.guest.enable {
+      description = "Teammate guest daemon: this computer's socket to the harness";
+      wantedBy = [ "macro-agent.target" ];
+      wants = [ "network-online.target" ];
+      requires = [ "teammate-guest-state.service" ];
+      after = [
+        "network-online.target"
+        "teammate-guest-state.service"
+      ];
+      unitConfig = {
+        RequiresMountsFor = "/home";
+        StartLimitIntervalSec = 0;
+      };
+      serviceConfig = {
+        ExecStart = "${lib.getExe cfg.guest.package} guest serve --from ${config.macro.box.enrollFrom} --state ${guestState}";
+        Restart = "always";
+        RestartSec = 2;
+        RestartSteps = 5;
+        RestartMaxDelaySec = 60;
+        UMask = "0077";
+        ProtectSystem = "strict";
+        ProtectHome = "tmpfs";
+        BindPaths = [ guestState ];
+        # The hello's Home Manager status.
+        BindReadOnlyPaths = [ "-${home}/.local/state/macro-home" ];
+        CapabilityBoundingSet = [
+          "CAP_CHOWN"
+          "CAP_DAC_OVERRIDE"
+          "CAP_FOWNER"
+          "CAP_SETUID"
+          "CAP_SETGID"
+          "CAP_KILL"
+        ];
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        RestrictSUIDSGID = true;
+        RestrictRealtime = true;
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        SystemCallArchitectures = "native";
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+          "AF_INET6"
+        ];
+        # Resumes jump the clock.
+        WatchdogSec = 0;
       };
     };
 

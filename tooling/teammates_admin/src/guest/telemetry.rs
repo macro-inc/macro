@@ -1,0 +1,91 @@
+//! The daemon's spans, to the deployment's telemetry intake over OTLP/HTTP,
+//! as macrod sends its own (`crates/coding_agent_worker/src/telemetry.rs`).
+//! Only `teammates.guest.*` spans leave the computer; logs go to stderr.
+
+use opentelemetry::trace::TracerProvider as _;
+use opentelemetry_otlp::{WithExportConfig as _, WithHttpConfig as _};
+use opentelemetry_sdk::trace::SdkTracerProvider;
+use tracing_subscriber::{Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _};
+
+use super::state::StoredDeployment;
+
+const SERVICE_NAME: &str = "teammate-guest";
+/// The header a computer names itself in to its telemetry intake (macrod's
+/// `COMPUTER_HEADER`).
+const COMPUTER_HEADER: &str = "x-macro-computer-id";
+const SPAN_PREFIX: &str = "teammates.guest.";
+
+/// The current span's W3C context on an outbound request, as
+/// `macro_tower_layers::inject_trace_headers` does; not that crate itself,
+/// which would bring tower and axum into the guest's build.
+pub(crate) fn inject_trace_headers(headers: &mut http::HeaderMap) {
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+
+    let context = tracing::Span::current().context();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject_context(&context, &mut opentelemetry_http::HeaderInjector(headers));
+    });
+}
+
+/// Flushes the exporter when dropped.
+pub(crate) struct Telemetry(Option<SdkTracerProvider>);
+
+impl Drop for Telemetry {
+    fn drop(&mut self) {
+        if let Some(provider) = &self.0
+            && let Err(error) = provider.shutdown()
+        {
+            eprintln!("teammate guest telemetry shutdown failed: {error}");
+        }
+    }
+}
+
+/// Install the process's tracing: stderr, and the intake when the
+/// deployment has one.
+pub(crate) fn install(deployment: &StoredDeployment) -> Telemetry {
+    let computer = deployment.computer_id.to_string();
+    let provider = deployment.telemetry_url.as_ref().and_then(|url| {
+        let exporter = opentelemetry_otlp::SpanExporter::builder()
+            .with_http()
+            .with_endpoint(format!("{}/v1/traces", url.as_str().trim_end_matches('/')))
+            .with_headers([(COMPUTER_HEADER.to_owned(), computer.clone())].into())
+            .build()
+            .inspect_err(|error| eprintln!("teammate guest telemetry is off: {error}"))
+            .ok()?;
+        Some(
+            SdkTracerProvider::builder()
+                .with_resource(
+                    opentelemetry_sdk::Resource::builder()
+                        .with_service_name(SERVICE_NAME)
+                        .with_attribute(opentelemetry::KeyValue::new(
+                            "computer_id",
+                            computer.clone(),
+                        ))
+                        .build(),
+                )
+                .with_batch_exporter(exporter)
+                .build(),
+        )
+    });
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let exported = provider.as_ref().map(|provider| {
+        tracing_opentelemetry::layer()
+            .with_tracer(provider.tracer(SERVICE_NAME))
+            .with_filter(tracing_subscriber::filter::filter_fn(|metadata| {
+                metadata.is_span() && metadata.name().starts_with(SPAN_PREFIX)
+            }))
+    });
+    let stderr = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .with_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        );
+    tracing_subscriber::registry()
+        .with(stderr)
+        .with(exported)
+        .init();
+    Telemetry(provider)
+}
