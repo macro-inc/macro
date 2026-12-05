@@ -6,6 +6,8 @@ use computer_types::EnrollmentGeneration;
 use firecracker_host_api::GuestImage;
 use teammate_guest_protocol::frame::{Build, Hello, HomeStatus, PROTOCOL_VERSION};
 
+use super::commands::CAPABILITIES;
+
 /// The image this boot runs, which `macro-restore` writes from MMDS.
 const IMAGE_FILE: &str = "/run/macro/image";
 /// The teammate's Home Manager state (`files/home-activate`, `files/home-rebuild`).
@@ -39,16 +41,16 @@ pub(crate) fn build() -> Build {
 }
 
 impl Machine {
-    /// The hello for a credential claimed for `generation`. Dark: it serves
-    /// no command yet, and installs no runtime.
-    pub fn hello(&self, generation: EnrollmentGeneration) -> Hello {
+    /// The hello for a credential claimed for `generation`, with the
+    /// selected `runtime`.
+    pub fn hello(&self, generation: EnrollmentGeneration, runtime: Option<String>) -> Hello {
         Hello {
             protocol: PROTOCOL_VERSION,
             build: build(),
-            capabilities: Vec::new(),
+            capabilities: CAPABILITIES.to_vec(),
             image: self.image(),
             generation: u64::from(generation.get()),
-            runtime: None,
+            runtime,
             home: self.home(),
         }
     }

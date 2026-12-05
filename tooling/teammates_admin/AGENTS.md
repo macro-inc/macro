@@ -4,7 +4,7 @@ The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
 (teammate runtime release channels) and `runtime` (the desired runtime, and
 one computer's update, through the control plane's `POST /internal/admin`,
-`crates/teammates_control`); `guest serve` is the root guest daemon on an agent computer. Add provisioning and removal under `agents`. Default features: `operator` (all but `guest`) and `mail` (Kafka's C library). The rollout
+`crates/teammates_control`); `guest serve` is the root guest daemon on an agent computer; its runtime commands drive the image's `macro-agent-runtime-update` behind `RuntimeTransaction` and keep outcomes until acked. Add provisioning and removal under `agents`. Default features: `operator` (all but `guest`) and `mail` (Kafka's C library). The rollout
 workflow builds `--no-default-features --features operator` musl-static; the computer image
 `--no-default-features`, free of sqlx, axum and AWS (so this crate is outside workspace-hack).
 
@@ -36,7 +36,7 @@ workflow builds `--no-default-features --features operator` musl-static; the com
 
 ## Checks
 
-`cargo test -p teammates_admin` (and `--no-default-features`); use cases are tested in `agent_mailbox`,
+`cargo test -p teammates_admin` (and `--no-default-features`; the guest's updater double is `src/guest/test-runtime-update`); use cases are tested in `agent_mailbox`,
 `team_agents` (both `--all-features`) and `hosted_runtimes`.
 
 ## Gotchas

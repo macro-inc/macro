@@ -1,0 +1,24 @@
+#!/bin/sh
+# A stand-in for `macro-agent-runtime-update` in the guest daemon's tests,
+# run through a symlink in a test's directory, which holds what it does:
+# `status-exit` (status's exit code), `output` (the lines submit prints; a
+# line `gate` waits for a line on the `gate` FIFO first) and `exit`
+# (submit's exit code). Submit keeps its stdin as `request`.
+dir=$(dirname "$0")
+case "$1" in
+  status)
+    exit "$(cat "$dir/status-exit")"
+    ;;
+  submit)
+    cat >"$dir/request"
+    while IFS= read -r line; do
+      if [ "$line" = gate ]; then
+        read -r _ <"$dir/gate"
+      else
+        printf '%s\n' "$line"
+      fi
+    done <"$dir/output"
+    exit "$(cat "$dir/exit")"
+    ;;
+esac
+exit 2

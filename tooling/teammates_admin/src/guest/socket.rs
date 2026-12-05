@@ -1,11 +1,15 @@
 //! The socket to the harness: `GET {agent_harness_url}/computers/guest/ws`
 //! with the credential as a bearer, the hello first, a ping every heartbeat,
 //! and closed after the silence limit. Frames can carry credentials, so
-//! their text is never logged.
+//! their text is never logged. Commands go to [`Commands`], which answers
+//! through whichever connection is up.
+
+use std::sync::Arc;
 
 use computer_id::ComputerId;
 use futures::{SinkExt as _, StreamExt as _};
 use teammate_guest_protocol::frame::{GuestFrame, HarnessFrame, Hello};
+use tokio::sync::mpsc::unbounded_channel;
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode, header};
@@ -15,6 +19,8 @@ use tracing::Instrument as _;
 use url::Url;
 
 use super::Timing;
+use super::commands::Commands;
+use super::runtime::RuntimeTransaction;
 use super::state::Credential;
 
 /// The harness's close codes (the contract's).
@@ -85,11 +91,12 @@ enum DialError {
 }
 
 /// Dial, send the hello, and hold the socket until it ends.
-pub(crate) async fn connect(
+pub(crate) async fn connect<Transaction: RuntimeTransaction>(
     target: &Target<'_>,
     hello: &Hello,
     timing: &Timing,
     attempt: u32,
+    commands: &Arc<Commands<Transaction>>,
 ) -> Session {
     let span = tracing::info_span!(
         "teammates.guest.connect",
@@ -130,7 +137,9 @@ pub(crate) async fn connect(
         ended = tracing::field::Empty,
         close_code = tracing::field::Empty,
     );
-    let end = hold(socket, timing).instrument(span.clone()).await;
+    let end = hold(socket, timing, commands)
+        .instrument(span.clone())
+        .await;
     span.record("ended", end.kind());
     if let SessionEnd::Closed { code: Some(code) } = end {
         span.record("close_code", code);
@@ -193,13 +202,43 @@ async fn dial(target: &Target<'_>, hello: &Hello, timing: &Timing) -> Result<Soc
     Ok(socket)
 }
 
-async fn hold(mut socket: Socket, timing: &Timing) -> SessionEnd {
+async fn hold<Transaction: RuntimeTransaction>(
+    socket: Socket,
+    timing: &Timing,
+    commands: &Arc<Commands<Transaction>>,
+) -> SessionEnd {
+    // The hello went out on the dial: unacked outcomes follow it.
+    let (frames, outgoing) = unbounded_channel();
+    let attachment = commands.attach(frames);
+    let end = exchange(socket, timing, commands, outgoing).await;
+    commands.detach(attachment);
+    end
+}
+
+async fn exchange<Transaction: RuntimeTransaction>(
+    mut socket: Socket,
+    timing: &Timing,
+    commands: &Arc<Commands<Transaction>>,
+    mut outgoing: tokio::sync::mpsc::UnboundedReceiver<GuestFrame>,
+) -> SessionEnd {
     let mut heartbeat =
         tokio::time::interval_at(Instant::now() + timing.heartbeat, timing.heartbeat);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last_heard = Instant::now();
     loop {
         tokio::select! {
+            Some(frame) = outgoing.recv() => {
+                let text = match serde_json::to_string(&frame) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        tracing::error!(error = %error, "a guest frame could not be encoded");
+                        continue;
+                    }
+                };
+                if socket.send(Message::text(text)).await.is_err() {
+                    return SessionEnd::Closed { code: None };
+                }
+            }
             _ = heartbeat.tick() => {
                 if socket.send(Message::Ping(Default::default())).await.is_err() {
                     return SessionEnd::Closed { code: None };
@@ -220,7 +259,7 @@ async fn hold(mut socket: Socket, timing: &Timing) -> SessionEnd {
                 };
                 last_heard = Instant::now();
                 match message {
-                    Message::Text(text) => receive(&text),
+                    Message::Text(text) => receive(&text, commands),
                     Message::Close(frame) => {
                         let end = SessionEnd::from_close(frame.as_ref());
                         // Completes the closing handshake.
@@ -237,18 +276,11 @@ async fn hold(mut socket: Socket, timing: &Timing) -> SessionEnd {
     }
 }
 
-/// A harness frame. Dark: the guest serves no command yet, so it records
-/// what arrived and answers nothing.
-fn receive(text: &str) {
+/// A harness frame.
+fn receive<Transaction: RuntimeTransaction>(text: &str, commands: &Arc<Commands<Transaction>>) {
     match serde_json::from_str::<HarnessFrame>(text) {
-        Ok(HarnessFrame::Command { envelope }) => tracing::warn!(
-            command_id = %envelope.id,
-            capability = ?envelope.command.capability(),
-            "the harness sent a command this guest doesn't serve"
-        ),
-        Ok(HarnessFrame::Ack { id }) => {
-            tracing::warn!(command_id = %id, "the harness acked an outcome this guest never sent");
-        }
+        Ok(HarnessFrame::Command { envelope }) => commands.receive(envelope),
+        Ok(HarnessFrame::Ack { id }) => commands.ack(id),
         Err(_) => tracing::warn!("the harness sent a frame that is not a HarnessFrame"),
     }
 }
