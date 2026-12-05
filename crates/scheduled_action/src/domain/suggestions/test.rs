@@ -1615,7 +1615,9 @@ async fn a_drafting_session_reads_the_streams_found_as_untrusted_data() {
 
 /// The service with the person's flag `flag`, saving code steps as mined
 /// routines are, and its store.
-fn mining(flag: bool) -> (
+fn mining(
+    flag: bool,
+) -> (
     RoutineSuggestionService<
         CodeTestService,
         FakeRepo,

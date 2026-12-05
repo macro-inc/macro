@@ -13,8 +13,7 @@ use crate::{
     domain::{
         model::{
             CrmRecordLink, EmailAttachmentInput, EmailAttachmentProperty, EmailSourceTask,
-            PropertyRow,
-            SystemPropertyError, SystemPropertyKey,
+            PropertyRow, SystemPropertyError, SystemPropertyKey,
         },
         port::SystemPropertiesRepository,
     },
@@ -228,9 +227,7 @@ where
         days: u16,
         limit: u16,
     ) -> Result<Vec<EmailSourceTask>, SystemPropertyError> {
-        self.repository
-            .email_source_tasks(owner, days, limit)
-            .await
+        self.repository.email_source_tasks(owner, days, limit).await
     }
 }
 

@@ -777,7 +777,14 @@ async fn email_source_tasks_are_the_owners_recent_tasks_from_threads(
         set_task_reference(&pool, id, source, &thread.to_string(), "THREAD").await?;
     }
     set_task_reference(&pool, "older", source, &older_thread.to_string(), "THREAD").await?;
-    set_task_reference(&pool, "from-a-channel", source, &thread.to_string(), "CHANNEL").await?;
+    set_task_reference(
+        &pool,
+        "from-a-channel",
+        source,
+        &thread.to_string(),
+        "CHANNEL",
+    )
+    .await?;
     set_task_reference(
         &pool,
         "older",

@@ -10,10 +10,10 @@ use bot_id::BotId;
 use feature_flags::outbound::fake::FakeFeatureFlags;
 use feature_flags::{FlagSnapshot, FlagValue};
 use model_owner::CreationPrincipal;
+use scheduled_action::domain::suggestions::mine::Mined;
 use scheduled_action::domain::suggestions::model::{
     RetireSuggestion, RoutineSuggestions, SuggestOutcome, SuggestRequest, SuggestionReview,
 };
-use scheduled_action::domain::suggestions::mine::Mined;
 use scheduled_action::domain::suggestions::work::{Does, WorkStream};
 use suggestions::domain::model::{
     AttachDraft, NewSuggestion, RetireSuggestionRequest, RewriteSuggestion, SuggestionCaller,

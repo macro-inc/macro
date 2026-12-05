@@ -53,9 +53,9 @@ use suggestions::domain::ports::GenerationSessions;
 use tracing::Instrument as _;
 
 use self::model::{
-    CheckedSuggestion, GenerationStatus, RetireSuggestion, ReviewedSuggestion, RoutineGenerationReport,
-    RoutineSuggestion, RoutineSuggestions, StoredPick, StoredSuggestion, SuggestOutcome,
-    SuggestRequest, SuggestedPick, SuggestionFrom, SuggestionReview,
+    CheckedSuggestion, GenerationStatus, RetireSuggestion, ReviewedSuggestion,
+    RoutineGenerationReport, RoutineSuggestion, RoutineSuggestions, StoredPick, StoredSuggestion,
+    SuggestOutcome, SuggestRequest, SuggestedPick, SuggestionFrom, SuggestionReview,
 };
 use suggestions::domain::service::{NEW_PER_GENERATION, OPEN_LIMIT};
 
@@ -1142,7 +1142,9 @@ pub fn fill(
     if mined_only {
         shown.retain_mut(|suggestion| {
             if suggestion.evidence.is_none() {
-                suggestion.surfaces.retain(|surface| *surface != Surface::Email);
+                suggestion
+                    .surfaces
+                    .retain(|surface| *surface != Surface::Email);
             }
             !suggestion.surfaces.is_empty()
         });
