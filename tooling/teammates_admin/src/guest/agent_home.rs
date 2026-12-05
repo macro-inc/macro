@@ -1,5 +1,6 @@
 //! What the daemon keeps in the agent's home for the harness: the screen's
-//! drive files (`screen.take`, `screen.release`), the clipboard's secret
+//! drive files (`screen.take`, `screen.release`) and harness id
+//! (`screen.identify`), the clipboard's secret
 //! marks (`clipboard.check`) and the Home Manager rebuild (`home.rebuild`).
 //!
 //! The agent runs as macro and can write its home, so every path below the
@@ -35,7 +36,8 @@ pub(crate) use home_manager::{HomeManagerUnit, SystemctlHomeManager};
 pub(crate) struct AgentHomeConfig {
     /// The agent's home (`/home/macro/agent`).
     pub home: PathBuf,
-    /// Its state directory, below `home` (`state`): the drive files.
+    /// Its state directory, below `home` (`state`): the drive files and
+    /// the harness id.
     pub state: PathBuf,
     /// Where the clipboard's secret marks are, below `state`
     /// (`shared/clipboard-secrets`).

@@ -739,7 +739,26 @@ sign-ins and restarting the daemon.
   replica (`teammates.guest.home_rebuild`). Deleted: `guest_files.rs` and its
   scripts, the clipboard's `CHECK_SCRIPT`, and `record_harness` (the
   `harness-id` file, written only after a harnessd connect, which agent
-  computers no longer make).
+  computers no longer make; `screen.identify` below writes it now).
+- **Harness id.** macrod's connect recorded `hosted_runtime.harness_id`
+  (`set_harness`), so it stayed NULL on cut-over agent computers. That broke
+  the captcha's take-over link and the web screen view's computer match
+  (`computer.harnessId`). A granted guest claim now records it in the
+  claim's transaction: the live `harnesses` row the enrollment pairs by
+  `computer_id`. Migration `20261206000000_hosted_runtime_harness_backfill`
+  fills it where it is NULL and is idempotent. The Claude sign-in refresh
+  reads `awake_person_computers`, which leaves agent computers out because
+  they run no harnessd.
+- **`screen.identify { harnessId }`.** The captcha reads `state/harness-id`,
+  which nothing wrote on a cut-over computer. A guest listing
+  `screenIdentify` is sent that same harness on every connect
+  (`teammates.guest.screen_identify`, through
+  `HarnessService::computer_harness`). The daemon writes the id plus a
+  newline through the same safe replace, and only when the id changed
+  (`teammates.guest.screen.identify`: `harness_id`, `changed`; outcome
+  `identified` or `failed`). It adds a capability: no protocol bump and no
+  stored state change. It reaches a computer through a harness deploy and an
+  image upgrade.
 - **Extensible capabilities.** The hello's list decodes into
   `Capabilities { known, unknown }`: an unknown name is recorded on
   `teammates.guest.connect` (`unknown_capability_count`,

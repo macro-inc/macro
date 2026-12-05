@@ -68,6 +68,9 @@ fn command(capability: Capability) -> GuestCommand {
                 note: Some("hand-back note".to_owned()),
             },
         }),
+        Capability::ScreenIdentify => GuestCommand::Screen(ScreenCommand::Identify {
+            harness_id: Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0a01),
+        }),
         Capability::ClipboardCheck => GuestCommand::Clipboard(ClipboardCommand::Check {}),
     }
 }
@@ -90,6 +93,7 @@ fn outcomes() -> Vec<GuestOutcome> {
         GuestOutcome::Screen(ScreenOutcome::Taken {}),
         GuestOutcome::Screen(ScreenOutcome::Released {}),
         GuestOutcome::Screen(ScreenOutcome::Superseded {}),
+        GuestOutcome::Screen(ScreenOutcome::Identified {}),
         GuestOutcome::Screen(ScreenOutcome::Failed {}),
         GuestOutcome::Clipboard(ClipboardOutcome::Clear {}),
         GuestOutcome::Clipboard(ClipboardOutcome::Secret {}),
@@ -290,6 +294,18 @@ fn a_screen_command_is_camel_case_and_refuses_a_stray_field() {
     );
     let stray = r#"{"area": "screen", "command": "take", "drive": {"id": "0123456789abcdef01234567", "driver": null, "takenAtMs": 1, "name": "x"}}"#;
     assert!(serde_json::from_str::<GuestCommand>(stray).is_err());
+
+    assert_eq!(
+        serde_json::to_value(command(Capability::ScreenIdentify)).expect("serializes"),
+        serde_json::json!({
+            "area": "screen",
+            "command": "identify",
+            "harnessId": "00000000-0000-7000-8000-000000000a01",
+        })
+    );
+    // Only an id: never a path or a line the agent's reader would take.
+    let not_an_id = r#"{"area": "screen", "command": "identify", "harnessId": "../harness-id\n"}"#;
+    assert!(serde_json::from_str::<GuestCommand>(not_an_id).is_err());
 }
 
 #[test]
