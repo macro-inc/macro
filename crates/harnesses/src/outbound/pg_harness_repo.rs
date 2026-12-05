@@ -173,15 +173,6 @@ impl TryFrom<HarnessRow> for Harness {
     }
 }
 
-fn pairing_status(status: &str) -> anyhow::Result<PairingStatus> {
-    match status {
-        "pending" => Ok(PairingStatus::Pending),
-        "approved" => Ok(PairingStatus::Approved),
-        "claimed" => Ok(PairingStatus::Claimed),
-        other => anyhow::bail!("unknown pairing status: {other}"),
-    }
-}
-
 async fn fetch_harness(
     executor: impl sqlx::PgExecutor<'_>,
     harness_id: Uuid,
@@ -239,13 +230,14 @@ impl HarnessRepo for PgHarnessRepo {
         sqlx::query!(
             r#"
             DELETE FROM harness_pairing_requests
-            WHERE expires_at <= now() AND status <> 'approved'
+            WHERE expires_at <= now() AND status <> $1
               AND NOT EXISTS (
                   SELECT 1 FROM harnesses h
                   WHERE h.id = harness_pairing_requests.harness_id
                     AND h.computer_id IS NOT NULL AND h.deleted_at IS NULL
               )
-            "#
+            "#,
+            PairingStatus::Approved as PairingStatus,
         )
         .execute(&self.pool)
         .await
@@ -263,9 +255,10 @@ impl HarnessRepo for PgHarnessRepo {
                 count(*) AS "total!",
                 count(*) FILTER (WHERE requested_name = $1) AS "with_same_name!"
             FROM harness_pairing_requests
-            WHERE status = 'pending' AND expires_at > now()
+            WHERE status = $2 AND expires_at > now()
             "#,
             requested_name,
+            PairingStatus::Pending as PairingStatus,
         )
         .fetch_one(&self.pool)
         .await
@@ -280,7 +273,8 @@ impl HarnessRepo for PgHarnessRepo {
     async fn get_pairing(&self, code: &str) -> Result<Option<PairingRow>, Self::Err> {
         let row = sqlx::query!(
             r#"
-            SELECT code, requested_name, host_info, status, created_at, expires_at
+            SELECT code, requested_name, host_info, status AS "status: PairingStatus",
+                created_at, expires_at
             FROM harness_pairing_requests
             WHERE code = $1
             "#,
@@ -299,7 +293,7 @@ impl HarnessRepo for PgHarnessRepo {
                     created_at: row.created_at,
                     expires_at: row.expires_at,
                 },
-                status: pairing_status(&row.status)?,
+                status: row.status,
             })
         })
         .transpose()
@@ -317,12 +311,14 @@ impl HarnessRepo for PgHarnessRepo {
         let approved = sqlx::query!(
             r#"
             UPDATE harness_pairing_requests
-            SET status = 'approved', harness_id = $2, approved_by = $3
-            WHERE code = $1 AND status = 'pending' AND expires_at > now()
+            SET status = $4, harness_id = $2, approved_by = $3
+            WHERE code = $1 AND status = $5 AND expires_at > now()
             "#,
             code,
             harness.id.as_uuid(),
             harness.created_by.as_ref(),
+            PairingStatus::Approved as PairingStatus,
+            PairingStatus::Pending as PairingStatus,
         )
         .execute(&mut *tx)
         .await
@@ -477,7 +473,7 @@ impl HarnessRepo for PgHarnessRepo {
     ) -> Result<Option<PairingClaimFacts>, Self::Err> {
         let row = sqlx::query!(
             r#"
-            SELECT device_secret_hash, status, expires_at, harness_id
+            SELECT device_secret_hash, status AS "status: PairingStatus", expires_at, harness_id
             FROM harness_pairing_requests
             WHERE id = $1
             "#,
@@ -494,7 +490,7 @@ impl HarnessRepo for PgHarnessRepo {
                 .map_err(|_| anyhow::anyhow!("persisted device secret hash is not 32 bytes"))?;
             Ok(PairingClaimFacts {
                 device_secret_hash,
-                status: pairing_status(&row.status)?,
+                status: row.status,
                 expires_at: row.expires_at,
                 harness_id: row.harness_id.map(HarnessId::new_from_uuid),
             })
@@ -548,12 +544,14 @@ impl HarnessRepo for PgHarnessRepo {
         let claimed = sqlx::query_scalar!(
             r#"
             UPDATE harness_pairing_requests
-            SET status = 'claimed', claimed_at = now()
-            WHERE id = $1 AND status = 'approved' AND device_secret_hash = $2
+            SET status = $3, claimed_at = now()
+            WHERE id = $1 AND status = $4 AND device_secret_hash = $2
             RETURNING harness_id AS "harness_id!"
             "#,
             pairing_id.as_uuid(),
             &device_secret_hash[..],
+            PairingStatus::Claimed as PairingStatus,
+            PairingStatus::Approved as PairingStatus,
         )
         .fetch_optional(&mut *tx)
         .await
