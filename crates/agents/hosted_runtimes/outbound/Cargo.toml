@@ -5,6 +5,9 @@ publish = false
 version = "0.1.0"
 
 [features]
+# `fleet` and `release-bucket` are functional adapter features mirroring main's
+# hosted_runtimes split (its `outbound` and `release-bucket`), not layer
+# features: the release workflow's teammates_admin build takes the bucket alone.
 default = ["fleet", "hosted_runtimes_core/default"]
 # Every adapter but the release bucket alone: fleets, Postgres, sign-ins, the
 # rollout allowlist and the release catalog.
