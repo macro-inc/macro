@@ -7556,14 +7556,7 @@
       "FolderSetting": {
         "type": "object",
         "description": "Folder name and the actual and configured routing roles, without message data.",
-        "required": [
-          "id",
-          "name",
-          "detectedRole",
-          "effectiveRole",
-          "excluded",
-          "watched"
-        ],
+        "required": ["id", "name", "detectedRole", "effectiveRole", "excluded"],
         "properties": {
           "detectedRole": {
             "$ref": "#/components/schemas/FolderRole",
@@ -7599,10 +7592,6 @@
                 "description": "Explicit user choice. An absent value uses the detected role."
               }
             ]
-          },
-          "watched": {
-            "type": "boolean",
-            "description": "Whether this folder is selected for a dedicated watch."
           }
         }
       },
@@ -9877,14 +9866,6 @@
             "propertyNames": {
               "type": "string"
             }
-          },
-          "watchedFolderIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "At most one extra included folder may hold a live IDLE watcher.",
-            "uniqueItems": true
           }
         },
         "additionalProperties": false

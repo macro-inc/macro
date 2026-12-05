@@ -16,6 +16,4 @@ export interface UpdateFolderSettings {
   expectedRevision: number;
   /** Empty map restores automatic folder routing. */
   roleOverrides: UpdateFolderSettingsRoleOverrides;
-  /** At most one extra included folder may hold a live IDLE watcher. */
-  watchedFolderIds?: string[];
 }

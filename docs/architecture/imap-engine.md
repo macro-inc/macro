@@ -220,9 +220,9 @@ readable fallback until association succeeds. Bcc belongs in the SMTP envelope
 and must not be exposed in delivered MIME.
 
 The owner settings surface exposes sanitized endpoints, detected folder roles,
-manual role overrides, exclusions and one optional extra watched folder. The
+manual role overrides and exclusions. The
 catalog retains up to 1,000 listed folders. Ordinary accounts monitor up to 200
-eligible folders, prioritizing Inbox, watched folders and routing roles. Settings
+eligible folders, prioritizing Inbox and routing roles. Settings
 show the monitoring choice from the latest completed pass alongside the owner's
 current exclusions. Changes
 use optimistic revision checks. INBOX cannot be excluded or reassigned. Another
@@ -270,8 +270,8 @@ does not provision or enable production.
 | `pubsub_workers` | scheduler, account actors, IDLE, ingestion and import reads, drafts and Submit | up to 10, one held by LISTEN once it serves an account | workers' tracker: draft unit drain 90 s, ECS stop timeout 120 s |
 
 Each pubsub worker task owns at most `AccountCapacity` accounts (150), each
-with one sync connection and an optional IDLE watch, as the separate service
-did; the API holds no account connections.
+with one sync connection that IDLEs on Inbox; the API holds no account
+connections.
 
 [The protocol lab](../../docker/imap-lab/AGENTS.md) supplies independent Dovecot,
 SMTP capture and optional Stalwart fixtures. The Rust engine tests exercise
@@ -341,8 +341,7 @@ and permits durable progress for large initial imports.
 Graceful shutdown cancels provider work, drains command cleanup and releases
 the owner lease before a replacement starts. A crash cannot perform that cleanup:
 its command and owner fences remain until their five- and six-minute expiries.
-A failed watcher drain also retains ownership until expiry to avoid overlapping
-sockets. The real-Postgres restart regression cancels a stalled round and proves
+The real-Postgres restart regression cancels a stalled round and proves
 a replacement reaches provider work without waiting for lease expiry.
 
 Transient owner-heartbeat errors leave the current round running and retry at
@@ -413,22 +412,19 @@ Before arming IDLE, the actor reads its committed catalog state without holding
 an account command lease or database connection across provider IO. The transport
 compares SELECT's UIDVALIDITY, UIDNEXT, message count and CONDSTORE watermark with
 that physical folder baseline. Gmail watches compare the All Mail feed rather
-than its filtered derived-feed counts; an extra derived-feed watcher compares
-physical watermarks while skipping its filtered count. Excluded folders do not repeatedly compare
+than its filtered derived-feed counts. Excluded folders do not repeatedly compare
 a deliberately stale snapshot. A changed status returns immediately for a new
 sync. Unsolicited changes received before the IDLE continuation are consumed too,
 closing both delivery windows around IDLE setup.
 
-Planned primary and extra-folder IDLE renewals re-arm the cheap SELECT/watch
-without a scan. An IDLE change wakes only the IDLE'd folder's pass (Gmail: All
-Mail); a watched folder's change wakes only that folder. Configuration wakes,
+Only Inbox is watched with IDLE; there is no other watched folder. Planned IDLE
+renewals re-arm the cheap SELECT/watch without a scan. An IDLE change wakes only
+the Inbox pass (Gmail: All Mail). Configuration wakes,
 manual sync and a five-minute timer run a STATUS pass over every scanned folder;
 each folder's own jittered full-scan timer decides whether it is also compared in
 full. Host interval learning observes only completed IDLE intervals and
 disconnects after the server arms IDLE. Connection setup failures leave it
-unchanged. Three completed intervals can relax a learned short interval. Watcher
-setup reads only the scoped catalog, without a command lease or a second
-discovery/login session. Without IDLE, SELECT comparison runs every thirty seconds
+unchanged. Three completed intervals can relax a learned short interval. Without IDLE, SELECT comparison runs every thirty seconds
 and uses HIGHESTMODSEQ when CONDSTORE is advertised. Without CONDSTORE, remote
 read/unread and flagged changes wait for that folder's full scan, 24 to 36 minutes
 after the last one; new mail and expunges are still seen through UIDNEXT and counts.
@@ -436,8 +432,7 @@ after the last one; new mail and expunges are still seen through UIDNEXT and cou
 Each replica owns at most 150 actors and admits at most 25 new actors per
 thirty-second scheduler tick, retaining its already-owned bindings. Per-host
 watch admission is separately capped at 150 of the connector's 200 sockets,
-leaving 50 available to commands and verification. A primary or extra watch
-without a slot uses the cheap SELECT comparison every thirty seconds and
+leaving 50 available to commands and verification. A watch without a slot uses the cheap SELECT comparison every thirty seconds and
 retries IDLE admission next round; new mail can take up to thirty seconds under
 host saturation. Poll sockets close before the wait and do not occupy the
 reserve as idle cached connections. These limits are local to each replica.
@@ -712,8 +707,7 @@ The earliest pending time persists in the small account JSON state, so a new act
 does not reset the alert age. Legacy rows without it use the current actor's age
 until the next durable change. Routine ownership loss stops delivery cleanly.
 Shutdown drains the bounded callback and fenced save. Hint retries read
-only the account scalars. They and optional folder watchers check the
-owner lease without extending it.
+only the account scalars and check the owner lease without extending it.
 
 Notifications carry an optional engine revision. The host records the last health
 revision under its sync and grant generations and ignores reordered older health
@@ -901,7 +895,7 @@ source.
 ### Invariants
 - Retain the original IMAP wire path for commands. The localized role resolver decodes
   modified UTF-7 for display and ranks explicit SPECIAL-USE flags above detected names.
-- Fence optional watches, exclusions, role updates and server information to the
+- Fence the Inbox watch, exclusions, role updates and server information to the
   current owner and both link generations. Reconnect advances the preference revision.
 - A persisted Unknown submission is never dispatched again. Commit it through
   the `SubmissionFence` immediately before the DATA terminator, never earlier:

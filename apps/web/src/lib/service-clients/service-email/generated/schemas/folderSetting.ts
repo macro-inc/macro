@@ -24,6 +24,4 @@ export interface FolderSetting {
   /** Display name from the most recent listing. */
   name: string;
   roleOverride?: FolderSettingRoleOverride;
-  /** Whether this folder is selected for a dedicated watch. */
-  watched: boolean;
 }

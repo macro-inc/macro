@@ -1439,10 +1439,6 @@ export type FolderSetting = {
      */
     name: string;
     roleOverride?: null | FolderRole;
-    /**
-     * Whether this folder is selected for a dedicated watch.
-     */
-    watched: boolean;
 };
 
 /**
@@ -2619,10 +2615,6 @@ export type UpdateFolderSettings = {
     roleOverrides: {
         [key: string]: FolderRole;
     };
-    /**
-     * At most one extra included folder may hold a live IDLE watcher.
-     */
-    watchedFolderIds?: Array<string>;
 };
 
 export type UpdateLabelBatchRequest = {
