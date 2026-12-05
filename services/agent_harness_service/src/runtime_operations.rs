@@ -1,5 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime` and `hosts`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime`, `hosts` and
+//! `computers`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -11,6 +12,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
+use hosted_runtimes::domain::computer_admin::ComputerAdmin;
 use hosted_runtimes::domain::host_admin::HostAdmin;
 use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
 use hosted_runtimes::domain::service::SystemClock;
@@ -55,6 +57,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
                 ),
             )
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
+            .with_computers(ComputerAdmin::new(operator.clone()))
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,

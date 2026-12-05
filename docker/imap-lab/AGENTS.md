@@ -31,7 +31,8 @@ the [engine architecture](../../docs/architecture/imap-engine.md#protocol-lab).
 
 `bash docker/imap-lab/start.sh` prepares trusted TLS, starts Dovecot, Mailpit
 and the local KMS emulator, and provisions the disposable credential key alias.
-The email E2E workflow calls it before the IMAP scenarios. For isolated local
+The email E2E workflow calls it before the IMAP scenarios; the harness's AWS
+endpoint forwards the email processes' KMS calls to this emulator. For isolated local
 queue infrastructure, start the `e2e` Compose profile: SQS uses loopback 37924
 and Kafka advertises loopback 37992. Existing local Postgres and Redis can be
 shared because the harness allocates a separate database and Redis lease.

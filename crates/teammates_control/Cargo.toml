@@ -8,12 +8,12 @@ version = "0.1.0"
 default = []
 # `POST /internal/admin`, for agent_harness_service.
 inbound = [
+  "agent_mailbox/schema",
   "dep:axum",
   "dep:constant_time_eq",
   "dep:utoipa",
   "dep:zeroize",
   "hosted_runtimes/schema",
-  "macro_user_id/schema",
 ]
 # Each area's handler over its owning crate's admin service, the audit log,
 # and the `mail` area's client of email_service.
@@ -28,13 +28,12 @@ outbound = [
 ]
 
 [dependencies]
+agent_mailbox = { path = "../agent_mailbox" }
 axum = { workspace = true, optional = true }
-chrono = { workspace = true, features = ["serde"] }
 constant_time_eq = { workspace = true, optional = true }
 hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 macro_tower_layers = { path = "../macro_tower_layers", optional = true }
-macro_user_id = { path = "../macro_user_id" }
 reqwest = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
@@ -48,6 +47,7 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 zeroize = { workspace = true, optional = true }
 
 [dev-dependencies]
+macro_user_id = { path = "../macro_user_id" }
 macro_db_migrator = { path = "../macro_db_migrator" }
 semver = { workspace = true }
 serde_json = { workspace = true }

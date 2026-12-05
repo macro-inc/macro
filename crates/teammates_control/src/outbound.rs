@@ -1,5 +1,6 @@
 //! Each area's port over its owning crate's admin service.
 
+mod computers;
 mod hosts;
 pub mod mail;
 mod pg_audit;

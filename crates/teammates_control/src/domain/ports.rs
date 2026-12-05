@@ -6,7 +6,7 @@ use std::future::Future;
 use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 
 use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
-use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
+use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
@@ -45,8 +45,8 @@ pub trait ComputersArea: Send + Sync + 'static {
     /// Run one computers command.
     fn run(
         &self,
-        command: ComputersCommand,
-    ) -> impl Future<Output = Result<ComputersOutcome, AdminError>> + Send;
+        command: ComputerCommand,
+    ) -> impl Future<Output = Result<ComputerOutcome, AdminError>> + Send;
 }
 
 /// The `proxies` area.
