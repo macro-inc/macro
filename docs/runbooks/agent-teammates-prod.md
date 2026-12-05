@@ -66,7 +66,7 @@ teammates, Passwords and mail),
    **Verify:** you know each flag's current targeting.
 6. Check the dependencies the smoke test needs: production OpenBao is set up
    for Passwords (password save fails without it), and the agent mailbox
-   provider has room for one more mailbox (`teammates_admin mail list`,
+   provider has room for one more mailbox (`teammates_admin --env prod mail list`,
    `tooling/teammates_admin/AGENTS.md`).
    **Verify:** either ready, or you have decided to skip that smoke check.
 
@@ -229,7 +229,7 @@ row through the control plane, closed to purchases
 2. **Needs approval** (production write):
 
    ```bash
-   teammates_admin hosts register firecracker-prod-1 \
+   teammates_admin --env prod hosts register firecracker-prod-1 \
      --endpoint https://<externalAddress>:8444 --certificate server.crt
    ```
 
@@ -241,7 +241,7 @@ row through the control plane, closed to purchases
 3. This takes effect once the harness has its fleet keys (section 3).
 
 **Verify** (after section 3, within two minutes of the harness starting):
-`teammates_admin hosts list` shows the host's vCPUs and memory as the
+`teammates_admin --env prod hosts list` shows the host's vCPUs and memory as the
 machine's, both unit counts above zero, and a memory report under 30 s old. Datadog logs
 `service:agent-harness-service env:prod host:firecracker-prod-1` show no
 `computer host unavailable`.
@@ -349,7 +349,7 @@ accepts only `dev`.
    land:
 
    ```bash
-   teammates_admin hosts edit firecracker-prod-1 --admitting true
+   teammates_admin --env prod hosts edit firecracker-prod-1 --admitting true
    ```
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
@@ -357,13 +357,13 @@ accepts only `dev`.
    (only a repository admin or maintainer may). The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
    if it fails; it then publishes (or reuses) the files, runs `teammates_admin
-   images publish`, waits until every admitting host has staged the image and
+   --env prod images publish`, waits until every admitting host has staged the image and
    built its goldens (`images wait-staged`), and makes it both families'
    desired image (`images set-desired agent`, then `regular`).
 4. New computers boot it; existing ones converge onto it. No redeploy. To set
-   a family's image by hand instead, `teammates_admin images set-desired
-   <family> <version>` against prod's harness, once `images releases` shows
-   it staged.
+   a family's image by hand instead, `teammates_admin --env prod images
+   set-desired <family> <version>`, once `teammates_admin --env prod images
+   releases` shows it staged.
 
 **Verify:** harness logs show `image and its goldens ready on every host` for
 the upgrade; no `a golden of an image new computers are created from failed
@@ -446,7 +446,7 @@ teammate back. Retry once, after fixing the cause, as the operator — **Needs
 approval**:
 
 ```sh
-teammates_admin computers retry <computer id>
+teammates_admin --env prod computers retry <computer id>
 ```
 
 with `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY` from `agent-harness-service` `prd`,
@@ -479,10 +479,10 @@ Never delete a host's durable disk or its pool: it holds every computer.
 2. Remove the test teammates through Members: this releases their computers
    and mailboxes.
 3. To stop new purchases landing on the host while keeping its computers:
-   **Needs approval** `teammates_admin hosts edit firecracker-prod-1
+   **Needs approval** `teammates_admin --env prod hosts edit firecracker-prod-1
    --admitting false`.
 4. For a bad image: **Needs approval** set each family's desired image back
-   to the last good version (`teammates_admin images set-desired`); the
+   to the last good version (`teammates_admin --env prod images set-desired`); the
    harness's convergence pass moves existing computers back to it.
 5. To detach the fleet entirely: **Needs approval** delete `COMPUTERS_FLEET`
    from `prd` and redeploy; the harness logs `no computer fleet attached`.

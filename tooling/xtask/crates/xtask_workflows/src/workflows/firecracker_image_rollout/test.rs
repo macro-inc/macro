@@ -398,7 +398,7 @@ fn roll_out_fixture() -> (tempfile::TempDir, String) {
         temp.path(),
         "teammates_admin",
         r#"printf '%s|key=%s|doppler=%s\n' "$*" "$TEAMMATES_OPERATOR_KEY" "${DOPPLER_TOKEN:-none}" >> "$CLI_DIR/calls"
-[ "$1 $2" != "images wait-staged" ] || [ -z "${STUB_NOT_STAGED:-}" ] || { echo 'not staged in time' >&2; exit 1; }"#,
+[ "$3 $4" != "images wait-staged" ] || [ -z "${STUB_NOT_STAGED:-}" ] || { echo 'not staged in time' >&2; exit 1; }"#,
     );
     stub(
         temp.path(),
@@ -466,15 +466,15 @@ fn the_roll_out_publishes_waits_for_staging_then_sets_both_families_with_only_th
         calls(temp.path()),
         [
             format!(
-                "images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|doppler=none",
+                "--env dev images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|doppler=none",
                 manifest.display()
             ),
-            format!("images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|doppler=none"),
+            format!("--env dev images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|doppler=none"),
             format!(
-                "images set-desired agent {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
+                "--env dev images set-desired agent {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
             ),
             format!(
-                "images set-desired regular {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
+                "--env dev images set-desired regular {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
             ),
         ]
     );
@@ -488,6 +488,13 @@ fn a_prod_roll_out_reads_the_prd_key() {
     assert_eq!(
         std::fs::read_to_string(temp.path().join("doppler")).expect("doppler asked"),
         "prd\n"
+    );
+    assert!(
+        calls(temp.path())
+            .iter()
+            .all(|call| call.starts_with("--env prod images ")),
+        "{:?}",
+        calls(temp.path())
     );
 }
 

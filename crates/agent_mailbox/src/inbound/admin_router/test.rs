@@ -9,7 +9,7 @@ use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
 
-use teammates_control::domain::areas::mail::MAIL_ADMIN_PATH;
+use crate::domain::admin::MAIL_ADMIN_PATH;
 
 use super::*;
 use crate::domain::admin::test::{Admin, admin, agent};

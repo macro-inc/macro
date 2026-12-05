@@ -20,17 +20,21 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::areas::agents::{AgentsCommand, AgentsCommandKind};
+use crate::domain::areas::agents::{
+    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, ExpectedAgent,
+};
 use crate::domain::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
 };
 use crate::domain::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
 use crate::domain::areas::mail::{MailCommand, MailCommandKind, MailOutcome};
-use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
+use crate::domain::areas::proxies::{
+    ProxyCommand, ProxyCommandKind, ProxyCounts, ProxyLines, ProxyOutcome,
+};
 use crate::domain::{
-    AdminAudit, AdminCommandKind, AuditRecord, ComputersArea, ControlPlane, HostsArea, ImagesArea,
-    MailArea, RuntimeArea,
+    AdminAudit, AdminCommandKind, AgentsArea, AuditRecord, ComputersArea, ControlPlane, HostsArea,
+    ImagesArea, MailArea, ProxiesArea, RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
@@ -117,11 +121,53 @@ impl ComputersArea for Arc<RecordingComputers> {
     }
 }
 
+/// Records each proxies command; answers with the pool's counts.
+#[derive(Default)]
+struct RecordingProxies {
+    received: Mutex<Vec<ProxyCommand>>,
+}
+
+fn pool_counts() -> ProxyCounts {
+    ProxyCounts {
+        usable: 3,
+        leased: 1,
+        free: 2,
+        bad: 0,
+        lapsed: 0,
+        waiting: 0,
+        waiting_asking: 0,
+    }
+}
+
+impl ProxiesArea for Arc<RecordingProxies> {
+    async fn run(&self, command: ProxyCommand) -> Result<ProxyOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(ProxyOutcome::Counts {
+            counts: pool_counts(),
+        })
+    }
+}
+
+/// Records each agents command; answers with no agents.
+#[derive(Default)]
+struct RecordingAgents {
+    received: Mutex<Vec<AgentCommand>>,
+}
+
+impl AgentsArea for Arc<RecordingAgents> {
+    async fn run(&self, command: AgentCommand) -> Result<AgentOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(AgentOutcome::Agents { agents: Vec::new() })
+    }
+}
+
 /// Every built area's recorder, behind one router.
 struct Recording {
     runtime: Arc<RecordingRuntime>,
     hosts: Arc<RecordingHosts>,
     computers: Arc<RecordingComputers>,
+    proxies: Arc<RecordingProxies>,
+    agents: Arc<RecordingAgents>,
     mail: Arc<RecordingMail>,
     images: Arc<RecordingImages>,
     router: Router,
@@ -134,6 +180,8 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
     });
     let hosts = Arc::new(RecordingHosts::default());
     let computers = Arc::new(RecordingComputers::default());
+    let proxies = Arc::new(RecordingProxies::default());
+    let agents = Arc::new(RecordingAgents::default());
     let mail = Arc::new(RecordingMail::default());
     let images = Arc::new(RecordingImages::default());
     let router = router(AdminRouterState {
@@ -141,6 +189,8 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
             ControlPlane::new(Arc::new(RecordingAudit::default()), Arc::clone(&runtime))
                 .with_hosts(Arc::clone(&hosts))
                 .with_computers(Arc::clone(&computers))
+                .with_proxies(Arc::clone(&proxies))
+                .with_agents(Arc::clone(&agents))
                 .with_mail(Arc::clone(&mail))
                 .with_images(Arc::clone(&images)),
         ),
@@ -150,6 +200,8 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
         runtime,
         hosts,
         computers,
+        proxies,
+        agents,
         mail,
         images,
         router,
@@ -264,6 +316,7 @@ fn hosts_example(kind: HostCommandKind) -> HostCommand {
             expected: host_settings(false),
             settings: host_settings(true),
             confirm: "firecracker-prod-1".to_owned(),
+            dry_run: false,
         },
     }
 }
@@ -272,6 +325,9 @@ fn hosts_example(kind: HostCommandKind) -> HostCommand {
 fn computers_example(kind: ComputerCommandKind) -> ComputerCommand {
     let agent = "macro|agent@agents.example.com".to_owned();
     match kind {
+        ComputerCommandKind::Show => ComputerCommand::Show {
+            computer: computer(),
+        },
         ComputerCommandKind::Moves => ComputerCommand::Moves {
             computer: computer(),
         },
@@ -291,6 +347,52 @@ fn computers_example(kind: ComputerCommandKind) -> ComputerCommand {
             confirm: agent,
         },
         ComputerCommandKind::Wake => ComputerCommand::Wake { user_id: agent },
+    }
+}
+
+/// One example of each proxies command.
+fn proxies_example(kind: ProxyCommandKind) -> ProxyCommand {
+    match kind {
+        ProxyCommandKind::Import => ProxyCommand::Import {
+            country: serde_json::from_value(serde_json::json!("US")).unwrap(),
+            scheme: serde_json::from_value(serde_json::json!("http")).unwrap(),
+            expires: None,
+            lines: ProxyLines::new(vec!["10.0.0.1:12323:user:password".to_owned()]),
+            dry_run: false,
+        },
+        ProxyCommandKind::Status => ProxyCommand::Status {},
+        ProxyCommandKind::Drain => ProxyCommand::Drain {},
+    }
+}
+
+/// One example of each agents command.
+fn agents_example(kind: AgentCommandKind) -> AgentCommand {
+    let agent = AgentRef::Computer {
+        computer: computer(),
+    };
+    match kind {
+        AgentCommandKind::List => AgentCommand::List {
+            of: AgentsOf::Team {
+                team: Uuid::from_u128(5),
+            },
+        },
+        AgentCommandKind::Show => AgentCommand::Show { agent },
+        AgentCommandKind::Remove => AgentCommand::Remove {
+            confirm: agent.typed(),
+            agent,
+            expected: ExpectedAgent::Read {
+                read: AgentRead {
+                    status: serde_json::from_value(serde_json::json!("running")).unwrap(),
+                    computer: Some(computer()),
+                },
+            },
+            reason: "the owner asked".to_owned(),
+            dry_run: true,
+        },
+        AgentCommandKind::Restart => AgentCommand::Restart {
+            confirm: agent.typed(),
+            agent,
+        },
     }
 }
 
@@ -315,10 +417,9 @@ fn examples() -> Vec<AdminCommand> {
                 .map(computers_example)
                 .map(AdminCommand::Computers)
                 .collect(),
-            AdminCommandKind::Proxies => ProxiesCommandKind::iter()
-                .map(|kind| match kind {
-                    ProxiesCommandKind::Status => AdminCommand::Proxies(ProxiesCommand::Status),
-                })
+            AdminCommandKind::Proxies => ProxyCommandKind::iter()
+                .map(proxies_example)
+                .map(AdminCommand::Proxies)
                 .collect(),
             AdminCommandKind::Mail => MailCommandKind::iter()
                 .map(|kind| match kind {
@@ -334,10 +435,9 @@ fn examples() -> Vec<AdminCommand> {
                 })
                 .map(AdminCommand::Mail)
                 .collect(),
-            AdminCommandKind::Agents => AgentsCommandKind::iter()
-                .map(|kind| match kind {
-                    AgentsCommandKind::Status => AdminCommand::Agents(AgentsCommand::Status {}),
-                })
+            AdminCommandKind::Agents => AgentCommandKind::iter()
+                .map(agents_example)
+                .map(AdminCommand::Agents)
                 .collect(),
         })
         .collect()
@@ -369,6 +469,8 @@ async fn every_command_round_trips_and_reaches_its_area() {
         runtime,
         hosts,
         computers,
+        proxies,
+        agents,
         mail,
         images,
         router,
@@ -421,6 +523,24 @@ async fn every_command_round_trips_and_reaches_its_area() {
                 );
                 assert_eq!(computers.received.lock().unwrap().pop(), Some(sent));
             }
+            AdminCommand::Proxies(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Proxies(ProxyOutcome::Counts {
+                        counts: pool_counts()
+                    })
+                );
+                assert_eq!(proxies.received.lock().unwrap().pop(), Some(sent));
+            }
+            AdminCommand::Agents(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Agents(AgentOutcome::Agents { agents: Vec::new() })
+                );
+                assert_eq!(agents.received.lock().unwrap().pop(), Some(sent));
+            }
             AdminCommand::Mail(sent) => {
                 assert_eq!(status, StatusCode::OK, "{body}");
                 assert_eq!(
@@ -428,10 +548,6 @@ async fn every_command_round_trips_and_reaches_its_area() {
                     AdminOutcome::Mail(MailOutcome::NothingToRelease)
                 );
                 assert_eq!(mail.received.lock().unwrap().pop(), Some(sent));
-            }
-            AdminCommand::Proxies(_) | AdminCommand::Agents(_) => {
-                assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
-                assert_eq!(body["error"], "notYet");
             }
         }
     }
@@ -484,11 +600,12 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
 
     for body in [
         serde_json::json!({ "area": "runtime", "command": "desired", "confim": "x" }),
+        serde_json::json!({ "area": "hosts", "command": "list", "host": "x" }),
+        serde_json::json!({ "area": "proxies", "command": "drain", "lines": [] }),
         serde_json::json!({ "area": "computers", "command": "wake", "userId": "macro|a@b.c", "cause": "x" }),
         serde_json::json!({ "area": "runtime", "command": "promote" }),
         serde_json::json!({ "area": "channels", "command": "list" }),
         serde_json::json!({ "area": "runtime", "command": "status", "id": Uuid::from_u128(7), "ide": "x" }),
-        serde_json::json!({ "area": "hosts", "command": "list", "host": "x" }),
         serde_json::json!({ "area": "mail", "command": "list", "mailbox": "x" }),
         serde_json::json!({ "area": "mail", "command": "release", "agent": "not-an-id", "confirm": "not-an-id" }),
     ] {

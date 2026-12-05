@@ -3,10 +3,13 @@
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use super::{AgentWake, ComputerOperator};
+use super::{AgentWake, ComputerOperator, internal};
 use crate::domain::agent::ComputerAgents;
-use crate::domain::computer_admin::{ComputerOperations, WakeFound};
+use crate::domain::computer_admin::{
+    ComputerFacts, ComputerOperations, ComputerRuntimeVersions, WakeFound,
+};
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::models::ComputerRecord;
 use crate::domain::models::ComputerStatusKind;
 use crate::domain::moves::{ComputerMove, ComputerMoves, HostMoves};
 use crate::domain::ports::{
@@ -17,7 +20,12 @@ use crate::domain::service::{Clock, ComputerError};
 impl<Repo, Machines, Registry, Time, SetupNotifier> ComputerOperations
     for ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier>
 where
-    Repo: ComputerRepo + ComputerAgents + OvercommitRepo + UsageHistory + ComputerMoves,
+    Repo: ComputerRepo
+        + ComputerAgents
+        + OvercommitRepo
+        + UsageHistory
+        + ComputerMoves
+        + ComputerRuntimeVersions,
     Machines: Fleets,
     Machines::Fleet: HostMoves,
     Registry: Harnesses,
@@ -25,6 +33,60 @@ where
     SetupNotifier: SetupNotices,
     Self: Send + Sync + 'static,
 {
+    async fn show(&self, computer: ComputerId) -> Result<Option<ComputerFacts>, ComputerError> {
+        let Some(record) = self.repo.get(computer).await.map_err(internal)? else {
+            return Ok(None);
+        };
+        let runtime_version = self
+            .repo
+            .runtime_version(computer)
+            .await
+            .map_err(internal)?
+            .map(|version| version.to_string());
+        Ok(Some(match record {
+            ComputerRecord::Healthy(found) => {
+                let counts = self
+                    .repo
+                    .agent_counts(&[computer])
+                    .await
+                    .map_err(internal)?;
+                let status = found
+                    .status(
+                        counts.get(&computer).copied().unwrap_or(0),
+                        self.clock.now(),
+                    )
+                    .status;
+                ComputerFacts {
+                    id: found.id,
+                    team_id: found.team_id,
+                    host: Some(found.host),
+                    status,
+                    image: found.image.as_ref().map(ToString::to_string),
+                    runtime_version,
+                    enrollment_generation: Some(found.enrollment_generation),
+                    hibernated: found.hibernated_at.is_some(),
+                    enrolled_at: found.enrolled_at,
+                }
+            }
+            ComputerRecord::NeedsAttention {
+                id,
+                team_id,
+                host_id,
+                ..
+            } => ComputerFacts {
+                id,
+                team_id,
+                host: host_id,
+                status: ComputerStatusKind::NeedsAttention,
+                image: None,
+                runtime_version,
+                enrollment_generation: None,
+                hibernated: false,
+                enrolled_at: None,
+            },
+        }))
+    }
+
     async fn start_move(
         &self,
         computer: ComputerId,

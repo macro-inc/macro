@@ -6,7 +6,8 @@
 //! (`mgc_…`) it dials `GET /computers/guest/ws` with. The harness stores only
 //! hashes. A claim of a newer generation revokes the older credentials, and so
 //! does destroying the computer. Dark for now: the socket records presence and
-//! the hello's facts, and nothing in the lifecycle reacts to it.
+//! the hello's facts, and nothing in the lifecycle reacts to it. [`command`]
+//! sends the guest commands and records their outcomes.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -17,6 +18,7 @@ use uuid::Uuid;
 use crate::domain::enrollment::{EnrollmentGeneration, GuestSecret};
 use crate::domain::ids::ComputerId;
 
+pub mod command;
 #[cfg(test)]
 mod test;
 

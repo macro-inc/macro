@@ -39,12 +39,12 @@ echo "::add-mask::$operator_key"
 unset DOPPLER_TOKEN
 export TEAMMATES_OPERATOR_KEY=$operator_key
 
-"$bin" images publish --version "$IMAGE_VERSION" --manifest "$files" --by "$RUN_URL" \
+"$bin" --env "$ENVIRONMENT" images publish --version "$IMAGE_VERSION" --manifest "$files" --by "$RUN_URL" \
   | tee -a "$GITHUB_STEP_SUMMARY"
 # Staging downloads the files on every host and builds the goldens; under the
 # job's timeout, so a failed wait still reports.
-"$bin" images wait-staged "$IMAGE_VERSION" --timeout-minutes "$STAGE_TIMEOUT_MINUTES"
+"$bin" --env "$ENVIRONMENT" images wait-staged "$IMAGE_VERSION" --timeout-minutes "$STAGE_TIMEOUT_MINUTES"
 for family in agent regular; do
-  "$bin" images set-desired "$family" "$IMAGE_VERSION" --by "$RUN_URL" --yes \
+  "$bin" --env "$ENVIRONMENT" images set-desired "$family" "$IMAGE_VERSION" --by "$RUN_URL" --yes \
     | tee -a "$GITHUB_STEP_SUMMARY"
 done
