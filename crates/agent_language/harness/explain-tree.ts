@@ -108,7 +108,17 @@ export function explainTreeDifference(
   ) {
     return [];
   }
-  if (render(original, true, true) !== render(emitted, true, true)) return;
+  // Compare by binding identity only when SWC renamed a declaration; with the
+  // same names, plain spellings are exact (and the checker's symbol tables for
+  // a .ts and a .js file can differ where the trees do not).
+  const renamed =
+    original.declarationNames.length !== emitted.declarationNames.length ||
+    original.declarationNames.some((name, index) =>
+      name !== emitted.declarationNames[index]
+    );
+  if (render(original, renamed, true) !== render(emitted, renamed, true)) {
+    return;
+  }
   if (
     original.holes.length !== emitted.holes.length ||
     emitted.holes.some((count, index) => count > original.holes[index])
@@ -127,23 +137,24 @@ export function explainTreeDifference(
   // SWC regroups `a || (b || c)` as `a || b || c` (also `&&`, `??`): the
   // operators are associative in value and in evaluation order.
   if (
-    render(original, true, true, false) !== render(emitted, true, true, false)
+    render(original, renamed, true, false) !==
+      render(emitted, renamed, true, false)
   ) {
     reasons.push("swc-logical-regroup");
   }
   // SWC may brace a lone statement under `if` or a loop (seen after `as const`
   // is stripped from an `if` test); the tree is otherwise the same.
   if (
-    render(original, true, true, true, false) !==
-      render(emitted, true, true, true, false)
+    render(original, renamed, true, true, false) !==
+      render(emitted, renamed, true, true, false)
   ) {
     reasons.push("swc-block-wrap");
   }
   // SWC folds `-(2 * x)` into `-2 * x` (also `/`): exact in IEEE arithmetic,
   // with the same evaluation order, when the left operand is a literal.
   if (
-    render(original, true, true, true, true, false) !==
-      render(emitted, true, true, true, true, false)
+    render(original, renamed, true, true, true, false) !==
+      render(emitted, renamed, true, true, true, false)
   ) {
     reasons.push("swc-negated-literal");
   }
