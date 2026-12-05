@@ -53,7 +53,7 @@ where
             .await
             .map_err(|_| AgentSessionError::Disconnected(id))?;
         drop(commands);
-        tokio::time::timeout(HANDSHAKE_TIMEOUT, result)
+        tokio::time::timeout(COMMAND_WAIT_TIMEOUT, result)
             .await
             .map_err(|_| AgentSessionError::DeliveryTimedOut(id))?
             .map_err(|_| AgentSessionError::Disconnected(id))?
