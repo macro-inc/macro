@@ -268,6 +268,40 @@ fn senders_alone_are_refused_unless_the_search_lists_them() {
 }
 
 #[test]
+fn mentions_alone_list_the_messages_mentioning_them() -> anyhow::Result<()> {
+    let mentioned = || {
+        ChannelMessageQueryBuilder::new(vec![])
+            .match_type("partial")
+            .user_id("user123")
+            .mentions(vec![
+                "user:macro|ana@example.com".to_string(),
+                "document:doc-1".to_string(),
+            ])
+    };
+    // Unified search, which lists senders alone but not mentions, still
+    // needs a word beside a mention.
+    assert!(mentioned().build_bool_query().is_err());
+    assert!(
+        mentioned()
+            .lists_senders_alone()
+            .build_bool_query()
+            .is_err()
+    );
+    let alone = mentioned()
+        .lists_mentions_alone()
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert!(alone["bool"]["must"].is_null(), "no word to match: {alone}");
+    let filters = alone["bool"]["filter"].to_string();
+    assert!(
+        filters.contains("\"mentions\"") && filters.contains("document:doc-1"),
+        "filters by the mentions: {alone}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_sender_left_out_drops_their_messages_and_alone_lists_everyone_elses() -> anyhow::Result<()> {
     let left_out = serde_json::json!([{"terms": {"sender_id": ["macro|ana@example.com"]}}]);
     let builder = |terms: Vec<String>| {

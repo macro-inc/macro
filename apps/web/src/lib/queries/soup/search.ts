@@ -49,6 +49,8 @@ export type SearchSoupQueryArgs = {
 interface SearchQueryOptions {
   enabled?: boolean;
   staleTime?: number;
+  /** False reads a failed page once, as find does: its steps ask again. */
+  retry?: boolean;
 }
 
 /**
@@ -244,7 +246,9 @@ type SearchChannelQueryArgs = {
 function searchChannelQueryOptions(
   args: SearchChannelQueryArgs,
   channels: ReadonlyArray<{ id: string; name?: string | null }>,
-  enabled: boolean
+  enabled: boolean,
+  staleTime?: number,
+  retry?: boolean
 ) {
   return infiniteQueryOptions({
     queryKey: ['search-channel', args.params, args.body] as const,
@@ -282,6 +286,9 @@ function searchChannelQueryOptions(
       return { items, totalCount };
     },
     enabled: enabled,
+    // An undefined staleTime would replace the client default, not inherit it.
+    ...(staleTime === undefined ? {} : { staleTime }),
+    ...(retry === undefined ? {} : { retry }),
     placeholderData: keepPreviousData,
   });
 }
@@ -306,11 +313,14 @@ export const useSearchChannelQuery = (
     };
   });
 
-  // A sender's messages need no words to search for.
+  // A sender's messages, or those mentioning someone or something, need no
+  // words to search for.
   const validSearch = createMemo(() => {
-    const { query, sender_ids } = request();
+    const { query, sender_ids, mentions } = request();
     if (query && validateSearchServiceText(query)) return true;
-    return !query && (sender_ids?.length ?? 0) > 0;
+    return (
+      !query && ((sender_ids?.length ?? 0) > 0 || (mentions?.length ?? 0) > 0)
+    );
   });
 
   const enabled = createMemo(() => {
@@ -325,7 +335,9 @@ export const useSearchChannelQuery = (
     searchChannelQueryOptions(
       { params: args().params, body: request() },
       channelNames(),
-      enabled()
+      enabled(),
+      options?.().staleTime,
+      options?.().retry
     )
   );
 };

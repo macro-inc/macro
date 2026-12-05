@@ -91,7 +91,7 @@ type SearchbarVariant = 'filled' | 'secondary' | 'inline';
 type SearchbarKeys = {
   enter: (event: KeyboardEvent) => void;
   escape: () => void;
-  arrow: (direction: 'up' | 'down') => void;
+  arrow: (direction: 'up' | 'down', event?: KeyboardEvent) => void;
 };
 interface SoupSearchbarProps {
   variant?: SearchbarVariant;
@@ -640,7 +640,8 @@ export function SearchbarInput(
           if (editor.controls.isInlineMenuOpen()) return false;
           if (props.keys) {
             event?.preventDefault();
-            if (operatorRows().length === 0) props.keys.arrow('down');
+            if (operatorRows().length === 0)
+              props.keys.arrow('down', event ?? undefined);
             return true;
           }
           // A modifier with it is the field's own key (Shift or Alt extend
@@ -672,7 +673,7 @@ export function SearchbarInput(
           if (!props.keys || operatorRows().length > 0) return false;
           if (editor.controls.isInlineMenuOpen()) return false;
           event?.preventDefault();
-          props.keys.arrow('up');
+          props.keys.arrow('up', event ?? undefined);
           return true;
         },
         COMMAND_PRIORITY_HIGH

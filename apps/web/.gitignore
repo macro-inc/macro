@@ -97,3 +97,5 @@ bunfig.toml
 
 # Android benchmark output (scripts/android-benchmark)
 android-benchmark-results/
+# Numbers the channel find suite records (find-browser-test).
+find-metrics.jsonl

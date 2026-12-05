@@ -418,17 +418,18 @@ struct ChannelSearchTerms {
 /// Reads a channel search's terms. An exact match treats the query as a
 /// single phrase (as if double-quoted) so multi-word input matches the literal
 /// phrase; other match types split on whitespace and AND the resulting terms.
-/// A search for one sender's messages needs no word: with none, it lists them.
+/// A search for senders' messages, or for the messages mentioning people or
+/// items, needs no word: with none, it lists them (`lists_by_filter`).
 fn channel_search_terms(
     query: Option<String>,
     terms: Option<Vec<String>>,
     match_type: MatchType,
-    names_senders: bool,
+    lists_by_filter: bool,
 ) -> Result<ChannelSearchTerms, SearchError> {
     let raw_terms = match (query, terms) {
         (Some(q), _) if !q.trim().is_empty() => vec![q.trim().to_string()],
         (_, Some(t)) if !t.is_empty() => t,
-        _ if names_senders => Vec::new(),
+        _ if lists_by_filter => Vec::new(),
         _ => return Err(SearchError::NoQueryOrTermsProvided),
     };
     let terms = if match_type == MatchType::Exact {
@@ -439,7 +440,7 @@ fn channel_search_terms(
     let split_count = terms.len();
     let terms = drop_wordless_terms(terms, match_type);
     let dropped = split_count - terms.len();
-    if (terms.is_empty() && !names_senders) || terms.iter().any(|term| term.trim().is_empty()) {
+    if (terms.is_empty() && !lists_by_filter) || terms.iter().any(|term| term.trim().is_empty()) {
         return Err(SearchError::NoQueryOrTermsProvided);
     }
     Ok(ChannelSearchTerms { terms, dropped })
@@ -499,7 +500,7 @@ pub async fn handler(
         req.query,
         req.terms,
         req.match_type,
-        !filters.sender_ids.is_empty(),
+        !filters.sender_ids.is_empty() || !filters.mentions.is_empty(),
     )?;
     record_term_counts(&tracing::Span::current(), terms.len(), dropped);
 
