@@ -4,11 +4,16 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
+import type { ChannelMentionMetadataAllOfAttachmentKinds } from './channelMentionMetadataAllOfAttachmentKinds';
 import type { ChannelMentionMetadataAllOfSenderDisplayName } from './channelMentionMetadataAllOfSenderDisplayName';
 import type { ChannelMentionMetadataAllOfSenderProfilePictureUrl } from './channelMentionMetadataAllOfSenderProfilePictureUrl';
 import type { ChannelMentionMetadataAllOfThreadId } from './channelMentionMetadataAllOfThreadId';
 
 export type ChannelMentionMetadataAllOf = {
+  /** What the message attached, one kind per attachment, so a message
+without text says what it sent. Absent from a notification stored
+before kinds were recorded. */
+  attachmentKinds?: ChannelMentionMetadataAllOfAttachmentKinds;
   /** Whether the message includes attachments. Stored with the notification
 so a message that is only an attachment still has a preview. */
   hasAttachments?: boolean;

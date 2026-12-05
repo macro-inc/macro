@@ -61,6 +61,7 @@ fn notification_row(
             message_content: "Test message".to_string(),
             message_id: "message-1".to_string(),
             has_attachments: false,
+            attachment_kinds: None,
             common: CommonChannelMetadata {
                 channel_type: ChannelType::Public,
                 channel_name: "Test channel".to_string(),

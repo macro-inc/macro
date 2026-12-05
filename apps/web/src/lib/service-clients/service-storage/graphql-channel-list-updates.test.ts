@@ -125,6 +125,7 @@ const newNotification: GraphqlNotificationPatch = {
       channelMessageSendChannelType: 'PRIVATE',
       channelMessageSendMessageContent: 'Hello',
       channelMessageSendHasAttachments: false,
+      channelMessageSendAttachmentKinds: [],
       channelMessageSendSenderDisplayName: null,
       channelMessageSendChannelName: 'Channel',
       channelMessageSendSenderProfilePictureUrl: null,
