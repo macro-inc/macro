@@ -203,8 +203,10 @@ not shared across `zfs send`.
 
 Runtime releases publish themselves. Every push to `main` that touches
 the runtime's inputs runs **Teammate runtime release**, which releases a
-commit on `main` that is the newest release's commit or a descendant of it.
-It evaluates `.#macro-agent-runtime`'s derivation and stops
+commit on `main` that is the newest release's commit or a descendant of it,
+through `teammates_admin runtime publish` straight to the bucket with the
+workflow's key (`hosted_runtimes::domain::runtime_publish`; no control plane
+writes releases). It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
 major.minor has it. Otherwise it builds the runtime and stops when that
 newest release holds the same archive. Otherwise it publishes the bundle
