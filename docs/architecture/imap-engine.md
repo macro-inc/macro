@@ -615,7 +615,7 @@ The cached proof contains ciphertext only, never plaintext, and is bounded to
 
 A process-local fleet guard counts distinct successfully decrypted permanent accounts in that window (verification-only ids are excluded) and permits
 parking only at or below five percent verified unreadable. Replicas observing
-fewer than twenty accounts never auto-park; the user's **Change login details**
+fewer than twenty accounts never auto-park; the owner's **Reconnect**
 action remains available. A damaged credential must qualify repeatedly across
 thirty seconds before parking. Cold starts, an expired proof, a failed canary,
 or an active fleet guard retain ordinary backoff. Never mass-reconnect accounts
@@ -869,6 +869,30 @@ persist in task-owned volumes; rerunning setup preserves them.
   (so later files can use it), then the engine's tables and the shared queue
   columns, then concurrent indexes, each in its own file. Contact-list paging
   uses `contact_inbox_members_imap_idx` for IMAP member pages.
+
+## Web enrollment
+
+- Keep inbox connection flows under stable Home, Mail or app hosts, so loading
+  and refetching preserve their dialogs; swap the chooser for the IMAP form
+  once the form is ready. `EmailList` owns the connect flow and passes its
+  callback to `components/EmailEmptyState.tsx`, which uses the authenticated
+  inbox suggestion and the shared picker in `@core/email-link`; IMAP opens the
+  credential form directly, with the same validation on desktop and phone.
+- Discover IMAP settings for the signed-in address, or load the bound link on
+  reconnect; use the signed-in address as the OAuth hint.
+- Keep credentials in the capture-excluded form and clear them after attempts.
+  Preserve confirmed endpoints and match generated refusal codes for retry
+  guidance.
+- Use the server's effective folder roles throughout settings, and keep server
+  Drafts out of sync controls and unsynced-folder counts.
+- Replay only fixed-state or deduplicated mutations, and show a delivery
+  warning only when the service reports an unconfirmed send.
+- Phone layout from this work: actions that must stay in reach live in pinned
+  chrome outside `MobileDrawer.ScrollBody` (`Dialog.Footer`, a popover split's
+  `drawerHeader`, `fillDrawer` for content that fills a sheet), and touch
+  replies and forwards use the full-screen composer with the shared header
+  actions. See the [email walkthrough](../agent-guide/email.md) for browser
+  checks.
 
 ## Engine invariants
 
