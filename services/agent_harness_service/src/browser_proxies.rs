@@ -39,9 +39,10 @@ const ROUND_INTERVAL: Duration = Duration::from_secs(60);
 /// 120 s stop timeout.
 pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Agents' computers as the pool reads them: which computer is an agent's,
-/// and whether it sleeps. Computers are sold by authentication_service, so
-/// this computer service sells none ([`NoComputerSales`]).
+/// Agents' computers as the pool and the People read see them: which
+/// computer is an agent's, and whether it sleeps. Computers are sold by
+/// authentication_service, so this computer service sells none
+/// ([`NoComputerSales`]).
 pub(crate) type AgentComputers = HostedRuntimesComputers<
     PgComputerRepo,
     NoComputerSales,
@@ -49,6 +50,20 @@ pub(crate) type AgentComputers = HostedRuntimesComputers<
     PgComputerRepo,
     PgComputerRepo,
 >;
+
+/// Agents' computers on `pool`, read only.
+pub(crate) fn agent_computers(pool: &PgPool) -> AgentComputers {
+    let computers = PgComputerRepo::new(pool.clone());
+    HostedRuntimesComputers::new(
+        Arc::new(ComputerService::new(
+            computers.clone(),
+            NoComputerSales,
+            SystemClock,
+            computers.clone(),
+        )),
+        computers,
+    )
+}
 
 /// The pool over Postgres, KMS and Macro's own gateway checks.
 pub(crate) type BrowserProxies = BrowserProxyServiceImpl<

@@ -1,4 +1,10 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  openFixture,
+  serveFromNode,
+} from '../../calendar/browser-test/serve-from-node';
+
+test.beforeEach(({ page }) => serveFromNode(page));
 
 const deliverJoinRequests = (page: Page) =>
   page.evaluate(() => window.calendarPreview.deliverJoinRequests());
@@ -25,7 +31,7 @@ const GUEST_EDITORS = [
 type GuestEditor = (typeof GUEST_EDITORS)[number];
 
 async function openDetails(page: Page, query: string) {
-  await page.goto(`/?${query}`);
+  await openFixture(page, `/?${query}`);
   const anchor = page.getByRole('button', {
     name: 'Planning review',
     exact: true,
@@ -149,13 +155,16 @@ test.describe('desktop popover', () => {
       await expect
         .poll(async () => Math.abs((await box(details)).height - withRequests))
         .toBeLessThan(2);
+      // The card resizes before Floating UI has updated its position.
+      await expect
+        .poll(async () => (await box(details)).bottom)
+        .toBeLessThanOrEqual(viewportHeight);
       const after = await box(details);
       // It slides up by what no longer fits instead of flipping above the event.
       expect(before.y - after.y).toBeLessThanOrEqual(
         after.height - before.height + 1
       );
       expect(after.bottom).toBeGreaterThan(event.bottom + 1);
-      expect(after.bottom).toBeLessThanOrEqual(viewportHeight);
       await expect(
         details.getByRole('button', { name: 'Add as guest', exact: true })
       ).toBeInViewport({ ratio: 1 });
@@ -252,6 +261,8 @@ test.describe('desktop guest editors', () => {
           page,
         }) => {
           const { dialog } = await openGuestEditor(page, editor, 'grid');
+          // Opening the editor schedules outside-press handling and autofocus.
+          await expect(dialog.getByPlaceholder('Add guests...')).toBeFocused();
           const details = page.getByRole('dialog', { name: 'Planning review' });
           const created = page
             .getByRole('list', { name: 'New events' })
@@ -281,7 +292,7 @@ test('the phone sheets keep the picker, the chosen people and the action in view
 }) => {
   test.skip(!isMobile, 'Desktop shows a popover');
   for (const editor of GUEST_EDITORS) {
-    await page.goto(`/?guests=${editor.kind}`);
+    await openFixture(page, `/?guests=${editor.kind}`);
     await page
       .getByRole('button', { name: 'Planning review', exact: true })
       .click();
@@ -301,7 +312,7 @@ test('the phone drawer shows join requests that arrive after it opens', async ({
   isMobile,
 }) => {
   test.skip(!isMobile, 'Desktop shows a popover');
-  await page.goto('/');
+  await openFixture(page, '/');
   await page
     .getByRole('button', { name: 'Planning review', exact: true })
     .click();
@@ -362,7 +373,7 @@ test('long guest addresses wrap inside the popover and the phone drawer', async 
 }) => {
   let details: Locator;
   if (isMobile) {
-    await page.goto('/?addresses=long');
+    await openFixture(page, '/?addresses=long');
     await page
       .getByRole('button', { name: 'Planning review', exact: true })
       .click();
@@ -381,7 +392,7 @@ test('long guest addresses wrap inside the popover and the phone drawer', async 
 
 async function openSeries(page: Page, isMobile: boolean, query = 'series') {
   if (!isMobile) return (await openDetails(page, query)).details;
-  await page.goto(`/?${query}`);
+  await openFixture(page, `/?${query}`);
   await page
     .getByRole('button', { name: 'Planning review', exact: true })
     .click();

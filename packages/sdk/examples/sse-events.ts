@@ -31,6 +31,8 @@ const ALL_EVENTS = [
   'message.mentioned',
   'message.patched',
   'message.posted',
+  'message.reaction_added',
+  'message.reaction_removed',
 ] as const satisfies readonly EventName[];
 
 for (const name of ALL_EVENTS) {
