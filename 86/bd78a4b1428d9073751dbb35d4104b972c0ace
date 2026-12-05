@@ -1,0 +1,23 @@
+crates/agent_language/src/parser/brackets/test.rs
+  s_63213cb608e169::t_6ecfa3ce234d9f 1-73,75-76,78-182
+  s_63213cb608e169::t_cdd16072350353 74,77
+crates/agent_language/src/parser/brackets.rs
+  s_63213cb608e169::t_6ecfa3ce234d9f 470-472
+  s_63213cb608e169::t_81d266769b898f 216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "86bd78a4b1428d9073751dbb35d4104b972c0ace",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
