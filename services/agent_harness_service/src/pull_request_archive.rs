@@ -1,8 +1,9 @@
 //! Archives sessions whose pull requests merged, from the pull request topic.
 //!
 //! Every stored pull request change is published after it commits, so the status this reads is
-//! at least as new as the event. Offsets are committed after each event; a lookup that keeps
-//! failing is logged and skipped so one pull request never stalls its partition.
+//! at least as new as the event. Each event is marked handled after it is handled, and the client
+//! commits the marks every second; a lookup that keeps failing is logged and skipped so one pull
+//! request never stalls its partition.
 
 use std::time::Duration;
 
@@ -12,8 +13,6 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, re
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -79,7 +78,7 @@ pub async fn run(
                             tracing::error!(error = ?error, "dropping undecodable pull request event");
                         }
                     }
-                    commit(&consumer, kafka_message);
+                    consumer.inner().mark_handled(kafka_message);
                 }
                 .instrument(span)
                 .await;
@@ -102,16 +101,6 @@ async fn archive_finished_sessions(auto_archive: &impl AutoArchive, github_key: 
                 attempts = LOOKUP_ATTEMPTS,
                 "skipping session auto-archive for a pull request after lookup retries"
             );
-        })
-        .ok();
-}
-
-fn commit(consumer: &ArchiveConsumer, message: &BorrowedMessage<'_>) {
-    consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::warn!(error = ?error, "failed to commit pull request auto-archive offset");
         })
         .ok();
 }

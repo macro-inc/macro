@@ -3,9 +3,9 @@
 //! Subscribes to `macro.users` under the `contacts-user-picture` consumer
 //! group. Realtime fan-out is best-effort: a user whose fan-out still fails
 //! after [`MAX_ATTEMPTS`] is logged and skipped, and undecodable records are
-//! logged and skipped, so neither wedges a partition. Offsets are committed
-//! only after the batch was handled; shutting down mid-batch leaves it
-//! uncommitted and it replays on restart (re-notifying is harmless).
+//! logged and skipped, so neither wedges a partition. Records are marked
+//! handled only after the batch was handled; shutting down mid-batch leaves it
+//! unmarked and it replays on restart (re-notifying is harmless).
 //!
 //! Bursts are coalesced: after the first record the consumer keeps reading for
 //! up to [`BATCH_WINDOW`] (at most [`MAX_BATCH`] records), then fans out once
@@ -23,8 +23,8 @@ use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -63,17 +63,6 @@ pub(crate) fn picture_changed_user(event: &UserTopicEvent) -> Option<MacroUserId
     }
 }
 
-fn commit_logged(consumer: &UserPictureKafkaConsumer, message: &BorrowedMessage<'_>) {
-    if let Err(error) = consumer.inner().commit_message(message, CommitMode::Async) {
-        tracing::error!(
-            error = ?error,
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit offset"
-        );
-    }
-}
-
 async fn fan_out_with_retries<R, N>(
     fanout: &UserPictureFanout<R, N>,
     user: &MacroUserIdStr<'static>,
@@ -92,6 +81,76 @@ async fn fan_out_with_retries<R, N>(
         }
         tokio::time::sleep(delay).await;
         delay *= 2;
+    }
+}
+
+/// The furthest record this consumer stored a mark for on each partition.
+type Marked = HashMap<(String, i32), i64>;
+
+/// The records of `messages` to mark: each partition's furthest one, when
+/// it is past the furthest mark this consumer stored there (`marked`). A
+/// rebalance inside the batch window can deliver a partition's earlier
+/// records again after later ones, within this batch or into the next, and
+/// marking those would move its mark back.
+fn records_to_mark<'a, K: Message + 'a>(
+    messages: impl IntoIterator<Item = &'a K>,
+    marked: &Marked,
+) -> Vec<&'a K> {
+    let mut last: HashMap<(&str, i32), &K> = HashMap::new();
+    for message in messages {
+        last.entry((message.topic(), message.partition()))
+            .and_modify(|kept| {
+                if message.offset() > kept.offset() {
+                    *kept = message;
+                }
+            })
+            .or_insert(message);
+    }
+    last.into_values()
+        .filter(|message| {
+            marked
+                .get(&(message.topic().to_owned(), message.partition()))
+                .is_none_or(|mark| message.offset() > *mark)
+        })
+        .collect()
+}
+
+/// Records whether the mark of `message` was stored. The client refuses a
+/// mark on a partition this member no longer owns and forgets the marks it
+/// stored there, so a refusal forgets this consumer's too.
+fn record_mark<K: Message>(message: &K, stored: bool, marked: &mut Marked) {
+    let key = (message.topic().to_owned(), message.partition());
+    if stored {
+        marked.insert(key, message.offset());
+    } else {
+        marked.remove(&key);
+    }
+}
+
+/// Forgets the partitions this member lost (`revoked`): the marks it stored
+/// there, and the records of `batch` received before the loss, whose indexes
+/// go into `unmarkable`. The client forgot its own marks there, and the
+/// partition comes back at the group's committed offset, which another member
+/// may have moved past those records.
+fn forget_revoked<'a, K: Message + 'a>(
+    revoked: &[(String, i32)],
+    batch: impl IntoIterator<Item = &'a K>,
+    marked: &mut Marked,
+    unmarkable: &mut HashSet<usize>,
+) {
+    if revoked.is_empty() {
+        return;
+    }
+    for key in revoked {
+        marked.remove(key);
+    }
+    for (index, message) in batch.into_iter().enumerate() {
+        if revoked
+            .iter()
+            .any(|(topic, partition)| topic == message.topic() && *partition == message.partition())
+        {
+            unmarkable.insert(index);
+        }
     }
 }
 
@@ -120,6 +179,7 @@ where
     );
 
     let mut shutdown = std::pin::pin!(shutdown);
+    let mut marked = HashMap::new();
     loop {
         let first = tokio::select! {
             _ = &mut shutdown => {
@@ -129,8 +189,16 @@ where
             result = consumer.recv() => result,
         };
         let mut messages = Vec::new();
+        // Records received before their partition was lost, by index. A
+        // rebalance runs inside a receive, before the record it returns.
+        let mut unmarkable = HashSet::new();
         match first {
-            Ok(message) => messages.push(message),
+            Ok(message) => {
+                for partition in consumer.inner().take_revoked() {
+                    marked.remove(&partition);
+                }
+                messages.push(message);
+            }
             Err(error) => {
                 tracing::error!(error = ?error, "kafka receive error");
                 continue;
@@ -139,7 +207,15 @@ where
         let deadline = tokio::time::Instant::now() + BATCH_WINDOW;
         while messages.len() < MAX_BATCH {
             match tokio::time::timeout_at(deadline, consumer.recv()).await {
-                Ok(Ok(message)) => messages.push(message),
+                Ok(Ok(message)) => {
+                    forget_revoked(
+                        &consumer.inner().take_revoked(),
+                        messages.iter().map(|message| message.inner()),
+                        &mut marked,
+                        &mut unmarkable,
+                    );
+                    messages.push(message);
+                }
                 Ok(Err(error)) => tracing::error!(error = ?error, "kafka receive error"),
                 Err(_) => break,
             }
@@ -186,8 +262,20 @@ where
             }
             () = work => {}
         }
-        for message in &messages {
-            commit_logged(&consumer, message.inner());
+        forget_revoked(
+            &consumer.inner().take_revoked(),
+            messages.iter().map(|message| message.inner()),
+            &mut marked,
+            &mut unmarkable,
+        );
+        let markable = messages
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !unmarkable.contains(index))
+            .map(|(_, message)| message.inner());
+        for message in records_to_mark(markable, &marked) {
+            let stored = consumer.inner().mark_handled(message);
+            record_mark(message, stored, &mut marked);
         }
     }
 
