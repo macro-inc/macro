@@ -129,12 +129,6 @@ const SETTINGS: Setting[] = [
       'cursor harness runtime machine computer api key provider pairing daemon',
   },
   {
-    tab: 'Harness',
-    title: 'Run agents on this computer',
-    keywords:
-      'local runtime macrod this computer machine claude code codex desktop daemon',
-  },
-  {
     tab: 'Account',
     title: 'Profile picture',
     target: 'Profile',

@@ -1,0 +1,31 @@
+id: ts-test-no-internal-ui-mock
+valid:
+  - |
+    vi.mock('@service-agent-harness/agent-conversations', () => ({
+      listAgentConversations: vi.fn(),
+    }));
+  - |
+    vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+  - |
+    vi.mock('@app/lib/analytics', () => ({ analytics: { track: vi.fn() } }));
+  - |
+    vi.mock('@example/sdk/hooks/session', () => ({ useSession: vi.fn() }));
+  - |
+    const res = resolveSearchAction({ activeView: 'search', shiftKey: false });
+invalid:
+  - |
+    vi.mock('@components/app/app-sidebar/sidebar', () => ({ navigateToSidebarView: vi.fn() }));
+  - |
+    vi.mock('@ui/components/Hotkey');
+  - |
+    vi.mock('@ui/components/Hotkey', () => ({ Hotkey: () => null }));
+  - |
+    vi.mock('@app/signal/splitLayout', () => ({ globalSplitManager: vi.fn() }));
+  - |
+    vi.mock('@solidjs/router', () => ({ useSearchParams: () => [{}] }));
+  - |
+    vi.mock('../context/AgentSessionContext', () => ({ useAgentSession: vi.fn() }));
+  - |
+    vi.doMock('../views/AgentsView', () => ({ AgentsView: () => null }));
+  - |
+    vi.mock('../primitives/create-agent-route-target', () => ({ createAgentRouteTarget: vi.fn() }));

@@ -56,13 +56,14 @@ mod crm_record;
 mod database_activity;
 mod database_row;
 mod database_view_rows;
+mod drive;
 mod email_archive;
 mod entity_property_effects;
 mod form_activity;
 mod initiative;
 mod notification_inbox;
-mod registered_work;
 mod scheduled_actions;
+mod share_provenance;
 mod soup_patches;
 mod stale_client;
 mod task_create;
@@ -136,6 +137,7 @@ fn soup_agent_session(id: Uuid) -> SoupItem<()> {
         extra: (),
         source: models_soup::agent_session::AgentSessionSource::User,
         visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+        owner_follows: false,
     })
 }
 
@@ -1050,6 +1052,7 @@ impl RecordingActivityReader {
 impl graphql_activity::SoupActivityEdgeReader for RecordingActivityReader {
     async fn entity_activity(
         &self,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
         keys: Vec<graphql_activity::ActivityEdgeKey>,
     ) -> HashMap<graphql_activity::ActivityEdgeKey, graphql_activity::ActivityEdgeLoad> {
         self.edge_calls
@@ -1591,6 +1594,7 @@ struct TestHarness {
     email_content_reader: RecordingEmailContentReader,
     thread_reader: RecordingThreadReader,
     activity_reader: RecordingActivityReader,
+    share_provenance: share_provenance::RecordingShareProvenance,
     authorization_calls: Arc<AtomicUsize>,
     inbox_calls: Arc<AtomicUsize>,
     thread_reads: Arc<AtomicUsize>,
@@ -1638,6 +1642,7 @@ fn harness() -> TestHarness {
         email_content_reader,
         thread_reader,
         activity_reader,
+        share_provenance: share_provenance::RecordingShareProvenance::default(),
         authorization_calls,
         inbox_calls,
         thread_reads,
@@ -1723,6 +1728,10 @@ impl TestHarness {
                 user_id.clone(),
                 NoOpEntityPropertyReader,
             ))
+            .data(graphql_soup::share_provenance_loader(
+                user_id.clone(),
+                Arc::new(self.share_provenance.clone()),
+            ))
             .data(graphql_email::email_content_loader(
                 user_id.clone(),
                 self.email_content_reader.clone(),
@@ -1734,14 +1743,19 @@ impl TestHarness {
                 self.email_content_reader.clone(),
             ))
             .data(graphql_email::email_thread_mail_projection_loader(
-                user_id,
+                user_id.clone(),
                 None,
                 self.email_content_reader.clone(),
             ))
             .data(NoOpEntityFavoriteEdgeReader)
             .data(graphql_soup::FoldersQuery::noop())
+            .data(
+                Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+                    as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+            )
             .data(self.activity_reader.clone())
             .data(graphql_activity::entity_activity_loader(
+                user_id,
                 self.activity_reader.clone(),
             ))
     }
@@ -2218,6 +2232,7 @@ async fn agent_session_activity_appended_routes_only_the_requested_session(pool:
         .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap())
         .data(loader)
         .data(SchemaOnlyState)
+        .data(Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility) as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>)
         .data(subscriptions),
     );
     pin_mut!(responses);
@@ -2335,7 +2350,8 @@ async fn activity_updates_subscribes_as_the_authenticated_user() {
         "subscription { activityUpdates { __typename ... on GraphqlActivityEvent { id entityType entityId } } }",
     )
     .data(user_id.clone())
-    .data(SchemaOnlyState);
+    .data(SchemaOnlyState)
+    .data(Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility) as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>);
     let responses = schema.execute_stream(request);
     pin_mut!(responses);
 
@@ -2596,6 +2612,7 @@ fn property_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
             sort_type: DynamicSort::Property {
                 property_definition_id: Uuid::from_u128(7),
                 direction: SoupSortDirection::Desc,
+                whole_days_in: None,
             },
             last_val: DynamicSortValue::Property {
                 key: None,

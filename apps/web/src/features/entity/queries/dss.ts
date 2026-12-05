@@ -33,6 +33,7 @@ import {
   invalidateSoupQueriesReferencing,
   removeSearchEntities,
 } from '@queries/soup/cache';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { soupEntityKey } from '@queries/soup/graphql/entity-input';
 import {
   createGraphqlSoupDeletion,
@@ -77,7 +78,9 @@ function invalidateDeletedDssItems(
   if (entities.some((e) => e.type === 'project')) {
     queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey });
     queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
-  }
+    refreshCatalogSoupLists('folder-delete');
+  } else if (entities.some((e) => e.type === 'database' || e.type === 'form'))
+    refreshCatalogSoupLists('delete');
   const channelIds = entities.flatMap((e) =>
     e.type === 'channel' ? [e.id] : []
   );
@@ -594,8 +597,10 @@ async function moveDssEntities(
 }
 
 /**
- * Databases and forms reach Drive through their own lists, not Soup: refile
- * them there at once, answering how to put them back.
+ * Databases and forms have no Soup mutation keys: their moves skip the Soup
+ * queue and its optimistic refile. Refile them in their own lists at once,
+ * answering how to put them back; Drive's Soup lists read the move again
+ * once it settles.
  */
 function refileListedEntities(
   entities: readonly EntityData[],
@@ -646,6 +651,8 @@ function refileListedEntities(
 
 /** Re-read the database and form lists after their entities moved. */
 function invalidateListedEntities(entities: readonly EntityData[]) {
+  if (entities.some((e) => e.type === 'database' || e.type === 'form'))
+    refreshCatalogSoupLists('move');
   if (entities.some((e) => e.type === 'database'))
     fireAndForget(
       queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey }),
@@ -779,10 +786,15 @@ export function createMoveToProjectDssEntityMutation() {
 }
 
 export function createBulkRemoveFromProjectDssEntityMutation() {
-  return useDssFolderMove(({ entities }: { entities: EntityData[] }) => ({
-    entities,
-    projectId: null,
-  }));
+  return useDssFolderMove(
+    ({
+      entities,
+      parentSpan,
+    }: {
+      entities: EntityData[];
+      parentSpan?: TraceContext;
+    }) => ({ entities, projectId: null, parentSpan })
+  );
 }
 
 export function createBulkMoveToProjectDssEntityMutation() {
@@ -819,6 +831,8 @@ export function createBulkCopyDssEntityMutation() {
       const displayName = (original: string) =>
         `${typeof name === 'function' ? name(original) : name} copy`;
       let copied = false;
+      // Each copy and what it copied, so the caller can offer to open it.
+      const made: { source: (typeof entities)[number]; id: string }[] = [];
       const copy = async (items: typeof entities) => {
         const { copies } = await duplicateEntities(
           items.map(({ id, type, name: original }) => ({
@@ -831,6 +845,7 @@ export function createBulkCopyDssEntityMutation() {
           if (result.__typename !== 'GraphqlMutationSuccess') continue;
           const source = items[index];
           copied = true;
+          if (result.copyId) made.push({ source, id: result.copyId });
           analytics.track('create_entity', {
             entityType: source.type,
             entityId: result.copyId,
@@ -862,6 +877,7 @@ export function createBulkCopyDssEntityMutation() {
           assertDssAction(action);
           if (result.isErr()) return false;
           copied = true;
+          made.push({ source, id: result.value });
           analytics.track('create_entity', {
             entityType: source.type,
             entityId: result.value,
@@ -877,7 +893,7 @@ export function createBulkCopyDssEntityMutation() {
         action.span.run(() => refetchResources({ refreshFolders: false }));
       if (!copiedDocuments || !copiedFolders || !copiedDatabases)
         throw new Error('One or more DSS items failed to copy');
-      return { success: true };
+      return { success: true, copies: made };
     },
 
     onMutate: async (variables: DssCopyVariables) => {

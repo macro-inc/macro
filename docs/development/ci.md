@@ -14,6 +14,19 @@ If the label starts nothing and `CI gate` says `PR CI can't start`, the PR
 conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
+`PR CI` runs the static, verification and code generation checks: lint,
+types, clippy, ast-grep rules, generated code, migrations and schemas. It
+runs none of the web app, workspace Rust, functional or browser suites;
+[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+few small package tests beside their type checks (such as the SDK docs and
+the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
+Run the tests your change affects before you ask for CI.
+
+`PR CI` builds no desktop installer either. Desktop tags build and launch
+the macOS, Linux and Windows apps; to try a branch's Windows installer first,
+run `gh workflow run desktop_windows.yml --ref <branch>` (unsigned, never
+published).
+
 `PR CI` builds no web bundle and no service binary: Typecheck catches what
 fails a web build, and every push to `main` builds the real bundle and
 binaries for the dev deploy. A limit only the bundle checks, such as the
@@ -35,6 +48,70 @@ The [`run-ci` skill](../../.agents/skills/run-ci/SKILL.md) has the commands,
 what each `CI gate` state means, re-runs, and fork PRs. The workflows are
 generated from Rust; see the
 [workflows rule](../../.agents/rules/infra/github-workflows.md).
+
+## Main tests
+
+`Main Tests` (`main_tests.yml`) runs the suites that used to run on every pull
+request: the web app's Vitest shards, functional and browser suites
+(`web-app-tests.yml`) and the workspace's nextest suite against Postgres and
+Redis (`cloud_storage_tests.yml`). It runs on pushes to `main` that change
+what they test, queued like the email suites below (one run at a time, never
+cancelled, only the newest push waiting), nightly at 03:00 UTC, and by hand
+(`gh workflow run main_tests.yml`). Only pushes and the nightly run post to
+Macro Alerts; a run by hand posts nothing, and one on `main` that passes
+counts as a pass.
+
+A push tests the changes since the newest commit `Main Tests` passed at that
+`main` still descends from (its first job, `Find the last pass`), not just
+the pushed commit: the path filters and the nextest package selection read
+that range, so the pushes it skipped or replaced, and the failing ones until
+a run passes, are covered. A range that changes a suite's workflow
+(`web-app-tests.yml` or `cloud_storage_tests.yml`) runs all of that suite;
+one that changes `main_tests.yml`, the workflow generator or a composite
+action runs every suite. The nightly run, a run by
+hand, a push with no pass to compare with, and a run that cannot read its
+own history run every suite.
+
+On `main` the suites use caches no pull request job writes, so a pull
+request cannot leave files there that `main`'s verdict reads: runner volumes
+and remote sccaches of their own (`main-tests` and `main-tests-web`),
+code-mode assets built on that volume, and a nextest package selector built
+from the tested tree. They skip the Nix seed and wasm package HTTP cache.
+Only a run of `main` itself uses them: the base job compares the ref
+case-sensitively, since an expression's `==` would also match a branch
+named `Main`. This keeps pull request builds out by name, not by
+permission: Namespace's cache token can write any remote cache in the
+workspace, and any job naming a volume's cache tag can update it. A hard
+boundary needs Namespace's restriction of cache updates to `main`.
+
+A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
+tests everything on that branch and posts nothing; use it before merging a
+change you expect to break the suites, as you would run them locally. It
+uses the pull requests' caches (`sccache-ci`, `web-ci`), not `main`'s.
+
+### When main tests fail
+
+The last job, `Tell Macro Alerts`, is the email suites' alert job (below):
+it posts when the pushes or the nightly run turn red; a pass after that is
+recorded and noted in the job summary, without a post. The message names the commit, the commit `Main Tests` last
+passed at, the commits since with their pull requests and authors, the jobs
+that failed with their step, and the test cases the JUnit reports name
+(artifacts `main-tests-report-*`: the Vitest shards and each nextest run,
+including the Deno and OpenSearch ones). The functional and browser suites
+write no JUnit report, and a job that failed before its tests ran has none:
+the message then names only the job and step.
+
+1. Open the run and the failed job's log.
+2. Run the failing test locally: `bun run test <file>` in `apps/web`,
+   `bun run test:functional`, the browser suite's `just test-*-browser`
+   recipe, or `cargo nextest run -p <package> <test>`.
+3. Find the change among the commits the alert lists; its author fixes it
+   forward, or reverts it, with a pull request as usual. Never revert a
+   migration: fix forward.
+4. It passes on a re-run: it is flaky. Re-run the failed jobs to clear the
+   alert, and fix or delete the flaky test.
+
+`CI gate`, and so merging, does not wait for `Main Tests`.
 
 ## Email end-to-end suites
 
@@ -92,8 +169,12 @@ The last job of each of the three workflows, `Tell Macro Alerts`
 through the webhook the `cargo deny advisories` run uses. It posts for pushes
 to `main` and for the sweep, never for a run by hand, and only when a run's
 result differs from what the channel was last told: a red run posts the
-failure when the channel shows the workflow passing, and a green run posts
-`✅ Resolved` when it shows it failing. Pushes and the sweep are counted
+failure when the channel shows the workflow passing. A green run when it
+shows it failing posts `✅ Resolved` to the connectors channel, and nothing
+to Macro Alerts, which is told of failures only (the channel webhook cannot
+edit or thread): there the job summary holds the recovery, the job records
+the workflow passing, and the failure post links the workflow's runs for the
+current status. Pushes and the sweep are counted
 apart, since only the sweep runs the tests kept for known bugs. The job's last
 step records what the channel then shows, and the next run's job reads it; a
 workflow's alert jobs run one at a time. A red run while the channel already
@@ -107,7 +188,7 @@ commit. A run is red when one of its jobs failed or ran out of time; GitHub
 lists a run with a job that ran out of time as cancelled, but its alert job
 runs. A failed post records nothing, so the next run posts it again, as does
 re-running the alert job while no newer run has ended. A re-run of a
-flaky failure that passes posts that it passes again only while no newer run
+flaky failure that passes records the workflow passing only while no newer run
 has ended; otherwise the newer run's result stands.
 
 The alert names the commit and its pull request, the failed jobs with the
@@ -162,7 +243,8 @@ last pass.
    defect of the test or the product.
 
 Run the fix on its branch by hand, as above, before merging it. The next push
-or sweep that passes posts `✅ Resolved`.
+or sweep that passes records the workflow passing; nothing is posted to Macro
+Alerts (the connectors channel still gets a recovery post).
 
 ## RustSec advisories
 

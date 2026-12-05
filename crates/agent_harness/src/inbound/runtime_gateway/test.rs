@@ -344,6 +344,20 @@ fn only_a_runtime_that_lists_apply_agent_can_run_an_agent_teammate() {
         RuntimeAccepts {
             agents_changed: true,
             apply_agent: true,
+            browser_network_key: false,
         }
     );
+}
+
+#[test]
+fn only_a_runtime_that_lists_it_is_sent_the_browser_network_key() {
+    use axum::http::{HeaderMap, HeaderValue};
+
+    assert!(!super::runtime_accepts(&HeaderMap::new()).browser_network_key);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        RUNTIME_ACCEPTS_HEADER,
+        HeaderValue::from_static("agents-changed,apply-agent,browser-network-key"),
+    );
+    assert!(super::runtime_accepts(&headers).browser_network_key);
 }

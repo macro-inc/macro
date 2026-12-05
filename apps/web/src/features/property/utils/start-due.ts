@@ -1,8 +1,10 @@
-import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import {
-  formatCompactCalendarTime,
-  formatCompactCalendarTimeRange,
-} from '@app/features/calendar/utils/time-format';
+  formatClockRange,
+  formatClockTime,
+} from '@app/components/date-time-range/clock-format';
+import type { GanttDate } from '@app/components/gantt/gantt-date';
+import { toGanttInstant } from '@app/components/gantt/gantt-time';
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import {
   addDays,
   addHours,
@@ -21,6 +23,21 @@ import { isDateProperty } from './typeGuards';
 
 /** Which end of a task's or project's dates the picker sets. */
 export type DateField = 'start' | 'due';
+
+/** Offer one Start control immediately before Due, even when Start is already visible. */
+export function withStartDateBeforeDue<
+  T extends { propertyDefinitionId: string },
+>(properties: readonly T[], start: T): readonly T[] {
+  const withoutStart = properties.filter(
+    (property) =>
+      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
+  );
+  const due = withoutStart.findIndex(
+    (property) => property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
+  );
+  if (due < 0) return properties;
+  return [...withoutStart.slice(0, due), start, ...withoutStart.slice(due)];
+}
 
 /**
  * A task's or project's Start Date and Due Date. Without `timed` each is a
@@ -107,13 +124,13 @@ export function formatStartDueCompact(
   const at = (end: DateField, date: Date) =>
     wholeDay === end
       ? day(date)
-      : `${day(date)}, ${formatCompactCalendarTime(date, clock)}`;
+      : `${day(date)}, ${formatClockTime(date, clock, { compact: true })}`;
   if (!start) return due ? at('due', due) : undefined;
   if (!due) return `${at('start', start)} →`;
   if (wholeDay === 'start') return at('due', due);
   if (wholeDay === 'due') return `${at('start', start)} → ${day(due)}`;
   if (start.getTime() === due.getTime()) return at('due', due);
-  return `${day(start)}, ${formatCompactCalendarTimeRange(start, due, clock, '–')}`;
+  return `${day(start)}, ${formatClockRange(start, due, clock, { separator: '–' })}`;
 }
 
 /** `day` at the local clock time `minutes` past its midnight, whatever DST does that day. */
@@ -405,18 +422,60 @@ export type RescheduledEnd = {
   hasTime: boolean;
 };
 
+/** A task's or project's Start Date, Due Date and created date. */
+export type TimelineEnds = {
+  start: GanttDate;
+  due: GanttDate;
+  /** Whether the due date has its time of day set. */
+  dueHasTime?: boolean;
+  created: GanttDate;
+};
+
+/**
+ * Whether a task or project without a Start Date starts on a timeline at its
+ * due date: one that came before its creation, or before the day it was
+ * created for a due date without a time, which covers its whole day.
+ */
+export function startsAtDue(ends: TimelineEnds): boolean {
+  if (ends.start != null) return false;
+  const due = toGanttInstant(ends.due);
+  const created = toGanttInstant(ends.created);
+  if (!due || !created) return false;
+  return ends.dueHasTime
+    ? due < created
+    : differenceInCalendarDays(due, created) < 0;
+}
+
+/**
+ * A task's or project's timeline bar: from its Start Date, or without one
+ * from its created date, or from its due date when that came first, as if it
+ * had been created then.
+ */
+export function timelineDates(ends: TimelineEnds) {
+  return {
+    start: ends.start ?? (startsAtDue(ends) ? ends.due : ends.created),
+    end: ends.due,
+  };
+}
+
 /**
  * The saves a timeline drag makes from the range the bar was dropped at:
  * each end that changed (by day for whole days, by moment for times), the
  * due date first when the new start passes the saved due date, as the
- * server keeps a start on or before it. A bar drawn from the created date,
- * for a task with no start, gains a start only when its start moved. A timed
+ * server keeps a start on or before it. A bar without a start gains one only
+ * when its start moved, or, drawn from its due date (`startsAtDue`), when its
+ * due date moved, so its start stays where the bar showed it. A timed
  * bar's `wholeDay` end, saved without a time, stays a whole day, held at the
  * same time of its new day (midnight, or the end of a day a suggestion picked)
  * so it never lands before a start on that day.
  */
 export function rescheduledStartDue(
-  previous: { start: Date; due: Date | null; wholeDay?: DateField },
+  previous: {
+    start: Date;
+    due: Date | null;
+    wholeDay?: DateField;
+    startsAtDue?: boolean;
+  },
   range: { start: Date; end: Date; allDay: boolean }
 ): RescheduledEnd[] {
   const wholeDay = (field: DateField) =>
@@ -445,10 +504,14 @@ export function rescheduledStartDue(
     hasTime: !wholeDay(field),
   });
   const ends: RescheduledEnd[] = [];
-  if (moved('start', previous.start, range.start)) {
+  const dueMoved = moved('due', previous.due, range.end);
+  if (
+    moved('start', previous.start, range.start) ||
+    (previous.startsAtDue && dueMoved)
+  ) {
     ends.push(end('start', previous.start, range.start));
   }
-  if (moved('due', previous.due, range.end)) {
+  if (dueMoved) {
     ends.push(end('due', previous.due, range.end));
   }
   // A due date without a time that the start lands after on its own day is

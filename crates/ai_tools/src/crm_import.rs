@@ -4,10 +4,19 @@
 use std::sync::Arc;
 
 use bot_id::BotId;
-use crm::domain::record_import::{CrmRecordImports, ImportedDeal, ImportedOutcome};
+use crm::domain::crm_transfer::TransferError;
+use crm::domain::import_requests::{ImportRecordKind, ImportRequest};
+use crm::domain::model::CrmError;
+use crm::domain::pipeline_workflows::WorkflowError;
+use crm::domain::pipelines::PipelineError;
+use crm::domain::record_import::{
+    CrmRecordImports, ImportTarget, Imported, ImportedDeal, ImportedOutcome, Requested, Resolved,
+};
 use databases::domain::models::Viewer;
 use import::domain::ports::{
-    CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry, WorkspaceWriter,
+    CrmContended, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember,
+    CrmRecordKind, CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact,
+    NewDealEntry, WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -85,12 +94,21 @@ impl CrmImportWriter for CrmRecordWriter {
     async fn company_by_domain(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
-        Ok(self
-            .records
-            .company_by_domain(&self.viewer(user), domain)
-            .await?)
+    ) -> anyhow::Result<CrmMatch> {
+        Ok(
+            match self
+                .records
+                .company_by_domain(&self.viewer(user), team, domain)
+                .await
+            {
+                Ok(Some(id)) => CrmMatch::Existing(id),
+                Ok(None) => CrmMatch::Missing,
+                Err(error) if error.team_changed() => CrmMatch::TeamChanged,
+                Err(error) => return Err(crm_error(error)),
+            },
+        )
     }
 
     async fn create_company(
@@ -98,38 +116,52 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
-    ) -> anyhow::Result<Uuid> {
-        Ok(self
-            .records
-            .create_company(&self.viewer(user), name, domain)
-            .await?)
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        created(
+            self.records
+                .create_company(&self.viewer(user), name, domain, import_request(request))
+                .await,
+        )
     }
 
     async fn contact_by_email(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
-        Ok(self
-            .records
-            .contact_by_email(&self.viewer(user), email)
-            .await?)
+    ) -> anyhow::Result<CrmMatch> {
+        Ok(
+            match self
+                .records
+                .contact_by_email(&self.viewer(user), team, email)
+                .await
+            {
+                Ok(Some(id)) => CrmMatch::Existing(id),
+                Ok(None) => CrmMatch::Missing,
+                Err(error) if error.team_changed() => CrmMatch::TeamChanged,
+                Err(error) => return Err(crm_error(error)),
+            },
+        )
     }
 
     async fn create_contact(
         &self,
         user: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
-    ) -> anyhow::Result<Uuid> {
-        Ok(self
-            .records
-            .create_contact(
-                &self.viewer(user),
-                &contact.name,
-                &contact.emails,
-                contact.company,
-            )
-            .await?)
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        created(
+            self.records
+                .create_contact(
+                    &self.viewer(user),
+                    &contact.name,
+                    &contact.emails,
+                    contact.company,
+                    import_request(request),
+                )
+                .await,
+        )
     }
 
     async fn create_deal_pipeline(
@@ -137,11 +169,13 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
-    ) -> anyhow::Result<Uuid> {
-        Ok(self
-            .records
-            .create_deal_pipeline(&self.viewer(user), name, stages)
-            .await?)
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        created(
+            self.records
+                .create_deal_pipeline(&self.viewer(user), name, stages, import_request(request))
+                .await,
+        )
     }
 
     async fn deal_entries(
@@ -161,7 +195,8 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         let entry = ImportedDeal {
             company: deal.company,
             name: deal.name.clone(),
@@ -176,9 +211,107 @@ impl CrmImportWriter for CrmRecordWriter {
             owner: deal.owner.clone(),
             link: deal.link.clone(),
         };
-        Ok(self
-            .records
-            .add_deal_entry(&self.viewer(user), pipeline, &entry)
-            .await?)
+        created(
+            self.records
+                .add_deal_entry(
+                    &self.viewer(user),
+                    pipeline,
+                    &entry,
+                    import_request(request),
+                )
+                .await,
+        )
+    }
+
+    async fn requested(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        kind: CrmRecordKind,
+        request: CrmCreateRequest,
+        pipeline: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested> {
+        let kind = match kind {
+            CrmRecordKind::Company => ImportRecordKind::Company,
+            CrmRecordKind::Contact => ImportRecordKind::Contact,
+            CrmRecordKind::DealEntry => ImportRecordKind::DealEntry,
+        };
+        Ok(
+            match self
+                .records
+                .requested(&self.viewer(user), kind, import_request(request), pipeline)
+                .await
+            {
+                Ok(Requested::Fresh) => CrmRequested::Fresh,
+                Ok(Requested::Unfinished(id)) => CrmRequested::Unfinished(id),
+                Ok(Requested::Made(id)) => CrmRequested::Made(id),
+                Ok(Requested::Unavailable) => CrmRequested::Unavailable,
+                Err(error) if error.team_changed() => CrmRequested::TeamChanged,
+                Err(error) => return Err(crm_error(error)),
+            },
+        )
+    }
+
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved> {
+        let target = match target {
+            CrmTarget::Company(id) => ImportTarget::Company(id),
+            CrmTarget::Contact(id) => ImportTarget::Contact(id),
+            CrmTarget::Pipeline(id) => ImportTarget::Pipeline(id),
+            CrmTarget::DealEntry { pipeline, entry } => ImportTarget::DealEntry {
+                pipeline,
+                row: entry,
+            },
+        };
+        Ok(
+            match self.records.resolve(&self.viewer(user), team, target).await {
+                Ok(Resolved::Live(id)) => CrmResolved::Live(id),
+                Ok(Resolved::Unavailable) => CrmResolved::Unavailable,
+                Err(error) if error.team_changed() => CrmResolved::TeamChanged,
+                Err(error) => return Err(crm_error(error)),
+            },
+        )
+    }
+}
+
+fn import_request(request: CrmCreateRequest) -> ImportRequest {
+    ImportRequest {
+        team_id: request.team(),
+        id: request.as_uuid(),
+    }
+}
+
+/// A CRM create's result as the import port reads it: a refusal because the
+/// user's team changed is a typed answer, so the import reports it as such.
+fn created(imported: Result<Imported, TransferError>) -> anyhow::Result<CrmCreated> {
+    Ok(match imported {
+        Ok(Imported::Created(id)) => CrmCreated::Created(id),
+        Ok(Imported::Replayed(id)) => CrmCreated::Replayed(id),
+        Ok(Imported::Resumed(id)) => CrmCreated::Resumed(id),
+        Ok(Imported::Matched(id)) => CrmCreated::Matched(id),
+        Ok(Imported::Unavailable) => CrmCreated::Unavailable,
+        Err(error) if error.team_changed() => CrmCreated::TeamChanged,
+        Err(error) => return Err(crm_error(error)),
+    })
+}
+
+/// CRM's error as the import reads it: contention becomes the port's typed
+/// [`CrmContended`], so the import can tell it from other CRM failures.
+fn crm_error(error: TransferError) -> anyhow::Error {
+    let contended = matches!(
+        &error,
+        TransferError::Crm(CrmError::Contended)
+            | TransferError::Workflow(WorkflowError::Crm(CrmError::Contended))
+            | TransferError::Workflow(WorkflowError::Pipeline(PipelineError::Crm(
+                CrmError::Contended
+            )))
+    );
+    if contended {
+        CrmContended.into()
+    } else {
+        error.into()
     }
 }

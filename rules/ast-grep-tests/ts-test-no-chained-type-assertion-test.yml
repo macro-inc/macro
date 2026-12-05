@@ -1,0 +1,13 @@
+id: ts-test-no-chained-type-assertion
+valid:
+  - |
+    const payload = { id: 'a' } as const;
+  - |
+    const x: Partial<User> = { id: '1' };
+invalid:
+  - |
+    const fake = { id: '1' } as unknown as EntityData;
+  - |
+    const client = {} as any as QueryClient;
+  - |
+    const wrapped = ({ id: '1' } as unknown) as EntityData;

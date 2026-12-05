@@ -11,9 +11,7 @@ use hosted_runtimes::domain::lifecycle::ComputerState;
 use hosted_runtimes::domain::models::{Computer, ComputerName};
 use hosted_runtimes::domain::ports::ComputerRepo;
 use hosted_runtimes::domain::ports::Harnesses;
-use hosted_runtimes::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
@@ -109,10 +107,10 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
     sqlx::query!(
         r#"
         INSERT INTO hosted_runtime (
-            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry,
             purchase_key, host_id, state, harness_id, created_by
         )
-        VALUES ($1, $2, 'Ada', 'standard', 4, 8, 100, 'standard@2026-11', 'buy-ada', $3, '{}', $4, $5)
+        VALUES ($1, $2, 'Ada', 4, 8, 100, 'standard@2026-11', 'buy-ada', $3, '{}', $4, $5)
         "#,
         computer_id.as_uuid(),
         team_id,
@@ -270,25 +268,17 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         id: computer_id,
         team_id,
         name: ComputerName::try_new("Ada").unwrap(),
-        size: ComputerSize::Standard,
         resources: ComputerResources {
             vcpus: Vcpus::new(4),
             memory_gib: MemoryGib::new(8),
             disk_gib: DiskGib::new(100),
         },
         catalog_entry: CatalogEntryId::try_new("standard@2026-11".to_owned()).unwrap(),
-        funding: hosted_runtimes::domain::models::Funding::Comped {
-            reason: "default agent test".to_owned(),
-        },
         host: HostId::new(Uuid::new_v4()),
         state: ComputerState {
             provision_traceparent: None,
             setup: None,
             phase: hosted_runtimes::domain::lifecycle::Phase::Running,
-            billing: hosted_runtimes::domain::lifecycle::Billing::Comped {
-                reason: "default agent test".to_owned(),
-            },
-            billing_changed_at: chrono::Utc::now(),
             power: hosted_runtimes::domain::lifecycle::Power::On,
             macrod_connected: true,
             macrod_misses: 0,
@@ -300,7 +290,6 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
             awaiting_agent: false,
             first_start_failures: 0,
             agent_handed_over: false,
-            refund: None,
         },
         harness_id: Some(harness_id),
         enrollment_generation: Default::default(),
@@ -318,10 +307,7 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         // Never published to here: no agent computer is handed over.
         runtime_bus: redis::Client::open("redis://127.0.0.1:6379").unwrap(),
     };
-    let computers = PgComputerRepo::new(
-        pool.clone(),
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap(),
-    );
+    let computers = PgComputerRepo::new(pool.clone());
     // What the release dialog warns about: the default agent and the private one.
     assert_eq!(
         computers.agent_counts(&[computer_id]).await.unwrap(),

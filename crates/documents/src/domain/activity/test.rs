@@ -122,6 +122,7 @@ fn attributed_update_and_delete_map_to_activities() {
         project_id: None,
         file_type: None,
         share_permission_updated: false,
+        lost_access: Vec::new(),
     }));
     let activity = single_activity(updated.event.ingest(updated.event_id));
     assert_eq!(activity.action, Action::Edited);
@@ -159,6 +160,7 @@ fn appearance_events_do_not_ingest_history() {
         project_id: None,
         file_type: None,
         share_permission_updated: false,
+        lost_access: Vec::new(),
     }));
     assert_eq!(event.event.ingest(event.event_id), Ingest::Ignore);
 }
@@ -177,6 +179,7 @@ fn delegated_update_stays_on_the_user_feed() {
         project_id: None,
         file_type: None,
         share_permission_updated: false,
+        lost_access: Vec::new(),
     }));
     let activity = single_activity(updated.event.ingest(updated.event_id));
     assert_eq!(activity.action, Action::Edited);
@@ -201,6 +204,7 @@ fn unattributable_mutations_are_dropped() {
         project_id: None,
         file_type: None,
         share_permission_updated: true,
+        lost_access: Vec::new(),
     }));
     assert_eq!(updated.event.ingest(updated.event_id), Ingest::Ignore);
 

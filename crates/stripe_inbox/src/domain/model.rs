@@ -33,8 +33,6 @@ pub enum Consumer {
     TeamSubscription,
     /// AI overage and credit reload invoices, and credit checkouts.
     AiCredits,
-    /// Macro computers billed as team subscription items.
-    Computers,
     /// GA, Meta and PostHog subscription conversions.
     Analytics,
     /// GTM invite link conversions.
@@ -48,23 +46,7 @@ impl Consumer {
         match self {
             Self::PersonalPlan | Self::TeamSubscription => &SUBSCRIPTION_AND_INVOICE_EVENTS,
             Self::AiCredits => &INVOICE_AND_CHECKOUT_EVENTS,
-            Self::Computers | Self::Analytics | Self::Gtm => &SUBSCRIPTION_EVENTS,
-        }
-    }
-
-    /// Whether only the newest snapshot of a subscription matters to this
-    /// consumer, so an older snapshot already superseded by a received one
-    /// is skipped. Consumers that react to a change itself (an upgrade, a
-    /// first activation, a conversion while live) apply every snapshot in
-    /// order instead.
-    pub fn acts_on_latest_snapshot(self) -> bool {
-        match self {
-            Self::Computers => true,
-            Self::PersonalPlan
-            | Self::TeamSubscription
-            | Self::AiCredits
-            | Self::Analytics
-            | Self::Gtm => false,
+            Self::Analytics | Self::Gtm => &SUBSCRIPTION_EVENTS,
         }
     }
 
@@ -73,7 +55,7 @@ impl Consumer {
     pub fn reads_customer_subscriptions(self) -> bool {
         match self {
             Self::PersonalPlan | Self::Analytics => true,
-            Self::TeamSubscription | Self::AiCredits | Self::Computers | Self::Gtm => false,
+            Self::TeamSubscription | Self::AiCredits | Self::Gtm => false,
         }
     }
 
@@ -82,16 +64,16 @@ impl Consumer {
     pub fn reads_invoice_subscription(self) -> bool {
         match self {
             Self::PersonalPlan | Self::TeamSubscription => true,
-            Self::AiCredits | Self::Computers | Self::Analytics | Self::Gtm => false,
+            Self::AiCredits | Self::Analytics | Self::Gtm => false,
         }
     }
 
     /// Whether this consumer needs every item of a subscription, paging
-    /// past the ten a snapshot carries: periods, usage policy, value and
-    /// computers are per item.
+    /// past the ten a snapshot carries: periods, usage policy and value are
+    /// per item.
     pub fn needs_every_item(self) -> bool {
         match self {
-            Self::PersonalPlan | Self::TeamSubscription | Self::Computers | Self::Analytics => true,
+            Self::PersonalPlan | Self::TeamSubscription | Self::Analytics => true,
             Self::AiCredits | Self::Gtm => false,
         }
     }
@@ -359,8 +341,6 @@ pub struct ItemFacts {
     pub quantity: Option<u64>,
     /// The item's period, or the subscription's on older API versions.
     pub period: Option<Period>,
-    /// The `computer_id` on the item's or its price's metadata.
-    pub computer_id: Option<Uuid>,
 }
 
 /// One subscription, typed. Both the webhook payload and API reads become

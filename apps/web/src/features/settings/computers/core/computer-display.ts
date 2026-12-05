@@ -1,56 +1,41 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { ThrownResultError } from '@core/util/result';
 import type {
-  ComputerSize,
+  ComputerOffer,
   ComputerStatus,
-  Quote,
   SetupStep,
-  SizeOffer,
 } from '@service-auth/computers';
 import { match } from 'ts-pattern';
-import { formatBillingAmount } from '../../core/format-billing-amount';
 
-export function sizeLabel(size: ComputerSize): string {
-  return match(size)
-    .with('standard', () => t('computers.standard'))
-    .with('large', () => t('computers.large'))
-    .with('xl', () => t('computers.xl'))
-    .exhaustive();
-}
-
-/** "4 vCPU · 8 GB · 100 GB", for a size shown beside its name. */
-export function offerSpecs(offer: SizeOffer): string {
-  return t('computers.offerSpecs', {
+/** "4 vCPU · 8 GB · 100 GB", for the computer on sale. */
+export function offerSpecs(offer: ComputerOffer): string {
+  return t('computers.specs', {
     cpus: offer.vcpus,
     memory: offer.memoryGb,
     disk: offer.diskGb,
   });
 }
 
-/** "Standard · 4 vCPU · 8 GB · 100 GB", as recorded at purchase. */
+/** "4 vCPU · 8 GB · 100 GB", as recorded at purchase. */
 export function computerSpecs(computer: ComputerStatus): string {
-  return t('computers.computerSpecs', {
-    size: sizeLabel(computer.size),
+  return t('computers.specs', {
     cpus: computer.vcpus,
     memory: computer.memoryGib,
     disk: computer.diskGib,
   });
 }
 
-/** "$40/month" from a quote in the currency's smallest unit. */
-export function formatQuote(quote: Quote): string {
-  const amount = formatBillingAmount(
-    quote.amount,
-    quote.currency,
-    formatLocale()
-  );
-  const interval = match(quote.interval)
-    .with('month', () => t('computers.priceMonthly', { amount }))
-    .with('year', () => t('computers.priceYearly', { amount }))
-    .exhaustive((interval) =>
-      t('computers.priceInterval', { amount, interval: String(interval) })
-    );
-  return interval;
+/**
+ * "4 vCPU · 8 GB · 100 GB · Included with your plan": the computer on sale
+ * in one line, or Sold out.
+ */
+export function offerLine(offer: ComputerOffer): string {
+  return t('computers.offerLine', {
+    specs: offerSpecs(offer),
+    availability: offer.soldOut
+      ? t('computers.soldOut')
+      : t('computers.factIncluded'),
+  });
 }
 
 export function formatComputerDate(value: string): string {
@@ -78,7 +63,6 @@ export function setupPhaseIndex(computer: ComputerStatus): number {
 
 export function setupStepLabel(step: SetupStep): string | undefined {
   return match(step)
-    .with('billing', () => t('computers.stageBilling'))
     .with('creating', () => t('computers.stepCreating'))
     .with('booting', () => t('computers.stepBooting'))
     .with('connecting', () => t('computers.stepConnecting'))
@@ -88,8 +72,7 @@ export function setupStepLabel(step: SetupStep): string | undefined {
 
 export type StatusTone = 'success' | 'progress' | 'muted' | 'failure';
 
-/** The status a row shows; a purchase still being confirmed shows as setup's
- *  first step. */
+/** The status a row shows; a purchase still converting shows as setting up. */
 export function computerStatusLabel(computer: ComputerStatus): {
   label: string;
   detail?: string;
@@ -99,16 +82,6 @@ export function computerStatusLabel(computer: ComputerStatus): {
     .returnType<{ label: string; detail?: string; tone: StatusTone }>()
     .with('setting_up', 'purchasing', () => {
       const setup = computer.setup;
-      // Billing comes first; the API's step is a string it may widen before
-      // this client's generated type does.
-      const reportedStep: string | undefined = setup?.step;
-      if (computer.status === 'purchasing' || reportedStep === 'billing') {
-        return {
-          label: t('computers.settingUp'),
-          detail: t('computers.stageBilling'),
-          tone: 'progress',
-        };
-      }
       const step = setup && setupStepLabel(setup.step);
       // The same three phases guided setup shows; the server's final "ready"
       // step is the Ready status itself.
@@ -212,13 +185,10 @@ export function computerFailureMessage(
     match(error.errors[0]?.code)
       .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
       .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
-      .with('PAYMENT_FAILED', () => t('computers.errorPaymentFailed'))
-      .with('NOT_PURCHASABLE', () => t('computers.errorNotPurchasable'))
       .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
       .with('COMPUTERS_UNAVAILABLE', () =>
         t('computers.errorComputersUnavailable')
       )
-      .with('NOT_RESTORABLE', () => t('computers.errorNotRestorable'))
       .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
       .with('NO_PAID_PLAN', () => t('computers.noPaidPlan'))
       .with('ROLLOUT_DISABLED', () => t('computers.rolloutDisabled'))
@@ -233,23 +203,23 @@ export function computerFailureMessage(
   );
 }
 
-/** Why the sizes could not load, and what gets the team past it. */
-export type OffersFailure = {
+/** Why the offer could not load, and what gets the team past it. */
+export type OfferFailure = {
   message: string;
   /** Billing for a plan problem, a retry for a transient one, else nothing. */
   remedy: 'billing' | 'retry' | 'none';
 };
 
 /**
- * What to tell a team whose sizes request failed. Plan problems (a trial,
+ * What to tell a team whose offer request failed. Plan problems (a trial,
  * no paid plan) end in Billing; a missing rollout ends nowhere; everything
  * else is worth a retry, named when the cause is known.
  */
-export function offersFailure(error: unknown): OffersFailure {
+export function offerFailure(error: unknown): OfferFailure {
   const code =
     error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
   return match(code)
-    .returnType<OffersFailure>()
+    .returnType<OfferFailure>()
     .with('TEAM_ON_TRIAL', () => ({
       message: t('computers.trialBlocked'),
       remedy: 'billing',
@@ -271,7 +241,7 @@ export function offersFailure(error: unknown): OffersFailure {
       remedy: 'retry',
     }))
     .with('TIMED_OUT', () => ({
-      message: t('computers.offersTimedOut'),
+      message: t('computers.offerTimedOut'),
       remedy: 'retry',
     }))
     .with('NETWORK_ERROR', () => ({
@@ -279,7 +249,7 @@ export function offersFailure(error: unknown): OffersFailure {
       remedy: 'retry',
     }))
     .otherwise(() => ({
-      message: t('computers.offersFailed'),
+      message: t('computers.offerFailed'),
       remedy: 'retry',
     }));
 }

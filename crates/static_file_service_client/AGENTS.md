@@ -1,34 +1,10 @@
 # static_file_service_client
 
-## What it is
-
-Shared infrastructure for attachments and uploads — the HTTP client for the
-static file service (SFS): put, get, and delete a file by key over
-internal-auth-key-authenticated requests.
-
-## Start here
-
-- `src/lib.rs`: `StaticFileServiceClient`, constructed with the internal auth
-  key and base URL; sets `x-internal-auth-key` on every request.
-- `src/put_file.rs`, `src/get_file.rs`, `src/delete_file.rs`: one request each.
-
-## Scope
-
-- Owns: the raw HTTP contract with the static file service.
-- Not here: deciding what gets uploaded or how a static file reference is
-  modeled for a feature → `crates/static_file`, `crates/attachment`.
-
-## Boundaries
-
-- Depends on: `models_sfs`, `macro_aws_config`, `reqwest`.
-- Used by: `services/document_storage_service`, `services/agent_harness_service`,
-  `services/email_service`, `crates/channels`, `crates/cursor_cloud_agents`,
-  `crates/ai_tools`, `crates/image_generation`.
-
-## Recipes
-
-- Add a new SFS endpoint: new `src/<verb>_file.rs` → `pub mod` in `src/lib.rs`
-  → method on `StaticFileServiceClient`.
+The HTTP client for the static file service: put, get and delete a file by key
+with `x-internal-auth-key`, and `read_file_range` through the distribution's
+`/file/{id}` with a `Range` header (a server that ignores the range is read only
+to the range's end). What gets uploaded belongs to `crates/static_file` and
+`crates/attachment`.
 
 ## Checks
 
@@ -37,13 +13,8 @@ internal-auth-key-authenticated requests.
 ## Gotchas
 
 - reqwest sends an empty body with no `Content-Length`, and S3 refuses a
-  presigned PUT without one (411 Length Required). Set the header on every
-  upload to a presigned URL, as `put_file.rs` does.
+  presigned PUT without one (411). Set the header on every upload to a
+  presigned URL, as `put_file.rs` does.
 - A reqwest error prints its request URL, and an upload URL's query holds the
-  presigned credentials and session token. `put_file.rs` strips every reqwest
-  error with `without_url()` before it leaves the client; keep that on new
-  requests.
-
-## Related
-
-- Rules: `.agents/rules/config-and-service-urls.md`
+  presigned credentials. `put_file.rs` strips every reqwest error with
+  `without_url()` before it leaves the client; keep that on new requests.

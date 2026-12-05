@@ -7,12 +7,14 @@
 
 import type { RunningTimer } from './runningTimer';
 import type { StartedTimerStopped } from './startedTimerStopped';
+import type { StartedTimerStoppedReplacedSession } from './startedTimerStoppedReplacedSession';
 
 /**
  * A started timer, and the entry saved for the timer it replaced.
  */
 export interface StartedTimer {
   stopped?: StartedTimerStopped;
+  stoppedReplacedSession?: StartedTimerStoppedReplacedSession;
   /** The timer now running. */
   timer: RunningTimer;
 }

@@ -24,15 +24,6 @@ pub trait UsageHistory: Send + Sync {
         samples: &[UsageSample],
     ) -> impl Future<Output = Result<u64, Self::Err>> + Send;
 
-    /// Mark the minute `sampled_at` falls in as one each of `computers` was
-    /// awake in (running a process, not hibernated), for billing. Idempotent;
-    /// a computer that no longer exists is skipped. Kept, unlike readings.
-    fn record_awake(
-        &self,
-        sampled_at: DateTime<Utc>,
-        computers: &[ComputerId],
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
     /// Every reading of `computers` whose minute starts at or after `since`,
     /// each computer's oldest first.
     fn usage_since(

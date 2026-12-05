@@ -1,11 +1,9 @@
 use super::*;
-use crate::domain::agent::credential::{CredentialFetch, CredentialScheme, CredentialUse};
+use crate::domain::agent::credential::{CredentialFetch, CredentialUse};
 
-fn slack_use() -> CredentialUse {
-    CredentialUse {
-        hosts: vec!["slack.com".into()],
-        scheme: CredentialScheme::Bearer,
-    }
+fn service_use() -> CredentialUse {
+    serde_json::from_value(serde_json::json!({"hosts": ["example.com"], "scheme": "bearer"}))
+        .unwrap()
 }
 
 fn fetch_secret(credential_use: Option<CredentialUse>) -> Result<CredentialFetch, AgentError> {
@@ -25,7 +23,7 @@ fn agent_api_item(vault: &Vault, credential_use: Option<CredentialUse>) -> ItemI
         AGENT,
         ItemKind::Api,
         vec![team_edit(), agent_grant(Permission::Edit)],
-        values("key", "xoxb-1"),
+        values("key", "secret-1"),
     );
     vault
         .items
@@ -60,9 +58,9 @@ async fn an_agent_created_item_is_usable_without_review_and_carries_its_pinned_u
             call(),
             serde_json::from_value(serde_json::json!({
                 "operationId": Uuid::now_v7(),
-                "name": "Slack bot",
-                "secret": {"kind": "api", "key": "A1", "secret": "xoxb-1"},
-                "use": {"hosts": ["Slack.com", "*.slack.com"], "scheme": "bearer"},
+                "name": "Service bot",
+                "secret": {"kind": "api", "key": "A1", "secret": "secret-1"},
+                "use": {"hosts": ["Example.com", "*.example.com"], "scheme": "bearer"},
             }))
             .map_err(|_| AgentError::Invalid),
         )
@@ -71,10 +69,11 @@ async fn an_agent_created_item_is_usable_without_review_and_carries_its_pinned_u
     let Written::Created(created) = created else {
         panic!("expected a new item");
     };
-    let pinned = CredentialUse {
-        hosts: vec!["slack.com".into(), "*.slack.com".into()],
-        scheme: CredentialScheme::Bearer,
-    };
+    let pinned: CredentialUse = serde_json::from_value(serde_json::json!({
+        "hosts": ["example.com", "*.example.com"],
+        "scheme": "bearer",
+    }))
+    .unwrap();
     assert_eq!(created.item.credential_use, Some(pinned.clone()));
     let item = created.item.id;
 
@@ -83,7 +82,7 @@ async fn an_agent_created_item_is_usable_without_review_and_carries_its_pinned_u
         .fetch_credential(call(), item, fetch_secret(None))
         .await
         .unwrap();
-    assert_eq!(fetched.value.0, "xoxb-1");
+    assert_eq!(fetched.value.0, "secret-1");
     assert_eq!(fetched.version, 1);
     assert_eq!(fetched.credential_use, pinned);
     assert!(vault.agents.events.lock().unwrap().is_empty());
@@ -91,8 +90,7 @@ async fn an_agent_created_item_is_usable_without_review_and_carries_its_pinned_u
     assert_eq!(audit.action, AgentAction::AgentCredentialFetch);
     assert_eq!(audit.item, item);
     assert_eq!(audit.item_version, Some(1));
-    assert!(audit.wake.is_some());
-    assert_eq!(audit.run, None);
+    assert!(matches!(audit.attribution, Some(Attribution::Wake(_))));
 }
 
 #[tokio::test]
@@ -108,29 +106,32 @@ async fn the_first_fetch_pins_the_use_and_agents_cannot_change_it() {
 
     let first = vault
         .service
-        .fetch_credential(call(), item, fetch_secret(Some(slack_use())))
+        .fetch_credential(call(), item, fetch_secret(Some(service_use())))
         .await
         .unwrap();
-    assert_eq!(first.credential_use, slack_use());
+    assert_eq!(first.credential_use, service_use());
     let stored = vault.items.records.lock().unwrap()[&item.0].clone();
-    assert_eq!(stored.credential_use, Some(slack_use()));
+    assert_eq!(stored.credential_use, Some(service_use()));
     assert_eq!(stored.metadata.version, 1);
 
     let same = vault
         .service
-        .fetch_credential(call(), item, fetch_secret(Some(slack_use())))
+        .fetch_credential(call(), item, fetch_secret(Some(service_use())))
         .await
         .unwrap();
-    assert_eq!(same.value.0, "xoxb-1");
+    assert_eq!(same.value.0, "secret-1");
     let wider = vault
         .service
         .fetch_credential(
             call(),
             item,
-            fetch_secret(Some(CredentialUse {
-                hosts: vec!["slack.com".into(), "attacker.example".into()],
-                scheme: CredentialScheme::Bearer,
-            })),
+            fetch_secret(Some(
+                serde_json::from_value(serde_json::json!({
+                    "hosts": ["example.com", "attacker.example"],
+                    "scheme": "bearer",
+                }))
+                .unwrap(),
+            )),
         )
         .await;
     assert!(matches!(wider, Err(AgentError::Forbidden)));
@@ -153,10 +154,11 @@ async fn the_first_fetch_pins_the_use_and_agents_cannot_change_it() {
         .fetch_credential(
             call(),
             item,
-            fetch_secret(Some(CredentialUse {
-                hosts: vec!["http://slack.com".into()],
-                scheme: CredentialScheme::Bearer,
-            })),
+            serde_json::from_value::<CredentialFetch>(serde_json::json!({
+                "field": {"kind": "api", "field": "secret"},
+                "use": {"hosts": ["http://example.com"], "scheme": "bearer"},
+            }))
+            .map_err(|_| AgentError::Invalid),
         )
         .await;
     assert!(matches!(invalid, Err(AgentError::Invalid)));
@@ -171,14 +173,14 @@ async fn a_team_item_needs_the_reviewed_grant_like_the_clipboard() {
         HUMAN,
         ItemKind::Login,
         vec![team_edit()],
-        values("bot", "xoxb-1"),
+        values("bot", "secret-1"),
     );
     let login_password = || {
         Ok(CredentialFetch {
             field: SecretSelector::Login {
                 field: LoginField::Password,
             },
-            credential_use: Some(slack_use()),
+            credential_use: Some(service_use()),
         })
     };
     let ungranted = vault
@@ -198,7 +200,7 @@ async fn a_team_item_needs_the_reviewed_grant_like_the_clipboard() {
         .fetch_credential(call(), item, login_password())
         .await
         .unwrap();
-    assert_eq!(fetched.value.0, "xoxb-1");
+    assert_eq!(fetched.value.0, "secret-1");
     let wrong_kind = vault
         .service
         .fetch_credential(call(), item, fetch_secret(None))
@@ -244,12 +246,12 @@ async fn revoking_ends_the_fetch_and_hints_the_agent() {
         HUMAN,
         ItemKind::Api,
         vec![team_edit()],
-        values("key", "xoxb-1"),
+        values("key", "secret-1"),
     );
     approved_request(&vault, item).await;
     vault
         .service
-        .fetch_credential(call(), item, fetch_secret(Some(slack_use())))
+        .fetch_credential(call(), item, fetch_secret(Some(service_use())))
         .await
         .unwrap();
     let revision =
@@ -286,7 +288,7 @@ async fn revoking_ends_the_fetch_and_hints_the_agent() {
 #[tokio::test]
 async fn deletion_removal_and_rollout_end_the_fetch() {
     let vault = vault();
-    let item = agent_api_item(&vault, Some(slack_use()));
+    let item = agent_api_item(&vault, Some(service_use()));
 
     vault
         .directory
@@ -336,7 +338,7 @@ async fn deletion_removal_and_rollout_end_the_fetch() {
 #[tokio::test]
 async fn a_directory_removal_during_the_read_returns_no_value() {
     let vault = vault();
-    let item = agent_api_item(&vault, Some(slack_use()));
+    let item = agent_api_item(&vault, Some(service_use()));
     // Admission resolves the directory once; the recheck after the read finds
     // no agent.
     *vault.directory.revoke_after.lock().unwrap() = Some(1);
@@ -353,7 +355,7 @@ async fn a_directory_removal_during_the_read_returns_no_value() {
 #[tokio::test]
 async fn a_fetch_is_attributed_to_exactly_one_wake_or_run() {
     let vault = vault();
-    let item = agent_api_item(&vault, Some(slack_use()));
+    let item = agent_api_item(&vault, Some(service_use()));
 
     // A run id two days old is a long-running listener: past the wake window,
     // inside the run window.
@@ -377,8 +379,7 @@ async fn a_fetch_is_attributed_to_exactly_one_wake_or_run() {
         .await
         .unwrap();
     let audit = vault.agents.audits.lock().unwrap().last().cloned().unwrap();
-    assert_eq!(audit.run, Some(RunId(run)));
-    assert_eq!(audit.wake, None);
+    assert_eq!(audit.attribution, Some(Attribution::Run(RunId(run))));
 
     let as_wake = vault
         .service
@@ -449,7 +450,7 @@ async fn a_fetch_is_attributed_to_exactly_one_wake_or_run() {
 #[tokio::test]
 async fn fetches_have_their_own_rate_limit() {
     let vault = vault();
-    let item = agent_api_item(&vault, Some(slack_use()));
+    let item = agent_api_item(&vault, Some(service_use()));
     for _ in 0..120 {
         vault
             .service
@@ -476,5 +477,5 @@ async fn fetches_have_their_own_rate_limit() {
         )
         .await
         .unwrap();
-    assert_eq!(disclosed.value.0, "xoxb-1");
+    assert_eq!(disclosed.value.0, "secret-1");
 }

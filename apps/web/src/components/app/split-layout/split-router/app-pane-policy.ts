@@ -1,4 +1,4 @@
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import type {
   PaneId,
   SplitLocation,
@@ -33,7 +33,7 @@ type AppPanePolicyOptions = {
 function isShellComponent(content: SplitContent): boolean {
   if (content.type !== 'component') return false;
 
-  return parseAgentsRoute(content.id) === undefined;
+  return !isAgentsWorkspaceRoute(content.id);
 }
 
 /** The app's decisions about panes: where new ones go, what closing one does, and focus. */

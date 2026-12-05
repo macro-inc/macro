@@ -237,6 +237,7 @@ function EditorToggle() {
       </button>
       <input aria-label="Search" />
       <button onClick={() => ctx.closeEditor()}>Close</button>
+      <button onClick={() => ctx.restoreFocus()}>Restore focus</button>
     </>
   );
 }
@@ -266,6 +267,25 @@ it('returns focus to the pill after the editor took it', async () => {
   fireEvent.click(pill);
   search.focus();
   fireEvent.click(screen.getByText('Close'));
+  await nextTask();
+
+  expect(document.activeElement).toBe(pill);
+});
+
+it('returns focus to the pill once a dialog the closed editor opened lets it go', async () => {
+  const { search, pill } = renderEditor();
+
+  pill.focus();
+  fireEvent.click(pill);
+  search.focus();
+  fireEvent.click(screen.getByText('Close'));
+  await nextTask();
+  // A dialog takes focus, then leaves the page with none as it closes.
+  search.focus();
+  search.blur();
+  expect(document.activeElement).toBe(document.body);
+
+  fireEvent.click(screen.getByText('Restore focus'));
   await nextTask();
 
   expect(document.activeElement).toBe(pill);

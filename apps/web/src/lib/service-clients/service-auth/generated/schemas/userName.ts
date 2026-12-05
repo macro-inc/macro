@@ -4,13 +4,24 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { AccountStatus } from './accountStatus';
+import type { UserNameEmail } from './userNameEmail';
 import type { UserNameFirstName } from './userNameFirstName';
 import type { UserNameLastName } from './userNameLastName';
 
 export interface UserName {
+  /** The address to show and copy for this account. A person's is the
+email their id carries; an agent teammate's is its mailbox address,
+and it has none until its mailbox is made. Never an address under
+`.invalid`, the placeholder an agent teammate's account is made with. */
+  email?: UserNameEmail;
   first_name?: UserNameFirstName;
   id: string;
   /** Whether this is an agent account rather than a person. */
   is_agent?: boolean;
   last_name?: UserNameLastName;
+  /** Whether the account can still act. A removed agent teammate's account
+is deactivated: it stays, with what it shared, but answers nothing. */
+  status?: AccountStatus;
 }

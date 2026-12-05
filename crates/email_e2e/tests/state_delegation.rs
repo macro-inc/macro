@@ -401,7 +401,9 @@ async fn gmail_a_delegate_changes_labels_on_single_messages() -> Result<(), Repo
 /// identity, with access for themselves.
 ///
 /// When it fails: the inbox is recorded under the delegate's identity, so
-/// its owner cannot act on their own mail later.
+/// its owner cannot act on their own mail later; or the delegate's inbox
+/// listing calls it their own, so a suggestions session writes reply drafts
+/// there that it can't attach.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_linking_a_colleagues_mailbox_first_creates_it_as_theirs() -> Result<(), Report> {
     let stack = Stack::start().await?;
@@ -433,8 +435,19 @@ async fn gmail_linking_a_colleagues_mailbox_first_creates_it_as_theirs() -> Resu
     assert_eq!(listed["macro_id"], carol.macro_id());
     assert_eq!(listed["fusionauth_user_id"], carol.fusion_id().to_string());
     assert_eq!(listed["is_primary"], true);
+    // Dan reaches it, but it is Carol's.
+    assert_eq!(listed["is_own"], false);
     // The owner has it too, as her own first inbox.
     assert!(link_ids(&carol).await?.contains(&link));
+    let owned = carol.get("/email/links").await?.ok()?;
+    assert!(
+        owned["links"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|listed| listed["id"] == link.as_str() && listed["is_own"] == true),
+        "{owned}"
+    );
     wait_for_preview(&carol, "inbox", "Already here").await?;
     let labels = carol.get("/email/labels").await?;
     assert_eq!(labels.status, 200, "the owner's requests use it by default");

@@ -544,3 +544,33 @@ async fn mail_profile_negotiation_preserves_authorized_connection_context() {
         );
     }
 }
+
+/// The web client's socket identity check (`SocketViewer`) is a query, not a
+/// subscription, sent over this transport: one result, then `complete`.
+#[tokio::test]
+async fn a_query_runs_over_the_websocket() {
+    let server = start_server().await;
+    let (mut socket, response) =
+        handshake(server.address, "graphql-transport-ws", None, true).await;
+    assert!(response.starts_with("http/1.1 101"), "{response}");
+    send_json(&mut socket, json!({"type": "connection_init"}), false).await;
+    assert_eq!(
+        read_json(&mut socket, false).await["type"],
+        "connection_ack"
+    );
+
+    send_json(
+        &mut socket,
+        json!({"id": "1", "type": "subscribe", "payload": {"query": "query { ready }"}}),
+        false,
+    )
+    .await;
+    let result = read_json(&mut socket, false).await;
+    assert_eq!(result["type"], "next");
+    assert_eq!(result["payload"]["data"]["ready"], true);
+    let done = read_json(&mut socket, false).await;
+    assert_eq!(
+        (done["id"].as_str(), done["type"].as_str()),
+        (Some("1"), Some("complete"))
+    );
+}

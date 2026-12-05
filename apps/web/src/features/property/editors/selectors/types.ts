@@ -46,6 +46,11 @@ export type EntitySelectorConfig = {
   selfFilter?: { entityType: EntityType; blockId?: string };
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
+  /**
+   * The listed people outside the viewer's team, whom the list heads as a
+   * section between the team and the agents while nothing is typed.
+   */
+  outsideTeam?: (id: string) => boolean;
   /** Explicit pool for USER pickers (e.g. company owner → team members);
    * replaces the default quick-access people list. */
   users?: Accessor<IUser[]>;
@@ -54,6 +59,10 @@ export type EntitySelectorConfig = {
   /** When the query is a valid email that is not already in the pool,
    * offer it as an "Add {email}" row (calendar guests, share sheets). */
   allowCustomEmail?: boolean;
+  /** A complete typed address names that exact person, also outside
+   * `users`: one with a Macro account is offered to pick, and one without is
+   * offered to `invite` when given (Share's invite) and never picked. */
+  addressLookup?: { invite?: (email: string) => void };
   /** Show every row's checkbox, not only the checked one's. */
   visibleCheckboxes?: boolean;
   /** Let the list fill a sized container, such as a sheet, instead of

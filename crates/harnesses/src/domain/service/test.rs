@@ -1157,7 +1157,7 @@ const COMPUTER_ID: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(42));
 fn hosted_request() -> CreateHostedPairing {
     CreateHostedPairing {
         team_id: TEAM_ID,
-        name: "  Standard computer  ".to_owned(),
+        name: "  Team computer  ".to_owned(),
         created_by: caller(OWNER_ID),
         computer_id: COMPUTER_ID,
     }
@@ -1189,10 +1189,10 @@ async fn hosted_pairing_registers_an_approved_team_harness_past_the_throttle() {
         pairing.device_secret_hash,
         harness_token::hash_token(hosted.device_secret.expose())
     );
-    assert_eq!(pairing.requested_name, "Standard computer");
+    assert_eq!(pairing.requested_name, "Team computer");
     assert_eq!(pairing.host, None);
     assert!(pairing.expires_at > Utc::now());
-    assert_eq!(new_harness.name, "Standard computer");
+    assert_eq!(new_harness.name, "Team computer");
     assert_eq!(new_harness.owner, user_owner(OWNER_ID));
     assert_eq!(new_harness.created_by.as_ref(), OWNER_ID);
     // Bought computers start with "Don't ask before acting" on.

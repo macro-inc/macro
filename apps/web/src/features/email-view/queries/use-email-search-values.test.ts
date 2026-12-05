@@ -1,4 +1,4 @@
-import { ApiLabelType } from '@service-email/generated/schemas';
+import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
 import { describe, expect, it } from 'vitest';
 import {
   toEmailSearchLabels,

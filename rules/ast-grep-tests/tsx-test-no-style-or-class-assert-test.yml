@@ -1,0 +1,33 @@
+id: tsx-test-no-style-or-class-assert
+valid:
+  - |
+    const button = screen.getByRole('button', { name: 'Save' });
+    expect(button).toBeDisabled();
+  - |
+    const tab = screen.getByRole('tab', { name: 'Inbox' });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+  - |
+    expect(parseOptions(input).style).toBe('compact');
+invalid:
+  - |
+    expect(button).toHaveClass('bg-surface-2');
+  - |
+    expect(button).not.toHaveClass('hidden');
+  - |
+    expect(panel).toHaveStyle({ display: 'none' });
+  - |
+    expect(button).toHaveAttribute('class', 'active');
+  - |
+    expect(button.className).toContain('text-primary');
+  - |
+    expect(button?.classList.contains('active')).toBe(true);
+  - |
+    expect(panel.style.width).toBe('240px');
+  - |
+    expect(getComputedStyle(panel).display).toBe('flex');
+  - |
+    expect(getComputedStyle(panel)['display']).toBe('flex');
+  - |
+    expect(button.getAttribute('class')).toContain('active');
+  - |
+    expect(panel.getAttribute('style')).toContain('width');

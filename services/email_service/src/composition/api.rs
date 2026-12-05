@@ -41,6 +41,7 @@ use tokio_util::task::TaskTracker;
 pub(crate) struct ApiDependencies {
     pub read_receipts: crate::composition::ReadReceipts,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
+    pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
     pub config: crate::config::Config,
     pub db: sqlx::PgPool,
     pub sqs_client: sqs_client::SQS,
@@ -66,6 +67,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
     let ApiDependencies {
         read_receipts,
         agent_mailboxes,
+        agent_mail_arrivals,
         config,
         db,
         sqs_client,
@@ -130,6 +132,18 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         ))
         .with_macro_event_broker(macro_event_broker.clone()),
     );
+    let draft_replies = Arc::new(email::domain::draft_reply::DraftReplyService::new(
+        email::outbound::draft_reply_pg::DraftReplyPg::new(db.clone()),
+        crate::outbound::draft_reply::HarnessReplyWriter::new(
+            macro_service_urls::AgentHarnessServiceUrl::new()?.as_ref(),
+            config.internal_api_key.as_ref(),
+        )?,
+        email_service.service(),
+        crate::outbound::draft_reply::FlagDraftReplyRollout::new(
+            crate::outlook_flags::posthog(&config)?,
+            config.environment,
+        ),
+    ));
     let entity_access_service = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         db.clone(),
     )));
@@ -289,6 +303,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
     });
     Ok(ApiContext {
         agent_mailboxes,
+        agent_mail_arrivals,
+        deadsimple_webhook_secret: agent_mailbox::inbound::webhook::WebhookSecret::new(
+            config.deadsimple_webhook_secret.as_ref().to_owned(),
+        ),
         gmail_push: Arc::new(email::domain::mailbox::gmail_push::GmailPushService {
             authentication: email::domain::mailbox::gmail_push::GooglePushAuthentication {
                 cache: crate::outbound::gmail_push::GooglePushKeyCache(redis_client.clone()),
@@ -463,6 +481,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         }),
         mailbox_initializer,
         read_receipts,
+        draft_replies,
         invitations: Arc::new(email::domain::invitations::InvitationService::new(
             email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
             // calendar_service's sync kill switch rejects RSVP writes itself.

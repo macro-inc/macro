@@ -669,9 +669,12 @@ Trust `infra/local/certs/ca.pem` in the visiting browser once (see the
 [certificate README](../../infra/local/certs/README.md)), then open that URL.
 The visiting machine must resolve the hostname and reach the proxy port over
 your network. Tailscale is not required. The generated certificate also covers
-`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Other aliases require a
-matching certificate and a Vite allowlist entry; arbitrary names are not
-accepted automatically.
+`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Vite also accepts Tailscale
+MagicDNS names (`*.ts.net`), so the app opens through Tailscale Serve pointed at
+the proxy port (`https+insecure://localhost:<proxy-port>`); file links and OAuth
+callbacks still use the hostname URL above. Other aliases require a matching
+certificate and a Vite allowlist entry; arbitrary names are not accepted
+automatically.
 
 An SSH forward to the HTTP Vite port still works for localhost-only access:
 `ssh -N -L 3000:127.0.0.1:20110 your-dev-host`, then open
@@ -706,10 +709,6 @@ document storage, app and egress URLs) that the harness resolves through
 `macro_service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
 
-`COMPUTER_RETENTION_DAYS` (default `14`) and `COMPUTER_PAST_DUE_GRACE_DAYS`
-(default `7`) set Macro computers' retention and past-due grace in both
-authentication_service and agent_harness_service; set them only to override.
-
 Harness config required for a fleet:
 `COMPUTERS_CONTROL_PLANE_ID`, `COMPUTERS_HOST_NAME`, `COMPUTERS_IMAGE`,
 and `COMPUTERS_AGENT_IMAGE` (agent teammates' computers). The local Docker host's
@@ -728,25 +727,19 @@ plane drives every such row with the mTLS identity in
 
 Authentication does not read a fleet selector. It resolves physical attachment on
 every computer HTTP request from the owning host heartbeat (fresh within five
-minutes); without attachment these routes answer typed 503 before reads, billing
-or queued effects. The operator refreshes its heartbeat at startup and every
+minutes); without attachment these routes answer typed 503 before reads, plan
+checks or queued effects. The operator refreshes its heartbeat at startup and every
 60-second reconcile pass. PostHog `enable-macro-computers` is the product
 rollout gate. Absent attachment is not a feature switch.
 
-Configure all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none;
-partial groups and malformed IDs fail startup and Doppler validation even without
-a fleet. Preserve configured prices when detaching a fleet: billing cleanup and
-reconciliation still need them. Pure catalog/spec access does not require prices
-or attachment. No size or interval receives a fallback price. Local Doppler supplies test-mode prices.
-`--no-doppler` supplies explicit
-placeholder price IDs for startup only; replace them with real test prices
-before buying a computer.
+Computers are free and have no prices. Getting one needs a team on a paid
+plan (a subscription that is not trialing); pure catalog/spec access needs
+neither a plan nor attachment.
 
 Provision the same required keys in each service's deployment Doppler config
 before enabling a fleet there. Request/connect/operation/state-change/shutdown
-deadlines are infrastructure config; lifecycle retention, retry and
-reconciliation timings remain named policy constants.
+deadlines are infrastructure config; lifecycle retry and reconciliation
+timings remain named policy constants.
 
 Select a fleet with:
 
@@ -806,6 +799,38 @@ Check the generated wiring without starting anything:
 ```bash
 cargo x validate-local-compose --instance computers --computers docker
 ```
+
+#### Teammate runtime
+
+Agent teammates' runtime (`packages/teammate`, `packages/muppet`,
+`packages/observability` and their packages) reaches local computers the way
+it reaches dev and prod ones: as a release the harness's release rollout
+installs on running teammates. Beside the image build, `run_local --computers
+docker` builds `.#macro-agent-runtime`'s two halves, `base` (the packages and
+the built SDK) and `sources` (the TypeScript, lockfile and template), lays
+`sources` over a kept copy of `base` in
+`infra/local/generated/<instance>/computers/teammate-runtime/tree`, as the
+derivation itself does, and packs it with the release workflows'
+`agent_runtime_pack.sh`. Once LocalStack
+is up it publishes that bundle to the `local-teammate-runtime` bucket in the
+release bucket's layout (`agent-runtime-bundles/<source>/runtime.tar.zst`,
+`manifest.json`, `contracts/<major>.json`, `releases/<version>.json`) and,
+when the stack has no default release channel, creates one (`local`) that
+follows the newest release of the teammate package's major. The harness's
+30-second rollout pass then updates running teammates; a new computer boots
+its image's runtime first.
+
+- A local release's `sourceSha` is the first 40 hex digits of the bundle's
+  SHA-256, not a commit, so a dirty worktree has one and identical bytes get
+  the same one.
+- Its version follows the release workflow: an archive identical to the
+  newest release of `packages/teammate`'s major.minor is that release again,
+  so a rerun publishes nothing; any other is the next patch, so the newest
+  publish is the newest release.
+- A TypeScript-only change rebuilds only `sources` (a few MB) and replaces
+  its paths in the tree; `base` is copied again only when
+  `packages/teammate/bun.lock` or the SDK changes. Packing (tar and zstd of
+  about 300 MB) is most of the rest.
 
 ## Port Conflicts (macOS)
 

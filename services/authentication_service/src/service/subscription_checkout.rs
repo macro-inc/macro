@@ -1,6 +1,6 @@
 //! Subscription checkout policy, independent of HTTP and the payment provider.
 
-use std::{collections::HashMap, future::Future};
+use std::{collections::HashMap, future::Future, num::NonZeroU64};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use teams::domain::model::{BillingCadence, SeatPlan};
@@ -45,6 +45,9 @@ pub struct CheckoutRequest<'a> {
     pub plan: SeatPlan,
     /// How often the subscription bills.
     pub interval: BillingCadence,
+    /// Seats to buy: one per member when a team owner upgrades the team, so
+    /// the whole team moves to the plan together; one for a person.
+    pub seats: NonZeroU64,
     /// Request the introductory Premium trial instead of immediate billing.
     pub onboarding_trial: bool,
     /// Return destination after successful checkout.

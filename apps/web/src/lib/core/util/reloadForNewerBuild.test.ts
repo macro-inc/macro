@@ -15,9 +15,12 @@ vi.mock('./platform', async (importOriginal) => ({
   getNativeMobilePlatform: native.mobilePlatform,
 }));
 
+import { createRoot, createSignal } from 'solid-js';
 import {
+  createAutomaticReloadHold,
   hasAutomaticReloadHolds,
   holdAutomaticReload,
+  onAutomaticReloadHoldsReleased,
   pendingWebUpdate,
   promptReloadForFailedLoad,
   type ReloadOnce,
@@ -429,5 +432,45 @@ describe('recoverFromFailedLoad', () => {
     } finally {
       unavailable.mockRestore();
     }
+  });
+});
+
+describe('reload holds for unsaved work', () => {
+  beforeEach(() => resetReloadForNewerBuildForTests());
+
+  it('holds while the work is unsaved and until its owner goes', () => {
+    const [dirty, setDirty] = createSignal(false);
+    const dispose = createRoot((dispose) => {
+      createAutomaticReloadHold(dirty);
+      return dispose;
+    });
+    expect(hasAutomaticReloadHolds()).toBe(false);
+    setDirty(true);
+    expect(hasAutomaticReloadHolds()).toBe(true);
+    setDirty(false);
+    expect(hasAutomaticReloadHolds()).toBe(false);
+    setDirty(true);
+    dispose();
+    expect(hasAutomaticReloadHolds()).toBe(false);
+  });
+
+  it('tells listeners when the last hold is released, once per release', async () => {
+    const released = vi.fn();
+    const stop = onAutomaticReloadHoldsReleased(released);
+    const first = holdAutomaticReload();
+    const second = holdAutomaticReload();
+    first();
+    await Promise.resolve();
+    expect(released).not.toHaveBeenCalled();
+    second();
+    second();
+    // Later, outside the code that released it.
+    expect(released).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(released).toHaveBeenCalledOnce();
+    stop();
+    holdAutomaticReload()();
+    await Promise.resolve();
+    expect(released).toHaveBeenCalledOnce();
   });
 });

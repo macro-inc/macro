@@ -1,8 +1,8 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { Button } from '@ui';
 import { For } from 'solid-js';
 import { useCustomRecurrence } from '../../../context/custom-recurrence-context';
-import { WEEKDAY_CODES } from '../../../utils/recurrence';
+import { weekdayChoices } from '../../../utils/recurrence';
 
 export function RecurrenceWeekdays() {
   const model = useCustomRecurrence();
@@ -10,20 +10,22 @@ export function RecurrenceWeekdays() {
     <div class="flex flex-col gap-1.5">
       <span class="text-sm text-ink-muted">{t('calendar.repeatOn')}</span>
       <div class="flex flex-wrap gap-1">
-        <For each={WEEKDAY_CODES}>
+        <For each={weekdayChoices(formatLocale())}>
           {(day) => (
             <Button
               type="button"
               variant={
-                model.input.value.byDay.includes(day) ? 'accent' : 'secondary'
+                model.input.value.byDay.includes(day.code)
+                  ? 'accent'
+                  : 'secondary'
               }
               size="icon-sm"
-              aria-label={day}
-              aria-pressed={model.input.value.byDay.includes(day)}
+              aria-label={day.label}
+              aria-pressed={model.input.value.byDay.includes(day.code)}
               disabled={model.input.disabled}
-              onClick={() => model.toggleDay(day)}
+              onClick={() => model.toggleDay(day.code)}
             >
-              {day[0]}
+              {day.shortLabel}
             </Button>
           )}
         </For>

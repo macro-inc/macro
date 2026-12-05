@@ -51,6 +51,15 @@ async fn an_agent_follows_its_creator_then_its_team_owner(pool: PgPool) {
     );
     // A person has no `team_agents` row.
     assert_eq!(creators.creator_of(&admin).await.unwrap(), None);
+    // Billing reads the same rule with the agent's team, in one query.
+    assert_eq!(
+        creators.seat_of(&kim).await.unwrap(),
+        Some(AgentSeat {
+            team_id: uuid::Uuid::parse_str("01900000-0000-7000-8000-000000000001").unwrap(),
+            creator: admin.clone().into_owned(),
+        })
+    );
+    assert_eq!(creators.seat_of(&admin).await.unwrap(), None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

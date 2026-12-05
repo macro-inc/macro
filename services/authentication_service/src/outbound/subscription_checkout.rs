@@ -345,7 +345,7 @@ fn checkout_params<'a>(
         }),
         line_items: Some(vec![stripe::CreateCheckoutSessionLineItems {
             price: Some(price.to_owned()),
-            quantity: Some(1),
+            quantity: Some(request.seats.get()),
             ..Default::default()
         }]),
         subscription_data: Some(stripe::CreateCheckoutSessionSubscriptionData {

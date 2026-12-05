@@ -2,6 +2,7 @@ import { MACRO_AGENT_PRINCIPAL_ID } from '@core/constant/macroAgent';
 import { MACRO_NEW_PRINCIPAL_ID } from '@core/constant/macroNew';
 import { expect, it } from 'vitest';
 import {
+  capPeople,
   peopleBeforeAgents,
   placeAgentsAfterPeople,
 } from './people-before-agents';
@@ -52,4 +53,15 @@ it('leads an @ search with Macro only while its name starts with the query', () 
       mention: true,
     })
   ).toEqual([person, codex, macro]);
+});
+
+it('caps people but keeps agents and the rows it is told to keep', () => {
+  const contractor = 'macro|contractor@example.com';
+  const rows = [viewer, person, contractor, codex];
+  expect(capPeople(rows, self, 1)).toEqual([viewer, codex]);
+  expect(capPeople(rows, self, 1, (id) => id === contractor)).toEqual([
+    viewer,
+    contractor,
+    codex,
+  ]);
 });

@@ -1,6 +1,7 @@
 import { useUserId } from '@core/context/user';
 import { throwOnErr } from '@core/util/result';
 import type { CacheHost } from '@graphql-cache/index';
+import { Telemetry } from '@macro-inc/observability';
 import { subscribeToVisibleCacheChanges } from '@queries/subscribe-to-visible-cache-changes';
 import type { VisibleCalendar } from '@service-calendar/generated/schemas/visibleCalendar';
 import { emailClient } from '@service-email/client';
@@ -8,6 +9,7 @@ import { CalendarsDocument } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import {
   keepPreviousData,
+  type QueryClient,
   useQuery,
   useQueryClient,
 } from '@tanstack/solid-query';
@@ -15,6 +17,7 @@ import { type Accessor, createEffect, onCleanup } from 'solid-js';
 import { withinReadDeadline } from '../cache-read';
 import { useGraphqlCalendarHost } from './graphql/flag';
 import { mapVisibleCalendar } from './graphql/map';
+import { CALENDAR_CACHE_CHANGES } from './graphql/range';
 import { calendarCacheAnswered } from './graphql/readiness';
 import { calendarKeys } from './keys';
 
@@ -27,6 +30,11 @@ type VisibleCalendarsQueryKey =
   | ReturnType<
       typeof calendarKeys.visibleCalendars
     >['_ctx']['graphql']['queryKey'];
+
+type CalendarListReadContext = {
+  client: QueryClient;
+  queryKey: VisibleCalendarsQueryKey;
+};
 
 /**
  * Calendars visible to the viewer across connected and delegated inboxes,
@@ -45,11 +53,14 @@ export function useVisibleCalendarsQuery(
     const queryKey = calendarKeys.visibleCalendars(userId())._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, () =>
-        activeQueryClient.invalidateQueries(
-          { queryKey },
-          { cancelRefetch: false }
-        )
+      subscribeToVisibleCacheChanges(
+        host,
+        () =>
+          activeQueryClient.invalidateQueries(
+            { queryKey },
+            { cancelRefetch: false }
+          ),
+        CALENDAR_CACHE_CHANGES
       )
     );
   });
@@ -78,7 +89,8 @@ function cachedVisibleCalendarsQueryOptions(
 ) {
   return {
     queryKey: calendarKeys.visibleCalendars(userId)._ctx.graphql.queryKey,
-    queryFn: () => readCalendarList(host),
+    queryFn: ({ client, queryKey }: CalendarListReadContext) =>
+      readCalendarList(host, client.getQueryData(queryKey) !== undefined),
     // A list restored from the device is stamped 0 and must be read once.
     staleTime: (query: { state: { dataUpdatedAt: number } }) =>
       query.state.dataUpdatedAt === 0 ? 0 : Infinity,
@@ -119,24 +131,72 @@ async function listCalendars() {
 }
 
 /**
- * Reads the list from the cache. A cache that has not answered a calendar read
- * gets the read deadline; past it, or if its read fails, the list comes from
- * REST.
+ * Reads the list from the cache. A read the page has no list for yet, or one
+ * from a cache that has not answered a calendar read, gets the read deadline;
+ * past it the list comes from whichever of the cache and REST answers first,
+ * and from REST at once if the cache's read fails. Until a list arrives the
+ * week draws no events, so a stalled cache must not hold it.
  */
-async function readCalendarList(host: CacheHost) {
-  if (calendarCacheAnswered(host)) return readCachedCalendars();
-  const cached = await withinReadDeadline(
-    (async () => {
+async function readCalendarList(host: CacheHost, shown: boolean) {
+  if (shown && calendarCacheAnswered(host)) return readCachedCalendars();
+  return Telemetry.span('calendar.read_list', async (span) => {
+    span.setAttr('calendar.list.shown', shown);
+    const fromCache = (async () => {
       try {
         return await readCachedCalendars();
       } catch {
         return 'not-ready' as const;
       }
-    })()
-  );
-  return cached === 'not-ready' || cached === 'deadline'
-    ? listCalendars()
-    : cached;
+    })();
+    const cached = await withinReadDeadline(fromCache);
+    if (cached !== 'not-ready' && cached !== 'deadline') {
+      span.setAttr('calendar.list.source', 'cache');
+      return cached;
+    }
+    span.setAttr(
+      'calendar.list.reason',
+      cached === 'deadline' ? 'deadline' : 'cache-error'
+    );
+    const answer =
+      cached === 'deadline'
+        ? await firstCalendarList(fromCache, host)
+        : { source: 'rest' as const, calendars: await listCalendars() };
+    span.setAttr('calendar.list.source', answer.source);
+    return answer.calendars;
+  });
+}
+
+/**
+ * The list from whichever of the cache, still reading past the deadline, and
+ * REST answers first. A failed REST read waits on a cache that has answered
+ * before, as a list read did before it raced the server; otherwise it fails.
+ */
+async function firstCalendarList(
+  fromCache: Promise<VisibleCalendar[] | 'not-ready'>,
+  host: CacheHost
+): Promise<{ source: 'cache' | 'rest'; calendars: VisibleCalendar[] }> {
+  const fromServer = settledListCalendars();
+  const first = await Promise.race([
+    (async () => ({ from: 'cache' as const, cached: await fromCache }))(),
+    (async () => ({ from: 'rest' as const, listed: await fromServer }))(),
+  ]);
+  if (first.from === 'cache' && first.cached !== 'not-ready')
+    return { source: 'cache', calendars: first.cached };
+  const listed = first.from === 'rest' ? first.listed : await fromServer;
+  if (listed.ok) return { source: 'rest', calendars: listed.calendars };
+  if (first.from === 'rest' && calendarCacheAnswered(host)) {
+    const late = await fromCache;
+    if (late !== 'not-ready') return { source: 'cache', calendars: late };
+  }
+  throw listed.error;
+}
+
+async function settledListCalendars() {
+  try {
+    return { ok: true as const, calendars: await listCalendars() };
+  } catch (error) {
+    return { ok: false as const, error };
+  }
 }
 
 /** Reads the calendar list from the cache, fetching it once when absent. */

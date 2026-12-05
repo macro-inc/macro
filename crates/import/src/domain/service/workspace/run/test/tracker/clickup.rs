@@ -117,7 +117,15 @@ async fn a_clickup_plan_waits_on_its_rollout(pool: PgPool) {
         .plan_tracker(
             &owner,
             NotionSharing::Personal,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
         )
         .await;
     assert!(
@@ -150,7 +158,15 @@ async fn a_rolled_out_clickup_plan_reads_the_workspace(pool: PgPool) {
         .plan_tracker(
             &owner,
             NotionSharing::Personal,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
         )
         .await;
     assert!(
@@ -295,7 +311,19 @@ async fn a_clickup_write_waits_on_its_rollout(pool: PgPool) {
         "{approved:?}"
     );
     let resumed = service
-        .write_tracker(&owner, review, &JobControl::new(CancellationToken::new()))
+        .write_tracker(
+            &owner,
+            review,
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
+        )
         .await;
     assert!(
         matches!(

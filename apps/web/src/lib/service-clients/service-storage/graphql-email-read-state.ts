@@ -5,6 +5,7 @@ import {
 import type { AnyVariables, Client, OperationResult } from '@urql/core';
 import {
   MarkEmailThreadSeenDocument,
+  MarkEmailThreadSeenWithMessagesDocument,
   MarkEmailThreadUnreadDocument,
 } from './graphql/generated/graphql';
 
@@ -24,15 +25,19 @@ function readStateDisposition<T, V extends AnyVariables>(
   return 'committed';
 }
 
-/** The cache exchange owns optimistic commit/rollback, including offline replay. */
+/** The cache exchange owns optimistic commit/rollback, including offline replay.
+ * `withMessages` brings back the thread's message read flags too. */
 export async function markGraphqlEmailThreadSeen(
   client: Client,
   threadId: string,
-  revalidations: readonly QueryRevalidation[] = []
+  revalidations: readonly QueryRevalidation[] = [],
+  withMessages = false
 ): Promise<EmailReadStateDisposition> {
   const result = await client
     .mutation(
-      MarkEmailThreadSeenDocument,
+      withMessages
+        ? MarkEmailThreadSeenWithMessagesDocument
+        : MarkEmailThreadSeenDocument,
       { input: { threadId } },
       { optimisticMutation: { revalidations } }
     )

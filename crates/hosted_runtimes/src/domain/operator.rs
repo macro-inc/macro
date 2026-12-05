@@ -14,18 +14,24 @@ use crate::domain::lifecycle::{
     Backoff, Effect, EffectWorker, Event, Failure, HostId, MACROD_GRACE, Phase, TimerKind, backoff,
 };
 use crate::domain::models::HostRecord;
-use crate::domain::models::{Computer, ComputerRecord};
+use crate::domain::models::{Computer, ComputerRecord, ComputerStatus};
 use crate::domain::ports::{
-    ComputerRepo, DefaultAgent, Fleet, FleetEnrollment, FleetError, FleetHandle, FleetInstance,
-    Fleets, Harnesses, HostScope, InstanceStatus, PendingEffect, SetupNotice, SetupNotices,
+    Applied, ComputerRepo, DefaultAgent, Fleet, FleetEnrollment, FleetError, FleetHandle,
+    FleetInstance, Fleets, Harnesses, HostScope, InstanceStatus, PendingEffect, SetupNotice,
+    SetupNotices,
 };
 use crate::domain::service::{Clock, ComputerError};
 
+mod agent_redelivery;
 mod effects;
+mod goldens;
+pub use goldens::GoldensPass;
 mod hosts;
 mod image_upgrade;
 pub use image_upgrade::start_image_upgrade;
 mod moves;
+mod release_rollout;
+pub use release_rollout::ReleaseRollout;
 mod relief;
 #[cfg(feature = "outbound")]
 mod runtime_update;
@@ -83,6 +89,16 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     staging_requested: std::sync::Mutex<
         std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
     >,
+    /// Hosts this replica asked to build each upgrade's goldens.
+    goldens_requested: std::sync::Mutex<
+        std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
+    >,
+    /// Images new computers are created from, whose goldens the goldens
+    /// pass keeps ready on every admitting Firecracker host.
+    golden_images: Vec<crate::domain::image::GuestImage>,
+    /// Goldens the goldens pass last found failed, so it logs a failure
+    /// when it starts and when it clears, not on every pass.
+    failed_goldens: std::sync::Mutex<std::collections::HashSet<goldens::GoldenKey>>,
 }
 
 #[derive(Default)]
@@ -125,6 +141,9 @@ where
             relief: relief::Relief::default(),
             upgrade_holder: uuid::Uuid::now_v7(),
             staging_requested: std::sync::Mutex::default(),
+            goldens_requested: std::sync::Mutex::default(),
+            golden_images: Vec::new(),
+            failed_goldens: std::sync::Mutex::default(),
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.
@@ -132,7 +151,9 @@ where
         Ok(operator)
     }
 
-    /// Fire due timers; returns how many fired.
+    /// Fire due timers; returns how many were due. A timer whose computer
+    /// can't be read stays due for the next pass: never fired as if the
+    /// computer had no instance, which reads a database blip as macrod gone.
     pub async fn fire_timers(&self) -> Result<usize, ComputerError> {
         let hosts = self.driven_hosts().await?;
         let now = self.clock.now();
@@ -144,13 +165,18 @@ where
         let count = due.len();
         for timer in due {
             let computer_id = timer.computer_id;
-            let computer = self
-                .repo
-                .get(computer_id)
-                .await
-                .ok()
-                .flatten()
-                .and_then(|record| record.into_healthy().ok());
+            let computer = match self.repo.get(computer_id).await {
+                Ok(record) => record.and_then(|record| record.into_healthy().ok()),
+                Err(error) => {
+                    tracing::warn!(
+                        computer_id = %computer_id,
+                        kind = timer.kind.as_ref(),
+                        error = ?error,
+                        "could not read a due timer's computer; it fires next pass"
+                    );
+                    continue;
+                }
+            };
             let instance_status = match (&computer, timer.kind) {
                 (Some(computer), TimerKind::MacrodMissing) => {
                     let fleet = self.fleet_for(computer.host).await?;
@@ -215,21 +241,34 @@ where
             .map_err(internal)
     }
 
-    /// Whether the team finished the guided setup of the computer `harness_id`
-    /// runs on; `None` when it is not a computer's.
-    pub async fn setup_completed(
+    /// Where the computer `harness_id` runs on stands in its setup; `None`
+    /// when it is not a computer's.
+    pub async fn computer_setup(
         &self,
         harness_id: HarnessId,
-    ) -> Result<Option<bool>, ComputerError> {
+    ) -> Result<Option<ComputerSetup>, ComputerError> {
         let Some(computer_id) = self.computer_of(harness_id).await? else {
             return Ok(None);
         };
-        Ok(Some(
-            self.computer(computer_id)
-                .await?
-                .setup_completed_at
-                .is_some(),
-        ))
+        if self
+            .repo
+            .agent_of(computer_id)
+            .await
+            .map_err(internal)?
+            .is_some()
+        {
+            return Ok(Some(ComputerSetup::AgentTeammate));
+        }
+        let completed = self
+            .computer(computer_id)
+            .await?
+            .setup_completed_at
+            .is_some();
+        Ok(Some(if completed {
+            ComputerSetup::Completed
+        } else {
+            ComputerSetup::Unfinished
+        }))
     }
 
     /// macrod connected on `harness_id`, able to take an agent teammate or
@@ -373,6 +412,33 @@ where
         Ok(())
     }
 
+    /// An operator's retry of a computer that gave up: what the team's Retry
+    /// does, except that it is not the team's, so giving up again pages.
+    /// The lifecycle refuses a computer that has not given up.
+    #[tracing::instrument(name = "computer.operator_retry", skip(self), fields(%computer_id), err)]
+    pub async fn retry(&self, computer_id: ComputerId) -> Result<ComputerStatus, ComputerError> {
+        self.computer(computer_id).await?;
+
+        let now = self.clock.now();
+        let applied = self
+            .repo
+            .apply(computer_id, Event::OperatorRetry, now)
+            .await
+            .map_err(internal)?
+            .ok_or(ComputerError::NotFound)?;
+        let computer = match applied {
+            Applied::Changed(computer) => *computer,
+            Applied::Rejected(rejected) => return Err(rejected.into()),
+        };
+
+        let counts = self
+            .repo
+            .agent_counts(&[computer_id])
+            .await
+            .map_err(internal)?;
+        Ok(computer.status(counts.get(&computer_id).copied().unwrap_or(0), now))
+    }
+
     async fn computer(&self, computer_id: ComputerId) -> Result<Computer, ComputerError> {
         self.repo
             .get(computer_id)
@@ -393,6 +459,19 @@ pub enum MacrodConnected {
     Computer,
     /// A computer's macrod connected and its first agent was bound to it.
     AgentBound,
+}
+
+/// Where a computer stands in its setup, as [`Operator::computer_setup`]
+/// reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComputerSetup {
+    /// An agent teammate's computer: the teammate flow sets it up, and the
+    /// agent runs on Macro's model access, never a Claude sign-in.
+    AgentTeammate,
+    /// The team has not finished the guided setup yet.
+    Unfinished,
+    /// The team finished the guided setup.
+    Completed,
 }
 
 impl MacrodConnected {

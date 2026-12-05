@@ -39,3 +39,34 @@ async fn the_name_search_span_leaves_out_the_term() {
         !value.contains("severance") && !value.contains("redundancy") && !value.contains('@')
     }));
 }
+
+/// Filters that narrow the chats to none, such as a folder without chats,
+/// match no chat names instead of failing the whole search.
+#[tokio::test]
+async fn chats_narrowed_to_none_match_no_names() {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unused")
+        .expect("a lazy pool never connects");
+    let user_id = MacroUserId::parse_from_str("macro|user@example.com")
+        .expect("valid user id")
+        .lowercase();
+
+    let (hits, cursor) = search_names(
+        &db,
+        &user_id,
+        &FilterChatResponse {
+            chat_ids: vec![],
+            ids_only: true,
+        },
+        "test".to_string(),
+        &[],
+        &[],
+        10,
+        SearchCursorOption::NotDone(None),
+    )
+    .await
+    .expect("an empty chat set returns before the database");
+
+    assert!(hits.is_empty());
+    assert!(matches!(cursor, SearchCursorOption::Done));
+}

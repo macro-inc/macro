@@ -766,13 +766,16 @@ describe('pending delegated Done', () => {
     delegated.reverse.mockReturnValueOnce(reversal.promise);
     const { action, undo } = mount(delegated.delegate);
     const restoreFocus = vi.fn();
-    const done = action.execute([email()], restoreFocus);
+    const navigateBack = vi.fn();
+    const done = action.execute([email()], restoreFocus, { navigateBack });
     await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
 
     const undone = undo.undo();
     expect(mocks.toast.dismiss).toHaveBeenCalledWith(1);
     expect(delegated.show).not.toHaveBeenCalled();
     expect(delegated.reverse).not.toHaveBeenCalled();
+    expect(restoreFocus).toHaveBeenCalledOnce();
+    expect(navigateBack).toHaveBeenCalledOnce();
 
     delegated.commit.resolve({ undo: delegated.reverse });
     await done;
@@ -785,6 +788,7 @@ describe('pending delegated Done', () => {
     await undone;
     expect(delegated.show).toHaveBeenCalledOnce();
     expect(restoreFocus).toHaveBeenCalledOnce();
+    expect(navigateBack).toHaveBeenCalledOnce();
 
     await undo.redo();
     expect(delegated.prepared.hide).toHaveBeenCalledTimes(2);
@@ -798,12 +802,17 @@ describe('pending delegated Done', () => {
     const reversal = Promise.withResolvers<void>();
     delegated.reverse.mockReturnValueOnce(reversal.promise);
     const { action, undo } = mount(delegated.delegate);
-    const done = action.execute([email()]);
+    const restoreFocus = vi.fn();
+    const done = action.execute([email()], restoreFocus);
     delegated.commit.resolve({ undo: delegated.reverse });
     await done;
 
     const undone = undo.undo();
     expect(delegated.show).toHaveBeenCalledOnce();
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(expect.any(Promise));
+    expect(delegated.show.mock.invocationCallOrder[0]).toBeLessThan(
+      restoreFocus.mock.invocationCallOrder[0]
+    );
     reversal.resolve();
     await undone;
     expect(delegated.reverse).toHaveBeenCalledOnce();

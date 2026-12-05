@@ -1,5 +1,6 @@
 import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { cleanup, render } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -98,6 +99,16 @@ vi.mock('@core/context/channels', () => ({
   useChannelCanCall: () => () => true,
 }));
 vi.mock('@core/context/user', () => ({}));
+// None of these channels is a DM with an agent teammate.
+vi.mock('@app/features/teammate-sidebar/context/teammate-sidebar', () => ({
+  useTeammateSidebar: () => undefined,
+}));
+vi.mock('@app/features/teammate-sidebar/views/teammate-sidebar', () => ({
+  TeammateSidebarProvider: (props: { children: JSX.Element }) => props.children,
+  TeammateSidebarFrame: (props: { children: JSX.Element }) => props.children,
+  TeammateSidebarToggle: () => null,
+  useDmTeammate: () => () => undefined,
+}));
 vi.mock('@queries/call/call', () => ({}));
 vi.mock('@queries/channel/channel-participants', () => ({}));
 vi.mock('@entity', () => ({}));

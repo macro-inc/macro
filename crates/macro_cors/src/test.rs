@@ -60,3 +60,38 @@ async fn preflight_is_cacheable_for_two_hours() {
 
     assert_eq!(response.headers()[header::ACCESS_CONTROL_MAX_AGE], "7200");
 }
+
+#[tokio::test]
+async fn browsers_can_read_how_long_a_rate_limit_asks_to_wait() {
+    use axum::{
+        Router,
+        body::Body,
+        http::{Request, StatusCode, header},
+        routing::get,
+    };
+    use tower::ServiceExt;
+
+    let app = Router::new()
+        .route(
+            "/busy",
+            get(|| async { (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "30")]) }),
+        )
+        .layer(cors_layer());
+    let request = Request::get("/busy")
+        .header(header::ORIGIN, "https://macro.com")
+        .body(Body::empty())
+        .unwrap();
+
+    let response = app.oneshot(request).await.unwrap();
+
+    let exposed = response
+        .headers()
+        .get(header::ACCESS_CONTROL_EXPOSE_HEADERS)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    assert!(
+        exposed.split(',').any(|name| name.trim() == "retry-after"),
+        "{exposed}"
+    );
+}

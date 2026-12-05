@@ -171,7 +171,8 @@ where
         })
     }
 
-    /// Resolve the user-scoped save's client handles into server IDs.
+    /// Resolve the client handles of a user-scoped save or send (the draft,
+    /// its reply target and its compose thread) into server IDs.
     ///
     /// GraphQL saves carry client-generated identity so offline replays stay
     /// idempotent — but a client-supplied ID must never become a primary key
@@ -217,6 +218,18 @@ where
                     }
                 }
             }
+        }
+        // A reply written on the device that sent its target names the target
+        // by that draft's handle, which the sent message keeps. Unmapped
+        // targets are server IDs or unknown, and reply authorization decides.
+        if let Some(handle) = input.replying_to_id
+            && let Some(message_id) = self
+                .email_repo
+                .message_id_for_client_draft_id(handle, accessible_link_ids)
+                .await
+                .map_err(anyhow::Error::from)?
+        {
+            input.replying_to_id = Some(message_id);
         }
         // Thread handles are a compose concern: replies derive their thread
         // from the reply target, and binding the reply's server-thread hint
@@ -742,7 +755,7 @@ where
 
     /// The reply target, authorized on every save, before an existing reply
     /// draft is reused: that draft is found by a header the client can write.
-    async fn authorized_reply_target(
+    pub(super) async fn authorized_reply_target(
         &self,
         input: &CreateDraftInput,
         accessible_link_ids: &[Uuid],
@@ -917,7 +930,7 @@ where
 }
 
 /// Thread a new reply draft under an authorized target.
-fn apply_reply_target(
+pub(super) fn apply_reply_target(
     link_id: Uuid,
     input: &mut CreateDraftInput,
     reply_target: &SimpleMessageInfo,

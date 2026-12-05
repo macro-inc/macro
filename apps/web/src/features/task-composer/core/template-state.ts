@@ -1,7 +1,7 @@
 import {
-  captureTaskTemplate,
-  type TaskTemplateContents,
-} from '@app/features/task-templates/core/template';
+  captureTemplate,
+  type TemplateContents,
+} from '@app/features/templates/core/contents';
 import type { TaskTemplateSelection } from './template-selection';
 
 /** Hidden sharing controls must not overwrite a saved template's default. */
@@ -17,8 +17,8 @@ export function taskTemplateSharing(
 
 /** Switching templates confirms changed task text, fields, or template metadata. */
 export function isTemplateStateDirty(
-  current: TaskTemplateContents,
-  baseline: TaskTemplateContents | undefined,
+  current: TemplateContents,
+  baseline: TemplateContents | undefined,
   selection?: TaskTemplateSelection
 ): boolean {
   if (
@@ -37,6 +37,8 @@ export function isTemplateStateDirty(
   if (!baseline) return true;
   if ((current.title ?? '') !== (baseline.title ?? '')) return true;
   if (current.shareWithTeam !== baseline.shareWithTeam) return true;
+  if (JSON.stringify(current.dates) !== JSON.stringify(baseline.dates))
+    return true;
   if (
     JSON.stringify(current.propertyIds) !== JSON.stringify(baseline.propertyIds)
   )
@@ -55,8 +57,8 @@ export function isTemplateStateDirty(
 
 /** Description and title edits never mark reusable field defaults as changed. */
 export function areTemplateFieldsDirty(
-  current: TaskTemplateContents,
-  baseline: TaskTemplateContents | undefined,
+  current: TemplateContents,
+  baseline: TemplateContents | undefined,
   contextualPropertyIds: ReadonlySet<string> = new Set()
 ): boolean {
   if (!baseline) return true;
@@ -64,7 +66,7 @@ export function areTemplateFieldsDirty(
   const available = new Set([...current.propertyIds, ...baseline.propertyIds]);
   return isTemplateStateDirty(
     {
-      ...captureTaskTemplate(current, available, contextualPropertyIds),
+      ...captureTemplate(current, available, contextualPropertyIds),
       title: '',
       propertyIds: current.propertyIds.filter(
         (id) => !contextualPropertyIds.has(id)
@@ -72,7 +74,7 @@ export function areTemplateFieldsDirty(
       descriptionMarkdown: '',
     },
     {
-      ...captureTaskTemplate(baseline, available, contextualPropertyIds),
+      ...captureTemplate(baseline, available, contextualPropertyIds),
       title: '',
       propertyIds: baseline.propertyIds.filter(
         (id) => !contextualPropertyIds.has(id)
@@ -83,10 +85,10 @@ export function areTemplateFieldsDirty(
 }
 /** Reset reusable fields without discarding contextual values or task text. */
 export function restoreTemplateFields(
-  current: TaskTemplateContents,
-  baseline: TaskTemplateContents,
+  current: TemplateContents,
+  baseline: TemplateContents,
   contextualPropertyIds: ReadonlySet<string> = new Set()
-): TaskTemplateContents {
+): TemplateContents {
   // Restore applied defaults, then retain values owned by the current task's context.
   const propertyDefaults = structuredClone(baseline.propertyDefaults);
   for (const id of contextualPropertyIds) {
@@ -96,6 +98,7 @@ export function restoreTemplateFields(
   }
   return {
     ...current,
+    dates: baseline.dates,
     shareWithTeam: baseline.shareWithTeam ?? current.shareWithTeam,
     propertyIds: [
       ...baseline.propertyIds.filter((id) => !contextualPropertyIds.has(id)),

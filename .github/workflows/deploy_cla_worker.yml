@@ -7,7 +7,7 @@ on:
       - main
     paths:
       - .github/workflows/deploy_cla_worker.yml
-      - services/cla-worker/**
+      - services/cla_service/**
   workflow_dispatch: {}
 jobs:
   deploy:
@@ -32,13 +32,13 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: bun install --frozen-lockfile
-        working-directory: services/cla-worker
+        working-directory: services/cla_service
       - name: Deploy with wrangler
         run: bun run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        working-directory: services/cla-worker
+        working-directory: services/cla_service
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false

@@ -94,6 +94,139 @@ export function hostPath(
   return `${base}${formatLocation(location)}`;
 }
 
+const FORGOTTEN_KEY = `${STATE_KEY}:forgotten`;
+/** The most entry ids kept; the oldest are dropped first. */
+const FORGOTTEN_LIMIT = 500;
+
+export type ForgottenEntries = {
+  add(entryIds: readonly string[]): void;
+  /** Also forget host entries `test` matches, until the returned function stops it. */
+  skip(test: (location: ExternalLocation) => boolean): () => void;
+  /** Whether a host entry shows a forgotten entry in any of its panes. */
+  shows(location: ExternalLocation): boolean;
+};
+
+function readForgotten(storage: Storage | undefined): string[] {
+  try {
+    const saved: unknown = JSON.parse(storage?.getItem(FORGOTTEN_KEY) ?? '[]');
+    if (!Array.isArray(saved)) return [];
+
+    return saved.filter((id): id is string => typeof id === 'string');
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Entries the router dropped from its panes, kept in the tab's `storage` so a
+ * reload still knows them. Entry ids are random, so a later entry never
+ * reuses a forgotten id.
+ */
+export function createForgottenEntries(storage?: Storage): ForgottenEntries {
+  const ids = new Set(readForgotten(storage));
+  const tests = createList<(location: ExternalLocation) => boolean>();
+
+  const save = () => {
+    try {
+      storage?.setItem(FORGOTTEN_KEY, JSON.stringify([...ids]));
+    } catch {
+      // Without storage they are forgotten until a reload.
+    }
+  };
+
+  return {
+    add(entryIds) {
+      for (const id of entryIds) ids.add(id);
+
+      for (const id of ids) {
+        if (ids.size <= FORGOTTEN_LIMIT) break;
+        ids.delete(id);
+      }
+
+      save();
+    },
+
+    skip: tests.add,
+
+    shows(location) {
+      const showsId =
+        location.state?.panes.some((pane) => ids.has(pane.entry)) ?? false;
+
+      return showsId || tests.items().some((test) => test(location));
+    },
+  };
+}
+
+/** The window's session storage, or undefined where the browser refuses it. */
+export function sessionStorageOf(win: Window): Storage | undefined {
+  try {
+    return win.sessionStorage;
+  } catch {
+    return;
+  }
+}
+
+/** How long a pass-over waits for the host to report where its step landed. */
+export const STEP_TIMEOUT_MS = 300;
+
+type PassOverHost = {
+  go(delta: number): void;
+  /** Puts back the entry the traversal started from. */
+  replace(): void;
+  /**
+   * Nothing reported where the step landed: the host didn't move (after Back,
+   * `back`, nothing comes before the entry), or it moved without an event.
+   */
+  unheard(back: boolean): void;
+};
+
+/**
+ * Moves on from a forgotten entry Back or Forward landed on, the way the
+ * router's own Back passes over removed entries. Back always takes one more
+ * step, since pages from before the app can sit before its first entry, and
+ * Forward does when an entry is known to exist there (`furthest` is the last
+ * index known to); otherwise it returns where the traversal started. When the
+ * positions can't tell which way it went, it puts that entry back. The adapter
+ * calls `landed` whenever the host reports a move; a step that none reports
+ * within `STEP_TIMEOUT_MS` is the host's to check (`unheard`).
+ */
+export function createPassOver() {
+  let stranded: ReturnType<typeof setTimeout> | undefined;
+
+  const landed = () => {
+    clearTimeout(stranded);
+    stranded = undefined;
+  };
+
+  const passOver = (
+    on: HistorySlice,
+    fromIndex: number,
+    furthest: number,
+    host: PassOverHost
+  ) => {
+    landed();
+    const step = Math.sign(on.index - fromIndex);
+    if (step === 0) {
+      host.replace();
+      return;
+    }
+
+    const goesOn = step < 0 || on.index + step <= furthest;
+    if (!goesOn) {
+      host.go(fromIndex - on.index);
+      return;
+    }
+
+    host.go(step);
+    stranded = setTimeout(() => {
+      stranded = undefined;
+      host.unheard(step < 0);
+    }, STEP_TIMEOUT_MS);
+  };
+
+  return { passOver, landed };
+}
+
 /** Undo a reported change: step back when both positions are known, otherwise overwrite it. */
 export function revertChange(
   landed: HistorySlice | undefined,

@@ -46,8 +46,9 @@ vi.mock('@app/components/entity-detail/EntityDetail', () => ({
 vi.mock('@app/components/view-shell/use-inline-preview-layout', () => ({
   useInlinePreviewLayout: () => () => true,
 }));
+const selectPreview = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
 vi.mock('@components/app/createPreviewSelectionGuard', () => ({
-  createPreviewSelectionGuard: () => () => true,
+  createPreviewSelectionGuard: () => selectPreview,
 }));
 
 import {
@@ -175,5 +176,19 @@ describe('the Drive location a detail names', () => {
     const navigation = mountDrive({ callId: 'call-1' } as DriveRouteParams);
 
     expect(navigation.showsLocation()).toBe(false);
+  });
+});
+
+describe('a document another split already shows', () => {
+  it('hands that split the keyboard for an open from Drive', () => {
+    const navigation = mountDrive();
+
+    navigation.openRoot(pdf('report'));
+
+    expect(selectPreview).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'report' }),
+      undefined,
+      { focus: true }
+    );
   });
 });

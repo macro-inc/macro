@@ -35,7 +35,12 @@ export function TaskListContinuationRow(props: {
           fallback={<SpinnerIcon class="size-4 animate-spin" />}
         >
           <span>Couldn’t load more tasks.</span>
-          <Button variant="secondary" size="xs" onClick={props.onLoad}>
+          <Button
+            variant="secondary"
+            size="xs"
+            data-owns-enter
+            onClick={props.onLoad}
+          >
             Retry
           </Button>
         </Show>

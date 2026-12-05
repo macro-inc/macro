@@ -69,7 +69,8 @@ import { AddPipelineRecordDialog } from './views/add-pipeline-record';
 /** Pipelines supply their own identity and owner to the existing share dialog. */
 export function PipelineShare(props: {
   pipeline: Pipeline;
-  onCopyLink(): void;
+  /** Resolves to whether the link was copied; the copy button checks in place. */
+  onCopyLink(): Promise<boolean>;
 }) {
   const openShare = useShareModal(() => ({
     id: props.pipeline.id,

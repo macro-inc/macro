@@ -16,6 +16,8 @@ import {
  * failed, and once things settle the server holds exactly what they did.
  */
 
+const FUZZ_SEED = 20_261_201;
+
 type Action =
   | { kind: 'type' | 'discard' | 'send' | 'undo' | 'reload' | 'reopen' }
   | { kind: 'wait'; ms: number }
@@ -324,12 +326,18 @@ it('never reports a failure and always converges under passing faults', {
     ),
     {
       numRuns: Number(process.env.EMAIL_DRAFT_FUZZ_RUNS ?? 100),
-      // A failure prints its seed and path; set both to replay just that session.
-      seed: process.env.EMAIL_DRAFT_FUZZ_SEED
-        ? Number(process.env.EMAIL_DRAFT_FUZZ_SEED)
-        : undefined,
+      // A fixed seed keeps the suite deterministic, so a failure is the
+      // change's. `EMAIL_DRAFT_FUZZ_SEED=random` explores new sessions; a
+      // failure prints its seed and path, and setting both replays just that
+      // session.
+      seed: fuzzSeed(process.env.EMAIL_DRAFT_FUZZ_SEED),
       path: process.env.EMAIL_DRAFT_FUZZ_PATH,
       endOnFailure: process.env.EMAIL_DRAFT_FUZZ_SHRINK !== '1',
     }
   );
 });
+
+function fuzzSeed(value: string | undefined): number | undefined {
+  if (value === 'random') return undefined;
+  return value ? Number(value) : FUZZ_SEED;
+}

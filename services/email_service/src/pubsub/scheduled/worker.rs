@@ -23,6 +23,7 @@ pub fn context(
     attachment_bucket: String,
     macro_event_broker: PubSubEventBroker,
     read_receipts: crate::composition::ReadReceipts,
+    scheduled_queue: sqs_client::SQS,
 ) -> ScheduledContext {
     let adapter = crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter {
         db: db.clone(),
@@ -36,6 +37,7 @@ pub fn context(
         attachment_bucket,
         macro_event_broker,
         read_receipts,
+        scheduled_queue,
     };
     ScheduledContext {
         sqs_worker: worker,
@@ -43,39 +45,6 @@ pub fn context(
             email::domain::scheduled_delivery::ScheduledDeliveryService::new(adapter),
         ),
     }
-}
-
-/// method that ingests sqs messages and calls the process function for each
-#[expect(
-    clippy::too_many_arguments,
-    reason = "preserves the scheduled worker composition inputs"
-)]
-pub async fn run_worker(
-    worker: sqs_worker::SQSWorker,
-    db: PgPool,
-    email_api: GmailApi,
-    attachment_bytes: std::sync::Arc<
-        dyn email::domain::attachment_access::AuthorizedAttachmentBytes,
-    >,
-    s3_client: s3_client::S3,
-    attachment_bucket: String,
-    macro_event_broker: PubSubEventBroker,
-    read_receipts: crate::composition::ReadReceipts,
-) {
-    run_worker_with_cancellation(
-        context(
-            worker,
-            db,
-            email_api,
-            attachment_bytes,
-            s3_client,
-            attachment_bucket,
-            macro_event_broker,
-            read_receipts,
-        ),
-        CancellationToken::new(),
-    )
-    .await;
 }
 
 /// Ingests SQS messages until cancellation is requested.

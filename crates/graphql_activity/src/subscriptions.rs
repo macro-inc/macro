@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod test;
 
+use activity::domain::property_visibility::{ActivityPropertyVisibility, property_visible_to_user};
 use activity::{ActivitySubscriptionExit, ActivitySubscriptionService, ActivitySubscriptionUpdate};
 use async_graphql::{Context, SimpleObject, Subscription, Union};
 use axum::extract::FromRef;
@@ -18,9 +19,16 @@ use tokio_stream::Stream;
 /// Check retained activity through the current entity permission service.
 pub async fn record_visible<A: EntityAccessService>(
     access: &A,
+    properties: &dyn ActivityPropertyVisibility,
     viewer: &MacroUserIdStr<'_>,
     record: &activity::ActivityRecord,
 ) -> async_graphql::Result<bool> {
+    if !property_visible_to_user(properties, viewer, record)
+        .await
+        .map_err(|_| async_graphql::Error::new("activity definition access is unavailable"))?
+    {
+        return Ok(false);
+    }
     if !activity::domain::visible_reads::requires_current_visibility(record.entity_type) {
         return Ok(true);
     }
@@ -46,11 +54,15 @@ pub async fn record_visible<A: EntityAccessService>(
 
 use crate::GraphqlActivityEvent;
 
-/// A content-free signal to refresh activity through authorized queries.
+/// A signal to refresh activity through authorized queries.
 #[derive(SimpleObject)]
 pub struct GraphqlActivityInvalidation {
     /// True when mounted activity queries need a fresh read.
     pub refresh: bool,
+    /// The entities whose activity was removed, when known. Null: refresh
+    /// every activity read. Otherwise refresh feeds, and a read of one entity
+    /// only when it is listed. Lists only entities the viewer already knew.
+    pub entity_ids: Option<Vec<String>>,
 }
 
 /// Realtime activity patch: a recorded event or a purge invalidation.
@@ -72,8 +84,11 @@ impl From<ActivitySubscriptionUpdate> for GraphqlActivityPatch {
             ActivitySubscriptionUpdate::Updated(record) => {
                 Self::Updated(GraphqlActivityEvent::from(record.as_ref().clone()))
             }
-            ActivitySubscriptionUpdate::Invalidated => {
-                Self::Invalidated(GraphqlActivityInvalidation { refresh: true })
+            ActivitySubscriptionUpdate::Invalidated { entity_ids } => {
+                Self::Invalidated(GraphqlActivityInvalidation {
+                    refresh: true,
+                    entity_ids,
+                })
             }
         }
     }
@@ -88,12 +103,13 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
     impl Stream<Item = async_graphql::Result<GraphqlActivityPatch>> + Send + 'static,
 > {
     let user_id = require_authenticated_user(ctx)?;
+    let properties = ctx.data::<Arc<dyn ActivityPropertyVisibility>>()?.clone();
     let mut subscription = service.subscribe(user_id.clone());
 
     Ok(async_stream::stream! {
         while let Some(update) = subscription.recv().await {
             if let ActivitySubscriptionUpdate::Updated(record) = &update {
-                match record_visible(access.as_ref(), &user_id, record).await {
+                match record_visible(access.as_ref(), properties.as_ref(), &user_id, record).await {
                     Ok(true) => {},
                     Ok(false) => continue,
                     Err(error) => { yield Err(error); break; }

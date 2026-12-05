@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM team_agents WHERE user_id = $1) AS \"teammate!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "teammate!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e53b096e5b8ac15757387d6a51ffd83865281c112b67f138a4fe1232f7852b24"
+}

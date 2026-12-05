@@ -24,7 +24,10 @@ LAMBDAS_ENV="${LAMBDAS[*]}" nix develop .# -c bash -lc '
   for lambda in $LAMBDAS_ENV; do
     echo "::group::Build $lambda"
     ulimit -n 10240
-    just "services/$lambda/build"
+    # The lambda is a binary name; its crate directory may be named differently.
+    dir=$(cargo metadata --no-deps --format-version 1 \
+      | jq -r --arg bin "$lambda" '"'"'.packages[] | select(any(.targets[]; .name == $bin and (.kind | index("bin")))) | .manifest_path | rtrimstr("/Cargo.toml")'"'"')
+    just "${dir#"$PWD"/}/build"
     test -f "target/lambda/$lambda/bootstrap.zip"
     if [[ "$lambda" == "call_recording_preview_handler" ]]; then
       test -f "target/lambda/$lambda/ffmpeg-layer.zip"

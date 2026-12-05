@@ -6,6 +6,13 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
 const sdk = resolve(import.meta.dir, '..');
+// TypeScript 7's package exports hide `bin/`, so locate the CLI from its manifest.
+const tsc = join(
+  Bun.resolveSync('typescript/package.json', sdk),
+  '..',
+  'bin',
+  'tsc',
+);
 const manifest = await Bun.file(join(sdk, 'package.json')).json();
 const temporary = await mkdtemp(join(tmpdir(), 'macro-sdk-pack-'));
 
@@ -130,7 +137,7 @@ try {
     await run(
       [
         process.execPath,
-        Bun.resolveSync('typescript/bin/tsc', sdk),
+        tsc,
         '--noEmit',
         '--strict',
         // Match the SDK's compiler settings for third-party RTC declarations.
@@ -190,7 +197,7 @@ try {
       await run(
         [
           process.execPath,
-          Bun.resolveSync('typescript/bin/tsc', sdk),
+          tsc,
           '--noEmit',
           '--strict',
           '--skipLibCheck',

@@ -48,11 +48,12 @@ fn skills_render_non_empty_titled_markdown() {
 }
 
 /// The Compose Routines skill finds items with the SDK's existing searches
-/// and lists, tells the owner through an Ask AI step, and ends with the
-/// code-step text CreateRoutine and the drafter read. The code form code mode
-/// carries leaves out the routine-tools part, and the routine-tools form
-/// leaves out the code-step text, which `CreateRoutine`'s description already
-/// carries.
+/// and lists, puts them in entity knobs, pings people about an item from a
+/// code step, tells the owner anything else through an Ask AI step, and ends
+/// with the code-step text CreateRoutine and the drafter read. The code form
+/// code mode carries leaves out the routine-tools part, and the routine-tools
+/// form leaves out the code-step text, which `CreateRoutine`'s description
+/// already carries.
 #[test]
 fn compose_routines_finds_items_with_the_sdk_and_ends_with_the_code_step_text() {
     let content = compose_routines::SKILL.render_content();
@@ -63,7 +64,12 @@ fn compose_routines_finds_items_with_the_sdk_and_ends_with_the_code_step_text() 
         "macro.initiatives.summaries()",
         "macro.routines.check(routine, { created })",
         "a code step never messages or emails the routine's owner",
-        "This replaces what the routines guide says about ids in knobs.",
+        "macro.notifications.send({ body, link, to })",
+        "`{ type: 'once', at }` trigger (a recurring one, \"every Monday\", a cron trigger) and one code step, never an Ask AI step",
+        "at most 280 characters",
+        "`MacroForbiddenError`",
+        "Links to routines, databases and forms are refused.",
+        "from an `entity` knob holding the item your lookup found",
         "# Without code",
     ] {
         assert!(content.contains(rule), "{rule}");
@@ -82,6 +88,8 @@ fn compose_routines_finds_items_with_the_sdk_and_ends_with_the_code_step_text() 
     assert!(!code.contains("# Without code"));
     let direct = compose_routines::DIRECT.to_string();
     assert!(direct.contains("a code step never messages or emails the routine's owner"));
+    assert!(direct.contains("macro.notifications.send({ body, link, to })"));
+    assert!(!content.contains("`text` knob holding the item's name"));
     assert!(!direct.contains(routine_program::CODE_STEPS));
     assert!(direct.contains("`NameSearch`"));
     assert!(!direct.contains("ExecuteCode"));

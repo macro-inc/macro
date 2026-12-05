@@ -83,6 +83,7 @@ export function EmailComposeToolbar(props: {
             <Button
               variant="ghost"
               onClick={ctx.onDelete}
+              aria-label="Delete draft"
               tooltip="Delete draft"
               size="icon-md"
               disabled={ctx.deleteDisabled?.() ?? ctx.disabled()}
@@ -96,9 +97,11 @@ export function EmailComposeToolbar(props: {
               ref={(el) =>
                 fileSelector(el, () => ({
                   multiple: true,
+                  nativeUpload: true,
                   onSelect: ctx.onAddAttachments,
                 }))
               }
+              aria-label="Attach"
               tooltip="Attach"
               size="icon-md"
               disabled={ctx.disabled()}
@@ -178,6 +181,18 @@ export function EmailComposeToolbar(props: {
 
 function MobileToolbar() {
   const ctx = useCompose();
+  // A scheduled draft is unscheduled before it can be deleted, as its row
+  // offers no Discard draft; the header's room goes to the schedule summary.
+  const discard = () => {
+    const onDelete = ctx.onDelete;
+    if (!ctx.hasDraft() || !onDelete) return undefined;
+    if (ctx.schedule.state().type === 'scheduled') return undefined;
+    return {
+      label: 'Delete draft',
+      disabled: ctx.deleteDisabled?.() ?? ctx.disabled(),
+      onDiscard: onDelete,
+    };
+  };
   const hasScheduleSummary = () => {
     const state = ctx.schedule.state();
     return state.type === 'scheduled' || state.intent.type === 'later';
@@ -200,12 +215,14 @@ function MobileToolbar() {
       </SplitHeaderLeft>
       <SplitHeaderRight>
         <MobileComposeActions
+          discard={discard()}
           attachRef={
             ctx.hideAttachments
               ? undefined
               : (el) =>
                   fileSelector(el, () => ({
                     multiple: true,
+                    nativeUpload: true,
                     onSelect: ctx.onAddAttachments,
                   }))
           }

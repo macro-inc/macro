@@ -4,6 +4,7 @@ use crate::{
     error::{OpensearchClientError, OpensearchOperation, WriteRefusal},
     test_support::serve_once,
     upsert::{
+        calendar_event::UpsertCalendarEventArgs,
         call_record::UpsertCallRecordSegmentArgs,
         document::UpsertDocumentArgs,
         email::{EmailDocumentKey, EmailWrites, UpsertEmailArgs},
@@ -470,4 +471,35 @@ fn refusals_are_read_from_the_bodies_other_requests_fail_with() {
         .refusal(),
         Some(WriteRefusal::TooManyRequests)
     );
+}
+
+#[test]
+fn an_event_s_organizer_and_creator_are_indexed_lowercased() {
+    let event = |address: Option<&str>| UpsertCalendarEventArgs {
+        event_id: "event-1".to_string(),
+        title: "Review".to_string(),
+        source_names: Vec::new(),
+        owner_id: "macro|owner@example.com".to_string(),
+        source_link_id: "link-1".to_string(),
+        ical_uid: "event-1@example.com".to_string(),
+        status: "confirmed".to_string(),
+        is_recurring: false,
+        starts_at_millis: None,
+        ends_at_millis: None,
+        start_date: None,
+        end_date: None,
+        organizer_email: address.map(str::to_string),
+        creator_email: address.map(str::to_string),
+        attendee_emails: Vec::new(),
+        created_at_millis: EpochMillis::new(10).unwrap(),
+        updated_at_millis: EpochMillis::new(20).unwrap(),
+        properties: Vec::new(),
+    };
+
+    let indexed = serde_json::to_value(event(Some("Ana@Example.com"))).unwrap();
+    assert_eq!(indexed["organizer_email"], "ana@example.com");
+    assert_eq!(indexed["creator_email"], "ana@example.com");
+    let indexed = serde_json::to_value(event(None)).unwrap();
+    assert!(indexed.get("organizer_email").is_none(), "{indexed}");
+    assert!(indexed.get("creator_email").is_none(), "{indexed}");
 }

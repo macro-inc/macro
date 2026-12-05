@@ -57,7 +57,7 @@ export function TeamMemberRow(props: {
             )}
           </div>
           <Show when={props.isAgent}>
-            <AgentTag />
+            <AgentTag userId={props.userId} />
           </Show>
         </div>
         <Show when={props.email}>

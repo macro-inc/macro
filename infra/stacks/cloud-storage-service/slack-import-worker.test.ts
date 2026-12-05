@@ -105,7 +105,7 @@ describe('Slack import Fargate worker', () => {
     expect(service.stack_path).toBe('infra/stacks/cloud-storage-service/**');
     expect(service.deploy_binaries).toContain('slack_import_worker');
     for (const path of [
-      'services/slack_import_worker/**',
+      'services/slack_import_service/**',
       'crates/slack_integration/**',
       'crates/channels/**',
       'crates/messages/**',

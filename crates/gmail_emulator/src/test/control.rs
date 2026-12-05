@@ -97,6 +97,22 @@ async fn the_control_api_seeds_delivers_injects_and_reports() {
     assert_eq!(statuses, vec![200, 503]);
     assert_eq!(requests[0].mailbox.as_deref(), Some(ADA));
 
+    let held = http
+        .post(format!("{control}/faults"))
+        .json(&serde_json::json!({ "route": "messages.get", "held": true, "times": 1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(held.status().as_u16(), 200);
+    let released = http
+        .post(format!("{control}/faults/release"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(released.status().as_u16(), 204);
+    assert!(client.get_message(ada, &receipts[0]).await.is_ok());
+    assert!(emulator.faults().is_empty());
+
     let unknown = http
         .post(format!("{control}/mailboxes/nobody@example.com/messages"))
         .json(&serde_json::json!({ "subject": "x" }))

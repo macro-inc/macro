@@ -25,7 +25,7 @@ provider fits.
 
 | Option | What it is | Why not (or why) |
 | --- | --- | --- |
-| **SES receiving + SES sending** (chosen) | MX points at SES inbound; a receipt rule writes raw MIME to S3 and notifies us; we send through SES v2. | Macro already sends through SES in `us-east-1` (a receiving region) and already handles SES bounces (`services/email_suppression_handler`). SES owns IP reputation and warm-up; [tenants](https://docs.aws.amazon.com/ses/latest/dg/tenants.html) isolate each customer's reputation. We own storage, spam policy and abuse. |
+| **SES receiving + SES sending** (chosen) | MX points at SES inbound; a receipt rule writes raw MIME to S3 and notifies us; we send through SES v2. | Macro already sends through SES in `us-east-1` (a receiving region) and already handles SES bounces (`services/email_suppression_service`). SES owns IP reputation and warm-up; [tenants](https://docs.aws.amazon.com/ses/latest/dg/tenants.html) isolate each customer's reputation. We own storage, spam policy and abuse. |
 | Self-host [Stalwart](https://stalw.art/) | One Rust binary: SMTP, IMAP, JMAP. Multi-tenancy needs the Enterprise licence (about €2/mailbox/year). | Gives IMAP for free, but we would run stateful mail servers and still relay outbound through SES. Revisit only if IMAP access becomes a requirement; Stalwart can then sit beside the SES ingest and read from the same store. |
 | Mailbox-as-a-service APIs (AgentMail, Shipmail, MailSlurp) | REST API for inboxes on custom domains. | Small vendors aimed at AI agents; per-inbox pricing; their store duplicates ours. |
 | Google Workspace reseller | Real Gmail seats. | 100-seat minimum and a partner agreement; Google still owns the mailbox. |
@@ -78,7 +78,7 @@ prerequisite PR in phase 0, behaviour-neutral for existing providers:
 1. **Provider discriminator.** Add `Macro` to `UserProvider`
    (`crates/email/src/domain/models/link.rs`), its legacy copies in
    `models_email`, `DbUserProvider` (two crates plus a private copy in
-   `services/email_refresh_handler`), the Postgres `email_user_provider_enum`,
+   `services/email_refresh_service`), the Postgres `email_user_provider_enum`,
    `GraphqlEmailProvider`, and the generated SDK types. Replace the web app's
    hand-written `'GMAIL' | 'OUTLOOK'` unions (`features/email-compose/core/*`,
    `context/compose-capabilities.ts`, `settings/connections/integration-items.tsx`)
@@ -175,7 +175,7 @@ ingest sets `attention` from headers, deterministically: `List-Unsubscribe`,
 anything else → `primary`. A user moving a thread between Signal and Noise records a per-sender
 override that later mail follows. Signal/Noise then works through
 `email_message_mailbox_facts` unchanged, and the existing
-`services/email_focus_worker` keeps classifying Focus on top of it.
+`services/email_focus_service` keeps classifying Focus on top of it.
 
 ## Outbound
 
@@ -190,7 +190,7 @@ override that later mail follows. Signal/Noise then works through
 - **Events.** The user-mail configuration set publishes delivery, bounce,
   complaint and reject events to SNS. A handler updates the send attempt and the
   message's delivery status, and adds hard-bounced and complaining addresses to a
-  per-tenant suppression list. Extend `services/email_suppression_handler` rather
+  per-tenant suppression list. Extend `services/email_suppression_service` rather
   than adding a second bounce path.
 - **Limits.** 40 MB per message after base64, so about 28 MB of raw
   attachments. Compose enforces it through `attachmentLimitBytes`

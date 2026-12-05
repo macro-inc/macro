@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { CALENDAR_HEADER_BROWSER_PORT } from './header/port';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -18,13 +19,22 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     contextOptions: { reducedMotion: 'reduce' },
   },
-  webServer: {
-    command: `bunx vite --config src/features/calendar-view/browser-test/vite.config.ts --port ${port}`,
-    cwd: webDirectory,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: `bunx vite --config src/features/calendar-view/browser-test/vite.config.ts --port ${port}`,
+      cwd: webDirectory,
+      url: `http://127.0.0.1:${port}`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: `bunx vite --config src/features/calendar-view/browser-test/header/vite.config.ts --port ${CALENDAR_HEADER_BROWSER_PORT}`,
+      cwd: webDirectory,
+      url: `http://127.0.0.1:${CALENDAR_HEADER_BROWSER_PORT}`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
   projects: [
     {
       name: 'desktop',
@@ -37,6 +47,8 @@ export default defineConfig({
     },
     {
       name: 'phone',
+      // The header case is the desktop calendar's header.
+      testIgnore: 'header/**',
       use: {
         ...devices['iPhone 13'],
         defaultBrowserType: 'chromium',

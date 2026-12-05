@@ -20,7 +20,10 @@ export async function serveFromNode(page: Page) {
   await page.route(
     (url) => url.protocol === 'http:' && url.hostname === '127.0.0.1',
     async (route) => {
-      const response = await route.fetch();
+      // Vite can close a reused module socket while rebuilding. Retry safe reads only.
+      const response = await route.fetch({
+        maxRetries: ['GET', 'HEAD'].includes(route.request().method()) ? 2 : 0,
+      });
       const headers = { ...response.headers() };
       for (const name of [
         'content-encoding',

@@ -1,5 +1,12 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import type { ListDataSource } from './list-data-source';
 
 export type ListDetailNavigationTarget = {
@@ -41,6 +48,12 @@ export function useListDetailNavigation<
   getEntity: (item: TItem) => TEntity | undefined;
   getContinuation?: (item: TItem) => (() => Promise<unknown>) | undefined;
   open: (entity: TEntity) => void;
+  /**
+   * Whether another split still shows the entity, so opening it here is
+   * refused. A step passes over an item it couldn't open only while this
+   * holds; without it, until the open entity changes.
+   */
+  isHeldElsewhere?: (entity: TEntity) => boolean;
   onError?: (error: unknown) => void;
 }): ListDetailNavigation<TEntity> {
   const [navigating, setNavigating] = createSignal(false);
@@ -79,6 +92,29 @@ export function useListDetailNavigation<
     };
   });
 
+  // The items steps from the open entity have tried to open, in one
+  // direction, and whether another split held each one then. While the open
+  // entity hasn't changed, the next step the same way passes over them,
+  // wherever they now sit, instead of reaching one again: an item still
+  // opening here (a fast second press), and an item another split showed
+  // for as long as it still does.
+  let passedSteps:
+    | {
+        fromId: string;
+        direction: -1 | 1;
+        passed: { id: string; wasHeld: boolean }[];
+      }
+    | undefined;
+  createComputed(
+    on(
+      options.currentId,
+      () => {
+        passedSteps = undefined;
+      },
+      { defer: true }
+    )
+  );
+
   const startIndex = (items: readonly TItem[], direction: -1 | 1) => {
     const indexById = new Map<string, number>();
     items.forEach((item, index) => {
@@ -112,6 +148,11 @@ export function useListDetailNavigation<
     const items = options.source.items();
     const start = startIndex(items, direction);
     if (start === undefined) return;
+    const passed =
+      passedSteps?.fromId === options.currentId() &&
+      passedSteps.direction === direction
+        ? passedSteps.passed
+        : [];
 
     for (
       let index = start;
@@ -124,6 +165,13 @@ export function useListDetailNavigation<
       const entity = options.getEntity(item);
       // The open entity itself may have moved into the path.
       if (entity?.id === options.currentId()) continue;
+      const tried = entity && passed.find((item) => item.id === entity.id);
+      if (
+        entity &&
+        tried &&
+        (!tried.wasHeld || (options.isHeldElsewhere?.(entity) ?? true))
+      )
+        continue;
       if (entity) return { kind: 'entity', entity };
 
       const load =
@@ -167,17 +215,37 @@ export function useListDetailNavigation<
     const current = currentEntity();
 
     try {
+      let stepDirection = direction;
       let next = await resolve(direction, currentId);
       if (
         !next &&
         navigationOptions.fallbackDirection !== undefined &&
         isCurrent(currentId)
       ) {
-        next = await resolve(navigationOptions.fallbackDirection, currentId);
+        stepDirection = navigationOptions.fallbackDirection;
+        next = await resolve(stepDirection, currentId);
       }
       if (!isCurrent(currentId)) return;
       if (navigationOptions.beforeOpen?.(next, current) === false) return;
-      if (next) open(next);
+      if (next) {
+        const tried = { id: next.id, wasHeld: true };
+        // A retry (the other split let the item go) replaces its record.
+        passedSteps =
+          passedSteps?.fromId === currentId &&
+          passedSteps.direction === stepDirection
+            ? {
+                ...passedSteps,
+                passed: [
+                  ...passedSteps.passed.filter((item) => item.id !== next.id),
+                  tried,
+                ],
+              }
+            : { fromId: currentId, direction: stepDirection, passed: [tried] };
+        open(next);
+        // A refused open leaves another split holding the item; an accepted
+        // one is still routing here.
+        tried.wasHeld = options.isHeldElsewhere?.(next) ?? true;
+      }
     } catch (error) {
       if (isCurrent(currentId)) options.onError?.(error);
     } finally {

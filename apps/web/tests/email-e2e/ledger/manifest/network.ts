@@ -24,6 +24,8 @@ export const REST: readonly Operation[] = [
   { id: 'GET /email/email/contacts', kind: 'rest', scope: 'email' },
   { id: 'POST /email/email/contacts/block', kind: 'rest', scope: 'email' },
   { id: 'POST /email/email/contacts/unblock', kind: 'rest', scope: 'email' },
+  { id: 'GET /email/email/draft-reply/settings', kind: 'rest', scope: 'email' },
+  { id: 'PUT /email/email/draft-reply/settings', kind: 'rest', scope: 'email' },
   {
     id: 'POST /email/email/draft-transfers/{}/recover',
     kind: 'rest',
@@ -96,6 +98,16 @@ export const REST: readonly Operation[] = [
     kind: 'rest',
     scope: 'email',
   },
+  {
+    id: 'POST /email/email/threads/{}/draft-reply',
+    kind: 'rest',
+    scope: 'email',
+  },
+  {
+    id: 'GET /email/email/threads/{}/draft-reply/origins',
+    kind: 'rest',
+    scope: 'email',
+  },
   { id: 'PATCH /email/email/threads/{}/labels', kind: 'rest', scope: 'email' },
   {
     id: 'POST /email/email/threads/{}/messages/{}/calendar-invitations/{}/copy',
@@ -146,6 +158,11 @@ export const GRAPHQL: readonly Operation[] = [
   { id: 'ItemPreviews', kind: 'query', scope: 'shared' },
   { id: 'MailAccounts', kind: 'query', scope: 'email' },
   { id: 'MarkEmailThreadSeen', kind: 'mutation', scope: 'email' },
+  {
+    id: 'MarkEmailThreadSeenWithMessages',
+    kind: 'mutation',
+    scope: 'email',
+  },
   { id: 'MarkEmailThreadUnread', kind: 'mutation', scope: 'email' },
   {
     id: 'MarkNotificationInboxNotificationDone',

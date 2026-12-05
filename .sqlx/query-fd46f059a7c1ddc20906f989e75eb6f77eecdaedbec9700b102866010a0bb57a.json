@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT provider_mailbox_id AS \"provider_mailbox_id!\", user_id\n            FROM agent_mailboxes\n            WHERE provider_mailbox_id IS NOT NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider_mailbox_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "fd46f059a7c1ddc20906f989e75eb6f77eecdaedbec9700b102866010a0bb57a"
+}

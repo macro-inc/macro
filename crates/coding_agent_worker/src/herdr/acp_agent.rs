@@ -32,17 +32,24 @@ use tracing::Instrument as _;
 use super::HerdrSession;
 use super::cli::{AgentLaunch, HerdrCli, HerdrError};
 use super::hub::title_from;
-use super::store::{Record, Store, write_private};
+use super::store::{Record, Store};
 use super::tail::Cursor;
+use crate::private_file;
 use agent_client_protocol::schema::v1::{
-    ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo,
+    ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo, StopReason,
 };
 use agent_fold::domain::transcript::{Fold, LogEvent};
-use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
+use agent_runtime_protocol::domain::credential::{
+    SESSION_CREDENTIAL_CAPABILITY, SESSION_CREDENTIAL_METHOD,
+};
+use agent_runtime_protocol::domain::turn::{
+    FailureNotice, FailureNoticeKind, TurnCompleteNotification, TurnOutcome,
+};
 use claude_fold::ClaudeLog;
 use codex_fold::CodexLog;
 
 mod commands;
+mod credential;
 mod effort;
 mod models;
 mod permission;
@@ -338,6 +345,9 @@ struct Session {
     effort: Mutex<Option<String>>,
     native_id: Mutex<Option<String>>,
     prompt_pending: AtomicBool,
+    /// The running native agent holds a Macro credential the session has
+    /// replaced since it launched; the next Macro prompt relaunches it.
+    credential_stale: AtomicBool,
     live: tokio::sync::Mutex<Option<Live>>,
     cancel: Mutex<Option<CancellationToken>>,
     /// Tools a user in Macro chose to always allow for this session, where
@@ -370,6 +380,8 @@ struct Live {
     path: Option<PathBuf>,
     cursor: Cursor,
     pending: VecDeque<LogEvent>,
+    /// Where the transcript read so far leaves the native turn.
+    turn: TranscriptTurn,
     /// This process launched the agent or saw it running. Only such an
     /// agent's disappearance is a close: a session restored after herdr
     /// itself restarted finds every agent gone without anyone closing them.
@@ -377,6 +389,48 @@ struct Live {
     /// `_session/closed` was sent for this agent. A relaunch starts a new
     /// `Live`, so a later close of the new agent is reported again.
     closed_reported: bool,
+}
+
+/// Where a session's transcript leaves the native turn. Turn ends come only
+/// from the transcript; a herdr status of `working` is not enough, since
+/// Claude Code keeps reporting it after its turn while a background shell runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum TranscriptTurn {
+    /// A turn has started and its end is not recorded yet, or nothing has
+    /// been read.
+    #[default]
+    Open,
+    /// The latest turn's end is the last thing the transcript recorded.
+    Ended,
+}
+
+/// How a transcript's turn end reads in Macro: only a cancellation is not a
+/// finished turn.
+fn finished_as(stop: StopReason) -> TurnOutcome {
+    match stop {
+        StopReason::Cancelled => TurnOutcome::Cancelled,
+        // `StopReason` is `#[non_exhaustive]`: any other end is a finished turn.
+        _ => TurnOutcome::Finished,
+    }
+}
+
+/// Whether a native turn is running: herdr reports the agent `working` and
+/// the transcript has not recorded the turn's end. `working` after the end
+/// only means background commands are still running, and the agent takes
+/// a prompt then. A dialog (`blocked`) is not a running turn here.
+fn turn_running(status: &str, live: &Live) -> bool {
+    status == "working" && live.turn == TranscriptTurn::Open
+}
+
+/// How pressing Esc to stop a native turn went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Interrupted {
+    /// The transcript recorded the turn's end, for this reason.
+    Ended(StopReason),
+    /// herdr reports the agent stopped; the transcript has not said so yet.
+    Stopped,
+    /// The turn kept running after every press.
+    Running,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -456,22 +510,35 @@ impl Adapter {
         let Some(herdr) = self.herdr.clone() else {
             return;
         };
+        let adapter = self.clone();
         let name = agent_name(&session.id);
-        let native_id = lock(&session.native_id).clone();
         tokio::spawn(async move {
+            // Read the status under the lock: a prompt that took the session
+            // first leaves an earlier status stale by the time this runs.
+            let mut guard = session.live.lock().await;
+            let Some(live) = guard.as_mut() else {
+                return;
+            };
+            let native_id = lock(&session.native_id).clone();
             let Ok(info) = herdr.agent_info(&name).await else {
                 return;
             };
-            if native_id.is_none()
-                || info.session_id != native_id
-                || !matches!(info.status.as_str(), "working" | "blocked")
-            {
+            if native_id.is_none() || info.session_id != native_id {
                 return;
             }
-            match interrupt(&herdr, &name).await {
-                Ok(true) => {}
-                Ok(false) => tracing::warn!(%name, "the native turn kept running after Esc"),
-                Err(error) => tracing::warn!(%error, "could not interrupt native turn"),
+            // Esc at an idle prompt opens Claude Code's rewind menu, so a
+            // turn the transcript already ended gets no press.
+            if info.status != "blocked" && !turn_running(&info.status, live) {
+                return;
+            }
+            match adapter.interrupt(&herdr, &session, live, &mut None).await {
+                Ok(Interrupted::Ended(_) | Interrupted::Stopped) => {}
+                Ok(Interrupted::Running) => {
+                    tracing::warn!(%name, "the native turn kept running after Esc");
+                }
+                Err(error) => {
+                    tracing::warn!(error = %error.message, "could not interrupt native turn");
+                }
             }
         });
     }
@@ -483,6 +550,7 @@ impl Adapter {
                 "agentCapabilities": {
                     "loadSession": true,
                     "sessionCapabilities": {"list": {}},
+                    "_meta": {(SESSION_CREDENTIAL_CAPABILITY): true},
                     "promptCapabilities": {"image": false, "audio": false, "embeddedContext": false},
                 },
                 "authMethods": [],
@@ -495,6 +563,7 @@ impl Adapter {
                     .map_err(|error| RpcError::internal(error.to_string()))
             }
             "session/new" => self.new_session(&params),
+            SESSION_CREDENTIAL_METHOD => self.session_credential(&params).await,
             "session/load" => self.load_session(&params).await,
             "session/set_config_option" => {
                 let session = self.session(&params)?;
@@ -595,6 +664,7 @@ impl Adapter {
             native_id: Mutex::new(None),
             effort: Mutex::new(None),
             prompt_pending: AtomicBool::new(false),
+            credential_stale: AtomicBool::new(false),
             live: tokio::sync::Mutex::new(None),
             cancel: Mutex::new(None),
             always_allowed: Mutex::new(std::collections::HashSet::new()),
@@ -662,6 +732,7 @@ impl Adapter {
             path: record.transcript,
             cursor: Cursor::default(),
             pending: VecDeque::new(),
+            turn: TranscriptTurn::default(),
             seen_alive: false,
             closed_reported: false,
         };
@@ -680,19 +751,15 @@ impl Adapter {
             effort: Mutex::new(None),
             native_id: Mutex::new(record.native_id),
             prompt_pending: AtomicBool::new(false),
+            credential_stale: AtomicBool::new(false),
             live: tokio::sync::Mutex::new(None),
             cancel: Mutex::new(None),
             always_allowed: Mutex::new(std::collections::HashSet::new()),
         });
         // ACP load stages this complete history until our successful response.
-        loop {
-            let offset = live.cursor.offset;
-            self.forward(&session, &mut live, &mut None)?;
-            if offset == live.cursor.offset && live.pending.is_empty() {
-                break;
-            }
-        }
+        self.catch_up(&session, &mut live)?;
         self.sync_model(&session, &live).await;
+        self.check_credential(&session).await;
         *session.live.lock().await = Some(live);
         lock(&self.sessions).insert(id.to_owned(), session.clone());
         self.observe(&session);
@@ -735,11 +802,20 @@ impl Adapter {
                             last_output = Instant::now();
                             settled = 0;
                         }
-                        open = ended.is_none() && (open || moved);
+                        // A prompt's wait or a Stop may have relayed the
+                        // turn's end meanwhile.
+                        open =
+                            ended.is_none() && live.turn == TranscriptTurn::Open && (open || moved);
                     }
                     Err(error) => {
                         tracing::warn!(session = %session.id, error = %error.message, "native transcript observation stopped");
-                        adapter.turn_complete(&session.id, "failed");
+                        adapter.turn_complete(
+                            &session.id,
+                            TurnOutcome::Failed {
+                                message: "native transcript could not be read; reload the session"
+                                    .to_owned(),
+                            },
+                        );
                         break;
                     }
                 }
@@ -755,7 +831,8 @@ impl Adapter {
                         };
                         if settled >= SETTLED_CHECKS && last_output.elapsed() >= SETTLED_QUIET {
                             tracing::info!(session = %session.id, "native turn settled without a transcript ending");
-                            adapter.turn_complete(&session.id, "end_turn");
+                            adapter.turn_complete(&session.id, TurnOutcome::Finished);
+                            live.turn = TranscriptTurn::Ended;
                             open = false;
                             settled = 0;
                         }
@@ -810,22 +887,21 @@ impl Adapter {
             .is_ok_and(|info| matches!(info.status.as_str(), "idle" | "done"))
     }
 
-    fn turn_complete(&self, session: &str, stop: &str) {
-        let outcome = match stop {
-            "cancelled" => json!({"kind":"cancelled"}),
-            "failed" => {
-                json!({"kind":"failed", "message":"native transcript could not be read; reload the session"})
-            }
-            _ => json!({"kind":"finished"}),
+    fn turn_complete(&self, session: &str, outcome: TurnOutcome) {
+        let notification = TurnCompleteNotification {
+            session_id: SessionId::new(session),
+            outcome,
         };
-        self.send(json!({"jsonrpc":"2.0", "method":"_session/turn_complete", "params":{"sessionId":session, "outcome":outcome}}));
+        self.send(
+            json!({"jsonrpc":"2.0", "method":"_session/turn_complete", "params":notification}),
+        );
     }
 
     async fn prompt(
         self: &Arc<Self>,
         session: &Arc<Session>,
         text: &str,
-    ) -> Result<&'static str, RpcError> {
+    ) -> Result<StopReason, RpcError> {
         let herdr = self.herdr.as_ref().ok_or_else(|| {
             RpcError::internal("macrod herdr-acp needs a macrod started inside herdr")
         })?;
@@ -843,6 +919,7 @@ impl Adapter {
                 session_id = %session.id,
                 native_turns = tracing::field::Empty,
                 exit_dismissed = tracing::field::Empty,
+                native_status = tracing::field::Empty,
                 outcome = tracing::field::Empty,
             );
             let mut native_turns = 0u32;
@@ -853,10 +930,15 @@ impl Adapter {
                         return Ok(None);
                     }
                     let info = herdr.agent_info(&live.name).await;
-                    if !info
-                        .as_ref()
-                        .is_ok_and(|info| matches!(info.status.as_str(), "working" | "blocked"))
-                    {
+                    // Read the transcript after the status, so a turn the
+                    // status already shows has its prompt recorded by now.
+                    self.catch_up(session, live)?;
+                    if !info.as_ref().is_ok_and(|info| {
+                        info.status == "blocked" || turn_running(&info.status, live)
+                    }) {
+                        if let Ok(info) = &info {
+                            wait.record("native_status", info.status.as_str());
+                        }
                         return Ok(Some(info));
                     }
                     if info.as_ref().is_ok_and(|info| info.status == "blocked")
@@ -909,12 +991,15 @@ impl Adapter {
                     restarted.cursor = old.cursor;
                     restarted.log = old.log;
                     restarted.pending = old.pending;
+                    restarted.turn = old.turn;
                     *guard = Some(restarted);
                     self.save(session, guard.as_ref())?;
                 }
                 Err(error) => return Err(error.into()),
             }
         }
+        self.refresh_stale_credential(herdr, session, &mut guard, text, &cancel)
+            .await?;
         if guard.is_none() {
             *guard = Some(self.launch(herdr, session, text).await?);
             self.save(session, guard.as_ref())?;
@@ -925,13 +1010,7 @@ impl Adapter {
 
         // Relay whatever the native session did before this prompt, so a
         // turn end already in the transcript never ends this prompt's turn.
-        loop {
-            let offset = live.cursor.offset;
-            self.forward(session, live, &mut None)?;
-            if offset == live.cursor.offset && live.pending.is_empty() {
-                break;
-            }
-        }
+        self.catch_up(session, live)?;
         if cancel.is_cancelled() {
             return Err(RpcError::not_delivered());
         }
@@ -943,7 +1022,7 @@ impl Adapter {
         {
             let requested = requested?;
             let message = tokio::select! {
-                () = cancel.cancelled() => return Ok("cancelled"),
+                () = cancel.cancelled() => return Ok(StopReason::Cancelled),
                 result = tokio::time::timeout(Duration::from_secs(20), self.codex_effort(session, live, requested)) => {
                     result.map_err(|_| RpcError::internal("effort change was not confirmed; check the native session in Herdr"))??
                 }
@@ -954,7 +1033,7 @@ impl Adapter {
                     "sessionUpdate":"agent_message_chunk", "content":{"type":"text","text":message},
                 }),
             );
-            return Ok("end_turn");
+            return Ok(StopReason::EndTurn);
         }
         herdr.prompt_agent(&live.name, text).await?;
         if let Some(command) = commands::native_control(self.options.kind, text) {
@@ -967,7 +1046,7 @@ impl Adapter {
                     self.options.kind.herdr_kind(),
                 )},
             }));
-            return Ok("end_turn");
+            return Ok(StopReason::EndTurn);
         }
         let outcome = self.follow(herdr, session, live, &cancel, false).await;
         *lock(&session.cancel) = None;
@@ -1055,6 +1134,7 @@ impl Adapter {
             environment = Some(prepared.environment);
         }
         args.extend(self.options.agent_args.iter().cloned());
+        self.record_launch(session)?;
         let name = agent_name(&session.id);
         let started = std::time::SystemTime::now();
         let window = herdr
@@ -1087,6 +1167,7 @@ impl Adapter {
             path: None,
             cursor: Cursor::default(),
             pending: VecDeque::new(),
+            turn: TranscriptTurn::default(),
             seen_alive: true,
             closed_reported: false,
         })
@@ -1103,7 +1184,7 @@ impl Adapter {
         std::fs::create_dir_all(&dir).map_err(|error| RpcError::internal(error.to_string()))?;
         let path = dir.join(format!("{}.mcp.json", session.id));
         let body = json!({"mcpServers": servers}).to_string();
-        write_private(&path, body.as_bytes())
+        private_file::write(&path, body.as_bytes())
             .map_err(|error| RpcError::internal(error.to_string()))?;
         Ok(Some(path))
     }
@@ -1118,7 +1199,7 @@ impl Adapter {
         live: &mut Live,
         cancel: &CancellationToken,
         running: bool,
-    ) -> Result<&'static str, RpcError> {
+    ) -> Result<StopReason, RpcError> {
         let started = Instant::now();
         let mut ticks = 0u32;
         let mut settled = 0u32;
@@ -1136,9 +1217,14 @@ impl Adapter {
         loop {
             tokio::select! {
                 () = cancel.cancelled(), if !interrupt_failed => {
-                    if interrupt(herdr, &live.name).await? {
-                        self.forward(session, live, &mut open_tool)?;
-                        return Ok("cancelled");
+                    match self.interrupt(herdr, session, live, &mut open_tool).await? {
+                        Interrupted::Ended(stop) => return Ok(stop),
+                        Interrupted::Stopped => {
+                            self.forward(session, live, &mut open_tool)?;
+                            live.turn = TranscriptTurn::Ended;
+                            return Ok(StopReason::Cancelled);
+                        }
+                        Interrupted::Running => {}
                     }
                     // Answering `cancelled` now would end the turn in Macro
                     // while the agent keeps working; follow it to its end.
@@ -1196,10 +1282,6 @@ impl Adapter {
                 generation.fetch_add(1, Ordering::SeqCst);
             }
             match status.as_str() {
-                "working" => {
-                    active = true;
-                    settled = 0;
-                }
                 "blocked" => {
                     settled = 0;
                     if !std::mem::replace(&mut asking, true) {
@@ -1208,12 +1290,20 @@ impl Adapter {
                         self.ask_permission(session, live, open_tool.clone(), current, &generation);
                     }
                 }
+                // Even after the transcript's turn end: a slash command such
+                // as `/compact` works without writing a transcript turn, and
+                // only its status shows it took the prompt.
+                "working" => {
+                    active = true;
+                    settled = 0;
+                }
                 "idle" | "done" => {
                     settled += 1;
                     if active && settled >= SETTLED_CHECKS && last_output.elapsed() >= SETTLED_QUIET
                     {
                         self.forward(session, live, &mut open_tool)?;
-                        return Ok("end_turn");
+                        live.turn = TranscriptTurn::Ended;
+                        return Ok(StopReason::EndTurn);
                     }
                     if !active && started.elapsed() > QUIET_START {
                         return Err(RpcError::internal(
@@ -1233,7 +1323,7 @@ impl Adapter {
         session: &Session,
         live: &mut Live,
         open_tool: &mut Option<OpenTool>,
-    ) -> Result<(bool, Option<&'static str>), RpcError> {
+    ) -> Result<(bool, Option<StopReason>), RpcError> {
         let mut moved = false;
         let mut ended = None;
         if live.pending.is_empty() {
@@ -1246,6 +1336,10 @@ impl Adapter {
                 }
                 LogEvent::Update(update) => {
                     moved = true;
+                    // After a turn end, any new record belongs to a new turn:
+                    // a typed prompt or the CLI's own (a background task's
+                    // notification).
+                    live.turn = TranscriptTurn::Open;
                     // Codex logs a command only once it has run, so its log
                     // never names the call a permission dialog is about.
                     if self.options.kind == TuiAgent::Claude {
@@ -1254,7 +1348,8 @@ impl Adapter {
                     self.notify_update(&session.id, update);
                 }
                 LogEvent::TurnEnded(stop) => {
-                    self.turn_complete(&session.id, stop);
+                    live.turn = TranscriptTurn::Ended;
+                    self.turn_complete(&session.id, finished_as(stop));
                     ended = Some(stop);
                     break;
                 }
@@ -1264,12 +1359,71 @@ impl Adapter {
                     moved = true;
                     self.notify_update(&session.id, update);
                     if !session.prompt_pending.load(Ordering::SeqCst) {
-                        self.turn_complete(&session.id, "end_turn");
+                        self.turn_complete(&session.id, TurnOutcome::Finished);
                     }
                 }
             }
         }
         Ok((moved, ended))
+    }
+
+    /// Relay everything the transcript has recorded so far.
+    fn catch_up(&self, session: &Session, live: &mut Live) -> Result<(), RpcError> {
+        loop {
+            let offset = live.cursor.offset;
+            self.forward(session, live, &mut None)?;
+            if offset == live.cursor.offset && live.pending.is_empty() {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Press Esc until herdr reports the agent `idle` or `done` or the
+    /// transcript records the turn's end, and say which happened.
+    /// One press is not proof: in Claude Code's vim editor mode the first
+    /// Esc only leaves insert mode. No press follows a stop, since Esc at an
+    /// idle Claude Code prompt opens its rewind menu; while a background
+    /// shell runs, Claude Code reports `working` after the stop, so only
+    /// the transcript shows it.
+    #[tracing::instrument(
+        name = "macrod.herdr.interrupt",
+        skip_all,
+        fields(herdr.agent = %live.name, presses, stopped),
+        err(Debug)
+    )]
+    async fn interrupt(
+        &self,
+        herdr: &HerdrCli,
+        session: &Session,
+        live: &mut Live,
+        open_tool: &mut Option<OpenTool>,
+    ) -> Result<Interrupted, RpcError> {
+        let mut presses = 0;
+        let outcome = 'pressing: loop {
+            // A turn end not yet relayed needs no press.
+            if let Some(stop) = self.forward(session, live, open_tool)?.1 {
+                break Interrupted::Ended(stop);
+            }
+            if presses == INTERRUPT_PRESSES {
+                break Interrupted::Running;
+            }
+            presses += 1;
+            herdr.send_keys(&live.name, &["esc"]).await?;
+            for _ in 0..INTERRUPT_CHECKS {
+                tokio::time::sleep(POLL).await;
+                let status = herdr.agent_info(&live.name).await?.status;
+                if let Some(stop) = self.forward(session, live, open_tool)?.1 {
+                    break 'pressing Interrupted::Ended(stop);
+                }
+                if matches!(status.as_str(), "idle" | "done") {
+                    break 'pressing Interrupted::Stopped;
+                }
+            }
+        };
+        let span = tracing::Span::current();
+        span.record("presses", presses);
+        span.record("stopped", !matches!(outcome, Interrupted::Running));
+        Ok(outcome)
     }
 
     /// Where the agent writes the session's transcript, once it exists.
@@ -1309,35 +1463,6 @@ impl Adapter {
     }
 }
 
-/// A herdr agent name for the session: `[a-z][a-z0-9_-]{0,31}`.
-/// Press Esc until herdr reports the agent `idle` or `done`, and say whether
-/// it is. One press is not proof: in Claude Code's vim editor mode the first
-/// Esc only leaves insert mode. No press follows a stop, since Esc at an idle
-/// Claude Code prompt opens its rewind menu.
-#[tracing::instrument(
-    name = "macrod.herdr.interrupt",
-    skip(herdr),
-    fields(herdr.agent = name, presses, stopped),
-    err
-)]
-async fn interrupt(herdr: &HerdrCli, name: &str) -> Result<bool, HerdrError> {
-    let span = tracing::Span::current();
-    for press in 1..=INTERRUPT_PRESSES {
-        span.record("presses", press);
-        herdr.send_keys(name, &["esc"]).await?;
-        for _ in 0..INTERRUPT_CHECKS {
-            tokio::time::sleep(POLL).await;
-            let status = herdr.agent_info(name).await?.status;
-            if matches!(status.as_str(), "idle" | "done") {
-                span.record("stopped", true);
-                return Ok(true);
-            }
-        }
-    }
-    span.record("stopped", false);
-    Ok(false)
-}
-
 /// When `transcript` was last written, as RFC 3339, or `None` when it cannot
 /// be read.
 fn last_written(transcript: &Path) -> Option<String> {
@@ -1348,6 +1473,7 @@ fn last_written(transcript: &Path) -> Option<String> {
     )
 }
 
+/// A herdr agent name for the session: `[a-z][a-z0-9_-]{0,31}`.
 pub(crate) fn agent_name(session: &str) -> String {
     let short: String = session
         .chars()

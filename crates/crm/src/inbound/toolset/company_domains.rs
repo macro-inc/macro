@@ -77,7 +77,7 @@ where
         service_context: ServiceContext<CrmToolContext<CSvc, ESvc, PSvc>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
-        let (company, _) = company_receipt::<EditAccessLevel, _>(
+        let company = company_receipt::<EditAccessLevel, _>(
             &*service_context.entity_access_service,
             &request_context,
             self.company_id,
@@ -128,7 +128,7 @@ where
         service_context: ServiceContext<CrmToolContext<CSvc, ESvc, PSvc>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
-        let (company, _) = company_receipt::<EditAccessLevel, _>(
+        let company = company_receipt::<EditAccessLevel, _>(
             &*service_context.entity_access_service,
             &request_context,
             self.company_id,

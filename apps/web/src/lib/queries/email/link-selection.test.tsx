@@ -42,6 +42,7 @@ const link = (id: string, owner: string, primary: boolean): Link => ({
   id,
   macro_id: owner,
   is_primary: primary,
+  is_own: owner === 'macro|self',
   email_address: `${id}@example.com`,
   calendar_disabled: false,
   created_at: '2026-01-01T00:00:00Z',

@@ -96,6 +96,9 @@ vi.mock('@queries/client', async () => {
 vi.mock('@block-md/util/taskComposerProperties', () => ({
   createTaskWithProperties: vi.fn(),
 }));
+vi.mock('../project-templates/queries/templates', () => ({
+  useProjectTemplates: () => ({ enabled: () => false }),
+}));
 // These independent property adapters are not used by this fixture.
 vi.mock('@entity', () => ({ isTaskEntity: () => false }));
 vi.mock('@entity/extractors-property/property-helpers', () => ({

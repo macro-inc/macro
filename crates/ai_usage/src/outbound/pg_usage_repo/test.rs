@@ -14,6 +14,8 @@ fn completion(feature: AiFeature, model: &str, input: u64, output: u64) -> Compl
         entity: None,
         agent_api_key_id: None,
         agent_session_id: None,
+        agent_user_id: None,
+        routine: None,
         cost: Usage {
             amount: UsageAmount::Tokens {
                 input,
@@ -612,6 +614,63 @@ async fn repricing_cannot_apply_audio_rates_to_token_usage(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_routine_runs_usage_roundtrips_with_its_run_and_step(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool);
+    let routine = crate::domain::RoutineUsage {
+        routine_id: macro_uuid::Uuid::from_u128(1),
+        root_id: macro_uuid::Uuid::from_u128(2),
+        run_id: Some(macro_uuid::Uuid::from_u128(3)),
+        step: Some(4),
+    };
+    let upkeep = crate::domain::RoutineUsage {
+        run_id: None,
+        step: None,
+        ..routine
+    };
+    for routine in [Some(routine), Some(upkeep), None] {
+        repo.insert_usage(
+            &CompletionUsage {
+                routine,
+                ..completion(AiFeature::RoutineCondition, "gpt-4o", 10, 1)
+            },
+            true,
+        )
+        .await
+        .unwrap();
+    }
+
+    let rows = sqlx::query!(
+        "SELECT routine_id, routine_root_id, routine_run_id, routine_step FROM ai_usage \
+         ORDER BY routine_run_id NULLS FIRST, routine_id NULLS FIRST"
+    )
+    .fetch_all(&repo.inner)
+    .await
+    .unwrap();
+    let rows: Vec<_> = rows
+        .into_iter()
+        .map(|row| {
+            (
+                row.routine_id,
+                row.routine_root_id,
+                row.routine_run_id,
+                row.routine_step,
+            )
+        })
+        .collect();
+    let one = macro_uuid::Uuid::from_u128(1);
+    let two = macro_uuid::Uuid::from_u128(2);
+    let three = macro_uuid::Uuid::from_u128(3);
+    assert_eq!(
+        rows,
+        vec![
+            (None, None, None, None),
+            (Some(one), Some(two), None, None),
+            (Some(one), Some(two), Some(three), Some(4)),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn cached_token_usage_roundtrips_with_its_cache_rates(pool: PgPool) {
     let repo = PgUsageRepo::new(pool);
     let amount = UsageAmount::Tokens {
@@ -626,6 +685,8 @@ async fn cached_token_usage_roundtrips_with_its_cache_rates(pool: PgPool) {
         entity: None,
         agent_api_key_id: None,
         agent_session_id: None,
+        agent_user_id: None,
+        routine: None,
         cost: Usage {
             amount,
             model: "claude-opus-5".to_string(),
@@ -672,6 +733,8 @@ async fn repricing_bills_cache_tokens_and_unprices_them_without_a_cache_rate(poo
             entity: None,
             agent_api_key_id: None,
             agent_session_id: None,
+            agent_user_id: None,
+            routine: None,
             cost: Usage {
                 amount: UsageAmount::Tokens {
                     input: 1_000_000,

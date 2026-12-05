@@ -17,6 +17,7 @@ use agent_session::domain::session::PermissionPolicy;
 #[cfg(test)]
 mod test;
 use bot_id::BotId;
+use harness_id::{HarnessSlug, HarnessSlugParseError};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use messages::domain::events::MessageEventAttachment;
@@ -207,26 +208,39 @@ impl AgentKind {
 
     /// Resolve a database-backed agent's runtime from its persisted harness.
     #[must_use]
-    pub fn from_harness(harness: &str) -> Self {
+    pub fn from_harness(harness: &HarnessSlug) -> Self {
         match harness {
-            "cursor" => Self::Cursor,
-            "codex-cloud" => Self::CodexCloud,
-            "in-memory" | "macro-inmem" => Self::InMemory,
-            // Registered macrod harnesses are the deliberate external case:
-            // the agent's `harness_id` names whose daemon serves it.
-            harness_id::MACROD_HARNESS_SLUG => Self::External,
-            _ => Self::External,
+            HarnessSlug::Cursor => Self::Cursor,
+            HarnessSlug::CodexCloud => Self::CodexCloud,
+            HarnessSlug::InMemory | HarnessSlug::MacroInMemory => Self::InMemory,
+            // The agent's `harness_id` names whose daemon serves it.
+            HarnessSlug::Macrod => Self::External,
+            HarnessSlug::SelfHosted(_) => Self::External,
         }
     }
 
     /// Resolve a persisted session's runtime without losing fixed system-bot
-    /// identities that predate per-agent harness configuration.
-    #[must_use]
-    pub fn for_session(bot: BotId, harness: &str) -> Self {
+    /// identities that predate per-agent harness configuration. A fixed bot's
+    /// slug is deployment configuration and is not read.
+    pub fn for_session(bot: BotId, harness: &str) -> Result<Self, HarnessSlugParseError> {
         match Self::of(bot) {
-            Self::External => Self::from_harness(harness),
-            fixed => fixed,
+            Self::External => Self::for_agent(bot, harness),
+            fixed => Ok(fixed),
         }
+    }
+
+    /// Resolve `bot`'s runtime from a harness slug read from its agent or
+    /// session row, logging a slug that names no runtime.
+    pub fn for_agent(bot: BotId, harness: &str) -> Result<Self, HarnessSlugParseError> {
+        HarnessSlug::parse(harness)
+            .map(|harness| Self::from_harness(&harness))
+            .inspect_err(|error| {
+                tracing::warn!(
+                    bot_id = %bot,
+                    error = %error,
+                    "agent row carries a harness slug that names no runtime"
+                );
+            })
     }
 
     /// Fixed harness slug for kinds that map one-to-one onto one.
@@ -634,6 +648,9 @@ impl RuntimeAccessFacts {
 pub enum HarnessCommand {
     /// Drain durable system events when this session is idle.
     DrainNotifications,
+    /// Dispatch a queued turn that waited for a fan-out slot, when this
+    /// session is idle and a slot is free.
+    DispatchWaiting,
     /// Open or continue the durably reserved session of an agent's conversation.
     ConversationMessage(OpenSession),
     /// Persist a nonblocking tool card on the replica owning this session.
@@ -687,6 +704,14 @@ pub enum HarnessCommand {
     SessionStopped {
         /// Why the actor stopped.
         reason: String,
+    },
+    /// The runtime reported whether the agent it runs for this session still
+    /// holds a replaced Macro credential: record it on the session. Run on
+    /// the session's worker so it lands after the bind that cleared it.
+    /// Internal, like [`Self::Turn`].
+    RuntimeCredential {
+        /// `true` while the running agent holds a replaced credential.
+        stale: bool,
     },
     /// A tool call in the session's running turn started or stopped waiting
     /// for the owner's approval. Sent by the approval service from whichever

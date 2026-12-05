@@ -145,6 +145,10 @@ vi.mock('@app/features/agents-view/model-selector', async (importOriginal) => {
 });
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
 vi.mock('./PermissionRequest', () => ({ PermissionRequest: () => null }));
+// AI usage reads the billing summary; it has its own browser coverage.
+vi.mock('@app/features/usage/chat-usage', () => ({
+  createChatUsage: () => ({ meter: () => null, notice: () => null }),
+}));
 
 beforeEach(() => {
   localStorage.clear();

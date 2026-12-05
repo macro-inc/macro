@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reviewSuggestion } from '../tests/fixtures';
+import { holdInPlace } from './hold';
 import type { FeedEntry, RowState } from './lists';
 import type { Topic } from './suggestion';
 import { groupByTopic, shownTopics } from './topics';
@@ -111,4 +112,33 @@ describe('topics', () => {
     expect(new Set(Object.values(hues(rows.slice(0, 6)))).size).toBe(6);
     expect(hues(rows)).toEqual(hues(rows.toReversed()));
   });
+});
+
+it('keeps a row that left the list where it was', () => {
+  expect(holdInPlace(['a', 'c'], ['b'], ['a', 'b', 'c'])).toEqual([
+    'a',
+    'b',
+    'c',
+  ]);
+});
+
+it('keeps a first row first, and rows that left together in their order', () => {
+  expect(holdInPlace(['d'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd'])).toEqual([
+    'a',
+    'b',
+    'c',
+    'd',
+  ]);
+});
+
+it('follows the server’s new order for the rest', () => {
+  expect(holdInPlace(['c', 'a'], ['b'], ['a', 'b', 'c'])).toEqual([
+    'c',
+    'a',
+    'b',
+  ]);
+});
+
+it('puts a held row it never showed last', () => {
+  expect(holdInPlace(['a'], ['z'], [])).toEqual(['a', 'z']);
 });

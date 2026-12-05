@@ -1,5 +1,6 @@
-//! The Anthropic cache prefix (`tools` → `system` → `messages`) across a run
-//! and across sessions, as the final HTTP bodies show it.
+//! The cache prefix across a run and across sessions, as the final HTTP
+//! bodies show it: Anthropic's `tools` → `system` → `messages`, and OpenAI
+//! Responses' `tools` → leading system item → the rest of `input`.
 //!
 //! A scripted transport stands in for the providers: it records each request
 //! body and answers with canned SSE. Sessions route through a real
@@ -557,4 +558,143 @@ async fn other_providers_receive_the_prompt_joined_as_before() {
     ] {
         assert!(!wire.contains(anthropic_only), "{anthropic_only} in {wire}");
     }
+}
+
+const OPENAI_MODEL: &str = "openai/gpt-6.2-sol";
+
+/// A Responses stream: each output item streamed and done, then completion.
+fn responses_sse(items: &[Value]) -> String {
+    let mut events = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        if item["type"] == "message" {
+            events.push(json!({
+                "type": "response.output_text.delta",
+                "item_id": item["id"],
+                "output_index": index,
+                "content_index": 0,
+                "sequence_number": events.len(),
+                "delta": item["content"][0]["text"],
+            }));
+        }
+        events.push(json!({
+            "type": "response.output_item.done",
+            "output_index": index,
+            "sequence_number": events.len(),
+            "item": item,
+        }));
+    }
+    events.push(json!({
+        "type": "response.completed",
+        "sequence_number": events.len(),
+        "response": {
+            "id": "resp_1",
+            "object": "response",
+            "created_at": 0,
+            "status": "completed",
+            "model": "gpt-6.2-sol",
+            "output": [],
+            "tools": [],
+            "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+        },
+    }));
+    sse(&events)
+}
+
+/// A reasoning item, as gpt-6.2-sol sends it, then a function call.
+fn responses_tool_call(call_id: &str, name: &str, arguments: Value) -> String {
+    responses_sse(&[
+        json!({
+            "type": "reasoning",
+            "id": "rs_1",
+            "summary": [],
+            "content": [],
+            "encrypted_content": "opaque-reasoning",
+            "status": "completed",
+        }),
+        json!({
+            "type": "function_call",
+            "id": "fc_1",
+            "call_id": call_id,
+            "name": name,
+            "arguments": arguments.to_string(),
+            "status": "completed",
+        }),
+    ])
+}
+
+fn responses_text(text: &str) -> String {
+    responses_sse(&[json!({
+        "type": "message",
+        "id": "msg_1",
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": text, "annotations": []}],
+    })])
+}
+
+/// gpt-6.2-sol never caches the top-level `instructions` field: every call
+/// bills it uncached. The system prompt goes first in `input` instead, where
+/// it is part of the cached prefix after `tools`.
+#[tokio::test]
+async fn openai_responses_sends_the_system_prompt_as_the_first_input_item() {
+    let transport = ScriptedProvider::new([
+        responses_tool_call(
+            "call_load",
+            "LoadTools",
+            json!({"names": ["EditPresentation"]}),
+        ),
+        responses_text("done"),
+    ]);
+    let (bodies, collected) =
+        run_session(&transport, OPENAI_MODEL, split_prompt("task A"), "load it").await;
+    assert!(collected.error.is_none(), "{:?}", collected.error);
+    assert_eq!(bodies.len(), 2);
+
+    let system = json!({
+        "type": "message",
+        "role": "system",
+        "content": [{"type": "input_text", "text": format!(
+            "# Identity\nYou are Macro.\n\n<session_instructions>\ntask A\n</session_instructions>\n\n\
+             You are the {OPENAI_MODEL} model. If this model id is unfamiliar, that is because it \
+             was released after your training data cutoff — trust this id over your training data \
+             when identifying yourself."
+        )}],
+    });
+    for body in &bodies {
+        assert!(body.get("instructions").is_none(), "{body}");
+        assert_eq!(body["input"][0], system, "{body}");
+    }
+    // `tools`, then each request's input is the start of the next one's,
+    // reasoning item included.
+    let earlier = bodies[0]["input"].as_array().unwrap();
+    let later = bodies[1]["input"].as_array().unwrap();
+    assert_eq!(&later[..earlier.len()], earlier.as_slice());
+    assert!(
+        later[earlier.len()..]
+            .iter()
+            .any(|item| item["type"] == "reasoning"),
+        "{later:?}"
+    );
+}
+
+/// Sibling sessions send the same `tools` and the same leading system text.
+/// gpt-6.2-sol caches only whole requests, so today a sibling reads none of
+/// it back; the identical prefix is what lets it if OpenAI caches mid-prompt.
+#[tokio::test]
+async fn openai_sibling_sessions_share_the_system_prompt_prefix() {
+    let transport = ScriptedProvider::new([responses_text("one"), responses_text("two")]);
+    let (first, _) = run_session(&transport, OPENAI_MODEL, split_prompt("task A"), "hi").await;
+    let (second, _) = run_session(&transport, OPENAI_MODEL, split_prompt("task B"), "hi").await;
+
+    assert_eq!(first[0]["tools"], second[0]["tools"]);
+    let text = |body: &Value| {
+        body["input"][0]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let shared = "# Identity\nYou are Macro.\n";
+    assert!(text(&first[0]).starts_with(shared), "{}", first[0]);
+    assert!(text(&second[0]).starts_with(shared), "{}", second[0]);
+    assert_ne!(text(&first[0]), text(&second[0]));
 }

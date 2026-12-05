@@ -84,6 +84,10 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
   subscribeGraphqlSoupReconnected: () => () => {},
 }));
+vi.mock('@service-connection/websocket', () => ({ ws: {} }));
+vi.mock('@macro-inc/collaboration/websocket', () => ({
+  createReconnectEffect: () => {},
+}));
 // For the mounted sync hook: no backfill and no create settlements.
 vi.mock('@core/cross-tab/tab-leader', () => ({
   createTabLeaderSignal: () => () => false,

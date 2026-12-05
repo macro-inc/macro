@@ -148,6 +148,24 @@ where
             .collect())
     }
 
+    #[tracing::instrument(err, skip_all, fields(grant_id = tracing::field::Empty))]
+    async fn get_pair(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        counterparty: &MacroUserIdStr<'static>,
+    ) -> Result<Option<AccountManagerGrant>, AccountManagerError> {
+        let grant = self
+            .repo
+            .latest_between(caller, counterparty)
+            .await
+            .map_err(internal)?;
+        if let Some(grant) = &grant {
+            tracing::Span::current().record("grant_id", tracing::field::display(grant.id));
+        }
+        let now = Utc::now();
+        Ok(grant.map(|grant| grant.at(now)))
+    }
+
     #[tracing::instrument(err, skip(self, caller))]
     async fn respond(
         &self,

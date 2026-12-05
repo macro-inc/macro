@@ -4,6 +4,7 @@ import { AgentSignup } from '@app/features/auth/auth';
 import { CalendarViewSkeleton } from '@app/features/calendar-view/calendar-view-skeleton';
 import { ChannelInviteAcceptance } from '@app/features/channel-invitations/ChannelInviteAcceptance';
 import { ChannelsViewSkeleton } from '@app/features/channels-view/channels-view-skeleton';
+import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
 import { DriveViewSkeleton } from '@app/features/drive-view/drive-view-skeleton';
 import { EmailViewSkeleton } from '@app/features/email-view/email-view-skeleton';
 import { ExternalViewSkeleton } from '@app/features/external-view/external-view-skeleton';
@@ -101,6 +102,7 @@ import {
   accountManagerRoute,
   activityRoute,
   agentChatsRoute,
+  agentDmsRoute,
   agentScreenRoute,
   agentSetupDoneRoute,
   agentSetupRoute,
@@ -378,6 +380,11 @@ export function appRouteElements(): JSX.Element {
           component={AgentsRouteView}
           loading={AgentsViewSkeleton}
         />
+        <Route
+          definition={agentDmsRoute}
+          component={AgentsRouteView}
+          loading={AgentsViewSkeleton}
+        />
         <Route definition={homeSplitRoute} component={HomeRouteView}>
           {/* The period path is matched before the block pattern can claim `calendar`. */}
           <Route
@@ -556,7 +563,11 @@ export function AppRouterView() {
         }),
         stacked: isNativeMobilePlatform,
       })}
-      middleware={createAppSplitRouterMiddleware({ isTouchDevice, isMobile })}
+      middleware={createAppSplitRouterMiddleware({
+        isTouchDevice,
+        isMobile,
+        findCrmRecordByAddress: findAddressedCrmRecord,
+      })}
       globalSearch={['referral_code']}
       defaultRoute={() => ({ matches: [{ id: baseRoute.id, params: {} }] })}
     >

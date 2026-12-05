@@ -331,3 +331,75 @@ async fn pre_upgrade_unfenced_clear_cannot_reopen_failed_delivery(
     assert_eq!(state(&pool).await?, before);
     Ok(())
 }
+
+fn acceptance() -> ProviderAcceptance {
+    ProviderAcceptance {
+        provider_id: "gmail-sent-1".into(),
+        provider_thread_id: Some("gmail-thread-1".into()),
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../email_db_client/fixtures",
+        scripts("get_process_scheduled_messages")
+    )
+)]
+async fn an_answer_recorded_after_its_lease_passed_reaches_the_worker_reconciling_it(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let first = claim(&pool).await?;
+    assert!(begin_submission(&pool, &first, 300).await?);
+    expire(&pool).await?;
+    let unrecorded = claim(&pool).await?;
+    assert!(unrecorded.accepted.is_none());
+    assert!(unrecorded.submitted_at.is_some());
+    // The first worker hears Gmail only now, after another worker took over.
+    assert!(record_acceptance(&pool, &first, &acceptance()).await?);
+    expire(&pool).await?;
+    let reconciling = claim(&pool).await?;
+    assert!(reconciling.requires_reconciliation);
+    assert_eq!(reconciling.accepted, Some(acceptance()));
+    assert_eq!(reconciling.submitted_at, unrecorded.submitted_at);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../email_db_client/fixtures",
+        scripts("get_process_scheduled_messages")
+    )
+)]
+async fn an_answer_is_recorded_only_for_the_submission_that_wrote_its_message_id(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let mut claimed = claim(&pool).await?;
+    assert!(
+        !record_acceptance(&pool, &claimed, &acceptance()).await?,
+        "nothing was submitted yet"
+    );
+    assert!(begin_submission(&pool, &claimed, 300).await?);
+    let header = claimed.message_id_header.clone();
+    claimed.message_id_header = Some("a-later-attempt".into());
+    assert!(!record_acceptance(&pool, &claimed, &acceptance()).await?);
+    claimed.message_id_header = None;
+    assert!(!record_acceptance(&pool, &claimed, &acceptance()).await?);
+    claimed.message_id_header = header;
+    let mut tx = pool.begin().await?;
+    assert!(complete_delivery(&mut tx, &claimed).await?);
+    tx.commit().await?;
+    assert!(
+        !record_acceptance(&pool, &claimed, &acceptance()).await?,
+        "the send is already complete"
+    );
+    let recorded = sqlx::query!(
+        "SELECT delivery_provider_id FROM email_scheduled_messages WHERE message_id = $1",
+        identity().1,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(recorded.delivery_provider_id, None);
+    Ok(())
+}

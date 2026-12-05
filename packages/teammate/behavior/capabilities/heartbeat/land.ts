@@ -1,7 +1,7 @@
 /**
  * How code gets into the agent's repository: local main fast-forwards to a
  * local branch that is green, main is pulled and pushed like any commit, and
- * the agent restarts onto the new code.
+ * the agent restarts onto the new code once nothing is running.
  *
  * Green is the repository's own check (`bun run check`) passing in a fresh
  * worktree of exactly that SHA, under `.worktrees/` so it resolves the
@@ -17,9 +17,12 @@
  * nothing is lost.
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import type { Trace } from '../../agent/trace.ts';
 import type { Ran } from '../../context/shell.ts';
+import type { TestLine } from '../jobs/tests.ts';
 import { commitLocked, syncMain } from './commit.ts';
 import { branchRef, type Repository } from './repository.ts';
+import { changesOf, summaryOf, untestedProblems } from './test-gates.ts';
 
 export type CheckRun = {
   readonly name: string;
@@ -137,11 +140,17 @@ export type LandDeps = {
   };
   readonly appendMerge: (row: string) => Promise<void>;
   /**
-   * Restarts the agent onto what landed, after it is pushed: the supervisor's
-   * restart marker, then the restart exit. Undefined where nothing supervises
-   * the agent; its new code then takes effect when it is next started.
+   * Records that the agent restarts onto what landed, after it is pushed
+   * (`restartPending`): the agent's process restarts once nothing is
+   * running. Undefined where nothing supervises the agent; its new code then
+   * takes effect when it is next started.
    */
-  readonly restart: (() => Promise<void>) | undefined;
+  readonly restartPending:
+    | ((landed: {
+        readonly sha: string;
+        readonly branch: string;
+      }) => Promise<void>)
+    | undefined;
   readonly pollMs: number;
   readonly ciTimeoutMs: number;
   readonly lockWaitMs: number;
@@ -157,7 +166,7 @@ export type Landed =
       readonly pr: number | undefined;
       /** Whether GitHub marked the PR merged. */
       readonly merged: boolean;
-      /** Whether the agent is restarting onto it. */
+      /** Whether the agent restarts onto it, once nothing is running. */
       readonly restarting: boolean;
     }
   | { readonly status: 'refused'; readonly reason: string };
@@ -239,7 +248,11 @@ export const worktreeCheck =
     checkouts,
     run,
     check,
+    prepare,
     failed,
+    tested,
+    now,
+    trace,
   }: {
     readonly repository: Pick<Repository, 'git' | 'main'>;
     readonly checkouts: LandDeps['scratch'];
@@ -249,8 +262,19 @@ export const worktreeCheck =
       options: { readonly cwd: string }
     ) => Promise<Ran>;
     readonly check: readonly string[];
+    /**
+     * Lays the checkout's own patches over the packages the check runs on,
+     * as a boot would: why one of them doesn't apply, or undefined.
+     */
+    readonly prepare: (checkout: string) => Promise<string | undefined>;
     /** Told the check's output when it fails. */
     readonly failed: (sha: string, output: string) => Promise<void>;
+    /** Told how the tests came out, for Activity: every check, and a branch refused for a missing test. */
+    readonly tested: (line: TestLine) => Promise<void>;
+    /** The time of a line. */
+    readonly now: () => string;
+    /** Spans the check: `agent.brain.tests`, whose duration is the check's, with its counts. */
+    readonly trace: Trace;
   }) =>
   async (sha: string): Promise<CiState> => {
     const checkout = await checkouts.make();
@@ -282,17 +306,73 @@ export const worktreeCheck =
         await failed(sha, needsImage);
         return 'dependencies';
       }
-      const checked = await run(check, { cwd: checkout });
-      if (checked.code === 0) return 'green';
-      await failed(sha, `${checked.stdout}\n${checked.stderr}`);
-      return 'red';
+      return await trace('agent.brain.tests', async (span) => {
+        span.set('tests.sha', sha);
+        // Every outcome reaches Activity, and its counts the span.
+        const report = async (line: TestLine): Promise<void> => {
+          span.set('tests.outcome', line.outcome);
+          span.set('tests.count', line.pass + line.fail + line.skip);
+          span.set('tests.passed', line.pass);
+          span.set('tests.failed', line.fail);
+          span.set('tests.skipped', line.skip);
+          if (line.outcome !== 'passed') span.fail?.(line.outcome);
+          await tested(line);
+        };
+
+        const tip = (await git(['log', '-1', '--format=%B', sha])).stdout;
+        const untested = untestedProblems(
+          changesOf((await git(['diff', '--name-status', main, sha])).stdout),
+          tip,
+          (await git(['ls-tree', '-r', '--name-only', sha])).stdout.split('\n')
+        );
+        if (untested.length > 0) {
+          await failed(sha, untested.join('\n'));
+          await report({
+            sha,
+            outcome: 'untested',
+            pass: 0,
+            fail: 0,
+            skip: 0,
+            failing: [],
+            reason: untested.join(' '),
+            at: now(),
+          });
+          return 'red';
+        }
+        const unpatched = await prepare(checkout);
+        if (unpatched !== undefined) {
+          span.fail?.('unpatched');
+          await failed(sha, unpatched);
+          return 'red';
+        }
+        const checked = await run(check, { cwd: checkout });
+        const output = `${checked.stdout}\n${checked.stderr}`;
+        const summary = summaryOf(output);
+        await report({
+          sha,
+          outcome: checked.code === 0 ? 'passed' : 'failed',
+          ...(summary === undefined
+            ? {
+                pass: 0,
+                fail: 0,
+                skip: 0,
+                failing: [],
+                reason: `no test summary: ${output.trim().split('\n').slice(-3).join(' ')}`,
+              }
+            : { ...summary, failing: summary.failing.slice(0, 20) }),
+          at: now(),
+        });
+        if (checked.code === 0) return 'green';
+        await failed(sha, output);
+        return 'red';
+      });
     } finally {
       await git(['worktree', 'remove', '--force', checkout]);
       await checkouts.remove(checkout);
     }
   };
 
-/** Lands the branch, then restarts the agent onto it once the git lock is free again. */
+/** Lands the branch, then, once the git lock is free again, records the restart onto it as pending. */
 export const land = async (
   repository: Repository,
   branch: string,
@@ -300,7 +380,8 @@ export const land = async (
   deps: LandDeps
 ): Promise<Landed> => {
   const landed = await landHeld(repository, branch, what, deps);
-  if (landed.status === 'landed') await deps.restart?.();
+  if (landed.status === 'landed')
+    await deps.restartPending?.({ sha: landed.sha, branch });
   return landed;
 };
 
@@ -337,9 +418,10 @@ const landHeld = async (
   if (held === undefined) return refuse('the git lock stayed busy; rerun.');
   try {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      // Anything uncommitted goes on main first, and main takes in the
-      // remote's, so the branch lands on top of both. A pull that conflicts
-      // leaves main local: a branch that settles the conflict lands all the same.
+      // What the library wrote goes on main first (never the agent's own
+      // uncommitted work), and main takes in the remote's, so the branch
+      // lands on top of both. A pull that conflicts leaves main local: a
+      // branch that settles the conflict lands all the same.
       await commitLocked(repository, `land: state before ${branch}`);
 
       const onMain = await git([
@@ -397,7 +479,7 @@ const landHeld = async (
       }
 
       const at = isoText(repository.clock.now());
-      const restarting = deps.restart !== undefined;
+      const restarting = deps.restartPending !== undefined;
       if (github === undefined || pr === undefined) {
         await deps.appendMerge(
           localRow(branch, sha, at, what || `landed ${short(sha)}`)
@@ -426,7 +508,8 @@ const landHeld = async (
           deps.mergedPollMs,
           deps.mergedTimeoutMs
         ));
-      if (merged) await git(['push', '-q', remote, '--delete', branch]);
+      if (merged)
+        await git(['push', '-q', remote, '--delete', branchRef(branch)]);
       else
         await repository.log(
           `land: PR #${pr.number} isn't marked merged yet; its branch stays on GitHub.`
@@ -443,7 +526,7 @@ const landHeld = async (
       return { status: 'landed', sha, pr: pr.number, merged, restarting };
     }
     return refuse(
-      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. Look at its uncommitted changes.`
+      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. It has uncommitted changes in files ${branch} changes: commit them with git's commit (or undo them), then land again.`
     );
   } finally {
     held.release();

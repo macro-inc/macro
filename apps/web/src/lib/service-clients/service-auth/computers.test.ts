@@ -11,19 +11,25 @@ afterEach(() => {
   fetchWithToken.mockReset();
 });
 
-/** The offers request's error handler, as the client hands it to fetch. */
-async function offersHandler() {
-  fetchWithToken.mockResolvedValue(ok([]));
-  await computersClient.offers();
+/** The offer request's error handler, as the client hands it to fetch. */
+async function offerHandler() {
+  fetchWithToken.mockResolvedValue(ok({}));
+  await computersClient.offer();
   return fetchWithToken.mock.calls[0][1].errorResponseHandler;
 }
 
 const response = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status });
 
-describe('offers errors', () => {
+it('asks for the one computer on sale', async () => {
+  fetchWithToken.mockResolvedValue(ok({}));
+  await computersClient.offer();
+  expect(fetchWithToken.mock.calls[0][0]).toMatch(/\/team\/computers\/offer$/);
+});
+
+describe('offer errors', () => {
   it('reads a 503 as computers being unavailable', async () => {
-    const handler = await offersHandler();
+    const handler = await offerHandler();
     expect(
       await handler(response(503, { message: 'computers are not available' }))
     ).toEqual({
@@ -33,14 +39,14 @@ describe('offers errors', () => {
   });
 
   it('reads a 422 as the team having no paid plan', async () => {
-    const handler = await offersHandler();
+    const handler = await offerHandler();
     expect(
       (await handler(response(422, { message: 'no active subscription' }))).code
     ).toBe('NO_PAID_PLAN');
   });
 
   it('tells a trialing team apart from one outside the rollout by the 403 code', async () => {
-    const handler = await offersHandler();
+    const handler = await offerHandler();
     expect(
       (
         await handler(
@@ -54,7 +60,7 @@ describe('offers errors', () => {
   });
 
   it('reads a 502 as the billing provider failing, and any other 5xx as a server error', async () => {
-    const handler = await offersHandler();
+    const handler = await offerHandler();
     expect((await handler(response(502, { message: 'stripe' }))).code).toBe(
       'BILLING_PROVIDER_FAILED'
     );
@@ -65,18 +71,18 @@ describe('offers errors', () => {
   });
 
   it('leaves other client errors to the shared status mapping', async () => {
-    const handler = await offersHandler();
+    const handler = await offerHandler();
     expect((await handler(response(404, {}))).code).toBe('NOT_FOUND');
   });
 });
 
 describe('purchase errors', () => {
-  it('keeps its own 422 wording and shares the trial, rollout and provider refusals', async () => {
+  it('shares the plan, trial, rollout and provider refusals', async () => {
     fetchWithToken.mockResolvedValue(ok({}));
-    await computersClient.purchase({ purchaseKey: 'key', size: 'standard' });
+    await computersClient.purchase({ purchaseKey: 'key' });
     const handler = fetchWithToken.mock.calls[0][1].errorResponseHandler;
 
-    expect((await handler(response(422, {}))).code).toBe('NOT_PURCHASABLE');
+    expect((await handler(response(422, {}))).code).toBe('NO_PAID_PLAN');
     expect((await handler(response(502, {}))).code).toBe(
       'BILLING_PROVIDER_FAILED'
     );
@@ -99,7 +105,7 @@ describe('deadline', () => {
         })
     );
 
-    const pending = computersClient.offers();
+    const pending = computersClient.offer();
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
     const result = await pending;
 

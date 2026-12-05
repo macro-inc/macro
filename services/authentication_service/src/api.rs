@@ -121,7 +121,7 @@ fn computer_router_state(
     state: &ApiContext,
 ) -> hosted_runtimes::inbound::axum_router::ComputerRouterState<
     hosted_runtimes::outbound::pg::PgComputerRepo,
-    crate::outbound::computer_billing::TeamComputerBilling<crate::api::context::TeamsServiceType>,
+    crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>,
     hosted_runtimes::domain::service::SystemClock,
     crate::api::context::EntityAccessServiceType,
     crate::api::context::AuthorizationService,
@@ -192,6 +192,24 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                     entity_access_service: state.entity_access_service.clone(),
                     authorization_state: state.authorization_state.clone(),
                 },
+            )
+            .merge(
+                team_agents::inbound::oversight_router::team_agent_oversight_router(
+                    team_agents::inbound::oversight_router::TeamAgentOversightRouterState {
+                        service: state.team_agent_oversight.clone(),
+                        entity_access_service: state.entity_access_service.clone(),
+                        authorization_state: state.authorization_state.clone(),
+                    },
+                ),
+            )
+            .merge(
+                team_agents::inbound::own_costs_router::team_agent_own_costs_router(
+                    team_agents::inbound::own_costs_router::TeamAgentOwnCostsRouterState {
+                        service: state.team_agent_own_costs.clone(),
+                        entity_access_service: state.entity_access_service.clone(),
+                        authorization_state: state.authorization_state.clone(),
+                    },
+                ),
             ),
         )
         .merge(

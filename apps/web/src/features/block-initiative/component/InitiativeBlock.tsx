@@ -6,7 +6,8 @@ import { ListEntityMetadataQueryProvider } from '@entity';
 
 /** The block adapter: the only place that reads the block id. */
 export default function InitiativeBlock() {
-  return <InitiativeProject id={useBlockId()} />;
+  const id = useBlockId();
+  return <InitiativeProject id={id} />;
 }
 
 /**

@@ -7,8 +7,7 @@
  * the agent's sessions anything that writes identity or credentials
  * somewhere shared, and `gh auth`, which changes the machine's login. The
  * user's own sessions aren't the agent's and pass. Only real commands count;
- * text in a quoted argument doesn't. bin/guard-hook is the entry point
- * outside the SDK: it decides what happens if this breaks.
+ * text in a quoted argument doesn't.
  */
 import {
   bashCommand,

@@ -178,14 +178,22 @@ describe('committer', () => {
       log: (line) => lines.push(line),
     });
     commits.soon({ what: 'done', job: 'a', urgent: true });
+    expect(commits.failingSince()).toBeUndefined();
     await clock.advance(2);
     expect(messages).toHaveLength(1);
+    // Failing since the first failure, until a batch goes through.
+    const firstFailure = commits.failingSince();
+    expect(firstFailure?.toString()).toBe(
+      Temporal.Instant.from(start).add({ seconds: 2 }).toString()
+    );
     // 20 s after the first failure, then 40 s after the second.
     await clock.advance(19);
     expect(messages).toHaveLength(1);
     await clock.advance(1);
     expect(messages).toHaveLength(2);
+    expect(commits.failingSince()).toEqual(firstFailure);
     await clock.advance(40);
+    expect(commits.failingSince()).toBeUndefined();
     expect(messages).toEqual([
       'teammate: job "a" done',
       'teammate: job "a" done',

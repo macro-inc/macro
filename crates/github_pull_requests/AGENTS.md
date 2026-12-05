@@ -1,49 +1,46 @@
 # github_pull_requests
 
-## What it is
-
-Backs the GitHub integration's pull request surface (agent session
-changesets and PR review): the PR model, stored as `foreign_entity` records,
-the rules for merging refreshed GitHub data, and the service that writes and
-lists visible PRs.
-
-## Start here
-
-- `src/domain/service.rs`: submodules `index` (write/list/refresh) and
-  `changes` (`GithubPullRequestChangesServiceImpl` — the diff/changeset path
-  agent sessions use).
-- `src/domain/models.rs`: the PR model and merge rules for refreshed data.
-- `src/broker.rs`: event broker wiring for PR update events.
-- `src/outbound/pg_github_pull_request_repo.rs`: the typed-column Postgres
-  adapter over `foreign_entity`'s generic storage.
-- `src/outbound/s3_patch_store.rs`: diff/patch storage in S3 (`s3` feature).
-
-## Scope
-
-- Owns: the PR domain model, merge-on-refresh semantics, PR listing/filtering,
-  and the changeset/diff path.
-- Not here: GitHub App auth, webhook receipt, and account linking →
-  `crates/github`, which depends on this crate, not the reverse.
-
-## Boundaries
-
-- Depends on: `foreign_entity` (ports/outbound), `git_patch` (diff parsing/schema).
-- Used by: `github` (re-exports this crate's models), `soup`, `soup_realtime`,
-  `agent_changes`, `ai_tools`, `memory`, `document_storage_service`,
-  `document_cognition_service`, `authentication_service`, `mcp_service`,
-  `agent_harness_service`.
+The pull request model behind agent session changesets and PR review, stored as
+`foreign_entity` records: merge rules for refreshed GitHub data, listing, and the
+changeset/diff path (`changes`). GitHub App auth, webhooks and account linking →
+`crates/github`, which depends on this crate.
 
 ## Recipes
 
-- Add a typed PR column: `src/domain/models.rs` → `src/outbound/pg_github_pull_request_repo.rs`
-  → the merge rule in `src/domain/models.rs` that decides how it's refreshed.
-- Add a changeset/diff capability: `src/domain/service.rs` (`changes` module)
-  → `src/outbound/s3_patch_store.rs` → `git_patch` if the diff shape changes.
+- Typed PR column: `src/domain/models.rs` → `src/outbound/pg_github_pull_request_repo.rs`
+  → the merge rule in `models.rs` that decides how a refresh treats it.
+- Changeset/diff capability: `changes` in `src/domain/service.rs` →
+  `src/outbound/s3_patch_store.rs` → `git_patch` if the diff shape changes.
 
 ## Checks
 
 - `cargo test -p github_pull_requests --all-features` (`SQLX_OFFLINE` unset).
 
-## Related
+## Gotchas
 
-- Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`
+- Sparse refreshes keep omitted values (opening time, default branch, requested
+  reviewers); a supplied empty reviewer list clears requests, and only a confirmed open
+  status clears merge/close attribution, which lives in foreign-entity metadata. Merge
+  settings, auto-merge and the queue are live GitHub reads, never stored.
+- Code-review stacks are snapshots in `github_pull_request.code_review_stack`. Provider
+  reads hold repository-scoped advisory transaction locks on a separate five-connection
+  pool with bounded acquisition and lock waits.
+- Stack writes put at most 100 snapshots per statement in one atomic transaction, keep
+  omitted rows, and refresh supplied members after commit, unchanged ones included when
+  a source gains records.
+- Stack reads use the unique repository-id/PR-number index and verify repository names
+  case-insensitively; writes lock exact-key rows, then publish every case-variant copy
+  through the lowercase-key index. Identity is never inferred from casing. Detail and
+  Soup reads attach source-authorized Macro record ids from `stack_pr_ids`, never
+  provider ids. Native facts stay out of shared metadata.
+- Listing hydrates review and stack metadata only after pagination, in batches of at most
+  100, caching member-id maps per stack and source across the page; stacks are hidden
+  from viewers outside the source. Keep access and cursor behavior intact.
+- Exact id-only filters take the private id-driven query, not the general scan; measure
+  generic and stale-statistics plans before changing it.
+- `linkedMacroUsers` comes from current GitHub links in one lookup scoped to the record's
+  source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
+  team identities, personal records only their owner; the viewer wins a shared GitHub
+  account, else the lowest Macro id. Spans record counts, never Macro ids.
+
+Rules: `.agents/rules/rust/db.md`.

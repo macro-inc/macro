@@ -15,7 +15,8 @@ export type AgentMailboxErrorCode =
 export const AgentMailboxErrorCode = {
   not_found: 'not_found',
   not_an_agent: 'not_an_agent',
-  send_limit: 'send_limit',
+  send_queue_full: 'send_queue_full',
+  send_in_progress: 'send_in_progress',
   invalid: 'invalid',
   provider_rejected: 'provider_rejected',
   provider_unavailable: 'provider_unavailable',

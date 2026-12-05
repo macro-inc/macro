@@ -717,6 +717,30 @@ async fn holders_answer_without_a_source_that_holds_none_of_them() {
     assert_eq!(users, vec![user()]);
 }
 
+/// An app's API connection is read only from the sources that can count for
+/// it: the GitHub link (one authentication-service call a user) is never
+/// asked about another app, so it being down changes nothing there. It is
+/// still asked about GitHub.
+#[tokio::test]
+async fn an_api_connection_reads_only_the_sources_that_can_count_for_its_app() {
+    let world = World::new()
+        .holding(row(SourceKind::Pipedream, app_key("granola")))
+        .source_down(SourceKind::GithubLink);
+    let connectors = world.connectors();
+
+    let granola = connectors
+        .connection(&user(), &app("granola"))
+        .await
+        .unwrap();
+    assert!(granola.is_some());
+    assert!(
+        connectors
+            .connection(&user(), &ConnectorId::github())
+            .await
+            .is_err()
+    );
+}
+
 #[tokio::test]
 async fn holders_fail_when_a_candidates_flag_cannot_be_read() {
     let world = World::new()
@@ -835,13 +859,13 @@ async fn connecting_goes_through_the_source_that_counts() {
     };
 
     let flagged = connectors
-        .start_connect(&other_user(), &app_key("linear"))
+        .start_connect(&other_user(), &app_key("linear"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(opened(flagged), "source=Connect&key=linear");
 
     let overlaid = connectors
-        .start_connect(&user(), &app_key("stripe"))
+        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(
@@ -850,7 +874,7 @@ async fn connecting_goes_through_the_source_that_counts() {
     );
 
     let unknown = connectors
-        .start_connect(&user(), &app_key("not-an-app"))
+        .start_connect(&user(), &app_key("not-an-app"), ConnectingFor::Themselves)
         .await
         .unwrap_err();
     assert!(matches!(unknown, ConnectorsError::UnknownApp(_)));

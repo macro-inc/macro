@@ -1,5 +1,6 @@
 //! Unit tests for PropertiesServiceImpl using mockall-generated repo.
 
+mod company_deal_fields;
 mod database_rows;
 mod initiatives;
 mod options_batch;
@@ -2302,6 +2303,16 @@ async fn test_link_subtasks_error_propagates() {
 #[tokio::test]
 async fn test_get_property_value_returns_value_when_exists() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     let prop_id = Uuid::from_u128(0xdeadbeef_dead_beef_dead_beefdeadbeef);
 
@@ -2328,6 +2339,16 @@ async fn test_get_property_value_returns_value_when_exists() {
 #[tokio::test]
 async fn test_get_property_value_returns_none_when_not_attached() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     repo.expect_get_entity_property_value()
         .returning(|_, _, _| Box::pin(async { Ok(None) }));
@@ -2349,6 +2370,16 @@ async fn test_get_property_value_returns_none_when_not_attached() {
 #[tokio::test]
 async fn test_get_property_value_error_path() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     repo.expect_get_entity_property_value()
         .returning(|_, _, _| Box::pin(async { Err(anyhow!("db error")) }));
@@ -2365,6 +2396,77 @@ async fn test_get_property_value_error_path() {
         .unwrap_err();
 
     assert_eq!(err.to_string(), "db error");
+}
+
+#[tokio::test]
+async fn requested_property_values_use_the_authorized_storage_entity() {
+    let task_id = Uuid::from_u128(0xBEEF);
+    let requested = Uuid::from_u128(0xCAFE);
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definitions()
+        .withf(move |ids| ids == [requested])
+        .returning(move |_| {
+            Box::pin(async move {
+                Ok(vec![property_definition_for_event(
+                    requested,
+                    "Personal field",
+                    DataType::String,
+                    false,
+                )])
+            })
+        });
+    repo.expect_get_document_sub_types()
+        .withf(move |ids| ids == [task_id])
+        .returning(move |_| {
+            Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
+        });
+    repo.expect_get_entity_property_values()
+        .withf(move |entity_id, entity_type, ids| {
+            entity_id == task_id.to_string()
+                && *entity_type == EntityType::Task
+                && ids == [requested]
+        })
+        .returning(move |_, _, _| {
+            Box::pin(async move {
+                Ok(HashMap::from([(
+                    requested,
+                    PropertyValue::Str("saved".into()),
+                )]))
+            })
+        });
+    let service = PropertiesServiceImpl::new(
+        repo,
+        Some(create_mock_permission_service()),
+        None::<MockNotificationService>,
+    );
+    let receipt = ViewReceipt::dangerously_assert_authenticated_user(
+        caller_user_id(),
+        &task_id.to_string(),
+        AccessEntityType::Document,
+    );
+    assert_eq!(
+        service
+            .get_property_values(&receipt, &[requested])
+            .await
+            .unwrap(),
+        HashMap::from([(requested, PropertyValue::Str("saved".into()))])
+    );
+}
+
+#[tokio::test]
+async fn requested_property_values_with_no_ids_skip_repository() {
+    let service = PropertiesServiceImpl::new(
+        MockPropertiesRepo::new(),
+        Some(create_mock_permission_service()),
+        None::<MockNotificationService>,
+    );
+    assert!(
+        service
+            .get_property_values(&view_receipt("e1", EntityType::Document), &[])
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 // ============================================================================
@@ -2497,6 +2599,16 @@ async fn entity_property_event_delete_permission_failure_publishes_nothing() {
 #[tokio::test]
 async fn entity_property_event_delete_uses_lookup_snapshot_and_requested_id() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     let entity_property_id = Uuid::from_u128(0xC3);
     let property_definition_id = Uuid::from_u128(0xA1);
 
@@ -2543,6 +2655,16 @@ async fn entity_property_event_delete_uses_lookup_snapshot_and_requested_id() {
 async fn entity_property_event_delete_repository_failure_publishes_nothing() {
     let entity_property_id = Uuid::from_u128(0xE720);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_lookup_entity_property().return_once(|_| {
         Box::pin(async {
             Ok(Some(models_properties::EntityPropertyReference {
@@ -3134,6 +3256,16 @@ async fn entity_property_event_remove_option_uses_full_mutation_snapshot() {
         previous_value: None,
     };
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_remove_entity_property_option()
         .withf(move |entity_id, entity_type, prop, opt| {
             entity_id == "doc1"
@@ -3178,6 +3310,16 @@ async fn entity_property_event_remove_option_no_mutation_publishes_nothing() {
     let def_id = Uuid::from_u128(0xE732);
     let option_id = Uuid::from_u128(0xE733);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_remove_entity_property_option()
         .return_once(|_, _, _, _| Box::pin(async { Ok(None) }));
     let event_broker = RecordingEventBroker::default();
@@ -3443,6 +3585,16 @@ async fn canonical_document_task_read_uses_task_storage_type() {
     let task_id = Uuid::from_u128(0xBEEF);
     let property_id = Uuid::from_u128(0xCAFE);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     repo.expect_get_document_sub_types()
         .withf(move |ids| ids == [task_id])
@@ -3563,17 +3715,11 @@ async fn mixed_document_bulk_read_batches_subtypes_and_returns_canonical_keys() 
 }
 
 #[tokio::test]
-async fn entity_properties_cleared_event_publishes_once_for_authenticated_and_internal_actors() {
-    let cases = [
-        (
-            edit_receipt("doc1", EntityType::Document),
-            serde_json::json!(caller_user_id()),
-        ),
-        (
-            EditReceipt::dangerously_assert_internal_user("doc1", AccessEntityType::Document),
-            serde_json::Value::Null,
-        ),
-    ];
+async fn entity_properties_cleared_event_publishes_once_for_internal_cleanup() {
+    let cases = [(
+        EditReceipt::dangerously_assert_internal_user("doc1", AccessEntityType::Document),
+        serde_json::Value::Null,
+    )];
 
     for (access, expected_actor) in cases {
         let mut repo = MockPropertiesRepo::new();
@@ -3614,7 +3760,10 @@ async fn entity_properties_cleared_event_repository_failure_publishes_nothing() 
     let service = service_with_event_broker(repo, event_broker.clone());
 
     let result = service
-        .delete_entity_properties(&edit_receipt("doc1", EntityType::Document))
+        .delete_entity_properties(&EditReceipt::dangerously_assert_internal_user(
+            "doc1",
+            AccessEntityType::Document,
+        ))
         .await;
 
     assert!(result.is_err());
@@ -3851,12 +4000,16 @@ async fn bulk_entity_property_event_cross_entity_preserves_outcomes_and_source_a
 async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish() {
     use crate::domain::model::EntityOptionUpdateOutcome;
 
-    let property_definition_id = SystemPropertyKey::STAGE_UUID;
+    let property_definition_id = SystemPropertyKey::PARENT_TASK_UUID;
+    let task_id = Uuid::from_u128(0xB204);
     let requested_option_id = Uuid::from_u128(0xB201);
     let company_final_option_id = Uuid::from_u128(0xB202);
     let company_entity_property_id = Uuid::from_u128(0xB203);
 
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_document_sub_types().returning(move |_| {
+        Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
+    });
     repo.expect_get_property_definition().return_once(move |_| {
         Box::pin(async move { Ok(Some(multi_select_definition(property_definition_id, true))) })
     });
@@ -3864,13 +4017,13 @@ async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish()
         .return_once(|_, _| Box::pin(async { Ok(1) }));
     repo.expect_bulk_update_entity_property_options()
         .times(1)
-        .withf(|entity_id, _, _| entity_id == "company1")
+        .withf(move |entity_id, _, _| entity_id == task_id.to_string())
         .return_once(move |_, _, _| {
             Box::pin(async move {
                 Ok(vec![entity_property_option_selection_for_event(
                     company_entity_property_id,
-                    "company1",
-                    EntityType::Company,
+                    &task_id.to_string(),
+                    EntityType::Task,
                     property_definition_id,
                     vec![company_final_option_id],
                 )])
@@ -3880,7 +4033,7 @@ async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish()
     let service = service_with_event_broker(repo, event_broker.clone());
     let receipts = vec![
         edit_receipt("doc1", EntityType::Document),
-        edit_receipt("company1", EntityType::Company),
+        edit_receipt(&task_id.to_string(), EntityType::Document),
     ];
 
     let outcomes = service
@@ -3903,8 +4056,8 @@ async fn bulk_entity_property_event_cross_entity_invalid_type_does_not_publish()
             if option_ids == &[company_final_option_id]
     ));
     let published = only_published_property_event(&event_broker);
-    assert_eq!(published.key, "company1");
-    assert_eq!(published.envelope["metadata"]["entity_type"], "COMPANY");
+    assert_eq!(published.key, task_id.to_string());
+    assert_eq!(published.envelope["metadata"]["entity_type"], "TASK");
 }
 
 #[tokio::test]
@@ -4280,8 +4433,9 @@ async fn test_bulk_update_entities_is_best_effort_on_per_entity_write_failure() 
 async fn test_bulk_update_entities_fails_entity_that_rejects_property_type() {
     use crate::domain::model::{EntityOptionUpdateOutcome, EntityPropertyOptionSelection};
 
-    // A company-only property (Stage) applies to a company but not a document.
-    let def_id = SystemPropertyKey::STAGE_UUID;
+    // A task-only property (Parent Task) applies to a task but not a document.
+    let def_id = SystemPropertyKey::PARENT_TASK_UUID;
+    let task_id = Uuid::from_u128(0xB3);
     let add_id = Uuid::from_u128(0xB2);
 
     let mut repo = MockPropertiesRepo::new();
@@ -4290,12 +4444,13 @@ async fn test_bulk_update_entities_fails_entity_that_rejects_property_type() {
     });
     repo.expect_count_valid_property_options()
         .returning(|_, _| Box::pin(async { Ok(1) }));
-    repo.expect_get_document_sub_types()
-        .returning(|_| Box::pin(async { Ok(HashMap::new()) }));
-    // Only the company is a valid target, so exactly one write is attempted.
+    repo.expect_get_document_sub_types().returning(move |_| {
+        Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
+    });
+    // Only the task is a valid target, so exactly one write is attempted.
     repo.expect_bulk_update_entity_property_options()
         .times(1)
-        .withf(|entity_id, _, _| entity_id == "company1")
+        .withf(move |entity_id, _, _| entity_id == task_id.to_string())
         .returning(move |_, _, _| {
             Box::pin(async move {
                 Ok(vec![EntityPropertyOptionSelection {
@@ -4313,7 +4468,7 @@ async fn test_bulk_update_entities_fails_entity_that_rejects_property_type() {
     );
 
     let receipts = vec![
-        edit_receipt("company1", EntityType::Company),
+        edit_receipt(&task_id.to_string(), EntityType::Document),
         edit_receipt("doc1", EntityType::Document),
     ];
     let outcomes = service

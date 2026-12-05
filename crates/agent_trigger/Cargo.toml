@@ -17,6 +17,7 @@ outbound = ["admission", "dep:agent", "dep:ai_usage", "dep:call", "dep:document_
 ai_billing = { path = "../ai_billing", optional = true }
 agent = { path = "../agent", optional = true }
 agent_session = { path = "../agent_session", default-features = false }
+agent_correlation = { path = "../agent_correlation" }
 ai_usage = { path = "../ai_usage", optional = true }
 anyhow = { workspace = true }
 bot_id = { path = "../bot_id" }

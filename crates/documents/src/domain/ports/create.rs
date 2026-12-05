@@ -40,6 +40,27 @@ pub trait DocumentCreationService: Send + Sync {
         job_id: Option<String>,
     ) -> impl Future<Output = Result<CreateDocumentResponseData, DocumentError>> + Send;
 
+    /// Find and validate an existing task by its caller-supplied ID and owner.
+    fn existing_task(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<CreateDocumentResponseData>, DocumentError>> + Send;
+
+    /// Whether collaborative content already exists after an interrupted initialization.
+    fn task_content_exists(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<bool, DocumentError>> + Send;
+
+    /// Apply task values and blank pins, propagating every invalid ID or write failure.
+    fn apply_task_properties_strict(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        request: &CreateTaskRequest,
+    ) -> impl Future<Output = Result<(), DocumentError>> + Send;
+
     /// Initialize a newly created Canvas and mark its shared content ready.
     /// On failure, compensate any possibly-created sync snapshot.
     fn initialize_canvas(
@@ -90,6 +111,29 @@ where
         job_id: Option<String>,
     ) -> Result<CreateDocumentResponseData, DocumentError> {
         (**self).create_document(principal, document, job_id).await
+    }
+
+    async fn existing_task(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        (**self).existing_task(principal, document_id).await
+    }
+
+    async fn task_content_exists(&self, document_id: &str) -> Result<bool, DocumentError> {
+        (**self).task_content_exists(document_id).await
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        request: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        (**self)
+            .apply_task_properties_strict(principal, document_id, request)
+            .await
     }
 
     async fn initialize_canvas(&self, document_id: &str) -> Result<(), DocumentError> {

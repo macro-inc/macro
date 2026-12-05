@@ -209,7 +209,7 @@ pub enum FailureCode {
     Runtime,
     /// Invalid, duplicate, or unsolicited bridge messages.
     Protocol,
-    /// Byte, event, or consumer capacity was exceeded.
+    /// Byte, event, consumer, CPU or memory capacity was exceeded.
     Limit,
     /// Runner infrastructure failed.
     Internal,

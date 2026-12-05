@@ -1,11 +1,11 @@
 import { createScreenUserCardAction } from '@app/features/agent-screen/screen-user-action';
-import { createCrmUserCardAction } from '@app/features/crm/crm-user-action';
+import { createCrmUserCardActions } from '@app/features/crm/crm-user-action';
 import { createBotSettingsUserCardAction } from '@app/features/settings/bot-settings-user-action';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useUserId } from '@core/context/user';
-import { useIsConnectedSecondaryInbox } from '@core/user';
+import { getShownEmailFor, useIsConnectedSecondaryInbox } from '@core/user';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import WideChat from '@icon/system/regular/chat.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -20,6 +20,7 @@ import {
 /** The person a user card describes. */
 export type UserCardTarget = {
   displayName: string;
+  /** Shown only when `id` is not an account id; see `getShownEmailFor`. */
   email?: string;
   id?: string;
   isDeleted?: boolean;
@@ -30,6 +31,7 @@ type UserCardActionId =
   | 'copy-email'
   | 'copy-name'
   | 'open-contact'
+  | 'open-linkedin'
   | 'open-settings'
   | 'dm'
   | 'view-screen'
@@ -39,7 +41,10 @@ export type UserCardAction = {
   id: UserCardActionId;
   label: string;
   icon: Component<ComponentProps<'svg'>>;
-  /** Writes to the clipboard: confirm in place instead of dismissing the card. */
+  /**
+   * Writes to the clipboard: the desktop card checks the row in place; the
+   * phone sheet closes with no toast.
+   */
   copies?: boolean;
   onSelect: (event: MouseEvent) => void | Promise<void>;
 };
@@ -84,15 +89,14 @@ export function useUserCardActions(
   const canDirectMessage = () =>
     canTreatAsUser() && !isBotPrincipalId(userId());
 
-  const contactAction = createCrmUserCardAction(() => target().email);
+  const contactActions = createCrmUserCardActions(() => target().email);
   const settingsAction = createBotSettingsUserCardAction(userId);
   const screenAction = createScreenUserCardAction(userId);
 
   const copyAction = (
     id: UserCardActionId,
     label: string,
-    value: string,
-    toastMessage: string
+    value: string
   ): UserCardAction => ({
     id,
     label,
@@ -106,7 +110,6 @@ export function useUserCardActions(
         toast.failure('Failed to copy to clipboard');
         throw error;
       }
-      toast.success(toastMessage);
     },
   });
 
@@ -131,22 +134,20 @@ export function useUserCardActions(
   };
 
   return createMemo(() => {
-    const { displayName, email } = target();
+    const { displayName } = target();
+    const email = getShownEmailFor(target().id, target().email);
     const actions: UserCardAction[] = [];
 
     if (email) {
-      actions.push(
-        copyAction('copy-email', 'Copy email', email, 'Email copied')
-      );
+      actions.push(copyAction('copy-email', 'Copy email', email));
     }
 
     const name = copyableName(displayName, email);
     if (name) {
-      actions.push(copyAction('copy-name', 'Copy name', name, 'Name copied'));
+      actions.push(copyAction('copy-name', 'Copy name', name));
     }
 
-    const contact = contactAction();
-    if (contact) actions.push(contact);
+    actions.push(...contactActions());
 
     const settings = settingsAction();
     if (settings) actions.push(settings);

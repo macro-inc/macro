@@ -9,7 +9,7 @@ on:
       - .github/workflows/deploy_ai_editing_worker.yml
       - bun.lock
       - package.json
-      - services/ai-editing-worker/**
+      - services/ai_editing_service/**
       - packages/collaboration/**
       - packages/lexical-core/**
       - packages/spreadsheet/**
@@ -60,7 +60,7 @@ jobs:
           DEPLOY_ENVIRONMENT: ${{ inputs.environment || 'dev' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        working-directory: services/ai-editing-worker
+        working-directory: services/ai_editing_service
 concurrency:
   group: deploy-ai-editing-worker-${{ inputs.environment || 'dev' }}
   cancel-in-progress: false

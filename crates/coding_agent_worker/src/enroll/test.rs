@@ -11,7 +11,7 @@ const ENROLLMENT_JSON: &str = r#"{
     "computer_id": "00000000-0000-0000-0000-00000000000c",
     "pairing_id": "00000000-0000-0000-0000-00000000000a",
     "device_secret": "mhds_secret",
-    "name": "Standard computer",
+    "name": "Team computer",
     "role": "person",
     "deployment": {
         "agent_harness_url": "http://10.200.0.1:41009/agent-harness/",
@@ -577,4 +577,71 @@ pairing_id = "00000000-0000-0000-0000-00000000000a"
             .unwrap()
             .contains("https://intake.example.com/i/otlp")
     );
+}
+
+/// The runtime updater reads the enrollment's bucket from a root file, as
+/// one line without the URL's trailing slash; an enrollment naming none
+/// removes it, so the updater keeps the deployed bucket.
+#[tokio::test]
+async fn the_runtime_bucket_is_recorded_for_the_updater_and_removed_without_one() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let config = directory.path().join("macrod.toml");
+    // Already claimed, so enrolling needs no server.
+    std::fs::write(
+        &config,
+        r#"
+[macro]
+api_url = "http://127.0.0.1:9/agent-harness"
+storage_url = "http://127.0.0.1:9/dss"
+
+[harness]
+command = "claude-code-acp"
+
+[workspace]
+path = "/"
+
+[credentials]
+harness_id = "00000000-0000-0000-0000-0000000000a1"
+token = "mhns_claimed"
+pairing_id = "00000000-0000-0000-0000-00000000000a"
+"#,
+    )
+    .unwrap();
+    let source = directory.path().join("enrollment.json");
+    let marker = directory.path().join("var/lib/macrod/enrolled");
+    let recorded = directory.path().join("var/lib/macrod/runtime-bucket-url");
+    let options = || EnrollOptions {
+        from: EnrollmentSource::File(source.clone()),
+        config: config.clone(),
+        workspace: directory.path().join("work"),
+        agent: "claude-code".to_owned(),
+        root: directory.path().to_owned(),
+    };
+
+    let mut enrollment: serde_json::Value = serde_json::from_str(ENROLLMENT_JSON).unwrap();
+    enrollment["deployment"]["runtime_bucket_url"] =
+        "https://macro-nix-cache.s3.us-east-1.amazonaws.com/".into();
+    std::fs::write(&source, enrollment.to_string()).unwrap();
+    run_enroll_with_host(options(), &FakeHost::default(), |_| ())
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&recorded).unwrap(),
+        "https://macro-nix-cache.s3.us-east-1.amazonaws.com\n"
+    );
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&recorded).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o644);
+    }
+
+    // A newer generation from a control plane that names no bucket.
+    let mut enrollment: serde_json::Value = serde_json::from_str(ENROLLMENT_JSON).unwrap();
+    enrollment["generation"] = 2.into();
+    std::fs::write(&source, enrollment.to_string()).unwrap();
+    run_enroll_with_host(options(), &FakeHost::default(), |_| ())
+        .await
+        .unwrap();
+    assert!(marker.exists());
+    assert!(!recorded.exists());
 }

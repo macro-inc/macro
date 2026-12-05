@@ -45,6 +45,7 @@ pub const SYMBOLS: &[&str] = &[
     "AgentNamespace.list",
     "DatabaseNamespace.list",
     "EmailThread.drafts",
+    "EmailNamespace.links",
     "EmailNamespace.createDraft",
     "Suggestion.attachDraft",
     "AiNamespace.structuredCompletion",
@@ -54,6 +55,7 @@ pub const SYMBOLS: &[&str] = &[
 pub const FIELDS_OF: &[&str] = &[
     "EmailThread",
     "EmailMessage",
+    "Link",
     "Document",
     "Task",
     "CallRecord",

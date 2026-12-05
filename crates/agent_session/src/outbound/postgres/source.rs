@@ -231,14 +231,41 @@ pub(super) async fn insert_source(
         return Ok(None);
     };
     let id = macro_uuid::generate_uuid_v7();
+    // The depth is read from the acting session's own source in the same
+    // statement, so a chain's depth cannot disagree with the rows it is made
+    // of. An acting session with no source (one that predates sources, or a
+    // warm session) counts as opened by a person. An agent whose session was
+    // not captured, and a dispatch, which never names one, are one step from
+    // whoever they acted for: the least they can be. An agent teammate is an
+    // agent too, so a session it causes, or one opened for it, is one step
+    // further: the fan-out guards count a teammate's chain from the teammate.
     sqlx::query!(
         r#"
         INSERT INTO agent_session_source (
             id, kind, actor_user_id, actor_bot_id, on_behalf_of_user_id, acting_session_id,
             root_user_id, root_routine_id, message_id, task_id, project_id, routine_id,
-            routine_firing, event_id
+            routine_firing, event_id, depth
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+            CASE
+                WHEN $6::uuid IS NOT NULL THEN COALESCE(
+                    (
+                        SELECT acting.depth
+                        FROM agent_session session
+                        JOIN agent_session_source acting ON acting.id = session.source_id
+                        WHERE session.id = $6
+                    ),
+                    0
+                ) + 1
+                ELSE
+                    CASE WHEN $4::uuid IS NOT NULL OR $2 = 'dispatched' THEN 1 ELSE 0 END
+                    + CASE WHEN EXISTS (
+                        SELECT 1 FROM team_agents
+                        WHERE user_id = COALESCE(CASE WHEN $4::uuid IS NULL THEN $3 END, $5)
+                    ) THEN 1 ELSE 0 END
+            END
+        )
         "#,
         id,
         kind,

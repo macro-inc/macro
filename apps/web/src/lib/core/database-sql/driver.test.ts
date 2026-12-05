@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { checkReadStatement, runDatabaseSql } from './driver';
 import type { Bin, GqlQuery, Page } from './generated/types';
 import { readTranscript, replay } from './tests/transcript';
+import { loadDatabaseSqlWasm } from './wasm-module';
 
 describe('runDatabaseSql', () => {
   it('reports cancellation when opening the engine fails after an abort', async () => {
@@ -300,5 +301,17 @@ describe('checkReadStatement', () => {
       },
       message: 'expected a statement, found "SELEC"',
     });
+  });
+});
+
+describe('loadDatabaseSqlWasm', () => {
+  it('loads again after a failed load instead of keeping the failure', async () => {
+    // The test runner serves modules over http, which the ESM loader refuses.
+    const first = loadDatabaseSqlWasm();
+    await expect(first).rejects.toThrow();
+
+    const second = loadDatabaseSqlWasm();
+    expect(second).not.toBe(first);
+    await expect(second).rejects.toThrow();
   });
 });

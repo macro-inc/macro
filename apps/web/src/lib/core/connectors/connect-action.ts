@@ -12,6 +12,8 @@ export function createConnectAction(options: {
   key: Accessor<string>;
   /** What to call it in messages. */
   name: Accessor<string>;
+  /** An account the viewer manages to connect it for; see `connectConnector`. */
+  account?: Accessor<string>;
   onConnected?: () => void;
   /** Where an embedded connect dialog mounts; see `connectConnector`. */
   container?: Accessor<HTMLElement | undefined>;
@@ -25,6 +27,7 @@ export function createConnectAction(options: {
     try {
       const outcome = await connectConnector({
         key: options.key(),
+        account: options.account?.(),
         container: options.container?.(),
       });
       if (outcome === 'connected') options.onConnected?.();

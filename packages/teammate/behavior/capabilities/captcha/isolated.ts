@@ -9,7 +9,7 @@
 import type { CDPSession } from 'playwright-core';
 import type { Page } from './page.ts';
 
-/** The name of the world every reading runs in. */
+/** The name of the world every reading (and every judgment of the fallback's `controls.ts`) runs in. */
 const worldName = 'captcha-solver';
 
 /** The page navigated (or closed) while it was being read: it moved on. */
@@ -36,6 +36,47 @@ export type Read<Value> = {
   readonly loaderId: string;
 };
 
+/** A fresh isolated world in frame `frameId`, reached over `session`: its execution context's id. */
+export const isolatedWorld = async (
+  session: CDPSession,
+  frameId: string
+): Promise<number> =>
+  (
+    await session.send('Page.createIsolatedWorld', {
+      frameId,
+      worldName,
+      grantUniveralAccess: false,
+    })
+  ).executionContextId;
+
+/**
+ * Calls `functionDeclaration` (a self-contained function's source) in the
+ * world `executionContextId`, with plain `values`, and answers what it
+ * returns, by value.
+ */
+export const callInWorld = async <Value>(
+  session: CDPSession,
+  executionContextId: number,
+  functionDeclaration: string,
+  values: readonly unknown[]
+): Promise<Value> => {
+  const { result, exceptionDetails } = await session.send(
+    'Runtime.callFunctionOn',
+    {
+      executionContextId,
+      functionDeclaration,
+      arguments: values.map((value) => ({ value })),
+      returnByValue: true,
+      awaitPromise: true,
+    }
+  );
+  if (exceptionDetails !== undefined)
+    throw new Error(
+      `isolated world: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`
+    );
+  return result.value as Value;
+};
+
 /**
  * Runs `read` (self-contained: it is sent as its source) with `values` in
  * a fresh isolated world of the page's main frame, and answers what it
@@ -50,30 +91,14 @@ export const inIsolatedWorld = async <Values extends readonly unknown[], Value>(
   const session: CDPSession = await page.context().newCDPSession(page);
   try {
     const { frameTree } = await session.send('Page.getFrameTree');
-    const { executionContextId } = await session.send(
-      'Page.createIsolatedWorld',
-      {
-        frameId: frameTree.frame.id,
-        worldName,
-        grantUniveralAccess: false,
-      }
-    );
-    const { result, exceptionDetails } = await session.send(
-      'Runtime.callFunctionOn',
-      {
-        executionContextId,
-        functionDeclaration: read.toString(),
-        arguments: values.map((value) => ({ value })),
-        returnByValue: true,
-        awaitPromise: true,
-      }
-    );
-    if (exceptionDetails !== undefined)
-      throw new Error(
-        `isolated world: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`
-      );
+    const executionContextId = await isolatedWorld(session, frameTree.frame.id);
     return {
-      value: result.value as Value,
+      value: await callInWorld<Value>(
+        session,
+        executionContextId,
+        read.toString(),
+        values
+      ),
       loaderId: frameTree.frame.loaderId,
     };
   } catch (error) {

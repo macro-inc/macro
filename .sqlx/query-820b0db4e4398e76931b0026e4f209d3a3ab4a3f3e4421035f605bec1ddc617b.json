@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH account AS (\n                    UPDATE \"User\" SET name = $2::text, \"firstName\" = $2::text\n                    WHERE id = $1\n                    RETURNING macro_user_id\n                )\n                UPDATE macro_user_info info SET first_name = $2::text\n                FROM account\n                WHERE info.macro_user_id = account.macro_user_id\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "820b0db4e4398e76931b0026e4f209d3a3ab4a3f3e4421035f605bec1ddc617b"
+}

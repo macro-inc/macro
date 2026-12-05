@@ -281,6 +281,68 @@ async fn rejects_an_oversized_description() {
 }
 
 #[tokio::test]
+async fn a_routine_started_with_inputs_is_not_shared() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = actions
+        .create_action(
+            &CreationPrincipal::User(user()),
+            ActionConfiguration {
+                task: serde_json::json!({
+                    "steps": [{ "type": "agent", "model": "model", "instructions": "Check the thread" }],
+                    "inputs": [{ "name": "threadId", "type": "text", "value": "t1" }],
+                }),
+                ..configuration(false)
+            },
+        )
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+
+    let error = templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<TemplateInputError>(),
+        Some(&TemplateInputError::StartedWithInputs)
+    );
+}
+
+#[tokio::test]
+async fn rejects_a_nul_in_the_description_or_a_variable() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+
+    for input in [
+        ShareRoutineTemplate {
+            description: "Summarizes\u{0} the week".into(),
+            ..share_input()
+        },
+        ShareRoutineTemplate {
+            variables: vec![TemplateVariable::User {
+                id: USER.into(),
+                label: "Revi\u{0}ewer".into(),
+                fill: VariableFill::Activator,
+            }],
+            ..share_input()
+        },
+    ] {
+        let error = templates
+            .share_template(owner_receipt(user(), id), input)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<TemplateInputError>(),
+            Some(&TemplateInputError::NulCharacter)
+        );
+    }
+    assert!(templates.get_template(&user(), id).await.is_err());
+}
+
+#[tokio::test]
 async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_and_unsharing() {
     for evaluation in [
         None,
@@ -478,4 +540,35 @@ async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
         .await
         .unwrap();
     assert_eq!(activated.trigger, every_inbox);
+}
+
+#[tokio::test]
+async fn a_shared_routine_carries_its_sub_routines() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let sub_routines = serde_json::json!([{
+        "id": "check_replies",
+        "name": "Check for replies",
+        "trigger": { "type": "once", "after_minutes": 60 },
+        "inputs": [{ "name": "threadId", "type": "text" }],
+        "steps": [{ "type": "agent", "model": "model", "instructions": "Nudge the sender" }],
+    }]);
+    let mut routine = configuration(false);
+    routine.task = serde_json::json!({
+        "steps": [{ "type": "agent", "model": "model", "instructions": "Summarize" }],
+        "sub_routines": sub_routines,
+    });
+    let id = actions
+        .create_action(&CreationPrincipal::User(user()), routine)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+
+    let shared = templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap();
+
+    assert_eq!(shared.task["sub_routines"], sub_routines);
 }

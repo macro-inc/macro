@@ -234,7 +234,6 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'search-refused-stale',
     'sqs-dlq-inflow',
     'sqs-email-backfill-age',
-    'sqs-email-backfill-backlog-anomaly',
     'sqs-link-maintenance-age',
     'sqs-work-queue-age',
     'storage-pool-wait',
@@ -452,4 +451,31 @@ test('failed bulk items alert only when they last, on complete buckets', () => {
   // An unfinished 5-minute bucket reads as none; the delay keeps the alert
   // from recovering every 5 minutes.
   expect(failed?.inputs.evaluationDelay).toBe(420);
+});
+
+test('OpenBao watches leader churn, snapshot age and signing, paging only prod signing', () => {
+  const openbao = monitors().filter((r) => r.name.startsWith('openbao-'));
+  expect(openbao.map((r) => r.name).sort()).toEqual([
+    'openbao-jwt-sign-errors-dev',
+    'openbao-jwt-sign-errors-prod',
+    'openbao-leader-churn-dev',
+    'openbao-leader-churn-prod',
+    'openbao-snapshot-missing-dev',
+    'openbao-snapshot-missing-prod',
+  ]);
+  const query = (name: string) =>
+    openbao.find((r) => r.name === name)?.inputs.query;
+  expect(query('openbao-snapshot-missing-prod')).toBe(
+    'logs("service:openbao-prod \\"openbao raft snapshot saved\\"").index("*").rollup("count").last("2h") < 1'
+  );
+  expect(query('openbao-leader-churn-prod')).toBe(
+    'logs("service:openbao-prod \\"acquired lock, enabling active operation\\"").index("*").rollup("count").last("1h") > 2'
+  );
+  const signing = openbao.find(
+    (r) => r.name === 'openbao-jwt-sign-errors-prod'
+  );
+  expect(signing?.inputs.message).toContain('@webhook-goalert{{/is_alert}}');
+  for (const dev of openbao.filter((r) => r.name.endsWith('-dev'))) {
+    expect(handles(dev.inputs.message)).toEqual([]);
+  }
 });

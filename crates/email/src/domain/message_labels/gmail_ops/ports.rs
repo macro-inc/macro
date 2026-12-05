@@ -38,6 +38,15 @@ pub enum LabelWriteRevert {
     },
 }
 
+/// Newer live writes on one label of a write's messages.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewerLabelWrites {
+    /// The label the newer writes change.
+    pub provider_label_id: String,
+    /// How many of the write's messages have one.
+    pub messages: u64,
+}
+
 /// Inbox existence and identity for an already-delivered provider operation.
 pub trait GmailOpsLinks: Send + Sync + 'static {
     /// Retains the original cause and its legacy error chain.
@@ -60,6 +69,15 @@ pub trait GmailLabelWrites: Send + Sync + 'static {
         provider_label_ids: &[String],
         write_id: Uuid,
     ) -> impl Future<Output = Result<HashMap<Uuid, LabelWriteTurn>, Self::Err>> + Send;
+    /// For each of `labels`, how many of `message_ids` carry a live write
+    /// staged after `write_id` on that message. Read without a lock: a count
+    /// for observability, not a turn.
+    fn newer_writes(
+        &self,
+        message_ids: &[Uuid],
+        labels: &[String],
+        write_id: Uuid,
+    ) -> impl Future<Output = Result<Vec<NewerLabelWrites>, Self::Err>> + Send;
     /// Lock the messages' threads and drop superseded pending rows atomically.
     fn abandon(
         &self,
@@ -126,9 +144,10 @@ pub trait GmailMailboxOperations: Send + Sync + 'static {
 pub trait GmailOpsRetryQueue: Send + Sync + 'static {
     /// Retains the original queue error and its legacy context.
     type Err: ConnectionSourceError;
-    /// Enqueue the unchanged message, using the queue's existing delay.
+    /// Enqueue the unchanged message, delivered no sooner than `delay` from now.
     fn enqueue(
         &self,
         message: GmailOpsPubsubMessage,
+        delay: std::time::Duration,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }

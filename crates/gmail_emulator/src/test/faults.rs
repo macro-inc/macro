@@ -114,3 +114,95 @@ async fn a_mailbox_over_its_quota_is_rate_limited_until_the_minute_passes() {
     let ada = emulator.access_token(ADA).unwrap();
     assert!(client.get_profile(&ada).await.is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_answer_reaches_its_caller_only_once_released() {
+    let emulator = two_mailboxes().await;
+    let (ada, bob) = (
+        emulator.access_token(ADA).unwrap(),
+        emulator.access_token(BOB).unwrap(),
+    );
+    emulator.inject_fault(Fault {
+        mailbox: Some(ADA.to_string()),
+        route: Some(Route::GetProfile),
+        held: true,
+        times: Some(1),
+        ..Fault::default()
+    });
+
+    let held = tokio::spawn({
+        let client = client(&emulator);
+        async move { client.get_profile(&ada).await }
+    });
+    faults_taken(&emulator).await;
+    client(&emulator).get_profile(&bob).await.unwrap();
+    let answered = || {
+        emulator
+            .requests()
+            .iter()
+            .filter(|request| request.mailbox.as_deref() == Some(ADA))
+            .count()
+    };
+    assert!(
+        !held.is_finished(),
+        "the held answer came before its release"
+    );
+    assert_eq!(answered(), 0);
+
+    emulator.release_held_answers();
+    assert!(held.await.unwrap().is_ok());
+    assert_eq!(answered(), 1);
+}
+
+#[tokio::test]
+async fn a_release_before_the_request_arrives_stops_its_fault_holding() {
+    let emulator = two_mailboxes().await;
+    let ada = emulator.access_token(ADA).unwrap();
+    emulator.inject_fault(Fault {
+        route: Some(Route::GetProfile),
+        held: true,
+        times: Some(1),
+        ..Fault::default()
+    });
+
+    emulator.release_held_answers();
+    let answered =
+        tokio::time::timeout(Duration::from_secs(10), client(&emulator).get_profile(&ada))
+            .await
+            .expect("the answer was still held after the release");
+    assert!(answered.is_ok());
+    assert!(emulator.faults().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_after_a_reset_sends_an_answer_held_before_it() {
+    let emulator = two_mailboxes().await;
+    let ada = emulator.access_token(ADA).unwrap();
+    emulator.release_held_answers();
+    emulator.inject_fault(Fault {
+        route: Some(Route::GetProfile),
+        held: true,
+        times: Some(1),
+        ..Fault::default()
+    });
+    let held = tokio::spawn({
+        let client = client(&emulator);
+        async move { client.get_profile(&ada).await }
+    });
+    faults_taken(&emulator).await;
+
+    emulator.reset(&Seed::with_mailboxes([ADA, BOB])).unwrap();
+    emulator.release_held_answers();
+    let answered = tokio::time::timeout(Duration::from_secs(10), held)
+        .await
+        .expect("the answer held before the reset was still held after the release");
+    assert!(answered.unwrap().is_ok());
+}
+
+/// Waits until every injected fault has been taken by a request.
+async fn faults_taken(emulator: &GmailEmulator) {
+    let mut changed = emulator.inner.changed.subscribe();
+    while !emulator.faults().is_empty() {
+        changed.changed().await.unwrap();
+    }
+}

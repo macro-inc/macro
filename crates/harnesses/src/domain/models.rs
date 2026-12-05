@@ -106,7 +106,8 @@ pub struct Harness {
     pub computer_id: Option<ComputerId>,
     /// The agent teammate whose computer this is, when it is one. People
     /// reach the agent by message; nothing else may run on its computer.
-    /// Set on the caller-facing listings and on a patch's answer.
+    /// Set on the caller-facing listings, a patch's answer and
+    /// `authorize_harness`.
     #[serde(default)]
     pub team_agent_user_id: Option<MacroUserIdStr<'static>>,
     /// How Claude Code on this machine is paid for, derived from whether
@@ -126,28 +127,6 @@ pub enum ClaudeMode {
     MacroCredits,
     /// A Claude account signed in on the computer.
     OwnAccount,
-}
-
-impl ClaudeMode {
-    /// Storage representation.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::MacroCredits => "macro_credits",
-            Self::OwnAccount => "own_account",
-        }
-    }
-}
-
-impl std::str::FromStr for ClaudeMode {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "macro_credits" => Ok(Self::MacroCredits),
-            "own_account" => Ok(Self::OwnAccount),
-            other => Err(format!("unknown claude mode: {other}")),
-        }
-    }
 }
 
 /// What a caller wants to do with a harness.
@@ -322,14 +301,25 @@ pub struct HarnessSession {
     pub model: String,
     /// The user the session belongs to.
     pub owner_id: String,
+    /// The agent the daemon runs for the session still holds a Macro
+    /// credential the session has since replaced, so its Macro calls fail
+    /// until the daemon relaunches it. Absent from older services.
+    #[serde(default)]
+    pub runtime_credential_stale: bool,
     /// Creation timestamp.
     pub created_at: DateTime<Utc>,
     /// Last-activity timestamp.
     pub modified_at: DateTime<Utc>,
 }
 
-/// Persisted pairing state consumed by the domain service.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Persisted pairing state consumed by the domain service; stored as
+/// `harness_pairing_requests.status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+#[cfg_attr(
+    feature = "outbound",
+    sqlx(type_name = "text", rename_all = "snake_case")
+)]
 pub enum PairingStatus {
     /// Waiting for user approval.
     Pending,

@@ -24,7 +24,6 @@ use hosted_runtimes::domain::image_upgrade::{
     ComputerUpgrade, ComputerUpgradeState, ImageSource, ImageUpgrade, ImageUpgrades, ImageVersion,
     NewImageUpgrade, UpgradeId, UpgradeState,
 };
-use hosted_runtimes::domain::lifecycle::BillingPolicy;
 use hosted_runtimes::domain::operator::start_image_upgrade;
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use rootcause::Report;
@@ -173,9 +172,7 @@ async fn repo(target: &Target) -> Result<PgComputerRepo, Report> {
         .max_connections(2)
         .connect(url.trim())
         .await?;
-    // Image upgrades read no billing; the repository needs a policy anyway.
-    let policy = BillingPolicy::from_days(30, 7)?;
-    Ok(PgComputerRepo::new(pool, policy))
+    Ok(PgComputerRepo::new(pool))
 }
 
 fn finished(upgrade: &ImageUpgrade, computers: &[ComputerUpgrade]) -> bool {

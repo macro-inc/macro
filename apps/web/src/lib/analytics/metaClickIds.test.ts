@@ -5,6 +5,7 @@ import {
   metaClickIds,
   rememberMetaClick,
 } from './metaClickIds';
+import { isProductionMetaHost } from './metaHost';
 
 afterEach(() => {
   document.cookie = '_fbp=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
@@ -54,5 +55,21 @@ describe('meta click ids', () => {
 
     rememberMetaClick('?fbclid=IwAR9new', 'macro.com');
     expect(metaClickIds('macro.com').fbc).toMatch(/^fb\.1\.\d+\.IwAR9new$/);
+  });
+});
+
+describe('production Meta pixel host', () => {
+  it('allows only the production site', () => {
+    expect(isProductionMetaHost('macro.com')).toBe(true);
+    expect(isProductionMetaHost('www.macro.com')).toBe(true);
+    for (const host of [
+      'dev.macro.com',
+      'staging.macro.com',
+      'branch-abc-preview.macro.com',
+      'macro-dev.zeta.health',
+      'localhost',
+    ]) {
+      expect(isProductionMetaHost(host)).toBe(false);
+    }
   });
 });

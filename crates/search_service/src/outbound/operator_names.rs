@@ -1,12 +1,14 @@
 //! Postgres reads behind the names typed into search operators, through the
-//! queries the tag, inbox and channel name searches already run, and people's
-//! names through the directory the app composes ([`SearchPeopleNames`]).
+//! queries the tag, inbox and channel name searches already run, people's
+//! names through the directory the app composes ([`SearchPeopleNames`]), and
+//! the caller's own organizers through the calendar's reader.
 
 use std::sync::Arc;
 
+use calendar_events::domain::ports::CalendarEventLabelReader;
 use channels::domain::models::ChannelType;
 use channels::outbound::channel_name::{
-    ChannelNameSearch, batch_resolve_channel_names, match_channel_names,
+    ChannelNamePattern, ChannelNameSearch, batch_resolve_channel_names, match_channel_names,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -17,7 +19,7 @@ use uuid::Uuid;
 
 use crate::domain::email_search::TagOption;
 use crate::domain::operator_names::{
-    InboxAddress, OperatorNameSource, SearchPeopleNames, as_typed,
+    InboxAddress, OperatorNameSource, OwnOrganizers, SearchPeopleNames, as_typed,
 };
 use crate::outbound::email_search::caller_tag_options;
 
@@ -60,6 +62,7 @@ const MAX_CANDIDATE_PAGES: usize = 5;
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,
     pub people: Arc<dyn SearchPeopleNames>,
+    pub calendar: Arc<dyn CalendarEventLabelReader>,
 }
 
 impl OperatorNameSource for OperatorNamesPgSource {
@@ -87,6 +90,17 @@ impl OperatorNameSource for OperatorNamesPgSource {
             .collect())
     }
 
+    async fn own_organizers(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<OwnOrganizers, Report> {
+        let own = self.calendar.own_organizers(user.as_ref()).await?;
+        Ok(OwnOrganizers {
+            addresses: own.addresses,
+            group_calendars: own.group_calendars,
+        })
+    }
+
     async fn channels_named(
         &self,
         user: &MacroUserId<Lowercase<'_>>,
@@ -96,7 +110,10 @@ impl OperatorNameSource for OperatorNamesPgSource {
         if name.chars().count() > LONGEST_CHANNEL_NAME {
             return Ok(Vec::new());
         }
-        let patterns = [name_as_typed_pattern(name)];
+        let patterns = [ChannelNamePattern {
+            name: name_as_typed_pattern(name),
+            member_address: None,
+        }];
         let page_size = i64::try_from(limit).unwrap_or(i64::MAX);
         let wanted = name.to_lowercase();
         let mut named = Vec::new();

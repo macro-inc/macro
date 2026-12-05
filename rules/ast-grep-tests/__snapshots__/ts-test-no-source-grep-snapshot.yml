@@ -1,0 +1,101 @@
+id: ts-test-no-source-grep
+snapshots:
+  ? |
+    const src = await fs.promises.readFile(`${root}/view.ts`, 'utf8');
+  : labels:
+    - source: fs.promises.readFile(`${root}/view.ts`, 'utf8')
+      style: primary
+      start: 18
+      end: 65
+    - source: '`${root}/view.ts`'
+      style: secondary
+      start: 39
+      end: 56
+    - source: '`${root}/view.ts`'
+      style: secondary
+      start: 39
+      end: 56
+  ? |
+    const src = await readFile(join(root, 'view.tsx'), 'utf8');
+  : labels:
+    - source: readFile(join(root, 'view.tsx'), 'utf8')
+      style: primary
+      start: 18
+      end: 58
+    - source: '''view.tsx'''
+      style: secondary
+      start: 38
+      end: 48
+    - source: '''view.tsx'''
+      style: secondary
+      start: 38
+      end: 48
+    - source: join(root, 'view.tsx')
+      style: secondary
+      start: 27
+      end: 49
+    - source: join(root, 'view.tsx')
+      style: secondary
+      start: 27
+      end: 49
+  ? |
+    const src = fs.readFileSync('./routes.ts', 'utf8');
+  : labels:
+    - source: fs.readFileSync('./routes.ts', 'utf8')
+      style: primary
+      start: 12
+      end: 50
+    - source: '''./routes.ts'''
+      style: secondary
+      start: 28
+      end: 41
+    - source: '''./routes.ts'''
+      style: secondary
+      start: 28
+      end: 41
+  ? |
+    const src = readFileSync(join(__dirname, '../index.css'), 'utf8');
+  : labels:
+    - source: readFileSync(join(__dirname, '../index.css'), 'utf8')
+      style: primary
+      start: 12
+      end: 65
+    - source: '''../index.css'''
+      style: secondary
+      start: 41
+      end: 55
+    - source: '''../index.css'''
+      style: secondary
+      start: 41
+      end: 55
+    - source: join(__dirname, '../index.css')
+      style: secondary
+      start: 25
+      end: 56
+    - source: join(__dirname, '../index.css')
+      style: secondary
+      start: 25
+      end: 56
+  ? |
+    const src = readFileSync(resolve(dir, 'Component.tsx'), 'utf8');
+  : labels:
+    - source: readFileSync(resolve(dir, 'Component.tsx'), 'utf8')
+      style: primary
+      start: 12
+      end: 63
+    - source: '''Component.tsx'''
+      style: secondary
+      start: 38
+      end: 53
+    - source: '''Component.tsx'''
+      style: secondary
+      start: 38
+      end: 53
+    - source: resolve(dir, 'Component.tsx')
+      style: secondary
+      start: 25
+      end: 54
+    - source: resolve(dir, 'Component.tsx')
+      style: secondary
+      start: 25
+      end: 54

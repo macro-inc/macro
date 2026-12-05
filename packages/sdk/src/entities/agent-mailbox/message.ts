@@ -1,10 +1,40 @@
+import { match } from 'ts-pattern';
 import type {
   MailMessage,
+  SendOutcome,
   SentMessage,
 } from '../../../generated/email/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { MacroEntity } from '../entity';
+import { AgentMailQueued } from './queued';
+
+/**
+ * What a send or reply came to: `sent` with the message, or `queued` past
+ * the mailbox's send caps (10 an hour, 40 a day), to go out at `sendAt`
+ * unless `queued.cancel()` is called first.
+ */
+export type AgentMailSendResult =
+  | { status: 'sent'; message: AgentMailMessage }
+  | { status: 'queued'; queued: AgentMailQueued; sendAt: Date };
+
+/** The handle a send's answer names. */
+export function sendResult(
+  client: MacroClient,
+  outcome: SendOutcome,
+): AgentMailSendResult {
+  return match(outcome)
+    .with({ status: 'sent' }, (sent) => ({
+      status: 'sent' as const,
+      message: AgentMailMessage.fromSent(client, sent),
+    }))
+    .with({ status: 'queued' }, (queued) => ({
+      status: 'queued' as const,
+      queued: AgentMailQueued.byId(client, queued.id),
+      sendAt: new Date(queued.sendAt),
+    }))
+    .exhaustive();
+}
 
 /** A reply from the agent's own mailbox. */
 export type AgentMailReplyOptions = {
@@ -75,6 +105,11 @@ export class AgentMailMessage extends MacroEntity<MailMessage> {
   readonly threadId = this.field('threadId');
   /** When the mailbox recorded it. */
   readonly createdAt = this.field('createdAt');
+  /**
+   * The provider's prompt-injection verdict: `none`, `low`, `medium` or
+   * `high`. Advisory: mail rated `none` is still untrusted.
+   */
+  readonly injectionRisk = this.field('injectionRisk');
 
   /** The plain-text body; on a listed message, reading it loads the message. */
   readonly textBody = this.field('textBody');
@@ -91,15 +126,16 @@ export class AgentMailMessage extends MacroEntity<MailMessage> {
   }
 
   /**
-   * Reply to this message from the agent's mailbox. Pass the same
-   * `idempotencyKey` (from `macro.agentMailbox.sendKey`) on every attempt.
+   * Reply to this message from the agent's mailbox, or queue the reply past
+   * a send cap (`status: 'queued'`). Pass the same `idempotencyKey` (from
+   * `macro.agentMailbox.sendKey`) on every attempt.
    *
    * @send
    * @openworld
    */
-  async reply(options: AgentMailReplyOptions): Promise<AgentMailMessage> {
+  async reply(options: AgentMailReplyOptions): Promise<AgentMailSendResult> {
     requireIdempotencyKey(options.idempotencyKey);
-    const sent = unwrap(
+    const outcome = unwrap(
       await this.client.email.replyAgentMailboxMessage({
         path: { message_id: this.id },
         body: {
@@ -108,6 +144,6 @@ export class AgentMailMessage extends MacroEntity<MailMessage> {
         },
       }),
     );
-    return AgentMailMessage.fromSent(this.client, sent);
+    return sendResult(this.client, outcome);
   }
 }

@@ -31,6 +31,8 @@ pub enum WakeCause {
     Mention,
     /// Mail to its mailbox.
     MailReceived,
+    /// Its payer, out of AI credits when it was refused, can spend again.
+    UsageRestored,
 }
 
 /// What the wake found.

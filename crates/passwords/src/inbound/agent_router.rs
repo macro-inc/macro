@@ -9,12 +9,18 @@ use crate::domain::{
         AgentError, AgentItemAccess, AgentPatchItem, AgentSearchPage, AgentSetTotp, AgentTotpCode,
         AgentWriteResult, DiscloseRequest, Disclosed, ResolveRequest, RevokeBody, TotpCodeRequest,
         credential::{CredentialFetch, FetchedCredential},
+        credential_request::{
+            AgentCredentialRequestState, AnswerCredentialRequest, CredentialRequestBody,
+            CredentialRequestView,
+        },
         service::{
-            AgentCall, AgentVaultService, Requested, SearchQuery, Written, review::ReviewQuery,
+            AgentCall, AgentVaultService, Requested, SearchQuery, Written,
+            credential_request::CredentialRequested, review::ReviewQuery,
         },
     },
     models::{Actor, ItemId, TeamId},
 };
+use agent_wake::WAKE_HEADER;
 use axum::{
     Json, Router,
     body::Bytes,
@@ -33,8 +39,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// Untrusted wake correlation header.
-pub const WAKE_HEADER: &str = "x-macro-agent-session-id";
 /// Untrusted run correlation header, read only by the credential fetch.
 pub const RUN_HEADER: &str = "x-macro-agent-run-id";
 /// Marks a credential fetch as the runtime's own. The runtime's script relay
@@ -85,6 +89,14 @@ pub fn agent_router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
             "/teams/{team}/items/{item}/credential",
             post(fetch_credential::<A>),
         )
+        .route(
+            "/teams/{team}/credential-requests",
+            post(request_credential::<A>),
+        )
+        .route(
+            "/teams/{team}/credential-requests/{request}",
+            get(credential_request_state::<A>),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(from_fn(csrf))
         .layer(map_response(no_store))
@@ -104,6 +116,18 @@ pub fn review_router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
         .route(
             "/teams/{team}/items/{item}/agents/{agent}/revoke",
             post(revoke::<A>),
+        )
+        .route(
+            "/teams/{team}/credential-requests/{request}",
+            get(credential_request_view::<A>),
+        )
+        .route(
+            "/teams/{team}/credential-requests/{request}/answer",
+            post(answer_credential_request::<A>),
+        )
+        .route(
+            "/teams/{team}/credential-requests/{request}/decline",
+            post(decline_credential_request::<A>),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(from_fn(csrf))
@@ -175,6 +199,12 @@ pub enum AgentFailureCode {
     VaultUnavailable,
     /// The team's vault has not been set up; retrying cannot help.
     VaultNotProvisioned,
+    /// Automatic setup of the team's vault is in progress; retry shortly.
+    VaultSettingUp,
+    /// The team's vault exists with a configuration setup must not change.
+    VaultSetupFailed,
+    /// The team's vault existed and is now missing; an operator must recover it.
+    VaultNeedsRecovery,
     /// A credential fetch needs a pinned use: supply `use` (first bind).
     CredentialUseRequired,
 }
@@ -250,6 +280,9 @@ impl IntoResponse for AgentApiError {
                 None,
             ),
             AgentError::NotProvisioned => (StatusCode::CONFLICT, Code::VaultNotProvisioned, None),
+            AgentError::SettingUp => (StatusCode::CONFLICT, Code::VaultSettingUp, None),
+            AgentError::SetupFailed => (StatusCode::CONFLICT, Code::VaultSetupFailed, None),
+            AgentError::NeedsRecovery => (StatusCode::CONFLICT, Code::VaultNeedsRecovery, None),
             AgentError::CredentialUseRequired => {
                 (StatusCode::CONFLICT, Code::CredentialUseRequired, None)
             }
@@ -324,6 +357,10 @@ pub struct SearchParams {
 pub struct ReviewParams {
     /// Managed item: list every agent's access to it instead of the pending queue.
     pub item_id: Option<String>,
+    /// Agent account: list its pending requests and current access on every
+    /// item the caller may manage instead of the pending queue. Not with
+    /// `itemId`; the cursor is then an item id.
+    pub agent_account_id: Option<String>,
     /// Page size, 1 to 100; default 50.
     pub limit: Option<String>,
     /// Cursor from the previous page.
@@ -500,7 +537,12 @@ pub async fn pending<A: MacroAuthorizationService>(
     Query(params): Query<ReviewParams>,
 ) -> Result<Json<AgentAccessRequestPage>, AgentApiError> {
     let actor = human(user)?;
-    let query = ReviewQuery::parse(params.item_id, params.limit, params.cursor);
+    let query = ReviewQuery::parse(
+        params.item_id,
+        params.agent_account_id,
+        params.limit,
+        params.cursor,
+    );
     Ok(Json(
         state
             .service
@@ -542,6 +584,92 @@ pub async fn revoke<A: MacroAuthorizationService>(
         state
             .service
             .revoke(&actor, TeamId(team), ItemId(item), agent, body(&bytes))
+            .await?,
+    ))
+}
+
+#[utoipa::path(operation_id = "passwords_agent_request_credential", post, path = "/passwords/agent/teams/{team}/credential-requests", params(("team" = Uuid, Path), ("X-Macro-Agent-Session-Id" = String, Header, description = "Wake UUIDv7"), ("X-Macro-Passwords" = String, Header, description = "Required CSRF header; send 1")), request_body = CredentialRequestBody, responses((status = 201, body = AgentCredentialRequestState), (status = 200, description = "The open request for the same channel, need and host", body = AgentCredentialRequestState), (status = 400, body = AgentFailure), (status = 401, body = AgentFailure), (status = 403, body = AgentFailure), (status = 404, body = AgentFailure, description = "`not_found`, also when the agent is not in the channel"), (status = 429, body = AgentFailure), (status = 503, body = AgentFailure)), tag = "passwords")]
+/// Ask the people in a channel for a credential; they answer with a vault item.
+pub async fn request_credential<A: MacroAuthorizationService>(
+    State(state): State<AgentRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path(team): Path<Uuid>,
+    headers: HeaderMap,
+    bytes: Result<Bytes, BytesRejection>,
+) -> Result<Response, Response> {
+    let call = call(user, team, &headers).map_err(IntoResponse::into_response)?;
+    match state.service.request_credential(call, body(&bytes)).await {
+        Ok(CredentialRequested::Created(state)) => {
+            Ok((StatusCode::CREATED, Json(state)).into_response())
+        }
+        Ok(CredentialRequested::Existing(state)) => {
+            Ok((StatusCode::OK, Json(state)).into_response())
+        }
+        Err(error) => Err(AgentApiError(error).into_response()),
+    }
+}
+
+#[utoipa::path(operation_id = "passwords_agent_credential_request", get, path = "/passwords/agent/teams/{team}/credential-requests/{request}", params(("team" = Uuid, Path), ("request" = Uuid, Path), ("X-Macro-Agent-Session-Id" = String, Header, description = "Wake UUIDv7")), responses((status = 200, body = AgentCredentialRequestState), (status = 400, body = AgentFailure), (status = 401, body = AgentFailure), (status = 403, body = AgentFailure), (status = 404, body = AgentFailure), (status = 503, body = AgentFailure)), tag = "passwords")]
+/// This agent's own credential request.
+pub async fn credential_request_state<A: MacroAuthorizationService>(
+    State(state): State<AgentRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path((team, request)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    let call = call(user, team, &headers).map_err(IntoResponse::into_response)?;
+    respond(
+        state.service.credential_request_state(call, request).await,
+        StatusCode::OK,
+    )
+    .map_err(IntoResponse::into_response)
+}
+
+#[utoipa::path(operation_id = "passwords_credential_request", get, path = "/passwords/teams/{team}/credential-requests/{request}", params(("team" = Uuid, Path), ("request" = Uuid, Path)), responses((status = 200, body = CredentialRequestView), (status = 403, body = AgentFailure), (status = 404, body = AgentFailure), (status = 503, body = AgentFailure)), tag = "passwords")]
+/// An agent's credential request, as a team member sees it on its card.
+pub async fn credential_request_view<A: MacroAuthorizationService>(
+    State(state): State<AgentRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path((team, request)): Path<(Uuid, Uuid)>,
+) -> Result<Json<CredentialRequestView>, AgentApiError> {
+    let actor = human(user)?;
+    Ok(Json(
+        state
+            .service
+            .credential_request_view(&actor, TeamId(team), request)
+            .await?,
+    ))
+}
+
+#[utoipa::path(operation_id = "passwords_answer_credential_request", post, path = "/passwords/teams/{team}/credential-requests/{request}/answer", params(("team" = Uuid, Path), ("request" = Uuid, Path), ("X-Macro-Passwords" = String, Header, description = "Required CSRF header; send 1")), request_body = AnswerCredentialRequest, responses((status = 200, body = CredentialRequestView), (status = 400, body = AgentFailure), (status = 403, body = AgentFailure, description = "`forbidden` when the caller may neither manage the item nor answer for the agent; `invalid_agent` when the agent is no longer admitted"), (status = 404, body = AgentFailure), (status = 409, body = AgentFailure, description = "`version_conflict` when the request is no longer open or was answered with another item"), (status = 429, body = AgentFailure), (status = 503, body = AgentFailure)), tag = "passwords")]
+/// Answer an agent's credential request with a vault item.
+pub async fn answer_credential_request<A: MacroAuthorizationService>(
+    State(state): State<AgentRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path((team, request)): Path<(Uuid, Uuid)>,
+    bytes: Result<Bytes, BytesRejection>,
+) -> Result<Json<CredentialRequestView>, AgentApiError> {
+    let actor = human(user)?;
+    Ok(Json(
+        state
+            .service
+            .answer_credential_request(&actor, TeamId(team), request, body(&bytes))
+            .await?,
+    ))
+}
+
+#[utoipa::path(operation_id = "passwords_decline_credential_request", post, path = "/passwords/teams/{team}/credential-requests/{request}/decline", params(("team" = Uuid, Path), ("request" = Uuid, Path), ("X-Macro-Passwords" = String, Header, description = "Required CSRF header; send 1")), responses((status = 200, body = CredentialRequestView), (status = 403, body = AgentFailure), (status = 404, body = AgentFailure), (status = 409, body = AgentFailure), (status = 503, body = AgentFailure)), tag = "passwords")]
+/// Decline an agent's credential request.
+pub async fn decline_credential_request<A: MacroAuthorizationService>(
+    State(state): State<AgentRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path((team, request)): Path<(Uuid, Uuid)>,
+) -> Result<Json<CredentialRequestView>, AgentApiError> {
+    let actor = human(user)?;
+    Ok(Json(
+        state
+            .service
+            .decline_credential_request(&actor, TeamId(team), request)
             .await?,
     ))
 }

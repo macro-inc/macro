@@ -7,7 +7,12 @@ interface ConferenceChoice {
   value: EventEditorConferenceChoice;
   label: string;
 }
-const MACRO: ConferenceChoice = { value: 'macro', label: 'Macro call' };
+const MACRO: ConferenceChoice = {
+  value: 'macro',
+  get label() {
+    return t('calendar.macroCall');
+  },
+};
 const MEET: ConferenceChoice = { value: 'google_meet', label: 'Google Meet' };
 const TEAMS: ConferenceChoice = {
   value: 'microsoft_teams',

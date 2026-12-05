@@ -76,3 +76,36 @@ fn a_copy_of_an_inbox_the_actor_does_not_own_marks_nobody() {
     actor.mark_attendees(&mut attendees, Uuid::from_u128(9));
     assert!(!attendees[0].is_self);
 }
+
+#[test]
+fn own_organizers_are_each_address_and_only_the_group_calendars_an_inbox_writes() {
+    let team = format!("c_team{GOOGLE_GROUP_CALENDAR_DOMAIN}");
+    let shouted = format!("C_SIDE{}", GOOGLE_GROUP_CALENDAR_DOMAIN.to_uppercase());
+    let jackson = OwnedInbox {
+        writable_calendar_ids: vec![
+            "jackson@example.com".to_string(),
+            team.clone(),
+            "olivia@example.com".to_string(),
+            "primary".to_string(),
+            "AAMkAGI2TG93AAA=".to_string(),
+        ],
+        ..inbox(1, "jackson@example.com")
+    };
+    let jacob = OwnedInbox {
+        writable_calendar_ids: vec![shouted.clone(), "ana@example.com".to_string()],
+        ..inbox(2, "jacob@example.com")
+    };
+
+    let own = OwnOrganizers::of(&[jackson.clone(), jacob]);
+
+    assert_eq!(own.addresses, ["jackson@example.com", "jacob@example.com"]);
+    assert_eq!(
+        own.group_calendars,
+        [team.clone(), shouted],
+        "a colleague's primary calendar is writable but its id is their address"
+    );
+    assert!(
+        jackson.organizes("olivia@example.com"),
+        "the inbox may still act as the organizer of what it can write"
+    );
+}

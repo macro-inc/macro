@@ -3,6 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusAdjacentSplit } from '../layoutUtils';
 import { registerSplitHotkeys } from '../registerSplitHotkeys';
 
+const platform = vi.hoisted(() => ({ desktop: false, mac: false }));
+
+vi.mock('@core/util/platform', () => ({
+  isDesktopPlatform: () => platform.desktop,
+}));
+
+vi.mock('@core/constant/isMac', () => ({
+  get IS_MAC() {
+    return platform.mac;
+  },
+}));
+
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => undefined,
 }));
@@ -51,6 +63,21 @@ const register = () =>
     isNotUnifiedList: () => false,
   });
 
+const historyKeys = () => {
+  const calls = vi.mocked(registerHotkey).mock.calls;
+  const keysOf = (token: string) =>
+    calls.find(([options]) => options.hotkeyToken === token)?.[0].hotkey;
+
+  return [keysOf('split.go.back'), keysOf('split.go.forward')];
+};
+
+const goBackHandler = () =>
+  vi
+    .mocked(registerHotkey)
+    .mock.calls.find(
+      ([options]) => options.hotkeyToken === 'split.go.back'
+    )?.[0].keyDownHandler;
+
 const focusDown = () =>
   vi
     .mocked(registerHotkey)
@@ -63,6 +90,30 @@ describe('registerSplitHotkeys', () => {
     vi.mocked(registerHotkey).mockClear();
     vi.mocked(focusAdjacentSplit).mockClear();
     document.body.innerHTML = '';
+    platform.desktop = false;
+    platform.mac = false;
+  });
+
+  it('adds Cmd+Arrow to Back and Forward in the macOS desktop app only', () => {
+    platform.desktop = true;
+    platform.mac = true;
+    register();
+    expect(historyKeys()).toEqual([
+      ['cmd+arrowleft', 'opt+['],
+      ['cmd+arrowright', 'opt+]'],
+    ]);
+
+    for (const [desktop, mac] of [
+      [true, false],
+      [false, true],
+      [false, false],
+    ]) {
+      vi.mocked(registerHotkey).mockClear();
+      platform.desktop = desktop;
+      platform.mac = mac;
+      register();
+      expect(historyKeys()).toEqual([['opt+['], ['opt+]']]);
+    }
   });
 
   it('leaves Shift+Arrow to a focused control that owns arrow keys', () => {
@@ -108,6 +159,76 @@ describe('registerSplitHotkeys', () => {
     });
     expect(focusDown()?.(shiftDown)).toBe(true);
     expect(focusAdjacentSplit).toHaveBeenCalledWith('down');
+  });
+
+  it('leaves Meta+Arrow to a focused text field, editor, grid or PDF', () => {
+    const goBack = vi.fn();
+    registerSplitHotkeys({
+      splitHotkeyScope: 'split=test',
+      insertSplit: vi.fn(),
+      closeSplit: vi.fn(),
+      toggleSpotlight: vi.fn(),
+      canGoBack: () => true,
+      goBack,
+      canGoForward: () => false,
+      goForward: vi.fn(),
+      goToList: vi.fn(),
+      splitName: () => 'Test',
+      getSplitCount: () => 1,
+      isNotUnifiedList: () => false,
+    });
+    document.body.innerHTML =
+      '<input id="field" /><div id="editor" contenteditable="true">' +
+      '<span id="mention" contenteditable="false" tabindex="0"></span></div>' +
+      '<div data-owns-arrow-keys><button id="cell"></button></div>' +
+      '<div data-owns-meta-arrow-keys tabindex="0" id="pdf"></div>';
+    const metaLeft = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      metaKey: true,
+    });
+
+    for (const id of ['field', 'editor', 'mention', 'cell', 'pdf']) {
+      const element = document.getElementById(id)!;
+      element.focus();
+      expect(document.activeElement).toBe(element);
+      expect(goBackHandler()?.(metaLeft)).toBe(false);
+    }
+    expect(goBack).not.toHaveBeenCalled();
+
+    document.getElementById('field')!.focus();
+    const optionBracket = new KeyboardEvent('keydown', {
+      key: '[',
+      altKey: true,
+    });
+    expect(goBackHandler()?.(optionBracket)).toBe(true);
+    expect(goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back with Meta+Arrow outside text fields', () => {
+    const goBack = vi.fn();
+    registerSplitHotkeys({
+      splitHotkeyScope: 'split=test',
+      insertSplit: vi.fn(),
+      closeSplit: vi.fn(),
+      toggleSpotlight: vi.fn(),
+      canGoBack: () => true,
+      goBack,
+      canGoForward: () => false,
+      goForward: vi.fn(),
+      goToList: vi.fn(),
+      splitName: () => 'Test',
+      getSplitCount: () => 1,
+      isNotUnifiedList: () => false,
+    });
+    document.body.innerHTML = '<button id="row"></button>';
+    document.getElementById('row')!.focus();
+
+    const metaLeft = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      metaKey: true,
+    });
+    expect(goBackHandler()?.(metaLeft)).toBe(true);
+    expect(goBack).toHaveBeenCalledTimes(1);
   });
 
   it('enables close shortcuts for multiple splits but not a sole list', () => {

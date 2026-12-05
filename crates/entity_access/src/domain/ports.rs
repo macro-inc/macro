@@ -5,8 +5,10 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
-    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    CallListReach, ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EditAccessLevel,
+    EmailThreadsAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
+    EntityShareProvenance, ImportAccess, RequiredPermission, TeamRole, UserTeamInfo,
+    ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -37,6 +39,27 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         document_ids: &[String],
         user_id: &MacroUserId<Lowercase<'_>>,
     ) -> impl Future<Output = Result<HashMap<String, AccessLevel>, AccessError>> + Send;
+
+    /// Viewer-relative share provenance for each requested `(entity_id, entity_type)`
+    /// pair that the viewer holds a grant on. Entities with no viewer grant are omitted.
+    fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> impl Future<Output = Result<Vec<EntityShareProvenance>, AccessError>> + Send;
+
+    /// The people outside `viewer`'s team who can open one entity: those it
+    /// is shared with by name, and the active members of the channels it is
+    /// shared into that `viewer` is an active member of too. Agents,
+    /// deactivated accounts and `viewer` are left out; named grants first,
+    /// the newest first, at most `limit`.
+    fn get_outside_team_people(
+        &self,
+        viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 
     /// Get the highest access level a user has for a chat.
     fn get_chat_access(
@@ -175,6 +198,14 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'_>>,
     ) -> impl Future<Output = Result<Vec<(Uuid, AccessLevel)>, AccessError>> + Send;
 
+    /// [`Self::get_database_access`] for each of `database_ids` a grant
+    /// reaches, in one read. Databases without a grant are left out.
+    fn get_databases_access(
+        &self,
+        database_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, AccessLevel>, AccessError>> + Send;
+
     /// Get the highest access level a user has for a database row, which is
     /// their access to the row's database.
     fn get_database_row_access(
@@ -198,6 +229,14 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         form_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
+
+    /// The user's grants on each of `form_ids`, in one read. Forms without
+    /// a grant, public ones included, are left out.
+    fn get_forms_access(
+        &self,
+        form_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, AccessLevel>, AccessError>> + Send;
 
     /// Resolve who may use a runtime.
     fn get_harness_access(
@@ -308,6 +347,30 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         company_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<CrmEntityAccess>, AccessError>> + Send;
+
+    /// The caller's team membership and their highest grant on a CRM
+    /// pipeline, from one statement; see [`ImportAccess`].
+    fn get_import_pipeline_access(
+        &self,
+        pipeline_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ImportAccess<Option<AccessLevel>>, AccessError>> + Send;
+
+    /// The caller's team membership and their access to a CRM company, from
+    /// one statement, decided as [`Self::get_crm_company_access`] decides it.
+    fn get_import_crm_company_access(
+        &self,
+        company_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ImportAccess<Option<CrmEntityAccess>>, AccessError>> + Send;
+
+    /// The caller's team membership and their access to a CRM contact, from
+    /// one statement, decided as [`Self::get_crm_contact_access`] decides it.
+    fn get_import_crm_contact_access(
+        &self,
+        contact_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ImportAccess<Option<CrmEntityAccess>>, AccessError>> + Send;
 
     /// The company each merged company's old id names now, for the ids a
     /// merge retired. Grants nothing.
@@ -772,6 +835,48 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_type: EntityType,
     ) -> impl Future<Output = Result<(EntityPermission, Uuid, TeamRole), AccessError>> + Send;
 
+    /// An import's receipt on a CRM pipeline, with the caller's team
+    /// membership read in the same statement as the grant: the import
+    /// classifies a refusal by that membership, so the two must not come
+    /// from different snapshots. The receipt is decided as
+    /// [`Self::generate_entity_access_receipt`] decides it.
+    ///
+    /// Only the database-backed service answers it; others fail loudly.
+    fn generate_import_pipeline_receipt<T: RequiredPermission>(
+        &self,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+        _pipeline_id: Uuid,
+    ) -> impl Future<
+        Output = Result<ImportAccess<Result<EntityAccessReceipt<T>, AccessError>>, AccessError>,
+    > + Send {
+        async {
+            Err(AccessError::internal(
+                "this access service does not check imports",
+            ))
+        }
+    }
+
+    /// An import's permission on a CRM company or contact, with its owning
+    /// team and the caller's role (as
+    /// [`Self::get_crm_entity_permission_with_team`]), beside the caller's
+    /// team membership read in the same statement.
+    ///
+    /// Only the database-backed service answers it; others fail loudly.
+    fn get_import_crm_entity_permission_with_team(
+        &self,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+        _entity_id: Uuid,
+        _entity_type: EntityType,
+    ) -> impl Future<
+        Output = Result<ImportAccess<Result<CrmPermissionWithTeam, AccessError>>, AccessError>,
+    > + Send {
+        async {
+            Err(AccessError::internal(
+                "this access service does not check imports",
+            ))
+        }
+    }
+
     /// The company each merged company's old id names now, for the ids a
     /// merge retired; see [`Self::current_entity_id`].
     fn merged_crm_company_ids(
@@ -835,12 +940,13 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 
     /// Users eligible to see a call in Soup lists before a write changes access.
-    /// Standalone calls require a direct grant. Channel calls also admit their
-    /// team and channel grants. Alternate services may use their entity audience.
+    /// Standalone calls require a direct grant. Channel and imported calls also
+    /// admit their team and channel grants. Alternate services may use their
+    /// entity audience.
     fn get_call_list_viewers(
         &self,
         call_id: &Uuid,
-        _channel_id: Option<Uuid>,
+        _reach: CallListReach,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send {
         async move {
             self.get_users_by_entity(&call_id.to_string(), EntityType::Call)
@@ -1044,7 +1150,8 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     /// entities whose users are the same.
     ///
     /// Each entity's users are those [`EntityAccessService::get_users_by_entity`]
-    /// returns for it. Entities without users may be left out, and so are ids of
+    /// returns for it, and for an initiative also the owner's team while its
+    /// link share is `TEAM`, as Soup lists it. Entities without users may be left out, and so are ids of
     /// grant-based kinds that are not UUIDs, which can hold no grant, instead of
     /// failing the rest. Returned ids are spelled as they were passed in, every
     /// spelling of one entity included.
@@ -1060,5 +1167,45 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     fn get_current_channel_users(
         &self,
         channel_id: &str,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Returns the users [`EntityAccessService::get_users_by_entity`] returns
+    /// for one entity, read now rather than from its cache: a caller comparing
+    /// the audience before and after its own write, or checking who can still
+    /// see an entity after an access change, must not see the earlier answer.
+    /// A channel answers with its active members, and an initiative adds its
+    /// `TEAM` link audience as above. Kinds outside the grant
+    /// audience (calls, email threads, ...) may still answer from a cache.
+    fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+}
+
+/// Resolves viewer-relative share provenance for a bounded batch of entities.
+pub trait EntityShareProvenanceLookup: Clone + Send + Sync + 'static {
+    /// Resolve how each requested entity reached `user_id`: by name, in a direct
+    /// message, in a channel, or through a team, the most direct grant first.
+    /// Entities the viewer holds no grant on are omitted. Rejects batches exceeding
+    /// [`crate::domain::models::MAX_SHARE_PROVENANCE_ENTITIES`].
+    fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> impl Future<Output = Result<Vec<EntityShareProvenance>, AccessError>> + Send;
+}
+
+/// Lists the people outside an editor's team who can already open an entity,
+/// so they can be offered as its assignees.
+pub trait OutsideTeamPeopleLookup: Clone + Send + Sync + 'static {
+    /// The people outside the receipt's user's team who can open its entity,
+    /// as [`AccessRepository::get_outside_team_people`] lists them, at most
+    /// [`crate::domain::models::MAX_OUTSIDE_TEAM_PEOPLE`]. Only tasks and
+    /// projects (documents and initiatives) answer; other kinds are a bad
+    /// request, and a receipt without a signed-in user is unauthorized.
+    fn get_outside_team_people(
+        &self,
+        receipt: &EntityAccessReceipt<EditAccessLevel>,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 }

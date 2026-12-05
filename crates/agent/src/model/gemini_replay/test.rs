@@ -407,3 +407,113 @@ fn a_candidate_that_fails_to_restore_gives_way_to_a_later_match() {
     assert_eq!(session.apply(&mut body).restored, 1);
     assert_eq!(body["contents"][1]["parts"], round("call-2", "dHdv"));
 }
+
+/// The request Rig sends after rolling `signed_parts` back to its first call:
+/// the text before it, the call, and the call's feedback.
+fn rolled_back_request() -> Value {
+    let first = call_alias("call-a_");
+    json!({"contents":[
+        {"role":"user","parts":[{"text":"find items"}]},
+        {"role":"model","parts":[
+            {"text":"One item"},
+            {"functionCall":{"id":first,"name":"lookup","args":{"name":"private-demo"}}}
+        ]},
+        {"role":"user","parts":[
+            {"functionResponse":{"id":first,"name":"lookup","response":{"result":"retry"}}}
+        ]}
+    ]})
+}
+
+#[test]
+fn a_response_rolled_back_to_a_call_restores_the_part_rig_sent() {
+    let (session, _) = started(HYDROGEN, Vec::new());
+    let mut capture = Capture::new(session.clone());
+    capture.event(&json!({"candidates":[{
+        "finishReason":"STOP",
+        "content":{"role":"model","parts":signed_parts()}
+    }]}));
+    let mut body = rolled_back_request();
+    assert_eq!(
+        session.apply(&mut body),
+        GeminiReplayApplied {
+            restored: 1,
+            unsigned: 0
+        }
+    );
+    let parts = signed_parts();
+    assert_eq!(
+        body["contents"][1]["parts"],
+        json!(parts.as_array().unwrap()[..4])
+    );
+    assert_eq!(
+        body["contents"][2]["parts"][0]["functionResponse"]["id"],
+        "call-a_"
+    );
+}
+
+#[test]
+fn a_saved_turn_never_restores_a_rolled_back_response() {
+    let (session, _) = started(HYDROGEN, Vec::new());
+    let mut capture = Capture::new(session.clone());
+    capture.event(&json!({"candidates":[{
+        "finishReason":"STOP",
+        "content":{"role":"model","parts":signed_parts()}
+    }]}));
+    // Later turns get the state as saved, whether held in memory or loaded.
+    let saved = session.complete().unwrap();
+    assert!(
+        saved
+            .responses
+            .iter()
+            .all(|response| response.cuts.is_empty())
+    );
+    let loaded: GeminiReplay =
+        serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    assert!(loaded == saved);
+    let (cold, _) = started(HYDROGEN, vec![Some(saved)]);
+    let mut body = rolled_back_request();
+    body["contents"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"role":"user","parts":[{"text":"continue"}]}));
+    let sent = body.clone();
+    assert_eq!(cold.apply(&mut body).unsigned, 1);
+    assert_eq!(body, sent);
+}
+
+#[test]
+fn feedback_the_loop_adds_mid_turn_keeps_the_turn_signed() {
+    // One saved turn, then this turn: a call, a reply the loop rejected (a
+    // tool call written as text), and the feedback it added before asking
+    // again. The feedback is a user text message, so it counts as a prompt.
+    let (session, _) = started(HYDROGEN, vec![Some(saved(HYDROGEN, &signed_parts()))]);
+    let call = json!([{"functionCall": {"id":"call-x", "name":"lookup", "args":{"q":1}},
+                       "thoughtSignature":"YQ=="}]);
+    let text_call = json!([{"text":"call:default_api:lookup{q:2}", "thoughtSignature":"Yg=="}]);
+
+    let mut body = request();
+    Capture::new(session.clone())
+        .event(&json!({"candidates":[{"finishReason":"STOP","content":{"parts":call}}]}));
+    session.apply(&mut body);
+    Capture::new(session.clone())
+        .event(&json!({"candidates":[{"finishReason":"STOP","content":{"parts":text_call}}]}));
+
+    let alias = call_alias("call-x");
+    let mut retry = request();
+    retry["contents"].as_array_mut().unwrap().extend([
+        json!({"role":"model","parts":[{"functionCall":{"id":alias,"name":"lookup","args":{"q":1}}}]}),
+        json!({"role":"user","parts":[{"functionResponse":{"id":alias,"name":"lookup","response":{}}}]}),
+        json!({"role":"model","parts":[{"text":"call:default_api:lookup{q:2}"}]}),
+        json!({"role":"user","parts":[{"text":"You wrote a tool call as text."}]}),
+    ]);
+    assert_eq!(
+        session.apply(&mut retry),
+        GeminiReplayApplied {
+            restored: 3,
+            unsigned: 0
+        }
+    );
+    assert_eq!(retry["contents"][1]["parts"], signed_parts());
+    assert_eq!(retry["contents"][4]["parts"], call);
+    assert_eq!(retry["contents"][6]["parts"], text_call);
+}

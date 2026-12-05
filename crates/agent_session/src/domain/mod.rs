@@ -16,6 +16,8 @@ pub mod events;
 pub mod lifecycle;
 /// Lifecycle events as their owner's activity.
 pub mod lifecycle_activity;
+/// The session an agent acted from.
+pub mod lineage;
 pub mod model;
 #[cfg(feature = "admission")]
 pub mod name_generation;
@@ -62,5 +64,5 @@ pub mod tool_actions;
 /// Durable system notifications.
 pub mod notifications;
 
-/// Sessions registered as an account's work.
-pub mod work_registration;
+/// Carries session list-field changes to viewers.
+pub mod session_list_realtime;

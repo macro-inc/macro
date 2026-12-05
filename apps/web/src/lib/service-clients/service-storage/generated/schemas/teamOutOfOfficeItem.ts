@@ -17,6 +17,9 @@ export interface TeamOutOfOfficeItem {
   occurrenceKey: string;
   /** Macro user id of the teammate who is out. */
   ownerId: string;
+  /** RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+series this occurrence belongs to, empty for a one-off absence. */
+  recurrenceLines?: string[];
   /** Occurrence time span. */
   time: EventTime;
   /** Event title, absent unless the teammate shares event details. */

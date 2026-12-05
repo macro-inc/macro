@@ -20,7 +20,7 @@ export type EmailThreadLoadGateProps<Data> = ParentProps<{
 }>;
 
 /** Shared load and read-state policy for every mounted email detail host. */
-export function EmailThreadLoadGate<Data>(
+export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
   props: EmailThreadLoadGateProps<Data>
 ) {
   const error = () => {
@@ -51,6 +51,7 @@ export function EmailThreadLoadGate<Data>(
               notificationSource={props.notificationSource}
               threadId={threadId}
               debounceTime={props.debounceTime}
+              unread={() => props.result.data()?.is_read === false}
             />
           )}
         </Show>

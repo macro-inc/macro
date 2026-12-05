@@ -7,7 +7,7 @@ import {
 import { isMobile } from '@core/mobile/isMobile';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import type { RoutineTemplate } from '@service-scheduled-action/generated/schemas';
-import { Button, cn } from '@ui';
+import { Button, CopyButton, cn } from '@ui';
 import { type JSX, Show } from 'solid-js';
 
 /**
@@ -21,7 +21,7 @@ export function ShareRoutineDialog(props: {
   /** `undefined` while loading, `null` when not shared yet. */
   template: RoutineTemplate | null | undefined;
   pending: boolean;
-  onCopyLink(): void;
+  onCopyLink(): Promise<boolean>;
   onStopSharing(): void;
   /** The standard send form: recipients, optional message, Share. */
   send: JSX.Element;
@@ -86,14 +86,14 @@ export function ShareRoutineDialog(props: {
                   Stop sharing
                 </Button>
               </Show>
-              <Button
+              <CopyButton
                 variant="secondary"
                 disabled={props.pending || props.template === undefined}
                 onClick={() => props.onCopyLink()}
+                icon={<CopyIcon class="size-4" />}
               >
-                <CopyIcon class="size-4" />
                 <span>Copy Link</span>
-              </Button>
+              </CopyButton>
             </div>
           </div>
           <p class="text-ink-muted">

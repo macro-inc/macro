@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import { Button } from '@ui';
@@ -38,7 +39,7 @@ function OutlookResponseLink(props: { target: EventReplacementTarget }) {
   const url = () => (link.isSuccess ? link.data : undefined);
   return (
     <div class="px-4 pb-2 text-xs text-ink-muted">
-      <p>To clear your RSVP, open this invitation in Outlook.</p>
+      <p>{t('calendar.outlookClearRsvp')}</p>
       <Button
         variant="ghost"
         size="sm"
@@ -48,7 +49,7 @@ function OutlookResponseLink(props: { target: EventReplacementTarget }) {
           if (value) openExternalUrl(value);
         }}
       >
-        Open in Outlook
+        {t('calendar.openInOutlook')}
       </Button>
       <Show when={link.isError}>
         <Button
@@ -56,11 +57,11 @@ function OutlookResponseLink(props: { target: EventReplacementTarget }) {
           size="sm"
           onClick={() => fireAndForget(link.refetch(), 'calendar-replacement')}
         >
-          Retry Outlook link
+          {t('calendar.retryOutlookLink')}
         </Button>
       </Show>
       <Show when={link.isSuccess && !url()}>
-        <p>This invitation is no longer available in Outlook.</p>
+        <p>{t('calendar.outlookInvitationGone')}</p>
       </Show>
     </div>
   );
@@ -71,7 +72,9 @@ export function OutlookRsvpAction(props: { target: EventReplacementTarget }) {
   return (
     <Suspense
       fallback={
-        <p class="px-4 text-xs text-ink-muted">Loading Outlook link…</p>
+        <p class="px-4 text-xs text-ink-muted">
+          {t('calendar.loadingOutlookLink')}
+        </p>
       }
     >
       <OutlookResponseLink target={props.target} />

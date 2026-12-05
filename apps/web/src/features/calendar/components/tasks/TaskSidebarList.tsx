@@ -1,0 +1,210 @@
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
+import { formatLocale, t } from '@app/lib/i18n';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { Key } from '@solid-primitives/keyed';
+import { Button } from '@ui';
+import { cn } from '@ui/utils/classname';
+import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
+import { taskDueLabel } from '../../core/calendar-task';
+import type { CalendarTaskActions } from '../../hooks/use-calendar-task-actions';
+import {
+  type CalendarTaskItem,
+  calendarTaskUrgency,
+} from '../../utils/calendar-task-entity';
+import { TaskSidebarRow } from './TaskSidebarRow';
+
+const INLINE_LIMIT = 5;
+const ROW = '[data-calendar-task]';
+const CHECK = '[data-calendar-task-check]';
+
+/** The tasks the side panel lists, as the open-task query keeps them. */
+export interface TaskSidebarListSource {
+  tasks: () => readonly CalendarTaskItem[];
+  loading: () => boolean;
+  error: () => unknown;
+  hasMore: () => boolean;
+  loadingMore: () => boolean;
+  loadMore: () => Promise<unknown>;
+  refetch: () => Promise<unknown>;
+}
+
+/**
+ * When the row that holds the keyboard leaves the list, the keyboard goes to
+ * the row that takes its place, else the one before it, else the list's
+ * heading. The rows are read while the leaving row is still in place, and the
+ * keyboard moves once the list has redrawn without it. Focus a mouse press
+ * left on the row stays where it falls, so a later Space completes nothing
+ * the person did not point at.
+ */
+function keepKeyboardInList(
+  list: HTMLElement,
+  row: Element,
+  heading: () => HTMLElement | undefined
+) {
+  const rows = Array.from(list.querySelectorAll(ROW));
+  const before = rows.slice(0, rows.indexOf(row));
+  queueMicrotask(() => {
+    const active = document.activeElement;
+    if (!list.isConnected || (active && active !== document.body)) return;
+    const current = Array.from(list.querySelectorAll(ROW));
+    const index = before.filter((earlier) => earlier.isConnected).length;
+    const next = current[index] ?? current[index - 1];
+    (next?.querySelector<HTMLElement>(CHECK) ?? heading())?.focus();
+  });
+}
+
+/**
+ * My open tasks, soonest due first: the first five, and the rest on request.
+ * A pressed checkbox reads done at once, and its row leaves when the list lets
+ * the task go.
+ */
+export function TaskSidebarList(props: {
+  source: TaskSidebarListSource;
+  actions: CalendarTaskActions;
+  /** Where the keyboard goes when the last row leaves. */
+  heading: () => HTMLElement | undefined;
+  /** Whether a task has time planned, for the row's mark. */
+  planned?: (taskId: string) => boolean;
+  ref?: (element: HTMLDivElement) => void;
+}) {
+  let list!: HTMLDivElement;
+  const calendar = createDateBucketBoundariesSignal();
+  // The choice outlives count changes, as the team out-of-office list's does.
+  const [expanded, setExpanded] = createSignal(false);
+  const tasks = () => props.source.tasks();
+  const hiddenCount = () => tasks().length - INLINE_LIMIT;
+  const shown = () => (expanded() ? tasks() : tasks().slice(0, INLINE_LIMIT));
+  const today = () => {
+    calendar();
+    return new Date();
+  };
+  const dueLabel = (due: Date | undefined) =>
+    due ? taskDueLabel(due, today(), formatLocale()) : undefined;
+  const toggleLabel = () => {
+    if (expanded()) return t('common.showLess');
+    if (props.source.hasMore()) return t('calendar.moreTasks');
+    return t('calendar.moreEvents', { count: hiddenCount() });
+  };
+  const toggle = (button: HTMLElement) => {
+    setExpanded((value) => !value);
+    button.scrollIntoView({ block: 'nearest' });
+  };
+  const heading = () => props.heading();
+
+  return (
+    <div
+      ref={(element) => {
+        list = element;
+        props.ref?.(element);
+      }}
+      class="flex min-w-0 flex-col gap-(--sidebar-row-gap)"
+    >
+      <Switch>
+        <Match when={props.source.loading()}>
+          <ListSkeleton.Root label={t('calendar.loadingTasks')}>
+            <ListSkeleton.Row>
+              <ListSkeleton.Bar class="h-4 w-36" />
+            </ListSkeleton.Row>
+            <ListSkeleton.Row>
+              <ListSkeleton.Bar class="h-4 w-28" />
+            </ListSkeleton.Row>
+          </ListSkeleton.Root>
+        </Match>
+        <Match when={props.source.error() && tasks().length === 0}>
+          <Button
+            variant="ghost"
+            size="xs"
+            class="self-start"
+            onClick={() =>
+              fireAndForget(props.source.refetch(), 'calendar.tasks')
+            }
+          >
+            {t('calendar.taskListRetry')}
+          </Button>
+        </Match>
+        <Match when={tasks().length === 0}>
+          <span class="px-(--sidebar-item-inset) py-1 text-xs text-ink-muted">
+            {t('calendar.taskListNoOpenTasks')}
+          </span>
+        </Match>
+        <Match when={tasks().length > 0}>
+          <div
+            class={cn(
+              'flex min-w-0 flex-col gap-(--sidebar-row-gap)',
+              expanded() && hiddenCount() > 0 && 'max-h-120 overflow-y-auto'
+            )}
+          >
+            <Key each={shown()} by={(task) => task.id}>
+              {(task) => {
+                const [completing, setCompleting] = createSignal(false);
+                let row!: HTMLDivElement;
+                onCleanup(() => {
+                  const active = document.activeElement;
+                  if (row.contains(active) && active?.matches(':focus-visible'))
+                    keepKeyboardInList(list, row, heading);
+                });
+                return (
+                  <TaskSidebarRow
+                    ref={(element) => {
+                      row = element;
+                    }}
+                    task={task()}
+                    dueLabel={dueLabel(task().due)}
+                    urgency={calendarTaskUrgency(
+                      task(),
+                      calendar(),
+                      Date.now()
+                    )}
+                    planned={props.planned?.(task().id) ?? false}
+                    canComplete={props.actions.canComplete(task())}
+                    completing={completing()}
+                    onComplete={() => {
+                      setCompleting(true);
+                      props.actions.complete(task(), 'sidebar', () =>
+                        setCompleting(false)
+                      );
+                    }}
+                    onOpen={() => props.actions.open(task(), 'sidebar')}
+                  />
+                );
+              }}
+            </Key>
+          </div>
+          <Show when={hiddenCount() > 0 || props.source.hasMore()}>
+            <div class="flex items-center gap-1">
+              <Show when={hiddenCount() > 0}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  class="scroll-mb-(--sidebar-content-inset)"
+                  aria-expanded={expanded()}
+                  onClick={(event) => toggle(event.currentTarget)}
+                >
+                  {toggleLabel()}
+                </Button>
+              </Show>
+              <Show
+                when={
+                  (expanded() || hiddenCount() <= 0) && props.source.hasMore()
+                }
+              >
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={props.source.loadingMore()}
+                  onClick={() => {
+                    setExpanded(true);
+                    fireAndForget(props.source.loadMore(), 'calendar.tasks');
+                  }}
+                >
+                  {t('common.showMore')}
+                </Button>
+              </Show>
+            </div>
+          </Show>
+        </Match>
+      </Switch>
+    </div>
+  );
+}

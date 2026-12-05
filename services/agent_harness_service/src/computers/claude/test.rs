@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use hosted_runtimes::domain::models::FleetAttachment;
 
 #[derive(Clone)]
@@ -73,16 +75,17 @@ async fn computer_account_routes_refuse_detached_fleet_after_authorization() {
     computer_route_access(true, None, FleetAttachment::Detached).await;
 }
 
-async fn computer_route_access(
+/// The Claude routes over one computer harness `owner` manages; with
+/// `team_agent`, the computer is that agent teammate's.
+fn claude_routes(
     enabled: bool,
-    only_route: Option<&str>,
     fleet_attachment: FleetAttachment,
+    team_agent: Option<&'static str>,
+) -> (
+    axum::Router,
+    Arc<crate::computers::harnessd::fakes::FakeHarnessd>,
+    tokio_util::task::TaskTracker,
 ) {
-    use axum::{
-        body::{Body, to_bytes},
-        http::{Request, StatusCode},
-    };
-    use harness_id::HarnessId;
     use harnesses::domain::{
         models::{ClaudeMode, Harness, HarnessOwner},
         ports::{MockComputerTeamAgents, MockHarnessRepo},
@@ -92,8 +95,6 @@ async fn computer_route_access(
         InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState,
         NoBotAuthorizer, NoUserApiKeyAuthorizer,
     };
-    use std::sync::Arc;
-    use tower::ServiceExt as _;
 
     let mut repo = MockHarnessRepo::new();
     repo.expect_get_harness().returning(|id| {
@@ -167,7 +168,6 @@ async fn computer_route_access(
         NoUserApiKeyAuthorizer,
     );
     let tasks = tokio_util::task::TaskTracker::new();
-    let shutdown = tokio_util::sync::CancellationToken::new();
     let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
     for user in ["macro|owner@example.com", "macro|other@example.com"] {
         flags.set(
@@ -178,7 +178,25 @@ async fn computer_route_access(
             )])),
         );
     }
-    let harnesses = Arc::new(HarnessServiceImpl::new(repo, MockComputerTeamAgents::new()));
+    let mut team_agents = MockComputerTeamAgents::new();
+    team_agents
+        .expect_team_agents_of()
+        .returning(move |computers| {
+            let agents = team_agent
+                .into_iter()
+                .flat_map(|agent| {
+                    computers.iter().map(move |computer| {
+                        (
+                            *computer,
+                            macro_user_id::user_id::MacroUserIdStr::try_from(agent.to_owned())
+                                .unwrap(),
+                        )
+                    })
+                })
+                .collect();
+            Box::pin(async move { Ok(agents) })
+        });
+    let harnesses = Arc::new(HarnessServiceImpl::new(repo, team_agents));
     // The repo mock expects no login write; harnessd records every request.
     let transport = Arc::new(crate::computers::harnessd::fakes::FakeHarnessd::new(|_| {
         harnessd_protocol::Response::SignedOut {
@@ -198,6 +216,23 @@ async fn computer_route_access(
         fleet_attachment,
         &tasks,
     );
+    (app, transport, tasks)
+}
+
+async fn computer_route_access(
+    enabled: bool,
+    only_route: Option<&str>,
+    fleet_attachment: FleetAttachment,
+) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use harness_id::HarnessId;
+    use tower::ServiceExt as _;
+
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let (app, transport, tasks) = claude_routes(enabled, fleet_attachment, None);
     let mode_url = format!("/harnesses/{}/claude-mode", HarnessId::TEST_A);
     let response = app
         .clone()
@@ -324,6 +359,43 @@ async fn computer_route_access(
     shutdown.cancel();
     tasks.close();
     tasks.wait().await;
+}
+
+/// An agent teammate runs on Macro's model access: no route signs its
+/// computer in to Claude, out of it, or reads a Claude mode for it.
+#[tokio::test]
+async fn an_agent_teammates_computer_has_no_claude_sign_in() {
+    use axum::{body::Body, http::Request, http::StatusCode};
+    use harness_id::HarnessId;
+    use tower::ServiceExt as _;
+
+    let (app, transport, _tasks) = claude_routes(
+        true,
+        FleetAttachment::Attached,
+        Some("macro|agent@example.com"),
+    );
+    for (method, suffix, body) in [
+        ("GET", "claude-mode", ""),
+        ("POST", "claude-sign-in", ""),
+        ("POST", "claude-sign-in/complete", r#"{"code":"test-code"}"#),
+        ("POST", "claude-sign-out", ""),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/harnesses/{}/{suffix}", HarnessId::TEST_A))
+                    .header("authorization", "Bearer owner")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{suffix}");
+    }
+    assert!(transport.requests.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -637,7 +709,11 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
             )])),
         );
     }
-    let harnesses = Arc::new(HarnessServiceImpl::new(repo, MockComputerTeamAgents::new()));
+    let mut team_agents = MockComputerTeamAgents::new();
+    team_agents
+        .expect_team_agents_of()
+        .returning(|_| Box::pin(async { Ok(Default::default()) }));
+    let harnesses = Arc::new(HarnessServiceImpl::new(repo, team_agents));
     let transport = Arc::new(crate::computers::harnessd::fakes::FakeHarnessd::new(|_| {
         harnessd_protocol::Response::SignInStarted {
             agent: harnessd_protocol::AgentProvider::Claude,

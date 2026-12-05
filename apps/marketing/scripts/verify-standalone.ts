@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import path from 'node:path';
-import ts from 'typescript';
+import ts from 'typescript6';
 
 export interface BoundaryViolation {
   file: string;

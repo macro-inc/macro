@@ -90,60 +90,60 @@ build_dev_service_images:
 
 # Build all lambda functions
 build_lambdas compiler="":
-    ulimit -n 10240 && just services/docx_unzip_handler/build {{compiler}}
-    ulimit -n 10240 && just services/call_recording_preview_handler/build {{compiler}}
-    ulimit -n 10240 && just services/delete_chat_handler/build {{compiler}}
-    ulimit -n 10240 && just services/organization_retention_handler/build {{compiler}}
-    ulimit -n 10240 && just services/organization_retention_trigger/build {{compiler}}
-    ulimit -n 10240 && just services/upload_extractor_lambda_trigger/build {{compiler}}
-    ulimit -n 10240 && just services/upload_extractor_lambda_handler/build {{compiler}}
-    ulimit -n 10240 && just services/worker_trigger/build {{compiler}}
-    ulimit -n 10240 && just services/dataloss_prevention_handler/build {{compiler}}
-    ulimit -n 10240 && just services/search_upload_handler/build {{compiler}}
-    ulimit -n 10240 && just services/document_text_extractor/build {{compiler}}
-    ulimit -n 10240 && just services/document_upload_finalizer_handler/build {{compiler}}
-    ulimit -n 10240 && just services/email_suppression_handler/build {{compiler}}
-    ulimit -n 10240 && just services/deleted_item_poller/build {{compiler}}
-    ulimit -n 10240 && just services/email_refresh_handler/build {{compiler}}
-    ulimit -n 10240 && just services/user_link_cleanup_handler/build {{compiler}}
-    ulimit -n 10240 && just services/notification_retention_handler/build {{compiler}}
-    ulimit -n 10240 && just services/email_scheduled_handler/build {{compiler}}
-    ulimit -n 10240 && just services/email_sfs_delete_handler/build {{compiler}}
-    ulimit -n 10240 && just services/image_optimizer/build {{compiler}}
+    ulimit -n 10240 && just services/docx_unzip_service/build {{compiler}}
+    ulimit -n 10240 && just services/call_recording_preview_service/build {{compiler}}
+    ulimit -n 10240 && just services/delete_chat_service/build {{compiler}}
+    ulimit -n 10240 && just services/organization_retention_service/build {{compiler}}
+    ulimit -n 10240 && just services/organization_retention_trigger_service/build {{compiler}}
+    ulimit -n 10240 && just services/upload_extractor_lambda_trigger_service/build {{compiler}}
+    ulimit -n 10240 && just services/upload_extractor_service/build {{compiler}}
+    ulimit -n 10240 && just services/worker_trigger_service/build {{compiler}}
+    ulimit -n 10240 && just services/dataloss_prevention_service/build {{compiler}}
+    ulimit -n 10240 && just services/search_upload_service/build {{compiler}}
+    ulimit -n 10240 && just services/document_text_extractor_service/build {{compiler}}
+    ulimit -n 10240 && just services/document_upload_finalizer_service/build {{compiler}}
+    ulimit -n 10240 && just services/email_suppression_service/build {{compiler}}
+    ulimit -n 10240 && just services/deleted_item_poller_service/build {{compiler}}
+    ulimit -n 10240 && just services/email_refresh_service/build {{compiler}}
+    ulimit -n 10240 && just services/user_link_cleanup_service/build {{compiler}}
+    ulimit -n 10240 && just services/notification_retention_service/build {{compiler}}
+    ulimit -n 10240 && just services/email_scheduled_service/build {{compiler}}
+    ulimit -n 10240 && just services/email_sfs_delete_service/build {{compiler}}
+    ulimit -n 10240 && just services/image_optimizer_service/build {{compiler}}
 
 # TESTING
 
 # Copies over necessary .env files for sqlx tests
 setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/contacts/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/delete_chat_handler/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_sfs_delete_handler/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/delete_chat_service/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_sfs_delete_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/scheduled_action/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notification_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notification/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email_db_client/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_refresh_handler/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_refresh_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms_db_client/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_text_extractor/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_handler/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_trigger/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_handler/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/sha_cleanup_worker/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_text_extractor_service/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_service/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_trigger_service/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_service/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/sha_cleanup_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/roles_and_permissions/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/teams/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/frecency/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/favorites/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/reminders/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/slack_integration/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/slack_import_worker/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/slack_import_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/user_api_key/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/soup/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/system_properties/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/properties/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/name_search/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_scheduled_handler/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_scheduled_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/saved_views/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/channels/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/documents/.env
@@ -168,7 +168,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/task_dedup/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/crm/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/bots/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/call_recording_preview_handler/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/call_recording_preview_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/share_permission_db_utils/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai_billing/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/webhook/.env

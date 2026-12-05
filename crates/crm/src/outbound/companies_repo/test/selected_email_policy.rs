@@ -3,6 +3,7 @@
 
 use super::helpers::*;
 use crate::domain::auth::CrmMemberAccess;
+use crate::domain::email_policy_api::EmailPolicyActor;
 use crate::domain::email_privacy::{EmailPrivacyChange, EmailPrivacyRepository};
 use crate::domain::email_rules::{
     EmailInclusionRule, EmailRuleDefinitionError, EmailRuleSet, MAX_EMAIL_RULE_BYTES,
@@ -99,6 +100,7 @@ async fn crm_viewing_denial_preserves_private_policy_control(pool: PgPool) -> an
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -283,6 +285,7 @@ async fn compatible_readers_recognize_selected_and_old_writes_cannot_expand_it(
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: true,
                 link_id: Some(link),
@@ -297,6 +300,7 @@ async fn compatible_readers_recognize_selected_and_old_writes_cannot_expand_it(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,

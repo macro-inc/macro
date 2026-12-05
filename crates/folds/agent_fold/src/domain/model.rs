@@ -52,7 +52,7 @@ pub use elicitation::{
     ElicitationProperty, ElicitationPropertySchema, ElicitationRequest, ElicitationRequestId,
     ElicitationSchema, PendingElicitation,
 };
-pub use event::{FoldEvent, OwnedFoldEvent};
+pub use event::{FoldEvent, OwnedFoldEvent, coalesce};
 pub use interaction::{PendingInteraction, PendingPermission, PendingToolApproval};
 pub use metadata::{
     AvailableCommand, Harness, ModelOption, SessionMetadata, SessionNotification, TurnState,

@@ -128,6 +128,7 @@ test("through the agent's relay a script presents only its capability, and the v
   const realKey = 'mak_real-agent-key';
   const stub = stubVault({ clock, teamId, agentKey: realKey });
   const relay = relayHandler({
+    gate: async () => undefined,
     targets: { storage: 'https://gateway.example.com/dss' },
     capability: 'capability-token',
     apiKey: realKey,

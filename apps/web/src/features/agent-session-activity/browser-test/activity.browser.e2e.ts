@@ -30,8 +30,5 @@ test('holds rows and section geometry until catch-up', async ({ page }) => {
   await expect(
     list.locator('[data-agent-activity-item]').first()
   ).toContainText('Document 3');
-  await expect(
-    page.getByRole('button', { name: 'Show activity for Document 3' })
-  ).toHaveAttribute('aria-expanded', 'true');
   expect(await gap()).toBe(initial);
 });

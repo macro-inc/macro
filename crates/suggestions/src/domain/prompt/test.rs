@@ -67,3 +67,24 @@ fn every_trigger_has_its_own_occasion() {
         .contains("asked for fresh suggestions")
     );
 }
+
+/// Search takes one- and two-character words, so the brief sets no minimum
+/// length for the session's searches.
+#[test]
+fn the_brief_sets_no_minimum_length_for_searches() {
+    use strum::IntoEnumIterator as _;
+    let now = Utc.with_ymd_and_hms(2026, 11, 10, 18, 30, 0).unwrap();
+    for trigger in GenerationTrigger::iter() {
+        let text = brief(trigger, "Europe/Paris", now, "", "a-model").to_lowercase();
+        for minimum in [
+            "at least 3 characters",
+            "at least three characters",
+            "3+ characters",
+        ] {
+            assert!(
+                !text.contains(minimum),
+                "{trigger:?} brief says {minimum:?}"
+            );
+        }
+    }
+}

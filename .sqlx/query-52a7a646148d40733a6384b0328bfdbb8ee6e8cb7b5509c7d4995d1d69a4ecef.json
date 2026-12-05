@@ -121,6 +121,18 @@
       ]
     },
     "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
       true,
       true,
       true,
@@ -129,20 +141,8 @@
       true,
       true,
       true,
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true
+      null,
+      null
     ]
   },
   "hash": "52a7a646148d40733a6384b0328bfdbb8ee6e8cb7b5509c7d4995d1d69a4ecef"

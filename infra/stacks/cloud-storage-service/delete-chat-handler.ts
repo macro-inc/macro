@@ -6,7 +6,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 
 const LAMBDA_BASE_NAME = 'delete_chat_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${LAMBDA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/delete_chat_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBDA_BASE_NAME}/bootstrap.zip`;
 
 export type DeleteChatHandlerEnvVars = {

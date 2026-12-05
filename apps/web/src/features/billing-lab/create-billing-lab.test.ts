@@ -142,6 +142,7 @@ describe('billing lab actions', () => {
       kind: 'subscription',
       tier: 'business',
       interval: 'year',
+      seats: 1,
     });
     const complete = free.completePayment();
     await vi.runAllTimersAsync();
@@ -177,5 +178,78 @@ describe('billing lab actions', () => {
     expect(lab.cycleDialogPlan()).toBe('business');
     lab.selectScenario('free');
     expect(lab.cycleDialogPlan()).toBeNull();
+  });
+
+  it('upgrades a free team by buying a seat for every member', async () => {
+    const lab = createBillingLab('free-team-owner');
+    expect(lab.surface()).toBe('billing');
+    expect(lab.billing.hasPaid()).toBe(false);
+    expect(lab.billing.teamRole()).toBe('owner');
+    const checkout = lab.billing.checkout('business', 'month');
+    await vi.runAllTimersAsync();
+    await checkout;
+    expect(lab.payment()).toEqual({
+      kind: 'subscription',
+      tier: 'business',
+      interval: 'month',
+      seats: 4,
+    });
+    const complete = lab.completePayment();
+    await vi.runAllTimersAsync();
+    await complete;
+    expect(lab.state().tier).toBe('business');
+    expect(lab.billing.teamSeatDescription()).toBe(
+      '4 users • 4 Business seats'
+    );
+    expect(lab.notice()).toBe(
+      'Team upgraded: 4 Business seats, one per member'
+    );
+  });
+
+  it('opens Team settings from Billing for a team owner', () => {
+    const lab = createBillingLab('team-owner');
+    lab.billing.openTeamSettings?.();
+    expect(lab.surface()).toBe('team');
+    expect(lab.team.members()).toHaveLength(4);
+  });
+
+  it('offers a free team member no plans and bills them nothing', () => {
+    const lab = createBillingLab('free-team-member');
+    expect(lab.billing.teamRole()).toBe('member');
+    expect(lab.billing.canChangePlan()).toBe(false);
+    expect(lab.billing.billedThroughTeam()).toBe(false);
+    expect(lab.billing.tier()).toBe('free');
+  });
+
+  it('opens the seat scenario on Team settings with a pending downgrade', () => {
+    const lab = createBillingLab('team-owner-seats');
+    expect(lab.surface()).toBe('team');
+    expect(lab.team.seats()?.scheduled).toEqual({
+      'macro|ada@example.com': { plan: 'premium' },
+    });
+    expect(createBillingLab('free-team-owner').team.seats()).toBeUndefined();
+  });
+
+  it('fails one seat change without moving the seat', async () => {
+    const lab = createBillingLab('team-owner-seats');
+    lab.setFailNext(true);
+    const member = lab.team
+      .members()
+      .find((item) => item.user_id === 'macro|lee@example.com');
+    if (!member) throw new Error('missing member');
+    lab.team.seats()?.onChange(member, 'max');
+    await vi.runAllTimersAsync();
+    expect(lab.notice()).toBe('Seat change failed — simulated request error');
+    expect(
+      lab.state().team?.find((item) => item.userId === member.user_id)?.plan
+    ).toBe('premium');
+  });
+
+  it('buys one seat for a person without a team', async () => {
+    const lab = createBillingLab('free');
+    const checkout = lab.billing.checkout('premium', 'month');
+    await vi.runAllTimersAsync();
+    await checkout;
+    expect(lab.payment()).toMatchObject({ kind: 'subscription', seats: 1 });
   });
 });

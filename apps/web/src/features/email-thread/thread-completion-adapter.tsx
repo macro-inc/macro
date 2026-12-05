@@ -81,6 +81,7 @@ export function createThreadCompletionAdapter(
                   'email-thread'
                 );
               },
+              keepFocus: true,
             },
           ],
           duration: 3_000,

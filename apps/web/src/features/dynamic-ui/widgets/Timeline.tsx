@@ -1,38 +1,13 @@
 import { ItemPreview } from '@core/component/ItemPreview';
-import type { ItemType } from '@service-storage/client';
 import { cn } from '@ui';
 import { For, Show } from 'solid-js';
-import { match } from 'ts-pattern';
+import { previewEntity } from '../core/preview-entity';
 import { TEXT } from '../tokens';
-import type { EntityRef, WidgetOf } from '../view';
+import type { WidgetOf } from '../view';
 
 export type TimelineProps = Omit<WidgetOf<'timeline'>, 'type'>;
 
 type TimelineEvent = TimelineProps['events'][number];
-
-function toItemType(type: EntityRef['type']): ItemType | undefined {
-  return match<EntityRef['type'], ItemType | undefined>(type)
-    .with('email_thread', () => 'email')
-    .with('foreign_entity', () => 'foreign')
-    .with(
-      'user',
-      'team',
-      'static_file',
-      'reminder',
-      'skill',
-      'agent_session',
-      'scheduled_action',
-      'initiative',
-      'crm_pipeline',
-      // A database and its rows are their own entity kinds, not cloud-storage
-      // items.
-      'database',
-      'database_row',
-      'external_chat',
-      () => undefined
-    )
-    .otherwise((itemType) => itemType);
-}
 
 /**
  * Left gutter for a single timeline item: a dot offset down to line up with the
@@ -124,19 +99,12 @@ function TimeLineItem(props: {
             large for an inline timeline mention, so we render ItemPreview
             directly instead. */}
         <Show
-          when={
-            props.event.entity?.type === 'database'
-              ? undefined
-              : props.event.entity
-          }
+          when={props.event.entity && previewEntity(props.event.entity)}
+          keyed
         >
           {(entity) => (
             <div class="mt-0.5 w-fit max-w-full">
-              <ItemPreview
-                id={entity().id}
-                type={toItemType(entity().type)}
-                class="ring-0"
-              />
+              <ItemPreview {...entity} class="ring-0" />
             </div>
           )}
         </Show>

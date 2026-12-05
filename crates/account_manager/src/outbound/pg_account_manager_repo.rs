@@ -210,6 +210,31 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             .collect()
     }
 
+    async fn latest_between(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        counterparty: &MacroUserIdStr<'_>,
+    ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        let row = sqlx::query_as!(
+            GrantRow,
+            r#"
+            SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
+                created_at, claimed_at, last_used_at
+            FROM account_manager_grants
+            WHERE (managed_user_id = $1 AND manager_user_id = $2)
+               OR (managed_user_id = $2 AND manager_user_id = $1)
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            "#,
+            user.as_ref(),
+            counterparty.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        grant(row)
+    }
+
     async fn respond(
         &self,
         id: Uuid,

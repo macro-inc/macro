@@ -24,6 +24,20 @@ export class AccountManagerNamespace {
   }
 
   /**
+   * The newest grant between the caller and `user`, whichever side manages, in any status. `undefined` when they have never had one.
+   *
+   * @readonly
+   */
+  async between(user: User): Promise<AccountManagerGrant | undefined> {
+    const { grant } = unwrap(
+      await this.client.storage.getAccountManagerPair({
+        path: { counterparty_id: user.id },
+      }),
+    );
+    return grant ? AccountManagerGrant.from(this.client, grant) : undefined;
+  }
+
+  /**
    * Ask to manage `user`'s account, in your DM. The caller must be an agent account and `user` a person.
    *
    * @write

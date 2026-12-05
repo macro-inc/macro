@@ -35,7 +35,8 @@ impl SearchType {
     /// Normalize a provider-selected category span, never the source draft itself.
     pub fn from_scope(scope: Option<&str>) -> Result<Self, InputError> {
         match scope.map(str::trim).map(str::to_lowercase).as_deref() {
-            None | Some("all") => Ok(Self::All),
+            // The fallback model sometimes writes JSON null as a string.
+            None | Some("all" | "null") => Ok(Self::All),
             Some(
                 "channel" | "channels" | "message" | "messages" | "channel message"
                 | "channel messages" | "dm" | "dms" | "direct message" | "direct messages",
@@ -52,6 +53,23 @@ impl SearchType {
             Some("calendar" | "event" | "events" | "calendar event" | "calendar events") => {
                 Ok(Self::Calendar)
             }
+            // A draft naming no category answers what the person did, in its
+            // own words, when the scope prompt lists the verb; Clairic can only
+            // answer words the draft holds. Mail and messages keep their own
+            // types; what they wrote, made, shared or sent is a document, whose
+            // author is the person. Whole words only, so that "postmortem" or
+            // "sent emails" is still refused.
+            Some("emailed" | "mailed") => Ok(Self::Email),
+            Some("messaged" | "posted" | "post" | "posts" | "said" | "say" | "says") => {
+                Ok(Self::Channels)
+            }
+            Some(
+                "wrote" | "write" | "writes" | "written" | "made" | "make" | "makes" | "created"
+                | "create" | "creates" | "shared" | "share" | "shares" | "sent" | "send" | "sends"
+                | "put together"
+                // Clairic has cut "write" short to this.
+                | "writ",
+            ) => Ok(Self::DocumentOrFile),
             _ => Err(InputError::Extraction),
         }
     }
@@ -199,6 +217,43 @@ pub struct DocumentSearchSuggestions {
     pub author: Vec<String>,
 }
 
+impl DocumentSearchSuggestions {
+    /// A query holding only the author clause ("from Person A", or the name
+    /// alone), with or without the kind of item asked for ("documents from
+    /// Person A"), repeats the filters; searching for it as text would hide the
+    /// author's documents, so it is dropped. Any other word keeps the whole
+    /// query, type words included ("budget documents").
+    fn without_author_echo(mut self) -> Self {
+        let Some(query) = &self.query else {
+            return self;
+        };
+        if self.author.is_empty() {
+            return self;
+        }
+        // Longest first, so a name that starts another ("Julia" in "Julia
+        // Smith") cannot take part of it whatever order the authors come in.
+        let mut names: Vec<String> = self
+            .author
+            .iter()
+            .map(|author| author.trim().to_lowercase())
+            .collect();
+        names.sort_by_key(|name| std::cmp::Reverse(name.len()));
+        let mut rest = format!(" {} ", query.to_lowercase());
+        for name in &names {
+            rest = rest.replace(&format!(" {name} "), " ");
+        }
+        if rest.split_whitespace().all(|word| {
+            matches!(
+                word,
+                "from" | "by" | "document" | "documents" | "doc" | "docs" | "file" | "files"
+            )
+        }) {
+            self.query = None;
+        }
+        self
+    }
+}
+
 /// Message filters remain display names until resolved against the user's directory.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, ToSchema, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -313,6 +368,12 @@ impl<F: FieldExtractor + SearchExtractor> FieldExtractor for WithSearchExtractio
         if fields.search_type() != search_type {
             return Err(InputError::Extraction);
         }
+        let fields = match fields {
+            SearchSuggestions::DocumentOrFile(fields) => {
+                SearchSuggestions::DocumentOrFile(fields.without_author_echo())
+            }
+            fields => fields,
+        };
         Ok(InputSuggestions::Search(fields))
     }
 }

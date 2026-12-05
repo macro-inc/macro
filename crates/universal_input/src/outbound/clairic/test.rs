@@ -467,7 +467,11 @@ async fn truncated_results_are_metered_and_rejected() {
 
 #[tokio::test]
 async fn http_failures_are_not_retried_before_domain_fallback() {
-    for status in [401, 429, 503] {
+    for (status, kind) in [
+        (401, "unavailable"),
+        (429, "rate_limited"),
+        (503, "unavailable"),
+    ] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .respond_with(ResponseTemplate::new(status))
@@ -482,16 +486,15 @@ async fn http_failures_are_not_retried_before_domain_fallback() {
             &server.uri(),
         )
         .unwrap();
-        assert!(matches!(
-            extractor
-                .extract_search(
-                    &input(InputIntent::Search, "find launch"),
-                    SearchType::Channels,
-                    usage()
-                )
-                .await,
-            Err(InputError::Extraction)
-        ));
+        let error = extractor
+            .extract_search(
+                &input(InputIntent::Search, "find launch"),
+                SearchType::Channels,
+                usage(),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.telemetry_kind(), kind, "{status}");
         assert!(recorder.0.lock().unwrap().is_empty());
     }
 }
@@ -577,8 +580,80 @@ async fn a_stalled_provider_returns_control_to_the_fallback() {
                 usage()
             )
             .await,
-        Err(InputError::Extraction)
+        Err(InputError::Timeout)
     ));
+}
+
+/// Answers every search type question, standing in for the fallback model.
+struct FallbackStandIn;
+impl crate::domain::search::SearchExtractor for FallbackStandIn {
+    async fn select_search_type(
+        &self,
+        _: &ExtractInputRequest,
+        _: UsageContext,
+    ) -> Result<SearchType, InputError> {
+        Ok(SearchType::All)
+    }
+    async fn extract_search(
+        &self,
+        _: &ExtractInputRequest,
+        _: SearchType,
+        _: UsageContext,
+    ) -> Result<crate::domain::search::SearchSuggestions, InputError> {
+        Err(InputError::Extraction)
+    }
+}
+
+#[tokio::test]
+async fn the_failover_records_why_clairic_was_passed_over() {
+    use crate::domain::search::SearchExtractor;
+    use tracing::Instrument;
+    crate::test_spans::install();
+    for (reason, answer) in [
+        (
+            "timeout",
+            ResponseTemplate::new(200).set_delay(Duration::from_millis(200)),
+        ),
+        ("rate_limited", ResponseTemplate::new(429)),
+        ("unavailable", ResponseTemplate::new(503)),
+        ("invalid_extraction", ResponseTemplate::new(200)),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(answer)
+            .mount(&server)
+            .await;
+        let mut clairic = ClairicFieldExtractor::with_base_url(
+            ACCOUNT,
+            "test-token",
+            Arc::new(Recorder::default()),
+            &server.uri(),
+        )
+        .unwrap();
+        if reason == "timeout" {
+            clairic.client = Client::builder()
+                .timeout(Duration::from_millis(50))
+                .build()
+                .unwrap();
+        }
+        let extractor = crate::domain::FallbackFieldExtractor::new(Some(clairic), FallbackStandIn);
+        let search_type = extractor
+            .select_search_type(&input(InputIntent::Search, "find launch"), usage())
+            .instrument(tracing::info_span!("failover_reason_test"))
+            .await;
+        assert_eq!(search_type.unwrap(), SearchType::All, "{reason}");
+        let spans = crate::test_spans::closed("universal_input.failover", "failover_reason_test");
+        let fields = spans.last().expect("the failover span closed");
+        assert_eq!(
+            fields.get("input.fallback_reason").map(String::as_str),
+            Some(reason)
+        );
+        assert_eq!(
+            fields.get("input.provider_path").map(String::as_str),
+            Some("fallback"),
+            "{reason}"
+        );
+    }
 }
 
 #[tokio::test]

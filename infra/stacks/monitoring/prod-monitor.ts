@@ -45,6 +45,11 @@ export function prodMonitor(
      * complete: a monitor reads an unfinished bucket as it is.
      */
     evaluationDelay?: number;
+    /**
+     * Required by, and only allowed with, a calendar-aligned `current_*`
+     * query: where its cumulative window starts.
+     */
+    evaluationWindow?: datadog.types.input.MonitorSchedulingOptionEvaluationWindow;
   }
 ): datadog.Monitor {
   return new datadog.Monitor(
@@ -79,6 +84,11 @@ export function prodMonitor(
       ...(args.evaluationDelay === undefined
         ? {}
         : { evaluationDelay: args.evaluationDelay }),
+      ...(args.evaluationWindow === undefined
+        ? {}
+        : {
+            schedulingOptions: [{ evaluationWindows: [args.evaluationWindow] }],
+          }),
     },
     // The message mentions the GoAlert webhooks, which must exist first.
     { dependsOn: goalertWebhooks }

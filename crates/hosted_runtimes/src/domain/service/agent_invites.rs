@@ -4,10 +4,9 @@
 
 use super::{Clock, ComputerError, ComputerService, internal};
 use crate::domain::agent::ComputerAgents;
-use crate::domain::lifecycle::{BILLING_BACKOFF, Effect, EffectWorker, backoff};
+use crate::domain::lifecycle::{AGENT_UNDO_BACKOFF, Effect, EffectWorker, backoff};
 use crate::domain::ports::{
-    AgentInvites, Billing, CompPolicy, ComputerRepo, FleetAttachmentSource, HostScope,
-    PendingEffect,
+    AgentInvites, ComputerRepo, FleetAttachmentSource, HostScope, PaidPlan, PendingEffect,
 };
 
 /// Effects one pass takes.
@@ -17,13 +16,12 @@ const AGENT_LEASE: chrono::Duration = chrono::Duration::minutes(2);
 /// Attempts before an undo is given up and paged.
 pub const MAX_AGENT_ATTEMPTS: u32 = 10;
 
-impl<Repo, Bill, Time, Attachment, Policy> ComputerService<Repo, Bill, Time, Attachment, Policy>
+impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
 where
     Repo: ComputerRepo + ComputerAgents,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 {
     /// Take back the agents of released computers through `invites`. One
     /// failing undo is retried later and never blocks the others.
@@ -96,7 +94,7 @@ where
             .retry_effect(
                 pending.id,
                 error.to_string(),
-                now + backoff(BILLING_BACKOFF, attempt),
+                now + backoff(AGENT_UNDO_BACKOFF, attempt),
             )
             .await
             .map_err(internal)

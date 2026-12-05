@@ -15,7 +15,7 @@ fn power_refused() -> Event {
 fn gave_up_with(failure: Failure) -> ComputerState {
     ComputerState {
         failure: Some(failure),
-        ..billed(Phase::Crashed {
+        ..running_on(Phase::Crashed {
             restarts: 0,
             retry: None,
         })
@@ -45,7 +45,7 @@ fn an_agent_that_reports_online_after_its_deadline_recovers_its_computer() {
 fn a_giving_up_computer_keeps_its_live_macrod_connection() {
     let running = ComputerState {
         macrod_connected: true,
-        ..billed(Phase::Running)
+        ..running_on(Phase::Running)
     };
 
     let (failed, _) = apply(&running, power_refused());
@@ -56,7 +56,7 @@ fn a_giving_up_computer_keeps_its_live_macrod_connection() {
 
 #[test]
 fn macrod_reconnecting_recovers_a_computer_whose_power_effect_gave_up() {
-    let (failed, _) = apply(&billed(Phase::Running), power_refused());
+    let (failed, _) = apply(&running_on(Phase::Running), power_refused());
 
     let (recovered, effects) = apply(&failed, Event::MacrodConnected);
 
@@ -70,7 +70,7 @@ fn macrod_reconnecting_recovers_a_computer_whose_power_effect_gave_up() {
 fn macrod_reconnecting_recovers_a_computer_that_kept_crashing() {
     let crashing = ComputerState {
         recent_crashes: vec![now() - Duration::minutes(4), now() - Duration::minutes(2)],
-        ..billed(Phase::Running)
+        ..running_on(Phase::Running)
     };
     let (failed, _) = apply(&crashing, Event::VmCrashed);
     assert_eq!(failed.failure, Some(Failure::KeptCrashing));
@@ -182,7 +182,7 @@ fn a_macrod_that_cannot_take_an_agent_fails_the_give_up_it_would_have_ended() {
 
 #[test]
 fn a_macrod_that_cannot_take_an_agent_still_recovers_a_person_computer() {
-    let (failed, _) = apply(&billed(Phase::Running), power_refused());
+    let (failed, _) = apply(&running_on(Phase::Running), power_refused());
 
     let (after, _) = apply(&failed, Event::MacrodConnectedWithoutAgentHandOff);
 

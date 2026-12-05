@@ -8,7 +8,8 @@ import {
   cleanNeed,
   parseSwitch,
   readAsks,
-  switchModel,
+  switchOutcome,
+  switchRole,
   topicOf,
   type Weigh,
   weigh,
@@ -259,7 +260,7 @@ test('the prompt names what counts for nothing, carries both sides, and marks th
 
 test('the model is asked once, and a failure or a muddle is a stay with the reason on record', async () => {
   const input = { name: 'Cy', words: 'come', topic: 't', current: 'x' };
-  const asked: string[][] = [];
+  const asked: [string, unknown][] = [];
   const go = weigh(async (prompt, model) => {
     asked.push([prompt, model]);
     return '{"switch":true,"reason":"prod is down","need":"prod"}';
@@ -270,7 +271,7 @@ test('the model is asked once, and a failure or a muddle is a stay with the reas
     need: 'prod',
     by: 'model',
   });
-  expect(asked).toEqual([[weighPrompt(input), switchModel]]);
+  expect(asked).toEqual([[weighPrompt(input), switchRole]]);
   const down = weigh(() => Promise.reject(new Error('claude exited 1')));
   expect(await down(input)).toEqual({
     go: false,
@@ -412,4 +413,16 @@ test('fake model says go: the asker hears one line, the room hears who and why, 
   expect(back.weigh).toEqual([]);
   expect(back.leaving).toBeNull();
   expect(back.closeAsks.map(({ why }) => why)).toContain('moved too recently');
+});
+
+test("a switch judgment's span says switch, stay or unreadable, never its reason", () => {
+  expect(
+    switchOutcome(parseSwitch('{"switch": true, "reason": "they need me"}'))
+  ).toEqual({ label: 'switch' });
+  expect(
+    switchOutcome(parseSwitch('{"switch": false, "reason": "no"}'))
+  ).toEqual({ label: 'stay' });
+  expect(switchOutcome(parseSwitch('garbled'))).toEqual({
+    label: 'unreadable',
+  });
 });

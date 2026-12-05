@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH seat AS (DELETE FROM team_agents WHERE user_id = $1)\n            UPDATE \"User\" SET \"deactivatedAt\" = COALESCE(\"deactivatedAt\", now())\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1c955d3be2d22f8c2df5883bb6f30c4b2817e902e12653d8bc69559f4210ff3c"
+}

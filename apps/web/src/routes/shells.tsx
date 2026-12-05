@@ -1,4 +1,5 @@
 import { CreateContextProvider } from '@app/features/command/context/create-context';
+import { useInterfaceLanguageSync } from '@app/lib/i18n/use-interface-language-sync';
 import { SplitRouter, useSplitRouter } from '@app/lib/split-router';
 import { AppProviders } from '@components/app/AppProviders';
 import { dismissBootShell } from '@components/app/boot-shell';
@@ -51,11 +52,23 @@ function FocusedPage(props: ParentProps) {
   );
 }
 
-/** Booking links keep a native exit outside the lazy page/loading boundary. */
+function InterfaceLanguageSync() {
+  useInterfaceLanguageSync();
+  return null;
+}
+
+/**
+ * Booking links keep a native exit outside the lazy page/loading boundary.
+ * Guests see the browser's language; a signed-in visitor sees their own.
+ */
 export function FocusedShell(): JSX.Element {
   useDismissBootShell();
+  const isAuthenticated = useIsAuthenticated();
   return (
     <PublicBookingShell>
+      <Show when={isAuthenticated() === true}>
+        <InterfaceLanguageSync />
+      </Show>
       <ImperativeDialogHost />
       <SplitRouter.Outlet />
     </PublicBookingShell>

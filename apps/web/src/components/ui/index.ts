@@ -150,7 +150,7 @@ export type {
 export { InputGroup, inputGroupVariants } from './components/InputGroup';
 export { InvertUtil } from './components/InvertUtil';
 export { Item, type ItemProps } from './components/Item';
-export { Layer } from './components/Layer';
+export { Layer, MenuLayer } from './components/Layer';
 export { LogoProgress } from './components/LogoProgress';
 export type { NavRowProps } from './components/NavRow';
 export { NavRow } from './components/NavRow';
@@ -241,6 +241,7 @@ export { Toolbar } from './components/Toolbar';
 export type { TooltipClassOptions } from './components/Tooltip';
 export { Tooltip, tooltipClasses } from './components/Tooltip';
 export { UserMessageBubble } from './components/UserMessageBubble';
+export { copyFromMenu } from './utils/announce-copied';
 export { cn } from './utils/classname';
 export type { CtrlJKMenuNavigationOptions } from './utils/menuKeyboardNavigation';
 export {

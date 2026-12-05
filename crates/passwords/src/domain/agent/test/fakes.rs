@@ -1,6 +1,9 @@
 use crate::domain::{
     agent::{
-        AgentAccessRow, AgentAction, DirectoryAgent, StoredRequest, StoredRequestStatus, ports::*,
+        AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequest,
+        StoredRequestStatus,
+        credential_request::{CredentialRequestStatus, Settlement, StoredCredentialRequest},
+        ports::*,
     },
     models::*,
     service::test::fakes::{FakeEnrollment, FakeRepository},
@@ -90,8 +93,75 @@ pub struct FakeAgents {
     pub deferred: Mutex<Vec<Uuid>>,
     /// Committed credential hints and the ids delivered.
     pub credential_events: Mutex<Vec<CredentialEvent>>,
+    /// Credential requests by id.
+    pub credential_requests: Mutex<HashMap<Uuid, StoredCredentialRequest>>,
+    /// Committed credential request events.
+    pub request_events: Mutex<Vec<CredentialRequestEvent>>,
 }
 impl FakeAgents {
+    /// Settle an open, unexpired card with its `answered` event.
+    fn settle_card(
+        &self,
+        card: &CardSettlement,
+        access_request: Option<Uuid>,
+    ) -> Result<StoredCredentialRequest, Error> {
+        let mut requests = self.credential_requests.lock().unwrap();
+        let stored = requests
+            .get_mut(&card.request)
+            .filter(|stored| {
+                stored.team == card.team
+                    && stored.status == CredentialRequestStatus::Open
+                    && stored.expires_at > chrono::Utc::now()
+            })
+            .ok_or(Error::Conflict)?;
+        stored.status = card.settlement.into();
+        stored.item = card.item;
+        stored.access_request = match card.settlement {
+            Settlement::PendingReview => Some(access_request.ok_or(Error::Invalid)?),
+            Settlement::Answered | Settlement::Declined => None,
+        };
+        stored.answered_by = Some(card.answered_by.clone());
+        stored.answered_at = Some(chrono::Utc::now());
+        let settled = stored.clone();
+        self.request_events
+            .lock()
+            .unwrap()
+            .push(CredentialRequestEvent {
+                id: Uuid::now_v7(),
+                kind: CredentialRequestEventKind::Answered,
+                request: settled.clone(),
+                traceparent: None,
+            });
+        Ok(settled)
+    }
+
+    /// Settle the cards awaiting vault request `access_request`'s review, as
+    /// the transition that resolves it does.
+    fn settle_reviewed(&self, access_request: Uuid, approved: bool) {
+        let mut requests = self.credential_requests.lock().unwrap();
+        for stored in requests.values_mut().filter(|stored| {
+            stored.status == CredentialRequestStatus::PendingReview
+                && stored.access_request == Some(access_request)
+        }) {
+            stored.status = if approved {
+                CredentialRequestStatus::Answered
+            } else {
+                stored.item = None;
+                CredentialRequestStatus::Declined
+            };
+            stored.access_request = None;
+            self.request_events
+                .lock()
+                .unwrap()
+                .push(CredentialRequestEvent {
+                    id: Uuid::now_v7(),
+                    kind: CredentialRequestEventKind::Answered,
+                    request: stored.clone(),
+                    traceparent: None,
+                });
+        }
+    }
+
     /// Whether `id` already names an audit entry of the item other than this
     /// publisher's own entry for the same action.
     fn audit_identity_taken(&self, item: ItemId, id: Uuid, publisher: &IntentAgent) -> bool {
@@ -258,6 +328,42 @@ impl AgentRepository for FakeAgents {
         rows.truncate(usize::from(limit));
         Ok(rows)
     }
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let records = self.items.records.lock().unwrap();
+        let rows = self.rows.lock().unwrap();
+        let mut found: Vec<(Record, Option<AgentAccessRow>)> = records
+            .iter()
+            .filter(|(id, record)| {
+                record.metadata.team_id == team
+                    && !record.deleting
+                    && creator.is_none_or(|creator| record.user_id.as_ref() == creator.as_ref())
+                    && after.is_none_or(|after| **id > after.0)
+            })
+            .filter_map(|(id, record)| {
+                let row = rows.get(&(*id, agent.as_ref().to_owned())).cloned();
+                let granted = record.grants.iter().any(|grant| {
+                    matches!(grant.kind, GranteeKind::Agent) && grant.id == agent.as_ref()
+                });
+                let pending = row.as_ref().is_some_and(|row| {
+                    row.request
+                        .as_ref()
+                        .is_some_and(|request| request.status == StoredRequestStatus::Pending)
+                });
+                (granted || pending).then(|| (record.clone(), row))
+            })
+            .collect();
+        found.sort_by_key(|(record, _)| record.metadata.id.0);
+        found.truncate(usize::from(limit));
+        Ok(found)
+    }
     async fn defer(&self, id: Uuid) -> Result<(), Error> {
         self.deferred.lock().unwrap().push(id);
         Ok(())
@@ -322,6 +428,9 @@ impl AgentRepository for FakeAgents {
         let mut row = rows.get(&key).cloned().unwrap_or_default();
         if let Some(stored) = &row.request {
             if stored.status == StoredRequestStatus::Pending {
+                if let Some(card) = &request.card {
+                    self.settle_card(card, Some(stored.id))?;
+                }
                 return Ok(RequestOutcome::Deduplicated(row));
             }
             let cooldown_end = stored.updated_at + request.limits.denied_cooldown;
@@ -341,6 +450,9 @@ impl AgentRepository for FakeAgents {
         if i64::try_from(recent).unwrap() >= request.limits.max_new_requests {
             return Ok(RequestOutcome::RetryAt(now + request.limits.window));
         }
+        if let Some(card) = &request.card {
+            self.settle_card(card, Some(request.request_id))?;
+        }
         row.request = Some(StoredRequest {
             id: request.request_id,
             permission: request.permission,
@@ -352,14 +464,17 @@ impl AgentRepository for FakeAgents {
         audits.push(AgentAudit {
             team: request.team,
             item: request.item,
-            actor: request.agent.clone(),
+            actor: request
+                .card
+                .as_ref()
+                .map_or_else(|| request.agent.clone(), |card| card.answered_by.clone()),
             agent: request.agent.clone(),
-            wake: Some(request.wake),
-            run: None,
+            attribution: Some(Attribution::Wake(request.wake)),
             action: crate::domain::agent::AgentAction::AgentAccessRequest,
             permission_revision: Some(row.permission_revision),
             item_version: None,
             event_id: request.request_id,
+            card_channel: request.card.as_ref().map(|card| card.channel),
         });
         let mut reviewers = self.admins.lock().unwrap().clone();
         reviewers.extend(request.human_creator.clone());
@@ -397,6 +512,16 @@ impl AgentRepository for FakeAgents {
         };
         if !matches {
             return Err(Error::Conflict);
+        }
+        if let Some(card) = &transition.card {
+            self.settle_card(card, None)?;
+        }
+        if let (
+            Expected::Request { id, .. },
+            Some(status @ (StoredRequestStatus::Approved | StoredRequestStatus::Denied)),
+        ) = (transition.expected, transition.request_status)
+        {
+            self.settle_reviewed(id, status == StoredRequestStatus::Approved);
         }
         if transition.permission_changed {
             current.grants = transition.record.grants.clone();
@@ -436,12 +561,12 @@ impl AgentRepository for FakeAgents {
             item,
             actor: transition.reviewer.clone(),
             agent: transition.agent.clone(),
-            wake: None,
-            run: None,
+            attribution: None,
             action: transition.action,
             permission_revision: Some(row.permission_revision),
             item_version: None,
             event_id: Uuid::now_v7(),
+            card_channel: transition.card.as_ref().map(|card| card.channel),
         });
         Ok(row)
     }
@@ -537,7 +662,7 @@ impl AgentRepository for FakeAgents {
                     && audit.action == AgentAction::AgentCredentialFetch
             })
             .count();
-        if i64::try_from(recent).unwrap() >= limits.max_fetches {
+        if recent >= usize::try_from(limits.max_fetches).unwrap() {
             return Ok(FetchAdmission::RetryAt(chrono::Utc::now() + limits.window));
         }
         audits.push(entry.clone());
@@ -564,6 +689,150 @@ impl AgentRepository for FakeAgents {
     }
 }
 
+#[async_trait]
+impl CredentialRequestRepository for FakeAgents {
+    async fn open_credential_request(
+        &self,
+        request: NewCredentialRequest,
+    ) -> Result<CredentialRequestOpened, Error> {
+        let now = chrono::Utc::now();
+        let mut requests = self.credential_requests.lock().unwrap();
+        let same_ask = |stored: &StoredCredentialRequest| {
+            stored.team == request.team
+                && stored.agent.as_ref() == request.agent.as_ref()
+                && stored.channel == request.channel
+                && stored.need == request.need
+                && stored.host == request.host
+        };
+        for stored in requests.values_mut() {
+            if same_ask(stored)
+                && stored.status == CredentialRequestStatus::Open
+                && stored.expires_at <= now
+            {
+                stored.status = CredentialRequestStatus::Expired;
+            }
+        }
+        if let Some(open) = requests
+            .values()
+            .find(|stored| same_ask(stored) && stored.status == CredentialRequestStatus::Open)
+        {
+            return Ok(CredentialRequestOpened::Existing(open.clone()));
+        }
+        let window_start = now - request.limits.window;
+        let recent: Vec<_> = requests
+            .values()
+            .filter(|stored| {
+                stored.team == request.team
+                    && stored.agent.as_ref() == request.agent.as_ref()
+                    && stored.created_at > window_start
+            })
+            .map(|stored| stored.created_at)
+            .collect();
+        if i64::try_from(recent.len()).unwrap() >= request.limits.max_new_requests {
+            let oldest = recent.into_iter().min().unwrap();
+            return Ok(CredentialRequestOpened::RetryAt(
+                oldest + request.limits.window,
+            ));
+        }
+        let stored = StoredCredentialRequest {
+            id: request.id,
+            team: request.team,
+            agent: request.agent,
+            channel: request.channel,
+            need: request.need,
+            host: request.host,
+            purpose: request.purpose,
+            addressed_to: request.addressed_to,
+            status: CredentialRequestStatus::Open,
+            item: None,
+            access_request: None,
+            answered_by: None,
+            answered_at: None,
+            wake: request.wake,
+            created_at: now,
+            expires_at: request.expires_at,
+        };
+        requests.insert(stored.id, stored.clone());
+        self.request_events
+            .lock()
+            .unwrap()
+            .push(CredentialRequestEvent {
+                id: Uuid::now_v7(),
+                kind: CredentialRequestEventKind::Created,
+                request: stored.clone(),
+                traceparent: None,
+            });
+        Ok(CredentialRequestOpened::Created(stored))
+    }
+    async fn credential_request(
+        &self,
+        team: TeamId,
+        request: Uuid,
+    ) -> Result<Option<StoredCredentialRequest>, Error> {
+        Ok(self
+            .credential_requests
+            .lock()
+            .unwrap()
+            .get(&request)
+            .filter(|stored| stored.team == team)
+            .cloned())
+    }
+    async fn settle_credential_request(
+        &self,
+        settlement: &CardSettlement,
+    ) -> Result<StoredCredentialRequest, Error> {
+        self.settle_card(settlement, None)
+    }
+    async fn undelivered_credential_request_events(
+        &self,
+    ) -> Result<Vec<CredentialRequestEvent>, Error> {
+        let delivered = self.delivered.lock().unwrap();
+        let deferred = self.deferred.lock().unwrap();
+        Ok(self
+            .request_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| !delivered.contains(&event.id) && !deferred.contains(&event.id))
+            .cloned()
+            .collect())
+    }
+    async fn credential_request_event_delivered(&self, id: Uuid) -> Result<(), Error> {
+        self.delivered.lock().unwrap().push(id);
+        Ok(())
+    }
+    async fn defer_credential_request_event(&self, id: Uuid) -> Result<(), Error> {
+        self.deferred.lock().unwrap().push(id);
+        Ok(())
+    }
+}
+
+/// Channel membership fake: participants per channel.
+pub struct FakeChannels {
+    pub participants: Mutex<HashMap<Uuid, Vec<String>>>,
+    /// The team of each team channel; others have none.
+    pub teams: Mutex<HashMap<Uuid, TeamId>>,
+}
+#[async_trait]
+impl AgentChannels for FakeChannels {
+    async fn participants(
+        &self,
+        channel: Uuid,
+        users: &[MacroUserIdStr<'static>],
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Error> {
+        let participants = self.participants.lock().unwrap();
+        let members = participants.get(&channel).cloned().unwrap_or_default();
+        Ok(users
+            .iter()
+            .filter(|user| members.iter().any(|member| member == user.as_ref()))
+            .cloned()
+            .collect())
+    }
+    async fn team(&self, channel: Uuid) -> Result<Option<TeamId>, Error> {
+        Ok(self.teams.lock().unwrap().get(&channel).copied())
+    }
+}
+
 /// Records delivered events.
 pub struct FakeSink {
     pub delivered: Mutex<Vec<AccessEvent>>,
@@ -571,6 +840,8 @@ pub struct FakeSink {
     pub credential_hints: Mutex<Vec<CredentialEvent>>,
     /// Events whose delivery fails.
     pub failing: Mutex<Vec<Uuid>>,
+    /// Delivered credential request facts.
+    pub request_facts: Mutex<Vec<CredentialRequestEvent>>,
 }
 #[async_trait]
 impl AccessEventSink for FakeSink {
@@ -584,5 +855,24 @@ impl AccessEventSink for FakeSink {
     async fn deliver_credential_changed(&self, event: &CredentialEvent) -> Result<(), Error> {
         self.credential_hints.lock().unwrap().push(event.clone());
         Ok(())
+    }
+    async fn deliver_credential_request(
+        &self,
+        event: &CredentialRequestEvent,
+    ) -> Result<(), Error> {
+        if self.failing.lock().unwrap().contains(&event.id) {
+            return Err(Error::Unavailable);
+        }
+        self.request_facts.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+}
+
+/// Records the vault change hints the service publishes.
+#[derive(Default)]
+pub struct FakeChanges(pub Mutex<Vec<crate::domain::models::VaultChange>>);
+impl crate::domain::ports::VaultChangeSink for FakeChanges {
+    fn publish(&self, change: crate::domain::models::VaultChange) {
+        self.0.lock().unwrap().push(change);
     }
 }

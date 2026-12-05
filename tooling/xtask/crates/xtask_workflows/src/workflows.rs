@@ -47,10 +47,12 @@ mod ci_gate_label;
 mod ci_gate_reminder;
 mod cla;
 mod cleanup_preview;
+mod cloud_storage_tests;
 mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
+mod code_check_transcription;
 pub mod composite;
 mod connectors_e2e;
 mod deploy_ai_editing_worker;
@@ -66,6 +68,7 @@ mod deploy_pulumi_stack;
 mod deploy_sdk_docs;
 mod deploy_service_generic;
 mod deploy_sync_service;
+mod deploy_transcription_agent;
 mod deploy_web_app;
 mod deploy_website;
 mod desktop_check;
@@ -86,6 +89,7 @@ mod ios_app_store_release;
 mod ios_preview;
 mod ios_release_drift;
 mod ios_release_watch;
+mod main_tests;
 mod migrate_macro_db;
 mod native_check_label;
 mod observability_aws;
@@ -93,6 +97,7 @@ mod observability_cluster;
 mod observability_image;
 mod path_validation;
 mod pr_ci;
+mod pr_postmortem_check;
 mod pr_privacy_check;
 mod publish_android_play;
 mod publish_sdk;
@@ -111,6 +116,7 @@ mod teammate_runtime_release;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
+mod web_app_tests;
 mod web_artifact_paths;
 mod web_preview;
 
@@ -266,6 +272,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         },
     },
     WorkflowFile {
+        slug: "code_check_transcription",
+        file_name: "code_check_transcription.yml",
+        render_yaml: || render_gh_workflow(code_check_transcription::code_check_transcription)(),
+    },
+    WorkflowFile {
         slug: "code_check_infra",
         file_name: "code_check_infra.yml",
         render_yaml: || render_gh_workflow(code_check_infra::code_check_infra)(),
@@ -317,6 +328,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || render_gh_workflow(code_check_cloud_storage::code_check_cloud_storage)(),
     },
     WorkflowFile {
+        slug: "cloud_storage_tests",
+        file_name: "cloud_storage_tests.yml",
+        render_yaml: || render_gh_workflow(cloud_storage_tests::cloud_storage_tests)(),
+    },
+    WorkflowFile {
         slug: "code_check_conventions",
         file_name: "code_check_conventions.yml",
         render_yaml: || render_gh_workflow(code_check_conventions::code_check_conventions)(),
@@ -325,6 +341,13 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "deploy_ai_editing_worker",
         file_name: "deploy_ai_editing_worker.yml",
         render_yaml: || render_gh_workflow(deploy_ai_editing_worker::deploy_ai_editing_worker)(),
+    },
+    WorkflowFile {
+        slug: "deploy_transcription_agent",
+        file_name: "deploy_transcription_agent.yml",
+        render_yaml: || {
+            render_gh_workflow(deploy_transcription_agent::deploy_transcription_agent)()
+        },
     },
     WorkflowFile {
         slug: "deploy_mcp_chatgpt_worker",
@@ -420,6 +443,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "ci_gate_fork",
         file_name: "ci-gate-fork.yml",
         render_yaml: || render_gh_workflow(ci_gate_fork::ci_gate_fork)(),
+    },
+    WorkflowFile {
+        slug: "pr_postmortem_check",
+        file_name: "pr-postmortem-check.yml",
+        render_yaml: || render_gh_workflow(pr_postmortem_check::pr_postmortem_check)(),
     },
     WorkflowFile {
         slug: "pr_privacy_check",
@@ -537,9 +565,19 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || render_gh_workflow(check_generated::check_generated_workflows)(),
     },
     WorkflowFile {
+        slug: "main_tests",
+        file_name: "main_tests.yml",
+        render_yaml: || render_gh_workflow(main_tests::main_tests)(),
+    },
+    WorkflowFile {
         slug: "web_app_check_main",
         file_name: "web-app-check-main.yml",
         render_yaml: || render_gh_workflow(web_app_check_main::web_app_check_main)(),
+    },
+    WorkflowFile {
+        slug: "web_app_tests",
+        file_name: "web-app-tests.yml",
+        render_yaml: || render_gh_workflow(web_app_tests::web_app_tests)(),
     },
     WorkflowFile {
         slug: "web_preview",

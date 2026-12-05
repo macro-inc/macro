@@ -60,6 +60,7 @@ async fn an_entry_change_tells_the_persons_sessions_which_task_to_read_again() {
         TimeTrackingChange {
             timer: false,
             task_id: Some(TASK.to_owned()),
+            planned_sessions: false,
         },
     )
     .await;
@@ -69,10 +70,35 @@ async fn an_entry_change_tells_the_persons_sessions_which_task_to_read_again() {
     let (path, message_type, message, entities) = &pushes[0];
     assert_eq!(path, "/message/batch_send");
     assert_eq!(message_type, &json!("time_tracking_changed"));
-    assert_eq!(message, &json!({ "timer": false, "taskId": TASK }));
+    assert_eq!(
+        message,
+        &json!({ "timer": false, "taskId": TASK, "plannedSessions": false })
+    );
     assert_eq!(
         entities,
         &json!([{ "entity_type": "user", "entity_id": PERSON }])
+    );
+}
+
+#[tokio::test]
+async fn a_planned_session_change_says_so() {
+    let (server, client) = gateway().await;
+
+    send(
+        client,
+        TimeTrackingChange {
+            timer: false,
+            task_id: Some(TASK.to_owned()),
+            planned_sessions: true,
+        },
+    )
+    .await;
+
+    let pushes = pushes(&server).await;
+    assert_eq!(pushes.len(), 1);
+    assert_eq!(
+        pushes[0].2,
+        json!({ "timer": false, "taskId": TASK, "plannedSessions": true })
     );
 }
 
@@ -85,13 +111,17 @@ async fn a_discarded_timer_names_no_task() {
         TimeTrackingChange {
             timer: true,
             task_id: None,
+            planned_sessions: false,
         },
     )
     .await;
 
     let pushes = pushes(&server).await;
     assert_eq!(pushes.len(), 1);
-    assert_eq!(pushes[0].2, json!({ "timer": true, "taskId": null }));
+    assert_eq!(
+        pushes[0].2,
+        json!({ "timer": true, "taskId": null, "plannedSessions": false })
+    );
 }
 
 #[tokio::test]
@@ -108,6 +138,7 @@ async fn a_gateway_failure_is_not_the_callers_problem() {
         TimeTrackingChange {
             timer: true,
             task_id: None,
+            planned_sessions: false,
         },
     )
     .await;

@@ -25,6 +25,7 @@ const policies = {
   SavedViewAppearanceCacheWrite:
     'custom: cache-only identity patch; appearance writer owns rollback',
   MarkEmailThreadSeen: 'resolver',
+  MarkEmailThreadSeenWithMessages: 'resolver',
   MarkEmailThreadUnread: 'resolver',
   SetEmailThreadArchived: 'resolver',
   SetEmailThreadFolderStates: 'resolver',
@@ -55,6 +56,10 @@ const policies = {
     'custom: durable reviewed merge, source tombstones and survivor',
   InsertCrmPipelineRows:
     'custom: bounded import with durable client-minted row IDs',
+  RemoveCrmMailboxRecords:
+    'custom: durable reviewed removal with record tombstones',
+  RestoreCrmTrashRecords:
+    'custom: durable restore whose returned records come back',
   UpdateCalendarEvent: 'custom: event and occurrence edits',
   DeleteCalendarEvent: 'custom: event and occurrence removal',
   RespondToCalendarEvent: 'custom: attendee response',
@@ -124,6 +129,17 @@ const policies = {
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
     'authoritative: the server clock decides the length, and a long timer needs a choice',
+  SetPasswordItemFavorite: "custom: the viewer's own star on the item",
+  MovePasswordItem: "custom: the item's folder, version-checked",
+  SharePasswordItem: 'custom: sharing counts predicted from the grants sent',
+  DeletePasswordItem: 'custom: item deletion and its vault list link',
+  ClearPasswordItemCredentialUse: "custom: the item's agent pin cleared",
+  CreatePasswordFolder:
+    'custom: client-minted folder id and the vault folder list link',
+  RenamePasswordFolder: "custom: the folder's name",
+  MovePasswordFolder: "custom: the folder's parent",
+  DeletePasswordFolder:
+    'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
 } satisfies Record<
   string,
@@ -141,11 +157,17 @@ const declinedByResolver = {
 } satisfies Partial<Record<keyof typeof policies, Record<string, unknown>>>;
 
 const mutations = Object.values(
-  import.meta.glob('../service-clients/service-storage/graphql/*.graphql', {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  })
+  import.meta.glob(
+    [
+      '../service-clients/service-storage/graphql/*.graphql',
+      '../../features/passwords/graphql/*.graphql',
+    ],
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }
+  )
 ).flatMap((source) =>
   parse(String(source)).definitions.filter(
     (definition): definition is OperationDefinitionNode =>

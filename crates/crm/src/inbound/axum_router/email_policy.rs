@@ -21,7 +21,8 @@ use entity_access::{
     inbound::axum_extractors::user_team_receipt,
 };
 use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
+    MacroAuthorization, MacroAuthorizationExtractor, MacroAuthorizationService,
+    MacroAuthorizationState, MacroUserAuthentication, UserOnly,
 };
 use std::{marker::PhantomData, sync::Arc};
 use uuid::Uuid;
@@ -55,24 +56,46 @@ where
                 .await
                 .map_err(IntoResponse::into_response)?
                 .ok_or_else(|| CrmError::AccessDenied.into_response())?;
-        let kind = if user.agent_id.is_some() {
-            EmailPolicyActorKind::Agent
-        } else if user.is_human_session() && user.routine_id.is_none() {
-            EmailPolicyActorKind::Member
-        } else {
-            EmailPolicyActorKind::Api
-        };
         Ok(Self {
             access: CrmTeamReceipt::from_team_receipt(receipt)
                 .map_err(IntoResponse::into_response)?,
-            actor: EmailPolicyActor {
-                kind,
-                agent_id: user.agent_id.map(|id| id.as_uuid()),
-                session_id: agent_correlation::context::current_session(),
-                may_share: agent_correlation::context::may_share(),
-            },
+            actor: user_actor(&user),
             marker: PhantomData,
         })
+    }
+}
+
+/// Who a user's request acts as in the sharing history: the member in their
+/// own session, an agent, or anything else (API keys, routines) as the API.
+fn user_actor(user: &MacroUserAuthentication) -> EmailPolicyActor {
+    let kind = if user.agent_id.is_some() {
+        EmailPolicyActorKind::Agent
+    } else if user.is_human_session() && user.routine_id.is_none() {
+        EmailPolicyActorKind::Member
+    } else {
+        EmailPolicyActorKind::Api
+    };
+    EmailPolicyActor {
+        kind,
+        agent_id: user.agent_id.map(|id| id.as_uuid()),
+        session_id: agent_correlation::context::current_session(),
+        may_share: agent_correlation::context::may_share(),
+    }
+}
+
+/// [`user_actor`] for any principal: one that is not a directly
+/// authenticated user, such as a service acting for one, acts as the API.
+pub(super) fn principal_actor(authorization: &MacroAuthorization) -> EmailPolicyActor {
+    match authorization {
+        MacroAuthorization::User(user) => user_actor(user),
+        MacroAuthorization::Bot(_)
+        | MacroAuthorization::Harness(_)
+        | MacroAuthorization::Internal(_) => EmailPolicyActor {
+            kind: EmailPolicyActorKind::Api,
+            agent_id: None,
+            session_id: agent_correlation::context::current_session(),
+            may_share: agent_correlation::context::may_share(),
+        },
     }
 }
 

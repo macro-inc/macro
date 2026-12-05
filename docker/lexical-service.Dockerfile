@@ -7,7 +7,7 @@ RUN echo '[install.scopes]\nmacro-inc = { token = "'${GITHUB_PACKAGES_TOKEN}'", 
 COPY . .
 RUN bun install --frozen-lockfile
 
-WORKDIR /app/services/lexical-service
+WORKDIR /app/services/lexical_service
 RUN mkdir -p node_modules/@macro-inc \
   && ln -sfn /app/packages/lexical-core node_modules/@macro-inc/lexical-core
 

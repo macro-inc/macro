@@ -23,33 +23,42 @@ pub async fn generate_email_threading_headers(
                     (None, None) // Default to None on error
                 });
 
-        // Clean references header
-        let mut references_list: Vec<String> = parent_references_header
-            .map(|refs_str| {
-                refs_str
-                    .replace(['<', '>'], "")
-                    .split_whitespace()
-                    .map(String::from)
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        // The message we are replying to will always be the last id in the References header
-        if let Some(id) = &parent_id_header {
-            references_list.push(id.clone());
-        }
-
-        let final_references = if references_list.is_empty() {
-            None
-        } else {
-            Some(references_list)
-        };
-
-        (parent_id_header, final_references)
+        threading_headers(parent_id_header, parent_references_header)
     } else {
         // If there is no message to reply to
         (None, None)
     }
+}
+
+/// A reply's In-Reply-To and References from its parent's Message-ID, without
+/// angle brackets, and its raw References header.
+pub fn threading_headers(
+    parent_id_header: Option<String>,
+    parent_references_header: Option<String>,
+) -> (Option<String>, Option<Vec<String>>) {
+    // Clean references header
+    let mut references_list: Vec<String> = parent_references_header
+        .map(|refs_str| {
+            refs_str
+                .replace(['<', '>'], "")
+                .split_whitespace()
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    // The message we are replying to will always be the last id in the References header
+    if let Some(id) = &parent_id_header {
+        references_list.push(id.clone());
+    }
+
+    let final_references = if references_list.is_empty() {
+        None
+    } else {
+        Some(references_list)
+    };
+
+    (parent_id_header, final_references)
 }
 
 /// Release upload references; the shared cleanup worker preserves every remaining draft or blob reference.

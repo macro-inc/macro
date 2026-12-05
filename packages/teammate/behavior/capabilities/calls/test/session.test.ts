@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { FlushSentinel, initializeLogger, llm, voice } from '@livekit/agents';
+import { mention } from '../../later/task-text.ts';
 import { silent, type ToolStart } from '../brain.ts';
-import { ClaudeCodeLlm, VoiceAgent } from '../context/voiceLive.ts';
+import { BrainLlm, VoiceAgent } from '../context/voiceLive.ts';
 import { stubBrain } from '../replay.ts';
 import {
   addressing,
@@ -422,8 +423,8 @@ test("the brain gets a speaker's card the first time they speak, and only then",
   await read(turns.reply(userSays('and again')));
   expect(asked).toEqual([['macro|a', true]]);
   expect(asks).toEqual([
-    'You like Ann.\n\nAnn [macro|a] says to you: hello',
-    'Ann [macro|a] says to you: and again',
+    `You like Ann.\n\nAnn (${mention('macro|a')}) says to you: hello`,
+    `Ann (${mention('macro|a')}) says to you: and again`,
   ]);
 });
 
@@ -443,8 +444,8 @@ test("a card that is slow doesn't hold its answer: it goes with their next line"
   await read(turns.reply(userSays('still there?')));
   expect(cardWaitMs).toBeLessThanOrEqual(500);
   expect(asks).toEqual([
-    'Ann [macro|a] says to you: hello',
-    'You like Ann.\n\nAnn [macro|a] says to you: still there?',
+    `Ann (${mention('macro|a')}) says to you: hello`,
+    `You like Ann.\n\nAnn (${mention('macro|a')}) says to you: still there?`,
   ]);
 });
 
@@ -457,7 +458,7 @@ test('a line not for the agent is logged and not answered; it reaches the brain 
   await read(turns.reply(userSays('Sam, are you there?')));
   expect(events.slice(0, 3)).toEqual(['turn.heard', 'turn.heard', 'turn.ask']);
   expect(asks).toEqual([
-    'Said on the call since you last spoke:\nAnn: so anyway, lunch?\n\nAnn [macro|a] says to you: Sam, are you there?',
+    `Said on the call since you last spoke:\nAnn: so anyway, lunch?\n\nAnn (${mention('macro|a')}) says to you: Sam, are you there?`,
   ]);
 });
 
@@ -469,7 +470,7 @@ const realTime: WorkingTime = {
 
 test('a real session replies through the brain (it needs an llm object to reply at all)', async () => {
   const asks: string[] = [];
-  const session = new voice.AgentSession({ llm: new ClaudeCodeLlm() });
+  const session = new voice.AgentSession({ llm: new BrainLlm() });
   await session.start({
     agent: new VoiceAgent(
       agentTurns({
@@ -484,7 +485,9 @@ test('a real session replies through the brain (it needs an llm object to reply 
     ),
   });
   const result = await session.run({ userInput: 'can you hear me' }).wait();
-  expect(asks).toEqual(['Ann [macro|a] says to you: can you hear me']);
+  expect(asks).toEqual([
+    `Ann (${mention('macro|a')}) says to you: can you hear me`,
+  ]);
   expect(
     result.events.some(
       (event) => event.type === 'message' && event.item.textContent === 'Okay.'

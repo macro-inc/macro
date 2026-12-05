@@ -148,9 +148,11 @@ impl<A: UserAccessExpander, P: SoupRealtimePublisher> Worker<A, P> {
     }
 
     /// Resolves the recipients of every patch in one lookup, then publishes the
-    /// patches in order, each to all of its recipients at once. A channel whose
-    /// membership the batch's events changed has its roster read now instead,
-    /// once, for every patch that names it.
+    /// patches in order, each to all of its recipients at once. An entity
+    /// whose access the batch's events changed (a channel's membership, an
+    /// initiative's or document's sharing) has its accessors read now instead,
+    /// once, for every patch that names it, so one given access back before
+    /// the event is consumed hears only the current accessors' patch.
     #[tracing::instrument(
         err,
         skip_all,
@@ -165,21 +167,21 @@ impl<A: UserAccessExpander, P: SoupRealtimePublisher> Worker<A, P> {
         // report, so these rosters are read now.
         let mut current_rosters: HashMap<&Entity<'static>, Vec<MacroUserIdStr<'static>>> =
             HashMap::new();
-        for channel in patches
+        for entity in patches
             .iter()
-            .filter_map(|patch| patch.named_unless_member_of.as_ref())
+            .filter_map(|patch| patch.named_unless_accessor_of.as_ref())
         {
-            if current_rosters.contains_key(channel) {
+            if current_rosters.contains_key(entity) {
                 continue;
             }
             let mut users = self
                 .access_expander
-                .current_channel_members(channel.entity_id.as_ref())
+                .current_accessors(entity)
                 .await
-                .context("failed to read current channel members")?;
+                .context("failed to read current accessors")?;
             users.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
             users.dedup();
-            current_rosters.insert(channel, users);
+            current_rosters.insert(entity, users);
         }
 
         let mut seen = HashSet::with_capacity(patches.len());
@@ -250,7 +252,7 @@ impl<A: UserAccessExpander, P: SoupRealtimePublisher> Worker<A, P> {
                 Cow::Borrowed(current_users)
             } else {
                 // Sorted, so each named user is found by binary search.
-                let members = accessors_of(patch.named_unless_member_of.as_ref());
+                let members = accessors_of(patch.named_unless_accessor_of.as_ref());
                 let mut users = current_users.to_vec();
                 users.extend(
                     patch

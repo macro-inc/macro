@@ -8,31 +8,32 @@ use super::{
     AccessRequestBody, AdmittedAgent, AgentAccessRequestState, AgentAction, AgentCreateItem,
     AgentError, AgentKind, AgentPatchItem, AgentPolicy, AgentSearchHit, AgentSearchPage,
     AgentSetTotp, AgentTotpCode, AgentWriteResult, DirectoryAgent, DiscloseRequest, Disclosed,
-    Slot, TotpCodeRequest, WakeId, hit, ports::*, request_state, requestable, totp,
+    Slot, TotpCodeRequest, hit, ports::*, request_state, requestable, totp,
 };
 use crate::domain::{
     models::{
         Grant, GranteeKind, ItemId, ItemKind, ItemMetadata, Permission, Record, TeamId, TotpKeyId,
+        VaultChange,
     },
     ports::IntentOrigin,
     service::PasswordService,
 };
+use agent_wake::WakeId;
 use chrono::{DateTime, TimeDelta, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{future::Future, sync::Arc};
 use uuid::Uuid;
 
 pub mod credential;
+pub mod credential_request;
 pub mod review;
 
 /// One original deadline per agent call, starting after key extraction.
 const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
 /// Timing-only verification-code attempts sharing that deadline.
 const TOTP_ATTEMPTS: usize = 2;
-/// Accepted wake timestamps: `[now - 24h, now + 5m]`, inclusive.
-const WAKE_PAST: TimeDelta = TimeDelta::hours(24);
-const WAKE_FUTURE: TimeDelta = TimeDelta::minutes(5);
-/// A run id names a process that may outlive many wakes: `[now - 30d, now + 5m]`.
+/// A run id names a process that may outlive many wakes: `[now - 30d, now +
+/// agent_wake::WAKE_FUTURE]`.
 const RUN_PAST: TimeDelta = TimeDelta::days(30);
 const SEARCH_DEFAULT_LIMIT: u8 = 50;
 const SEARCH_MAX_LIMIT: u8 = 100;
@@ -53,6 +54,10 @@ pub struct AgentVaultService {
     pub vault: Arc<PasswordService>,
     /// Agent grants, approvals, requests, audit and outbox.
     pub agents: Arc<dyn AgentRepository>,
+    /// Credential requests agents make in channels, and their outbox.
+    pub requests: Arc<dyn CredentialRequestRepository>,
+    /// Channel membership, for where an agent may ask.
+    pub channels: Arc<dyn AgentChannels>,
     /// Authoritative agent account facts.
     pub directory: Arc<dyn AgentDirectory>,
     /// Agent rollout and provider presence.
@@ -149,17 +154,28 @@ impl AgentVaultService {
     /// failed lookup is `unavailable` for every caller alike.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.admit", fields(team_id = %call.team.0, wake.id = tracing::field::Empty))]
     async fn admit(&self, call: &AgentCall) -> Result<AdmittedAgent, AgentError> {
-        self.admit_principal(call).await?;
+        Ok(self.admit_agent(call).await?.0)
+    }
+
+    /// [`Self::admit`], keeping the directory's facts of the agent.
+    async fn admit_agent(
+        &self,
+        call: &AgentCall,
+    ) -> Result<(AdmittedAgent, DirectoryAgent), AgentError> {
+        let directory = self.admit_principal(call).await?;
         let wake = self.wake(call.wake.as_deref())?;
         tracing::Span::current().record("wake.id", tracing::field::display(wake.0));
         if !self.availability.provider_configured() {
             return Err(AgentError::Unavailable);
         }
-        Ok(AdmittedAgent {
-            agent_user_id: call.key_user.clone(),
-            team: call.team,
-            attribution: wake,
-        })
+        Ok((
+            AdmittedAgent {
+                agent_user_id: call.key_user.clone(),
+                team: call.team,
+                attribution: wake,
+            },
+            directory,
+        ))
     }
 
     /// The directory's agent behind the key's user; a record for another
@@ -178,7 +194,7 @@ impl AgentVaultService {
 
     /// The admission steps before attribution: the directory lookup, the
     /// rollout on the agent's responsible human, then directory admission.
-    async fn admit_principal(&self, call: &AgentCall) -> Result<(), AgentError> {
+    async fn admit_principal(&self, call: &AgentCall) -> Result<DirectoryAgent, AgentError> {
         let agent = self
             .directory_agent(&call.key_user)
             .await?
@@ -193,7 +209,7 @@ impl AgentVaultService {
         if !admits(&agent, call.team) {
             return Err(AgentError::InvalidAgent);
         }
-        Ok(())
+        Ok(agent)
     }
 
     /// Current directory admission, for the rechecks after provider reads.
@@ -208,15 +224,18 @@ impl AgentVaultService {
         }
     }
 
+    /// The wake a call names: a UUIDv7 inside `agent_wake`'s window.
     fn wake(&self, header: Option<&str>) -> Result<WakeId, AgentError> {
-        self.recent_v7(header, WAKE_PAST).map(WakeId)
+        let header = header.ok_or(AgentError::InvalidSessionAttribution)?;
+        WakeId::parse(header, (self.clock)()).map_err(|_| AgentError::InvalidSessionAttribution)
     }
 
     fn run(&self, header: Option<&str>) -> Result<super::RunId, AgentError> {
         self.recent_v7(header, RUN_PAST).map(super::RunId)
     }
 
-    /// A UUIDv7 whose timestamp lies in `[now - past, now + 5m]`.
+    /// A UUIDv7 whose timestamp lies in `[now - past, now + 5m]` (the run id's
+    /// window; a wake's is `agent_wake`'s).
     fn recent_v7(&self, header: Option<&str>, past: TimeDelta) -> Result<Uuid, AgentError> {
         let id = header
             .and_then(|header| Uuid::parse_str(header).ok())
@@ -231,7 +250,7 @@ impl AgentVaultService {
             .and_then(|seconds| DateTime::from_timestamp(seconds, nanos))
             .ok_or(AgentError::InvalidSessionAttribution)?;
         let now = (self.clock)();
-        if at < now - past || at > now + WAKE_FUTURE {
+        if at < now - past || at > now + agent_wake::WAKE_FUTURE {
             return Err(AgentError::InvalidSessionAttribution);
         }
         Ok(id)
@@ -302,12 +321,12 @@ impl AgentVaultService {
             item,
             actor: agent.agent_user_id.clone(),
             agent: agent.agent_user_id.clone(),
-            wake: Some(agent.attribution),
-            run: None,
+            attribution: Some(super::Attribution::Wake(agent.attribution)),
             action,
             permission_revision: None,
             item_version: None,
             event_id,
+            card_channel: None,
         }
     }
 
@@ -497,10 +516,7 @@ impl AgentVaultService {
                 return Err(AgentError::Invalid);
             }
             let name = Self::name(body.name)?;
-            let credential_use = body
-                .credential_use
-                .map(super::credential::CredentialUse::validated)
-                .transpose()?;
+            let credential_use = body.credential_use;
             let kind = body.secret.kind();
             let values = body.secret.into_values()?;
             let id = ItemId(body.operation_id);
@@ -516,7 +532,11 @@ impl AgentVaultService {
             {
                 return Err(AgentError::Conflict);
             }
-            self.vault.reconcile(team, id).await?;
+            // The agent's first write may set the team's vault up; a timed-out
+            // attempt releases the lease before it returns.
+            if let Err(error) = self.vault.reconcile(team, id).await {
+                return Err(PasswordService::settle(_lock, error).await.into());
+            }
             match self.vault.repository.get(team, id).await {
                 Ok(existing) => {
                     tracing::Span::current().record("replayed", true);
@@ -666,10 +686,7 @@ impl AgentVaultService {
             {
                 return Err(AgentError::Invalid);
             }
-            let credential_use = body
-                .credential_use
-                .map(super::credential::CredentialUse::validated)
-                .transpose()?;
+            let credential_use = body.credential_use;
             let team = agent.team;
             let _lock = self.vault.repository.lock(team, item).await?;
             self.load(&agent, item).await?.1.require_update()?;
@@ -845,6 +862,8 @@ impl AgentVaultService {
                 .repository
                 .activate_totp(team, item, key, record.revision)
                 .await?;
+            // Published once activation commits, before its audit can fail.
+            self.vault.changes.publish(VaultChange::item(team, item));
             self.agents.audit(&[audit]).await?;
             Ok(())
         })
@@ -860,6 +879,7 @@ impl AgentVaultService {
         item: ItemId,
         body: Result<AccessRequestBody, AgentError>,
     ) -> Result<Requested, AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -893,6 +913,7 @@ impl AgentVaultService {
                     request_id: Uuid::now_v7(),
                     item_name: record.metadata.name.clone(),
                     limits: REQUEST_LIMITS,
+                    card: None,
                 })
                 .await?;
             let row = match outcome {
@@ -922,6 +943,15 @@ impl AgentVaultService {
             )))
         })
         .await
+        .inspect(|requested| {
+            if let Requested::Pending(state) = requested {
+                self.vault.changes.publish(VaultChange::AgentAccess {
+                    team,
+                    item,
+                    request: state.request_id,
+                });
+            }
+        })
     }
 
     /// This agent's own request state for the item.

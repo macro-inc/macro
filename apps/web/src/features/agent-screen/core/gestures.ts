@@ -63,7 +63,13 @@ export type GestureEffect =
   | { type: 'input'; event: ScreenInputEvent }
   | { type: 'viewport'; viewport: Viewport }
   | { type: 'armLongPress'; id: number }
-  | { type: 'cancelLongPress' };
+  | { type: 'cancelLongPress' }
+  /**
+   * Someone not driving clicked or tapped the picture: they may want to take
+   * over. A touch tap may still become a double tap (zoom); see
+   * `DOUBLE_TAP_MS`.
+   */
+  | { type: 'watcherTap'; pointer: PointerKind };
 
 type Track = { id: number; start: Point; last: Point };
 
@@ -73,8 +79,11 @@ type Phase =
       kind: 'mouse';
       id: number;
       buttons: number;
+      start: Point;
       last: Point;
       panning: boolean;
+      /** Went past `TAP_SLOP` from `start` at some point: a drag, not a click. */
+      moved: boolean;
     }
   | {
       kind: 'oneFinger';
@@ -109,7 +118,8 @@ export const INITIAL_GESTURE_STATE: GestureState = {
 export const TAP_SLOP = 10;
 /** A held, unmoved finger becomes a right click after this many ms. */
 export const LONG_PRESS_MS = 550;
-const DOUBLE_TAP_MS = 300;
+/** A second tap within this many ms is a double tap. */
+export const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_ZOOM = 2.5;
 /** CSS px of finger travel per scroll notch. */
 const TOUCH_SCROLL_STEP = 40;
@@ -215,8 +225,10 @@ function stepMouse(
             kind: 'mouse',
             id: event.pointer.id,
             buttons,
+            start: point,
             last: point,
             panning: true,
+            moved: false,
           },
         },
         effects: [],
@@ -229,13 +241,23 @@ function stepMouse(
         point.x - phase.last.x,
         point.y - phase.last.y
       );
+      const moved = phase.moved || distance(point, phase.start) >= TAP_SLOP;
       return {
-        state: { ...state, phase: { ...phase, last: point } },
+        state: { ...state, phase: { ...phase, last: point, moved } },
         effects: [{ type: 'viewport', viewport }],
       };
     }
     if (event.type === 'up' || event.type === 'cancel') {
-      return { state: { ...state, phase: { kind: 'idle' } }, effects: [] };
+      const clicked =
+        event.type === 'up' &&
+        phase.kind === 'mouse' &&
+        (phase.buttons & RFB_LEFT) !== 0 &&
+        !phase.moved &&
+        distance(point, phase.start) < TAP_SLOP;
+      return {
+        state: { ...state, phase: { kind: 'idle' } },
+        effects: clicked ? [{ type: 'watcherTap', pointer: 'mouse' }] : [],
+      };
     }
     return { state, effects: [] };
   }
@@ -246,8 +268,10 @@ function stepMouse(
         kind: 'mouse',
         id: event.pointer.id,
         buttons,
+        start: phase.kind === 'mouse' ? phase.start : point,
         last: point,
         panning: false,
+        moved: false,
       }
     : { kind: 'idle' };
   // Keep reporting while a button is held, even off the frame, so a drag ends
@@ -578,7 +602,12 @@ function stepViewTap(
     distance(previous.point, point) < TAP_SLOP * 3;
 
   if (!isDoubleTap) {
-    return { state: { ...state, lastTap: { point, time } }, effects: [] };
+    return {
+      state: { ...state, lastTap: { point, time } },
+      effects: context.sendsInput
+        ? []
+        : [{ type: 'watcherTap', pointer: 'touch' }],
+    };
   }
 
   const factor =

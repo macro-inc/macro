@@ -451,6 +451,11 @@ where
                 "this runtime is not a Macro computer".to_owned(),
             ));
         };
+        if harness.team_agent_user_id.is_some() {
+            return Err(ComputerRouteError::BadRequest(
+                "an agent teammate runs on Macro's model access, with no Claude sign-in".to_owned(),
+            ));
+        }
         self.fleet_attachment.require_attached()?;
         Ok(computer_id)
     }

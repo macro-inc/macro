@@ -1,6 +1,8 @@
 /** Watching and taking over an agent teammate's computer screen. */
 export default {
   viewScreen: 'View screen',
+  /** The agent is in a listening session, hearing its computer's sound. */
+  listening: 'Listening',
   screen: 'Screen',
   desktopTitle: '{{name}}’s desktop',
   desktopTitleUnknown: 'Computer',
@@ -18,11 +20,17 @@ export default {
   youAreDrivingElsewhere: 'You’re driving in another tab',
   takeOverHere: 'Take over here',
   someoneIsDriving: '{{name}} is driving',
-  agentPaused: '{{name}} is paused · tools held',
+  agentWaitsWhileYouDrive:
+    'You’re driving · {{name}} waits to use the computer',
+  agentWaitsWhileYouDriveShort: 'You’re driving',
+  agentWaits: '{{name}} waits to use the computer',
   agentStillWorking: '{{name}} isn’t paused and keeps working',
 
   takeOver: 'Take over',
   takeOverAgain: 'Take over again',
+  takeControlQuestion: 'Take control?',
+  takeControlDescription: 'This stops {{name}} from using the computer.',
+  takeControl: 'Take control',
   controlLostReconnecting:
     'Connection lost while you were driving. Reconnecting…',
   controlLostReleased: 'Reconnected. You’re no longer driving.',

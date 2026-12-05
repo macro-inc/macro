@@ -7,9 +7,13 @@ pub mod conversation_turns;
 pub mod conversations;
 pub mod error;
 pub mod external_replies;
+/// How many sessions in one agent teammate's chain may run a turn at once.
+pub mod fanout;
 pub mod model;
 /// Which lifecycle facts become notifications for people, and for whom.
 pub mod notifications;
+/// Whose authority a system wake caused by the owner's own click runs with.
+pub mod owner_wakes;
 /// A shared record of sessions with a command admitted but not yet resolved,
 /// consulted by container managers' idle reapers.
 pub mod pending;

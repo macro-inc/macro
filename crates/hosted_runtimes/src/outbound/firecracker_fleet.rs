@@ -34,7 +34,7 @@ use crate::domain::ports::{
     Fleet, FleetEnrollment, FleetError, FleetInstance, GUEST_USER, GuestProcess, GuestUsage,
     HostLimitsState, HostMemory, InstanceStatus,
 };
-use crate::domain::size::ComputerResources;
+use crate::domain::spec::ComputerResources;
 use crate::outbound::stderr_tail::{STDERR_TAIL_BYTES, log_failure};
 
 mod images;
@@ -151,6 +151,10 @@ impl FleetError for FirecrackerFleetError {
             | Self::Exec(_)
             | Self::Image(_) => false,
         }
+    }
+
+    fn is_not_running(&self) -> bool {
+        matches!(self, Self::Client(error) if error.code() == Some(ErrorCode::InvalidState))
     }
 }
 

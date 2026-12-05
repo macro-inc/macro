@@ -137,9 +137,17 @@ export function useReviewsQuery(
 
   const reviews = () => {
     if (!query.isEnabled || query.isLoading) return [];
-    return (query.data?.entities ?? [])
-      .filter(isGithubPrEntity)
-      .map((entity) => withEntityNotifications(entity, notificationSource));
+    const statuses = filter().filters.status;
+    return (
+      (query.data?.entities ?? [])
+        .filter(isGithubPrEntity)
+        // Gateway metadata can arrive before Soup reconciles page membership.
+        .filter(
+          (entity) =>
+            statuses.length === 0 || statuses.includes(entity.metadata.status)
+        )
+        .map((entity) => withEntityNotifications(entity, notificationSource))
+    );
   };
   return {
     reviews,

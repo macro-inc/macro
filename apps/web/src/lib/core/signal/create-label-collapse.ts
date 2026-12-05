@@ -109,6 +109,22 @@ function rowItems(element: Element): Element[] {
 }
 
 /**
+ * Whether a mutation adds or removes something that can take space. A portal
+ * leaves an empty text node where it is declared, so a button's tooltip
+ * opening is not new content: measuring for it remounts collapsing controls,
+ * which reopens the tooltip under the pointer and measures again, forever.
+ */
+export function changesContent(
+  record: Pick<MutationRecord, 'addedNodes' | 'removedNodes'>
+): boolean {
+  return [...record.addedNodes, ...record.removedNodes].some(
+    (node) =>
+      node.nodeType !== Node.COMMENT_NODE &&
+      !(node.nodeType === Node.TEXT_NODE && node.textContent === '')
+  );
+}
+
+/**
  * Calls `onChange` when an item of the row resizes, or elements come and go
  * anywhere in it (a control a group shows only on some tabs). Returns a
  * function that drops the changes made since the last call, so the caller's
@@ -137,7 +153,8 @@ function watchChildren(
         sizes.disconnect();
         for (const item of items) sizes.observe(item);
       };
-      const children = new MutationObserver(() => {
+      const children = new MutationObserver((records) => {
+        if (!records.some(changesContent)) return;
         observeChildren();
         onChange();
       });

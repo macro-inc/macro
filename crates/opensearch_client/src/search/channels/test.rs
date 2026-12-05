@@ -266,3 +266,37 @@ fn senders_alone_are_refused_unless_the_search_lists_them() {
         .lists_senders_alone();
     assert!(nobody.build_bool_query().is_err());
 }
+
+#[test]
+fn a_sender_left_out_drops_their_messages_and_alone_lists_everyone_elses() -> anyhow::Result<()> {
+    let left_out = serde_json::json!([{"terms": {"sender_id": ["macro|ana@example.com"]}}]);
+    let builder = |terms: Vec<String>| {
+        ChannelMessageQueryBuilder::new(terms)
+            .match_type("partial")
+            .user_id("user123")
+            .excluded_sender_ids(vec!["macro|ana@example.com".to_string()])
+    };
+
+    let json = builder(vec!["launch".to_string()])
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert_eq!(json["bool"]["must_not"], left_out);
+    assert!(
+        json["bool"]["must"].is_array(),
+        "the word still has to match"
+    );
+
+    assert!(
+        builder(vec![]).build_bool_query().is_err(),
+        "with no word, only a search that lists senders alone"
+    );
+    let alone = builder(vec![])
+        .lists_senders_alone()
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert!(alone["bool"]["must"].is_null(), "no word to match: {alone}");
+    assert_eq!(alone["bool"]["must_not"], left_out);
+    Ok(())
+}

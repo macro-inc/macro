@@ -119,6 +119,19 @@ pub trait WebhookContactChecker: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 }
 
+/// Whether a stream subscriber is an agent teammate, the accounts that answer
+/// messages, decided once per stream.
+pub trait WebhookTeamAgentChecker: Clone + Send + Sync + 'static {
+    /// Checker error.
+    type Err: Into<anyhow::Error> + Send;
+
+    /// Whether `user` is an agent teammate: one point lookup.
+    fn is_team_agent(
+        &self,
+        user: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
 /// Port for enqueueing one normalized event for one matched webhook.
 pub trait WebhookEventEnqueuer: Clone + Send + Sync + 'static {
     /// Enqueuer error.

@@ -12,6 +12,7 @@ import {
   disposeChannelNotificationRefresh,
 } from '../../queries/channel/notification-refresh';
 import { revalidateCallListsForSoupUpdates } from '../../queries/soup/graphql/call-list-revalidation';
+import { revalidateInitiativeListsForSoupUpdates } from '../../queries/soup/graphql/initiative-list-revalidation';
 import {
   revalidateMailAttachmentListsForSoupUpdates,
   revalidateMailListsAfterMissedUpdates,
@@ -151,10 +152,22 @@ function onReconnectOpportunity(listener: () => void): () => void {
   };
 }
 
+// Reconnect waits under way, ended early by wakeGraphqlSoupWebSocketRetries.
+const retryWaits = new Set<() => void>();
+
+/**
+ * Ends every reconnect wait now. A login as another account calls it: the
+ * backoff earned by the previous account's socket must not hold the new
+ * account's for up to a minute.
+ */
+export function wakeGraphqlSoupWebSocketRetries(): void {
+  for (const finish of [...retryWaits]) finish();
+}
+
 /**
  * Waits before reconnect attempt `retries`: graphql-ws's randomized
  * exponential backoff, capped at a minute, and cut short when the app returns
- * to the foreground or regains connectivity.
+ * to the foreground or regains connectivity, or when a login as another account wakes it.
  */
 export function waitToRetryGraphqlSoupWebSocket(
   retries: number
@@ -167,10 +180,12 @@ export function waitToRetryGraphqlSoupWebSocket(
     const finish = () => {
       clearTimeout(timer);
       stopListening();
+      retryWaits.delete(finish);
       resolve();
     };
     const timer = setTimeout(finish, delay);
     const stopListening = onReconnectOpportunity(finish);
+    retryWaits.add(finish);
   });
 }
 
@@ -588,24 +603,26 @@ export function createGraphqlSoupSubscriptionsLifecycle(
               const patches = (result.data as SoupUpdatesSubscription)
                 .soupUpdates;
               const metadata = normalizedCacheResultMetadata(result);
+              const cacheEffectsApplied =
+                metadata?.source === 'live-network' &&
+                metadata.cacheEffectsApplied === true;
               fireAndForget(
-                revalidateCallListsForSoupUpdates(patches),
+                revalidateCallListsForSoupUpdates(patches, cacheEffectsApplied),
+                'graphql-soup-subscriptions'
+              );
+              fireAndForget(
+                revalidateInitiativeListsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'
               );
               fireAndForget(
                 revalidateMailAttachmentListsForSoupUpdates(
                   patches,
-                  metadata?.source === 'live-network' &&
-                    metadata.cacheEffectsApplied === true
+                  cacheEffectsApplied
                 ),
                 'graphql-soup-subscriptions'
               );
               dropDeletedSearchResults(patches);
-              channelHandler.onSoupUpdates(
-                patches,
-                metadata?.source === 'live-network' &&
-                  metadata.cacheEffectsApplied === true
-              );
+              channelHandler.onSoupUpdates(patches, cacheEffectsApplied);
             }
             if (
               document === NotificationUpdatesDocument &&
