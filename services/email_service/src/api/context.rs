@@ -181,8 +181,6 @@ pub(crate) type InvitationSvc = email::domain::invitations::InvitationService<
 pub(crate) struct ApiContext {
     pub gmail_push: Arc<GmailPushSvc>,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
-    /// The operator's `mail` commands.
-    pub agent_mail_admin: Arc<crate::composition::agent_mailboxes::MailAdminSvc>,
     /// Mail arriving in agent mailboxes, from the provider's webhook.
     pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
     /// The provider webhook's signing secret.
@@ -268,21 +266,6 @@ impl ApiContext {
     > {
         agent_mailbox::inbound::axum_router::AgentMailboxRouterState {
             service: self.agent_mailboxes.clone(),
-            authorization_state: self.authorization_state.clone(),
-        }
-    }
-
-    /// The operator mail route's state: the mail admin and request
-    /// authorization.
-    pub(crate) fn mail_admin_router_state(
-        &self,
-    ) -> agent_mailbox::inbound::admin_router::MailAdminRouterState<
-        Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
-        agent_mailbox::outbound::deadsimple::DeadSimple,
-        AuthorizationService,
-    > {
-        agent_mailbox::inbound::admin_router::MailAdminRouterState {
-            admin: self.agent_mail_admin.clone(),
             authorization_state: self.authorization_state.clone(),
         }
     }

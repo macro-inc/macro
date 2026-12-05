@@ -16,7 +16,6 @@ inbound = [
   "dep:sha2",
   "dep:utoipa",
   "macro_user_id/schema",
-  "teammates_control/inbound",
   "wire",
 ]
 wire = ["dep:serde", "uuid/serde"]
@@ -64,7 +63,6 @@ serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
-teammates_control = { path = "../teammates_control" }
 thiserror = { workspace = true }
 tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }

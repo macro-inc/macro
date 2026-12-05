@@ -117,7 +117,6 @@ fn swagger_ui() -> Router {
 
 fn api_router(state: ApiContext) -> Router<ApiContext> {
     let agent_mailboxes = state.agent_mailbox_router_state();
-    let mail_admin = state.mail_admin_router_state();
     Router::new()
         .route(
             "/email/threads/{thread_id}/calendar-invitations",
@@ -164,9 +163,4 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                 agent_mailbox::inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
             ),
         )
-        // `POST /internal/admin/mail`: the teammates control plane's `mail`
-        // area, forwarded by agent_harness_service.
-        .merge(agent_mailbox::inbound::admin_router::mail_admin_router(
-            mail_admin,
-        ))
 }

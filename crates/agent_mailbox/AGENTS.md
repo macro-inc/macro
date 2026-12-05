@@ -37,11 +37,6 @@ hosts it; authentication_service provisions and releases it. Design:
   same key.
 - Display names become the From phrase: an allowlist checked on the NFKC form.
 - Rollout is the creator's `enable-agent-teammates`; release is never gated.
-- `domain/admin.rs` runs the control plane's `mail` area (list, release,
-  delete-orphan) at `POST /internal/admin/mail` (internal key, forwarded by
-  the harness): it checks each destructive command's typed `confirm` and
-  refuses releasing a seated agent's mailbox. Its errors never name the
-  agent's user id (an email).
 - The account-wide webhook is registered by
   `tooling/scripts/register-deadsimple-webhook.sh`; email_service re-enables it
   at every startup.

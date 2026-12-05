@@ -2412,7 +2412,7 @@ pub async fn run() -> anyhow::Result<()> {
         computer_operator.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
-    .await?;
+    .await;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),

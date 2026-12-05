@@ -7,19 +7,17 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::ProviderMailbox;
 use crate::domain::models::{
     CancelQueued, DueSend, InjectionRisk, MailboxSetup, MessageDirection, ProviderMailboxId,
     ProvisionFailure, QueueUse, QueuedMessage, QueuedSend, Reconciled, SendFailure,
 };
-use crate::domain::ports::MailboxInventory;
 
 mod queued;
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.
 #[derive(Default)]
-pub(crate) struct FakeProvider {
+struct FakeProvider {
     state: Mutex<ProviderState>,
 }
 
@@ -42,31 +40,11 @@ struct ProviderState {
     fail_lists: bool,
     /// Each send or reply takes the next of these, and fails with it, while any are left.
     send_errors: VecDeque<ProviderError>,
-    /// Every mailbox the account holds, as an inventory lists them.
-    inventory: Vec<ProviderMailbox>,
 }
 
 impl FakeProvider {
     fn lock(&self) -> std::sync::MutexGuard<'_, ProviderState> {
         self.state.lock().unwrap()
-    }
-
-    /// A provider whose account holds `inventory`.
-    pub(crate) fn holding(inventory: Vec<ProviderMailbox>) -> Self {
-        let provider = Self::default();
-        provider.lock().inventory = inventory;
-        provider
-    }
-
-    /// The mailboxes deleted so far.
-    pub(crate) fn deleted(&self) -> Vec<ProviderMailboxId> {
-        self.lock().deleted.clone()
-    }
-}
-
-impl MailboxInventory for FakeProvider {
-    async fn mailboxes(&self) -> Result<Vec<ProviderMailbox>, ProviderError> {
-        Ok(self.lock().inventory.clone())
     }
 }
 

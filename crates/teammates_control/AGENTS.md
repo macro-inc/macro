@@ -42,8 +42,3 @@ Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
   the typed id (`confirm`). The handler checks both, not the CLI.
 - Outcomes and errors carry ids, versions and counts only, never request
   content such as a presigned URL.
-- `mail` runs in email_service, which holds the provider key:
-  `outbound/mail.rs` forwards it to `POST /internal/admin/mail` with the
-  internal key and passes its `AdminError` back. Its types stay featureless so
-  `agent_mailbox` names them. A release's target is never recorded: an
-  agent's user id is an email.
