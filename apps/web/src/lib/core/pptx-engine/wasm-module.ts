@@ -46,6 +46,7 @@ export interface WasmPptxDocument {
   ) => string;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes: (part: string) => Uint8Array;
+  embeddedBytes: (part: string) => Uint8Array;
   /** `LinkRegion[]` JSON: a slide's clickable areas. */
   linkRegions: (index: number) => string;
   /** `ShapeGeometryInfo` JSON (or `null`): a shape's outline as paths. */

@@ -166,6 +166,24 @@ fn range(input: &str) -> IResult<&str, SheetRange> {
     Ok((rest, range))
 }
 
+/// Parses a range without a sheet (`B2`, `B1:L1`), corners normalized.
+pub(crate) fn parse_cells(a1: &str) -> Option<(CellRef, CellRef)> {
+    let (_, (a, b)) = all_consuming((cell, opt(preceded(char(':'), cell))))
+        .parse(a1.trim())
+        .ok()?;
+    let b = b.unwrap_or(a);
+    Some((
+        CellRef {
+            col: a.col.min(b.col),
+            row: a.row.min(b.row),
+        },
+        CellRef {
+            col: a.col.max(b.col),
+            row: a.row.max(b.row),
+        },
+    ))
+}
+
 /// Parses a chart formula naming one range on one sheet
 /// (`'Sheet 1'!$B$2:$L$2`); unions, external books, and names are `None`.
 pub(crate) fn parse_range(formula: &str) -> Option<SheetRange> {
@@ -697,6 +715,27 @@ impl Sheet {
             self.wrote = true;
         }
         Ok(())
+    }
+
+    /// Writes a formula with its calculated result.
+    pub(crate) fn set_formula(
+        &mut self,
+        at: CellRef,
+        formula: &str,
+        result: &CellValue,
+    ) -> Result<()> {
+        let f = format!("<f>{}</f>", xml_text(formula.trim_start_matches('=')));
+        match result {
+            CellValue::Empty => self.put(at, None, &f),
+            CellValue::Number(v) => self.put(at, None, &format!("{f}<v>{}</v>", number_text(*v))),
+            CellValue::Text(t) => self.put(at, Some("str"), &format!("{f}<v>{}</v>", xml_text(t))),
+            CellValue::Bool(b) => self.put(
+                at,
+                Some("b"),
+                &format!("{f}<v>{}</v>", if *b { 1 } else { 0 }),
+            ),
+            CellValue::Error(e) => self.put(at, Some("e"), &format!("{f}<v>{}</v>", xml_text(e))),
+        }
     }
 
     /// Whether any cell of the sheet has a formula.
