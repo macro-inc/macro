@@ -1,0 +1,9 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+3:37 call documents.createCanvas write
+4:22 free Document.canvas
+5:16 call Document.canvas.edit write
+6:30 call Document.canvas.render write
+7:44 free Document.canvas.webUrl

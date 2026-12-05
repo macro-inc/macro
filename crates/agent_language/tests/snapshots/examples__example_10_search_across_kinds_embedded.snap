@@ -1,0 +1,19 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+4:40 call search.all read
+5:71 free AgentSession.webUrl
+5:71 free CallRecord.webUrl
+5:71 free Channel.webUrl
+5:71 free Chat.webUrl
+5:71 free Document.webUrl
+5:71 free EmailThread.webUrl
+5:71 free Message.webUrl
+5:71 free Project.webUrl
+5:71 free Spreadsheet.webUrl
+5:71 free Task.webUrl
+7:40 call Document.content read
+7:40 call Message.content read
+7:40 call Spreadsheet.content read <Document>
+7:40 call Task.content read <Document>

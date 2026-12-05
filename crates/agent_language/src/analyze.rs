@@ -26,7 +26,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use crate::ast::Module;
 use crate::diagnostic::{Diagnostic, ErrorCode, Span};
-use crate::table::{Hint, KindTable};
+use crate::table::{Hint, KindTable, TableView};
 
 pub use report::SiteKind;
 
@@ -176,7 +176,7 @@ pub fn analyze_module(module: &Module, src: &str, table: &KindTable) -> Outcome 
 
 /// The analyzer's state during one pass.
 pub(crate) struct Analyzer<'a> {
-    table: &'a KindTable,
+    table: TableView<'a>,
     src: &'a str,
     scopes: scope::Scopes,
     functions: Vec<function::FunctionInfo>,
@@ -198,7 +198,7 @@ pub(crate) struct Analyzer<'a> {
 impl<'a> Analyzer<'a> {
     fn new(src: &'a str, table: &'a KindTable) -> Self {
         Analyzer {
-            table,
+            table: TableView::new(table),
             src,
             scopes: scope::Scopes::default(),
             functions: Vec::new(),
@@ -219,7 +219,12 @@ impl<'a> Analyzer<'a> {
         if self.failed && self.diagnostics.is_empty() {
             self.diagnostics.push(Diagnostic::new(
                 ErrorCode::Syntax,
-                Span::default(),
+                Span {
+                    start: 0,
+                    end: self.src.len(),
+                    line: 1,
+                    col: 1,
+                },
                 "a program the checker could not analyze",
                 "every value must have a kind the checker can verify",
                 None,

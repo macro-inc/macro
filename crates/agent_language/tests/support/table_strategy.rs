@@ -119,7 +119,7 @@ fn receiver(receivers: Vec<String>) -> impl Strategy<Value = Value> {
 
         // Every receiver may be returned as an image (K-RESULT needs a hidden toJSON).
         members.insert("toJSON".to_string(), json!("hidden"));
-        json!({ "members": members })
+        json!({ "entity": "things", "members": members })
     })
 }
 
@@ -171,6 +171,7 @@ pub fn generated_table() -> impl Strategy<Value = GeneratedTable> {
                 "types": types,
                 "images": images,
                 "errorFields": ["status", "data"],
+                "entities": [{ "entity": "things", "label": "Things", "description": "Things." }],
             });
 
             GeneratedTable { json }

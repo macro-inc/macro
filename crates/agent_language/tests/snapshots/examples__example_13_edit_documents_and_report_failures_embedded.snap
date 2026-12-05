@@ -1,0 +1,6 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+6:33 free documents.byId
+8:17 call Document.edit write

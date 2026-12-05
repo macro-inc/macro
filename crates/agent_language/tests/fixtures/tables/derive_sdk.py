@@ -3,7 +3,8 @@ from a full generated kind table (packages/sdk-mcp's kinds.json).
 
 It keeps the receivers in KEEP with every member they have, except members
 whose kinds name a receiver outside KEEP (those are dropped, so they read as
-absent), and the shapes those members use. Summaries and entities are dropped.
+absent), and the shapes those members use. Summaries are dropped; each
+receiver keeps its permission entity, and `entities` keeps those used.
 
     python3 derive_sdk.py <path to kinds.json> > sdk.json
 """
@@ -27,10 +28,6 @@ KEEP = [
     # The classes a search hit's `entity` can be (example 10).
     "CalendarEvent", "CallRecord", "Chat", "Company", "Project",
 ]
-
-# MacroApiError's `status` and `data`, MacroRateLimitedError's
-# `retryAfterSeconds`, and the subclasses' own fields.
-ERROR_FIELDS = ["column", "data", "op", "reason", "retryAfterSeconds", "row", "status", "taken"]
 
 
 def names(kind, types, seen_shapes):
@@ -91,7 +88,7 @@ def main():
                 body = {k: v for k, v in body.items() if k != "summary"}
                 entry = {form: body}
             members[member] = entry
-        receiver = {k: v for k, v in source.items() if k in ("class", "extends")}
+        receiver = {k: v for k, v in source.items() if k in ("class", "extends", "entity")}
         receiver["members"] = members
         receivers[name] = receiver
 
@@ -110,7 +107,11 @@ def main():
         "receivers": receivers,
         "types": kept_types,
         "images": [i for i in full["images"] if i in keep],
-        "errorFields": ERROR_FIELDS,
+        "errorFields": full["errorFields"],
+        "entities": [
+            e for e in full["entities"]
+            if any(r["entity"] == e["entity"] for r in receivers.values())
+        ],
     }
     json.dump(table, sys.stdout, indent=1, sort_keys=True)
     sys.stdout.write("\n")
