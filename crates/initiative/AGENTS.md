@@ -11,6 +11,8 @@ descriptions are `crates/initiative_description`.
 
 ## Gotchas
 
+- `outbound/resources.rs` reads child-task completion from stored status categories, including hidden selections. Initiative completion remains tied to the builtin Completed option. Missing metadata or non-singleton task selections stay incomplete.
+
 - History requires current property-definition access as well as project access;
   inject the primary-backed properties port and preserve raw page cursors.
 

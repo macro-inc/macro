@@ -86,4 +86,3 @@ new MutationObserver((records) => {
 ```
 
 Trigger the interaction and inspect `window.__inst.log`: the same IDs appearing in `removed` and `added` (or `'1,2,3' → '' → '1,2,3'`) show a detach and re-attach of existing nodes (for example from `<Suspense>` or portal reparenting); fresh IDs are a true remount; an empty log means the matched subtree stayed mounted. Re-running the interaction a second time quickly distinguishes a cold-cache once-per-session settle from a repeat bug.
-

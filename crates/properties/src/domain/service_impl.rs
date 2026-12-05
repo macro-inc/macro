@@ -821,6 +821,16 @@ where
             .await
     }
 
+    async fn transition_task_status(
+        &self,
+        access: &EditReceipt,
+        category: models_properties::shared::status::StatusCategory,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<bool, PropertiesErr> {
+        self.perform_task_status_transition(access, category, source)
+            .await
+    }
+
     // The value is never recorded: a user reference carries a user id,
     // which is an email.
     #[tracing::instrument(
@@ -910,6 +920,14 @@ where
             return Err(PropertiesErr::Validation(
                 "Project status must be Not Started, In Progress, or Completed".to_string(),
             ));
+        }
+        if entity_type == EntityType::Task
+            && property_definition_id == SystemPropertyKey::STATUS_UUID
+            && option_ids
+                .iter()
+                .any(|option_id| StatusOption::from_uuid(*option_id).is_none())
+        {
+            return Err(PropertiesErr::StatusActionUnavailable);
         }
         if !option_ids.is_empty() {
             self.validate_property_options(property_definition_id, &option_ids)
@@ -2489,6 +2507,7 @@ fn validate_option_color(
 /// replaced by the database on insert.
 fn build_property_option(display_order: i32, value: PropertyOptionValue) -> PropertyOption {
     PropertyOption {
+        status_metadata: None,
         id: Uuid::nil(),                     // Temporary ID, will be replaced by DB
         property_definition_id: Uuid::nil(), // Temporary ID, will be replaced by DB
         display_order,

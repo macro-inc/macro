@@ -29,6 +29,7 @@ import { buildSoupSearchRequest } from '@app/features/next-soup/queries/search-r
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { searchWantsAWord } from '@queries/soup/search-refusal';
@@ -90,16 +91,18 @@ export const mobileSearchQuery = () =>
  */
 export function mobileSearchBrowseInput(
   query: QueryState,
-  operators: SearchOperatorFilters | undefined
+  operators: SearchOperatorFilters | undefined,
+  statusCategories?: TaskStatusCategories
 ): SoupInitialInput {
   const trees = operators
     ? bothGraphqlFilterTrees(
         compileGraphqlFilterTrees(
-          withSearchOperatorQuery(query, searchOperatorQuery(operators))
+          withSearchOperatorQuery(query, searchOperatorQuery(operators)),
+          statusCategories
         ),
         searchOperatorTagFilterTrees(operators)
       )
-    : compileGraphqlFilterTrees(query);
+    : compileGraphqlFilterTrees(query, statusCategories);
   return soupInputFromTrees(trees, {
     limit: 25,
     sort: { method: 'UPDATED_AT' },
@@ -150,7 +153,12 @@ export function createMobileFullTextSearch(
     text: serviceText,
     disableLocalSearch: () => true,
     enabled: () => !!serviceText().trim(),
-    buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),
+    buildRequest: (search) =>
+      buildSoupSearchRequest(
+        requestQuery(),
+        search,
+        operatorLookup().taskStatusCategories
+      ),
   });
   // The feed can't tell messages or calls by sender, so a sender the service
   // isn't asked about lists nothing rather than every channel.
@@ -164,7 +172,12 @@ export function createMobileFullTextSearch(
   // than reading the whole feed to drop every row.
   const matchesNothing = () => operatorFilters()?.matchesNothing === true;
   const browse = useSoupItemsQuery(
-    () => mobileSearchBrowseInput(query(), operatorFilters()),
+    () =>
+      mobileSearchBrowseInput(
+        query(),
+        operatorFilters(),
+        operatorLookup().taskStatusCategories
+      ),
     () => ({
       enabled: browsing() && !namesPending() && !matchesNothing(),
       keepPreviousData: false,

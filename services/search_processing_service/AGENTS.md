@@ -13,6 +13,8 @@ indexing fence, rollout, backfills): read it before changing this.
 
 ## Gotchas
 
+- Preserve authoritative categories for status-type properties across entity types, initial indexing, updates, and backfills; leave unknown, malformed, and foreign-definition selections unresolved, and verify mappings/backfill before category search activation.
+
 - Deploys never create OpenSearch indices or aliases; provision them first.
 - Offsets commit on in-memory handoff (a crash can lose events; backfills
   recover). A handler returns its error, never logs and succeeds, or the

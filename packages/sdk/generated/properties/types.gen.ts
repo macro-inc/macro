@@ -427,6 +427,7 @@ export type PropertyOption = {
     display_order: number;
     id: string;
     property_definition_id: string;
+    status?: null | StatusOptionMetadata;
     updated_at: string;
     value: PropertyOptionValue;
 };
@@ -439,6 +440,7 @@ export type PropertyOptionResponse = {
     displayOrder: number;
     id: string;
     propertyDefinitionId: string;
+    status?: null | StatusOptionMetadata;
     value: PropertyOptionValue;
 };
 
@@ -634,6 +636,21 @@ export type SetPropertyValue = {
 } | {
     type: 'multi_link';
     urls: Array<string>;
+};
+
+/**
+ * The stable semantic group of a status, independent of its label or option ID.
+ */
+export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
+
+/**
+ * Client-facing metadata for a status option, independent of its option identity.
+ */
+export type StatusOptionMetadata = {
+    /**
+     * Stable semantic category.
+     */
+    category: StatusCategory;
 };
 
 /**

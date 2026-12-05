@@ -51,6 +51,11 @@ the `Due date:` prefix and order Due date before Project and Assignees.
 Side-panel Status/Priority values use explicit 16px icons. Side-panel Project
 icons, including empty values, use 16px on touch and retain their desktop sizes.
 Other callers can override the size.
+Resolve status categories from authoritative option metadata for every status-type
+definition. Use a provider-owned catalog snapshot, preserve exact-ID choices, and
+never fetch metadata per row or keep a module-global catalog. Offer only task
+statuses this build supports assigning, while retaining unsupported stored
+selections for display.
 `Property.UserStack` overlaps assignee avatars and their overflow count by 8px;
 other avatar groups retain their shared spacing.
 Editable list cells use the shared ghost `Property.Pill` styling. Project hover

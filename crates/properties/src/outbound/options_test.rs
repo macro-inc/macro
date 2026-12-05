@@ -21,6 +21,272 @@ const PRIORITY_OPTION_MEDIUM: &str = "10111111-1111-1111-1111-111111111112";
 const PRIORITY_OPTION_HIGH: &str = "10111111-1111-1111-1111-111111111113";
 const PRIORITY_OPTION_URGENT: &str = "10111111-1111-1111-1111-111111111114";
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn generic_status_reads_exclude_later_scoped_catalog_rows(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let definition = system_properties::SystemPropertyKey::STATUS_UUID;
+    let scoped = [Uuid::from_u128(90001), Uuid::from_u128(90002)];
+    for (id, scope) in scoped.iter().zip(["team", "personal"]) {
+        sqlx::query!(
+            "INSERT INTO property_options (id, property_definition_id, display_order, string_value, status_category, task_status_scope)
+             VALUES ($1, $2, 10, $3, 'unstarted', $4)",
+            id, definition, format!("Private catalog {scope}"), scope,
+        ).execute(&pool).await?;
+    }
+    for id in scoped {
+        assert!(repo.get_property_option(id).await?.is_none());
+    }
+    let listed = repo.get_property_options(definition).await?;
+    assert!(listed.iter().all(|option| !scoped.contains(&option.id)));
+    let replaced = repo
+        .replace_property_options(definition, &PropertyOptionReplacePlan::default())
+        .await?;
+    let PropertyOptionReplaceOutcome::Replaced { options, .. } = replaced else {
+        panic!("empty replacement must return the public options");
+    };
+    assert!(options.iter().all(|option| !scoped.contains(&option.id)));
+    let definitions = repo
+        .get_property_definitions_with_options(&[definition])
+        .await?;
+    assert!(
+        definitions
+            .iter()
+            .flat_map(|definition| &definition.property_options)
+            .all(|option| !scoped.contains(&option.id))
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_ids(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let completed = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000004)
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(completed.as_deref(), Some("completed"));
+
+    let canceled = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000005)
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(canceled.as_deref(), Some("canceled"));
+
+    let unknown = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        Uuid::nil()
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(unknown, None);
+
+    let non_status = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        Uuid::from_u128(0x00000001_0000_0000_0003_000000000001)
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(non_status, None);
+    let custom_id = Uuid::from_u128(0x00000000_0000_0000_0000_000000000099);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, $3, $4)",
+        custom_id,
+        Uuid::from_u128(0x00000001_0000_0000_0000_000000000002),
+        "Not a category label",
+        "completed"
+    )
+    .execute(&pool)
+    .await?;
+    let custom = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        custom_id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(custom.as_deref(), Some("completed"));
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let option = repo.get_property_option(custom_id).await?.unwrap();
+    assert_eq!(
+        option.status_metadata.unwrap().category,
+        models_properties::shared::status::StatusCategory::Completed,
+    );
+    let options = repo
+        .get_property_options(
+            models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID,
+        )
+        .await?;
+    assert!(
+        options
+            .iter()
+            .any(|option| option.id == custom_id && option.status_metadata.is_some())
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_category_value_decoder_rejects_malformed_or_multiple_selections(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let completed = sqlx::query_scalar!(
+        "SELECT status_category_from_value($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        serde_json::json!({"type": "SelectOption", "value": [
+            "00000001-0000-0000-0002-000000000004"
+        ]})
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(completed.as_deref(), Some("completed"));
+
+    for value in [
+        serde_json::json!({"type": "SelectOption", "value": []}),
+        serde_json::json!({"type": "SelectOption", "value": ["not-a-uuid"]}),
+        serde_json::json!({"type": "SelectOption", "value": "not-an-array"}),
+        serde_json::json!({"type": "String", "value": "completed"}),
+        serde_json::json!({"type": "SelectOption", "value": [
+            "00000001-0000-0000-0002-000000000004",
+            "00000001-0000-0000-0002-000000000005"
+        ]}),
+    ] {
+        let category = sqlx::query_scalar!(
+            "SELECT status_category_from_value($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+            value
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(category, None);
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn status_metadata_is_scoped_to_each_status_definition(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let first = Uuid::parse_str(PRIORITY_PROPERTY_ID)?;
+    let second = Uuid::parse_str("dddddddd-dddd-dddd-dddd-dddddddddddd")?;
+    sqlx::query!(
+        "UPDATE property_definitions SET is_status = true WHERE id = ANY($1)",
+        &[first, second],
+    )
+    .execute(&pool)
+    .await?;
+    let first_option = Uuid::from_u128(7001);
+    let second_option = Uuid::from_u128(7002);
+    for (id, definition, category) in [
+        (first_option, first, "completed"),
+        (second_option, second, "started"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Same display name', $3)",
+            id, definition, category,
+        ).execute(&pool).await?;
+    }
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let first_read = repo.get_property_option(first_option).await?.unwrap();
+    let second_read = repo.get_property_option(second_option).await?.unwrap();
+    assert_eq!(
+        first_read.status_metadata.unwrap().category.as_ref(),
+        "completed"
+    );
+    assert_eq!(
+        second_read.status_metadata.unwrap().category.as_ref(),
+        "started"
+    );
+    let matching = sqlx::query_scalar!("SELECT status_category($1, $2)", first_option, first,)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(matching.as_deref(), Some("completed"));
+    let foreign = sqlx::query_scalar!("SELECT status_category($1, $2)", first_option, second,)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(foreign, None);
+    let foreign_value = sqlx::query_scalar!(
+        "SELECT status_category_from_value($1, $2)",
+        serde_json::json!({"type": "SelectOption", "value": [first_option]}),
+        second,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(foreign_value, None);
+    assert!(
+        repo.get_property_options(first)
+            .await?
+            .iter()
+            .all(|option| option.property_definition_id == first)
+    );
+    assert!(
+        repo.get_property_options(second)
+            .await?
+            .iter()
+            .all(|option| option.property_definition_id == second)
+    );
+    let batch =
+        super::property_option_queries::get_property_options_batch(&pool, &[first, second]).await?;
+    assert!(
+        batch[&first]
+            .iter()
+            .any(|option| option.id == first_option && option.status_metadata.is_some())
+    );
+    assert!(
+        batch[&second]
+            .iter()
+            .any(|option| option.id == second_option && option.status_metadata.is_some())
+    );
+    let definitions = repo
+        .get_property_definitions_with_options(&[first, second])
+        .await?;
+    assert!(definitions.iter().all(|definition| {
+        definition
+            .property_options
+            .iter()
+            .any(|option| option.status_metadata.is_some())
+    }));
+    let ordinary = Uuid::parse_str(SCORE_PROPERTY_ID)?;
+    let invalid = sqlx::query!(
+        "UPDATE property_options SET status_category = 'completed' WHERE property_definition_id = $1",
+        ordinary,
+    ).execute(&pool).await;
+    assert!(invalid.is_err());
+    assert!(
+        sqlx::query!(
+            "UPDATE property_definitions SET is_status = true WHERE id = $1",
+            ordinary
+        )
+        .execute(&pool)
+        .await
+        .is_err()
+    );
+    assert!(
+        sqlx::query!(
+            "UPDATE property_definitions SET is_status = false WHERE id = $1",
+            first
+        )
+        .execute(&pool)
+        .await
+        .is_err()
+    );
+    assert!(
+        sqlx::query!(
+            "UPDATE property_options SET status_category = 'invented' WHERE id = $1",
+            first_option
+        )
+        .execute(&pool)
+        .await
+        .is_err()
+    );
+    Ok(())
+}
+
 fn team_1() -> Uuid {
     "0e000000-0000-0000-0000-000000000001".parse().unwrap()
 }

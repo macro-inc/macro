@@ -1,8 +1,14 @@
 import type { IUser } from '@core/user';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
+import type { StatusOptionMetadata } from '@service-properties/generated/schemas/statusOptionMetadata';
 import type { Accessor } from 'solid-js';
 
-export type SelectableOption = { id: string; label: string };
+export type SelectableOption = {
+  id: string;
+  label: string;
+  statusMetadata?: StatusOptionMetadata;
+  color?: string | null;
+};
 
 export type OptionSelectorConfig = {
   isMultiSelect: boolean;

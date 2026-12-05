@@ -1,6 +1,11 @@
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
 import { describe, expect, it } from 'vitest';
-import { propertyEntityReferences, propertyValueLabel } from './property-value';
+import {
+  propertyEntityReferences,
+  propertyValueLabel,
+  selectOptionEntries,
+} from './property-value';
 
 const definition = {
   id: 'def-1',
@@ -51,6 +56,18 @@ describe('propertyValueLabel', () => {
         definition
       )
     ).toBe('In Progress, Completed');
+  });
+
+  it('retains unresolved status IDs rather than dropping historical selections', () => {
+    const statusDefinition = { ...definition, id: SYSTEM_PROPERTY_IDS.STATUS };
+    const value = {
+      type: 'SelectOption',
+      value: ['opt-done', 'missing-status'],
+    };
+
+    expect(
+      selectOptionEntries(value, statusDefinition)?.map(({ id }) => id)
+    ).toEqual(['opt-done', 'missing-status']);
   });
 
   it('labels scalar values without a definition', () => {

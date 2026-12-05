@@ -62,6 +62,9 @@ idle `target/` directories instead). kache also deletes the `target/` of a
 worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
 (or point it at `sccache`, which CI uses) after entering the shell.
 
+- Build in one active worktree's normal `target/` with shared kache; never override `CARGO_TARGET_DIR` or keep extra per-branch targets.
+- Delete `target/` before removing its worktree.
+
 For deployable Lambda artifacts, use `just build_lambdas` or the relevant
 service's build recipe, e.g. `just services/document_text_extractor_service/build`.
 Use `just --show <recipe>` to check prerequisites; do not assume all Lambdas

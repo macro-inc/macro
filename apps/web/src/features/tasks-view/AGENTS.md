@@ -11,7 +11,7 @@ shared app GraphQL provider.
 - `queries/use-tasks-query.ts`: the list, board, Gantt, and search query.
 - `filters/task-saved-view.ts`: strict capture and permissive decoding over
   `features/saved-views/`.
-- `core/task-due-date.ts`: date buckets and midnight or time zone restarts.
+- `core/task-due-date.ts`: date buckets and midnight or time zone restarts; status metadata rules are in `README.md`.
 
 ## Boundaries
 

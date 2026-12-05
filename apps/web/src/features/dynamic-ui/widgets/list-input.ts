@@ -6,6 +6,7 @@ import {
   queryStateFrom,
   soupInputFromTrees,
 } from '@app/features/next-soup/filters/filter-store';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import type { GroupByField } from '@queries/soup/grouped/types';
 import type { SoupItemsInput } from '@queries/soup/items';
 import type { GroupBy } from '../generated/types';
@@ -26,10 +27,12 @@ const LIST_LIMIT = 200;
  */
 export function listSoupInput(
   query: Query,
-  groupBy: GroupBy | undefined
+  groupBy: GroupBy | undefined,
+  categories?: TaskStatusCategories
 ): SoupItemsInput {
   const trees = compileGraphqlFilterTrees(
-    queryStateFrom(defineQueryFilters(query))
+    queryStateFrom(defineQueryFilters(query)),
+    categories
   );
   return groupBy && trees.emailView === undefined
     ? groupedSoupInputFromTrees(trees, GROUP_BY_BY_NAME[groupBy], {

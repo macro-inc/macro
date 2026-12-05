@@ -229,6 +229,29 @@ export const listPropertiesResponseItem = zod
               display_order: zod.number(),
               id: zod.uuid(),
               property_definition_id: zod.uuid(),
+              status: zod
+                .union([
+                  zod.null(),
+                  zod
+                    .object({
+                      category: zod
+                        .enum([
+                          'backlog',
+                          'unstarted',
+                          'started',
+                          'in_review',
+                          'completed',
+                          'canceled',
+                        ])
+                        .describe(
+                          'The stable semantic group of a status, independent of its label or option ID.'
+                        ),
+                    })
+                    .describe(
+                      'Client-facing metadata for a status option, independent of its option identity.'
+                    ),
+                ])
+                .optional(),
               updated_at: zod.iso.datetime({}),
               value: zod
                 .union([
@@ -493,6 +516,29 @@ export const getPropertyOptionsResponseItem = zod
     display_order: zod.number(),
     id: zod.uuid(),
     property_definition_id: zod.uuid(),
+    status: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a status, independent of its label or option ID.'
+              ),
+          })
+          .describe(
+            'Client-facing metadata for a status option, independent of its option identity.'
+          ),
+      ])
+      .optional(),
     updated_at: zod.iso.datetime({}),
     value: zod
       .union([
@@ -605,6 +651,29 @@ export const updatePropertyOptionResponse = zod
     display_order: zod.number(),
     id: zod.uuid(),
     property_definition_id: zod.uuid(),
+    status: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a status, independent of its label or option ID.'
+              ),
+          })
+          .describe(
+            'Client-facing metadata for a status option, independent of its option identity.'
+          ),
+      ])
+      .optional(),
     updated_at: zod.iso.datetime({}),
     value: zod
       .union([
@@ -782,6 +851,29 @@ export const getBulkEntityPropertiesResponse = zod.record(
                     display_order: zod.number(),
                     id: zod.uuid(),
                     property_definition_id: zod.uuid(),
+                    status: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            category: zod
+                              .enum([
+                                'backlog',
+                                'unstarted',
+                                'started',
+                                'in_review',
+                                'completed',
+                                'canceled',
+                              ])
+                              .describe(
+                                'The stable semantic group of a status, independent of its label or option ID.'
+                              ),
+                          })
+                          .describe(
+                            'Client-facing metadata for a status option, independent of its option identity.'
+                          ),
+                      ])
+                      .optional(),
                     updated_at: zod.iso.datetime({}),
                     value: zod
                       .union([
@@ -1137,6 +1229,29 @@ export const getEntityPropertiesResponse = zod
                   display_order: zod.number(),
                   id: zod.uuid(),
                   property_definition_id: zod.uuid(),
+                  status: zod
+                    .union([
+                      zod.null(),
+                      zod
+                        .object({
+                          category: zod
+                            .enum([
+                              'backlog',
+                              'unstarted',
+                              'started',
+                              'in_review',
+                              'completed',
+                              'canceled',
+                            ])
+                            .describe(
+                              'The stable semantic group of a status, independent of its label or option ID.'
+                            ),
+                        })
+                        .describe(
+                          'Client-facing metadata for a status option, independent of its option identity.'
+                        ),
+                    ])
+                    .optional(),
                   updated_at: zod.iso.datetime({}),
                   value: zod
                     .union([
@@ -1909,6 +2024,29 @@ export const listTagsResponseItem = zod
           displayOrder: zod.number(),
           id: zod.uuid(),
           propertyDefinitionId: zod.uuid(),
+          status: zod
+            .union([
+              zod.null(),
+              zod
+                .object({
+                  category: zod
+                    .enum([
+                      'backlog',
+                      'unstarted',
+                      'started',
+                      'in_review',
+                      'completed',
+                      'canceled',
+                    ])
+                    .describe(
+                      'The stable semantic group of a status, independent of its label or option ID.'
+                    ),
+                })
+                .describe(
+                  'Client-facing metadata for a status option, independent of its option identity.'
+                ),
+            ])
+            .optional(),
           value: zod
             .union([
               zod
@@ -2064,6 +2202,29 @@ export const ensureTagSetResponse = zod
           displayOrder: zod.number(),
           id: zod.uuid(),
           propertyDefinitionId: zod.uuid(),
+          status: zod
+            .union([
+              zod.null(),
+              zod
+                .object({
+                  category: zod
+                    .enum([
+                      'backlog',
+                      'unstarted',
+                      'started',
+                      'in_review',
+                      'completed',
+                      'canceled',
+                    ])
+                    .describe(
+                      'The stable semantic group of a status, independent of its label or option ID.'
+                    ),
+                })
+                .describe(
+                  'Client-facing metadata for a status option, independent of its option identity.'
+                ),
+            ])
+            .optional(),
           value: zod
             .union([
               zod
@@ -2121,6 +2282,29 @@ export const mergeTagResponse = zod
     displayOrder: zod.number(),
     id: zod.uuid(),
     propertyDefinitionId: zod.uuid(),
+    status: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a status, independent of its label or option ID.'
+              ),
+          })
+          .describe(
+            'Client-facing metadata for a status option, independent of its option identity.'
+          ),
+      ])
+      .optional(),
     value: zod
       .union([
         zod
@@ -2170,6 +2354,29 @@ export const promoteTagResponse = zod
     displayOrder: zod.number(),
     id: zod.uuid(),
     propertyDefinitionId: zod.uuid(),
+    status: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a status, independent of its label or option ID.'
+              ),
+          })
+          .describe(
+            'Client-facing metadata for a status option, independent of its option identity.'
+          ),
+      ])
+      .optional(),
     value: zod
       .union([
         zod

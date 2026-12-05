@@ -37,6 +37,7 @@ import type { FilterContext } from '@app/features/next-soup/filters/configs/';
 import {
   NIL_UUID,
   type QueryState,
+  queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import type { SetPredicatesInput } from '@app/features/next-soup/filters/filter-store/predicates-store';
 import {
@@ -101,6 +102,7 @@ import {
   isWithNotification,
   unreadFilterFn,
 } from '@entity';
+import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
 import { useQueryClient } from '@queries/client';
 import {
   createLocalDraftSource,
@@ -135,6 +137,7 @@ import {
   useContext,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
+import { taskStatusMatchesQuery } from '../filters/filter-store/task-status-query';
 import { applyDocumentTabScope } from './document-tab-scope';
 import { resolveInitialViewFilters } from './initial-view-filters';
 import { searchAwaitsInput } from './search-awaits-input';
@@ -729,6 +732,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   const notificationSource = useGlobalNotificationSource();
   const userId = useUserId();
+  const statusCategories = useSystemTaskStatusCategories(enabled);
+  createRenderEffect(() => soup.bindTaskStatusCategories(statusCategories()));
   const isTeamAdmin = useIsTeamAdmin();
   const notifiedSortFF = useFeatureFlag(enableInboxNotifiedSort);
 
@@ -910,7 +915,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   });
   const operatorNames = () => {
     const lookup = operatorLookup();
-    return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
+    return {
+      ...(lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES),
+      taskStatusCategories: statusCategories(),
+    };
   };
   // The types picked from Search's filter row go to the service as typed
   // search sends them, so the service narrows the kinds itself: the filters'
@@ -946,7 +954,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const parts = searchParts();
     const lookup = operatorLookup();
     if (!parts || parts.read.operators === 0 || !lookup) return undefined;
-    return searchOperatorFilters(parts.read, lookup());
+    return searchOperatorFilters(parts.read, operatorNames());
   });
   // The feed can't check channel senders or call speakers, the only senders
   // `from:` names here: a sender alone goes to the service, which lists what
@@ -970,11 +978,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const parts = searchParts();
     if (!parts || parts.bound.groups.length === 0) return undefined;
     // Bound values are ids; only names typed beside them need the lookup.
-    const lookup = operatorLookup();
-    return searchOperatorFilters(
-      parts.bound,
-      lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES
-    );
+    return searchOperatorFilters(parts.bound, operatorNames());
   });
 
   const soupFilters = createMemo(() => {
@@ -991,21 +995,23 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // predicates or sort, so they release held row positions too.
   soup.positions.scopeTo(soupFilters);
 
+  const searchRequestFilters = () => {
+    const bound = boundFilters();
+    return applyViewFilters(
+      bound
+        ? withSearchOperatorQuery(
+            queryFilters.state,
+            searchOperatorQuery(bound)
+          )
+        : queryFilters.state
+    );
+  };
   const search = createSearchState({
     surface: () => activeListView() ?? 'soup',
     soup,
-    filters: () => {
-      const bound = boundFilters();
-      return applyViewFilters(
-        bound
-          ? withSearchOperatorQuery(
-              queryFilters.state,
-              searchOperatorQuery(bound)
-            )
-          : queryFilters.state
-      );
-    },
+    filters: searchRequestFilters,
     assignees: assigneeFilter,
+    statusCategories,
     disableLocalSearch: () => config().disableLocalSearch ?? false,
     searchPaused: sourceSearchPaused,
     searchText,
@@ -1119,11 +1125,16 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   const showSupportedForeignEntitiesFF = useFeatureFlag(
     enableSupportedSoupForeignEntities
   );
-  // Create filter context for context-aware filter predicates
+  // Match the active request: feed operators filter the list, while full-text
+  // searches send only bound operators. Copy the query to observe category-only edits.
   const getFilterContext = (): FilterContext => ({
     userId: userId(),
     notificationSource,
     assignees: assigneeFilter(),
+    taskStatusCategories: statusCategories(),
+    taskStatusQuery: queryStateFrom(
+      search.isSearching() ? searchRequestFilters() : soupFilters().state
+    ),
     ...props.extensions?.filterContext?.(),
   });
 
@@ -1174,6 +1185,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       ...soupFilters(),
       ...soupSort(),
       groupBy: serverGroupByField(),
+      taskStatusCategories: statusCategories(),
     });
   const itemsQuery = useSoupItemsQuery(
     () => itemsInput(),
@@ -1540,6 +1552,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
     const next = [];
     for (const entity of transformed) {
+      if (
+        taskStatusMatchesQuery(
+          entity,
+          ctx.taskStatusQuery,
+          ctx.taskStatusCategories
+        ) === false
+      )
+        continue;
       if (!soup.predicates.test(entity, ctx)) {
         continue;
       }

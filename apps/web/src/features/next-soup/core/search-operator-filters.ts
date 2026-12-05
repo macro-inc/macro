@@ -1,5 +1,9 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  type TaskStatusCategories,
+  taskStatusIdsForCategory,
+} from '@property/utils/task-status';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
   buildDocumentTypeQuery,
@@ -80,6 +84,7 @@ const CALL_STATUSES: Record<
 export type SearchOperatorLookup = {
   /** Who `me` is. */
   userId: string;
+  taskStatusCategories?: TaskStatusCategories;
   /** The caller's tag options with this label, ignoring case. */
   tags: (name: string) => SearchOperatorTag[];
   /** The caller's inboxes with this address, ignoring case. */
@@ -129,6 +134,8 @@ export function searchOperatorKnownNames(
 
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
+  /** Pure category operators refine, rather than replace, exact status choices. */
+  statusCategoryIntent?: Query['taskStatusCategories'];
   /**
    * The types left to list, or undefined when the operators keep all. A name
    * the lookup can't resolve narrows them, so they fit what the client lists
@@ -205,7 +212,7 @@ function documentTypes(groups: SearchOperatorGroup[]): DocumentTypeFilterId[] {
 const unique = <T>(values: T[]) => [...new Set(values)];
 
 /** The values every group shares, or undefined when no group gave any. */
-function shared(groups: string[][]): string[] | undefined {
+function shared<T extends string>(groups: T[][]): T[] | undefined {
   const [first, ...rest] = groups;
   if (!first) return undefined;
   return unique(first).filter((value) =>
@@ -320,19 +327,36 @@ export function searchOperatorFilters(
     if (pending) namesPending = true;
     return pending;
   };
-  const narrowed = (groups: string[][]) => {
+  const narrowed = <T extends string>(groups: T[][]): T[] => {
     const values = shared(groups) ?? [];
     if (groups.length > 0 && values.length === 0) matchesNothing = true;
     return values;
   };
 
   const status = groupsOf('status');
+  const semanticGroups = status.flatMap((group) => {
+    const categories = group.values.flatMap((value) =>
+      value.kind === 'task-status-category' ? [value.category] : []
+    );
+    return categories.length === group.values.length ? [categories] : [];
+  });
+  const semanticCategories =
+    semanticGroups.length > 0 && semanticGroups.length === status.length
+      ? shared(semanticGroups)
+      : undefined;
   const taskStatus = narrowed(
     status
       .map((group) =>
-        group.values.flatMap((value) =>
-          value.kind === 'task-status' ? [TASK_STATUS_IDS[value.status]] : []
-        )
+        group.values.flatMap((value) => {
+          if (value.kind === 'task-status')
+            return [TASK_STATUS_IDS[value.status]];
+          if (value.kind === 'task-status-category')
+            return taskStatusIdsForCategory(
+              value.category,
+              lookup.taskStatusCategories
+            );
+          return [];
+        })
       )
       .filter((ids) => ids.length > 0)
   );
@@ -445,6 +469,9 @@ export function searchOperatorFilters(
   };
   return {
     state,
+    statusCategoryIntent: semanticCategories?.length
+      ? { include: semanticCategories }
+      : undefined,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
     typeChosen: read.types !== undefined,
@@ -553,6 +580,7 @@ export function searchOperatorQuery({
   namesPending,
   labelsMail,
   documentTypes,
+  statusCategoryIntent,
   leftOut,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
@@ -563,7 +591,11 @@ export function searchOperatorQuery({
   // for nothing rather than paged through for rows that would be dropped.
   if (matchesNothing || namesPending || indexes?.length === 0)
     return defineQueryFilters({});
-  const query = compileSearchQuery(state);
+  const query = compileSearchQuery(
+    statusCategoryIntent
+      ? { ...state, task: { ...state.task, status: [] } }
+      : state
+  );
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
@@ -600,7 +632,7 @@ export function searchOperatorQuery({
   if (state.task.createdBy.length)
     include.documentOwnerId = state.task.createdBy;
   const properties = [
-    ...state.task.status.map((value) => ({
+    ...(statusCategoryIntent ? [] : state.task.status).map((value) => ({
       propertyId: SYSTEM_PROPERTY_IDS.STATUS,
       type: 'select' as const,
       value,
@@ -631,6 +663,9 @@ export function searchOperatorQuery({
     include,
     exclude,
     ...(documentWhere ? { documentWhere } : {}),
+    ...(statusCategoryIntent
+      ? { taskStatusCategories: statusCategoryIntent }
+      : {}),
   };
 }
 
@@ -657,11 +692,43 @@ export function withSearchOperatorQuery(
     ...(state.documentWhere ?? []),
     ...(normalizeDocumentWhere(operators.documentWhere) ?? []),
   ];
+  const include = { ...state.include, ...operators.include };
+  const exactStatusOperator = operators.include?.properties?.some(
+    (property) => property.propertyId === SYSTEM_PROPERTY_IDS.STATUS
+  );
+  if (operators.taskStatusCategories?.include?.length && !exactStatusOperator) {
+    const statuses = state.include.properties?.filter(
+      (property) => property.propertyId === SYSTEM_PROPERTY_IDS.STATUS
+    );
+    if (statuses?.length) {
+      include.properties = [
+        ...(include.properties?.filter(
+          (property) => property.propertyId !== SYSTEM_PROPERTY_IDS.STATUS
+        ) ?? []),
+        ...statuses,
+      ];
+    }
+  }
+  const categories =
+    state.taskStatusCategories || operators.taskStatusCategories
+      ? {
+          include:
+            operators.taskStatusCategories?.include ??
+            (exactStatusOperator
+              ? undefined
+              : state.taskStatusCategories?.include),
+          exclude: unique([
+            ...(state.taskStatusCategories?.exclude ?? []),
+            ...(operators.taskStatusCategories?.exclude ?? []),
+          ]),
+        }
+      : undefined;
   return {
     ...state,
-    include: { ...state.include, ...operators.include },
+    include,
     exclude,
     documentWhere: documentWhere.length > 0 ? documentWhere : undefined,
+    ...(categories ? { taskStatusCategories: categories } : {}),
   };
 }
 

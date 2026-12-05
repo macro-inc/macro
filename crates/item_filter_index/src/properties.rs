@@ -125,7 +125,7 @@ pub fn compile_soup(
     base.favorites_only = None;
     match compile_soup_flat_v4(&base, request)? {
         LocalCompileOutcome::Supported(query) => {
-            add_properties(ast, query, vocabulary::profile_v6())
+            add_properties(ast, query, vocabulary::profile_v7())
         }
         unsupported => Ok(unsupported),
     }

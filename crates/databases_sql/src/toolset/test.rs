@@ -124,6 +124,7 @@ fn world() -> Shared {
                             },
                             property_options: vec![
                                 PropertyOption {
+                                    status_metadata: None,
                                     id: GOING.into_uuid(),
                                     property_definition_id: STATUS,
                                     display_order: 0,
@@ -133,6 +134,7 @@ fn world() -> Shared {
                                     updated_at: Utc::now(),
                                 },
                                 PropertyOption {
+                                    status_metadata: None,
                                     id: MAYBE.into_uuid(),
                                     property_definition_id: STATUS,
                                     display_order: 1,

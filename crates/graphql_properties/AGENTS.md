@@ -7,6 +7,8 @@ depend on its service trait and models, never its adapters.
 
 ## Gotchas
 
+- Keep the string/number value union unchanged; expose nullable `status { category }` on `GraphqlPropertyOption` in `src/definitions.rs`, not on entity values in `src/objects.rs`.
+
 - Catalog mutations (`src/catalog.rs`) make the same properties-service call
   as their REST route, with the same team receipt and managed-definition
   guard (`properties::ManagedTeamDefinitions`). A new catalog write is a

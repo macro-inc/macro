@@ -7,6 +7,8 @@ property values are `crates/properties`.
 
 ## Gotchas
 
+- Derive child-task completion from a valid selected Status option's stored completed category; preserve canceled and unresolved tasks as not completed.
+
 - Trash, restore and purge write the whole tree in one transaction on their
   own task, so a dropped request can't cancel one partway or skip a purge's
   document cleanup after commit. Databases and forms return to the root

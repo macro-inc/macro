@@ -66,7 +66,7 @@ use sqlx::{
     PgConnection, PgPool, Postgres, QueryBuilder, Row, Transaction, postgres::PgRow,
     prelude::FromRow,
 };
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -667,22 +667,14 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         )
                 )
             ) as "is_important",
-            ARRAY(
-                SELECT status_option_id::uuid
-                FROM jsonb_array_elements_text(
-                    CASE
-                        WHEN jsonb_typeof(ep_status.values->'value') = 'array'
-                        THEN ep_status.values->'value'
-                        ELSE '[]'::jsonb
-                    END
-                ) AS status_option_id
-            ) as "status_option_ids",
+            array_remove(ARRAY[status_option_id(ep_status.values)], NULL) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             t.sort_ts as "sort_ts",
             t.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND ep_status.values->'value' ? $6
+                    AND status_category_from_value(ep_status.values, ep_status.property_definition_id)
+                        = $6::text
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -842,22 +834,14 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         )
                 )
             ) as "is_important",
-            ARRAY(
-                SELECT status_option_id::uuid
-                FROM jsonb_array_elements_text(
-                    CASE
-                        WHEN jsonb_typeof(ep_status.values->'value') = 'array'
-                        THEN ep_status.values->'value'
-                        ELSE '[]'::jsonb
-                    END
-                ) AS status_option_id
-            ) as "status_option_ids",
+            array_remove(ARRAY[status_option_id(ep_status.values)], NULL) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             gi.sort_ts as "sort_ts",
             gi.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND ep_status.values->'value' ? $6
+                    AND status_category_from_value(ep_status.values, ep_status.property_definition_id)
+                        = $6::text
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -1342,19 +1326,78 @@ fn build_notification_join(entity_alias: &str, item_type: &str) -> String {
     )
 }
 
-fn build_task_include_cbm_atm_nc_clause() -> String {
-    // The completed-status option id is interpolated (not `$6`-bound) so this
-    // clause stays usable from queries with a different parameter layout —
-    // the touched-by-me page reuses these folds with its own bind positions.
+fn task_status_closed_predicate(parameter: usize) -> String {
+    format!(
+        r#"CASE WHEN ep_status.values->>'type' = 'SelectOption'
+            AND jsonb_typeof(ep_status.values->'value') = 'array'
+        THEN jsonb_array_length(ep_status.values->'value') = 1
+            AND jsonb_typeof(ep_status.values->'value'->0) = 'string'
+            AND lower(ep_status.values->'value'->>0) = ANY(${parameter}::text[])
+        ELSE false END"#
+    )
+}
+
+fn build_task_include_cbm_atm_nc_clause(closed_statuses: &str) -> String {
     format!(
         r#"(
         dt.sub_type = 'task'
         AND d.owner = $1
         AND ep_assignees.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1))
-        AND NOT COALESCE(ep_status.values->'value' ? '{completed}', false)
-    )"#,
-        completed = StatusOption::COMPLETED_UUID
+        AND NOT COALESCE({closed_statuses}, false)
+    )"#
     )
+}
+
+/// A/B has one small system catalog. C must scope this snapshot before custom writes.
+/// Reject an oversized catalog rather than silently dropping category memberships.
+#[tracing::instrument(name = "task_status.closed_snapshot.load", err, skip_all, fields(option_count = tracing::field::Empty))]
+pub(in crate::outbound::pg_soup_repo) async fn load_closed_task_status_ids(
+    connection: &mut PgConnection,
+    filter: &EntityFilterAst,
+) -> Result<Vec<String>, sqlx::Error> {
+    if !needs_closed_task_status_ids(filter) {
+        return Ok(Vec::new());
+    }
+    let options = sqlx::query!(
+        "SELECT id, status_category FROM property_options WHERE property_definition_id = $1 LIMIT 101",
+        SystemPropertyKey::STATUS_UUID,
+    )
+    .fetch_all(connection)
+    .await?;
+    tracing::Span::current().record("option_count", options.len());
+    if options.len() > 100 {
+        return Err(sqlx::Error::Protocol(
+            "task status catalog exceeds the system snapshot limit; scoped catalog resolution is required".into(),
+        ));
+    }
+    Ok(options
+        .into_iter()
+        .filter(|option| {
+            matches!(
+                option.status_category.as_deref(),
+                Some("completed" | "canceled")
+            )
+        })
+        .map(|option| option.id.to_string())
+        .collect())
+}
+
+pub(in crate::outbound::pg_soup_repo) fn needs_closed_task_status_ids(
+    filter: &EntityFilterAst,
+) -> bool {
+    DynamicArms::new(filter).documents
+        && document_filter_needs_category_map(filter.document_filter.as_deref())
+}
+
+fn document_filter_needs_category_map(ast: Option<&Expr<DocumentLiteral>>) -> bool {
+    ast.is_some_and(|expr| {
+        expr.collapse_frames(|frame| match frame {
+            filter_ast::ExprFrame::And(a, b) | filter_ast::ExprFrame::Or(a, b) => a || b,
+            filter_ast::ExprFrame::Not(a) => a,
+            filter_ast::ExprFrame::Literal(DocumentLiteral::IncludeCbmAtmNc(true)) => true,
+            filter_ast::ExprFrame::Literal(_) => false,
+        })
+    })
 }
 
 /// NULL-safe equality for nullable columns: FALSE (not UNKNOWN) on NULL, so
@@ -1628,24 +1671,44 @@ pub(in crate::outbound::pg_soup_repo) fn build_document_filter(
     id_arrays: Option<&mut DocumentIdArrays>,
     share_source_slots: Option<ShareSourceSlots>,
 ) -> String {
+    let closed_ids_parameter = id_arrays
+        .as_ref()
+        .and_then(|arrays| arrays.reserved_leading_parameter());
+    build_document_filter_with_closed_ids(ast, id_arrays, closed_ids_parameter, share_source_slots)
+}
+
+pub(in crate::outbound::pg_soup_repo) fn build_document_filter_with_closed_ids(
+    ast: Option<&Expr<DocumentLiteral>>,
+    id_arrays: Option<&mut DocumentIdArrays>,
+    closed_ids_parameter: Option<usize>,
+    share_source_slots: Option<ShareSourceSlots>,
+) -> String {
     let Some(expr) = ast else {
         return String::new();
     };
     let expr = push_not_inward(expr, false);
-    let literal_sql = |literal| document_literal_sql(literal, share_source_slots);
+    let render_literal = |literal| {
+        if matches!(literal, DocumentLiteral::IncludeCbmAtmNc(true))
+            && let Some(parameter) = closed_ids_parameter
+        {
+            build_task_include_cbm_atm_nc_clause(&task_status_closed_predicate(parameter))
+        } else {
+            document_literal_sql(literal, share_source_slots)
+        }
+    };
     let formatting = match id_arrays {
-        Some(id_arrays) => document_ids::render(&expr, id_arrays, literal_sql),
+        Some(id_arrays) => document_ids::render(&expr, id_arrays, render_literal),
         None => expr.collapse_frames(|frame| match frame {
             filter_ast::ExprFrame::And(a, b) => format!("({a} AND {b})"),
             filter_ast::ExprFrame::Or(a, b) => format!("({a} OR {b})"),
             filter_ast::ExprFrame::Not(a) => format!("(NOT {a})"),
-            filter_ast::ExprFrame::Literal(literal) => literal_sql(literal),
+            filter_ast::ExprFrame::Literal(literal) => render_literal(literal),
         }),
     };
     if formatting.is_empty() {
         String::new()
     } else {
-        format!(" AND {}", formatting)
+        format!(" AND {formatting}")
     }
 }
 
@@ -1710,7 +1773,9 @@ fn document_literal_sql(
         DocumentLiteral::NotificationState(state) => {
             build_notification_state_clause("d.id", "document", state)
         }
-        DocumentLiteral::IncludeCbmAtmNc(true) => build_task_include_cbm_atm_nc_clause(),
+        DocumentLiteral::IncludeCbmAtmNc(true) => build_task_include_cbm_atm_nc_clause(
+            "status_category_from_value(ep_status.values, ep_status.property_definition_id) IN ('completed', 'canceled')",
+        ),
         // false is equivalent to disabled/no-op. Rendered as TRUE (not an
         // empty string): an empty operand inside And/Or/Not produces invalid
         // SQL like `( AND x)` or `(NOT )`, and TRUE also gives NOT the right
@@ -2057,7 +2122,10 @@ fn property_literal_predicate(
     } = literal;
     let value_predicate = match value {
         PropertyMatchValue::SelectOption(option_id) => {
-            format!("ep_prop.values->'value' ? '{option_id}'")
+            format!(
+                "ep_prop.values->'value' ? '{option_id}'{}",
+                property_filter::task_status_selection_clause(*property_definition_id),
+            )
         }
         PropertyMatchValue::EntityRef(entity_id) => {
             format!(
@@ -2849,6 +2917,8 @@ fn build_query_from<'a>(
     let sort_method = sort.timestamp_method();
     let source_ids = source_ids_slot(sort, false);
     let ss_slots = share_source_slots(filter_ast, sort, false);
+    let closed_ids_parameter =
+        needs_closed_task_status_ids(filter_ast).then(|| document_ids.reserve_leading_parameter());
     let property_sort = matches!(sort, DynamicSort::Property { .. });
     let name_sort = matches!(sort, DynamicSort::Name { .. });
 
@@ -3079,9 +3149,10 @@ fn build_query_from<'a>(
             doc_source_ids,
             doc_exclude_source_ids,
         ));
-        builder.push(build_document_filter(
+        builder.push(build_document_filter_with_closed_ids(
             document_filter,
             Some(document_ids),
+            closed_ids_parameter,
             ss_slots,
         ));
         builder.push(build_probed_properties_filter(
@@ -3775,7 +3846,6 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     let cursor_id_str = cursor_id.as_ref().map(|u| u.to_string());
     let status_property_id = SystemPropertyKey::STATUS_UUID;
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     // A filter that pins every arm to nothing (CRM tabs, the pipeline card)
     // would read the caller's sources only to run a query that returns no row.
@@ -3785,6 +3855,8 @@ async fn expanded_dynamic_cursor_soup_hydrated(
 
     let mut transaction = begin_dynamic_query(db).await?;
     bound_grant_scans(&mut transaction, &DynamicArms::new(cursor.filter())).await?;
+    let closed_ids_required = needs_closed_task_status_ids(cursor.filter());
+    let closed_status_ids = load_closed_task_status_ids(&mut transaction, cursor.filter()).await?;
     let sources = fetch_user_sources(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &sources).await?;
@@ -3821,7 +3893,7 @@ async fn expanded_dynamic_cursor_soup_hydrated(
         .bind(query_limit)
         .bind(cursor_timestamp)
         .bind(cursor_id_str)
-        .bind(completed_option_id)
+        .bind("completed")
         .bind(status_property_id)
         .bind(assignees_property_id);
     match *cursor.sort_method() {
@@ -3839,6 +3911,9 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     query = query.bind(&sources.all);
     if uses_share_source {
         query = query.bind(&sources.direct).bind(&sources.team_or_channel);
+    }
+    if closed_ids_required {
+        query = query.bind(&closed_status_ids);
     }
     for ids in document_ids.into_binds() {
         query = query.bind(ids);
@@ -4127,6 +4202,8 @@ fn build_grouped_query<'a>(
     let sort_method = sort.timestamp_method();
     let source_ids = source_ids_slot(sort, true);
     let ss_slots = share_source_slots(filter_ast, sort, true);
+    let closed_ids_parameter =
+        needs_closed_task_status_ids(filter_ast).then(|| document_ids.reserve_leading_parameter());
     let property_sort = matches!(sort, DynamicSort::Property { .. });
     let name_sort = matches!(sort, DynamicSort::Name { .. });
     let mut builder = sqlx::QueryBuilder::new(PREFIX);
@@ -4229,9 +4306,10 @@ fn build_grouped_query<'a>(
             doc_source_ids,
             doc_exclude_source_ids,
         ));
-        builder.push(build_document_filter(
+        builder.push(build_document_filter_with_closed_ids(
             document_filter,
             Some(document_ids),
+            closed_ids_parameter,
             ss_slots,
         ));
         builder.push(build_probed_properties_filter(
@@ -4503,10 +4581,11 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let cursor_id_str = cursor_id.as_ref().map(|u| u.to_string());
     let status_property_id = SystemPropertyKey::STATUS_UUID;
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let mut transaction = begin_dynamic_query(db).await?;
     bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
+    let closed_ids_required = needs_closed_task_status_ids(cursor.filter());
+    let closed_status_ids = load_closed_task_status_ids(&mut transaction, cursor.filter()).await?;
     let sources = fetch_user_sources(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &sources).await?;
@@ -4534,7 +4613,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         .bind(query_limit)
         .bind(cursor_timestamp)
         .bind(cursor_id_str)
-        .bind(completed_option_id)
+        .bind("completed")
         .bind(status_property_id)
         .bind(assignees_property_id)
         .bind(grouping.group_key.as_ref().map(|key| {
@@ -4566,6 +4645,9 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     query = query.bind(&sources.all);
     if uses_share_source {
         query = query.bind(&sources.direct).bind(&sources.team_or_channel);
+    }
+    if closed_ids_required {
+        query = query.bind(&closed_status_ids);
     }
     for ids in document_ids.into_binds() {
         query = query.bind(ids);

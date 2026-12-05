@@ -8,6 +8,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
 
 ## Gotchas
 
+- Automated task-status delegation: [README](README.md#task-status-delegation).
 - Ordinary Soup reads hit a replica with multi-second lag: read-after-write,
   the calendar feed and CRM-scoped reads (consent, exclusions, member
   revocation) use the primary. A read is never retried on the primary.

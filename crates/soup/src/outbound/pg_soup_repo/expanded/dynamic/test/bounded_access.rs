@@ -469,7 +469,7 @@ async fn named_documents_probe_property_filters_per_candidate(pool: PgPool) -> a
     let sql = build_query(&filter, false, SORT, DocumentGrants::Estimated, &mut arrays)
         .sql()
         .to_owned();
-    assert!(sql.contains("::text[] OFFSET 0\n        )"), "{sql}");
+    assert!(sql.contains("ELSE false END) OFFSET 0\n        )"), "{sql}");
 
     assert_eq!(flat(&pool, filter.clone()).await?, [B, A]);
     let placed = grouped(&pool, filter).await?;

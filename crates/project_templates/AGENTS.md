@@ -7,6 +7,8 @@ Composition with the initiative, document and property services lives in
 
 ## Gotchas
 
+- Capture selected status categories through the existing property snapshot; exclude completed-category starter tasks without checking a fixed option UUID.
+
 - Reuse `entity_templates` for ownership, revisions, date arithmetic,
   property defaults and the 120-character `MAX_NAME_CHARACTERS` limit;
   depend on `task_templates` only for starter blueprints.

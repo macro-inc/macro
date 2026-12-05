@@ -19,6 +19,8 @@ guide](../../docs/development/database.md), `migration-review` and
 
 ## Gotchas
 
+- Task Status query constraints: [README](README.md#task-status-queries).
+
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry `source_items` triggers: DDL locking one stalls writers to all five, so
   set a short `lock_timeout`; batch mass updates, and writers stay READ

@@ -7,6 +7,8 @@ cache code. Filter compilation and optimistic patches belong to
 
 ## Gotchas
 
+- Keep legacy multi-status capsules decodable, but emit no task Status membership from nonsingleton input; check cardinality before deduplication and validate at most one legacy Status fact.
+
 - Decoding stays backward-compatible with every
   `SOUP_CACHE_PROJECTION_WIRE_VERSION_V*` still in the wild: never remove an
   old decode branch. A wire bump is a new `SoupCacheProjectionCapsuleVN` and

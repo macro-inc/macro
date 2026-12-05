@@ -64,8 +64,20 @@ impl CurrentTasks for PgCurrentTasks {
             return Ok(None);
         }
         let status = match self.value(&id, SystemPropertyKey::STATUS_UUID).await? {
-            Some(PropertyValue::SelectOption(options)) => options.first().copied(),
+            Some(PropertyValue::SelectOption(options)) if options.len() == 1 => {
+                options.first().copied()
+            }
             _ => None,
+        };
+        let status_category = if let Some(option_id) = status {
+            self.properties
+                .get_property_option(option_id)
+                .await
+                .map_err(|error| rootcause::report!("task status metadata unreadable: {error}"))?
+                .and_then(|option| option.status_metadata)
+                .map(|status| status.category)
+        } else {
+            None
         };
         let date = match self.value(&id, kind.property()).await? {
             Some(PropertyValue::Date(value)) => Some(TaskDate::from(value)),
@@ -74,7 +86,7 @@ impl CurrentTasks for PgCurrentTasks {
         Ok(Some(CurrentTask {
             owner: document.owner,
             trashed: document.deleted_at.is_some(),
-            status,
+            status_category,
             date,
         }))
     }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property } from '@property/types';
+import { selectablePropertyOptions } from '@property/utils/select-options';
+import { taskStatusCategories } from '@property/utils/task-status';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { describe, expect, it } from 'vitest';
 import {
@@ -128,5 +130,73 @@ describe('soupPropertyToProperty dates', () => {
       dueSoupProperty({ type: 'Date', value: '2026-11-27T05:00:00Z' })
     );
     expect('hasTime' in day).toBe(false);
+  });
+});
+
+describe('status selection metadata', () => {
+  it('retains unsupported selections without offering them for assignment', () => {
+    const property = soupPropertyToProperty({
+      ...selectSoupProperty('hidden-status'),
+      definition: {
+        ...selectSoupProperty('hidden-status').definition,
+        id: SYSTEM_PROPERTY_IDS.STATUS,
+      },
+    });
+    const base = {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      display_order: 0,
+      color: null,
+      created_at: EPOCH_ZERO,
+      updated_at: EPOCH_ZERO,
+      value: { type: 'string' as const, value: 'Status' },
+    };
+    const options = [
+      {
+        ...base,
+        id: 'hidden-status',
+        status: {
+          category: 'completed' as const,
+        },
+      },
+      { ...base, id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS },
+      { ...base, id: 'unresolved-status' },
+    ];
+
+    expect(
+      selectablePropertyOptions(property, options).map((option) => option.id)
+    ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
+    expect(property.value).toEqual(['hidden-status']);
+    const independent = options.map((option) => ({
+      ...option,
+      property_definition_id: '00000000-0000-0000-0000-000000000123',
+    }));
+    expect([...taskStatusCategories(independent)]).toEqual([
+      ['hidden-status', 'completed'],
+    ]);
+    expect(options).toHaveLength(3);
+  });
+
+  it('does not offer unsupported catalog statuses before their rollout', () => {
+    const property = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS };
+    const options = [
+      PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+      '00000000-0000-0000-0000-000000000098',
+      '00000000-0000-0000-0000-000000000099',
+    ].map((id) => ({
+      id,
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      display_order: 0,
+      color: null,
+      created_at: EPOCH_ZERO,
+      updated_at: EPOCH_ZERO,
+      value: { type: 'string' as const, value: 'Status' },
+      status: {
+        category: 'started' as const,
+      },
+    }));
+    expect(
+      selectablePropertyOptions(property, options).map(({ id }) => id)
+    ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
+    expect(options).toHaveLength(3);
   });
 });

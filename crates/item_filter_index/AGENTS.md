@@ -7,6 +7,8 @@ dependencies.
 
 ## Gotchas
 
+- Compile current Soup, CRM, call, and agent-session queries against `soup-flat-v7`; retain older profile names so persisted pre-singleton Status facts never become current evidence.
+
 - `SOUP_FLAT_V*` profile names are stable: never renumber one; a new version
   is a new const added to `vocabulary`.
 - `src/test/confinement.rs` proves filters can't reach data outside their

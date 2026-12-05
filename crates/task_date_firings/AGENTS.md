@@ -22,6 +22,8 @@ dates still ahead and hands each, as it arrives, to the `FiringHandler` its host
 
 ## Gotchas
 
+- Completed- and canceled-category tasks do not fire; classify from authoritative option metadata, not labels or builtin IDs. A task completed and reopened before its date still fires. Unknown metadata stays unfinished. Trash is checked only at the moment, so a task restored before its date fires.
+
 - A whole-day date fires at `WHOLE_DAY_FIRE_HOUR` (9:00) in its owner's zone, else the zone
   it was picked in, else UTC. Only the sweep reads zones: the row first wakes at the
   earliest any zone's 9:00 can be (`TaskDate::wake_at`).

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineQueryFilters, queryStateFrom } from './compile';
+import { createQueryStore } from './query-store';
 import type { FieldName } from './types';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -190,4 +191,62 @@ describe('queryStateFrom', () => {
       }).documentWhere
     ).toEqual([{ include: { fileType: ['pdf'] } }]);
   });
+});
+
+it('preserves category intent separately from exact status IDs', () => {
+  const query = {
+    include: {
+      properties: [
+        {
+          propertyId: 'status',
+          type: 'select' as const,
+          value: 'exact-status',
+        },
+      ],
+    },
+    taskStatusCategories: {
+      include: ['completed' as const],
+      exclude: ['canceled' as const],
+    },
+  };
+  const state = queryStateFrom(query);
+  expect(state.taskStatusCategories).toEqual(query.taskStatusCategories);
+  expect(state.include.properties).toEqual(query.include.properties);
+  expect(
+    defineQueryFilters({ taskStatusCategories: { include: ['completed'] } })
+      .include?.documentId
+  ).toBeUndefined();
+});
+
+it('stores category intent through add, remove, set, and replacement without touching exact IDs', () => {
+  const store = createQueryStore({
+    initial: {
+      include: {
+        properties: [
+          { propertyId: 'status', type: 'select', value: 'retained-id' },
+        ],
+      },
+      taskStatusCategories: { include: ['completed'] },
+    },
+  });
+  store.add({ taskStatusCategories: { include: ['canceled'] } });
+  expect(store.state.taskStatusCategories?.include).toEqual([
+    'canceled',
+    'completed',
+  ]);
+  store.remove({ taskStatusCategories: { include: ['completed'] } });
+  expect(store.state.taskStatusCategories?.include).toEqual(['canceled']);
+  store.set({ taskStatusCategories: { include: [], exclude: ['canceled'] } });
+  expect(store.state.taskStatusCategories?.include).toBeUndefined();
+  expect(store.state.taskStatusCategories?.exclude).toEqual(['canceled']);
+  expect(store.state.include.properties?.[0].value).toBe('retained-id');
+  store.replace({
+    include: {
+      properties: [
+        { propertyId: 'status', type: 'select', value: 'retained-id' },
+      ],
+    },
+  });
+  expect(store.state.taskStatusCategories).toBeUndefined();
+  expect(store.state.include.properties?.[0].value).toBe('retained-id');
 });

@@ -41,11 +41,14 @@ releases fail on a Projects (classic) error before adding the label.
 - Before requesting another run, remove `run-ci` if it remains on the PR, then
   add it again. The new run cancels any run still going for the same PR.
 - Draft PRs run too.
-- Keep native stack members based on their parent branches and add `run-ci` to
-  each member. Verify each exact head with `gh pr checks --watch`; GitHub rejects
-  base retargeting while a PR belongs to a native stack. If the gate stays
+- Native GitHub stacks whose root targets `main` run with `run-ci` on each
+  member's existing parent base. Keep the stack intact: do not retarget, create
+  a temporary validation PR, or change workflows merely to request CI.
+  Verify each exact head with `gh pr checks --watch`. If the gate stays
   unrequested, report the CI blocker instead of unstacking or rewriting history.
-- A non-native stacked PR whose label starts no run can temporarily target `main`
+- Inspect the actual gate and workflow result before declaring that a
+  non-native stacked PR cannot run; do not infer failure from `baseRefName`.
+  A non-native stacked PR whose label starts no run can temporarily target `main`
   (`gh api -X PATCH repos/macro-inc/macro/pulls/<pr> -f base=main`). Wait until
   its base is `main` and it is `MERGEABLE`, then remove and re-add `run-ci`.
   Restore its parent base after the gate finishes. Do not merge it while it

@@ -278,7 +278,10 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
     },
   }),
 }));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => 'user-1',
+  useIsAuthenticated: () => () => false,
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({}),
 }));

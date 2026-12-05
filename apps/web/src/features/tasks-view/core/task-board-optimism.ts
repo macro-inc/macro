@@ -1,4 +1,3 @@
-import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import {
   moveTaskAssignees,
   type TaskBoardColumn,
@@ -21,7 +20,8 @@ export type TaskBoardPlacement = {
 export function movedTask(
   task: TaskBoardTask,
   grouping: TaskBoardGrouping,
-  move: TaskBoardMove
+  move: TaskBoardMove,
+  status?: { closed: boolean; completed: boolean }
 ): TaskBoardTask {
   switch (grouping) {
     case 'due_date':
@@ -32,15 +32,14 @@ export function movedTask(
           ? move.toLane
           : task.deadline,
       };
-    case 'status':
+    case 'status': {
       return {
         ...task,
         statusId: move.toLane || undefined,
-        closed:
-          task.subtypeCompleted ||
-          move.toLane === PROPERTY_OPTION_IDS.STATUS.COMPLETED ||
-          move.toLane === PROPERTY_OPTION_IDS.STATUS.CANCELED,
+        closed: status?.closed ?? false,
+        subtypeCompleted: status?.completed ?? false,
       };
+    }
     case 'priority':
       return { ...task, priorityId: move.toLane || undefined };
     case 'project':

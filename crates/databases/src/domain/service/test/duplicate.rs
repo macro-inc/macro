@@ -760,6 +760,7 @@ async fn a_shared_property_the_duplicator_cannot_bind_is_copied_into_one_the_cop
     );
     let high = Uuid::now_v7();
     shared.property_options = vec![PropertyOption {
+        status_metadata: None,
         id: high,
         property_definition_id: shared.definition.id,
         display_order: 0,

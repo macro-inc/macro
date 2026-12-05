@@ -20,10 +20,27 @@ use crate::{NoOpEntityPropertyReader, entity_properties_loader};
 fn in_progress(property_definition_id: Uuid) -> PropertyOption {
     let now = chrono::Utc::now();
     PropertyOption {
+        status_metadata: None,
         id: Uuid::from_u128(2),
         property_definition_id,
         display_order: 3,
         value: PropertyOptionValue::String("In Progress".to_owned()),
+        color: None,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn completed(property_definition_id: Uuid) -> PropertyOption {
+    let now = chrono::Utc::now();
+    PropertyOption {
+        status_metadata: Some(models_properties::shared::status::StatusOptionMetadata {
+            category: models_properties::shared::status::StatusCategory::Completed,
+        }),
+        id: models_properties::shared::task_status::BuiltinTaskStatus::Completed.uuid(),
+        property_definition_id,
+        display_order: 4,
+        value: PropertyOptionValue::String("Completed".to_owned()),
         color: None,
         created_at: now,
         updated_at: now,
@@ -73,7 +90,7 @@ impl EntityPropertyReader for TestReader {
         Ok(definitions
             .into_iter()
             .map(|definition| PropertyDefinitionWithOptions {
-                property_options: vec![in_progress(definition.id)],
+                property_options: vec![in_progress(definition.id), completed(definition.id)],
                 definition,
             })
             .collect())
@@ -89,7 +106,10 @@ impl EntityPropertyReader for TestReader {
         Ok(property_definition_ids
             .iter()
             .filter_map(|id| match id.as_u128() {
-                1 => Some((*id, vec![in_progress(*id)])),
+                1 => Some((*id, vec![in_progress(*id), completed(*id)])),
+                n if n == models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID.as_u128() => {
+                    Some((*id, vec![in_progress(*id), completed(*id)]))
+                }
                 4 => Some((*id, Vec::new())),
                 _ => None,
             })
@@ -183,6 +203,36 @@ async fn selected_options_have_distinct_global_identity_and_typed_values() {
         "GraphqlStringPropertyOptionValue"
     );
     assert_eq!(option["value"]["value"], "In Progress");
+}
+
+#[tokio::test]
+async fn status_metadata_keeps_legacy_string_fragments_compatible() {
+    let graph = schema(Arc::default());
+    let response = graph
+        .execute("{ options(definitionId: \"00000001-0000-0000-0000-000000000002\") { id value { __typename ... on GraphqlStringPropertyOptionValue { value } } } }")
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().expect("JSON result");
+    assert_eq!(
+        data["options"][1]["value"]["__typename"],
+        "GraphqlStringPropertyOptionValue"
+    );
+    assert_eq!(data["options"][1]["value"]["value"], "Completed");
+
+    let response = graph
+        .execute("{ options(definitionId: \"00000000-0000-0000-0000-000000000001\") { id status { category } value { __typename ... on GraphqlStringPropertyOptionValue { value } } } }")
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().expect("JSON result");
+    assert!(data["options"][0]["status"].is_null());
+    assert_eq!(
+        data["options"][1]["value"]["__typename"],
+        "GraphqlStringPropertyOptionValue"
+    );
+    assert_eq!(
+        data["options"][1]["status"],
+        serde_json::json!({"category": "COMPLETED"})
+    );
 }
 
 #[tokio::test]

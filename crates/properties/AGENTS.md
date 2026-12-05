@@ -15,6 +15,8 @@ and sorting.
 
 ## Gotchas
 
+- Task Status catalog and selection rules: [README](README.md#task-status-catalog-and-selections).
+
 - Enforce definition access in `service_impl/visibility.rs` for value reads
   and writes: personal fields follow their owner, team fields require membership,
   and database columns inherit row access. Clear-all is internal cleanup only.

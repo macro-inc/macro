@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Done', 'completed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23116a6760a4a93870d27e6ee0f6066d1a3f45783d67bfa033d7ded2ede628e5"
+}

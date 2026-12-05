@@ -15,6 +15,7 @@ import type { PropertyOptionResponse } from '@service-properties/generated/schem
 import type { PropertyOptionValue } from '@service-properties/generated/schemas/propertyOptionValue';
 import type { PropertyOwner } from '@service-properties/generated/schemas/propertyOwner';
 import type { PropertyScope } from '@service-properties/generated/schemas/propertyScope';
+import type { StatusOptionMetadata } from '@service-properties/generated/schemas/statusOptionMetadata';
 import type { TagScope } from '@service-properties/generated/schemas/tagScope';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type {
@@ -129,6 +130,22 @@ export function toPropertyDefinition(
   };
 }
 
+function taskStatusMetadata(
+  option: PropertyCatalogOptionFieldsFragment
+): StatusOptionMetadata | undefined {
+  const status = option.status;
+  if (!status) return undefined;
+  const category = match(status.category)
+    .with('BACKLOG', () => 'backlog' as const)
+    .with('UNSTARTED', () => 'unstarted' as const)
+    .with('STARTED', () => 'started' as const)
+    .with('IN_REVIEW', () => 'in_review' as const)
+    .with('COMPLETED', () => 'completed' as const)
+    .with('CANCELED', () => 'canceled' as const)
+    .exhaustive(() => undefined);
+  return category ? { category } : undefined;
+}
+
 export function toPropertyOption(
   option: PropertyCatalogOptionFieldsFragment
 ): PropertyOption | undefined {
@@ -140,6 +157,7 @@ export function toPropertyOption(
     display_order: option.displayOrder,
     value,
     color: option.color ?? null,
+    status: taskStatusMetadata(option),
     created_at: option.createdAt,
     updated_at: option.updatedAt,
   };

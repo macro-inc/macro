@@ -8,7 +8,7 @@ use entity_access::domain::{
     ports::{EntityAccessService, EntityAudienceLookup},
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use models_properties::service::property_value::PropertyValue;
+use models_properties::service::{property_option::PropertyOption, property_value::PropertyValue};
 use properties::{PropertiesErr, PropertiesService};
 use std::{collections::HashMap, sync::Arc};
 use system_properties::{StatusOption, SystemPropertiesService, SystemPropertyKey};
@@ -337,9 +337,11 @@ where
                                 Some(SystemPropertyKey::Status),
                                 Some(PropertyValue::SelectOption(options)),
                             ) => {
-                                snapshot.status = options.first().copied();
-                                snapshot.completed =
-                                    snapshot.status == Some(StatusOption::COMPLETED_UUID);
+                                (snapshot.status, snapshot.completed) = status_snapshot(
+                                    &options,
+                                    key.entity_type,
+                                    property.options.as_deref(),
+                                );
                             }
                             (
                                 Some(SystemPropertyKey::Priority),
@@ -370,6 +372,29 @@ where
     }
 }
 
+/// Project status remains restricted to its builtin; task progress follows the
+/// selected status's category, including retained hidden selections.
+fn status_snapshot(
+    selected: &[uuid::Uuid],
+    entity_type: EntityType,
+    options: Option<&[PropertyOption]>,
+) -> (Option<uuid::Uuid>, bool) {
+    if entity_type != EntityType::Document {
+        let status = selected.first().copied();
+        return (status, status == Some(StatusOption::COMPLETED_UUID));
+    }
+    let [status] = selected else {
+        return (None, false);
+    };
+    let completed = options
+        .unwrap_or_default()
+        .iter()
+        .find(|option| option.id == *status)
+        .and_then(|option| option.status_metadata.as_ref())
+        .is_some_and(|metadata| metadata.category.is_completed());
+    (Some(*status), completed)
+}
+
 /// Rejected values are the caller's to fix; anything else is an internal failure.
 fn initial_property_error(error: PropertiesErr) -> InitiativeError {
     match error {
@@ -382,5 +407,71 @@ fn initial_property_error(error: PropertiesErr) -> InitiativeError {
         | PropertiesErr::TeamMembershipRequired
         | PropertiesErr::ManagedDefinition => InitiativeError::BadRequest(error.to_string()),
         error => InitiativeError::Internal(rootcause::report!(error).into()),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
+    use models_properties::shared::status::{StatusCategory, StatusOptionMetadata};
+
+    #[test]
+    fn child_task_completion_uses_status_category_without_changing_project_status() {
+        let id = uuid::uuid!("11111111-1111-1111-1111-111111111111");
+        let option = PropertyOption {
+            id,
+            property_definition_id: SystemPropertyKey::STATUS_UUID,
+            display_order: 0,
+            value: PropertyOptionValue::String("Resolved".into()),
+            color: None,
+            status_metadata: Some(StatusOptionMetadata {
+                category: StatusCategory::Completed,
+            }),
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+        assert_eq!(
+            status_snapshot(
+                &[id],
+                EntityType::Document,
+                Some(std::slice::from_ref(&option))
+            ),
+            (Some(id), true)
+        );
+        assert_eq!(
+            status_snapshot(
+                &[id],
+                EntityType::Initiative,
+                Some(std::slice::from_ref(&option))
+            ),
+            (Some(id), false)
+        );
+        assert_eq!(
+            status_snapshot(&[id], EntityType::Document, None),
+            (Some(id), false)
+        );
+        assert_eq!(
+            status_snapshot(
+                &[StatusOption::COMPLETED_UUID],
+                EntityType::Initiative,
+                None
+            ),
+            (Some(StatusOption::COMPLETED_UUID), true)
+        );
+        for selection in [
+            vec![],
+            vec![id, id],
+            vec![id, StatusOption::NOT_STARTED_UUID],
+        ] {
+            assert_eq!(
+                status_snapshot(
+                    &selection,
+                    EntityType::Document,
+                    Some(std::slice::from_ref(&option))
+                ),
+                (None, false)
+            );
+        }
     }
 }

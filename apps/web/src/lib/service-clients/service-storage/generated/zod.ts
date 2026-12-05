@@ -19538,6 +19538,29 @@ export const getCrmPipelineTableResponse = zod
                       display_order: zod.number(),
                       id: zod.uuid(),
                       property_definition_id: zod.uuid(),
+                      status: zod
+                        .union([
+                          zod.null(),
+                          zod
+                            .object({
+                              category: zod
+                                .enum([
+                                  'backlog',
+                                  'unstarted',
+                                  'started',
+                                  'in_review',
+                                  'completed',
+                                  'canceled',
+                                ])
+                                .describe(
+                                  'The stable semantic group of a status, independent of its label or option ID.'
+                                ),
+                            })
+                            .describe(
+                              'Client-facing metadata for a status option, independent of its option identity.'
+                            ),
+                        ])
+                        .optional(),
                       updated_at: zod.iso.datetime({}),
                       value: zod
                         .union([
@@ -21569,6 +21592,29 @@ export const getDatabaseResponse = zod
                               display_order: zod.number(),
                               id: zod.uuid(),
                               property_definition_id: zod.uuid(),
+                              status: zod
+                                .union([
+                                  zod.null(),
+                                  zod
+                                    .object({
+                                      category: zod
+                                        .enum([
+                                          'backlog',
+                                          'unstarted',
+                                          'started',
+                                          'in_review',
+                                          'completed',
+                                          'canceled',
+                                        ])
+                                        .describe(
+                                          'The stable semantic group of a status, independent of its label or option ID.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Client-facing metadata for a status option, independent of its option identity.'
+                                    ),
+                                ])
+                                .optional(),
                               updated_at: zod.iso.datetime({}),
                               value: zod
                                 .union([
@@ -26749,6 +26795,29 @@ export const inferDatabaseColumnTypeResponse = zod
                   display_order: zod.number(),
                   id: zod.uuid(),
                   property_definition_id: zod.uuid(),
+                  status: zod
+                    .union([
+                      zod.null(),
+                      zod
+                        .object({
+                          category: zod
+                            .enum([
+                              'backlog',
+                              'unstarted',
+                              'started',
+                              'in_review',
+                              'completed',
+                              'canceled',
+                            ])
+                            .describe(
+                              'The stable semantic group of a status, independent of its label or option ID.'
+                            ),
+                        })
+                        .describe(
+                          'Client-facing metadata for a status option, independent of its option identity.'
+                        ),
+                    ])
+                    .optional(),
                   updated_at: zod.iso.datetime({}),
                   value: zod
                     .union([

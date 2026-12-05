@@ -193,6 +193,7 @@ fn upsert_args(message: &Message) -> anyhow::Result<UpsertEmailArgs> {
                 values: vec![TAG_OPTION.to_string()],
                 number_value: None,
                 date_value: None,
+                status_category: None,
             }]
         } else {
             Vec::new()

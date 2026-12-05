@@ -71,6 +71,7 @@ fn parent_doc_body_includes_properties_when_present() {
         IndexedProperty {
             definition_id: "status-def".to_string(),
             values: vec!["not-started".to_string()],
+            status_category: Some("unstarted".to_string()),
             ..Default::default()
         },
         IndexedProperty {
@@ -89,8 +90,10 @@ fn parent_doc_body_includes_properties_when_present() {
     assert_eq!(props.len(), 3);
     assert_eq!(props[0]["definition_id"], "status-def");
     assert_eq!(props[0]["values"][0], "not-started");
+    assert_eq!(props[0]["status_category"], "unstarted");
     // Empty value fields are skipped, not serialized as empty/null.
     assert!(props[0].get("number_value").is_none());
+    assert!(props[1].get("status_category").is_none());
     assert_eq!(props[1]["values"][0], "macro|gab@macro.com");
     assert_eq!(props[2]["date_value"], 1_700_000_000_000i64);
     assert!(props[2].get("values").is_none());

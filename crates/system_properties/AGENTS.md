@@ -11,6 +11,10 @@ initiatives and other entity crates. User-defined properties are
 
 ## Gotchas
 
+- `src/domain/model/constants/options/status.rs`: public `StatusOption` enum backed by the five builtin IDs and categories in `models_properties::shared::task_status`.
+- Regenerate web builtin IDs and categories with `cargo run -q -p system_properties --example task_status_typescript > apps/web/src/features/property/task-statuses.generated.ts`, then format the generated file with the web formatter.
+- Validate the exact source Status snapshot against supported builtin IDs before copying any properties; preserve the source and destination when validation fails.
+
 - A new system property is a line in `define_system_properties!`
   (`src/domain/model/constants/system_property_key.rs`, with its test counts)
   plus a migration seeding its `property_definitions` row at the same UUID.

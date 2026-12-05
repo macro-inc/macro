@@ -9042,6 +9042,10 @@ type GraphqlPropertyOption {
 	"""
 	value: GraphqlPropertyOptionValue!
 	"""
+	Optional category metadata for a status-type option.
+	"""
+	status: GraphqlStatusMetadata
+	"""
 	Optional display color.
 	"""
 	color: String
@@ -12987,6 +12991,46 @@ type GraphqlSoupTeam implements GraphqlSoupEntity {
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
+}
+
+"""
+The stable semantic category of a status.
+"""
+enum GraphqlStatusCategory {
+	"""
+	Work not yet scheduled.
+	"""
+	BACKLOG
+	"""
+	Work not yet begun.
+	"""
+	UNSTARTED
+	"""
+	Work in progress.
+	"""
+	STARTED
+	"""
+	Work awaiting review.
+	"""
+	IN_REVIEW
+	"""
+	Successfully finished work.
+	"""
+	COMPLETED
+	"""
+	Canceled work.
+	"""
+	CANCELED
+}
+
+"""
+Effective status metadata for a known option.
+"""
+type GraphqlStatusMetadata {
+	"""
+	Semantic category, not derived from the label.
+	"""
+	category: GraphqlStatusCategory!
 }
 
 """

@@ -11,6 +11,7 @@ use models_properties::{
         property_definition_with_options::PropertyDefinitionWithOptions,
         property_option::{PropertyOption, PropertyOptionValue},
     },
+    shared::status::{StatusCategory, StatusOptionMetadata},
 };
 
 use crate::{EntityPropertiesDataLoader, EntityPropertyReader, GraphqlPropertyDataType};
@@ -182,6 +183,8 @@ pub struct GraphqlPropertyOption {
     display_order: i32,
     /// Typed option value.
     value: GraphqlPropertyOptionValue,
+    /// Optional category metadata for a status-type option.
+    status: Option<GraphqlStatusMetadata>,
     /// Optional display color.
     color: Option<String>,
     /// Creation time as RFC 3339.
@@ -192,6 +195,7 @@ pub struct GraphqlPropertyOption {
 
 impl From<PropertyOption> for GraphqlPropertyOption {
     fn from(option: PropertyOption) -> Self {
+        let status = option.status_metadata.map(Into::into);
         Self {
             id: ID(option.id.to_string()),
             property_definition_id: ID(option.property_definition_id.to_string()),
@@ -204,9 +208,55 @@ impl From<PropertyOption> for GraphqlPropertyOption {
                     GraphqlPropertyOptionValue::Number(GraphqlNumberPropertyOptionValue { value })
                 }
             },
+            status,
             color: option.color,
             created_at: option.created_at.to_rfc3339(),
             updated_at: option.updated_at.to_rfc3339(),
+        }
+    }
+}
+
+/// The stable semantic category of a status.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphqlStatusCategory {
+    /// Work not yet scheduled.
+    Backlog,
+    /// Work not yet begun.
+    Unstarted,
+    /// Work in progress.
+    Started,
+    /// Work awaiting review.
+    InReview,
+    /// Successfully finished work.
+    Completed,
+    /// Canceled work.
+    Canceled,
+}
+
+impl From<StatusCategory> for GraphqlStatusCategory {
+    fn from(category: StatusCategory) -> Self {
+        match category {
+            StatusCategory::Backlog => Self::Backlog,
+            StatusCategory::Unstarted => Self::Unstarted,
+            StatusCategory::Started => Self::Started,
+            StatusCategory::InReview => Self::InReview,
+            StatusCategory::Completed => Self::Completed,
+            StatusCategory::Canceled => Self::Canceled,
+        }
+    }
+}
+
+/// Effective status metadata for a known option.
+#[derive(SimpleObject)]
+pub struct GraphqlStatusMetadata {
+    /// Semantic category, not derived from the label.
+    category: GraphqlStatusCategory,
+}
+
+impl From<StatusOptionMetadata> for GraphqlStatusMetadata {
+    fn from(status: StatusOptionMetadata) -> Self {
+        Self {
+            category: status.category.into(),
         }
     }
 }

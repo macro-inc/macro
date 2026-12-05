@@ -111,8 +111,9 @@ impl SoupCacheProjectionSupplement {
         is_important: bool,
         mut status_option_ids: Vec<Uuid>,
     ) -> Self {
-        status_option_ids.sort_unstable();
-        status_option_ids.dedup();
+        if status_option_ids.len() != 1 {
+            status_option_ids.clear();
+        }
         Self {
             record_key,
             target_profile: vocabulary::profile_v3(),

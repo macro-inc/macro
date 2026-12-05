@@ -66487,6 +66487,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatusOptionMetadata",
+                "description": "Authoritative status metadata, absent for unrelated or unresolved options."
+              }
+            ]
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -73873,6 +73884,29 @@
           }
         },
         "additionalProperties": false
+      },
+      "StatusCategory": {
+        "type": "string",
+        "description": "The stable semantic group of a status, independent of its label or option ID.",
+        "enum": [
+          "backlog",
+          "unstarted",
+          "started",
+          "in_review",
+          "completed",
+          "canceled"
+        ]
+      },
+      "StatusOptionMetadata": {
+        "type": "object",
+        "description": "Client-facing metadata for a status option, independent of its option identity.",
+        "required": ["category"],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/StatusCategory",
+            "description": "Stable semantic category."
+          }
+        }
       },
       "StopTimerRequest": {
         "type": "object",

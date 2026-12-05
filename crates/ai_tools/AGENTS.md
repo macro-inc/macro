@@ -13,6 +13,8 @@ live in `crates/import`.
 
 ## Gotchas
 
+- `TaskPropertiesAdapter` routes automated status intents through `PropertiesService::transition_task_status`; category defaults, hidden-review fallback, and unavailable actions stay in the properties domain.
+
 - Removed tools keep only their schema (`schemas::subagent`,
   `schemas::read_activity`) so saved chats still render. Legacy-chat parsing
   stays in `src/frontend_compat.rs`; never merge it into provider schemas.

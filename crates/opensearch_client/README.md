@@ -22,3 +22,7 @@ async fn main() -> anyhow::Result<()> {
 ## Examples
 
 For more examples, see the [examples directory](./examples).
+
+## Task-category search
+
+- Apply task-category conditions through the documents builder's nested `properties.status_category` keyword, constrain their results to task subtypes, and preserve unknown categories for exclusion-only filters; exact included option IDs override matching exclusions.

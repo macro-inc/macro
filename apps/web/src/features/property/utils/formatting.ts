@@ -1,8 +1,9 @@
 import { formatClockTime } from '@app/components/date-time-range/clock-format';
 import { getPropertyOptionLabel } from '@entity/utils/task-properties';
-import { NUMBER_DECIMAL_PLACES } from '../constants';
+import { NUMBER_DECIMAL_PLACES, SYSTEM_PROPERTY_IDS } from '../constants';
 import type { DateRangeValue, Property, PropertyOptionValue } from '../types';
 import { clockIs12Hour } from './start-due';
+import { builtinStatusCategory } from './task-status';
 
 type PropertyValueUnion = string | number | Date | boolean;
 
@@ -122,6 +123,14 @@ export const formatPropertyValue = (
     property.valueType === 'SELECT_NUMBER'
   ) {
     const optionId = typeof value === 'string' ? value : String(value);
+    if (property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS) {
+      const option = property.options?.find((option) => option.id === optionId);
+      const metadata = option?.status;
+      if (!metadata && !builtinStatusCategory(optionId))
+        return 'Unavailable status';
+      const label = formatOptionValueById(optionId, property.options);
+      return label;
+    }
     return formatOptionValueById(optionId, property.options);
   }
 

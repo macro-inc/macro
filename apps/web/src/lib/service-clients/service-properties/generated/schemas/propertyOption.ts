@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PropertyOptionColor } from './propertyOptionColor';
+import type { PropertyOptionStatus } from './propertyOptionStatus';
 import type { PropertyOptionValue } from './propertyOptionValue';
 
 /**
@@ -16,6 +17,7 @@ export interface PropertyOption {
   display_order: number;
   id: string;
   property_definition_id: string;
+  status?: PropertyOptionStatus;
   updated_at: string;
   value: PropertyOptionValue;
 }

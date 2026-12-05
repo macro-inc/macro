@@ -42,4 +42,15 @@ describe('searchAwaitsInput', () => {
     ).toBe(false);
     expect(searchAwaitsInput({ ...idle, assigneeCount: 1 })).toBe(false);
   });
+  it('keeps a restored category-only filter active without predicate IDs', () => {
+    expect(
+      searchAwaitsInput({
+        ...idle,
+        state: {
+          ...idle.state,
+          taskStatusCategories: { include: ['completed'] },
+        },
+      })
+    ).toBe(false);
+  });
 });

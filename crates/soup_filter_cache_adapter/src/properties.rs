@@ -29,8 +29,8 @@ fn error(error: impl std::fmt::Display) -> SoupFilterCacheAdapterError {
 }
 
 fn current_profile(profile: &Profile) -> Profile {
-    if profile == &vocabulary::profile_v4() {
-        vocabulary::profile_v6()
+    if profile == &vocabulary::profile_v4() || profile == &vocabulary::profile_v6() {
+        vocabulary::profile_v7()
     } else if profile == &item_filter_index::mail::profile() {
         facts::mail_profile()
     } else {
@@ -39,7 +39,7 @@ fn current_profile(profile: &Profile) -> Profile {
 }
 
 fn legacy_profile(profile: &Profile) -> Profile {
-    if profile == &vocabulary::profile_v6() {
+    if profile == &vocabulary::profile_v7() || profile == &vocabulary::profile_v6() {
         vocabulary::profile_v4()
     } else if profile == &facts::mail_profile() {
         item_filter_index::mail::profile()
@@ -49,7 +49,7 @@ fn legacy_profile(profile: &Profile) -> Profile {
 }
 
 fn is_current(profile: &Profile) -> bool {
-    profile == &vocabulary::profile_v6() || profile == &facts::mail_profile()
+    profile == &vocabulary::profile_v7() || profile == &facts::mail_profile()
 }
 
 fn is_extension_attribute(attribute: &Token) -> bool {
@@ -68,6 +68,26 @@ fn property_facts(state: Option<&ProjectionState>) -> Option<Vec<ExactFact>> {
             .cloned()
             .collect()
     })
+}
+
+fn is_task_document(document: &IndexDocument) -> bool {
+    document.partition == vocabulary::document_partition()
+        && document.exact_facts.iter().any(|fact| {
+            fact.attribute == vocabulary::document_sub_type() && fact.value.as_bytes() == b"task"
+        })
+}
+
+// Check cardinality before canonicalization: repeated IDs are ambiguous too.
+fn normalize_task_status_properties(properties: &mut Vec<ExactFact>) {
+    let status = facts::select_attribute(item_filter_index::STATUS_PROPERTY_DEFINITION_ID);
+    if properties
+        .iter()
+        .filter(|fact| fact.attribute == status)
+        .count()
+        != 1
+    {
+        properties.retain(|fact| fact.attribute != status);
+    }
 }
 
 fn legacy_state(mut state: ProjectionState) -> ProjectionState {
@@ -95,6 +115,7 @@ fn incomplete(key: RecordKey, profile: Profile, partition: Token) -> ProjectionM
 fn extend_document(
     mut document: IndexDocument,
     properties: Option<Vec<ExactFact>>,
+    status_refreshed: bool,
 ) -> ProjectionMutation {
     document.profile = current_profile(&document.profile);
     if document.partition == item_filter_index::calls::partition() {
@@ -107,13 +128,45 @@ fn extend_document(
         // filters, so their documents are complete without that evidence.
         return ProjectionMutation::Replace(document);
     }
-    let Some(properties) = properties.filter(|facts| {
+    let Some(mut properties) = properties.filter(|facts| {
         facts
             .iter()
             .any(|fact| fact.attribute.as_str() == "is-favorited")
     }) else {
         return incomplete(document.record_key, document.profile, document.partition);
     };
+    if is_task_document(&document) {
+        normalize_task_status_properties(&mut properties);
+        let status = facts::select_attribute(item_filter_index::STATUS_PROPERTY_DEFINITION_ID);
+        let from_properties = properties
+            .iter()
+            .filter(|fact| fact.attribute == status)
+            .map(|fact| &fact.value)
+            .collect::<Vec<_>>();
+        let from_capsule = document
+            .exact_facts
+            .iter()
+            .filter(|fact| fact.attribute == vocabulary::task_status_option())
+            .map(|fact| &fact.value)
+            .collect::<Vec<_>>();
+        // A new server capsule cannot establish the raw property's cardinality.
+        // Contradicted cached values need a fresh authoritative property snapshot.
+        if !status_refreshed && from_properties != from_capsule {
+            return incomplete(document.record_key, document.profile, document.partition);
+        }
+        document
+            .exact_facts
+            .retain(|fact| fact.attribute != vocabulary::task_status_option());
+        document.exact_facts.extend(
+            properties
+                .iter()
+                .filter(|fact| fact.attribute == status)
+                .map(|fact| ExactFact {
+                    attribute: vocabulary::task_status_option(),
+                    value: fact.value.clone(),
+                }),
+        );
+    }
     document.exact_facts.extend(properties);
     document.canonicalize();
     if document.validate().is_err() {
@@ -187,7 +240,13 @@ pub async fn augment_authoritative_response<S: DurableRead>(
         apply_authoritative_projection_mutations(&mut states, &mutations);
         if let Some(state) = states.remove(&key) {
             result.push(match state {
-                ProjectionState::Complete(document) => extend_document(document, properties),
+                ProjectionState::Complete(document) => extend_document(
+                    document,
+                    properties,
+                    changes
+                        .get(&key)
+                        .is_some_and(prepare::Changes::refreshes_task_status),
+                ),
                 ProjectionState::Incomplete {
                     record_key,
                     profile,

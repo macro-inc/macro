@@ -296,6 +296,7 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
                 | PropertiesErr::OptionInAnotherDefinition
                 | PropertiesErr::EntityPropertyNotFound
                 | PropertiesErr::RequiredProperty
+                | PropertiesErr::StatusActionUnavailable
                 | PropertiesErr::DuplicateOptionValue
                 | PropertiesErr::DuplicateDefinitionName
                 | PropertiesErr::ConflictingTeamLabel(_)

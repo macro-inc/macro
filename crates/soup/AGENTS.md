@@ -15,6 +15,10 @@ sessions and excludes legacy chats.
 
 ## Gotchas
 
+- Decode completion from stored categories after the unexpanded page limit; expanded/by-ID reads share bounded closed IDs without per-row lookup. `IncludeCbmAtmNc` excludes completed/canceled, not unknown.
+- Match task Status filters and facts to singleton selections via `status_option_id`; retain multiselect and indexable JSON membership.
+- Resolve closed IDs once per repeatable-read request (read 101 system options, reject over 100); bind before document IDs, skip unrelated filters, replace A/B guard before custom writes.
+
 - Planner fences are load-bearing: keep every `OFFSET 0` fence and
   `PER_CANDIDATE` `EXISTS`; removed, plans flip to whole-table scans under
   stale statistics.

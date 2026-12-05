@@ -255,7 +255,10 @@ pub fn compose_soup_flat_v3(
             let status_option_ids = supplement
                 .status_option_ids()
                 .ok_or(SoupFlatV3CompositionError::MissingViewerRelativeFacts)?;
-            for status_option_id in status_option_ids {
+            for status_option_id in status_option_ids
+                .iter()
+                .filter(|_| status_option_ids.len() == 1)
+            {
                 document.exact_facts.push(uuid_fact(
                     vocabulary::task_status_option(),
                     *status_option_id,

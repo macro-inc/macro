@@ -7,6 +7,8 @@ WAL checkpoints and slow-SQL telemetry: [graphql-cache README](../README.md).
 
 ## Checks
 
+- Task Status cache profile checks: [README](../README.md#task-status-cache-profiles).
+
 - A storage operation is covered by `tests/storage_conformance.rs` and the
   `tests/web.rs` wasm suite (OPFS: `--features browser-test-hooks`, through the
   [browser runner](../turso-opfs/README.md#repeatable-verification)).

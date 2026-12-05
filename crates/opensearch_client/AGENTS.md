@@ -6,6 +6,7 @@ to `crates/search_service` and `services/search_processing_service`.
 
 ## Gotchas
 
+- Task-category search constraints: [README](README.md#task-category-search).
 - Wrap every public method's request in `retry::resend_on_lost_connection`
   (HTTP/2 shares one connection) and keep each resend idempotent; put
   `instrument(err)` on the public method, not the retried inner one.

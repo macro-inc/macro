@@ -116,7 +116,7 @@ pub fn compile(
 
     Ok(Some(LocalCompileOutcome::Supported(
         ValidatedIndexQuery::new(IndexQuery {
-            profile: vocabulary::profile_v6(),
+            profile: vocabulary::profile_v7(),
             partitions: vec![PartitionPredicate {
                 partition,
                 predicate,

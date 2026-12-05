@@ -136,7 +136,7 @@ describe('task-list controls', () => {
     expect(after[0].items.map((item) => item.taskId)).toEqual([null]);
   });
 
-  it('counts a ticked checkbox as done even when its task status lags', () => {
+  it('counts linked tasks by successful completion rather than a stale checkbox', () => {
     const base = {
       leadingKeys: [],
       attachedKeys: [],
@@ -178,7 +178,54 @@ describe('task-list controls', () => {
     ];
 
     const plan = planChecklist(items, normalizeSettings(null), new Date());
-    expect(plan.progress).toEqual({ done: 2, total: 3 });
+    expect(plan.progress).toEqual({
+      done: 1,
+      total: 3,
+      canceled: 0,
+      denominator: 3,
+    });
+  });
+
+  it('keeps canceled and unknown linked tasks out of successful completion', () => {
+    const base = {
+      key: 'task',
+      leadingKeys: [],
+      attachedKeys: [],
+      checked: true,
+      text: 'Task',
+      mentionAssignees: [],
+      mentionDue: null,
+      markerPriority: null,
+      taskId: 'task-id',
+    };
+    const task = { priorityOptionId: null, assigneeIds: [], due: null };
+    const items = [
+      effectiveItem(
+        base,
+        { ...task, statusOptionId: PROPERTY_OPTION_IDS.STATUS.CANCELED },
+        (id) => id
+      ),
+      effectiveItem(
+        { ...base, key: 'unknown' },
+        { ...task, statusOptionId: 'unknown-status' },
+        (id) => id
+      ),
+      effectiveItem(
+        { ...base, key: 'plain', taskId: null },
+        undefined,
+        (id) => id
+      ),
+    ];
+
+    expect(items[1].status).toBe('unknown');
+    expect(
+      planChecklist(items, normalizeSettings(null), new Date()).progress
+    ).toEqual({
+      done: 1,
+      total: 3,
+      canceled: 1,
+      denominator: 2,
+    });
   });
 
   it('dims filtered items even when an older saved setting requests hiding them', () => {

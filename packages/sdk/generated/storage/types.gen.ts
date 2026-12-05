@@ -19924,6 +19924,7 @@ export type PropertyOption = {
     display_order: number;
     id: string;
     property_definition_id: string;
+    status?: null | StatusOptionMetadata;
     updated_at: string;
     value: PropertyOptionValue;
 };
@@ -24662,6 +24663,21 @@ export type StarterTask = {
      * Referenced task template, resolved during creation; inline fields are the fallback.
      */
     taskTemplateId?: string | null;
+};
+
+/**
+ * The stable semantic group of a status, independent of its label or option ID.
+ */
+export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
+
+/**
+ * Client-facing metadata for a status option, independent of its option identity.
+ */
+export type StatusOptionMetadata = {
+    /**
+     * Stable semantic category.
+     */
+    category: StatusCategory;
 };
 
 /**

@@ -32,6 +32,8 @@ branch. For dependent work, stack branches and open one PR per layer, each based
 the branch below it.
 Keep non-native stacks current from bottom to tip with parent merges, preserving each parent base and stacked-on body. For native stacks, use `gh stack link`, verify linear history between branches before merging, and obtain approval before a cascading rebase or force-push; `gh stack rebase`, `sync`, and `push` rewrite history.
 
+For stacked PRs, merge main into the lowest branch first, then merge each updated parent upward before pushing its child.
+
 Use the user's established branch prefix, not the OS username.
 
 Before pushing a stack, verify each branch with `git merge-tree --write-tree origin/main <branch>`, not only against its parent; regenerate conflicted SDK clients from merged specifications.

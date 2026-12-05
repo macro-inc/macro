@@ -31,6 +31,9 @@ export function PropertyIconControl(props: {
             ? property.value?.[0]
             : undefined;
         };
+        const option = () =>
+          shown().options?.find((option) => option.id === statusId());
+        const status = () => option()?.status;
         return (
           <>
             <Property.Tooltip property={shown()}>
@@ -48,6 +51,8 @@ export function PropertyIconControl(props: {
                   <Match when={isStatus()}>
                     <TaskStatusIcon
                       statusId={statusId()}
+                      category={status()?.category}
+                      color={option()?.color ?? undefined}
                       completed={props.completed ?? false}
                       size="xs"
                       decorative

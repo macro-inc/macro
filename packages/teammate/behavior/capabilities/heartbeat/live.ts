@@ -15,14 +15,14 @@ import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
-import { workLogPorts } from '../work-log/context.ts';
-import { writeWorkLog } from '../work-log/wire.ts';
 import {
   owner as patchesOwner,
   statusFile as patchesStatusFile,
   patchesTool,
 } from '../patches/config.ts';
 import { BootPatches } from '../patches/records.ts';
+import { workLogPorts } from '../work-log/context.ts';
+import { writeWorkLog } from '../work-log/wire.ts';
 import {
   type RepositoryState,
   repositoryHeading,

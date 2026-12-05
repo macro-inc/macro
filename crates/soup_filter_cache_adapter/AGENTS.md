@@ -13,6 +13,8 @@ See [client crates](../client/README.md).
 
 ## Gotchas
 
+- Rebuild `soup-flat-v7` task Status membership from raw property snapshots before canonicalization; never promote older property proof, and invalidate proof contradicted by a fresh capsule.
+
 - Stay wasm-compatible: no `sqlx` or native-only crates in default features;
   native-only test fixtures go under the non-wasm `dev-dependencies` target.
 - Native apps run this crate from their binary while the web bundle updates
