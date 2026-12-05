@@ -1511,26 +1511,27 @@ async fn renamed_mapped_stage_stays_readable_until_its_new_label_is_copied(pool:
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_reference_changed_during_discovery_does_not_cover_the_former_company(pool: PgPool) {
-    let team = fixture(&pool, DEAL_COPY).await;
-    let original = company(&pool, team, false).await;
-    owner(&pool, original, OWNER).await;
-    migrate(&pool).await.unwrap();
-    let existing = copy(&pool, original).await.unwrap();
-    let replacement = company(&pool, team, false).await;
-    sqlx::query!(
-        "DELETE FROM crm_company_deal_copies WHERE company_id = $1",
-        original
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+async fn concurrent_entry_changes_do_not_count_as_company_coverage(pool: PgPool) {
+    for change in ["reference", "trash", "unshare"] {
+        let team = fixture(&pool, DEAL_COPY).await;
+        let original = company(&pool, team, false).await;
+        owner(&pool, original, OWNER).await;
+        migrate(&pool).await.unwrap();
+        let existing = copy(&pool, original).await.unwrap();
+        let replacement = company(&pool, team, false).await;
+        sqlx::query!(
+            "DELETE FROM crm_company_deal_copies WHERE company_id = $1",
+            original
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
 
-    // Pause after discovery has materialized the existing entry, before its locks.
-    // Session advisory locks form a handshake with the controller connection;
-    // unlike NOTIFY, releasing one is visible before the copy transaction commits.
-    sqlx::raw_sql(
-        r#"
+        // Pause after discovery has materialized the existing entry, before its locks.
+        // Session advisory locks form a handshake with the controller connection;
+        // unlike NOTIFY, releasing one is visible before the copy transaction commits.
+        sqlx::raw_sql(
+            r#"
         CREATE FUNCTION pause_deal_discovery() RETURNS event_trigger LANGUAGE plpgsql AS $$
         BEGIN
             IF TG_TAG = 'CREATE TABLE AS' AND EXISTS (
@@ -1545,74 +1546,103 @@ async fn a_reference_changed_during_discovery_does_not_cover_the_former_company(
         CREATE EVENT TRIGGER pause_deal_discovery ON ddl_command_end
             EXECUTE FUNCTION pause_deal_discovery();
     "#,
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    let mut copier = pool.acquire().await.unwrap();
-    let mut controller = pool.acquire().await.unwrap();
-    sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)")
-        .execute(&mut *copier)
+        )
+        .execute(&pool)
         .await
         .unwrap();
-    sqlx::query!("SELECT pg_advisory_lock(1413824845, 809202)")
-        .execute(&mut *controller)
-        .await
-        .unwrap();
-    let copying = tokio::spawn(async move {
-        sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[original])
+        let mut copier = pool.acquire().await.unwrap();
+        let mut controller = pool.acquire().await.unwrap();
+        sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)")
             .execute(&mut *copier)
             .await
             .unwrap();
-    });
-    tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)").execute(&mut *controller),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    sqlx::query!(
-        r#"UPDATE entity_properties cell SET values = jsonb_build_object(
+        sqlx::query!("SELECT pg_advisory_lock(1413824845, 809202)")
+            .execute(&mut *controller)
+            .await
+            .unwrap();
+        let copying = tokio::spawn(async move {
+            sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[original])
+                .execute(&mut *copier)
+                .await
+                .unwrap();
+        });
+        tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)").execute(&mut *controller),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        match change {
+            "reference" => {
+                sqlx::query!(
+                    r#"UPDATE entity_properties cell SET values = jsonb_build_object(
                 'type', 'EntityReference', 'value', jsonb_build_array(jsonb_build_object(
                     'entity_type', 'COMPANY', 'entity_id', $2::text, 'specific_message_id', NULL)))
            FROM crm_pipeline_entities p JOIN database_columns c ON c.id = p.primary_column_id
            WHERE p.id = $3 AND cell.entity_type = 'DATABASE_ROW'
              AND cell.entity_id = $1 AND cell.property_definition_id = c.property_definition_id"#,
-        existing.row.to_string(),
-        replacement.to_string(),
-        existing.pipeline
-    )
-    .execute(&mut *controller)
-    .await
-    .unwrap();
-    sqlx::query!(
+                    existing.row.to_string(),
+                    replacement.to_string(),
+                    existing.pipeline
+                )
+                .execute(&mut *controller)
+                .await
+                .unwrap();
+            }
+            "trash" => {
+                sqlx::query!(
+                    "UPDATE crm_pipeline_entities SET trashed_at = now() WHERE id = $1",
+                    existing.pipeline
+                )
+                .execute(&mut *controller)
+                .await
+                .unwrap();
+            }
+            "unshare" => {
+                sqlx::query!("DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'crm_pipeline' AND source_type = 'team' AND source_id = $2", existing.pipeline, team.to_string())
+            .execute(&mut *controller).await.unwrap();
+            }
+            _ => unreachable!(),
+        }
+        sqlx::query!(
         "SELECT pg_advisory_unlock(1413824845, 809202) AS gate, pg_advisory_unlock(1413824845, 809201) AS ready"
     )
     .fetch_one(&mut *controller)
     .await
     .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(15), copying)
-        .await
-        .unwrap()
-        .unwrap();
-    sqlx::raw_sql("DROP EVENT TRIGGER pause_deal_discovery; DROP FUNCTION pause_deal_discovery();")
+        tokio::time::timeout(std::time::Duration::from_secs(15), copying)
+            .await
+            .unwrap()
+            .unwrap();
+        sqlx::raw_sql(
+            "DROP EVENT TRIGGER pause_deal_discovery; DROP FUNCTION pause_deal_discovery();",
+        )
         .execute(&pool)
         .await
         .unwrap();
 
-    let preserved = copy(&pool, original).await.unwrap();
-    assert_ne!(preserved.row, existing.row);
-    assert_eq!(
-        cells(&pool, preserved.row).await["Owner"],
-        serde_json::to_value(user(OWNER)).unwrap()
-    );
-    assert_eq!(
-        cells(&pool, preserved.row).await["Company"]["value"][0]["entity_id"],
-        original.to_string()
-    );
-    assert_eq!(
-        cells(&pool, existing.row).await["Company"]["value"][0]["entity_id"],
-        replacement.to_string()
-    );
+        let preserved = copy(&pool, original).await.unwrap();
+        assert_ne!(preserved.row, existing.row);
+        assert_eq!(
+            cells(&pool, preserved.row).await["Owner"],
+            serde_json::to_value(user(OWNER)).unwrap()
+        );
+        assert_eq!(
+            cells(&pool, preserved.row).await["Company"]["value"][0]["entity_id"],
+            original.to_string()
+        );
+        assert_eq!(
+            cells(&pool, existing.row).await["Company"]["value"][0]["entity_id"],
+            if change == "reference" {
+                replacement
+            } else {
+                original
+            }
+            .to_string()
+        );
+        if change != "reference" {
+            assert_ne!(preserved.pipeline, existing.pipeline);
+        }
+    }
 }

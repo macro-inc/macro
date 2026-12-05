@@ -260,13 +260,21 @@ SELECT w.company_id, cells.pipeline_id, r.id AS row_id, r.position,
 FROM deal_references cells
 JOIN deal_wanted w ON w.company_id = cells.company_id
 JOIN database_rows r ON r.id = cells.row_id
-JOIN crm_pipeline_entities p ON p.id = cells.pipeline_id AND p.table_id = r.table_id
+JOIN LATERAL (
+    SELECT p.id, p.table_id, p.primary_column_id, p.team_id, p.record_type, p.trashed_at
+    FROM crm_pipeline_entities p WHERE p.id = cells.pipeline_id OFFSET 0
+) p ON p.table_id = r.table_id AND p.team_id = w.team_id
+    AND p.record_type = 'company' AND p.trashed_at IS NULL
 JOIN database_columns primary_column ON primary_column.id = p.primary_column_id
 JOIN entity_properties company_cell ON company_cell.entity_type = 'DATABASE_ROW'
     AND company_cell.entity_id = r.id::text
     AND company_cell.property_definition_id = primary_column.property_definition_id
 WHERE company_cell.values ->> 'type' = 'EntityReference'
-  AND company_cell.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', w.company_id::text));
+  AND company_cell.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', w.company_id::text))
+  AND EXISTS (SELECT 1 FROM (
+      SELECT ea.source_type, ea.source_id FROM entity_access ea
+      WHERE ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline' OFFSET 0
+  ) grant_row WHERE grant_row.source_type = 'team' AND grant_row.source_id = w.team_id::text);
 
 CREATE TEMP TABLE deal_entries ON COMMIT DROP AS SELECT * FROM deal_entry_cells;
 
@@ -277,17 +285,37 @@ CREATE TEMP TABLE deal_entries ON COMMIT DROP AS SELECT * FROM deal_entry_cells;
 -- A team whose locks are not granted within 5s counts none of its entries, and
 -- every one of its companies is copied instead.
 CREATE TEMP TABLE deal_matches ON COMMIT DROP AS
-SELECT DISTINCT w.team_id, e.row_id FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
+SELECT DISTINCT w.team_id, e.pipeline_id, e.row_id FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
 WHERE (w.stage_label IS NULL OR lower(trim(w.stage_label)) = e.stage_label)
   AND (w.owner_id IS NULL OR w.owner_id = e.owner_id)
   AND (w.revenue_value IS NULL OR w.revenue_value = e.revenue_value);
 CREATE INDEX ON deal_matches (team_id, row_id);
 ANALYZE deal_matches;
+CREATE TEMP TABLE deal_shared_pipelines (pipeline_id UUID PRIMARY KEY) ON COMMIT DROP;
 DECLARE
     t RECORD;
 BEGIN
     FOR t IN SELECT DISTINCT m.team_id FROM deal_matches m ORDER BY m.team_id LOOP
         BEGIN
+            PERFORM set_config('lock_timeout', '5s', true);
+            -- Pipeline writes take the pipeline lock before rows. Hold both its
+            -- lifecycle and team grants stable until the ledger commits; a writer
+            -- that won discovery is observed by the post-lock view reread below.
+            PERFORM 1 FROM crm_pipeline_entities p
+            WHERE p.id IN (SELECT m.pipeline_id FROM deal_matches m WHERE m.team_id = t.team_id)
+            ORDER BY p.id FOR SHARE;
+            INSERT INTO deal_shared_pipelines
+            SELECT requested.pipeline_id FROM (
+                SELECT DISTINCT m.pipeline_id FROM deal_matches m
+                WHERE m.team_id = t.team_id ORDER BY m.pipeline_id
+            ) requested
+            CROSS JOIN LATERAL (
+                SELECT ea.source_type, ea.source_id FROM entity_access ea
+                WHERE ea.entity_id = requested.pipeline_id AND ea.entity_type = 'crm_pipeline'
+                ORDER BY ea.id OFFSET 0 FOR SHARE
+            ) grant_row
+            WHERE grant_row.source_type = 'team' AND grant_row.source_id = t.team_id::text
+            ON CONFLICT DO NOTHING;
             PERFORM 1 FROM database_rows r
             WHERE r.id IN (SELECT m.row_id FROM deal_matches m WHERE m.team_id = t.team_id)
             ORDER BY r.id FOR SHARE;
@@ -316,7 +344,9 @@ END;
 TRUNCATE deal_entries;
 -- Re-read the Company cell too: discovery may have raced with a reference edit.
 -- The row/cell locks above keep the confirmed association stable through the ledger write.
-INSERT INTO deal_entries SELECT * FROM deal_entry_cells e WHERE e.row_id IN (SELECT m.row_id FROM deal_matches m);
+INSERT INTO deal_entries SELECT * FROM deal_entry_cells e
+WHERE e.row_id IN (SELECT m.row_id FROM deal_matches m)
+  AND e.pipeline_id IN (SELECT pipeline_id FROM deal_shared_pipelines);
 DROP VIEW deal_entry_cells;
 
 -- Already present: the first entry holding every value the company has.
@@ -380,13 +410,22 @@ BEGIN
             INTO v_pipeline, v_database, v_table, v_company, v_outcome
             FROM crm_pipeline_entities p
             WHERE p.team_id = t.team_id AND p.record_type = 'company' AND p.trashed_at IS NULL
-              AND EXISTS (SELECT 1 FROM entity_access ea
-                  WHERE ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline'
-                    AND ea.source_type = 'team' AND ea.source_id = t.team_id::text)
               AND p.id = (SELECT pointer.pipeline_id FROM crm_company_deal_copy_pipelines pointer
                           WHERE pointer.team_id = t.team_id)
             ORDER BY p.created_at DESC, p.id DESC LIMIT 1
             FOR NO KEY UPDATE;
+            -- Read sharing after the pipeline lock is granted, and retain the
+            -- actual grant proving it. Direct permission writers need not lock p.
+            IF v_pipeline IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM (
+                    SELECT ea.source_type, ea.source_id FROM entity_access ea
+                    WHERE ea.entity_id = v_pipeline AND ea.entity_type = 'crm_pipeline'
+                    ORDER BY ea.id OFFSET 0 FOR SHARE
+                ) grant_row
+                WHERE grant_row.source_type = 'team' AND grant_row.source_id = t.team_id::text
+            ) THEN
+                v_pipeline := NULL;
+            END IF;
             IF v_pipeline IS NOT NULL THEN
                 SELECT c.id INTO v_stage FROM database_columns c
                 JOIN property_definitions d ON d.id = c.property_definition_id
@@ -563,7 +602,7 @@ SELECT DISTINCT key::uuid
 FROM deal_values v JOIN crm_company_deal_copies l ON l.company_id = v.company_id
 CROSS JOIN LATERAL jsonb_object_keys(l.source_values) key
 ON CONFLICT DO NOTHING;
-DROP TABLE deal_rows, deal_matches, deal_entries, deal_references, deal_companies, deal_wanted, deal_values, deal_held;
+DROP TABLE deal_rows, deal_shared_pipelines, deal_matches, deal_entries, deal_references, deal_companies, deal_wanted, deal_values, deal_held;
 
 END;
 $copy$;

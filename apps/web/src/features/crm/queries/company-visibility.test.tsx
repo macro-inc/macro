@@ -185,8 +185,9 @@ it('settles the committed write and remaining refreshes when restored Properties
     });
     committed = true;
   });
+  let committedWhenRefreshed = false;
   cache.refreshCompanyDeals.mockImplementationOnce(async () => {
-    expect(committed).toBe(true);
+    committedWhenRefreshed = committed;
   });
   const restoring = mount().mutateAsync({
     companyId: company.id,
@@ -196,6 +197,7 @@ it('settles the committed write and remaining refreshes when restored Properties
   release();
   await expect(restoring).resolves.toBeUndefined();
   expect(cache.refreshCompanyDeals).toHaveBeenCalledOnce();
+  expect(committedWhenRefreshed).toBe(true);
   expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce();
   unsubscribe();
 });
