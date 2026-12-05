@@ -32,7 +32,6 @@ import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { Key } from '@solid-primitives/keyed';
-import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, ComposerSurface, cn, Dropdown, Tooltip } from '@ui';
 import {
   type Accessor,
@@ -572,7 +571,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const [containerRef, setContainerRef] = createSignal<HTMLDivElement>();
   const [viewportRef, setViewportRef] = createSignal<HTMLDivElement>();
   createScrollTopFade(viewportRef);
-  const containerSize = createElementSize(containerRef);
 
   // Selection and collapsed groups start over with every change of Drive
   // state (navigation, search, filters, sort): state.value() builds a new
@@ -630,9 +628,16 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     return [...splitBands().folders, ...splitBands().files];
   });
 
-  const estimatedColumns = () => {
-    const width = containerSize.width ?? 800;
-    return Math.max(1, Math.floor((width - 32) / 224));
+  // Columns of the grid that holds the focused card, as laid out, so Up and
+  // Down land on the card directly above or below at every width.
+  const focusedGridColumns = () => {
+    const id = focusedId();
+    if (!id) return 1;
+    const grid = containerRef()
+      ?.querySelector(`[data-drive-card-id="${CSS.escape(id)}"]`)
+      ?.closest('[data-drive-card-grid]');
+    if (!grid) return 1;
+    return getComputedStyle(grid).gridTemplateColumns.split(' ').length;
   };
 
   onCleanup(
@@ -839,7 +844,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       const nextIndex = gridNextIndex(
         idx,
         list.length,
-        estimatedColumns(),
+        focusedGridColumns(),
         moveDir
       );
       const target = list[nextIndex];
@@ -970,7 +975,10 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             {splitBands().folders.length}
                           </span>
                         </div>
-                        <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
+                        <div
+                          data-drive-card-grid
+                          class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2"
+                        >
                           <Show when={isCreatingInlineHere()}>
                             <ComposerSurface
                               as="div"
@@ -1021,7 +1029,10 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             </span>
                           </div>
                         </Show>
-                        <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
+                        <div
+                          data-drive-card-grid
+                          class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5"
+                        >
                           <Key each={splitBands().files} by="id">
                             {(row) => (
                               <Show
@@ -1092,14 +1103,20 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                         />
                         <Show when={isGroupExpanded(groupKey)}>
                           <Show when={group().folders.length > 0}>
-                            <div class="mb-2.5 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
+                            <div
+                              data-drive-card-grid
+                              class="mb-2.5 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2"
+                            >
                               <Key each={group().folders} by="id">
                                 {(row) => renderFolderCard(row)}
                               </Key>
                             </div>
                           </Show>
                           <Show when={group().files.length > 0}>
-                            <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
+                            <div
+                              data-drive-card-grid
+                              class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5"
+                            >
                               <Key each={group().files} by="id">
                                 {(row) => renderFileCard(row)}
                               </Key>

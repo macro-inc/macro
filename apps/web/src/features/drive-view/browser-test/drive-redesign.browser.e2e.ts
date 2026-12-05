@@ -220,6 +220,50 @@ test('desktop keyboard navigation, extension-preserving inline rename, trash, un
   await expect(page.getByText('Trash is empty')).toBeVisible();
 });
 
+test('desktop Grid arrow keys move to the card directly below in each band', async ({
+  page,
+}) => {
+  // Folders fit three columns at this width and files four.
+  await page.setViewportSize({ width: 1184, height: 900 });
+  await page.goto(`${FIXTURE_URL}?many`);
+  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole('button', { name: 'Grid' }).click();
+
+  const bands = page.locator('[data-drive-card-grid]');
+  await expect(bands).toHaveCount(2);
+  for (const band of [bands.first(), bands.last()]) {
+    const cards = band.locator('[data-drive-card-id]');
+    const belowId = await band.evaluate((grid) => {
+      const boxes = [...grid.querySelectorAll('[data-drive-card-id]')].map(
+        (card) => ({
+          id: card.getAttribute('data-drive-card-id'),
+          rect: card.getBoundingClientRect(),
+        })
+      );
+      const [first] = boxes;
+      return boxes.find(
+        (box) =>
+          Math.abs(box.rect.left - first.rect.left) < 1 &&
+          box.rect.top > first.rect.bottom
+      )?.id;
+    });
+    expect(belowId).toBeTruthy();
+
+    // Ctrl-click focuses the first card; F2 renames whichever card has focus.
+    await cards.first().click({ modifiers: ['ControlOrMeta'] });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('F2');
+    await expect(
+      page
+        .locator(`[data-drive-card-id="${belowId}"]`)
+        .getByRole('textbox', { name: /^Rename / })
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('desktop inline rename and new folder fields stay usable after a commit fails', async ({
   page,
 }) => {
