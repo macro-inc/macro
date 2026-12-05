@@ -6793,7 +6793,7 @@ export type CredentialChangedMetadata = {
 export type CredentialNeed = 'login' | 'card' | 'code' | 'api_key';
 
 /**
- * Metadata for [`PasswordTopicEvent::CredentialRequestAnswered`].
+ * Public body of `passwords.credential_request.answered`.
  */
 export type CredentialRequestAnsweredMetadata = {
     /**

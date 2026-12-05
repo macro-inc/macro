@@ -45472,7 +45472,7 @@
       },
       "CredentialRequestAnsweredMetadata": {
         "type": "object",
-        "description": "Metadata for [`PasswordTopicEvent::CredentialRequestAnswered`].",
+        "description": "Public body of `passwords.credential_request.answered`.",
         "required": ["teamId", "requestId", "status"],
         "properties": {
           "itemId": {
