@@ -1611,7 +1611,12 @@ outline lists each paragraph's `equations` (index, LaTeX-style text, display
 flag), and the `insertEquation` and `setEquation` operations write them;
 `ReadContent` returns the same description) and changes them with
 `EditPresentation`, an atomic batch of the editor's own operations saved as a
-new version (`saveAs` creates an edited copy instead). When an `EditPresentation` result arrives in chat, an open
+new version (`saveAs` creates an edited copy instead). To keep each turn's
+prompt small, its schema shows the common operations (text, formatting,
+shapes, slides, notes, chart data, layout, theme, header and footer) in full
+and lists the rest by name; those take their fields as a JSON object string in
+`fields`, and `DescribeEditOperations` returns their schemas on demand (SDK
+programs are typed and don't need it). When an `EditPresentation` result arrives in chat, an open
 editor of that deck reloads in place and says **Updated with changes made
 elsewhere.** If it holds unsaved edits it keeps them and says the deck also
 changed elsewhere; saving those edits replaces the other version.
