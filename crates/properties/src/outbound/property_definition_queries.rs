@@ -307,6 +307,7 @@ async fn read_property_definitions_with_options(
         FROM visible_ids visible
         JOIN property_definitions pd ON pd.id = visible.id
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
+          AND (po.task_status_scope IS NULL OR po.task_status_scope = 'system')
         ORDER BY LOWER(pd.display_name), po.display_order, po.number_value, LOWER(po.string_value)
         "#,
                 team_id,
@@ -344,6 +345,7 @@ async fn read_property_definitions_with_options(
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
+          AND (po.task_status_scope IS NULL OR po.task_status_scope = 'system')
         WHERE
             pd.id = ANY($4)
             AND (
@@ -647,13 +649,13 @@ pub async fn get_editable_property_definition_ids(
     .await?)
 }
 
-/// Definitions by id with their options, database-owned ones included.
+/// Definitions by id without options, database-owned ones included.
 /// Missing ids are skipped. Authorization is the caller's.
 #[tracing::instrument(skip(pool), err)]
-pub async fn get_property_definitions_with_options(
+pub async fn get_property_definitions(
     pool: &Pool<Postgres>,
     property_definition_ids: &[Uuid],
-) -> anyhow::Result<Vec<PropertyDefinitionWithOptions>> {
+) -> anyhow::Result<Vec<PropertyDefinition>> {
     if property_definition_ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -673,15 +675,26 @@ pub async fn get_property_definitions_with_options(
     )
     .fetch_all(pool)
     .await?;
+    Ok(rows.into_iter().map(PropertyDefinition::from).collect())
+}
+
+/// Definitions by id with their options, database-owned ones included.
+/// Missing ids are skipped. Authorization is the caller's.
+#[tracing::instrument(skip(pool), err)]
+pub async fn get_property_definitions_with_options(
+    pool: &Pool<Postgres>,
+    property_definition_ids: &[Uuid],
+) -> anyhow::Result<Vec<PropertyDefinitionWithOptions>> {
+    let definitions = get_property_definitions(pool, property_definition_ids).await?;
     let mut options =
         super::property_option_queries::get_property_options_batch(pool, property_definition_ids)
             .await?;
-    Ok(rows
+    Ok(definitions
         .into_iter()
-        .map(|row| {
-            let property_options = options.remove(&row.id).unwrap_or_default();
+        .map(|definition| {
+            let property_options = options.remove(&definition.id).unwrap_or_default();
             PropertyDefinitionWithOptions {
-                definition: PropertyDefinition::from(row),
+                definition,
                 property_options,
             }
         })

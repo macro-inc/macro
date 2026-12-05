@@ -22,6 +22,44 @@ const PRIORITY_OPTION_HIGH: &str = "10111111-1111-1111-1111-111111111113";
 const PRIORITY_OPTION_URGENT: &str = "10111111-1111-1111-1111-111111111114";
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn generic_status_reads_exclude_later_scoped_catalog_rows(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let definition = system_properties::SystemPropertyKey::STATUS_UUID;
+    let scoped = [Uuid::from_u128(90001), Uuid::from_u128(90002)];
+    for (id, scope) in scoped.iter().zip(["team", "personal"]) {
+        sqlx::query!(
+            "INSERT INTO property_options (id, property_definition_id, display_order, string_value, status_category, task_status_scope)
+             VALUES ($1, $2, 10, $3, 'unstarted', $4)",
+            id, definition, format!("Private catalog {scope}"), scope,
+        ).execute(&pool).await?;
+    }
+    for id in scoped {
+        assert!(repo.get_property_option(id).await?.is_none());
+    }
+    let listed = repo.get_property_options(definition).await?;
+    assert!(listed.iter().all(|option| !scoped.contains(&option.id)));
+    let replaced = repo
+        .replace_property_options(definition, &PropertyOptionReplacePlan::default())
+        .await?;
+    let PropertyOptionReplaceOutcome::Replaced { options, .. } = replaced else {
+        panic!("empty replacement must return the public options");
+    };
+    assert!(options.iter().all(|option| !scoped.contains(&option.id)));
+    let definitions = repo
+        .get_property_definitions_with_options(&[definition])
+        .await?;
+    assert!(
+        definitions
+            .iter()
+            .flat_map(|definition| &definition.property_options)
+            .all(|option| !scoped.contains(&option.id))
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_ids(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

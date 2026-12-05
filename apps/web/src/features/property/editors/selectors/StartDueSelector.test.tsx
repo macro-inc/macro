@@ -67,6 +67,7 @@ describe('StartDueSelector', () => {
       'Tomorrow',
       'In 2 daysSun, Nov 22',
       'In 1 weekFri, Nov 27',
+      'In 2 weeksFri, Dec 4',
       'Pick a date…',
       'Add time',
     ]);

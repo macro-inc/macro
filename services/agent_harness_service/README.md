@@ -26,3 +26,7 @@ ten-second sweep.
 The preview network stack exports `previewTaskSecurityGroupId`,
 `previewControlTargetGroupArn`, `previewHttpTargetGroupArn`, and
 `previewSshTargetGroupArn` for the harness to reuse the existing network resources.
+
+## Task-date firing status
+
+- Task-date firing `PgCurrentTasks` reads the selected option's authoritative status category through the document and properties repositories by id.

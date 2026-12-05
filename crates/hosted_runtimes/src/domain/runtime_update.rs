@@ -3,8 +3,10 @@
 use std::future::Future;
 
 use chrono::{DateTime, Duration, Utc};
-use serde::{Deserialize, Serialize};
-use url::Url;
+pub use teammate_guest_protocol::runtime::{
+    BundleOrigin, GuestRuntimeOutcome, InvalidBundleOrigin, RuntimeBundle, RuntimeRefusal,
+    RuntimeUpdateProgress,
+};
 use uuid::Uuid;
 
 use crate::domain::ids::{ComputerId, HostId};
@@ -20,92 +22,40 @@ mod test;
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 
-/// The request and its presigned, short-lived download URL.
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct RuntimeBundle {
-    pub(crate) version: String,
-    pub(crate) digest: String,
-    pub(crate) url: String,
+/// A runtime bundle by what it is: the source commit it was built from and
+/// the digest of its archive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BundleIdentity {
+    /// The commit on `main` it was built from (40 hex digits).
+    pub commit: String,
+    /// The SHA-256 of its `runtime.tar.zst`, lowercase hex.
+    pub digest: String,
 }
 
-/// Where this deployment's runtime bundles download from: the bucket's
-/// origin (`https://<bucket>.s3.<region>.amazonaws.com`), or for a path-style
-/// endpoint, the origin and the bucket's path. A computer's enrollment names
-/// the same one (`Deployment::runtime_bucket_url`), and its updater accepts
-/// nothing else.
+impl BundleIdentity {
+    /// The identity of `bundle`.
+    pub fn of(bundle: &RuntimeBundle) -> Self {
+        Self {
+            commit: bundle.version.clone(),
+            digest: bundle.digest.clone(),
+        }
+    }
+}
+
+/// What a computer runs, when the control plane knows: the bundle an
+/// applied install or update put there, and the release it was, if it was
+/// one (an operator's bundle need not be).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BundleOrigin(Url);
-
-/// An origin bundles cannot be downloaded from.
-#[derive(Debug, thiserror::Error)]
-#[error("a runtime bundle origin is an http(s) host and an optional path, nothing else")]
-pub struct InvalidBundleOrigin;
-
-impl BundleOrigin {
-    /// `url` as an origin: `https` (or `http`, which only a local stack's
-    /// LocalStack uses), a host, no credentials, query or fragment.
-    pub fn new(url: Url) -> Result<Self, InvalidBundleOrigin> {
-        let usable = matches!(url.scheme(), "https" | "http")
-            && url.host_str().is_some_and(|host| !host.is_empty())
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none();
-        usable.then_some(Self(url)).ok_or(InvalidBundleOrigin)
-    }
-
-    /// `version`'s bundle path below this origin.
-    fn bundle_path(&self, version: &str) -> String {
-        format!(
-            "{}/agent-runtime-bundles/{version}/runtime.tar.zst",
-            self.0.path().trim_end_matches('/')
-        )
-    }
+pub struct RunningRuntime {
+    /// The bundle.
+    pub bundle: BundleIdentity,
+    /// The release the bundle was installed as.
+    pub release: Option<semver::Version>,
 }
 
-impl RuntimeBundle {
-    /// The request's own format, before it is recorded: storage and the
-    /// guest's parser need nothing more. Where it downloads from is
-    /// [`Self::valid`]'s check, made before the request runs.
-    pub fn well_formed(&self) -> bool {
-        let hex = |value: &str, len| {
-            value.len() == len
-                && value
-                    .bytes()
-                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-        };
-        if !hex(&self.version, 40) || !hex(&self.digest, 64) || self.url.len() > 8192 {
-            return false;
-        }
-        let Ok(url) = Url::parse(&self.url) else {
-            return false;
-        };
-        let suffix = format!("/agent-runtime-bundles/{}/runtime.tar.zst", self.version);
-        url.username().is_empty()
-            && url.password().is_none()
-            && url.fragment().is_none()
-            && url.path().ends_with(&suffix)
-            && url.query_pairs().any(|(key, _)| key == "X-Amz-Signature")
-    }
-
-    /// Well formed, and a presigned download of this version's bundle from
-    /// `origin` exactly: its scheme, host, port and bucket path.
-    pub fn valid(&self, origin: &BundleOrigin) -> bool {
-        if !self.well_formed() {
-            return false;
-        }
-        let Ok(url) = Url::parse(&self.url) else {
-            return false;
-        };
-        url.scheme() == origin.0.scheme()
-            && url.host_str() == origin.0.host_str()
-            && url.port() == origin.0.port()
-            && url.path() == origin.bundle_path(&self.version)
-    }
-}
-
-/// Terminal outcome; guest diagnostics remain in its service journal.
+/// Terminal outcome. A guest's refusal names its reason
+/// ([`RuntimeUpdateResult::refusal`]); the rest of its diagnostics are on its
+/// `teammates.guest.runtime.update` span and in its service journal.
 #[derive(
     Debug,
     Clone,
@@ -119,6 +69,7 @@ impl RuntimeBundle {
 )]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum RuntimeUpdateOutcome {
     /// The requested digest is running and chat is ready.
     Applied,
@@ -141,22 +92,62 @@ pub enum RuntimeUpdateOutcome {
     Incompatible,
 }
 
-/// What the guest reported while an update ran, in the order it happened.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RuntimeUpdateProgress {
-    /// The runtime the update replaces: a bundle version, or `image`.
-    Replacing(String),
-    /// The fence is up: the agent takes no new work until it restarts.
-    Fenced,
-    /// The agent's service restart on the new runtime began.
-    Restarted,
+impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
+    fn from(outcome: GuestRuntimeOutcome) -> Self {
+        match outcome {
+            GuestRuntimeOutcome::Applied {} => Self::Applied,
+            GuestRuntimeOutcome::Refused { .. } => Self::Refused,
+            GuestRuntimeOutcome::RolledBack {} => Self::RolledBack,
+            GuestRuntimeOutcome::RollbackFailed {} => Self::RollbackFailed,
+            GuestRuntimeOutcome::Busy {} => Self::Busy,
+            GuestRuntimeOutcome::Incompatible {} => Self::Incompatible,
+        }
+    }
+}
+
+/// A terminal outcome, with the guest's reason when the guest refused. A
+/// refusal the control plane made itself (the computer asleep or its guest
+/// unable to update) has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeUpdateResult {
+    /// The outcome.
+    pub outcome: RuntimeUpdateOutcome,
+    /// Why the guest refused; only with [`RuntimeUpdateOutcome::Refused`].
+    pub refusal: Option<RuntimeRefusal>,
+}
+
+impl From<RuntimeUpdateOutcome> for RuntimeUpdateResult {
+    /// An outcome the guest gave no reason for.
+    fn from(outcome: RuntimeUpdateOutcome) -> Self {
+        Self {
+            outcome,
+            refusal: None,
+        }
+    }
+}
+
+impl From<GuestRuntimeOutcome> for RuntimeUpdateResult {
+    fn from(outcome: GuestRuntimeOutcome) -> Self {
+        let refusal = match outcome {
+            GuestRuntimeOutcome::Refused { reason } => Some(reason),
+            GuestRuntimeOutcome::Applied {}
+            | GuestRuntimeOutcome::RolledBack {}
+            | GuestRuntimeOutcome::RollbackFailed {}
+            | GuestRuntimeOutcome::Busy {}
+            | GuestRuntimeOutcome::Incompatible {} => None,
+        };
+        Self {
+            outcome: outcome.into(),
+            refusal,
+        }
+    }
 }
 
 /// How a guest update ended, and what it replaced when the guest said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestRuntimeUpdateReport {
     /// The terminal outcome.
-    pub outcome: RuntimeUpdateOutcome,
+    pub result: RuntimeUpdateResult,
     /// The runtime the update replaced: a bundle version, or `image`.
     pub from_version: Option<String>,
 }
@@ -268,7 +259,7 @@ pub trait RuntimeUpdates: Send + Sync {
     fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<RuntimeUpdateOutcome>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<RuntimeUpdateResult>, Self::Err>> + Send;
 
     /// Claim one due request, including a request that needs to expire.
     /// A rollout's request is claimed only while no pass of its channel
@@ -325,12 +316,12 @@ pub trait RuntimeUpdates: Send + Sync {
     /// runs now: the request's release, or none for a bundle that is no
     /// release (the CLI's); `rollback_failed` records that what it runs is
     /// unknown (none). It takes the computer's row before the request's, as
-    /// starting an update does.
+    /// starting an update does. A refusal keeps the guest's reason.
     fn finish_runtime_update(
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Under the lease that holds request `id`: record that what its
@@ -373,7 +364,7 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
         &self,
         id: Uuid,
     ) -> impl Future<
-        Output = Result<Option<RuntimeUpdateOutcome>, crate::domain::service::ComputerError>,
+        Output = Result<Option<RuntimeUpdateResult>, crate::domain::service::ComputerError>,
     > + Send;
 }
 
@@ -382,7 +373,7 @@ pub trait GuestRuntimeUpdate: Send + Sync {
     /// A transport error leaves the result unknown and the lease intact.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Run the image's updater and wait for verification or rollback,
+    /// Run the guest daemon's `runtime.update` and wait for verification or rollback,
     /// sending each step the guest reports to `progress` as it happens.
     fn update_guest_runtime(
         &self,

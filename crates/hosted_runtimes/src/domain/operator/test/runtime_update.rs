@@ -36,7 +36,7 @@ async fn computer_with_a_pending_update(
         let mut computers = operator.repo.computers.lock().unwrap();
         let computer = computers.get_mut(&id).unwrap();
         computer.state.phase = Phase::Running;
-        computer.state.macrod_connected = true;
+        computer.state.daemon_connected = true;
     }
     operator
         .repo
@@ -52,9 +52,11 @@ async fn the_restart_is_stamped_before_the_update_finishes_so_the_online_report_
     let (release, released) = tokio::sync::oneshot::channel();
     let operator = operator(FakeFleet {
         runtime_progress: vec![
-            RuntimeUpdateProgress::Replacing(FROM.to_owned()),
-            RuntimeUpdateProgress::Fenced,
-            RuntimeUpdateProgress::Restarted,
+            RuntimeUpdateProgress::Replacing {
+                from: FROM.to_owned(),
+            },
+            RuntimeUpdateProgress::Fenced {},
+            RuntimeUpdateProgress::Restarted {},
         ],
         runtime_release: Mutex::new(Some(released)),
         ..FakeFleet::default()
@@ -112,9 +114,11 @@ async fn the_restart_is_stamped_before_the_update_finishes_so_the_online_report_
 async fn stamps_that_cannot_be_written_do_not_fail_the_update() {
     let operator = operator(FakeFleet {
         runtime_progress: vec![
-            RuntimeUpdateProgress::Replacing(FROM.to_owned()),
-            RuntimeUpdateProgress::Fenced,
-            RuntimeUpdateProgress::Restarted,
+            RuntimeUpdateProgress::Replacing {
+                from: FROM.to_owned(),
+            },
+            RuntimeUpdateProgress::Fenced {},
+            RuntimeUpdateProgress::Restarted {},
         ],
         ..FakeFleet::default()
     })
@@ -158,7 +162,9 @@ async fn a_third_guest_refusal_of_a_release_logs_its_computer_skipped_once() {
     }
 
     let operator = operator(FakeFleet {
-        runtime_progress: vec![RuntimeUpdateProgress::Replacing(FROM.to_owned())],
+        runtime_progress: vec![RuntimeUpdateProgress::Replacing {
+            from: FROM.to_owned(),
+        }],
         runtime_outcome: Some(RuntimeUpdateOutcome::Refused),
         ..FakeFleet::default()
     })
