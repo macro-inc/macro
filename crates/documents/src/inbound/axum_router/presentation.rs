@@ -76,7 +76,43 @@ pub struct PresentationCopyRequest {
 pub struct PresentationRenderRequest {
     /// 1-based slide numbers to render, at most 8 shown; omit for the first 8.
     #[serde(default)]
-    pub slides: Option<Vec<u32>>,
+    pub slides: Option<Vec<SlideNumber>>,
+}
+
+/// A 1-based slide number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "u32")]
+pub struct SlideNumber(u32);
+
+impl utoipa::PartialSchema for SlideNumber {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        utoipa::openapi::schema::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::Integer)
+            .format(Some(utoipa::openapi::schema::SchemaFormat::KnownFormat(
+                utoipa::openapi::schema::KnownFormat::Int32,
+            )))
+            .minimum(Some(1))
+            .description(Some("A 1-based slide number."))
+            .into()
+    }
+}
+
+impl utoipa::ToSchema for SlideNumber {
+    fn name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("SlideNumber")
+    }
+}
+
+impl TryFrom<u32> for SlideNumber {
+    type Error = &'static str;
+
+    fn try_from(slide: u32) -> Result<Self, Self::Error> {
+        if slide == 0 {
+            Err("slide numbers start at 1")
+        } else {
+            Ok(Self(slide))
+        }
+    }
 }
 
 /// A stored PNG of one or more slides.
@@ -383,9 +419,12 @@ pub async fn render_presentation_handler<
         .acting_user_id()
         .cloned()
         .ok_or(DocumentError::Unauthorized)?;
-    let slides: Option<Vec<usize>> = request
-        .slides
-        .map(|slides| slides.into_iter().map(|slide| slide as usize).collect());
+    let slides: Option<Vec<usize>> = request.slides.map(|slides| {
+        slides
+            .into_iter()
+            .map(|SlideNumber(slide)| slide as usize)
+            .collect()
+    });
     let rendered = state
         .presentations
         .render(receipt, &owner, slides.as_deref())

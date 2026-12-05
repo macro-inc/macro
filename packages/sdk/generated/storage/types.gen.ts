@@ -19622,7 +19622,7 @@ export type PresentationRenderRequest = {
     /**
      * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
      */
-    slides?: Array<number> | null;
+    slides?: Array<SlideNumber> | null;
 };
 
 /**
@@ -21500,9 +21500,9 @@ export type SetCompanyHiddenRequest = {
      * soft-hides every contact under it (`crm_contacts.hidden = true`).
      * Contact rows and `crm_contact_sources` are preserved across the
      * cycle, so un-hide is a true reverse. Setting to `false`
-     * un-hides the company and soft-restores its contacts;
-     * `email_sync` is left untouched and the team must re-enable it
-     * explicitly.
+     * un-hides the company and soft-restores its contacts. Email sync resumes
+     * unless a company domain is team-blocked, and consent-aware history
+     * backfill is queued in the same transaction.
      */
     hidden: boolean;
 };
@@ -21925,6 +21925,11 @@ export type SlackTimestamp = string;
  * Slack member identity (U or W prefix), including USLACKBOT.
  */
 export type SlackUserId = string;
+
+/**
+ * A 1-based slide number.
+ */
+export type SlideNumber = number;
 
 /**
  * How slide content follows a new slide size
@@ -29734,6 +29739,33 @@ export type GetCallParticipantsResponses = {
 };
 
 export type GetCallParticipantsResponse = GetCallParticipantsResponses[keyof GetCallParticipantsResponses];
+
+export type GetCallSharePermissionsData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/permissions';
+};
+
+export type GetCallSharePermissionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallSharePermissionsError = GetCallSharePermissionsErrors[keyof GetCallSharePermissionsErrors];
+
+export type GetCallSharePermissionsResponses = {
+    200: SharePermissionV2;
+};
+
+export type GetCallSharePermissionsResponse = GetCallSharePermissionsResponses[keyof GetCallSharePermissionsResponses];
 
 export type GetCallRecordingData = {
     body?: never;

@@ -1,3 +1,7 @@
+//! Queries that pick among or sweep across a user's links read only the
+//! providers this binary can decode (`GMAIL`, `OUTLOOK`): a newer binary can
+//! store links of another provider, and one such row must not hide or fail
+//! the user's other inboxes. Lookups of one link by id stay unfiltered.
 use chrono::{DateTime, Utc};
 use doppleganger::Mirror;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -57,7 +61,7 @@ pub async fn fetch_link_by_macro_id(
         SELECT id, macro_id, fusionauth_user_id, email_address, provider as "provider: _",
                is_sync_active, is_primary, needs_reauth, last_sync_error_at, created_at, updated_at
         FROM email_links
-        WHERE macro_id = $1
+        WHERE macro_id = $1 AND provider IN ('GMAIL', 'OUTLOOK')
         ORDER BY created_at DESC
         LIMIT 1
         "#,
@@ -98,7 +102,7 @@ pub async fn fetch_link_by_macro_id_and_email_address(
         SELECT id, macro_id, fusionauth_user_id, email_address, provider as "provider: _",
                is_sync_active, is_primary, needs_reauth, last_sync_error_at, created_at, updated_at
         FROM email_links
-        WHERE macro_id = $1 AND LOWER(email_address) = $2
+        WHERE macro_id = $1 AND LOWER(email_address) = $2 AND provider IN ('GMAIL', 'OUTLOOK')
         ORDER BY created_at DESC
         LIMIT 1
         "#,
@@ -141,14 +145,14 @@ pub async fn fetch_inboxes_for_macro_id(
                    el.provider, el.is_sync_active, el.is_primary, el.needs_reauth,
                    el.last_sync_error_at, el.created_at, el.updated_at,el.sync_generation,el.grant_generation
             FROM email_links el
-            WHERE el.macro_id = $1
+            WHERE el.macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
             UNION
             SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
                    el.provider, el.is_sync_active, el.is_primary, el.needs_reauth,
                    el.last_sync_error_at, el.created_at, el.updated_at,el.sync_generation,el.grant_generation
             FROM email_links el
             JOIN macro_user_links mul ON el.id = mul.link_id
-            WHERE mul.primary_macro_id = $1
+            WHERE mul.primary_macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
         ) AS combined
         ORDER BY created_at DESC
         "#,
@@ -300,7 +304,7 @@ pub async fn fetch_inbox_details_for_macro_id(
                    el.last_sync_error_at, el.created_at, el.updated_at,el.sync_generation,el.grant_generation,
                    el.mailbox_unavailable_at
             FROM email_links el
-            WHERE el.macro_id = $1
+            WHERE el.macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
             UNION
             SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
                    el.provider, el.is_sync_active, el.is_primary, el.needs_reauth,
@@ -308,7 +312,7 @@ pub async fn fetch_inbox_details_for_macro_id(
                    el.mailbox_unavailable_at
             FROM email_links el
             JOIN macro_user_links mul ON el.id = mul.link_id
-            WHERE mul.primary_macro_id = $1
+            WHERE mul.primary_macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
         ) l
         LEFT JOIN email_link_google_scopes g ON g.link_id = l.id
         LEFT JOIN email_link_microsoft_scopes ms ON ms.link_id = l.id AND ms.grant_generation = l.grant_generation
@@ -381,7 +385,7 @@ pub async fn fetch_links_by_fusionauth_user_id(
         SELECT id, fusionauth_user_id, macro_id, email_address, provider as "provider: _",
                is_sync_active, is_primary, needs_reauth, last_sync_error_at, created_at, updated_at
         FROM email_links
-        WHERE fusionauth_user_id = $1
+        WHERE fusionauth_user_id = $1 AND provider IN ('GMAIL', 'OUTLOOK')
         ORDER BY created_at DESC
         "#,
         fusionauth_user_id
@@ -520,6 +524,7 @@ pub async fn fetch_readable_owned_inboxes(
                sync_generation, grant_generation
         FROM email_links
         WHERE macro_id = $1 AND is_sync_active AND NOT needs_reauth
+          AND provider IN ('GMAIL', 'OUTLOOK')
         ORDER BY created_at DESC
         "#,
         macro_id.as_ref()

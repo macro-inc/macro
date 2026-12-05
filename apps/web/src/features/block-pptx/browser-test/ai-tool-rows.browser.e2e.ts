@@ -40,6 +40,12 @@ test('presentation tool rows show the stored slide renders, loaded from the deck
     'render-3456': await slidePng(page, 1568, 898, 'Slides 3-6'),
   };
   const requested: string[] = [];
+  // Every image fetch the page makes, mocked or not: none may go elsewhere.
+  const fetchedImages: string[] = [];
+  page.on('request', (request) => {
+    if (['fetch', 'xhr', 'image'].includes(request.resourceType()))
+      fetchedImages.push(new URL(request.url()).pathname);
+  });
   await page.route('**/presentation/renders/**', async (route) => {
     const url = new URL(route.request().url());
     requested.push(url.pathname);
@@ -61,11 +67,7 @@ test('presentation tool rows show the stored slide renders, loaded from the deck
   await expect(single).toBeVisible();
   await expect(sheet).toBeVisible();
   for (const image of [single, sheet]) {
-    expect(
-      await image.evaluate(
-        (element) => (element as HTMLImageElement).naturalWidth
-      )
-    ).toBe(1568);
+    await expect(image).toHaveJSProperty('naturalWidth', 1568);
   }
 
   const editRow = page.locator('[data-tool-row="edit"]');
@@ -74,6 +76,7 @@ test('presentation tool rows show the stored slide renders, loaded from the deck
   await expect(editRow).toContainText('Slide 2 (id 257)');
 
   // Only the deck's access-checked render route, never a public file link.
+  expect(fetchedImages.filter((path) => path.startsWith('/file/'))).toEqual([]);
   expect([...new Set(requested)].sort()).toEqual([
     expect.stringMatching(
       new RegExp(`/documents/${DOCUMENT}/presentation/renders/render-2$`)
