@@ -12,9 +12,7 @@ security](../../docs/architecture/firecracker-computers-security.md).
 
 ## Checks
 
-- `cargo test -p firecracker_host`
-- An RPC change keeps the client/server contract test (`inbound/grpc/test.rs`)
-  green.
+- `cargo test -p firecracker_host` (with the gRPC contract test, `inbound/grpc/test.rs`)
 - After changing an operation's steps or recovery: `crash-harness/run.sh` on a
   Firecracker host ([crash harness](crash-harness/README.md)). A new step
   between two saves gets a `CrashPoint` and a harness case.
