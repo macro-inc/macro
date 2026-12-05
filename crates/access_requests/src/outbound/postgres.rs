@@ -45,24 +45,30 @@ struct StoredRequest {
     retry_after: Option<DateTime<Utc>>,
     requested_by_agent: Option<Uuid>,
 }
+/// A stored request row that does not decode into an [`AccessRequest`].
+#[derive(Debug, thiserror::Error)]
+enum StoredRequestError {
+    #[error("unknown entity_access_request.status {0:?}")]
+    UnknownStatus(String),
+    #[error("entity_access_request.requester_id is not a user id")]
+    InvalidRequester,
+}
+impl From<StoredRequestError> for RequestError {
+    fn from(value: StoredRequestError) -> Self {
+        Self::Internal(value.into())
+    }
+}
 impl TryFrom<StoredRequest> for AccessRequest {
-    type Error = RequestError;
+    type Error = StoredRequestError;
     fn try_from(r: StoredRequest) -> Result<Self, Self::Error> {
-        let status = match r.status.as_str() {
-            "pending" => RequestStatus::Pending,
-            "granted" => RequestStatus::Granted,
-            "denied" => RequestStatus::Denied,
-            "cancelled" => RequestStatus::Cancelled,
-            _ => {
-                return Err(RequestError::Internal(rootcause::report!(
-                    "invalid request status"
-                )));
-            }
-        };
+        let status = r
+            .status
+            .parse::<RequestStatus>()
+            .map_err(|_| StoredRequestError::UnknownStatus(r.status.clone()))?;
         Ok(Self {
             id: r.id,
             requester_id: MacroUserIdStr::try_from(r.requester_id)
-                .map_err(|e| RequestError::Internal(e.into()))?,
+                .map_err(|_| StoredRequestError::InvalidRequester)?,
             requested_level: r.requested_level,
             status,
             revision: r.revision,
@@ -74,6 +80,25 @@ impl TryFrom<StoredRequest> for AccessRequest {
             requested_by_agent: r.requested_by_agent,
         })
     }
+}
+/// Decodes a page of rows, skipping (and logging) any row that does not
+/// decode so one bad row cannot hide every other request from reviewers.
+fn decode_rows(rows: Vec<StoredRequest>) -> Vec<AccessRequest> {
+    rows.into_iter()
+        .filter_map(|row| {
+            let id = row.id;
+            AccessRequest::try_from(row)
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        table = "entity_access_request",
+                        request_id = %id,
+                        error = %error,
+                        "skipping undecodable access request row"
+                    );
+                })
+                .ok()
+        })
+        .collect()
 }
 impl RequestRepository for PgRequestRepository {
     type Transaction = PgRequestTransaction;
@@ -132,7 +157,7 @@ impl PgRequestTransaction {
         let row = sqlx::query_as!(StoredRequest, r#"SELECT id, requester_id, requested_level AS "requested_level: AccessLevel", status, revision, created_at, updated_at, resolved_at, granted_level AS "granted_level: AccessLevel", retry_after, requested_by_agent
             FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND ($3::text IS NULL OR requester_id = $3) AND ($4::uuid IS NULL OR id = $4) LIMIT 1"#,
             kind.as_ref(), self.entity.entity_id, user, id).fetch_optional(self.tx.as_mut()).await?;
-        row.map(TryInto::try_into).transpose()
+        Ok(row.map(AccessRequest::try_from).transpose()?)
     }
 }
 impl RequestTransaction for PgRequestTransaction {
@@ -154,25 +179,17 @@ impl RequestTransaction for PgRequestTransaction {
         limit: u32,
     ) -> Result<(Vec<AccessRequest>, i64), RequestError> {
         let kind = model_entity::EntityType::from(self.entity.entity_type);
+        // `'pending'` stays a literal: a bound status would stop generic plans
+        // from using the partial index on pending requests.
         let total = sqlx::query_scalar!("SELECT count(*) AS \"count!\" FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending'", kind.as_ref(), self.entity.entity_id).fetch_one(self.tx.as_mut()).await?;
         let rows = sqlx::query_as!(StoredRequest, r#"SELECT id, requester_id, requested_level AS "requested_level: AccessLevel", status, revision, created_at, updated_at, resolved_at, granted_level AS "granted_level: AccessLevel", retry_after, requested_by_agent
             FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending' ORDER BY created_at, id LIMIT $3 OFFSET $4"#,
             kind.as_ref(), self.entity.entity_id, i64::from(limit), i64::from(offset)).fetch_all(self.tx.as_mut()).await?;
-        Ok((
-            rows.into_iter()
-                .map(TryInto::try_into)
-                .collect::<Result<_, _>>()?,
-            total,
-        ))
+        Ok((decode_rows(rows), total))
     }
     async fn save(&mut self, r: &AccessRequest) -> Result<(), RequestError> {
         let kind = model_entity::EntityType::from(self.entity.entity_type);
-        let status = match r.status {
-            RequestStatus::Pending => "pending",
-            RequestStatus::Granted => "granted",
-            RequestStatus::Denied => "denied",
-            RequestStatus::Cancelled => "cancelled",
-        };
+        let status = r.status.as_ref();
         sqlx::query!(r#"INSERT INTO entity_access_request(id, entity_type, entity_id, requester_id, requested_level, status, revision, created_at, updated_at, resolved_at, granted_level, retry_after, requested_by_agent)
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
             ON CONFLICT(id) DO UPDATE SET requested_level = EXCLUDED.requested_level, status = EXCLUDED.status, revision = EXCLUDED.revision, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, resolved_at = EXCLUDED.resolved_at, granted_level = EXCLUDED.granted_level, retry_after = EXCLUDED.retry_after, requested_by_agent = EXCLUDED.requested_by_agent"#,
@@ -298,5 +315,66 @@ impl RequestTransaction for PgRequestTransaction {
     }
     async fn commit(self) -> Result<(), RequestError> {
         self.tx.commit().await.map_err(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_rows_skips_a_row_with_an_unknown_status() {
+        let created_at = DateTime::parse_from_rfc3339("2026-12-05T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let good_id = Uuid::parse_str("019aee00-0000-7000-8000-000000000001").unwrap();
+        let bad_id = Uuid::parse_str("019aee00-0000-7000-8000-000000000002").unwrap();
+        let rows = vec![
+            StoredRequest {
+                id: bad_id,
+                requester_id: "macro|first@example.com".to_string(),
+                requested_level: AccessLevel::Edit,
+                status: "archived".to_string(),
+                revision: 1,
+                created_at,
+                updated_at: created_at,
+                resolved_at: None,
+                granted_level: None,
+                retry_after: None,
+                requested_by_agent: None,
+            },
+            StoredRequest {
+                id: good_id,
+                requester_id: "macro|second@example.com".to_string(),
+                requested_level: AccessLevel::View,
+                status: "pending".to_string(),
+                revision: 1,
+                created_at,
+                updated_at: created_at,
+                resolved_at: None,
+                granted_level: None,
+                retry_after: None,
+                requested_by_agent: None,
+            },
+        ];
+
+        let decoded = decode_rows(rows);
+
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].id, good_id);
+        assert_eq!(decoded[0].status, RequestStatus::Pending);
+        assert_eq!(decoded[0].requester_id.as_ref(), "macro|second@example.com");
+    }
+
+    #[test]
+    fn stored_status_spellings_are_unchanged() {
+        assert_eq!(RequestStatus::Pending.as_ref(), "pending");
+        assert_eq!(RequestStatus::Granted.as_ref(), "granted");
+        assert_eq!(RequestStatus::Denied.as_ref(), "denied");
+        assert_eq!(RequestStatus::Cancelled.as_ref(), "cancelled");
+        assert_eq!(
+            "cancelled".parse::<RequestStatus>().unwrap(),
+            RequestStatus::Cancelled
+        );
     }
 }

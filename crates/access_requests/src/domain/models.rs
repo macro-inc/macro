@@ -59,8 +59,20 @@ pub struct ShareEntity {
     pub entity_id: Uuid,
 }
 /// Durable outcome; reading a notification never changes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumString,
+    strum::AsRefStr,
+)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum RequestStatus {
     /// Awaiting a reviewer.
     Pending,
