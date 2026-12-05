@@ -27,6 +27,8 @@ pub enum PromptSection {
     Preamble,
     /// The static Macro prompt that comes with the toolset.
     MacroPrompt,
+    /// How the agent reports where its requested work stands.
+    WorkStatus,
     /// The named agent's identity.
     Identity,
     /// The session's own instructions.
@@ -54,6 +56,7 @@ impl PromptSection {
         match self {
             Self::Preamble => "macro.genai.prompt.preamble.bytes",
             Self::MacroPrompt => "macro.genai.prompt.macro_prompt.bytes",
+            Self::WorkStatus => "macro.genai.prompt.work_status.bytes",
             Self::Identity => "macro.genai.prompt.identity.bytes",
             Self::SessionInstructions => "macro.genai.prompt.session_instructions.bytes",
             Self::SessionNote => "macro.genai.prompt.session_note.bytes",
@@ -71,6 +74,7 @@ impl PromptSection {
         match self {
             Self::Preamble => "macro.genai.prompt.preamble.hash",
             Self::MacroPrompt => "macro.genai.prompt.macro_prompt.hash",
+            Self::WorkStatus => "macro.genai.prompt.work_status.hash",
             Self::Identity => "macro.genai.prompt.identity.hash",
             Self::SessionInstructions => "macro.genai.prompt.session_instructions.hash",
             Self::SessionNote => "macro.genai.prompt.session_note.hash",

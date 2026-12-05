@@ -227,6 +227,72 @@ fn instructions_are_a_delimited_section_after_the_standing_prompt() {
     )));
 }
 
+/// The in-process agent never reads the internal MCP server's instructions, so its own prompt
+/// tells it to report its work status, and the tool goes out with its schema on the first
+/// request instead of waiting in the searchable catalog.
+#[test]
+fn a_watched_session_is_told_to_report_work_status_and_has_the_tool_up_front() {
+    let prompt = system_prompt(
+        &TOOLS,
+        AgentSessionId::new(),
+        ReplyDelivery::Streamed,
+        None,
+        None,
+        None,
+    )
+    .to_string();
+    assert!(prompt.contains(prompt::pull_requests::WORK_STATUS));
+
+    struct InternalTools;
+    impl AiToolSet<()> for InternalTools {
+        fn dispatch_tool_call<'a>(
+            &'a self,
+            _: (),
+            _: RequestContext,
+            _: &'a str,
+            _: &'a serde_json::Value,
+        ) -> ai_toolset::ToolCallFuture<'a> {
+            Box::pin(async { Ok(Ok(serde_json::Value::Null)) })
+        }
+
+        fn request_schemas(&self) -> Option<Vec<ai_toolset::RequestSchema>> {
+            None
+        }
+
+        fn searchable_catalog(&self) -> Vec<ai_toolset::SearchableTool> {
+            [
+                "mcp__macro_internal__set_work_status",
+                "mcp__macro_internal__set_pull_request",
+            ]
+            .into_iter()
+            .map(|name| ai_toolset::SearchableTool {
+                name: name.to_owned(),
+                description: name.to_owned(),
+                schema: serde_json::from_value(serde_json::json!({"type": "object"})).unwrap(),
+            })
+            .collect()
+        }
+    }
+    let tools = mcp_toolset::CombinedToolSet::new(
+        Arc::new(ai_toolset::AsyncToolCollection::<()>::new()),
+        InternalTools,
+    )
+    .with_eager_mcp_tools(EAGER_INTERNAL_MCP_TOOLS);
+    let eager: Vec<String> = tools
+        .request_schemas()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|schema| schema.name)
+        .collect();
+    assert_eq!(eager, ["mcp__macro_internal__set_work_status"]);
+    let searchable: Vec<String> = tools
+        .searchable_catalog()
+        .into_iter()
+        .map(|tool| tool.name)
+        .collect();
+    assert_eq!(searchable, ["mcp__macro_internal__set_pull_request"]);
+}
+
 /// A session nobody watches reads its own short prompt, not the
 /// conversation's preamble and tool guidance, and no pointer to a
 /// ContentSearch it does not have; the rest of its part stays, and its
@@ -416,7 +482,11 @@ fn sessions_share_everything_before_their_identity() {
         None,
     );
 
-    let shared = format!("{}{TOOLS}", prompt::agent_session::PROMPT);
+    let shared = format!(
+        "{}\n## Work Status\n\n{}\n{TOOLS}",
+        prompt::agent_session::PROMPT,
+        prompt::pull_requests::WORK_STATUS
+    );
     assert_eq!(first.shared(), Some(shared.as_str()));
     assert_eq!(second.shared(), Some(shared.as_str()));
     let agent_session = format!(

@@ -121,6 +121,12 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
                 Arc::new(FixedTasks::default()),
             )),
             tasks: Arc::new(FixedTasks::default()),
+            work_status: Arc::new(
+                agent_session::domain::session_status::SessionWorkStatusService::new(
+                    repo.clone(),
+                    RecordingRealtime::new(),
+                ),
+            ),
             code_mode: Some(code_mode.clone()),
             cognition: None,
             reviews: Arc::new(std::sync::OnceLock::new()),

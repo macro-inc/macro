@@ -406,6 +406,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.renameAgentSession",
         "agent-harness.setAgentSessionArchived",
         "agent-harness.unlinkAgentSessionPullRequest",
+        // A session's own run reporting where its work stands, which only
+        // that session's credential may do.
+        "agent-harness.setAgentSessionWorkStatus",
         // The person's own preferences.
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",

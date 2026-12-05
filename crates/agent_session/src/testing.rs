@@ -102,6 +102,9 @@ pub struct InMemoryAgentSessionRepo {
     /// While set, appends of a `disconnected` event wait here; see
     /// [`InMemoryAgentSessionRepo::hold_disconnects`].
     disconnect_hold: Arc<Mutex<Option<DisconnectHold>>>,
+    /// Session -> work status reports, oldest first, mirroring `agent_session_status`.
+    work_statuses:
+        Arc<Mutex<HashMap<AgentSessionId, Vec<crate::domain::session_status::WorkStatusReport>>>>,
 }
 
 /// Shared state of a [`InMemoryAgentSessionRepo::hold_disconnects`] hold.
@@ -1473,6 +1476,41 @@ impl AgentSessionLifecyclePublisher for RecordingLifecyclePublisher {
             .push(event);
         self.count.send_modify(|published| *published += 1);
         Box::pin(async {})
+    }
+}
+
+impl crate::domain::session_status::SessionWorkStatusRepo for InMemoryAgentSessionRepo {
+    async fn append_work_status(
+        &self,
+        session: AgentSessionId,
+        status: crate::domain::session_status::WorkStatus,
+    ) -> Result<crate::domain::session_status::WorkStatusReport> {
+        if !self.sessions.lock().unwrap().contains_key(&session) {
+            return Err(AgentSessionError::NotFound(session));
+        }
+        let report = crate::domain::session_status::WorkStatusReport {
+            status,
+            at: chrono::Utc::now(),
+        };
+        self.work_statuses
+            .lock()
+            .unwrap()
+            .entry(session)
+            .or_default()
+            .push(report);
+        Ok(report)
+    }
+
+    async fn latest_work_status(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<Option<crate::domain::session_status::WorkStatusReport>> {
+        Ok(self
+            .work_statuses
+            .lock()
+            .unwrap()
+            .get(&session)
+            .and_then(|reports| reports.last().copied()))
     }
 }
 

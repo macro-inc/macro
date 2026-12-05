@@ -1773,6 +1773,7 @@ mod read;
 mod task;
 mod updates;
 mod user_cleanup;
+mod work_status;
 mod workspace;
 
 /// The client speculates under an id it mints and sends it alongside the

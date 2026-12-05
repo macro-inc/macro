@@ -26,6 +26,7 @@ use agent_session::domain::model::{ArchiveCause, SandboxSize, SessionBot};
 use agent_session::domain::pull_request_links::{
     PullRequestLinkSource, PullRequestLinkedSession, PullRequestSessions, SessionPullRequestLink,
 };
+use agent_session::domain::session_status::{WorkStatus, WorkStatusReport};
 use agent_session::domain::updates::{AgentUpdate, AgentUpdateKind, AgentUpdates};
 use agent_session::inbound::axum_router::auto_archive::{
     AutoArchiveOverridesBody, AutoArchivePreferencesBody, SessionAutoArchiveResponse,
@@ -35,6 +36,7 @@ use agent_session::inbound::axum_router::pull_requests::{
     SessionPullRequestsResponse,
 };
 use agent_session::inbound::axum_router::task::{LinkTaskRequest, LinkedTaskResponse};
+use agent_session::inbound::axum_router::work_status::SetWorkStatusRequest;
 use agent_session::inbound::axum_router::{
     self, AgentSessionFoldedLogResponse, AgentSessionLogEntryDto, AgentSessionLogResponse,
     AgentSessionPreviewData, AgentSessionPreviewDto, AgentSessionQueueResponse,
@@ -108,6 +110,7 @@ impl Modify for SecurityAddon {
         axum_router::pull_requests::sessions_for_pull_request,
         axum_router::pull_requests::sessions_for_pull_requests,
         axum_router::task::link_agent_session_task,
+        axum_router::work_status::set_agent_session_work_status,
         axum_router::updates::list_agent_session_updates,
         axum_router::get_agent_session_log_handler,
         axum_router::get_agent_session_folded_log_handler,
@@ -192,6 +195,9 @@ impl Modify for SecurityAddon {
         PullRequestsSessionsResponse,
         LinkTaskRequest,
         LinkedTaskResponse,
+        SetWorkStatusRequest,
+        WorkStatus,
+        WorkStatusReport,
         AgentUpdates,
         AgentUpdate,
         AgentUpdateKind,

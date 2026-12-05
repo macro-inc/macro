@@ -149,6 +149,49 @@ describe('AgentSession', () => {
     );
   });
 
+  test('an execution reports its session work status, and the session reads the latest', async () => {
+    const requests: Request[] = [];
+    const report = { status: 'needs_you', at: '2026-12-04T12:00:00Z' } as const;
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(request);
+      if (request.method === 'POST') return Response.json(report);
+      return Response.json({ ...session, workStatus: report });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'execution-token',
+      hosts: { 'agent-harness': 'https://agent.example.test' },
+    });
+    const agent = macro.agentSessions.byId(sessionId);
+    const execution = agent.codeExecutions.byId(
+      '0198a4cc-e138-7670-a308-a6b766602702',
+    );
+
+    await expect(execution.setWorkStatus('needs_you')).resolves.toEqual(report);
+    await expect(agent.workStatus()).resolves.toEqual(report);
+
+    expect(requests[0]?.method).toBe('POST');
+    expect(requests[0]?.url).toBe(
+      `https://agent.example.test/agent-sessions/${sessionId}/work-status`,
+    );
+    await expect(requests[0]?.json()).resolves.toEqual({ status: 'needs_you' });
+    expect(requests[1]?.url).toBe(
+      `https://agent.example.test/agent-sessions/${sessionId}`,
+    );
+  });
+
+  test('a session with no reported work status reads undefined', async () => {
+    globalThis.fetch = (async (_input) => Response.json(session)) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { 'agent-harness': 'https://agent.example.test' },
+    });
+
+    await expect(
+      macro.agentSessions.byId(sessionId).workStatus(),
+    ).resolves.toBeUndefined();
+  });
+
   test('preserves access errors from session result endpoints', async () => {
     globalThis.fetch = (async (_input) =>
       Response.json({ message: 'Forbidden' }, { status: 403 })) as typeof fetch;

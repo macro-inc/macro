@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::session_status::WorkStatus;
 use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use agent_fold::testing::{TURN, parse_log_as};
 use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
@@ -10,6 +11,9 @@ async fn reads_only_the_authorized_session_and_folds_streamed_chunks() {
     let session = AgentSessionId::TEST_A;
     repo.insert_session(test_agent_session(session));
     repo.extend_log(parse_log_as(session, TURN));
+    repo.append_work_status(session, WorkStatus::NeedsYou)
+        .await
+        .unwrap();
     repo.extend_log(parse_log_as(
         AgentSessionId::TEST_B,
         &TURN.replace("list the examples", "PRIVATE OTHER SESSION"),
@@ -41,6 +45,10 @@ async fn reads_only_the_authorized_session_and_folds_streamed_chunks() {
             .contains("PRIVATE OTHER SESSION")
     );
     assert!(!result.truncated);
+    assert_eq!(
+        result.work_status.map(|report| report.status),
+        Some(WorkStatus::NeedsYou)
+    );
 }
 
 #[tokio::test]

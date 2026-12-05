@@ -15,6 +15,7 @@ mod lineage;
 mod pull_request;
 mod queue;
 mod recovery;
+mod session_status;
 mod session_task;
 mod sharing;
 mod source;

@@ -1080,6 +1080,22 @@ chips reload the current link; reconnecting also refreshes it. Multiple chips
 for the same session share its metadata, and loading it leaves the surrounding
 editor visible.
 
+A turn ending says only that the agent's reply finished. Agents report where the
+work itself stands with `macro_internal.set_work_status` (`working`, `needs_you`
+or `done`), or `execution.setWorkStatus` from code mode. The rule (stay at
+`working` while a build, CI or a helper agent they started is still running)
+reaches every runtime: Macro Internal MCP's server instructions, the first
+prompt's hidden agent context for runtimes without a Macro system prompt, and
+the in-process agent's system prompt, which also gets the tool up front. Each
+report appends a row to `agent_session_status` and sends a session-update
+notification; the latest is the session read's `workStatus` (`{status, at}`,
+absent until the first report, and absent rather than failing the read when it
+can't be loaded), `ReadAgentSession`'s `workStatus`, and the SDK's
+`session.workStatus()`. Only the session's own credential writes
+it: the MCP tool takes the session from its bearer token, and the HTTP route
+`POST /agent-sessions/{id}/work-status` refuses any request whose validated
+code-mode invocation is not that session's, a person's token included.
+
 When Cursor or Codex reports a pull request, the chip header shows its GitHub
 link. Codex links can arrive after the assistant finishes; a session-update event
 refreshes mounted chips without a new conversation message. Codex checks provider

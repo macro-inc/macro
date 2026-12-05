@@ -87,6 +87,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     approved: 'decideSessionReview',
     requested: 'openInApp',
     shared: 'presentSessionView',
+    marked: 'setAgentSessionWorkStatus',
   },
   'scheduled-action': {
     generated: 'suggestRoutine',

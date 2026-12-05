@@ -4407,6 +4407,10 @@ export type ReactionAction = 'add' | 'remove';
  */
 export type ArchiveCause = 'user' | 'pull_request_merged' | 'runtime_closed';
 /**
+ * Where the requested work stands.
+ */
+export type WorkStatus = 'working' | 'needs_you' | 'done';
+/**
  * The two sides of a session conversation.
  */
 export type SessionMessageRole = 'user' | 'agent';
@@ -14135,7 +14139,7 @@ export interface ReactToChannelMessageResponse {
   count: number;
 }
 /**
- * Read an agent session by its ID from an agent-session mention or search result. Returns the latest 20 messages in chronological order, including prompts, replies, tool activity and errors. Optionally select a turn number to inspect earlier history. Each message is capped at 4000 characters; truncated flags identify omitted history or text. Requires view access to the session.
+ * Read an agent session by its ID from an agent-session mention or search result. Returns the latest 20 messages in chronological order, including prompts, replies, tool activity and errors, and the work status its agent last reported (working, needs_you or done): a finished turn is not finished work. Optionally select a turn number to inspect earlier history. Each message is capped at 4000 characters; truncated flags identify omitted history or text. Requires view access to the session.
  */
 export interface ReadAgentSession {
   /**
@@ -14185,9 +14189,15 @@ export interface SessionConversation {
    */
   model: string;
   /**
-   * Last runtime status.
+   * Last runtime status: whether the runtime is connected, not whether the work is done.
    */
   status: string;
+  /**
+   * Where the work the session was asked to do stands (`working`, `needs_you` or `done`), as
+   * its agent last reported it, and when. A finished turn is not finished work. Absent until
+   * the agent reports one.
+   */
+  workStatus?: WorkStatusReport | null;
   /**
    * What opened the session: who or what started it, and what it is about.
    */
@@ -14206,6 +14216,16 @@ export interface SessionConversation {
    * Whether older messages or text were omitted.
    */
   truncated: boolean;
+}
+/**
+ * A session's work status and when its agent reported it.
+ */
+export interface WorkStatusReport {
+  status: WorkStatus;
+  /**
+   * When it was reported.
+   */
+  at: string;
 }
 /**
  * One folded prompt or reply.

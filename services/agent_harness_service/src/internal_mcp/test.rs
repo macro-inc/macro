@@ -279,6 +279,12 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                     Arc::new(tasks.clone()),
                 )),
                 tasks: Arc::new(tasks.clone()),
+                work_status: Arc::new(
+                    agent_session::domain::session_status::SessionWorkStatusService::new(
+                        repo.clone(),
+                        RecordingRealtime::new(),
+                    ),
+                ),
                 code_mode: None,
                 cognition: None,
                 reviews: Arc::new(OnceLock::new()),
@@ -327,6 +333,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
         assert!(instructions.contains("macro_internal.set_pull_request"));
         assert!(instructions.contains("register its URL"));
         assert!(instructions.contains(prompt::pull_requests::READY_PULL_REQUEST));
+        assert!(instructions.contains(prompt::pull_requests::WORK_STATUS));
         assert!(instructions.contains("submit it with macro_internal.DecideReview"));
         assert!(instructions.contains("Should I kick it off?"));
         // A plan still being made gets no offer: a yes then approves nothing.
@@ -357,6 +364,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                 "PresentReview",
                 "link_task",
                 "set_pull_request",
+                "set_work_status",
                 "task_pull_requests"
             ]
         );
@@ -477,6 +485,35 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
             Some("https://github.com/org/repo/pull/1")
         );
         assert_eq!(repo.get(other.id).await.unwrap().pull_request_url, None);
+        // The session comes from the credential: an argument naming another is refused, and
+        // the report lands on the caller's own session only.
+        let (_, bad) = rpc(app.clone(), Some("secret"), "tools/call", serde_json::json!({
+            "name": "set_work_status", "arguments": {"status": "done", "session": other.id.as_uuid()},
+        })).await;
+        assert!(bad.get("error").is_some(), "{bad}");
+        let (_, reported) = rpc(
+            app.clone(),
+            Some("secret"),
+            "tools/call",
+            serde_json::json!({
+                "name": "set_work_status", "arguments": {"status": "working"},
+            }),
+        )
+        .await;
+        assert_ne!(reported["result"]["isError"], true, "{reported}");
+        let reported: serde_json::Value =
+            serde_json::from_str(reported["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(reported["status"], "working");
+        use agent_session::domain::session_status::{SessionWorkStatusRepo, WorkStatus};
+        assert_eq!(
+            repo.latest_work_status(session.id)
+                .await
+                .unwrap()
+                .map(|report| report.status),
+            Some(WorkStatus::Working)
+        );
+        assert_eq!(repo.latest_work_status(other.id).await.unwrap(), None);
         assert!(repo.list_by_session(session.id).await.unwrap().is_empty());
         assert!(repo.list_by_session(other.id).await.unwrap().is_empty());
         repo.set_egress_token_hash(session.id, &SessionToken::new("rotated").hash())

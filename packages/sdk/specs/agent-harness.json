@@ -3626,6 +3626,97 @@
         }
       }
     },
+    "/agent-sessions/{session_id}/work-status": {
+      "post": {
+        "tags": ["agent-sessions"],
+        "summary": "Report where the work this session was asked to do stands. Only the session's own code\nexecution may: its credential's validated invocation must belong to this session, so a\nperson's token, or another session's, is refused.",
+        "operationId": "set_agent_session_work_status",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "ID of the agent session",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkStatusReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the credential is not this session's own code execution",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/coding-agents": {
       "get": {
         "tags": ["coding-agents"],
@@ -5990,6 +6081,17 @@
               {
                 "$ref": "#/components/schemas/MessageParent",
                 "description": "The channel or document `thread_id` lives in, when the session was\nspawned from a thread."
+              }
+            ]
+          },
+          "workStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkStatusReport",
+                "description": "Where the work the session was asked to do stands, as its agent last reported it, and\nwhen: `working`, `needs_you` or `done`. A turn ending is not the work being done. Absent\nuntil the agent reports one."
               }
             ]
           },
@@ -9599,6 +9701,18 @@
           }
         }
       },
+      "SetWorkStatusRequest": {
+        "type": "object",
+        "description": "The work status to report.",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/WorkStatus",
+            "description": "Where the requested work stands."
+          }
+        },
+        "additionalProperties": false
+      },
       "SharePermissionV2": {
         "type": "object",
         "required": ["id", "owner"],
@@ -10114,6 +10228,27 @@
             "type": "string",
             "format": "uuid",
             "description": "The session id."
+          }
+        }
+      },
+      "WorkStatus": {
+        "type": "string",
+        "description": "Where the requested work stands.",
+        "enum": ["working", "needs_you", "done"]
+      },
+      "WorkStatusReport": {
+        "type": "object",
+        "description": "A session's work status and when its agent reported it.",
+        "required": ["status", "at"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was reported."
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkStatus",
+            "description": "The reported status."
           }
         }
       }

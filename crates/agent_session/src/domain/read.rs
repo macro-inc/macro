@@ -8,6 +8,7 @@ use super::{
     error::{AgentSessionError, Result},
     model::{AgentSession, AgentSessionId},
     ports::{AgentSessionLogRepo, AgentSessionRepo},
+    session_status::SessionWorkStatusRepo,
 };
 
 const MAX_MESSAGES: usize = 20;
@@ -35,8 +36,12 @@ pub struct SessionConversation {
     pub harness: String,
     /// Selected model.
     pub model: String,
-    /// Last runtime status.
+    /// Last runtime status: whether the runtime is connected, not whether the work is done.
     pub status: String,
+    /// Where the work the session was asked to do stands (`working`, `needs_you` or `done`), as
+    /// its agent last reported it, and when. A finished turn is not finished work. Absent until
+    /// the agent reports one.
+    pub work_status: Option<super::session_status::WorkStatusReport>,
     /// What opened the session: who or what started it, and what it is about.
     #[cfg_attr(feature = "ai_tools", schemars(with = "serde_json::Value"))]
     pub origin: trigger_context::TriggerOrigin,
@@ -89,7 +94,7 @@ impl<R> SessionReader<R> {
     }
 }
 
-impl<R: AgentSessionRepo + AgentSessionLogRepo> SessionReader<R> {
+impl<R: AgentSessionRepo + AgentSessionLogRepo + SessionWorkStatusRepo> SessionReader<R> {
     /// Read only the session named by a verified view-access capability.
     #[tracing::instrument(name = "agent_session.read_conversation", skip_all, fields(session_id = %access.entity().entity_id), err)]
     pub async fn read(
@@ -106,7 +111,16 @@ impl<R: AgentSessionRepo + AgentSessionLogRepo> SessionReader<R> {
         let session = self.repo.get(session_id).await?;
         let log = AgentSessionLogRepo::list_by_session(&self.repo, session_id).await?;
         let messages = fold(log.into_iter().map(|entry| entry.entry));
-        Ok(conversation(&session, messages, turn))
+        let mut conversation = conversation(&session, messages, turn);
+        // The conversation stands without it: a failed status read leaves it absent.
+        conversation.work_status = self
+            .repo
+            .latest_work_status(session_id)
+            .await
+            .inspect_err(|error| tracing::warn!(?error, "could not read session work status"))
+            .ok()
+            .flatten();
+        Ok(conversation)
     }
 }
 
@@ -160,6 +174,7 @@ fn conversation(
             super::model::SessionStatus::Event(event) => event.as_str().to_string(),
             status => status.as_ref().to_string(),
         },
+        work_status: None,
         truncated: messages.len() < total_messages || messages.iter().any(|m| m.truncated),
         messages,
         total_messages,

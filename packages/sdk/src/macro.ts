@@ -511,6 +511,7 @@ export type {
   LinkedTask,
   PendingToolApproval,
   SessionAutoArchive,
+  SessionWorkStatus,
 } from './entities/agent-sessions/agent-session';
 export type { CodeResult } from './entities/agent-sessions/code-execution';
 export {

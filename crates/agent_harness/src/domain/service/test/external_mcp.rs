@@ -144,7 +144,10 @@ async fn an_external_open_provisions_nothing_and_prompts_nobody() {
         composer.calls(),
         [(
             "@claude fix the failing test".to_owned(),
-            Some(INSTRUCTIONS.to_owned()),
+            Some(format!(
+                "{INSTRUCTIONS}\n\n{}",
+                prompt::pull_requests::WORK_STATUS
+            )),
             None,
         )]
     );

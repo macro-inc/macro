@@ -50,6 +50,7 @@ test-utils = ["dep:mockall", "agent_fold/test-utils"]
 
 [dependencies]
 activity = { path = "../activity", default-features = false }
+agent_correlation = { path = "../agent_correlation" }
 ai_billing = { path = "../ai_billing", optional = true }
 lazy-regex = { workspace = true }
 secret_masking = { path = "../secret_masking" }

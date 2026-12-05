@@ -14,6 +14,7 @@ import type {
   PullRequestLinkSource,
   SandboxSize,
   SessionBot,
+  WorkStatusReport,
 } from '../../../generated/agent-harness/types.gen';
 import type { AgentSessionNotificationKind } from '../../../generated/notification/types.gen';
 import { unwrap } from '../../utils';
@@ -109,6 +110,12 @@ export type SessionPullRequest = {
   /** When it was linked. */
   createdAt: string;
 };
+
+/**
+ * Where the work a session was asked to do stands (`working`, `needs_you` or
+ * `done`), as its agent last reported it, and when (RFC 3339).
+ */
+export type SessionWorkStatus = WorkStatusReport;
 
 /** A request a session is waiting on its owner to answer, or a session gone quiet. */
 export type AgentSessionUpdate = {
@@ -422,8 +429,23 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
    */
   readonly instructions = this.field('instructions');
 
-  /** The session's latest runtime status. */
+  /**
+   * The session's latest runtime status: whether its runtime is connected,
+   * not whether the requested work is done (see {@link AgentSession.workStatus}).
+   */
   readonly status = this.field('status');
+
+  /**
+   * Where the work the session was asked to do stands, as its agent last reported it: `working`, `needs_you` or `done`, with when. `undefined` until the agent reports one.
+   *
+   * A turn ending is not the work being done; read this, not the session's
+   * runtime status, to tell whether the work is finished.
+   *
+   * @readonly
+   */
+  async workStatus(): Promise<SessionWorkStatus | undefined> {
+    return (await this.detail.get()).workStatus ?? undefined;
+  }
 
   /** Compute tier of the managed sandbox. */
   readonly sandboxSize = this.field('sandboxSize');

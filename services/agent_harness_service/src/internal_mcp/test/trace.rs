@@ -78,6 +78,12 @@ async fn a_marked_calls_misfit_arguments_come_back_without_their_value() {
                 Arc::new(tasks.clone()),
             )),
             tasks: Arc::new(tasks),
+            work_status: Arc::new(
+                agent_session::domain::session_status::SessionWorkStatusService::new(
+                    repo.clone(),
+                    RecordingRealtime::new(),
+                ),
+            ),
             code_mode: Some(Arc::new(SpanRecordingCodeMode::default())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
@@ -158,6 +164,12 @@ async fn a_withheld_turns_misfit_call_leaves_its_value_in_no_event() {
                 Arc::new(tasks.clone()),
             )),
             tasks: Arc::new(tasks),
+            work_status: Arc::new(
+                agent_session::domain::session_status::SessionWorkStatusService::new(
+                    repo.clone(),
+                    RecordingRealtime::new(),
+                ),
+            ),
             code_mode: Some(Arc::new(SpanRecordingCodeMode::default())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
@@ -274,6 +286,12 @@ async fn an_execution_joins_the_trace_of_the_turn_that_called_it() {
                 Arc::new(tasks.clone()),
             )),
             tasks: Arc::new(tasks),
+            work_status: Arc::new(
+                agent_session::domain::session_status::SessionWorkStatusService::new(
+                    repo.clone(),
+                    RecordingRealtime::new(),
+                ),
+            ),
             code_mode: Some(Arc::new(code_mode.clone())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),

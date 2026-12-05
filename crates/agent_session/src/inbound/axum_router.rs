@@ -68,6 +68,7 @@ use crate::domain::ports::{
     persona_for_owner,
 };
 use crate::domain::service::AgentSessionService;
+use crate::domain::session_status::WorkStatusReport;
 use bots::domain::models::BotId;
 
 #[cfg(test)]
@@ -92,6 +93,9 @@ mod owned_purge;
 
 /// Session-correlated activity read surface.
 pub mod activity;
+
+/// A session's agent reporting its work status from code mode.
+pub mod work_status;
 
 /// Shared state for the agent session router: the agent session service plus
 /// the authorization state the request extractors authenticate against.
@@ -691,6 +695,11 @@ pub struct AgentSessionResponse {
     /// payloads are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub runtime_credential_stale: bool,
+    /// Where the work the session was asked to do stands, as its agent last reported it, and
+    /// when: `working`, `needs_you` or `done`. A turn ending is not the work being done. Absent
+    /// until the agent reports one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_status: Option<WorkStatusReport>,
     /// When the session was created.
     pub created_at: DateTime<Utc>,
     /// When the session was last modified.
@@ -722,8 +731,13 @@ impl From<ExternalSession> for ExternalSessionResponse {
 }
 
 impl AgentSessionResponse {
-    /// Describe `session` to a caller whose edit access is `can_edit`.
-    pub fn new(session: AgentSession, can_edit: bool) -> Self {
+    /// Describe `session`, whose agent last reported `work_status`, to a caller whose edit access
+    /// is `can_edit`.
+    pub fn new(
+        session: AgentSession,
+        can_edit: bool,
+        work_status: Option<WorkStatusReport>,
+    ) -> Self {
         let thread_channel_id = match &session.thread_parent {
             Some(messages::domain::models::MessageParent::Channel(channel_id)) => Some(*channel_id),
             Some(
@@ -760,6 +774,7 @@ impl AgentSessionResponse {
             status: session.status.into(),
             origin: session.origin,
             runtime_credential_stale: session.runtime_credential_stale,
+            work_status,
             created_at: session.created_at,
             modified_at: session.modified_at,
         }
@@ -800,17 +815,26 @@ pub async fn get_agent_session_handler<
     State(state): State<AgentSessionRouterState<T, Access, Auth>>,
     Path(session_id): Path<Uuid>,
 ) -> Result<Json<AgentSessionResponse>, AgentSessionApiError> {
-    let session = state
-        .service
-        .get_session(AgentSessionId::new_from_uuid(session_id))
-        .await?;
+    let id = AgentSessionId::new_from_uuid(session_id);
+    let (session, work_status) =
+        tokio::join!(state.service.get_session(id), state.service.work_status(id));
+    let session = session?;
+    // The session opens without its work status: a failed status read leaves it absent.
+    let work_status = work_status
+        .inspect_err(|error| tracing::warn!(?error, "could not read session work status"))
+        .ok()
+        .flatten();
     let can_edit = !session.is_archived()
         && access
             .entity_access_receipt
             .entity_permission()
             .satisfies::<EditAccessLevel>();
 
-    Ok(Json(AgentSessionResponse::new(session, can_edit)))
+    Ok(Json(AgentSessionResponse::new(
+        session,
+        can_edit,
+        work_status,
+    )))
 }
 
 /// Request body for `POST /agent-sessions/preview`.
@@ -2598,7 +2622,7 @@ async fn create_agent_session<
                     return Ok((
                         StatusCode::CREATED,
                         Json(CreateAgentSessionResponse {
-                            session: AgentSessionResponse::new(session, true),
+                            session: AgentSessionResponse::new(session, true, None),
                         }),
                     ));
                 }
@@ -2634,7 +2658,7 @@ async fn create_agent_session<
         return Ok((
             StatusCode::CREATED,
             Json(CreateAgentSessionResponse {
-                session: AgentSessionResponse::new(session, true),
+                session: AgentSessionResponse::new(session, true, None),
             }),
         ));
     };
@@ -2747,7 +2771,7 @@ async fn create_agent_session<
     Ok((
         StatusCode::CREATED,
         Json(CreateAgentSessionResponse {
-            session: AgentSessionResponse::new(session, true),
+            session: AgentSessionResponse::new(session, true, None),
         }),
     ))
 }
@@ -2788,7 +2812,7 @@ pub async fn warm_agent_session_handler<
         .warm_session(owner, AgentSessionId::new_from_uuid(request.id))
         .await?;
     Ok(Json(WarmAgentSessionResponse {
-        session: session.map(|session| AgentSessionResponse::new(session, true)),
+        session: session.map(|session| AgentSessionResponse::new(session, true, None)),
     }))
 }
 
