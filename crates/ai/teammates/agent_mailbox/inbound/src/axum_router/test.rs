@@ -664,7 +664,7 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
 /// The agent's mailbox, holding one message, `m-1`.
 struct OneMessageMailbox;
 
-impl crate::domain::ports::OwnMail for OneMessageMailbox {
+impl agent_mailbox_core::ports::OwnMail for OneMessageMailbox {
     async fn read_own_message(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -678,16 +678,16 @@ impl crate::domain::ports::OwnMail for OneMessageMailbox {
         }
         Ok(MailMessage {
             id: message.clone(),
-            mailbox: crate::domain::models::ProviderMailboxId("inbox-ada".to_owned()),
+            mailbox: agent_mailbox_core::models::ProviderMailboxId("inbox-ada".to_owned()),
             thread_id: None,
-            direction: crate::domain::models::MessageDirection::Inbound,
+            direction: agent_mailbox_core::models::MessageDirection::Inbound,
             from: "sender@example.com".to_owned(),
             to: vec!["ada@agents.example.com".to_owned()],
             cc: vec![],
             subject: "Quarterly numbers".to_owned(),
             text_body: Some("Hi Ada,\nthe numbers are in.".to_owned()),
             created_at: Some("2026-12-03T09:00:00Z".parse().unwrap()),
-            injection_risk: crate::domain::models::InjectionRisk::None,
+            injection_risk: agent_mailbox_core::models::InjectionRisk::None,
             headers: std::collections::BTreeMap::new(),
             attachment_count: 1,
             html_body: None,
@@ -701,9 +701,9 @@ struct FakeStorageError;
 
 /// Snapshots in memory, one per agent, message and channel.
 #[derive(Default)]
-struct MemorySnapshots(Mutex<Vec<crate::domain::snapshots::MailSnapshot>>);
+struct MemorySnapshots(Mutex<Vec<agent_mailbox_core::snapshots::MailSnapshot>>);
 
-impl crate::domain::ports::MailSnapshotRepository for MemorySnapshots {
+impl agent_mailbox_core::ports::MailSnapshotRepository for MemorySnapshots {
     type Err = FakeStorageError;
 
     async fn store(&self, snapshot: &MailSnapshot) -> Result<StoredSnapshot, FakeStorageError> {
@@ -729,7 +729,7 @@ impl crate::domain::ports::MailSnapshotRepository for MemorySnapshots {
 /// Channel 7 holds the agent and the viewer, not the outsider.
 struct ChannelSeven;
 
-impl crate::domain::ports::ChannelParticipants for ChannelSeven {
+impl agent_mailbox_core::ports::ChannelParticipants for ChannelSeven {
     type Err = FakeStorageError;
 
     async fn is_participant(
@@ -742,7 +742,7 @@ impl crate::domain::ports::ChannelParticipants for ChannelSeven {
 }
 
 type Snapshots =
-    crate::domain::snapshots::MailSnapshots<OneMessageMailbox, MemorySnapshots, ChannelSeven>;
+    agent_mailbox_core::snapshots::MailSnapshots<OneMessageMailbox, MemorySnapshots, ChannelSeven>;
 
 fn snapshot_router_for(snapshots: Arc<Snapshots>) -> Router {
     mail_snapshot_router(MailSnapshotRouterState {
@@ -752,7 +752,7 @@ fn snapshot_router_for(snapshots: Arc<Snapshots>) -> Router {
 }
 
 fn snapshot_service() -> Arc<Snapshots> {
-    Arc::new(crate::domain::snapshots::MailSnapshots::new(
+    Arc::new(agent_mailbox_core::snapshots::MailSnapshots::new(
         OneMessageMailbox,
         MemorySnapshots::default(),
         ChannelSeven,

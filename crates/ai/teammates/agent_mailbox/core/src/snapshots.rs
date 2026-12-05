@@ -33,7 +33,7 @@ pub const MAX_SNAPSHOT_RECIPIENTS: usize = 20;
 /// A snapshot's id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(transparent))]
 pub struct MailSnapshotId(pub Uuid);
 
@@ -49,7 +49,7 @@ impl MailSnapshotId {
 /// channel. Its fields are mail content: never log or trace them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct MailSnapshot {
     /// Its id.

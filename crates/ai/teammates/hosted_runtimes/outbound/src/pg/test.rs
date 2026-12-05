@@ -802,7 +802,7 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_harness_backfill_records_each_computers_live_harness(pool: PgPool) {
     let backfill = include_str!(
-        "../../../../macro_db_client/migrations/20261206000000_hosted_runtime_harness_backfill.sql"
+        "../../../../../../macro_db/macro_db_client/migrations/20261206000000_hosted_runtime_harness_backfill.sql"
     );
     sqlx::raw_sql(
         r#"

@@ -13,27 +13,6 @@ mod test;
 
 use std::sync::Arc;
 
-use axum::{
-    Json, Router,
-    extract::{FromRef, Path, Query, State},
-    http::StatusCode,
-    response::{IntoResponse, Response},
-    routing::{delete, get, post},
-};
-use macro_user_id::cowlike::CowLike;
-use macro_user_id::user_id::MacroUserIdStr;
-use serde::Deserialize;
-use {
-    macro_authorization_core::ports::MacroAuthorizationService,
-    macro_authorization_inbound::InternalOnly,
-    macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_inbound::UserOrInternal,
-};
-use crate::domain::service::AgentMailboxUseCases;
-use crate::domain::snapshots::{
-    MailSnapshot, MailSnapshotId, MailSnapshotUseCases, StoredSnapshot,
-};
 use crate::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, CreateMailSnapshotRequest,
     ExistingAgentMailboxResponse, MailSnapshotCreated, ReplyAgentMessageRequest,
@@ -45,8 +24,28 @@ use agent_mailbox_core::models::{
     SendOutcome, WakeArrivals,
 };
 use agent_mailbox_core::service::AgentMailboxUseCases;
+use agent_mailbox_core::snapshots::{
+    MailSnapshot, MailSnapshotId, MailSnapshotUseCases, StoredSnapshot,
+};
+use axum::{
+    Json, Router,
+    extract::{FromRef, Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+};
 use chrono::DateTime;
 use chrono::Utc;
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
+use serde::Deserialize;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Router state.
 pub struct AgentMailboxRouterState<Service, Auth> {

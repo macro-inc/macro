@@ -158,8 +158,7 @@ pub struct ReplyAgentMessageRequest {
 }
 
 /// Snapshot a message in the agent's own mailbox for a channel card.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateMailSnapshotRequest {
     /// The message, by the id the agent's mailbox gives it.
@@ -170,8 +169,7 @@ pub struct CreateMailSnapshotRequest {
 
 /// The snapshot taken, or the one taken before for the same message and
 /// channel.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MailSnapshotCreated {
     /// Its id.

@@ -1,7 +1,7 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
-use crate::outbound::pg::test::insert_user;
+use crate::pg::test::insert_user;
 
 const ADA: &str = "macro|ada-1@agents.macro.invalid";
 const GRACE: &str = "macro|grace@example.com";

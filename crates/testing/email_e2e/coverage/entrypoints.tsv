@@ -51,7 +51,7 @@ graphql	GraphqlUser.emailLinks	both		crates/graphql/graphql_email/src/user_query
 graphql	GraphqlUser.emailSendAttempt	both		crates/graphql/complete_graph/src/schema.rs:1249
 graphql	GraphqlUser.emailThread	both		crates/graphql/complete_graph/src/schema.rs:1260
 graphql	GraphqlUser.pendingEmailSends	both		crates/graphql/complete_graph/src/schema.rs:1238
-http	DELETE /email/agent-mailbox/queued/{queued_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:189
+http	DELETE /email/agent-mailbox/queued/{queued_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:188
 http	DELETE /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:12
 http	DELETE /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10
 http	DELETE /email/drafts/{id}	both		services/email_service/src/api/email/drafts.rs:24
@@ -62,15 +62,15 @@ http	DELETE /email/labels/{id}	both		services/email_service/src/api/email/labels
 http	DELETE /email/links/{link_id}	both		services/email_service/src/api/email/links.rs:16
 http	DELETE /email/links/{link_id}/calendar	both		services/email_service/src/api/email/links.rs:17
 http	DELETE /email/sync	both		services/email_service/src/api/email/sync.rs:9
-http	DELETE /internal/agent-mailboxes/user/{user_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:220
+http	DELETE /internal/agent-mailboxes/user/{user_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:219
 http	DELETE /internal/backfill/provider/gmail	gmail		services/email_service/src/api/internal.rs:29
 http	DELETE /internal/delete_user/{id}	both		services/email_service/src/api/internal.rs:31
-http	GET /email/agent-mailbox	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:178
-http	GET /email/agent-mailbox/arrivals	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:184
-http	GET /email/agent-mailbox/caps	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:193
-http	GET /email/agent-mailbox/messages	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:179
-http	GET /email/agent-mailbox/messages/{message_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:183
-http	GET /email/agent-mailbox/snapshots/{snapshotId}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:663
+http	GET /email/agent-mailbox	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:177
+http	GET /email/agent-mailbox/arrivals	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:183
+http	GET /email/agent-mailbox/caps	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:192
+http	GET /email/agent-mailbox/messages	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:178
+http	GET /email/agent-mailbox/messages/{message_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:182
+http	GET /email/agent-mailbox/snapshots/{snapshotId}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:662
 http	GET /email/attachments/{id}	both		services/email_service/src/api/email/attachments.rs:8
 http	GET /email/attachments/{id}/document_id	both		services/email_service/src/api/email/attachments.rs:9
 http	GET /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:24
@@ -97,11 +97,11 @@ http	GET /email/threads/{thread_id}/calendar-invitations	both		services/email_se
 http	GET /email/threads/{thread_id}/draft-reply/origins	both		services/email_service/src/api.rs:146
 http	GET /email/threads/{thread_id}/read-receipts	both		services/email_service/src/api.rs:138
 http	GET /health	both		services/email_service/src/api/health.rs:18
-http	GET /internal/agent-mailboxes/user/{user_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:220
-http	GET /internal/agent-mailboxes/user/{user_id}/index	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:234
-http	GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:235
-http	GET /internal/agent-mailboxes/user/{user_id}/messages	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:226
-http	GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:230
+http	GET /internal/agent-mailboxes/user/{user_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:219
+http	GET /internal/agent-mailboxes/user/{user_id}/index	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:233
+http	GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:234
+http	GET /internal/agent-mailboxes/user/{user_id}/messages	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:225
+http	GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:229
 http	GET /internal/backfill/provider/gmail/{id}	gmail		services/email_service/src/api/internal.rs:30
 http	GET /internal/messages/{id}	both		services/email_service/src/api/internal.rs:17
 http	GET /internal/recent_messages/{user_id}	both		services/email_service/src/api/internal.rs:33
@@ -116,9 +116,9 @@ http	PATCH /email/threads/{id}/archived	both		services/email_service/src/api/ema
 http	PATCH /email/threads/{id}/labels	both		crates/email/email/inbound/src/axum/thread_labels_router.rs:118
 http	PATCH /email/threads/{id}/state	both		crates/email/email/inbound/src/axum/thread_labels_router.rs:122
 http	PATCH /email/threads/{thread_id}/project	both		crates/email/email/inbound/src/axum/thread_project_router.rs:92
-http	POST /email/agent-mailbox/me/snapshots	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:662
-http	POST /email/agent-mailbox/messages	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:179
-http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:185
+http	POST /email/agent-mailbox/me/snapshots	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:661
+http	POST /email/agent-mailbox/messages	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:178
+http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:184
 http	POST /email/agent-mailbox/webhooks/deadsimple	both		crates/ai/teammates/agent_mailbox/inbound/src/webhook.rs:230
 http	POST /email/calendar-events/{event_id}/forward	both		services/email_service/src/api.rs:134
 http	POST /email/contacts/block	both		services/email_service/src/api/email/contacts.rs:13
@@ -153,7 +153,7 @@ http	POST /outlook/webhook/{attempt}	outlook		services/email_service/src/api/out
 http	PUT /email/draft-reply/settings	both		services/email_service/src/api.rs:150
 http	PUT /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10
 http	PUT /email/filters	both		crates/email/email/inbound/src/axum/email_filter_router.rs:149
-http	PUT /internal/agent-mailboxes/user/{user_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:220
+http	PUT /internal/agent-mailboxes/user/{user_id}	both		crates/ai/teammates/agent_mailbox/inbound/src/axum_router.rs:219
 kafka	macro.email:LinkConnected	both	/event_type=email.link_connected	crates/email/email/core/src/events.rs:459
 kafka	macro.email:LinkDisconnected	both	/event_type=email.link_disconnected	crates/email/email/core/src/events.rs:463
 kafka	macro.email:LinkReauthRequired	both	/event_type=email.link_reauth_required	crates/email/email/core/src/events.rs:467

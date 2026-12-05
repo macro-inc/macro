@@ -11,9 +11,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgAgentMailboxError;
-use crate::domain::models::ProviderMessageId;
-use crate::domain::ports::{ChannelParticipants, MailSnapshotRepository};
-use crate::domain::snapshots::{MailSnapshot, MailSnapshotId, StoredSnapshot};
+use agent_mailbox_core::models::ProviderMessageId;
+use agent_mailbox_core::ports::{ChannelParticipants, MailSnapshotRepository};
+use agent_mailbox_core::snapshots::{MailSnapshot, MailSnapshotId, StoredSnapshot};
 
 /// Agent mail snapshots, and channel participants, in MacroDB.
 #[derive(Clone)]
