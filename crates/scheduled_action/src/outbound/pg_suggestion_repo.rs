@@ -202,6 +202,11 @@ impl SuggestionRepo for PgSuggestionRepo {
                 Some(serde_json::to_value(routine)?),
             ),
         };
+        let evidence = suggestion
+            .evidence
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()?;
         let mut tx = self.pool.begin().await?;
         // Counted and checked under the person's lock, so two sessions keeping
         // at once can't both pass. Dropping the transaction keeps nothing.
@@ -231,8 +236,8 @@ impl SuggestionRepo for PgSuggestionRepo {
         // which takes no lock, kept meanwhile.
         let inserted = sqlx::query!(
             r#"INSERT INTO routine_suggestion
-                 (id, user_id, session_id, surfaces, catalog_key, knob_values, routine, reason, keep_probability, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                 (id, user_id, session_id, surfaces, catalog_key, knob_values, routine, reason, keep_probability, created_at, evidence)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                ON CONFLICT DO NOTHING"#,
             id,
             user.as_ref(),
@@ -244,6 +249,7 @@ impl SuggestionRepo for PgSuggestionRepo {
             suggestion.reason,
             suggestion.keep_probability,
             now,
+            evidence,
         )
         .execute(&mut *tx)
         .await?
@@ -361,7 +367,7 @@ impl SuggestionRepo for PgSuggestionRepo {
     async fn suggestions(&self, user: &MacroUserIdStr<'_>) -> Result<Vec<StoredSuggestion>> {
         let rows = sqlx::query!(
             r#"SELECT id, surfaces, catalog_key, knob_values, routine, reason, keep_probability,
-                      state, dismissed_at, retired_at, created_at
+                      state, dismissed_at, retired_at, created_at, evidence
                FROM routine_suggestion
                WHERE user_id = $1
                ORDER BY created_at, id"#,
@@ -391,6 +397,7 @@ impl SuggestionRepo for PgSuggestionRepo {
                     dismissed_at: row.dismissed_at,
                     retired_at: row.retired_at,
                     created_at: row.created_at,
+                    evidence: row.evidence.map(serde_json::from_value).transpose()?,
                 })
             })
             .collect()

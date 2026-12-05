@@ -525,6 +525,38 @@ pub(crate) fn service(enabled: bool) -> Arc<TestService> {
     )
 }
 
+/// [`TestService`] whose code steps are type-checked by a fake checker.
+pub(crate) type CodeTestService = ScheduledActionServiceImpl<
+    FakeRepo,
+    FakeExecutor,
+    FakeGrants,
+    ModelOnlyTargets,
+    NoGithubLinks,
+    crate::domain::code_check::test::Checker,
+    NoCodeUpgrades,
+    Rollout,
+>;
+
+/// A service with event routines on that saves code steps.
+pub(crate) fn code_service() -> Arc<CodeTestService> {
+    let repo = Arc::new(FakeRepo::default());
+    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    Arc::new(
+        ScheduledActionServiceImpl::new(
+            Arc::clone(&repo),
+            Arc::new(FakeExecutor::default()),
+            tx,
+            grants(&repo),
+        )
+        .with_event_routines(Rollout(Some(true)))
+        .with_code(
+            Arc::new(crate::domain::code_check::test::Checker::default()),
+            Arc::new(NoCodeUpgrades),
+        ),
+    )
+}
+
 /// A service with event routines on that checks inbox filters against `inboxes`.
 pub(crate) fn inbox_service(
     inboxes: Arc<dyn crate::domain::ports::OwnerInboxes>,

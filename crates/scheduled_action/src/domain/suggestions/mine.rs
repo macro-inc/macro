@@ -179,6 +179,9 @@ pub struct Month {
     pub observed: Vec<Observed>,
     /// Their own organizations' domains.
     pub own_domains: HashSet<String>,
+    /// The days the mail reaches back, at most [`MONTH_DAYS`]: fewer when
+    /// the read stopped at its message cap, or the mailbox is younger.
+    pub days: u16,
 }
 
 impl Month {
@@ -194,10 +197,12 @@ impl Month {
             Self {
                 observed: before,
                 own_domains: self.own_domains.clone(),
+                days: self.days,
             },
             Self {
                 observed: after,
                 own_domains: self.own_domains.clone(),
+                days: self.days,
             },
         )
     }
@@ -276,6 +281,22 @@ impl MinedRule {
     pub fn fires_on(&self, address: &str) -> bool {
         self.senders.iter().any(|(key, _)| key.matches(address))
     }
+}
+
+/// What drawing routines from one person's month of mail read and kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Mined {
+    /// Messages read, received and sent.
+    pub messages: usize,
+    /// Tasks they made from email.
+    pub tasks: usize,
+    /// The days the mail reached back.
+    pub days: u16,
+    /// Rules that agreed with them often enough.
+    pub rules: usize,
+    /// Of those, the ones kept as suggestions: not suggested before, and
+    /// passing saving's checks.
+    pub kept: usize,
 }
 
 /// A rule replayed over a month of mail.
@@ -418,8 +439,14 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
             })
         })
         .collect();
+    let oldest = messages.iter().filter_map(|message| message.at).min();
+    let days = oldest.map_or(MONTH_DAYS, |oldest| {
+        let hours = (now - oldest).num_hours().max(1);
+        u16::try_from((hours + 23) / 24).map_or(MONTH_DAYS, |days| days.min(MONTH_DAYS))
+    });
     Month {
         observed,
+        days,
         own_domains: own
             .iter()
             .filter_map(|address| organization(address))
@@ -460,7 +487,7 @@ pub fn mine(month: &Month, limits: &MineLimits) -> Vec<MinedRule> {
                     .into_iter()
                     .filter(|(key, _)| !skipping.contains(key))
                     .collect();
-                with_senders(Act::Archive, senders, observed, limits)
+                with_senders(Act::Archive, senders, month, limits)
             })
             .collect();
     }
@@ -479,7 +506,7 @@ pub fn mine(month: &Month, limits: &MineLimits) -> Vec<MinedRule> {
 /// rule drawn from earlier mail on later mail.
 pub fn replay(rule: &MinedRule, month: &Month) -> Replay {
     let keys: Vec<SenderKey> = rule.senders.iter().map(|(key, _)| key.clone()).collect();
-    replay_keys(&rule.act, &keys, &month.observed)
+    replay_keys(&rule.act, &keys, month)
 }
 
 /// The one rule for `act`, if its senders support one.
@@ -531,7 +558,7 @@ fn rule_for(act: &Act, month: &Month, limits: &MineLimits) -> Option<MinedRule> 
             (key, name)
         })
         .collect();
-    with_senders(act.clone(), senders, observed, limits)
+    with_senders(act.clone(), senders, month, limits)
 }
 
 /// The rule for `act` on `senders`, replayed and kept only when it agrees
@@ -539,14 +566,15 @@ fn rule_for(act: &Act, month: &Month, limits: &MineLimits) -> Option<MinedRule> 
 fn with_senders(
     act: Act,
     senders: Vec<(SenderKey, String)>,
-    observed: &[Observed],
+    month: &Month,
     limits: &MineLimits,
 ) -> Option<MinedRule> {
+    let observed = month.observed.as_slice();
     if senders.is_empty() {
         return None;
     }
     let keys: Vec<SenderKey> = senders.iter().map(|(key, _)| key.clone()).collect();
-    let replay = replay_keys(&act, &keys, observed);
+    let replay = replay_keys(&act, &keys, month);
     if replay.fires < limits.min_fires || replay.agreement() < limits.agreement {
         return None;
     }
@@ -583,8 +611,9 @@ fn with_senders(
     })
 }
 
-fn replay_keys(act: &Act, keys: &[SenderKey], observed: &[Observed]) -> Replay {
-    let mut fired: Vec<&Observed> = observed
+fn replay_keys(act: &Act, keys: &[SenderKey], month: &Month) -> Replay {
+    let mut fired: Vec<&Observed> = month
+        .observed
         .iter()
         .filter(|message| keys.iter().any(|key| key.matches(&message.from.address)))
         .collect();
@@ -596,7 +625,7 @@ fn replay_keys(act: &Act, keys: &[SenderKey], observed: &[Observed]) -> Replay {
     Replay {
         fires: u32::try_from(fired.len()).unwrap_or(u32::MAX),
         agreed: u32::try_from(agreed.len()).unwrap_or(u32::MAX),
-        days: MONTH_DAYS,
+        days: month.days,
         examples: agreed
             .into_iter()
             .take(EXAMPLES)

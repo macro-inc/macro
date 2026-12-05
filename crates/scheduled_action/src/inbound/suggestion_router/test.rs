@@ -35,6 +35,7 @@ fn one(status: GenerationStatus) -> RoutineSuggestions {
             reason: Some("You file a lot of mail.".to_owned()),
             keep_probability: Some(0.75),
             on_by_default: true,
+            evidence: None,
             pick: SuggestedPick::Catalog {
                 key: "inbox".to_owned(),
                 knobs: Default::default(),
@@ -70,6 +71,15 @@ impl RoutineSuggestionApi for Suggestions {
         _: Uuid,
     ) -> Result<crate::domain::suggestions::work::WorkList> {
         unreachable!("routes never find work")
+    }
+
+    async fn mine(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<crate::domain::suggestions::mine::Mined> {
+        unreachable!("routes never mine mail")
     }
 
     async fn texts(
@@ -161,6 +171,7 @@ async fn serves_suggestions_in_the_wire_shape_clients_read() {
                 "reason": "You file a lot of mail.",
                 "keepProbability": 0.75,
                 "onByDefault": true,
+                "evidence": null,
                 "kind": "catalog",
                 "key": "inbox",
                 "knobs": {},

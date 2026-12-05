@@ -451,3 +451,15 @@ fn rules_are_capped_best_first() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn the_month_reaches_back_to_its_oldest_message() {
+    let messages = [
+        received("a", "a@vendor.test", None, &["INBOX"], 2),
+        received("b", "b@vendor.test", None, &["INBOX"], 12),
+    ];
+    assert_eq!(observe(&messages, &[], now()).days, 12);
+    let old = [received("c", "c@vendor.test", None, &[], 45)];
+    assert_eq!(observe(&old, &[], now()).days, MONTH_DAYS);
+    assert_eq!(observe(&[], &[], now()).days, MONTH_DAYS);
+}

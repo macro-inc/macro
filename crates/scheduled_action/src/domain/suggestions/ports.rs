@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use suggestions::domain::model::{GenerationTrigger, RoutineText};
 
+use super::mine::{EmailTask, MailboxMessage, Mined};
 use super::model::{
     CheckedSuggestion, GenerationStatus, RetireSuggestion, RoutineGenerationReport,
     RoutineSuggestions, StoredSuggestion, SuggestOutcome, SuggestRequest, SuggestionReview,
@@ -202,6 +203,25 @@ pub trait SuggestionSources: Send + Sync + 'static {
         texts: u16,
     ) -> impl Future<Output = Result<Vec<InboxMessage>>> + Send;
 
+    /// The person's mail of the last `days` days across their own
+    /// accounts, received, sent and archived (no drafts, spam or trash),
+    /// newest first: up to `limit` messages, without their text, with the
+    /// labels on each. Read from the provider, like [`Self::inbox`].
+    fn month(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        days: u16,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<MailboxMessage>>> + Send;
+
+    /// The tasks the person made from an email thread in the last `days`
+    /// days, newest first.
+    fn email_tasks(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        days: u16,
+    ) -> impl Future<Output = Result<Vec<EmailTask>>> + Send;
+
     /// The apps the person connected for tool use, by slug.
     fn apps(
         &self,
@@ -244,6 +264,18 @@ pub trait RoutineSuggestionApi: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         session: Uuid,
     ) -> impl Future<Output = Result<WorkList>> + Send;
+
+    /// Draw Email routines from what the person did to their last month of
+    /// mail, replay each over it, and keep, switched off, the ones that
+    /// agree with them often enough, as routines session `session` of
+    /// generation `generation` (one no agent runs in). No model call.
+    /// For the generation that runs it, never a request.
+    fn mine(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        session: Uuid,
+        generation: Uuid,
+    ) -> impl Future<Output = Result<Mined>> + Send;
 
     /// How the person's suggestions `ids` that drafted a routine read on
     /// their cards in the Suggestions feed, with one-off times in

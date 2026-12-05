@@ -28,6 +28,9 @@ const MAX_REASON_CHARS: usize = super::super::decode::MAX_REASON_CHARS;
 /// Makes a title or reason naming the senders it is given.
 type Titled<'a> = Box<dyn Fn(&str) -> String + 'a>;
 
+/// The knob holding where a forward goes.
+const FORWARD_TO: &str = "forwardTo";
+
 /// How a reply draft reads unless its owner says otherwise.
 const REPLY_STYLE: &str = "Keep it as short as a reply I would write myself, friendly and direct.";
 
@@ -117,7 +120,7 @@ pub fn routine(rule: &MinedRule, owner: &str) -> Result<MinedSuggestion, serde_j
             FORWARD.to_owned(),
             json!([
                 senders_knob,
-                { "type": "text", "name": "forwardTo", "label": "Forward to", "value": to },
+                { "type": "text", "name": FORWARD_TO, "label": "Forward to", "value": to },
             ]),
             "Draft a forward of new email from {senders} to {forwardTo}.",
             format!("forwarded {agreed} of {fires} emails from {{who}}"),
@@ -196,6 +199,30 @@ pub fn routine(rule: &MinedRule, owner: &str) -> Result<MinedSuggestion, serde_j
         keep_probability: rule.replay.agreement() as f32,
         evidence: rule.replay.clone(),
     })
+}
+
+/// What makes two mined routines the same suggestion from one month to the
+/// next: what they do (their description, which names the label) and where
+/// a forward goes, not whom from, which drifts.
+pub fn identity(routine: &ActionConfiguration) -> String {
+    let forward_to = serde_json::from_value::<RoutineProgram>(routine.task.clone())
+        .ok()
+        .and_then(|program| {
+            program.steps.iter().find_map(|step| match step {
+                Step::Code(step) => step
+                    .knob_values()
+                    .get(FORWARD_TO)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                Step::Agent(_) => None,
+            })
+        })
+        .unwrap_or_default();
+    format!(
+        "{}\n{}",
+        routine.description.trim().to_lowercase(),
+        forward_to.trim().to_lowercase()
+    )
 }
 
 /// `make` of the most senders named that fits in `max` characters: "A",
