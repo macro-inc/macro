@@ -33,6 +33,11 @@ async function firstChart(page: Page) {
  * `deck`'s first slide, or of the slide holding a chart of `kind`. */
 async function openChartData(page: Page, deckName = CHARTS, kind?: string) {
   await page.goto(`/?deck=${encodeURIComponent(deckName)}&autosave=0`);
+  await showChartData(page, kind);
+}
+
+/** Opens the data grid of the open deck's first chart (of `kind`). */
+async function showChartData(page: Page, kind?: string) {
   await expect(page.getByTestId('pptx-editor')).toBeVisible();
   await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
   const { deck, shape, slide } = await chartOfKind(page, kind);
@@ -138,4 +143,69 @@ test("edits a scatter chart's x and y values in the grid", async ({ page }) => {
       return [s.x?.[0], s.values[0]];
     })
     .toEqual([0.5, 42]);
+});
+
+test('grid edits, formulas included, are saved into the file', async ({
+  page,
+}) => {
+  await openChartData(page);
+  const { chart: before } = await firstChart(page);
+  const ranges = before.data?.ranges;
+  if (!ranges?.categories) throw new Error('The chart reads no cells.');
+  const values = ranges.series[0].values.split(':');
+  const down = /^([A-Z]+)\d+:\1\d+$/.test(ranges.categories);
+  const second = down
+    ? values[0].replace(/\d+$/, (n) => String(Number(n) + 1))
+    : `${String.fromCharCode(values[0].charCodeAt(0) + 1)}${values[0].replace(/^[A-Z]+/, '')}`;
+  await typeIn(page, values[0], '12.5');
+  await typeIn(page, second, '=2*3');
+  await typeIn(page, after(ranges.categories, down), 'Q5');
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [chart.series[0].values.slice(0, 2), chart.categories.at(-1)];
+    })
+    .toEqual([[12.5, 6], 'Q5']);
+  await page.getByTestId('pptx-chart-data-close').click();
+
+  // Save, then open the saved file as a new deck.
+  await page.getByTestId('pptx-save-state').click();
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.saves()))
+    .toBe(1);
+  const bytes = await page.evaluate(() =>
+    Array.from(window.pptxFixture.saved() ?? [])
+  );
+  await page.getByTestId('fixture-open').setInputFiles({
+    name: 'saved.pptx',
+    mimeType:
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: Buffer.from(bytes),
+  });
+  await expect(page.getByText('saved.pptx', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('pptx-editor')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [
+        chart.series[0].values.slice(0, 2),
+        chart.categories.length,
+        chart.categories.at(-1),
+      ];
+    })
+    .toEqual([[12.5, 6], before.categories.length + 1, 'Q5']);
+
+  // The workbook kept the cells, the formula as a formula.
+  const { chart: reopened } = await firstChart(page);
+  expect(reopened.data?.ranges.categories).toBe(
+    `${ranges.categories.split(':')[0]}:${after(ranges.categories, down)}`
+  );
+  await showChartData(page);
+  await expect(page.locator(`[data-address="${values[0]}"]`)).toHaveText(
+    '12.5'
+  );
+  await expect(page.locator(`[data-address="${second}"]`)).toHaveText('6.0');
+  // Editing the cell shows the formula, not its result.
+  await page.locator(`[data-address="${second}"]`).dblclick();
+  await expect(page.locator('textarea:focus')).toHaveValue('=2*3');
 });
