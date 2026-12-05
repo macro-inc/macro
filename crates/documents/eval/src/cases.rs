@@ -4,6 +4,9 @@ use crate::checks::Check;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+mod test;
+
 /// One case: the model gets `instruction` about the deck at `deck`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,9 +121,18 @@ pub fn load_suite(path: &Path) -> Result<Suite, LoadError> {
 
 /// The committed suites, `cases/*.json`, by file name.
 pub fn suite_paths() -> Result<Vec<PathBuf>, LoadError> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("cases");
-    let entries = std::fs::read_dir(&dir).map_err(|source| LoadError::Read {
-        path: dir.clone(),
+    json_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("cases"))
+}
+
+/// The held-out suites, `cases/heldout/*.json`: cases nothing is tuned
+/// against, run only with `--heldout` and never given goldens.
+pub fn heldout_suite_paths() -> Result<Vec<PathBuf>, LoadError> {
+    json_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("cases/heldout"))
+}
+
+fn json_files(dir: &Path) -> Result<Vec<PathBuf>, LoadError> {
+    let entries = std::fs::read_dir(dir).map_err(|source| LoadError::Read {
+        path: dir.to_owned(),
         source,
     })?;
     let mut paths: Vec<PathBuf> = entries

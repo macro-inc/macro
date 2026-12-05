@@ -1,7 +1,7 @@
 //! Runs cases against a model through the production presentation tools,
 //! checks the edited decks, and reports pass rate, tokens, cost and time.
 
-use crate::cases::{Case, DeckSource, load_suite, suite_paths};
+use crate::cases::{Case, DeckSource, heldout_suite_paths, load_suite, suite_paths};
 use crate::checks::{CheckResult, Deck, evaluate};
 use crate::host::{DECK_ID, EvalHost};
 use crate::judge::{Judgement, Verdict, judge};
@@ -123,6 +123,10 @@ pub struct RunOptions {
     /// Save a passing run's tool calls as the case's golden.
     #[arg(long)]
     pub record_goldens: bool,
+    /// Run the held-out cases (`cases/heldout/`) instead of the tuned ones.
+    /// Nothing is tuned against them, and they never get goldens.
+    #[arg(long, conflicts_with = "record_goldens")]
+    pub heldout: bool,
 }
 
 /// The product's default model for an edit turn.
@@ -189,6 +193,8 @@ pub struct CaseRun {
 pub struct Report {
     /// The model.
     pub model: String,
+    /// These were the held-out cases.
+    pub heldout: bool,
     /// Cases that passed / were run.
     pub passed: usize,
     /// Runs.
@@ -362,7 +368,12 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
     let model = options.model.clone().unwrap_or_else(default_model);
     let decks = DeckSource::from_env();
     let mut cases = Vec::new();
-    for path in suite_paths()? {
+    let suites = if options.heldout {
+        heldout_suite_paths()?
+    } else {
+        suite_paths()?
+    };
+    for path in suites {
         let name = path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -377,9 +388,15 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
                 .filter(|c| options.case.as_deref().is_none_or(|f| c.id.contains(f))),
         );
     }
-    eprintln!("model {model}, {} cases × {}", cases.len(), options.repeat);
+    eprintln!(
+        "model {model}, {} {}cases × {}",
+        cases.len(),
+        if options.heldout { "held-out " } else { "" },
+        options.repeat
+    );
     let mut report = Report {
         model: model.clone(),
+        heldout: options.heldout,
         passed: 0,
         runs: 0,
         cost_usd: 0.0,

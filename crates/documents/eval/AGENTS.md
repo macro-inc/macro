@@ -23,3 +23,5 @@ the edited deck. See `README.md` for running it and its cost.
   (`cargo test -p presentation_eval`), which needs no key.
 - Label `judge/labels.json` items from their renders before running the judge
   on them, and never relabel an item to match the judge.
+- Never change a prompt, tool description or schema while looking at held-out
+  (`cases/heldout/`) failures, and never record goldens for them.

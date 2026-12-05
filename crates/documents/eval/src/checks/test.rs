@@ -147,3 +147,18 @@ fn inside_slide_flags_shapes_moved_off_the_slide() {
     assert!(check(json.clone(), DECK).passed);
     assert!(!check(json, &moved).passed);
 }
+
+#[test]
+fn chart_selector_finds_the_slides_only_chart() {
+    // Slide 4 has one chart; slide 1 has none.
+    let one = check(
+        serde_json::json!({"kind": "chart_type", "slide": 4, "shape": {"chart": true}, "equals": "column"}),
+        DECK,
+    );
+    assert!(one.passed, "{}", one.detail);
+    let none = check(
+        serde_json::json!({"kind": "chart_type", "slide": 1, "shape": {"chart": true}, "equals": "column"}),
+        DECK,
+    );
+    assert!(none.detail.contains("no chart"), "{}", none.detail);
+}
