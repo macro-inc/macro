@@ -69,6 +69,9 @@ pub const ONBOARDING_ROUTINES_TIMEOUT: Duration = Duration::from_secs(240);
 /// Longest finding the work in a person's month of mail may take at
 /// onboarding; one session drafts from their newest mail alone after.
 pub const FIND_WORK_TIMEOUT: Duration = Duration::from_secs(120);
+/// Longest drawing Email routines from a person's month of mail may take:
+/// a month of mail read from the provider, then no model call.
+pub const MINE_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest a nightly or manual routines session runs: it reviews what
 /// it suggested before, too.
 pub const NIGHTLY_ROUTINES_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -788,7 +791,9 @@ where
             };
             let routines = async {
                 if run.routines {
-                    self.routine_sessions(&run, stop).await
+                    let (groups, ()) =
+                        tokio::join!(self.routine_sessions(&run, stop), self.mine(&run, stop));
+                    groups
                 } else {
                     Vec::new()
                 }
@@ -1048,6 +1053,65 @@ where
                 retried: false,
             }
         }
+    }
+
+    /// With finding the work on, Email routines drawn from what the person
+    /// did to their month of mail, kept as a session of their own that no
+    /// agent runs in, beside the routines sessions. A failure keeps nothing
+    /// and fails no session: Email then shows nothing.
+    async fn mine(&self, run: &Run, stop: Stop<'_>) {
+        if !run.find_work {
+            return;
+        }
+        let session = AgentSessionId::new();
+        let span = tracing::info_span!(
+            "routine.mine",
+            agent.session.id = %session,
+            routine.mine.outcome = tracing::field::Empty,
+            routine.mine.kept = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        async {
+            let mined = tokio::select! {
+                biased;
+                () = stop.shutdown.cancelled() => Err("cancelled"),
+                () = stop.lost.cancelled() => Err("heartbeat_lost"),
+                mined = tokio::time::timeout(
+                    MINE_TIMEOUT,
+                    self.routines.mine(&run.user, session.as_uuid(), run.generation),
+                ) => match mined {
+                    Ok(Ok(mined)) => Ok(mined),
+                    Ok(Err(error)) => {
+                        tracing::warn!(error = ?error, "could not draw routines from a person's mail");
+                        Err("failed")
+                    }
+                    Err(_) => Err("timed_out"),
+                },
+            };
+            match mined {
+                Ok(mined) => {
+                    span.record("routine.mine.outcome", if mined.kept > 0 { "kept" } else { "none" });
+                    span.record("routine.mine.kept", mined.kept);
+                    tracing::info!(
+                        event = "routine_suggestions.mined",
+                        trigger = run.trigger.as_ref(),
+                        messages = mined.messages,
+                        tasks = mined.tasks,
+                        days = mined.days,
+                        rules = mined.rules,
+                        kept = mined.kept,
+                    );
+                }
+                Err(outcome) => {
+                    span.record("routine.mine.outcome", outcome);
+                    if outcome != "cancelled" {
+                        span.record("otel.status_code", "ERROR");
+                    }
+                }
+            }
+        }
+        .instrument(span.clone())
+        .await;
     }
 
     /// The streams of work in the person's month of mail, for drafting

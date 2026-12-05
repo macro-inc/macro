@@ -13,6 +13,7 @@ use model_owner::CreationPrincipal;
 use scheduled_action::domain::suggestions::model::{
     RetireSuggestion, RoutineSuggestions, SuggestOutcome, SuggestRequest, SuggestionReview,
 };
+use scheduled_action::domain::suggestions::mine::Mined;
 use scheduled_action::domain::suggestions::work::{Does, WorkStream};
 use suggestions::domain::model::{
     AttachDraft, NewSuggestion, RetireSuggestionRequest, RewriteSuggestion, SuggestionCaller,
@@ -253,6 +254,8 @@ struct FakeRoutines {
     finding: Finding,
     /// The sessions work was found for.
     found_for: Mutex<Vec<Uuid>>,
+    /// The (session, generation) routines were drawn from mail for.
+    mined: Mutex<Vec<(Uuid, Uuid)>>,
 }
 
 impl RoutineSuggestionApi for FakeRoutines {
@@ -302,6 +305,19 @@ impl RoutineSuggestionApi for FakeRoutines {
             Finding::Fails => anyhow::bail!("the model failed"),
             Finding::Hangs => std::future::pending().await,
         }
+    }
+
+    async fn mine(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        session: Uuid,
+        generation: Uuid,
+    ) -> anyhow::Result<Mined> {
+        self.mined.lock().unwrap().push((session, generation));
+        Ok(Mined {
+            kept: 2,
+            ..Mined::default()
+        })
     }
 
     async fn texts(
@@ -1101,6 +1117,7 @@ fn build_finding(
         reports: Arc::clone(&reports),
         finding: finding.unwrap_or(Finding::Fails),
         found_for: Mutex::new(Vec::new()),
+        mined: Mutex::new(Vec::new()),
     });
     let sessions = Arc::new(FakeSessions {
         repo: Arc::clone(&repo),
@@ -1194,6 +1211,17 @@ impl Harness {
 
     fn prepared(&self) -> usize {
         self.sessions.prepared.lock().unwrap().len()
+    }
+
+    /// The ids of the agent sessions prepared to run.
+    fn prepared_ids(&self) -> Vec<Uuid> {
+        self.sessions
+            .prepared
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|command| command.session_id.as_uuid())
+            .collect()
     }
 
     fn cancelled(&self) -> Vec<Uuid> {
@@ -1340,6 +1368,37 @@ async fn an_onboarding_that_finds_the_work_picks_and_drafts_in_sessions_of_their
     assert!(routines.contains(&found_for[0]));
     assert_eq!(h.reports()[0].sessions, 1 + MAX_DRAFT_SESSIONS);
     assert_eq!(h.repo.only().status, GenerationStatus::Ready);
+}
+
+/// With finding the work on, every run draws Email routines from the
+/// person's mail once, as a session of its own no agent runs in; without
+/// it, none do.
+#[tokio::test(start_paused = true)]
+async fn finding_the_work_draws_routines_from_mail_once_per_run() {
+    let h = build_finding(true, true, finishes, Some(true), Some(Finding::Found(6)));
+    h.onboard().await.unwrap();
+    let mined = h.routines.mined.lock().unwrap().clone();
+    assert_eq!(mined.len(), 1);
+    let (session, generation) = mined[0];
+    assert_eq!(generation, h.repo.only().id);
+    assert!(h.repo.sessions().iter().all(|stored| stored.id != session));
+    assert!(!h.prepared_ids().contains(&session));
+
+    // A week on, the nightly run draws them again.
+    h.repo
+        .set_last_routines_ok(Some(Utc::now() - ROUTINES_EVERY - TimeDelta::minutes(1)));
+    h.repo
+        .due
+        .lock()
+        .unwrap()
+        .push(member(user(), zone_in_its_night()));
+    assert_eq!(h.service.nightly().await.unwrap(), 1);
+    h.service.wait().await;
+    assert_eq!(h.routines.mined.lock().unwrap().len(), 2);
+
+    let off = build(true, true, finishes, Some(true));
+    off.onboard().await.unwrap();
+    assert!(off.routines.mined.lock().unwrap().is_empty());
 }
 
 /// A long list is drafted for only as far as its first streams.
