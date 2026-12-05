@@ -414,10 +414,13 @@ async fn a_person_creates_a_team_agent() {
 async fn an_internal_caller_acting_as_the_owner_invites_as_them() {
     let invite = |key: &str, owner: Option<&str>| {
         let mut request = Request::post("/")
-            .header(macro_authorization::INTERNAL_API_KEY_HEADER, key)
+            .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, key)
             .header(header::CONTENT_TYPE, "application/json");
         if let Some(owner) = owner {
-            request = request.header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, owner);
+            request = request.header(
+                macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+                owner,
+            );
         }
         request
             .body(Body::from(

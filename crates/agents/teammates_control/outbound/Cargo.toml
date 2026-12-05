@@ -17,6 +17,8 @@ teammates_control_core = { workspace = true }
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
+strum = { workspace = true }
+team_agents_core = { workspace = true, default-features = false }
 macro_db_migrator = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 wiremock = { workspace = true }
