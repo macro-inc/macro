@@ -70,7 +70,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             .with_agents(AgentAdmin {
                 repository: PgTeamAgentsRepo::new(pool.clone()),
                 computers: agent_computers(pool),
-                removals: AuthAgentRemovals::new(&config.internal_api_key)?,
+                removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
                 mail: EmailServiceMailReader::new(
                     &EmailServiceUrl::new()?,
                     config.internal_api_key.clone(),
