@@ -1,11 +1,23 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { plural } from '@core/util/string';
 import { Button, Dialog, Panel } from '@ui';
 import { createSignal, Show } from 'solid-js';
-import type { EventReplacementController } from '../context/event-replacement-source';
+import { match } from 'ts-pattern';
+import type {
+  EventReplacementController,
+  EventReplacementError,
+} from '../context/event-replacement-source';
 import type { EventReplacementPreview } from '../core/event-replacement';
 import type { CalendarTimeFormat } from '../types';
 import { formatEventSchedule } from '../utils/event-schedule';
+
+function replacementFailure(error: EventReplacementError) {
+  return match(error.step)
+    .with('prepare', () => t('calendar.replacementPrepareFailed'))
+    .with('confirm', () => t('calendar.replacementConfirmFailed'))
+    .with('check', () => t('calendar.replacementCheckFailed'))
+    .exhaustive();
+}
 
 function ReplacementConfirmation(props: {
   preview: EventReplacementPreview;
@@ -16,13 +28,13 @@ function ReplacementConfirmation(props: {
   return (
     <>
       <p>
-        The old invitation will be cancelled and a new invitation sent to{' '}
-        {props.preview.attendeeCount}{' '}
-        {plural('guest', props.preview.attendeeCount)}. Everyone must respond
-        again.
         {props.preview.removeConference
-          ? ' The replacement will have no online meeting.'
-          : ' A Teams meeting, if present, gets a new link.'}
+          ? t('calendar.replacementNoticeNoMeeting', {
+              count: props.preview.attendeeCount,
+            })
+          : t('calendar.replacementNoticeTeams', {
+              count: props.preview.attendeeCount,
+            })}
       </p>
       <label class="flex items-start gap-2">
         <input
@@ -31,16 +43,14 @@ function ReplacementConfirmation(props: {
           onChange={(event) => setAccepted(event.currentTarget.checked)}
           disabled={props.pending}
         />
-        <span>
-          I understand this cancels the old invitation and sends a new one.
-        </span>
+        <span>{t('calendar.replacementUnderstand')}</span>
       </label>
       <Button
         variant="secondary"
         disabled={props.pending || !accepted()}
         onClick={props.onConfirm}
       >
-        Replace event
+        {t('calendar.replaceEvent')}
       </Button>
     </>
   );
@@ -64,7 +74,7 @@ export function EventReplacementDialog(props: {
     >
       <Panel depth={2} class="rounded-xl text-ink">
         <Panel.Header class="p-3">
-          <Dialog.Title>Replace Outlook event</Dialog.Title>
+          <Dialog.Title>{t('calendar.replaceOutlookEvent')}</Dialog.Title>
         </Panel.Header>
         <Panel.Body class="flex max-h-[75vh] flex-col gap-4 overflow-y-auto p-4 text-sm">
           <Show
@@ -77,7 +87,7 @@ export function EventReplacementDialog(props: {
                     fireAndForget(state.prepare(), 'calendar-replacement')
                   }
                 >
-                  Review replacement
+                  {t('calendar.reviewReplacement')}
                 </Button>
               </Show>
             }
@@ -86,7 +96,7 @@ export function EventReplacementDialog(props: {
               <>
                 <div class="rounded-md border border-edge-muted p-3">
                   <p class="font-medium">
-                    {preview().title || '(Untitled event)'}
+                    {preview().title || t('calendar.replacementUntitled')}
                   </p>
                   <p>
                     {formatEventSchedule(
@@ -100,8 +110,8 @@ export function EventReplacementDialog(props: {
                   </p>
                   <p>
                     {preview().isSeries
-                      ? 'Entire recurring series'
-                      : 'One event'}
+                      ? t('calendar.replacementSeries')
+                      : t('calendar.replacementOneEvent')}
                   </p>
                 </div>
                 <Show
@@ -115,11 +125,10 @@ export function EventReplacementDialog(props: {
                       fallback={
                         <>
                           <p role="status">
-                            Replacement is in progress (
-                            {preview().completedSteps} of {preview().totalSteps}{' '}
-                            steps confirmed). Recovery continues if you close
-                            this window. Check progress before making another
-                            copy.
+                            {t('calendar.replacementInProgress', {
+                              done: preview().completedSteps,
+                              count: preview().totalSteps,
+                            })}
                           </p>
                           <div class="flex flex-wrap gap-2">
                             <Button
@@ -132,7 +141,7 @@ export function EventReplacementDialog(props: {
                                 )
                               }
                             >
-                              Check progress
+                              {t('calendar.checkProgress')}
                             </Button>
                             <Button
                               variant="primary"
@@ -144,7 +153,7 @@ export function EventReplacementDialog(props: {
                                 )
                               }
                             >
-                              Continue replacement
+                              {t('calendar.continueReplacement')}
                             </Button>
                           </div>
                         </>
@@ -160,11 +169,9 @@ export function EventReplacementDialog(props: {
                     </Show>
                   }
                 >
-                  <p role="status">
-                    Replacement complete. The old invitation was cancelled.
-                  </p>
+                  <p role="status">{t('calendar.replacementComplete')}</p>
                   <Button variant="secondary" onClick={props.onDone}>
-                    Done
+                    {t('calendar.replacementDone')}
                   </Button>
                 </Show>
                 <div class="flex flex-wrap gap-2">
@@ -174,7 +181,7 @@ export function EventReplacementDialog(props: {
                         variant="ghost"
                         onClick={() => props.onOpenUrl(url())}
                       >
-                        Open original in Outlook
+                        {t('calendar.openOriginalInOutlook')}
                       </Button>
                     )}
                   </Show>
@@ -184,7 +191,7 @@ export function EventReplacementDialog(props: {
                         variant="ghost"
                         onClick={() => props.onOpenUrl(url())}
                       >
-                        Open replacement in Outlook
+                        {t('calendar.openReplacementInOutlook')}
                       </Button>
                     )}
                   </Show>
@@ -193,15 +200,20 @@ export function EventReplacementDialog(props: {
             )}
           </Show>
           <Show when={state.error()}>
-            <p role="alert" class="text-failure">
-              {state.error()}
-            </p>
+            {(error) => (
+              <div role="alert" class="text-failure">
+                <p>{replacementFailure(error())}</p>
+                <Show when={error().detail}>
+                  {(detail) => <p>{detail()}</p>}
+                </Show>
+              </div>
+            )}
           </Show>
           <Show when={state.pending()}>
-            <p role="status">Checking Outlook…</p>
+            <p role="status">{t('calendar.checkingOutlook')}</p>
           </Show>
           <Button variant="ghost" onClick={() => state.close()}>
-            Close
+            {t('calendar.closeReplacement')}
           </Button>
         </Panel.Body>
       </Panel>

@@ -8,9 +8,13 @@ mod listing;
 mod test;
 
 use sqlx::PgPool;
+use std::time::Duration;
 
 use crate::domain::{
-    models::{GitRef, GithubPullRequestRow, GithubPullRequestStatus, GithubPullRequestWrite},
+    models::{
+        CodeReviewStack, GitRef, GithubPullRequestRow, GithubPullRequestStackUpdate,
+        GithubPullRequestStatus, GithubPullRequestWrite,
+    },
     ports::GithubPullRequestRepository,
 };
 
@@ -18,12 +22,22 @@ use crate::domain::{
 #[derive(Clone)]
 pub struct PgGithubPullRequestRepo {
     pool: PgPool,
+    locks: PgPool,
 }
 
 impl PgGithubPullRequestRepo {
     /// Create a repository over `pool`.
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        // Guards span provider calls, so neither holders nor waiters use data connections.
+        let locks = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .acquire_timeout(Duration::from_secs(90))
+            .connect_lazy_with(
+                (*pool.connect_options())
+                    .clone()
+                    .options([("lock_timeout", "5s"), ("statement_timeout", "10s")]),
+            );
+        Self { pool, locks }
     }
 }
 
@@ -358,6 +372,167 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             base: git_ref(row.base_ref, row.base_sha),
             head: git_ref(row.head_ref, row.head_sha),
         }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn lock_stack_sync(&self, repository: &str) -> Result<Box<dyn Send>, Self::Err> {
+        let mut tx = self.locks.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('github_pull_request_stack:' || lower($1::text), 0))",
+            repository
+        )
+        .execute(&mut *tx)
+        .await?;
+        // Dropping the opaque transaction rolls it back and releases its advisory lock.
+        Ok(Box::new(tx))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn stored_stack(&self, github_key: &str) -> Result<Option<CodeReviewStack>, Self::Err> {
+        sqlx::query_scalar!(
+            "SELECT code_review_stack FROM github_pull_request WHERE github_key = $1",
+            github_key
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten()
+        .map(decode)
+        .transpose()
+    }
+
+    #[tracing::instrument(skip_all, fields(count = github_keys.len() as i64), err)]
+    async fn stored_stacks(
+        &self,
+        repository_id: i64,
+        github_keys: &[String],
+    ) -> Result<std::collections::BTreeMap<String, Option<CodeReviewStack>>, Self::Err> {
+        if github_keys.len() > 1000 {
+            return Err(sqlx::Error::Protocol(
+                "stack snapshot batch exceeds 1000".into(),
+            ));
+        }
+        let normalized_keys = github_keys
+            .iter()
+            .map(|key| key.to_ascii_lowercase())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        let numbers = normalized_keys
+            .iter()
+            .map(|key| {
+                key.rsplit_once("/pull/")
+                    .and_then(|(_, number)| number.parse::<i64>().ok())
+                    .filter(|number| *number > 0)
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| sqlx::Error::Protocol("invalid stack key".into()))?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query!(
+            r#"SELECT matched.github_key, matched.repository_id, matched.code_review_stack
+               FROM unnest($1::text[], $2::bigint[]) AS requested(github_key, number)
+               CROSS JOIN LATERAL (
+                   SELECT github_key, repository_id, code_review_stack
+                   FROM (
+                       SELECT github_key, repository_id, code_review_stack
+                       FROM github_pull_request
+                       WHERE repository_id = $3 AND number = requested.number
+                       LIMIT 1
+                   ) AS identity
+                   WHERE lower(github_key) = requested.github_key
+               ) AS matched"#,
+            &normalized_keys,
+            &numbers,
+            repository_id
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let mut canonical_keys = std::collections::BTreeSet::new();
+        if rows
+            .iter()
+            .any(|row| !canonical_keys.insert(row.github_key.to_ascii_lowercase()))
+        {
+            return Err(sqlx::Error::Protocol("ambiguous stored stack keys".into()));
+        }
+        rows.into_iter()
+            .map(|row| {
+                Ok((
+                    row.github_key,
+                    row.code_review_stack.map(decode).transpose()?,
+                ))
+            })
+            .collect()
+    }
+
+    #[tracing::instrument(skip_all, fields(count = updates.len()), err)]
+    async fn update_stacks(
+        &self,
+        repository_id: i64,
+        updates: &[GithubPullRequestStackUpdate],
+    ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        if updates.len() > 2000 {
+            return Err(sqlx::Error::Protocol(
+                "code-review stack batch exceeds 2000".into(),
+            ));
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        if updates
+            .iter()
+            .any(|update| !keys.insert(&update.github_key))
+        {
+            return Err(sqlx::Error::Protocol(
+                "duplicate code-review stack key".into(),
+            ));
+        }
+        if updates.is_empty() {
+            return Ok(Default::default());
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let mut changed = std::collections::BTreeMap::<String, Vec<uuid::Uuid>>::new();
+        // A maximum-size snapshot repeated for 2,000 members exceeds PostgreSQL's
+        // JSONB-array limit. Bound each encoded payload but commit all chunks together.
+        for batch in updates.chunks(100) {
+            let json = batch
+                .iter()
+                .map(|update| {
+                    let mut stack = update.stack.clone();
+                    if let Some(stack) = &mut stack {
+                        for item in &mut stack.items {
+                            item.macro_pr_id = None;
+                        }
+                    }
+                    serde_json::json!({
+                        "github_key": update.github_key,
+                        "code_review_stack": stack,
+                    })
+                })
+                .collect::<Vec<_>>();
+            let json = serde_json::Value::Array(json);
+            let rows = sqlx::query_file!(
+                "src/outbound/pg_github_pull_request_repo/update_stacks.sql",
+                json,
+                repository_id
+            )
+            .fetch_all(&mut *tx)
+            .await?;
+            for row in rows {
+                let ids = changed.entry(row.github_key).or_default();
+                if let Some(id) = row.id {
+                    ids.push(id);
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(changed)
     }
 
     #[tracing::instrument(skip_all, fields(ids_asked = github_user_ids.len() as i64, ids_linked = tracing::field::Empty), err)]

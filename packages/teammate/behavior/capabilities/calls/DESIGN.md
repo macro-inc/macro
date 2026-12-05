@@ -33,15 +33,43 @@ it nor its brain's tools can read the enrollment's secrets.
   off, it joins and listens. A placed call's opening and the uninvited line
   are always said. A value that isn't valid is logged
   (`call.settings_invalid`) and read as its default, so a bad edit never
-  keeps it off a call. The older `config/calls.json` is read only for a
-  `greetOnJoin` that `behavior.json` doesn't set.
+  keeps it off a call.
 - **The voice** is `config/voice.json` in the agent's repository,
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
   call fetches the remote's main and reads the file there
-  (`voice-file.ts`), so a new voice is used on the next call without a pull
-  or restart; the checkout's copy is the fallback. A file that names no
-  Aura-2 voice fails the join.
+  (`readVoiceFile` in `voice-file.ts`, which settings and About read
+  without the fetch), so a new voice is used on the next call without a
+  pull or restart. A failed fetch reads the remote's main as last fetched,
+  and an unreadable one the checkout's copy, each on a failed
+  `agent.voice_read` span (`fetch_failed`, `remote_unread`) and a line on
+  the join's stderr. A file that names no
+  Aura-2 voice fails the join. The agent lists and changes it as its
+  `voice` setting (`mySettings`, `setMySetting`), which goes through
+  `setVoice`.
+- **Changing voice on a call**: asked to, the brain offers voices
+  (`list_voices`, and `voice_samples` posts playable samples in the call's
+  chat), says it'll be right back, and calls `change_voice`, which saves
+  it with the profile area's `setVoice` (resolved once `config/voice.json`
+  on main names it). A call speaks with the voice it joined with, so the
+  join then leaves without marking the call hung up and exits with
+  `rejoinExit`; the watcher starts it again at once (`Tries.rejoin`), with
+  `rejoined`, and the new join reads the new voice, says `backLine` instead
+  of hello, and reopens the same Pi session, so the brain keeps the
+  conversation. Only the join that ends the call records it: the join that
+  leaves writes what was said so far to the call's `carried.json`
+  (`CallsPaths.carried`), and the rejoin (or any later join of the call,
+  a retry of the rejoin included) starts from it and removes it, so the
+  saved transcript has the whole call when Macro has none. A rejoin that
+  never comes back is the watcher's: once no join of the call runs and the
+  call is over, or `carriedMostMs` (60 s) has passed, it hands the carried
+  lines on as the call's record and appraisal (`finishedCalls`), as the last
+  join would have, and removes the file. The watcher keeps which calls it is
+  waiting on in memory, so after its own restart a stray file waits for the
+  call's next join. A call it
+  placed (rejoining would ring again) or one with only agents on it (the
+  other agent, alone, would leave) keeps its voice; the new one is for the
+  next call.
 
 The join judgment and the switch judgment are side questions
 (`context/side.ts`, the `quick` role) through the agent's relay; screen sharing needs the screen area's browser to be up.
@@ -458,8 +486,28 @@ asked. Off a call, jobs stay in the background.
   screen, before the capture starts. Without one, the desktop is shown as it is. The brain drives
   the browser while sharing with the browser area's capabilities.
 - **What it is signed in to is on screen.** The agent chooses to share; passwords are pasted,
-  never typed or shown. Only `http`/`https` pages are opened by a share.
-- **Said by code, not the model:** "I'm sharing my screen." and "Stopped sharing."
+  never typed or shown.
+- **Some pages are never shown, whoever asks** (`share-policy.ts`, `shareVerdict`, pure, no
+  override): webmail and Macro's own mail view (`/app/mail`, `/app/email`, in any split pane),
+  password managers and vaults and Macro's passwords view (`/app/passwords`), billing and payment
+  pages, login, key, token and security-settings pages, private, loopback and link-local hosts
+  (by literal address or a private name, not by what a public name resolves to), a password in the
+  URL, and every scheme but `http`/`https` (`about:blank` aside, so a new tab's `chrome://newtab`
+  stops a share). Path words count only where a route starts (the first segment of the path or
+  hash, after `app` or a split's `~`, or under a settings segment), so a repository's
+  `src/auth/login` or a wiki's `/wiki/Email` can be shown. It fails closed: a share, even of the
+  desktop with no `url`, needs the watch, so it fails when the browser doesn't answer.
+- **Checked before the share and on every top-level navigation while it's up.** A blocked `url` is
+  refused before anything opens. Then a page watch (`context/share-pages.ts`: one browser-level
+  DevTools connection with `Target.setDiscoverTargets`, attached to no page, so it never touches
+  the session or answers its dialogs) reports every tab's URL: all tabs open at the start (a tab
+  switch isn't a navigation), and each navigation, redirect, in-page route change and new tab
+  after. A blocked open tab refuses the share before the capture starts; a blocked navigation
+  stops it. The report comes when the page commits, not at the wire, so a frame of the page can
+  reach the capture before it stops. A lost watch stops the share too.
+- **Said by code, not the model:** "I'm sharing my screen." and "Stopped sharing."; on a block,
+  the host from `share-refused.md` or `share-blocked.md` instead (the host only: a page's title is
+  untrusted).
 - Refused when the agent joined uninvited, and stops with the call.
 - **Sound:** `parec` on the sound server's default sink monitor, which the browser plays into,
   published as screen-share audio: its own track, never the agent's hearing.

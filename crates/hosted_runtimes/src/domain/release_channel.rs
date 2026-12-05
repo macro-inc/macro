@@ -1,13 +1,13 @@
 //! Teammate runtime release channels: which runtime release a group of agent
 //! teammates' computers should run, and how the operator rolls it out to them.
 //!
-//! Channels are data in each environment's database, written by the
-//! `release-channel` CLI; none exist until an environment creates one, and
+//! Channels are data in each environment's database, written by an
+//! operator through agent_harness_service's internal routes
+//! ([`crate::domain::channel_admin`]); none exist until an environment creates one, and
 //! nothing rolls without one. A computer follows its own channel
 //! (`hosted_runtime.runtime_channel`) or else the default channel. A channel
 //! tracks one runtime major, since a new major changes the template contract.
-//! Its candidate, set by promotion or by following the newest release of its
-//! major, becomes its target only through
+//! Its candidate, set by an operator, becomes its target only through
 //! [`ReleaseChannels::promote_candidate`](crate::domain::ports::ReleaseChannels::promote_candidate).
 
 use std::fmt;
@@ -27,7 +27,11 @@ pub const MAX_PAUSE_REASON_LEN: usize = 500;
 
 /// A channel's name: a lowercase slug of letters, digits and dashes that
 /// starts with a letter or digit.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = String))]
 pub struct ChannelName(String);
 
 impl ChannelName {
@@ -68,7 +72,11 @@ impl FromStr for ChannelName {
 }
 
 /// The runtime major a channel tracks; at most `i16::MAX`, as stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(try_from = "u64", into = "u16")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = u16))]
 pub struct RuntimeMajor(u16);
 
 impl RuntimeMajor {
@@ -112,7 +120,9 @@ impl FromStr for RuntimeMajor {
 /// How a channel's computers are split into batches: the cumulative percent
 /// of them updated by the end of each batch. Strictly increasing, each
 /// 1..=100, ending at 100.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "Vec<u8>", into = "Vec<u8>")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = Vec<u8>))]
 pub struct BatchPlan(Vec<u8>);
 
 impl BatchPlan {
@@ -204,7 +214,9 @@ impl FromStr for BatchPlan {
 /// The longest a computer may be unavailable during an update before the
 /// operator counts it as failed, in milliseconds; at most `i32::MAX`, as
 /// stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = u32))]
 pub struct MaxUnavailableMs(NonZeroU32);
 
 impl MaxUnavailableMs {
@@ -241,7 +253,9 @@ impl FromStr for MaxUnavailableMs {
 
 /// Why a channel was paused, for whoever unpauses it: not blank, at most
 /// [`MAX_PAUSE_REASON_LEN`] characters.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = String))]
 pub struct PauseReason(String);
 
 impl PauseReason {
@@ -275,9 +289,12 @@ impl FromStr for PauseReason {
 }
 
 /// How the operator rolls a channel's target out; an operator edits these.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct ChannelSettings {
-    /// Make the newest release of the channel's major its candidate.
+    /// Follow the newest release of the channel's major: the rollout pass
+    /// makes it the candidate once it is newer than what the channel rolls.
     pub follow_newest: bool,
     /// How the channel's computers are split into batches.
     pub batches: BatchPlan,
@@ -305,7 +322,9 @@ impl Default for ChannelSettings {
 }
 
 /// A channel to create.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct NewReleaseChannel {
     /// Its name.
     pub name: ChannelName,
@@ -317,7 +336,9 @@ pub struct NewReleaseChannel {
 }
 
 /// A paused channel: the operator starts no update on it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct ChannelPause {
     /// When it was paused.
     pub at: DateTime<Utc>,
@@ -328,7 +349,9 @@ pub struct ChannelPause {
 }
 
 /// A stored release channel.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct ReleaseChannel {
     /// Its name.
     pub name: ChannelName,
@@ -336,13 +359,18 @@ pub struct ReleaseChannel {
     pub major: RuntimeMajor,
     /// The release its computers should run; `None` before the first
     /// promotion.
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
     pub target: Option<Version>,
     /// The release waiting to become the target; `None` when none is.
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
     pub candidate: Option<Version>,
     /// How it rolls out.
     pub settings: ChannelSettings,
     /// Set while it is paused.
     pub pause: Option<ChannelPause>,
+    /// When it was last unpaused: what it paused for before is not a reason
+    /// to pause again.
+    pub resumed_at: Option<DateTime<Utc>>,
     /// When the target was last set (its creation before any).
     pub set_at: DateTime<Utc>,
     /// When anything about it last changed.
@@ -409,6 +437,10 @@ pub enum ReleaseChannelError<Err> {
     /// Another channel is the default.
     #[error("another release channel is already the default")]
     DefaultTaken,
+    /// The channel's settings changed after the caller read them, so a write
+    /// based on that read would undo the other change.
+    #[error("release channel {0} changed since it was read: read it again and retry")]
+    Changed(ChannelName),
     /// The version is not a release of the channel's major.
     #[error("{version} is not a release of channel {channel}'s major {major}")]
     WrongMajor {
@@ -441,5 +473,123 @@ pub fn check_release_version<Err>(version: &Version) -> Result<(), ReleaseChanne
     }
 }
 
+/// Why a version may not become a channel's candidate.
+#[derive(Debug, thiserror::Error)]
+pub enum PromoteRefusal {
+    /// The release catalog has no such release.
+    #[error("{0} is not released: the release catalog has no record of it")]
+    NotReleased(Version),
+    /// The release is of another major than the channel's.
+    #[error(
+        "{version} is a release of major {release_major}, not of channel {channel}'s major {major}"
+    )]
+    WrongMajor {
+        /// The channel.
+        channel: ChannelName,
+        /// Its major.
+        major: RuntimeMajor,
+        /// The refused version.
+        version: Version,
+        /// The major its release record names.
+        release_major: u64,
+    },
+    /// The catalog could not be read.
+    #[error(transparent)]
+    Catalog(#[from] crate::domain::runtime_release::RuntimeCatalogError),
+}
+
+/// Check that `version` is a release of `channel`'s major in `catalog`,
+/// before it is made the channel's candidate: storage cannot see the
+/// catalog, so whoever promotes checks here.
+pub async fn check_promotable<Catalog: crate::domain::ports::RuntimeReleaseCatalog>(
+    catalog: &Catalog,
+    channel: &ReleaseChannel,
+    version: &Version,
+) -> Result<(), PromoteRefusal> {
+    let release = catalog
+        .get(version)
+        .await?
+        .ok_or_else(|| PromoteRefusal::NotReleased(version.clone()))?;
+    if !channel.major.includes(version) || release.major() != u64::from(channel.major.get()) {
+        return Err(PromoteRefusal::WrongMajor {
+            channel: channel.name.clone(),
+            major: channel.major,
+            version: version.clone(),
+            release_major: release.major(),
+        });
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod test;
+
+impl TryFrom<String> for ChannelName {
+    type Error = InvalidReleaseChannel;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        Self::try_new(name)
+    }
+}
+
+impl From<ChannelName> for String {
+    fn from(name: ChannelName) -> Self {
+        name.0
+    }
+}
+
+impl TryFrom<u64> for RuntimeMajor {
+    type Error = InvalidReleaseChannel;
+
+    fn try_from(major: u64) -> Result<Self, Self::Error> {
+        Self::try_new(major)
+    }
+}
+
+impl From<RuntimeMajor> for u16 {
+    fn from(major: RuntimeMajor) -> Self {
+        major.0
+    }
+}
+
+impl TryFrom<Vec<u8>> for BatchPlan {
+    type Error = InvalidReleaseChannel;
+
+    fn try_from(percents: Vec<u8>) -> Result<Self, Self::Error> {
+        Self::try_new(percents)
+    }
+}
+
+impl From<BatchPlan> for Vec<u8> {
+    fn from(plan: BatchPlan) -> Self {
+        plan.0
+    }
+}
+
+impl TryFrom<u32> for MaxUnavailableMs {
+    type Error = InvalidReleaseChannel;
+
+    fn try_from(milliseconds: u32) -> Result<Self, Self::Error> {
+        Self::try_new(milliseconds)
+    }
+}
+
+impl From<MaxUnavailableMs> for u32 {
+    fn from(limit: MaxUnavailableMs) -> Self {
+        limit.get()
+    }
+}
+
+impl TryFrom<String> for PauseReason {
+    type Error = InvalidReleaseChannel;
+
+    fn try_from(reason: String) -> Result<Self, Self::Error> {
+        Self::try_new(reason)
+    }
+}
+
+impl From<PauseReason> for String {
+    fn from(reason: PauseReason) -> Self {
+        reason.0
+    }
+}

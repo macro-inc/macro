@@ -4,7 +4,7 @@
 
 use crm::domain::{
     auth::CrmTeamReceipt,
-    model::CrmError,
+    model::{CrmError, TeamStage},
     pipeline_workflows::*,
     pipelines::{
         PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl, PipelineSharing,

@@ -179,7 +179,6 @@ function DetailPage() {
   const source = createRoutineDetailSource(() => ROUTINE_ID, userId, {
     onError: () => {},
     onDuplicated: () => {},
-    onKept: () => {},
   });
   const usage = usageOn ? createRoutineUsage(() => ROUTINE_ID) : undefined;
   return (

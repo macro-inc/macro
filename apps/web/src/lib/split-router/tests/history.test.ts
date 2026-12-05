@@ -2,12 +2,18 @@ import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserHistory } from '../history/browser';
 import { createMemoryHistory } from '../history/memory';
-import { readSlice, STATE_KEY, toMountLocation } from '../history/shared';
+import {
+  createForgottenEntries,
+  readSlice,
+  STATE_KEY,
+  STEP_TIMEOUT_MS,
+  toMountLocation,
+} from '../history/shared';
 import {
   createSolidRouterHistory,
   type SolidRouterHistoryOptions,
 } from '../history/solid-router';
-import type { ExternalChange } from '../history/types';
+import type { ExternalChange, InterceptHandler } from '../history/types';
 import { decodePanes, parseLocation } from '../routes/codec';
 import { createRoutesManifest } from '../routes/manifest';
 import type { ExternalLocation, PaneId } from '../routes/types';
@@ -21,6 +27,22 @@ const at = (path: string, entry = 'e1'): ExternalLocation => ({
   ...parseLocation(path),
   state: stateFor(entry),
 });
+
+/** Resolves once `count` popstate events have fired. */
+const popstates = (count: number) =>
+  new Promise<void>((resolve) => {
+    let left = count;
+    const onPop = () => {
+      left -= 1;
+      if (left > 0) return;
+
+      window.removeEventListener('popstate', onPop);
+      resolve();
+    };
+    window.addEventListener('popstate', onPop);
+  });
+
+beforeEach(() => window.sessionStorage.clear());
 
 afterEach(() => {
   vi.useRealTimers();
@@ -40,6 +62,20 @@ describe('history helpers', () => {
     expect(readSlice(slice(-1))).toBeUndefined();
     expect(readSlice(slice(1.5))).toBeUndefined();
     expect(readSlice(slice(Number.NaN))).toBeUndefined();
+  });
+});
+
+describe('forgotten entries', () => {
+  it('still forgets entries where storage refuses them', () => {
+    const deny = () => {
+      throw new Error('denied');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(deny);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    const forgotten = createForgottenEntries(window.sessionStorage);
+    forgotten.add(['e1']);
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
+    expect(forgotten.shows(at('/a', 'e2'))).toBe(false);
   });
 });
 
@@ -63,6 +99,33 @@ describe('memory history', () => {
     expect(changes.map((change) => change.location.path)).toEqual(['/a']);
     await changes[0]!.revert();
     expect(history.read().path).toBe('/b');
+  });
+
+  it('passes over forgotten entries on Back and Forward', () => {
+    const history = createMemoryHistory(at('/a', 'e1'));
+    history.write(at('/b', 'e2'), { mode: 'push' });
+    history.write(at('/c', 'e3'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    history.subscribe((change) => changes.push(change));
+    history.forget(['e2']);
+
+    history.back();
+    expect(history.index()).toBe(0);
+    history.forward();
+    expect(history.index()).toBe(2);
+    expect(changes.map((change) => change.location.path)).toEqual(['/a', '/c']);
+  });
+
+  it('stays put when only forgotten entries lie that way', () => {
+    const history = createMemoryHistory(at('/a', 'e1'));
+    history.write(at('/b', 'e2'), { mode: 'push' });
+    const listener = vi.fn();
+    history.subscribe(listener);
+    history.forget(['e1']);
+
+    history.back();
+    expect(history.index()).toBe(1);
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('lets interceptors veto outside navigations', async () => {
@@ -125,6 +188,113 @@ describe('browser history', () => {
       '/home',
       '/mail',
     ]);
+  });
+
+  it('passes over entries the router forgot, Back and Forward', async () => {
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    const stop = history.subscribe((change) => changes.push(change));
+    history.forget?.(['e2']);
+
+    const back = popstates(2);
+    window.history.back();
+    await back;
+    expect(window.location.pathname).toBe('/app/home');
+
+    const forward = popstates(2);
+    window.history.forward();
+    await forward;
+    expect(window.location.pathname).toBe('/app/mail');
+    expect(changes.map((change) => change.location.path)).toEqual([
+      '/home',
+      '/mail',
+    ]);
+    stop();
+  });
+
+  it('goes on past a forgotten first entry, out of the app', async () => {
+    window.history.pushState(null, '', '/outside');
+    window.history.pushState(null, '', '/app/project');
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/project', 'first-gone'), { mode: 'replace' });
+    history.write(at('/doc', 'doc'), { mode: 'push' });
+    const stop = history.subscribe(() => {});
+    history.forget?.(['first-gone']);
+
+    const back = popstates(2);
+    window.history.back();
+    await back;
+    expect(window.location.pathname).toBe('/outside');
+    stop();
+  });
+
+  it('returns to where it was when no entry is known past a forgotten one', async () => {
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    const stop = history.subscribe((change) => changes.push(change));
+    const back = popstates(1);
+    window.history.back();
+    await back;
+    history.forget?.(['e2']);
+
+    const forward = popstates(2);
+    window.history.forward();
+    await forward;
+    expect(window.location.pathname).toBe('/app/home');
+    expect(changes.map((change) => change.location.path)).not.toContain(
+      '/project'
+    );
+    stop();
+  });
+
+  it('shows where Back started in a forgotten first entry nothing comes before', () => {
+    const history = createBrowserHistory({ base: '/app' });
+    history.write(at('/project', 'first-gone'), { mode: 'replace' });
+    history.write(at('/projects', 'list'), { mode: 'push' });
+    const changes: ExternalChange[] = [];
+    const stop = history.subscribe((change) => changes.push(change));
+    history.forget?.(['first-gone']);
+    vi.useFakeTimers();
+    // Back does nothing from a tab's first entry.
+    vi.spyOn(window.history, 'go').mockImplementation(() => {});
+
+    window.history.replaceState(
+      { [STATE_KEY]: { index: 0, value: stateFor('first-gone') } },
+      '',
+      '/app/project'
+    );
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
+
+    expect(window.location.pathname).toBe('/app/projects');
+    expect(readSlice(window.history.state)?.index).toBe(0);
+    expect(changes).toEqual([]);
+    history.write(at('/drive', 'drive'), { mode: 'push' });
+    expect(readSlice(window.history.state)?.index).toBe(1);
+    stop();
+  });
+
+  it('still passes over forgotten entries after a reload', async () => {
+    const before = createBrowserHistory({ base: '/app' });
+    before.write(at('/home', 'e1'), { mode: 'replace' });
+    before.write(at('/project', 'e2'), { mode: 'push' });
+    before.write(at('/mail', 'e3'), { mode: 'push' });
+    before.forget?.(['e2']);
+
+    const reloaded = createBrowserHistory({ base: '/app' });
+    const changes: ExternalChange[] = [];
+    const stop = reloaded.subscribe((change) => changes.push(change));
+    const back = popstates(2);
+    window.history.back();
+    await back;
+    expect(window.location.pathname).toBe('/app/home');
+    expect(changes.map((change) => change.location.path)).toEqual(['/home']);
+    stop();
   });
 
   it('rewrites legacy multi-pane paths through transformPath', () => {
@@ -246,6 +416,204 @@ describe('Solid Router history', () => {
       '/mail',
     ]);
     dispose();
+  });
+
+  it('passes over entries the router forgot, Back and Forward', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home');
+    const changes: ExternalChange[] = [];
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router);
+      history.subscribe((change) => changes.push(change));
+      return { history, dispose };
+    });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['e2']);
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(router.landed()).toBe('/app/home');
+    router.pop(1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(router.landed()).toBe('/app/mail');
+    expect(changes.map((change) => change.location.path)).toEqual([
+      '/home',
+      '/mail',
+    ]);
+    dispose();
+  });
+
+  it('shows where Back started in a forgotten first entry nothing comes before', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/project');
+    const changes: ExternalChange[] = [];
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router, { landedState: router.landedState });
+      history.subscribe((change) => changes.push(change));
+      return { history, dispose };
+    });
+    history.write(at('/project', 'first-gone'), { mode: 'replace' });
+    vi.runAllTimers();
+    history.write(at('/projects', 'list'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['first-gone']);
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
+
+    expect(router.landed()).toBe('/app/projects');
+    expect(readSlice(router.landedState())?.index).toBe(0);
+    expect(router.entries()).toHaveLength(2);
+    expect(changes).toEqual([]);
+    dispose();
+  });
+
+  it('leaves the entry Back reached while its route is still loading', async () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home');
+    const { history, dispose } = createRoot((dispose) => {
+      const history = adapterFor(router, { landedState: router.landedState });
+      history.subscribe(() => {});
+      return { history, dispose };
+    });
+    history.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    history.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    history.write(at('/mail', 'e3'), { mode: 'push' });
+    vi.runAllTimers();
+    history.forget?.(['e2']);
+    const release = router.holdLandings();
+
+    router.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    vi.advanceTimersByTime(STEP_TIMEOUT_MS);
+    release();
+
+    expect(router.landed()).toBe('/app/home');
+    expect(router.entries()[0]?.path).toBe('/app/home');
+    dispose();
+  });
+
+  describe('in hash mode, as before', () => {
+    const hashRouterAt = (intercept: InterceptHandler) => {
+      vi.useFakeTimers();
+      const router = createFakeSolidRouter('/app/home', [], { hash: true });
+      const changes: ExternalChange[] = [];
+      const { history, dispose } = createRoot((dispose) => {
+        const history = adapterFor(router, {
+          mode: 'hash',
+          landedPath: router.landed,
+          landedState: router.landedState,
+        });
+        history.subscribe((change) => changes.push(change));
+        history.intercept?.(intercept);
+        return { history, dispose };
+      });
+      history.write(at('/home', 'e1'), { mode: 'replace' });
+      vi.runAllTimers();
+      history.write(at('/project', 'e2'), { mode: 'push' });
+      vi.runAllTimers();
+      history.write(at('/mail', 'e3'), { mode: 'push' });
+      vi.runAllTimers();
+
+      return { router, history, changes, dispose };
+    };
+
+    it('reports Back without its entry, and forgets nothing', () => {
+      const seen: (ExternalLocation | undefined)[] = [];
+      const { router, history, changes, dispose } = hashRouterAt((location) => {
+        seen.push(location);
+        return location === undefined;
+      });
+      expect(history.forget).toBeUndefined();
+      expect(history.skip).toBeUndefined();
+
+      const back = router.pop(-1);
+      expect(back.preventDefault).not.toHaveBeenCalled();
+      expect(router.landed()).toBe('/app/project');
+      expect(vi.getTimerCount()).toBe(0);
+      expect(seen).toEqual([]);
+      expect(changes.map((change) => change.location)).toEqual([
+        { path: '/project', search: '', hash: '' },
+      ]);
+
+      history.write(at('/project', 'e4'), { mode: 'replace' });
+      vi.runAllTimers();
+      expect(router.calls.at(-1)).toEqual([
+        '/project',
+        {
+          replace: true,
+          scroll: false,
+          state: { __splitRouter: { index: 3, value: stateFor('e4') } },
+        },
+      ]);
+      dispose();
+    });
+
+    it('undoes a refused Back by writing its entry back over the one Back reached', async () => {
+      const { router, changes, dispose } = hashRouterAt(
+        (location) => location === undefined
+      );
+      router.pop(-1);
+
+      await changes[0]!.revert();
+      expect(router.calls.at(-1)).toEqual([
+        '/mail',
+        {
+          replace: true,
+          scroll: false,
+          state: { __splitRouter: { index: 2, value: stateFor('e3') } },
+        },
+      ]);
+      expect(router.landed()).toBe('/app/mail');
+      dispose();
+    });
+
+    it('hands Forward to the router as a navigation, which takes it over', () => {
+      const seen: (ExternalLocation | undefined)[] = [];
+      const { router, changes, dispose } = hashRouterAt((location) => {
+        seen.push(location);
+        return location === undefined;
+      });
+      router.pop(-1);
+
+      const forward = router.pop(1);
+      expect(seen).toEqual([{ path: '/mail', search: '', hash: '' }]);
+      expect(forward.preventDefault).toHaveBeenCalled();
+      expect(forward.retry).not.toHaveBeenCalled();
+      expect(router.landed()).toBe('/app/project');
+      expect(changes).toHaveLength(1);
+      dispose();
+    });
+
+    it('holds Forward while the router answers later, and lets it on only when allowed', async () => {
+      const verdicts = [Promise.resolve(false), Promise.resolve(true)];
+      const { router, changes, dispose } = hashRouterAt(
+        () => verdicts.shift()!
+      );
+      router.pop(-1);
+
+      const refused = router.pop(1);
+      expect(refused.preventDefault).toHaveBeenCalled();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(refused.retry).not.toHaveBeenCalled();
+
+      const allowed = router.pop(1);
+      expect(allowed.preventDefault).toHaveBeenCalled();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(allowed.retry).toHaveBeenCalledWith(true);
+      expect(changes).toHaveLength(1);
+      dispose();
+    });
   });
 
   it('reports every location under its base and ignores the rest', () => {

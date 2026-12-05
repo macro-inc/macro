@@ -105,7 +105,6 @@ use github::domain::service::{
     PullRequestIndexService,
 };
 use github::inbound::pull_request_index_router::PullRequestIndexRouterState;
-use github::outbound::code_review_stack::GithubCodeReviewStackClient;
 use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github::outbound::github_sync_client::GithubSyncClientImpl;
 use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
@@ -802,22 +801,10 @@ async fn run_server() -> anyhow::Result<()> {
     };
 
     let github_pull_request_state = GithubPullRequestRouterState::new(
-        Arc::new(
-            GithubPullRequestServiceImpl::new(
-                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
-                PgGithubPullRequestRepo::new(db.clone()),
-            )
-            .with_stack_provider(GithubCodeReviewStackClient::new(
-                InstallationTokenService::new(
-                    InstallationTokenConfig {
-                        client_id: config.github_sync_app_client_id.to_string(),
-                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
-                    },
-                    PgGithubSyncRepo::new(db.clone()),
-                    GithubSyncClientImpl::default(),
-                ),
-            )),
-        ),
+        Arc::new(GithubPullRequestServiceImpl::new(
+            ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+            PgGithubPullRequestRepo::new(db.clone()),
+        )),
         entity_access_service.clone(),
         authorization_state.clone(),
     );
@@ -1141,7 +1128,11 @@ async fn run_server() -> anyhow::Result<()> {
     let passwords_agent_state = passwords::inbound::agent_router::AgentRouterState {
         service: Arc::new(passwords::domain::agent::service::AgentVaultService {
             vault: passwords_state.service.clone(),
-            agents: passwords_repository,
+            agents: passwords_repository.clone(),
+            requests: passwords_repository,
+            channels: Arc::new(crate::outbound::passwords_channels::PgAgentChannels {
+                pool: db.clone(),
+            }),
             directory: Arc::new(
                 crate::outbound::agent_directory::AdmittedAgentDirectory::new(
                     team_agents::domain::admission::AgentAdmission::new(
@@ -1164,6 +1155,10 @@ async fn run_server() -> anyhow::Result<()> {
     };
     consumer_tracker.spawn(crate::passwords_cleanup::run(
         passwords_state.service.clone(),
+        passwords_agent_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
+    consumer_tracker.spawn(crate::passwords_cleanup::deliver_credential_requests(
         passwords_agent_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
@@ -2443,6 +2438,43 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Every process hears every agent mail hint published after it starts and
+    // fans it out to that agent's mailbox subscribers here. Live updates are
+    // best effort: a consumer that cannot be built is retried here and never
+    // fails startup; subscribers read the mailbox again whenever they
+    // resubscribe.
+    let agent_mail_realtime = Arc::new(agent_mail_realtime::domain::AgentMailRealtime::default());
+    consumer_tracker.spawn({
+        let service = Arc::clone(&agent_mail_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            loop {
+                let result =
+                    match agent_mail_realtime::outbound::AgentMailTopicConsumer::from_env(&brokers)
+                    {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                let _ = result.inspect_err(|error| {
+                    tracing::error!(error = ?error, "agent mail hint consumer stopped");
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
     let soup_realtime_service = Arc::new(SoupRealtimeConsumerService::new(
         SoupTopicConsumer::from_env(config.kafka_brokers.as_ref()).map_err(|error| {
             anyhow::anyhow!("failed to create realtime Soup topic consumer: {error:?}")
@@ -2475,6 +2507,62 @@ async fn run_server() -> anyhow::Result<()> {
                     _ = cancellation_token.cancelled() => break,
                     _ = tokio::time::sleep(Duration::from_secs(1)) => {}
                 }
+            }
+        }
+    });
+
+    // Every process hears every vault hint published after it starts and
+    // fans it out to that vault's GraphQL subscribers here. Live updates are
+    // best effort: a consumer that cannot be built (topic metadata slow or the
+    // topic not provisioned yet) is retried here and never fails startup.
+    // Each start and stop of the consumer closes the open subscriptions, so
+    // their readers resubscribe and re-read what they may have missed.
+    let password_vault_realtime =
+        Arc::new(password_realtime::domain::PasswordVaultRealtime::default());
+    consumer_tracker.spawn({
+        let service = Arc::clone(&password_vault_realtime);
+        let brokers = config.kafka_brokers.as_ref().to_string();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            // A topic that is not provisioned yet fails every attempt: wait
+            // longer each time, up to five minutes, and log it at error once.
+            const FIRST_RETRY: Duration = Duration::from_secs(5);
+            const LAST_RETRY: Duration = Duration::from_secs(300);
+            let mut retry = FIRST_RETRY;
+            let mut failures: u32 = 0;
+            loop {
+                let started = tokio::time::Instant::now();
+                let result =
+                    match password_realtime::outbound::VaultTopicConsumer::from_env(&brokers) {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                // A consumer that ran for a while was healthy: start over.
+                if started.elapsed() >= LAST_RETRY {
+                    retry = FIRST_RETRY;
+                    failures = 0;
+                }
+                failures += 1;
+                let _ = result.inspect_err(|error| {
+                    if failures == 1 {
+                        tracing::error!(error = ?error, "password vault hint consumer stopped; live vault updates are off until it recovers");
+                    } else {
+                        tracing::warn!(error = ?error, failures, retry_secs = retry.as_secs(), "password vault hint consumer still down");
+                    }
+                });
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(retry) => {}
+                }
+                retry = (retry * 2).min(LAST_RETRY);
             }
         }
     });
@@ -3015,6 +3103,14 @@ async fn run_server() -> anyhow::Result<()> {
             initiative_service.clone(),
             entity_access_service.clone(),
         ),
+        // The vault's metadata reads the primary through its own services.
+        graphql_password_vault_hints: graphql_passwords::PasswordVaultHints(
+            password_vault_realtime,
+        ),
+        graphql_passwords_context: graphql_passwords::PasswordsGraphqlContext {
+            vault: passwords_state.service.clone(),
+            agents: passwords_agent_state.service.clone(),
+        },
         // Time tracking reads the primary: an entry list is read right after
         // the write that changed it.
         graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext::new(
@@ -3024,6 +3120,25 @@ async fn run_server() -> anyhow::Result<()> {
         graphql_time_report_context: graphql_time_tracking::TimeReportGraphqlContext::new(
             time_report_service,
             entity_access_service.clone(),
+        ),
+        graphql_team_agent_mail_context:
+            graphql_team_agent_mail::TeamAgentMailGraphqlContext::new(
+                Arc::new(team_agents::domain::oversight::AgentOversight::new(
+                    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+                    Some(flags.clone()),
+                    team_agents::outbound::email_service_mail::EmailServiceMailReader::new(
+                        &macro_service_urls::EmailServiceUrl::new()?,
+                        config.internal_api_key.to_string(),
+                    )
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+                    team_agents::outbound::billing_model_costs::BillingAgentModelCosts(
+                        ai_billing::outbound::PgUsageReader::new(db.clone()),
+                    ),
+                )),
+                entity_access_service.clone(),
+            ),
+        graphql_team_agent_mail_hints: graphql_team_agent_mail::TeamAgentMailHints(
+            agent_mail_realtime,
         ),
         graphql_scheduled_action_context: ScheduledActionGraphqlContext::new(
             scheduled_action_read_service,

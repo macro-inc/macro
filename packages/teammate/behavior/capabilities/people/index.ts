@@ -7,23 +7,18 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import { parseUserId } from '../../context/user-id.ts';
 import { card } from './card.ts';
 import type { PeopleContext } from './context.ts';
 import { forgotten, forgottenReply, remembered } from './memory.ts';
 import { feel, isPerson } from './rules.ts';
-import { CallEvent, callSaid, worthAppraising } from './transcript.ts';
+import { CallEvent, callSaid } from './transcript.ts';
 
 /**
  * The message that asked: Macro's record of it says who its author is.
  * `channelId` and `messageId` are the asking message's own.
  */
 type Asking = { readonly channelId: string; readonly messageId: string };
-
-/** Only a Macro id names a person here. */
-const macroId = (id: string): string => {
-  if (!id.startsWith('macro|')) throw new Error('id: must start with "macro|"');
-  return id;
-};
 
 /**
  * How you feel about someone you're about to deal with, in words, by their
@@ -41,7 +36,7 @@ export const personCard = async (
   { keeping: { store, who }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id, private: alone }: { readonly id: string; readonly private?: boolean }
 ): Promise<string> => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? "You don't know them yet."
     : card(person, alone === true ? 'private' : 'shared', clock.now(), who);
@@ -99,7 +94,7 @@ export const purgePerson = async (
   { keeping: { store } }: Pick<PeopleContext, 'keeping'>,
   { id }: { readonly id: string }
 ): Promise<'removed'> => {
-  await store.remove(macroId(id));
+  await store.remove(parseUserId(id, 'id'));
   return 'removed';
 };
 
@@ -116,7 +111,7 @@ export const peopleReport = async (
   { keeping: { store }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id }: { readonly id: string }
 ) => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? null
     : { feeling: feel(person.events, clock.now()), person };
@@ -126,20 +121,20 @@ export const peopleReport = async (
 const CallEvents = z.array(CallEvent);
 
 /**
- * Record what a 1:1 call showed about the person on it, once you've left the
+ * Record what a call showed about the people on it, once you've left the
  * call.
  *
  * `events` is the call's event log: `turn.heard` lines with `who` (a Macro
- * id) and `text`, and `brain.text` lines with what you said. Only a call with
- * one other voice is appraised: on a group call the room guesses who spoke,
- * and a wrong name on a memory is worse than none. `channelId`, the channel
- * a channel's call was in, is accepted and not needed. It makes one model
- * call and can take a minute: start it and don't wait on it.
- * `callId` mustn't be empty.
+ * id) and `text`, and `brain.text` lines with what you said. Everyone heard
+ * gets an entry, a group call included; on a group call only the lines each
+ * person's own listener heard are read. Only a call with one other voice is
+ * private. `channelId` is the channel a
+ * channel's call was in. It makes model calls and can take a minute or two:
+ * start it and don't wait on it. `callId` mustn't be empty.
  */
 export const appraiseCall = async (
   {
-    keeping: { who, appraise },
+    keeping: { who, observe },
     clock,
   }: Pick<PeopleContext, 'keeping' | 'clock'>,
   input: {
@@ -149,13 +144,17 @@ export const appraiseCall = async (
     readonly events: readonly Readonly<Record<string, unknown>>[];
   }
 ) => {
-  const { callId } = input;
+  const { callId, channelId } = input;
   if (callId === '') throw new Error('callId: empty');
   const events = CallEvents.parse(input.events);
   const said = callSaid(events, callId, isoText(clock.now()), who);
-  return said !== undefined && worthAppraising(said.messages)
-    ? appraise(said.messages, said.context)
-    : [];
+  if (said === undefined) return [];
+  return observe({
+    where: channelId ?? callId,
+    messages: said.messages,
+    context: said.context,
+    present: said.present,
+  });
 };
 
 export const peopleModule = module({

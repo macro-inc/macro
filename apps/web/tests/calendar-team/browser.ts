@@ -255,11 +255,7 @@ async function expectRevealedCalendar() {
 async function watchLoadingText() {
   await page.evaluate(() => {
     const seen: string[] = [];
-    const placeholders = [
-      'Loading your team…',
-      'Loading calendars…',
-      'Loading team calendar settings…',
-    ];
+    const placeholders = ['Loading team sharing…', 'Loading calendars…'];
     const check = () => {
       const text = document.body.innerText;
       for (const placeholder of placeholders)

@@ -42,7 +42,7 @@ import { createRoutineStepAuthor } from './routine-step-author';
 import { useChangeSubRoutineIcon } from './routine-sub-routine-icon';
 import {
   openShareRoutineDialog,
-  RoutineTemplatePage,
+  RoutineFromTemplate,
 } from './routine-template';
 import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
@@ -102,7 +102,6 @@ export function RoutineDetail(props: {
       toast.success('Duplicated');
       open(id);
     },
-    onKept: () => toast.success(t('subRoutines.kept')),
   });
   const remove = () => {
     const entity = source.entity();
@@ -116,10 +115,7 @@ export function RoutineDetail(props: {
         created > 0
           ? t('subRoutines.deleteNote', { count: created })
           : undefined,
-      onFinish: () => {
-        toast.success('Deleted');
-        back();
-      },
+      onFinish: back,
       onError: () => toast.failure('Failed to delete'),
     });
   };
@@ -162,7 +158,8 @@ export function RoutineDetail(props: {
     ].filter(Boolean);
     fireAndForget(openChatWithInput(`${mentions.join(' ')} `), 'routines');
   };
-  // Routines run as their owner, so everyone else sees the shared template.
+  // Routines run as their owner, so everyone else gets the shared template
+  // as a new routine of their own to review and create.
   // The server reads a routine only to its owner, so for anyone else the
   // routine never loads and its refused read is what says so. Until then
   // (loading, or a failure that could be passing) the owner's view shows.
@@ -185,7 +182,11 @@ export function RoutineDetail(props: {
     <Show
       when={ownedByViewer()}
       fallback={
-        <RoutineTemplatePage scheduleId={props.scheduleId} onBack={back} />
+        <RoutineFromTemplate
+          scheduleId={props.scheduleId}
+          onCreated={open}
+          onCancel={back}
+        />
       }
     >
       <RoutineDetailView
