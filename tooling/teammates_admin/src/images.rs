@@ -8,14 +8,15 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use hosted_runtimes::domain::image_admin::{
-    Actor, DesiredImage, FamilyStatus, ImageFamily, ImageRelease, ImagesCommand, ImagesOutcome,
-    SourceSha,
+    Actor, ImageFamily, ImageRelease, ImagesCommand, ImagesOutcome, SourceSha,
 };
 use hosted_runtimes::domain::image_upgrade::{ImageFile, ImageVersion};
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 
+use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
+use crate::table;
 
 #[cfg(test)]
 mod test;
@@ -83,15 +84,16 @@ struct Manifest {
 }
 
 /// The `publish` command from the workflow's manifest.
-fn publish(
-    version: ImageVersion,
-    manifest: &Path,
-    by: Actor,
-) -> Result<ImagesCommand, rootcause::Report> {
-    let manifest: Manifest =
-        serde_json::from_slice(&std::fs::read(manifest)?).map_err(|error| {
-            rootcause::report!("the manifest is not an image's files.json: {error}")
-        })?;
+fn publish(version: ImageVersion, manifest: &Path, by: Actor) -> Result<ImagesCommand, Failure> {
+    let manifest: Manifest = serde_json::from_slice(
+        &std::fs::read(manifest).map_err(Failure::failed)?,
+    )
+    .map_err(|error| {
+        Failure::new(
+            Exit::Invalid,
+            rootcause::report!("the manifest is not an image's files.json: {error}"),
+        )
+    })?;
     Ok(ImagesCommand::Publish {
         version,
         source_sha: manifest.source_sha,
@@ -101,45 +103,25 @@ fn publish(
 }
 
 /// Run one `images` subcommand.
-pub async fn run(command: ImagesCommandLine) -> Result<(), rootcause::Report> {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
+pub async fn run(command: ImagesCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
     match command {
         ImagesCommandLine::Status => {
-            match images(&control_plane, ImagesCommand::Status {}).await? {
-                ImagesOutcome::Status { families, upgrade } => {
-                    if families.is_empty() {
-                        println!("no desired image");
-                    }
-                    families.iter().for_each(print_family);
-                    match upgrade {
-                        Some(upgrade) => println!(
-                            "upgrade {} to {}: {}, {}/{} computers finished",
-                            upgrade.id,
-                            upgrade.image,
-                            upgrade.state,
-                            upgrade.finished,
-                            upgrade.computers
-                        ),
-                        None => println!("no upgrade under way"),
-                    }
-                }
-                other => return Err(unexpected(&other)),
-            }
+            let outcome = images(&control_plane, ImagesCommand::Status {}).await?;
+            context.print(&outcome, human)
         }
         ImagesCommandLine::Releases => {
-            match images(&control_plane, ImagesCommand::Releases {}).await? {
-                ImagesOutcome::Releases { releases } => releases.iter().for_each(print_release),
-                other => return Err(unexpected(&other)),
-            }
+            let outcome = images(&control_plane, ImagesCommand::Releases {}).await?;
+            context.print(&outcome, human)
         }
         ImagesCommandLine::Publish {
             version,
             manifest,
             by,
-        } => match images(&control_plane, publish(version, &manifest, by)?).await? {
-            ImagesOutcome::Published { release } => print_release(&release),
-            other => return Err(unexpected(&other)),
-        },
+        } => {
+            let outcome = images(&control_plane, publish(version, &manifest, by)?).await?;
+            context.print(&outcome, human)
+        }
         ImagesCommandLine::SetDesired {
             family,
             version,
@@ -157,70 +139,121 @@ pub async fn run(command: ImagesCommandLine) -> Result<(), rootcause::Report> {
                     other => return Err(unexpected(&other)),
                 },
             };
-            if !yes {
-                let from = expected
-                    .as_ref()
-                    .map_or_else(|| "unset".to_owned(), ToString::to_string);
-                confirm::typed(
-                    &format!("Move every {family} computer from {from} to {version}"),
-                    version.as_str(),
-                )?;
-            }
+            let from = expected
+                .as_ref()
+                .map_or_else(|| "unset".to_owned(), ToString::to_string);
+            confirm::confirmed(
+                yes,
+                &format!("Move every {family} computer from {from} to {version}"),
+                version.as_str(),
+            )?;
             let command = ImagesCommand::SetDesired {
                 family,
                 version,
                 expected,
                 by,
             };
-            match images(&control_plane, command).await? {
-                ImagesOutcome::Desired { desired } => print_desired(&desired),
-                other => return Err(unexpected(&other)),
-            }
+            let outcome = images(&control_plane, command).await?;
+            context.print(&outcome, human)
         }
     }
-    Ok(())
 }
 
 async fn images(
     control_plane: &ControlPlane,
     command: ImagesCommand,
-) -> Result<ImagesOutcome, rootcause::Report> {
+) -> Result<ImagesOutcome, Failure> {
     match control_plane.run(&AdminCommand::Images(command)).await? {
         AdminOutcome::Images(outcome) => Ok(outcome),
-        other => Err(rootcause::report!(
+        other => Err(Failure::failed(format!(
             "the harness answered another area's outcome: {other:?}"
-        )),
+        ))),
     }
 }
 
-fn unexpected(outcome: &ImagesOutcome) -> rootcause::Report {
-    rootcause::report!("the harness answered another command's outcome: {outcome:?}")
+fn unexpected(outcome: &ImagesOutcome) -> Failure {
+    Failure::failed(format!(
+        "the harness answered another command's outcome: {outcome:?}"
+    ))
 }
 
-fn print_desired(desired: &DesiredImage) {
-    println!(
-        "desired {} image {} (set by {} at {})",
-        desired.family,
-        desired.version,
-        desired.set_by.as_str(),
-        desired.set_at
-    );
+/// An outcome as people read it.
+fn human(outcome: &ImagesOutcome) -> String {
+    match outcome {
+        ImagesOutcome::Status { families, upgrade } => {
+            let families = if families.is_empty() {
+                "no desired image".to_owned()
+            } else {
+                table::render(
+                    &[
+                        "FAMILY",
+                        "DESIRED",
+                        "CONVERGED",
+                        "DRIFTED",
+                        "SET BY",
+                        "SET AT",
+                    ],
+                    &families
+                        .iter()
+                        .map(|status| {
+                            vec![
+                                status.desired.family.to_string(),
+                                status.desired.version.to_string(),
+                                status.converged.to_string(),
+                                status.drifted.to_string(),
+                                status.desired.set_by.as_str().to_owned(),
+                                status.desired.set_at.to_string(),
+                            ]
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            };
+            let upgrade = upgrade.as_ref().map_or_else(
+                || "no upgrade under way".to_owned(),
+                |upgrade| {
+                    format!(
+                        "upgrade {} to {}: {}, {}/{} computers finished",
+                        upgrade.id,
+                        upgrade.image,
+                        upgrade.state,
+                        upgrade.finished,
+                        upgrade.computers
+                    )
+                },
+            );
+            format!("{families}\n{upgrade}")
+        }
+        ImagesOutcome::Releases { releases } => releases_table(releases),
+        ImagesOutcome::Published { release } => releases_table(std::slice::from_ref(release)),
+        ImagesOutcome::Desired { desired } => format!(
+            "desired {} image {} (set by {} at {})",
+            desired.family,
+            desired.version,
+            desired.set_by.as_str(),
+            desired.set_at
+        ),
+    }
 }
 
-fn print_family(status: &FamilyStatus) {
-    print_desired(&status.desired);
-    println!(
-        "  {} computers on it, {} on another image",
-        status.converged, status.drifted
-    );
-}
-
-fn print_release(release: &ImageRelease) {
-    println!(
-        "{} from {} (published by {} at {})",
-        release.version,
-        release.source_sha.as_str(),
-        release.published_by.as_str(),
-        release.published_at
-    );
+fn releases_table(releases: &[ImageRelease]) -> String {
+    table::render(
+        &[
+            "VERSION",
+            "SOURCE",
+            "STAGED",
+            "PUBLISHED BY",
+            "PUBLISHED AT",
+        ],
+        &releases
+            .iter()
+            .map(|release| {
+                vec![
+                    release.version.to_string(),
+                    release.source_sha.as_str().to_owned(),
+                    release.published_by.as_str().to_owned(),
+                    release.published_at.to_string(),
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
 }

@@ -20,6 +20,7 @@ use teammates_control::domain::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 
@@ -117,21 +118,12 @@ fn set_desired(choice: Choice, expected: Option<Version>) -> RuntimeCommand {
 }
 
 /// Run one `runtime` subcommand.
-pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
-    // Releases are build artifacts: no control plane is involved.
-    #[cfg(feature = "release")]
-    let command = match command {
-        RuntimeCommandLine::Publish(args) => return publish::run(args).await,
-        command => command,
-    };
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
+pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
     match command {
         RuntimeCommandLine::Desired => {
-            print_desired(
-                desired(&control_plane, RuntimeCommand::Desired {})
-                    .await?
-                    .as_ref(),
-            );
+            let outcome = runtime(&control_plane, RuntimeCommand::Desired {}).await?;
+            context.print(&outcome, human)
         }
         RuntimeCommandLine::SetDesired {
             choice,
@@ -140,25 +132,24 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
         } => {
             let expected = match expected {
                 Some(Expected(expected)) => expected,
-                None => desired(&control_plane, RuntimeCommand::Desired {})
+                None => desired(&control_plane)
                     .await?
                     .and_then(|desired| desired.version),
             };
-            if !yes {
-                let to = match &choice.0 {
-                    RuntimeChoice::Newest => "newest".to_owned(),
-                    RuntimeChoice::Version { version } => version.to_string(),
-                };
-                let from = expected
-                    .as_ref()
-                    .map_or_else(|| "unset".to_owned(), ToString::to_string);
-                confirm::typed(&format!("Move every computer from {from} to {to}"), &to)?;
-            }
-            print_desired(
-                desired(&control_plane, set_desired(choice, expected))
-                    .await?
-                    .as_ref(),
-            );
+            let to = match &choice.0 {
+                RuntimeChoice::Newest => "newest".to_owned(),
+                RuntimeChoice::Version { version } => version.to_string(),
+            };
+            let from = expected
+                .as_ref()
+                .map_or_else(|| "unset".to_owned(), ToString::to_string);
+            confirm::confirmed(
+                yes,
+                &format!("Move every computer from {from} to {to}"),
+                &to,
+            )?;
+            let outcome = runtime(&control_plane, set_desired(choice, expected)).await?;
+            context.print(&outcome, human)
         }
         RuntimeCommandLine::Update {
             computer,
@@ -166,80 +157,77 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
             wait,
             yes,
         } => {
-            let bundle: RuntimeBundle =
-                serde_json::from_slice(&Zeroizing::new(std::fs::read(request)?))
-                    .map_err(|_| rootcause::report!("the request is not a runtime bundle"))?;
-            let confirm = if yes {
-                computer
-            } else {
-                let typed = confirm::answer(
-                    &format!("Update computer {computer} to this build"),
-                    &computer.to_string(),
-                )?;
-                typed
-                    .parse()
-                    .map_err(|_| rootcause::report!("not confirmed: nothing changed"))?
-            };
-            let id = match runtime(
+            let bundle: RuntimeBundle = serde_json::from_slice(&Zeroizing::new(
+                std::fs::read(request).map_err(Failure::failed)?,
+            ))
+            .map_err(|_| {
+                Failure::new(
+                    Exit::Invalid,
+                    rootcause::report!("the request is not a runtime bundle"),
+                )
+            })?;
+            confirm::confirmed(
+                yes,
+                &format!("Update computer {computer} to this build"),
+                &computer.to_string(),
+            )?;
+            let outcome = runtime(
                 &control_plane,
                 RuntimeCommand::Update {
                     computer,
                     bundle,
-                    confirm,
+                    confirm: computer,
                 },
             )
-            .await?
-            {
-                RuntimeOutcome::Recorded { id } => id,
-                RuntimeOutcome::NotFromBucket => {
-                    return Err(rootcause::report!(
-                        "the bundle is not from this deployment's runtime bucket"
-                    ));
+            .await?;
+            context.print(&outcome, human)?;
+            match outcome {
+                RuntimeOutcome::Recorded { id } if wait => {
+                    wait_for(&control_plane, id, context).await
                 }
-                RuntimeOutcome::Ineligible => {
-                    return Err(rootcause::report!(
-                        "computer {computer} is not a running agent teammate's, \
-                         or something else holds it"
-                    ));
-                }
-                other => return Err(unexpected(&other)),
-            };
-            println!("runtime update {id} recorded");
-            if wait {
-                return wait_for(&control_plane, id).await;
+                RuntimeOutcome::Recorded { .. } => Ok(()),
+                RuntimeOutcome::NotFromBucket | RuntimeOutcome::Ineligible => Err(Failure::new(
+                    Exit::Refused,
+                    rootcause::report!("computer {computer}'s update was not recorded"),
+                )),
+                other => Err(unexpected(&other)),
             }
         }
-        RuntimeCommandLine::Status { id } => match status(&control_plane, id).await? {
-            Some(outcome) => println!("runtime update {id}: {}", outcome.as_ref()),
-            None => println!("runtime update {id}: pending"),
-        },
-        #[cfg(feature = "release")]
-        RuntimeCommandLine::Publish(_) => {
-            return Err(rootcause::report!(
-                "runtime publish runs without a control plane"
-            ));
+        RuntimeCommandLine::Status { id } => {
+            let outcome = runtime(&control_plane, RuntimeCommand::Status { id }).await?;
+            context.print(&outcome, human)
         }
-    }
-    Ok(())
-}
-
-async fn runtime(
-    control_plane: &ControlPlane,
-    command: RuntimeCommand,
-) -> Result<RuntimeOutcome, rootcause::Report> {
-    match control_plane.run(&AdminCommand::Runtime(command)).await? {
-        AdminOutcome::Runtime(outcome) => Ok(outcome),
-        other => Err(rootcause::report!(
-            "the control_plane answered another area's outcome: {other:?}"
+        // `main` runs it before choosing an environment.
+        #[cfg(feature = "release")]
+        RuntimeCommandLine::Publish(_) => Err(Failure::new(
+            Exit::Usage,
+            rootcause::report!("runtime publish runs without a control plane"),
         )),
     }
 }
 
-async fn desired(
+/// `runtime publish`: releases are build artifacts, so no environment or
+/// control plane is involved.
+#[cfg(feature = "release")]
+pub async fn release(args: publish::PublishArgs) -> Outcome {
+    publish::run(args).await.map_err(Into::into)
+}
+
+/// One runtime command's outcome.
+pub async fn runtime(
     control_plane: &ControlPlane,
     command: RuntimeCommand,
-) -> Result<Option<DesiredRuntime>, rootcause::Report> {
-    match runtime(control_plane, command).await? {
+) -> Result<RuntimeOutcome, Failure> {
+    match control_plane.run(&AdminCommand::Runtime(command)).await? {
+        AdminOutcome::Runtime(outcome) => Ok(outcome),
+        other => Err(Failure::failed(format!(
+            "the harness answered another area's outcome: {other:?}"
+        ))),
+    }
+}
+
+async fn desired(control_plane: &ControlPlane) -> Result<Option<DesiredRuntime>, Failure> {
+    match runtime(control_plane, RuntimeCommand::Desired {}).await? {
         RuntimeOutcome::Desired { desired } => Ok(desired),
         other => Err(unexpected(&other)),
     }
@@ -248,47 +236,74 @@ async fn desired(
 async fn status(
     control_plane: &ControlPlane,
     id: Uuid,
-) -> Result<Option<RuntimeUpdateOutcome>, rootcause::Report> {
+) -> Result<Option<RuntimeUpdateOutcome>, Failure> {
     match runtime(control_plane, RuntimeCommand::Status { id }).await? {
         RuntimeOutcome::Status { result, .. } => Ok(result),
         other => Err(unexpected(&other)),
     }
 }
 
-fn unexpected(outcome: &RuntimeOutcome) -> rootcause::Report {
-    rootcause::report!("the control_plane answered another command's outcome: {outcome:?}")
+fn unexpected(outcome: &RuntimeOutcome) -> Failure {
+    Failure::failed(format!(
+        "the harness answered another command's outcome: {outcome:?}"
+    ))
 }
 
-fn print_desired(desired: Option<&DesiredRuntime>) {
-    let Some(desired) = desired else {
-        println!("no desired runtime: computers keep their image's runtime");
-        return;
-    };
-    let version = desired
-        .version
-        .as_ref()
-        .map_or_else(|| "unset".to_owned(), ToString::to_string);
-    let follows = if desired.follow_newest {
-        format!(", following the newest {}.x", desired.major)
-    } else {
-        String::new()
-    };
-    println!(
-        "desired runtime {version}{follows} (since {})",
-        desired.updated_at
-    );
-    if let Some(rolling) = &desired.rolling {
-        println!("  rolling {rolling}");
+/// An outcome as people read it.
+pub fn human(outcome: &RuntimeOutcome) -> String {
+    match outcome {
+        RuntimeOutcome::Desired { desired: None } => {
+            "no desired runtime: computers keep their image's runtime".to_owned()
+        }
+        RuntimeOutcome::Desired {
+            desired: Some(desired),
+        } => {
+            let version = desired
+                .version
+                .as_ref()
+                .map_or_else(|| "unset".to_owned(), ToString::to_string);
+            let follows = if desired.follow_newest {
+                format!(", following the newest {}.x", desired.major)
+            } else {
+                String::new()
+            };
+            let rolling = desired
+                .rolling
+                .as_ref()
+                .map_or_else(String::new, |rolling| format!("; rolling {rolling}"));
+            format!(
+                "desired runtime {version}{follows} (since {}){rolling}",
+                desired.updated_at
+            )
+        }
+        RuntimeOutcome::Recorded { id } => format!("runtime update {id} recorded"),
+        RuntimeOutcome::NotFromBucket => {
+            "not recorded: the bundle is not from this deployment's runtime bucket".to_owned()
+        }
+        RuntimeOutcome::Ineligible => {
+            "not recorded: the computer is not a running agent teammate's, or something else holds it"
+                .to_owned()
+        }
+        RuntimeOutcome::Status { id, result } => format!(
+            "runtime update {id}: {}",
+            result.as_ref().map_or("pending", |result| result.as_ref())
+        ),
     }
 }
 
 /// Ask for `id`'s outcome until it has one.
-async fn wait_for(control_plane: &ControlPlane, id: Uuid) -> Result<(), rootcause::Report> {
+async fn wait_for(control_plane: &ControlPlane, id: Uuid, context: Context) -> Outcome {
     let deadline = tokio::time::Instant::now() + WAIT_LIMIT;
     loop {
-        if let Some(outcome) = status(control_plane, id).await? {
-            println!("runtime update {id}: {}", outcome.as_ref());
-            return match outcome {
+        if let Some(result) = status(control_plane, id).await? {
+            context.print(
+                &RuntimeOutcome::Status {
+                    id,
+                    result: Some(result),
+                },
+                human,
+            )?;
+            return match result {
                 RuntimeUpdateOutcome::Applied => Ok(()),
                 RuntimeUpdateOutcome::Refused
                 | RuntimeUpdateOutcome::RolledBack
@@ -296,13 +311,17 @@ async fn wait_for(control_plane: &ControlPlane, id: Uuid) -> Result<(), rootcaus
                 | RuntimeUpdateOutcome::Expired
                 | RuntimeUpdateOutcome::NeedsOperator
                 | RuntimeUpdateOutcome::Busy
-                | RuntimeUpdateOutcome::Incompatible => {
-                    Err(rootcause::report!("runtime update {id} did not apply"))
-                }
+                | RuntimeUpdateOutcome::Incompatible => Err(Failure::new(
+                    Exit::Failed,
+                    rootcause::report!("runtime update {id} did not apply"),
+                )),
             };
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err(rootcause::report!("runtime update {id} has no outcome yet"));
+            return Err(Failure::new(
+                Exit::Unavailable,
+                rootcause::report!("runtime update {id} has no outcome yet"),
+            ));
         }
         tokio::time::sleep(WAIT_INTERVAL).await;
     }

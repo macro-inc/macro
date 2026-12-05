@@ -58,12 +58,12 @@ is refused if the host changed since it was read. Incoherent settings
 
 ```bash
 # Admit more awake memory on one host.
-teammates_admin hosts edit fc-host-1 --ram-allocation-percent 500
+teammates_admin --env <env> hosts edit fc-host-1 --ram-allocation-percent 500
 # Hibernate earlier and stop admitting sooner.
-teammates_admin hosts edit fc-host-1 \
+teammates_admin --env <env> hosts edit fc-host-1 \
   --memory-low-watermark-percent 65 --memory-high-watermark-percent 75
 # Stop new purchases landing on a host (computers on it keep running).
-teammates_admin hosts edit fc-host-1 --admitting false
+teammates_admin --env <env> hosts edit fc-host-1 --admitting false
 ```
 
 - Admission reads the row on every start: watermark and freshness changes
