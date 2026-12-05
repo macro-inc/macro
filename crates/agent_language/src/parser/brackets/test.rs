@@ -114,6 +114,14 @@ fn regular_expressions_and_division() {
     closes_at_end("(.5 / 2 / (c))");
     closes_at_end("(1_0 / 2 / (c))");
     closes_at_end("(a++ / 2 / (c))");
+    closes_at_end("(b! / 2 / (c))");
+    closes_at_end("(b.x! / 2 / (c))");
+    closes_at_end("(b?.x! / 2 / (c))");
+    closes_at_end("((b)! / 2 / (c))");
+    closes_at_end("(b.x()! / 2 / (c))");
+    closes_at_end("(b!! / 2 / (c))");
+    closes_at_end("(!/)/.test(s))");
+    closes_at_end("(a !== /)/)");
     closes_at_end("(a-- / 2 / (c))");
     closes_at_end("([...a] / 2 / (c))");
     closes_at_end("(o.if (a) / 2 / (c))");

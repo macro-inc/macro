@@ -91,6 +91,7 @@ fn arrow_functions() {
         "const o = { delete: 4, in: 2, typeof: 2, return: 2, void: 2, if: 2 }; const f = (x = o.delete / 2, y = o?.delete / 2, z = o.in / o.typeof / o.return / o.void) => x;",
         "const o = { if: (k: number) => k }; const f = (x = o.if(2) / 2) => x;",
         "const f = (x = [...xs].length / 2, y = [...typeof a].length) => x;",
+        "const o = { x: 4, m: () => 4 }; const f = (p = o! / 2, q = o.x! / 2, r = o?.x! / 2, t = (o)! / 2, u = o.m()! / 2) => p;",
         // Parentheses that start like parameters but are expressions.
         "const y = ([...[]] && 1);",
         "const y = ([...[a]]);",

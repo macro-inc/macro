@@ -7,6 +7,8 @@
 //! Cases per property: 256, or `PROPTEST_CASES` (e.g. 20000 for a nightly
 //! run).
 
+#[path = "support/parentheses.rs"]
+mod parentheses;
 #[path = "support/table_strategy.rs"]
 mod table_strategy;
 
@@ -241,4 +243,58 @@ fn adversarial_nesting_parses_in_linear_time() {
             started.elapsed()
         );
     }
+}
+
+/// The bracket scan's reading of each `(` equals the tree's: generated
+/// programs in every layout (at least 3000, or `PROPTEST_CASES`) and the
+/// section 8 examples.
+#[test]
+fn the_bracket_scan_agrees_with_the_parser() {
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::{Config as RunnerConfig, TestRunner};
+
+    // At least 3000 cases; more with PROPTEST_CASES.
+    let cases = ProptestConfig::default().cases.max(3000);
+    let mut runner = TestRunner::new_with_rng(
+        RunnerConfig::default(),
+        proptest::test_runner::TestRng::deterministic_rng(
+            proptest::test_runner::RngAlgorithm::ChaCha,
+        ),
+    );
+    let strategy = bytes();
+    let mut checked = 0usize;
+    for _ in 0..cases {
+        let input = strategy.new_tree(&mut runner).unwrap().current();
+        let mut u = Unstructured::new(&input);
+        let generated = program(&mut u, &Config::default());
+        for src in [
+            generated.render(Layout::Compact),
+            generated.render(Layout::Pretty),
+            generated.render_random(&mut u),
+        ] {
+            let module = match parse(&src) {
+                Ok(module) => module,
+                Err(diagnostics) => panic!("generated program refused:\n{src}\n{diagnostics:?}"),
+            };
+            let found = parentheses::disagreements(&src, &module);
+            assert!(found.is_empty(), "{src}\n{found:#?}");
+            checked += src.matches('(').count();
+        }
+    }
+
+    let spec = include_str!("../../../docs/design/agent-language.md");
+    let start = spec.find("## 8. Example programs").unwrap();
+    let end = spec.find("## 9. Open questions").unwrap();
+    for block in spec[start..end]
+        .split("```typescript\n")
+        .skip(1)
+        .filter_map(|b| b.split("```").next())
+    {
+        if block.contains("export async function main") {
+            let module = parse(block).unwrap();
+            let found = parentheses::disagreements(block, &module);
+            assert!(found.is_empty(), "{block}\n{found:#?}");
+        }
+    }
+    assert!(checked > 10_000, "only {checked} parentheses checked");
 }

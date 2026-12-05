@@ -5,15 +5,29 @@
 //! One scan from a `(` records the match of every `(` inside it, so each byte
 //! is scanned at most once however deep the nesting. The scan knows strings,
 //! templates (with nested substitutions), comments and regular expressions.
-//! Whether a `/` starts a regular expression follows ECMAScript's choice of
-//! goal symbol, decided by the token before it: after an operand (a name, a
-//! number, a string, a template, a regular expression, `)`, `]`, an object
-//! literal's `}`, a postfix `++`/`--`) it is division; after an operator,
-//! punctuator or keyword such as `return`/`typeof`/`await`, and at the start
-//! of a statement (after `;`, a block's `}`, the `)` of an `if`/`while`/
-//! `for`/`catch` head), it starts a regular expression. A scan that cannot
-//! finish (an unclosed string, mismatched brackets) reports nothing, and the
-//! text is parsed as an expression, which then reports the real error.
+//! A scan that cannot finish (an unclosed string, mismatched brackets)
+//! reports nothing, and the text is parsed as an expression, which then
+//! reports the real error.
+//!
+//! Whether a `/` divides or starts a regular expression follows ECMAScript's
+//! choice of goal symbol, from one state: whether the previous token ends an
+//! operand (`Previous::Operand`).
+//!
+//! | Previous token | Ends an operand |
+//! | --- | --- |
+//! | a name that is not one of `REGEX_AFTER_WORDS` (`this`, `null`, `x`) | yes |
+//! | any word after `.` or `?.` (`b.delete`) | yes |
+//! | a number (`7.`, `1e+3`, `.5`, `0x1F`), a string, a template's end, a regular expression | yes |
+//! | `)` closing an expression; `]` | yes |
+//! | `}` closing an object literal | yes |
+//! | postfix `!`, `++` or `--` (after a token that ends an operand) | yes |
+//! | `)` of an `if`/`while`/`for`/`for await`/`catch` head; a block's `}`; `;`; `=>` | no (a statement or body starts) |
+//! | one of `REGEX_AFTER_WORDS` (`return`, `typeof`, `await`, …) | no |
+//! | any other punctuator or operator, `${`, prefix `!`/`++`/`--`, `...` | no |
+//!
+//! A `{` opens a block after a statement head's `)`, any other `)` (a
+//! function body), `=>`, `;`, a block's `{` or `}`, or `do`/`else`/`try`/
+//! `finally`; anywhere else it opens an object literal.
 
 use super::Parser;
 
@@ -345,6 +359,14 @@ impl Scan<'_> {
                     // `++` / `--` keep what came before: after an operand they
                     // are postfix, before one prefix.
                     index += 2;
+                }
+                b'!' if self.at(index + 1) != Some(b'=') => {
+                    // `!` after an operand is TypeScript's postfix non-null
+                    // (`b! / 2`); before one it is `not`.
+                    index += 1;
+                    if previous != Previous::Operand {
+                        previous = Previous::Punctuator;
+                    }
                 }
                 b'.' if self.at(index + 1).is_some_and(|b| b.is_ascii_digit()) => {
                     // `.5`: a number.
