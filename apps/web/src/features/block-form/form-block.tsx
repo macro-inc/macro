@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 /**
  * App-facing entry for the `form` block. It reads the legacy block state once
  * (id, params, split) and hands identity, capabilities and host actions to
@@ -22,6 +21,7 @@ import { openExternalUrl } from '@core/util/url';
 import { useCopyLink } from '@core/util/useCopyLink';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { useFormSharePermissionsQuery } from '@queries/storage/forms';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show } from 'solid-js';
 import type { FormTab } from './components/form-tabs';
 import { FormProvider } from './context/form-context';
@@ -206,7 +206,11 @@ function FormCardContent() {
         fallback={
           <Show
             when={source.failure()}
-            fallback={<ListSkeleton.Bar class="h-24 w-full rounded-xl" />}
+            fallback={
+              <Skeleton.Root label="Loading form">
+                <Skeleton.Box radius="xl" class="h-24 w-full" />
+              </Skeleton.Root>
+            }
           >
             <p class="p-3 text-sm text-ink-muted">This form isn’t available.</p>
           </Show>
