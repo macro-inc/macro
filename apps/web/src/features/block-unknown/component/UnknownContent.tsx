@@ -1,7 +1,6 @@
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import ShareFat from '@icon/share.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
-import { Button } from '@ui';
+import { Button, Spinner } from '@ui';
 import { Show } from 'solid-js';
 
 export function UnknownContent(props: {
@@ -28,7 +27,7 @@ export function UnknownContent(props: {
               class="flex flex-col items-center gap-2 text-center text-lg"
               data-testid="legacy-office-converting"
             >
-              <LoadingSpinner class="size-5" />
+              <Spinner decorative />
               <div>
                 Converting <span class="text-ink-muted">{props.fileName}</span>{' '}
                 to a {convertingTo()}…

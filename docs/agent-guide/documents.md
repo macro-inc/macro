@@ -256,7 +256,7 @@ finishes. Previews become selectable image nodes after upload and remote loading
 succeed; a failed upload removes its preview and reports the failure. Verify with
 a slow upload, then undo/redo the inserted batch and reopen the canvas. Blob URLs
 must never enter the saved scene. When opening a canvas, image nodes show a
-`skeleton-shimmer bg-skeleton` placeholder at their saved size until the image
+skeleton placeholder at their saved size until the image
 loads; this also applies to read-only embeds. Failed image requests display
 “Media unavailable” instead of an indefinite skeleton.
 

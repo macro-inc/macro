@@ -12,8 +12,10 @@ import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
+import { PptxSkeleton } from './components/pptx-skeleton';
 
 export const definition = defineBlock({
+  loading: PptxSkeleton,
   name: 'pptx',
   description: 'view and edit PowerPoint presentations',
   accepted: {

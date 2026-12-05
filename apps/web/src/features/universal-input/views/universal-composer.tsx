@@ -4,6 +4,7 @@ import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Select, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
   createUniqueId,
@@ -243,9 +244,14 @@ export function UniversalComposer(props: {
               properties={
                 <Suspense
                   fallback={
-                    <span class="text-xs text-ink-muted">
-                      Loading task properties…
-                    </span>
+                    <Skeleton.Root
+                      label="Loading task properties"
+                      class="flex gap-2"
+                    >
+                      <Skeleton.Box radius="full" class="h-6 w-20" />
+                      <Skeleton.Box radius="full" class="h-6 w-24" />
+                      <Skeleton.Box radius="full" class="h-6 w-16" />
+                    </Skeleton.Root>
                   }
                 >
                   {props.taskFields}

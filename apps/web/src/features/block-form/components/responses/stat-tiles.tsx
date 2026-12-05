@@ -1,3 +1,4 @@
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 
 export type StatTile = { label: string; value: string; hint?: string };
@@ -17,7 +18,9 @@ export function StatTiles(props: {
               <Show
                 when={!props.loading}
                 fallback={
-                  <span class="skeleton-shimmer inline-block h-6 w-10 rounded-full bg-skeleton" />
+                  <Skeleton.Root label={`Loading ${tile.label}`}>
+                    <Skeleton.Line size="lg" width={40} />
+                  </Skeleton.Root>
                 }
               >
                 {tile.value}
