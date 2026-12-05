@@ -40,9 +40,28 @@ fn input(id: u128) -> ImapConnectRequest {
     ImapConnectRequest {
         request_id: Uuid::from_u128(id),
         link_id: None,
+        email_address: owner_email(),
         imap: login.clone(),
         smtp: login,
         confirmed_hosts: vec!["mail.example.com".into()],
+    }
+}
+fn owner_email() -> EmailStr<'static> {
+    address("owner@example.com")
+}
+fn address(email: &str) -> EmailStr<'static> {
+    EmailStr::try_from(email.to_owned()).unwrap()
+}
+fn reconnect_input(link: Uuid) -> ImapConnectRequest {
+    ImapConnectRequest {
+        link_id: Some(link),
+        ..input(9)
+    }
+}
+fn at(id: u128, email: &str) -> ImapConnectRequest {
+    ImapConnectRequest {
+        email_address: address(email),
+        ..input(id)
     }
 }
 
@@ -58,7 +77,7 @@ async fn promotion_is_inactive_until_activated_replayable_and_cannot_resurrect_d
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let attempt = repo
-        .reserve(&actor, "owner", &request, &verification)
+        .reserve(&actor, "owner", &request, &owner_email(), &verification)
         .await
         .unwrap();
     let active = sqlx::query_scalar!(
@@ -131,7 +150,8 @@ async fn promotion_is_inactive_until_activated_replayable_and_cannot_resurrect_d
         Err(ImapConnectionError::Changed)
     ));
     assert!(matches!(
-        repo.preflight(&actor, Some(attempt.binding.link_id)).await,
+        repo.preflight(&actor, &reconnect_input(attempt.binding.link_id))
+            .await,
         Err(ImapConnectionError::Changed)
     ));
 }
@@ -146,13 +166,14 @@ async fn reservation_serializes_provider_collisions_and_abandons_only_inactive_p
         id: Uuid::from_u128(3),
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
-    repo.preflight(&actor, None).await.unwrap();
+    repo.preflight(&actor, &input(9)).await.unwrap();
     assert!(matches!(
-        repo.preflight(&actor, Some(Uuid::now_v7())).await,
+        repo.preflight(&actor, &reconnect_input(Uuid::now_v7()))
+            .await,
         Err(ImapConnectionError::Changed)
     ));
     let attempt = repo
-        .reserve(&actor, "owner", &input(2), &verification)
+        .reserve(&actor, "owner", &input(2), &owner_email(), &verification)
         .await
         .unwrap();
     assert!(matches!(
@@ -194,11 +215,11 @@ async fn reservation_serializes_provider_collisions_and_abandons_only_inactive_p
     .await
     .unwrap();
     assert!(matches!(
-        repo.preflight(&actor, None).await,
+        repo.preflight(&actor, &input(9)).await,
         Err(ImapConnectionError::ProviderConflict)
     ));
     assert!(matches!(
-        repo.reserve(&actor, "owner", &input(5), &verification)
+        repo.reserve(&actor, "owner", &input(5), &owner_email(), &verification)
             .await,
         Err(ImapConnectionError::ProviderConflict)
     ));
@@ -232,7 +253,8 @@ async fn reservation_rejects_a_reused_request_id_without_leaving_a_link(db: PgPo
     .unwrap();
 
     assert!(matches!(
-        repo.reserve(&actor, "owner", &input, &verification).await,
+        repo.reserve(&actor, "owner", &input, &owner_email(), &verification)
+            .await,
         Err(ImapConnectionError::Changed)
     ));
     let links = sqlx::query_scalar!(
@@ -254,7 +276,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let first = repo
-        .reserve(&actor, "owner", &input(2), &verification)
+        .reserve(&actor, "owner", &input(2), &owner_email(), &verification)
         .await
         .unwrap();
     let first_lease = repo.lease(&first).await.unwrap();
@@ -323,7 +345,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
     let mut request = input(4);
     request.link_id = Some(first.binding.link_id);
     let attempt = repo
-        .reserve(&actor, "owner", &request, &verification)
+        .reserve(&actor, "owner", &request, &owner_email(), &verification)
         .await
         .unwrap();
     let attempt_lease = repo.lease(&attempt).await.unwrap();
@@ -372,6 +394,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
     );
 }
 
+mod multi_address;
 mod recovery;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -467,7 +490,7 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let initial = repo
-        .reserve(&actor, "owner", &input(2), &verification)
+        .reserve(&actor, "owner", &input(2), &owner_email(), &verification)
         .await
         .unwrap();
     let link = repo
@@ -574,7 +597,7 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
     let mut reconnect = input(4);
     reconnect.link_id = Some(link);
     let fresh = repo
-        .reserve(&actor, "owner", &reconnect, &verification)
+        .reserve(&actor, "owner", &reconnect, &owner_email(), &verification)
         .await
         .unwrap();
     repo.activate(&repo.lease(&fresh).await.unwrap())

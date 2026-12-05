@@ -1,10 +1,11 @@
-//! Verified-address IMAP connection and retry-safe promotion into durable streams.
+//! IMAP connection at any address the actor has credentials for, and
+//! retry-safe promotion into durable streams. A link is private to its actor.
 
 use imap_engine::domain::models::{
     Binding, ConnectRequest, Discovery, DiscoverySteer, Login, Verification, VerifyRequest,
 };
 use macro_user_id::{
-    cowlike::{ArcCowStr, CowLike},
+    cowlike::ArcCowStr,
     email::{Email, EmailStr, ReadEmailParts},
     user_id::MacroUserIdStr,
 };
@@ -20,12 +21,24 @@ pub struct ImapConnectRequest {
     pub request_id: Uuid,
     /// Required by a reconnect surface to reject stale settings dialogs.
     pub link_id: Option<Uuid>,
+    /// Mailbox address; a reconnect must repeat its link's address.
+    #[cfg_attr(feature = "axum", schema(value_type = String, format = Email))]
+    pub email_address: EmailStr<'static>,
     /// IMAP login.
     pub imap: Login,
     /// SMTP login.
     pub smtp: Login,
     /// Endpoints the user explicitly approved before credentials leave Macro.
     pub confirmed_hosts: Vec<String>,
+}
+
+/// Discovery for a typed address; it is never stored.
+#[derive(serde::Deserialize)]
+#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ImapDiscoverRequest {
+    #[cfg_attr(feature = "axum", schema(value_type = String, format = Email))]
+    pub email_address: EmailStr<'static>,
 }
 
 /// A durable promotion attempt has no plaintext credentials.
@@ -84,18 +97,21 @@ pub trait ImapConnectionRepository: Send + Sync + 'static {
         actor: &MacroUserIdStr<'_>,
         request: Uuid,
     ) -> impl Future<Output = Result<Option<ImapConnectionAttempt>, ImapConnectionError>> + Send;
-    /// Reject an inadmissible new attempt before contacting the mail provider.
+    /// Reject an inadmissible new attempt before contacting the mail provider,
+    /// considering only links the actor owns or can access. Returns the address
+    /// to verify: a reconnect's stored address, else the requested one.
     /// The reservation repeats these checks under its locks.
     fn preflight(
         &self,
         actor: &MacroUserIdStr<'_>,
-        link_id: Option<Uuid>,
-    ) -> impl Future<Output = Result<(), ImapConnectionError>> + Send;
+        input: &ImapConnectRequest,
+    ) -> impl Future<Output = Result<EmailStr<'static>, ImapConnectionError>> + Send;
     fn reserve(
         &self,
         actor: &MacroUserIdStr<'_>,
         credential_owner: &str,
         input: &ImapConnectRequest,
+        email: &EmailStr<'static>,
         verification: &Verification,
     ) -> impl Future<Output = Result<ImapConnectionAttempt, ImapConnectionError>> + Send;
     /// Interactive retries acquire the same lease as background recovery.
@@ -134,8 +150,10 @@ pub trait ImapConnectionGateway: Send + Sync + 'static {
         &self,
         email: &Email<ArcCowStr<'_>>,
     ) -> impl Future<Output = Result<Discovery, ImapConnectionError>> + Send;
+    /// Admitted per actor: any domain may be typed.
     fn discover(
         &self,
+        actor: &MacroUserIdStr<'_>,
         email: &Email<ArcCowStr<'_>>,
     ) -> impl Future<Output = Result<Discovery, ImapConnectionError>> + Send;
     fn verify(
@@ -170,9 +188,9 @@ pub struct ImapConnectionService<R, G, F> {
     pub enrollment: F,
 }
 
-fn is_private_relay(actor: &MacroUserIdStr<'_>) -> bool {
-    actor
-        .email_part()
+/// A forwarding alias, not a mailbox anyone can log in to.
+fn is_private_relay<T: ReadEmailParts>(email: &T) -> bool {
+    email
         .domain_part()
         .eq_ignore_ascii_case("privaterelay.appleid.com")
 }
@@ -186,7 +204,7 @@ impl<R: ImapConnectionRepository, G: ImapConnectionGateway, F: ImapConnectionEnr
         actor: &MacroUserIdStr<'_>,
     ) -> Result<ImapConnectionOffer, ImapConnectionError> {
         if !self.enrollment.enabled(actor).await
-            || is_private_relay(actor)
+            || is_private_relay(&actor.email_part())
             || self.repository.owned_address_is_connected(actor).await?
         {
             return Ok(ImapConnectionOffer::None);
@@ -209,14 +227,15 @@ impl<R: ImapConnectionRepository, G: ImapConnectionGateway, F: ImapConnectionEnr
     pub async fn discover(
         &self,
         actor: &MacroUserIdStr<'_>,
+        input: &ImapDiscoverRequest,
     ) -> Result<Discovery, ImapConnectionError> {
         if !self.enrollment.enabled(actor).await {
             return Err(ImapConnectionError::Disabled);
         }
-        if is_private_relay(actor) {
+        if is_private_relay(&input.email_address.0) {
             return Err(ImapConnectionError::AddressUnverified);
         }
-        self.gateway.discover(&actor.email_part()).await
+        self.gateway.discover(actor, &input.email_address.0).await
     }
     #[tracing::instrument(skip_all, fields(connection.request_id = %input.request_id), err)]
     pub async fn connect(
@@ -228,7 +247,7 @@ impl<R: ImapConnectionRepository, G: ImapConnectionGateway, F: ImapConnectionEnr
         if !self.enrollment.enabled(&actor).await {
             return Err(ImapConnectionError::Disabled);
         }
-        if is_private_relay(&actor) {
+        if is_private_relay(&input.email_address.0) {
             return Err(ImapConnectionError::AddressUnverified);
         }
         let attempt = match self.repository.attempt(&actor, input.request_id).await? {
@@ -236,25 +255,30 @@ impl<R: ImapConnectionRepository, G: ImapConnectionGateway, F: ImapConnectionEnr
                 if input
                     .link_id
                     .is_some_and(|link| link != attempt.binding.link_id)
+                    || !attempt
+                        .email
+                        .0
+                        .as_ref()
+                        .eq_ignore_ascii_case(input.email_address.0.as_ref())
                 {
                     return Err(ImapConnectionError::Changed);
                 }
                 attempt
             }
             None => {
-                self.repository.preflight(&actor, input.link_id).await?;
+                let email = self.repository.preflight(&actor, &input).await?;
                 let verification = self
                     .gateway
                     .verify(&VerifyRequest {
                         user_id: actor.to_string(),
-                        email: EmailStr(actor.email_part().into_owned()),
+                        email: email.clone(),
                         imap: input.imap.clone(),
                         smtp: input.smtp.clone(),
                         confirmed_hosts: input.confirmed_hosts.clone(),
                     })
                     .await?;
                 self.repository
-                    .reserve(&actor, credential_owner, &input, &verification)
+                    .reserve(&actor, credential_owner, &input, &email, &verification)
                     .await?
             }
         };

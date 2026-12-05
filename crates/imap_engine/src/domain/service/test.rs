@@ -15,6 +15,7 @@ mod ownership;
 mod reads;
 pub(crate) mod send_lifetime;
 pub(crate) mod sync_cost;
+mod verification_admission;
 pub(crate) use fakes::{
     MemoryRepository, ProviderWorkControl, RecordingNotifier, TestCipher, UncertainTransport,
 };
@@ -118,6 +119,8 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -253,6 +256,8 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -382,6 +387,8 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -543,6 +550,8 @@ async fn an_actor_that_loses_its_first_owner_claim_exits_instead_of_holding_capa
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(false),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -603,6 +612,8 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
