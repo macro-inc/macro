@@ -213,6 +213,7 @@ impl Scan<'_> {
                             return None;
                         }
                         match self.at(index)? {
+                            b'\\' if self.line_terminator_at(index + 1) => return None,
                             b'\\' => index += 1,
                             b'[' => in_class = true,
                             b']' => in_class = false,
@@ -466,3 +467,6 @@ impl Parser<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod test;
