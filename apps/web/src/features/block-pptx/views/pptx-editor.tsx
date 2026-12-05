@@ -3310,18 +3310,18 @@ export function PptxEditor() {
             <span class="flex-1" />
             <button
               type="button"
-              class="hover:text-ink"
+              class="inline-flex h-6 items-center hover:text-ink"
+              aria-pressed={notesVisible()}
               onClick={() => setNotesVisible((v) => !v)}
             >
               Notes
             </button>
             <button
               type="button"
-              class="hover:text-ink"
+              class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
               classList={{ 'text-ink': !sorter() && !masterActive() }}
               aria-pressed={!sorter() && !masterActive()}
               aria-label="Normal view"
-              title="Normal"
               data-testid="pptx-view-normal"
               onClick={() => {
                 if (masterActive())
@@ -3333,11 +3333,10 @@ export function PptxEditor() {
             </button>
             <button
               type="button"
-              class="hover:text-ink"
+              class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
               classList={{ 'text-ink': sorter() }}
               aria-pressed={sorter()}
               aria-label="Slide sorter"
-              title="Slide sorter"
               data-testid="pptx-view-sorter"
               onClick={() => {
                 if (masterActive())
@@ -3353,7 +3352,7 @@ export function PptxEditor() {
             <Show when={!sorter()}>
               <button
                 type="button"
-                class="hover:text-ink"
+                class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
                 aria-label="Zoom out"
                 onClick={() => zoomBy(1 / 1.25)}
               >
@@ -3370,7 +3369,7 @@ export function PptxEditor() {
               />
               <button
                 type="button"
-                class="hover:text-ink"
+                class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
                 aria-label="Zoom in"
                 onClick={() => zoomBy(1.25)}
               >
@@ -3378,8 +3377,8 @@ export function PptxEditor() {
               </button>
               <button
                 type="button"
-                class="w-10 text-right tabular-nums hover:text-ink"
-                title="Fit slide to window"
+                class="inline-flex h-6 w-10 items-center justify-end tabular-nums hover:text-ink"
+                aria-label={`${Math.round((scale() / PX_PER_PT) * 100)}%, fit slide to window`}
                 data-testid="pptx-zoom"
                 onClick={() => setZoom('fit')}
               >
