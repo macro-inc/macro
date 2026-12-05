@@ -45,29 +45,6 @@ use {
     agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeAccepts,
     agent_harness_core::ports::RuntimeConnectionId,
 };
-use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
-use {
-    hosted_runtimes_core::enrollment::Deployment,
-    hosted_runtimes_core::enrollment::DeploymentSource,
-    hosted_runtimes_core::enrollment::DeploymentUnavailable,
-};
-use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ControlPlaneId};
-use {
-    hosted_runtimes_core::ports::DefaultAgent, hosted_runtimes_core::ports::Harnesses,
-    hosted_runtimes_core::ports::HostedPairing,
-};
-use {
-    hosted_runtimes_outbound::docker_fleet::DockerFleet,
-    hosted_runtimes_outbound::docker_fleet::DockerFleetConfig,
-};
-use {
-    hosted_runtimes_outbound::host_fleets::FirecrackerSettings,
-    hosted_runtimes_outbound::host_fleets::HostFleets,
-};
-use {
-    hosted_runtimes_outbound::pg::PgComputerAgents, hosted_runtimes_outbound::pg::PgComputerRepo,
-    hosted_runtimes_outbound::pg::PgEffectSignals,
-};
 
 use crate::config::{ComputerFleetConfig, Config, Environment};
 
