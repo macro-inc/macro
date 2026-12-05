@@ -36,6 +36,7 @@ import {
 } from '@queries/auth/user-name-self';
 import { authServiceClient } from '@service-auth/client';
 import { Button, Dialog, Dropdown, HoldButton, Panel, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createEffect,
   createSignal,
@@ -622,7 +623,7 @@ export function Account() {
                 onConfirm={deleteAccountHandler}
               >
                 <Show when={isDeleting()} fallback="Hold to delete my account">
-                  <SpinnerIcon class="size-4 animate-spin" />
+                  <Spinner size="sm" decorative />
                   Deleting…
                 </Show>
               </HoldButton>
