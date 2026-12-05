@@ -9,6 +9,7 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_credentials = { workspace = true }
+calendar_events_core = { workspace = true }
 agent_mailbox_core = { workspace = true, default-features = false, features = ["wire"] }
 ai_billing_core = { workspace = true, default-features = false }
 aws-sdk-kms = { workspace = true }
@@ -47,6 +48,8 @@ hosted_runtimes_core = {workspace = true, features = ["schema"], default-feature
 service_urls = {workspace = true}
 
 [dev-dependencies]
+calendar_events_outbound = { workspace = true, features = ["postgres"] }
+chrono-tz = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
 ai_billing_outbound = { workspace = true }
 axum = { workspace = true }

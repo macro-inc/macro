@@ -1,9 +1,9 @@
 # team_agents
 
-Agent teammates: AI team members, each a real Macro account with its own Macro
+Agent teammates: AI team members, each a real Macro account with its own
 computer, workspace repository and mailbox, behind `enable-agent-teammates`.
-Served at `/team_agents` by authentication_service; browser network and proxy
-pool routes run in agent_harness_service. Computer lifecycle is
+Served at `/team_agents` by authentication_service; proxy
+routes run in agent_harness_service. Computer lifecycle is
 `hosted_runtimes`; seats are `teams`. Design:
 [agent teammates](../../../docs/design/agent-teammates.md); operations:
 [prod runbook](../../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`. Layers: core/inbound/outbound.
@@ -33,7 +33,7 @@ pool routes run in agent_harness_service. Computer lifecycle is
 - Removal releases each resource idempotently, seat last; the account stays
   deactivated. Connection revocation is not best effort (rerun to finish),
   unlike mailbox deletion. `finish_removal` completes a half-done removal.
-- `Phase::Destroying` is a released computer's terminal phase, not a stuck one;
+- `Phase::Destroying` is a released computer's terminal phase, not stuck;
   check `hosted_runtime_effect` for a pending Destroy.
 - Voice and persona live in the agent's repo (`config/voice.json`,
   `config/persona.json`), committed through agent_git; an agent that wrote its
@@ -42,5 +42,6 @@ pool routes run in agent_harness_service. Computer lifecycle is
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
 - People (`core::people`): owner only (programs, internal callers: 404).
   Records are the agent's pushed files, read live; Macro keeps nothing.
-- `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
-  (agent's own key, creator's rollout) over `AgentModelCosts`.
+- `GET /team_agents/me/costs` and `/me/owner_time_zone` share `PATCH
+  /team_agents/me` auth (agent's own key, creator's rollout); the zone is
+  calendar_events' `PersonTimeZones`.

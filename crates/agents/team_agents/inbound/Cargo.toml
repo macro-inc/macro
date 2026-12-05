@@ -27,6 +27,8 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 hosted_runtimes_core = {workspace = true, features = ["schema"], default-features = false}
 
 [dev-dependencies]
+calendar_events_core = { workspace = true }
+chrono-tz = { workspace = true }
 axum = { workspace = true }
 bot_id = { workspace = true }
 model_user = { workspace = true }

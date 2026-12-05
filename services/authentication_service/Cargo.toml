@@ -163,7 +163,8 @@ ai_usage_outbound = {workspace = true, default-features = false}
 project_outbound = {workspace = true, features = ["messages", "postgres"], default-features = false}
 codex_connection_core = {workspace = true, default-features = false}
 codex_connection_outbound = {workspace = true, default-features = false}
-calendar_events_core = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, default-features = false, features = ["schema"]}
+calendar_events_outbound = { workspace = true, features = ["postgres"] }
 bots_core = {workspace = true,  default-features = false}
 bots_outbound = {workspace = true,  default-features = false}
 harnesses_core = {workspace = true, default-features = false}

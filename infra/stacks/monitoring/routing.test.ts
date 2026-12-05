@@ -202,6 +202,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'macrodb-load',
     'macrodb-long-transactions',
     'macrodb-primary-connections',
+    'macrodb-primary-cpu-saturated',
     'macrodb-primary-freeable-memory',
     'macrodb-read-latency',
     'macrodb-replica-connections',
