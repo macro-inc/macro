@@ -1,0 +1,116 @@
+crates/task_dedup/src/domain/service/test.rs
+  s_dccfb89489780b::t_465667c2d0cc85 1093-1097,1106-1109,1130-1134,1136-1139,1168-1172,1192-1201,1264-1268,1301-1305,1310-1313
+  s_dccfb89489780b::t_a2a3fa3663a602 9,22,35-46,53,314,446,462,465,474,704,1068-1092,1098-1105,1110-1129,1135,1140-1167,1173-1191,1202-1263,1269-1300,1306-1309,1314-1390
+  s_dccfb89489780b::t_eb5fe15dceb6c9 227,690
+  s_dccfb89489780b::t_fd0af49f8a1fa7 322,324-332
+  s_dccfb89489780b::t_f1897b53f34934 258,270,291-299,301-303,305-313
+crates/documents/src/inbound/axum_router/task_duplicates.rs
+  s_dccfb89489780b::t_faea39b91b0934 17
+services/document_storage_service/src/server.rs
+  s_dccfb89489780b::t_7dfa0f06bb3e93 191
+  s_dccfb89489780b::t_faea39b91b0934 1640-1647,3292
+crates/task_dedup/src/outbound/mod.rs
+  s_dccfb89489780b::t_b078ce11ee8d1a 6
+crates/task_dedup/src/domain/service.rs
+  s_dccfb89489780b::t_2182610f6656c8 36-38
+  s_dccfb89489780b::t_465667c2d0cc85 439,441-554,558-590,592-622,624,627,629-662,664-665,667-688,691-697,748
+  s_dccfb89489780b::t_faa3a474106f8c 7,9,12-15,18-19,22-24,26-27,30-35,66-92,105-109,123-124,127-129,145-148,199-211,362,364-386,388-391,406,417,421,424,427-438,440,698-704,745-747,749-751,754,825-831,837,840,873-894
+crates/task_dedup/src/domain/ports.rs
+  s_dccfb89489780b::t_9f3648e1a427e8 16-18,34-40,44,91-96
+  s_dccfb89489780b::t_4c7d38fec98c82 97
+crates/task_dedup/AGENTS.md
+  s_dccfb89489780b::t_eae00741ebe72a 7-27,30-32
+crates/task_dedup/src/domain/runner/test.rs
+  s_dccfb89489780b::t_79b0128f99b772 749-750,755
+  s_dccfb89489780b::t_1bcb9207383b28 1-124,129-219,223-403,406-519,522-748,751-754,756-819
+  s_dccfb89489780b::t_465667c2d0cc85 125-128,220-222,404-405,520-521
+crates/documents/src/inbound/axum_router/tests.rs
+  s_dccfb89489780b::t_7dfa0f06bb3e93 1209-1211
+  s_dccfb89489780b::t_f478a916c9eda3 41,1206-1208
+  s_dccfb89489780b::t_465667c2d0cc85 48-49
+crates/task_dedup/src/outbound/postgres.rs
+  s_dccfb89489780b::t_a425d3a5f88e71 22,256-275,287-295,304-309,319,321-325,328-329,332-333,335-345,347,349,352
+crates/task_dedup/src/domain/cache/test.rs
+  s_dccfb89489780b::t_841b2bb04bd8bd 1-25
+crates/task_dedup/src/outbound/lexical.rs
+  s_dccfb89489780b::t_b078ce11ee8d1a 1-14
+crates/task_dedup/src/domain/content.rs
+  s_dccfb89489780b::t_841b2bb04bd8bd 1-35
+crates/task_dedup/src/domain/content/test.rs
+  s_dccfb89489780b::t_841b2bb04bd8bd 1-15
+crates/task_dedup/src/domain/telemetry.rs
+  s_dccfb89489780b::t_f4f3c476dee455 1-56
+crates/task_dedup/src/outbound/judge.rs
+  s_dccfb89489780b::t_b3ba57f8135ab4 76,127,171
+crates/task_dedup/src/outbound/postgres/test.rs
+  s_dccfb89489780b::t_00735de82c1792 14
+  s_dccfb89489780b::t_465667c2d0cc85 757-760,772-775
+  s_dccfb89489780b::t_490ddff07c406f 658-756,761-771,776-876
+crates/documents/src/inbound/axum_router.rs
+  s_dccfb89489780b::t_b68df5cbb24145 104,241-243,320
+crates/task_dedup/src/domain/models.rs
+  s_dccfb89489780b::t_b3ba57f8135ab4 97-147
+crates/task_dedup/src/domain/budget/test.rs
+  s_dccfb89489780b::t_f4f3c476dee455 1-24
+crates/task_dedup/src/domain/budget.rs
+  s_dccfb89489780b::t_465667c2d0cc85 79-82
+  s_dccfb89489780b::t_f4f3c476dee455 1-78,83-102
+crates/task_dedup/tests/eval/cases/empty_task_embedding.rs
+  s_dccfb89489780b::t_eb5fe15dceb6c9 101
+  s_71922cc606483d::t_7f84ddbec8b95a 11,119,126
+crates/task_dedup/src/domain/cache.rs
+  s_dccfb89489780b::t_465667c2d0cc85 33-36
+  s_dccfb89489780b::t_841b2bb04bd8bd 1-32,37-56
+crates/task_dedup/src/domain/mod.rs
+  s_dccfb89489780b::t_2182610f6656c8 3-5,8,10
+crates/task_dedup/src/domain/runner.rs
+  s_dccfb89489780b::t_465667c2d0cc85 293-295
+  s_dccfb89489780b::t_4d712f86e75837 1-58,61-175,178-197,201-209,211-292,296-297,299-332,334-441
+  s_dccfb89489780b::t_19f73c0cc80619 59-60,176-177,198-200,210,298,333
+crates/documents/src/inbound/axum_router/create_task.rs
+  s_dccfb89489780b::t_faea39b91b0934 91-101
+.sqlx/query-7652c46537a2279a096957c36c7986f01bf9ea38b82dce7688a48010c3c07a79.json
+  s_dccfb89489780b::t_2e2cfa484e65ef 3,14-15,22
+.sqlx/query-dce8c5095d5fac452a10d2c778e3ccee11bc7dcecb041d738c440d5dedab7e94.json
+  s_dccfb89489780b::t_960b8aab058774 3,8-13,18
+Cargo.lock
+  s_dccfb89489780b::t_9728b21210a22a 7613,21910,21916,21922,21924,21928
+crates/documents/Cargo.toml
+  s_dccfb89489780b::t_11d6ee3113fac4 240
+crates/task_dedup/Cargo.toml
+  s_b00a6fa918a5f1::t_41628478d6d655 46-47,52,54,57-58,77
+crates/task_dedup/src/lib.rs
+  s_71922cc606483d::t_e97006c66a4bfb 16-17,19-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c47643f96e8b5fba4322e8327e56fa5fc2c23b4",
+  "prompts": {},
+  "sessions": {
+    "s_71922cc606483d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38920082-ac99-4eaa-9721-bfdd87e85bc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b00a6fa918a5f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e1cafcf-3c12-4464-8ac8-d3546bc25bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_dccfb89489780b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053a9cb-4b7b-4bb7-8e71-6053b7330396",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
