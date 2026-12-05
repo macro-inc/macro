@@ -161,6 +161,44 @@ describe('editing event times', () => {
     });
   }
 
+  it('preserves pasted Macro links when saving unrelated edits', async () => {
+    const { editor, form, event, dispose } = editorFor({
+      location: savedEvent.location,
+      description: '<p>Meeting notes</p>',
+    });
+    try {
+      expect(form.state().location).toBe(event.location);
+      expect(form.state().conference).toBe('none');
+      form.setField('title', 'Updated title');
+      await editor.save(form.submitValues()!);
+      expect(mocks.updateEvent.mock.lastCall?.[0].patch).toEqual({
+        title: 'Updated title',
+      });
+    } finally {
+      dispose();
+    }
+  });
+
+  it('clears the previous provider conference when adding a Macro call', async () => {
+    const { editor, form, dispose } = editorFor(
+      {
+        conferenceProvider: 'google_meet',
+        conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+      },
+      true
+    );
+    try {
+      form.setField('conference', 'macro');
+      await editor.save(form.submitValues()!);
+      expect(mocks.updateEvent.mock.lastCall?.[0].patch).toMatchObject({
+        conference: 'none',
+        macroCall: true,
+      });
+    } finally {
+      dispose();
+    }
+  });
+
   it('syncs an existing point call title without writing a zero-duration schedule', async () => {
     const { editor, form, dispose } = editorFor(
       {

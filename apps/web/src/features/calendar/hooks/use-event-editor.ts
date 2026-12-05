@@ -662,11 +662,12 @@ export function useEventEditor(props: UseEventEditorProps) {
       const invites = invitedEmails.length > 0;
       const lastWrite = addsCall ? undefined : invites ? 'invite' : 'update';
       if (updates || addsCall) {
-        const { conference: _conference, ...patch } = updateArgs.patch;
         await operation.run(() =>
           update.mutateAsync({
             ...updateArgs,
-            ...(addsCall ? { patch: { ...patch, macroCall: true } } : {}),
+            ...(addsCall
+              ? { patch: { ...updateArgs.patch, macroCall: true } }
+              : {}),
             ...(lastWrite === 'update' ? { onAccepted: closeAccepted } : {}),
           })
         );
