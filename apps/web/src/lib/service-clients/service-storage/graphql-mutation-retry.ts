@@ -48,13 +48,13 @@ const CALENDAR_REFUSAL: RetriedRefusal = {
  * when an earlier send of it is still running; sending it again returns that
  * task once it finishes. Four tries back off for about 15 s.
  */
-const RETRIED_REFUSALS: Record<string, RetriedRefusal> = {
-  SaveEmailDraft: DRAFT_REFUSAL,
-  DeleteEmailDraft: DRAFT_REFUSAL,
-  CreateCalendarEvent: CALENDAR_REFUSAL,
-  DeleteCalendarEvent: CALENDAR_REFUSAL,
-  CreateTask: { retries: withCode('CREATE_IN_PROGRESS'), max: 4 },
-};
+const RETRIED_REFUSALS = new Map<string, RetriedRefusal>([
+  ['SaveEmailDraft', DRAFT_REFUSAL],
+  ['DeleteEmailDraft', DRAFT_REFUSAL],
+  ['CreateCalendarEvent', CALENDAR_REFUSAL],
+  ['DeleteCalendarEvent', CALENDAR_REFUSAL],
+  ['CreateTask', { retries: withCode('CREATE_IN_PROGRESS'), max: 4 }],
+]);
 const MAX_TRACKED_WRITES = 256;
 /** Retried refusals in a row for each queued write. */
 const refusals = new Map<string, number>();
@@ -66,7 +66,7 @@ function retriesRefusal(
   error: CombinedError,
   mutation: QueuedMutation
 ): boolean {
-  const retried = RETRIED_REFUSALS[mutation.operationName ?? ''];
+  const retried = RETRIED_REFUSALS.get(mutation.operationName ?? '');
   if (!retried || !error.graphQLErrors.every(retried.retries)) return false;
 
   const count = (refusals.get(writeKey(mutation)) ?? 0) + 1;

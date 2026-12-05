@@ -241,6 +241,15 @@ describe('GraphQL mutation retries', () => {
         )
       ).toBe(false);
     });
+
+    it.each(['constructor', 'toString'])(
+      'fails a refusal on an operation named %s without throwing',
+      (operationName) => {
+        expect(
+          shouldRetryGraphqlMutation(refusal('INTERNAL'), create(operationName))
+        ).toBe(false);
+      }
+    );
   });
 
   describe('calendar writes', () => {
