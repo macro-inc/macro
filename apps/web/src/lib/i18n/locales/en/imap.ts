@@ -63,8 +63,7 @@ export default {
   roleJunk: 'Junk',
   roleOther: 'Other',
   automaticRole: 'Automatic ({{role}})',
-  readFailed:
-    'Mail settings could not be loaded. Close this window and try again.',
+  readFailed: 'Mail settings could not be loaded.',
   settingsChanged:
     'This inbox changed. Review the current settings and save again.',
   invalidFolders:

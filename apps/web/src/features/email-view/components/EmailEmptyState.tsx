@@ -107,13 +107,22 @@ function blockedTitle(issue: MailboxIssue): string {
     .exhaustive(() => t('emailConnect.mailboxIssueTitle'));
 }
 
-function blockedDetails(issue: MailboxIssue): string {
+/** What to do about a blocked inbox; only someone who can reconnect is told to. */
+function blockedDetails(issue: MailboxIssue, canReconnect: boolean): string {
   return match(issue)
     .with('credentials_unreadable', () =>
-      t('emailConnect.credentialsUnreadableDetails')
+      canReconnect
+        ? t('emailConnect.credentialsUnreadableDetails')
+        : t('emailConnect.credentialsUnreadableAskOwner')
     )
-    .with('unknown', () => t('emailConnect.mailboxIssueDetails'))
-    .exhaustive(() => t('emailConnect.mailboxIssueDetails'));
+    .with('unknown', () => blockedUnknown(canReconnect))
+    .exhaustive(() => blockedUnknown(canReconnect));
+}
+
+function blockedUnknown(canReconnect: boolean): string {
+  return canReconnect
+    ? t('emailConnect.mailboxIssueDetails')
+    : t('emailConnect.mailboxIssueAskOwner');
 }
 
 export function EmailEmptyState(props: {
@@ -292,11 +301,10 @@ export function EmailEmptyState(props: {
               centered
               graphic={EmptyStateInboxTrayGraphic}
               title={blockedTitle(inbox().issue)}
-              description={
+              description={blockedDetails(
+                inbox().issue,
                 canReconnect(inbox().link)
-                  ? blockedDetails(inbox().issue)
-                  : `${blockedDetails(inbox().issue)} ${t('emailConnect.askOwnerToReconnect')}`
-              }
+              )}
               primaryAction={
                 canReconnect(inbox().link)
                   ? {

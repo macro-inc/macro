@@ -30,7 +30,10 @@ export default {
   mailboxIssueTitle: 'Mailbox sync needs attention',
   mailboxIssueDetails:
     'Macro keeps retrying. If this continues, reconnect the inbox.',
-  askOwnerToReconnect: 'Ask the inbox owner to reconnect.',
+  credentialsUnreadableAskOwner:
+    "Macro can't read this mailbox's saved password. Ask the inbox owner to reconnect.",
+  mailboxIssueAskOwner:
+    'Macro keeps retrying. If this continues, ask the inbox owner to reconnect.',
   reconnect: 'Reconnect',
   beta: 'Beta',
 };

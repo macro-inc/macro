@@ -172,6 +172,19 @@ function SettingsDialog(props: {
               </p>
             )}
           </Show>
+          <Show when={mailbox.readFailed()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="self-start"
+              loading={mailbox.retrying()}
+              onClick={() =>
+                fireAndForget(mailbox.retry(), 'imap-read-settings')
+              }
+            >
+              {t('emailConnect.retry')}
+            </Button>
+          </Show>
         </Panel.Body>
         <Dialog.Footer class="justify-end gap-2 px-5 py-3">
           <Button variant="ghost" onClick={props.close}>

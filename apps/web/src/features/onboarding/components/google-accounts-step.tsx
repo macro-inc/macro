@@ -248,7 +248,7 @@ export function GoogleAccountsStep(props: GoogleAccountsStepProps) {
       </div>
 
       <Show when={!personal() && props.accountEmail}>
-        <p class="mt-3 max-w-sm text-xs leading-5 text-ink-extra-muted [overflow-wrap:anywhere]">
+        <p class="ph-no-capture mt-3 max-w-sm text-xs leading-5 text-ink-extra-muted [overflow-wrap:anywhere]">
           {props.accountEmail}
         </p>
       </Show>

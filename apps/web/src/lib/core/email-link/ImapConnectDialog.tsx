@@ -672,6 +672,7 @@ function ConnectForm(props: ImapConnectProps) {
                     forceMount
                     open={manual()}
                     onOpenChange={setManual}
+                    class="flex flex-col gap-3"
                   >
                     <Collapsible.Trigger
                       as={Button}
@@ -683,7 +684,7 @@ function ConnectForm(props: ImapConnectProps) {
                       <CaretDownIcon class="size-3 group-data-expanded:rotate-180" />
                     </Collapsible.Trigger>
                     <Collapsible.Content class="data-closed:hidden">
-                      <div class="mt-3 grid gap-4">
+                      <div class="grid gap-4">
                         <EndpointFields
                           disabled={busy()}
                           protocol="IMAP"

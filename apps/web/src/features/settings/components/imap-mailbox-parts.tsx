@@ -99,7 +99,6 @@ export function ImapFolderRow(props: {
               disabled={props.disabled}
               checked={props.included}
               onChange={props.onIncluded}
-              class="text-sm"
             >
               <Checkbox.Control />
               <Checkbox.Label>

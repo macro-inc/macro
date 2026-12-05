@@ -52,6 +52,17 @@ export function createImapMailboxSettings(linkId: () => string) {
   return {
     settings,
     loadFailed: () => query.isError && !query.data,
+    /** Whether the settings failed to load or to reload after a conflict. */
+    readFailed: () =>
+      (query.isError && !query.data) || error() === 'imap.readFailed',
+    /** Read the settings again; a successful read lifts a failed reload's block. */
+    async retry() {
+      const reload = await query.refetch();
+      if (!reload.isSuccess) return;
+      setStaleRevision(undefined);
+      setError(undefined);
+    },
+    retrying: () => query.isFetching,
     error: () =>
       error() ?? (query.isError && !query.data ? 'imap.readFailed' : undefined),
     saving: () => save.isPending,
