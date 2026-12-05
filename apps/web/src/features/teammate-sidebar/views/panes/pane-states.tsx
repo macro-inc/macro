@@ -1,7 +1,9 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
+import { queryReadyGate } from '@queries/gate';
+import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { EmptyStatePanel } from '@ui';
-import { For, type JSX, Show } from 'solid-js';
+import { For, type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
 
 /** Rows of placeholder at the height a pane's rows load at. */
 export function PaneLoading(props: { rows?: number }) {
@@ -47,6 +49,26 @@ function PaneState(props: {
 /** A pane with nothing to show: what would be here, and why it isn't. */
 export function PaneMessage(props: { title: string; description?: string }) {
   return <PaneState title={props.title} description={props.description} />;
+}
+
+/**
+ * A pane only the agent's team owners and admins may read: anyone else sees
+ * admins only, and its reads never start for them. Until the viewer's role
+ * loads it loads; if the role can't be read, the pane's own read decides.
+ */
+export function AdminsOnly(props: ParentProps<{ teamId: string }>) {
+  const team = useCurrentTeamQuery();
+  const isTeamAdmin = useIsTeamAdmin();
+  return (
+    <Switch fallback={<PaneMessage title={t('teammateSidebar.adminsOnly')} />}>
+      <Match when={team.isPending}>
+        <PaneLoading />
+      </Match>
+      <Match when={!queryReadyGate(team) || isTeamAdmin(props.teamId)}>
+        {props.children}
+      </Match>
+    </Switch>
+  );
 }
 
 /** A read that failed, with a way to try again. */

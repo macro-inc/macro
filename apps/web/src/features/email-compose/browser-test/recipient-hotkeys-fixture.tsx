@@ -193,6 +193,7 @@ const context: EmailComposeContext = {
       success: () => undefined,
       failure: () => undefined,
       alert: () => undefined,
+      loading: () => undefined,
       dismiss: () => {},
     },
     blockingNotice: async () => {},
@@ -317,7 +318,6 @@ function Reply(props: { replyType: ReplyType }) {
         mobileCompose={
           fullScreenReply
             ? {
-                portalMount: () => undefined,
                 onClose: () => {},
                 registerClose: () => {},
               }

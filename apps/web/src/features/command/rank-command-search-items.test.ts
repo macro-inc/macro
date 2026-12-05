@@ -33,6 +33,11 @@ function channel(
   };
 }
 
+function withMembers(item: EntityItem, participantIds: string[]): EntityItem {
+  if (item.data.type !== 'channel') return item;
+  return { ...item, data: { ...item.data, participantIds } };
+}
+
 function command(id: string, name: string, viewedAt: number): CommandMenuItem {
   return {
     id,
@@ -429,6 +434,23 @@ describe('command menu search ranking', () => {
       'a',
       'b',
     ]);
+  });
+
+  it("lists a channel found by another member's address, never by the viewer's", () => {
+    const viewer = 'macro|viewer@example.com';
+    const launch = withMembers(channel('launch', 'Launch', NOW - DAY), [
+      viewer,
+      'macro|ana@example.com',
+    ]);
+    const items = [launch, channel('roadmap', 'Roadmap')];
+    const ranked = (query: string) =>
+      rankCommandSearchItems(items, query, {
+        preserveAdditionalEntityMatches: false,
+        viewerId: viewer,
+      }).map((item) => item.id);
+
+    expect(ranked('ana@exa')).toEqual(['launch']);
+    expect(ranked('viewer@')).toEqual([]);
   });
 
   it('keeps server-matched projects reachable like other server matches', () => {
@@ -1240,4 +1262,59 @@ describe('command keywords', () => {
       expect(ids(items, query)).toEqual(['named', 'create']);
     }
   );
+});
+
+describe('command verb keywords', () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+
+  function create(id: string, label: string, keywords: string[]) {
+    const item = command(id, label, 0);
+    if (item.kind !== 'command') throw new Error('expected a command');
+    return {
+      ...item,
+      searchText: `${keywords.join(' ')} ${label}`,
+      data: { ...item.data, keywords },
+    };
+  }
+
+  const createTask = create('task', 'Create task', ['new', 'make', 'add']);
+
+  it.each(['new task', 'add task', 'Make Task'])(
+    'ranks an unused command that %s names by a keyword and its last word above recent names starting with it',
+    (query) => {
+      const items = [
+        note('starts', `${query} backlog`),
+        note('contains', `Test ${query}`, NOW - DAY),
+        createTask,
+      ];
+      const expected = ['task', 'starts', 'contains'];
+      expect(ids(items, query)).toEqual(expected);
+      expect(ids([...items].reverse(), query)).toEqual(expected);
+    }
+  );
+
+  it('keeps an entity named exactly the query ahead of the command it names', () => {
+    const items = [createTask, note('exact', 'New Task', NOW - 60 * DAY)];
+    expect(ids(items, 'new task')).toEqual(['exact', 'task']);
+  });
+
+  it('keeps a name starting with a query whose first word is a noun keyword ahead', () => {
+    const form = create('form', 'Create form', ['new', 'survey', 'form']);
+    const items = [form, note('responses', 'Survey form responses')];
+    expect(ids(items, 'survey form')).toEqual(['responses', 'form']);
+  });
+
+  it('ranks a command a create verb and a partial word name with names starting with the query', () => {
+    const items = [createTask, note('starts', 'New tab layout', NOW)];
+    expect(ids(items, 'new ta')).toEqual(['starts', 'task']);
+  });
+
+  it('names a command by its label, not by another keyword', () => {
+    const items = [
+      create('folder', 'Create folder', ['new', 'make', 'add', 'project']),
+      create('project', 'Create project', ['new', 'make', 'add', 'project']),
+    ];
+    expect(ids(items, 'new project')[0]).toBe('project');
+    expect(ids([...items].reverse(), 'new project')[0]).toBe('project');
+  });
 });

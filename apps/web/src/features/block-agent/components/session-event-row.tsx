@@ -67,6 +67,7 @@ function importLabel(source: ImportWorkspace = 'notion') {
     .with('hubspot', () => 'HubSpot import')
     .with('attio', () => 'Attio import')
     .with('clickup', () => 'ClickUp import')
+    .with('google_drive', () => 'Google Drive import')
     .exhaustive();
 }
 
@@ -86,6 +87,7 @@ function importPlanSummary(plan: ImportPlan) {
       ].join(' · ')
     )
     .with('hubspot', 'attio', () => countLabel(plan.copy, 'record', 'records'))
+    .with('google_drive', () => countLabel(plan.copy, 'item', 'items'))
     .exhaustive();
   let summary = `${importLabel(plan.source)} plan ready · ${counts}`;
   if (plan.byHand)

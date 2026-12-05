@@ -92,13 +92,15 @@ function nameBytes(name: UserName | null | undefined, id: string): number {
     2 *
       (id.length +
         (name?.first_name?.length ?? 0) +
-        (name?.last_name?.length ?? 0))
+        (name?.last_name?.length ?? 0) +
+        (name?.email?.length ?? 0))
   );
 }
 function boundedName(name: UserName, id: string): UserName | undefined {
   if (name.first_name != null && typeof name.first_name !== 'string') return;
   if (name.last_name != null && typeof name.last_name !== 'string') return;
   if (name.is_agent !== undefined && typeof name.is_agent !== 'boolean') return;
+  if (name.email != null && typeof name.email !== 'string') return;
   // A status this client doesn't know reads as none (active), keeping the name.
   const status = Object.values<string>(AccountStatus).includes(
     name.status ?? ''
@@ -113,6 +115,7 @@ function boundedName(name: UserName, id: string): UserName | undefined {
     last_name: name.last_name,
     is_agent: name.is_agent,
     status,
+    email: name.email,
   };
 }
 /** Admit only scalar labels for this bounded request; one malformed row cannot

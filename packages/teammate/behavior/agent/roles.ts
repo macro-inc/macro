@@ -4,7 +4,9 @@
  * shipped with each release) under the teammate's own `config/models.json`,
  * which may replace any role. `brain` runs the wakes; `deep` takes over a job
  * whose runs keep failing; `quick` answers side questions; `vision` reads
- * screens; `decide` is Jev, the batched action picker; `call` serves voice sessions.
+ * screens; `decide` is Jev, the batched action picker; `call` serves voice sessions;
+ * `listen` hears a listening session's sounds (a Google model: the one
+ * provider Macro's gateway sends audio to).
  */
 import { z } from 'zod';
 import { type ModelChoice, modelChoice, thinkingLevels } from './pi/models.ts';
@@ -40,6 +42,7 @@ export const Roles = z.strictObject({
   deep: RoleModel,
   decide: Decide,
   call: RoleModel,
+  listen: RoleModel,
 });
 export type Roles = z.infer<typeof Roles>;
 

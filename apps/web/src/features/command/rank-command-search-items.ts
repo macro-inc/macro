@@ -1,3 +1,4 @@
+import { quickAccessMemberAddresses } from '@core/context/quickAccess/entity-search';
 import { emailToMacroId } from '@core/user/macroId';
 import { deepEqual } from '@core/util/compareUtils';
 import {
@@ -80,6 +81,27 @@ function commandKeywordRank(
   return keywords.some((keyword) => normalizeNameText(keyword) === term)
     ? NAME_STARTS_WITH_QUERY_RANK
     : 0;
+}
+
+/** The verbs every create command lists as keywords for "Create". */
+const CREATE_VERBS: ReadonlySet<string> = new Set(['new', 'make', 'add']);
+
+/**
+ * A query of a create verb the command lists followed by later words of its
+ * label ("new task" for Create task) names the command as those words alone
+ * would. Other one-word keywords are nouns ("survey", "video") that only help
+ * find the command.
+ */
+function commandVerbKeywordRank(
+  label: string,
+  keywords: readonly string[] | undefined,
+  term: string
+): number {
+  const space = term.indexOf(' ');
+  if (!keywords || space < 0) return 0;
+  const verb = term.slice(0, space);
+  if (!CREATE_VERBS.has(verb) || !keywords.includes(verb)) return 0;
+  return commandNameRank(label, term.slice(space + 1));
 }
 
 function compareRecency(left: CommandMenuItem, right: CommandMenuItem) {
@@ -294,6 +316,10 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     isDmItem: (item) => item.bucket === 'dm',
     isPersonItem: (item) => item.bucket === 'dm' || item.bucket === 'person',
     getTimestamp: (item) => item.timestamps,
+    getMemberAddresses: (item) =>
+      item.kind === 'entity'
+        ? quickAccessMemberAddresses(item, options.viewerId)
+        : [],
   });
 
   const commands = items.filter((item) => item.kind === 'command');
@@ -361,7 +387,12 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
           ? Math.max(
               result.nameMatchRank,
               commandNameRank(displayName(result.item), term),
-              commandKeywordRank(result.item.data.keywords, term)
+              commandKeywordRank(result.item.data.keywords, term),
+              commandVerbKeywordRank(
+                displayName(result.item),
+                result.item.data.keywords,
+                term
+              )
             )
           : result.nameMatchRank;
       const stranger = isStranger(result.item);

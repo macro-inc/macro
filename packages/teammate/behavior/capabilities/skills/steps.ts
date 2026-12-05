@@ -7,7 +7,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { Step, Stepped } from '../browser/browse.ts';
+import { isNothingPasted, type Step, type Stepped } from '../browser/browse.ts';
 import type { Mailbox } from '../mailbox/macro.ts';
 import type { Ask } from '../people/appraise.ts';
 import type { Kit, MailQuery, Secret, Subgoal, SubgoalResult } from './kit.ts';
@@ -213,9 +213,17 @@ export const realKit = (ports: KitPorts): Kit => {
     captcha: ports.captcha,
     paste: async (secret, where) => {
       const found = await locate(where);
-      await ports.vault.copy(secret);
-      const ref = await still(found);
-      return step({ kind: 'paste', target: { ref } });
+      // A clipboard emptied between the copy and the paste (its time ran
+      // out) pastes nothing, which the paste refuses: copy once more.
+      for (let copies = 1; ; copies += 1) {
+        await ports.vault.copy(secret);
+        const ref = await still(found);
+        try {
+          return await step({ kind: 'paste', target: { ref } });
+        } catch (error) {
+          if (copies >= 2 || !isNothingPasted(error)) throw error;
+        }
+      }
     },
     enter: async (value, where) => {
       const ref = (await locate(where)).ref;

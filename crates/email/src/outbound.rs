@@ -1,4 +1,6 @@
 #[cfg(feature = "outbound")]
+pub mod draft_reply_pg;
+#[cfg(feature = "outbound")]
 mod email_pg_repo;
 #[cfg(feature = "http_client")]
 mod email_service_http;

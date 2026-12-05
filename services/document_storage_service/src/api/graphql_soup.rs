@@ -1,5 +1,7 @@
 mod telemetry;
 
+use std::sync::Arc;
+
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::folders_query::DssFoldersQueryReader;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
@@ -86,6 +88,7 @@ async fn graphql_handler(
         state.graphql_soup_schema.execute(
             request
                 .data(mail_profile)
+                .data(passwords_viewer(auth.authorization.as_ref()))
                 .data(GraphqlRequestParts::new(request_parts)),
         )
     })
@@ -137,8 +140,28 @@ async fn subscription_handler(
     }
 
     let schema = state.graphql_soup_schema.clone();
-    let data = graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+    let mut data =
+        graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+    data.insert(passwords_viewer(auth.authorization.as_ref()));
     upgrade.serve(schema, data)
+}
+
+/// The vault actor: only a person's own signed-in session, as the REST vault
+/// routes require. API keys, SDK and program tokens, bots acting for a user and
+/// internal services read no vault.
+fn passwords_viewer(
+    authorization: Option<&UserOrInternalServiceAuthorization>,
+) -> graphql_passwords::PasswordsViewer {
+    graphql_passwords::PasswordsViewer(match authorization {
+        Some(UserOrInternalServiceAuthorization::User(user))
+            if user.origin == macro_authorization::CredentialOrigin::Session =>
+        {
+            Some(passwords::domain::models::Actor {
+                user_id: user.macro_user_id.clone(),
+            })
+        }
+        _ => None,
+    })
 }
 
 /// The viewer's opaque account id (`macro_user.id`, the FusionAuth user id),
@@ -298,7 +321,11 @@ fn insert_graphql_context_data(
         macro_user_id.clone(),
     ));
     data.insert(state.graphql_time_tracking_context.clone());
+    data.insert(state.graphql_passwords_context.clone());
+    data.insert(state.graphql_password_vault_hints.clone());
     data.insert(state.graphql_time_report_context.clone());
+    data.insert(state.graphql_team_agent_mail_context.clone());
+    data.insert(state.graphql_team_agent_mail_hints.clone());
     data.insert(graphql_time_tracking::time_entries_loader(
         state.graphql_time_tracking_context.clone(),
         macro_user_id.clone(),
@@ -384,13 +411,18 @@ fn insert_graphql_context_data(
     ));
     data.insert(property_writer);
     data.insert(complete_graph::entity_notifications_loader(
-        macro_user_id,
+        macro_user_id.clone(),
         state.graphql_notification_reader.clone(),
     ));
     // The feed resolver reads the reader directly; the edge goes through
     // the request's DataLoader.
     data.insert(state.activity_reader.clone());
+    let activity_properties: Arc<
+        dyn activity::domain::property_visibility::ActivityPropertyVisibility,
+    > = state.properties_service.clone();
+    data.insert(activity_properties);
     data.insert(complete_graph::entity_activity_loader(
+        macro_user_id,
         state.activity_reader.clone(),
     ));
 }

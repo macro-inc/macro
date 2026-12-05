@@ -10,12 +10,19 @@ import { z } from 'zod';
 import { readJson, writeJson } from '../../context/disk.ts';
 import { githubToken } from '../../context/identity.ts';
 import { output } from '../../context/shell.ts';
+import { state } from '../../context/state.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
 import { workLogPorts } from '../work-log/context.ts';
 import { writeWorkLog } from '../work-log/wire.ts';
+import {
+  owner as patchesOwner,
+  statusFile as patchesStatusFile,
+  patchesTool,
+} from '../patches/config.ts';
+import { BootPatches } from '../patches/records.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -24,8 +31,15 @@ import {
 } from './collect.ts';
 import { commit } from './commit.ts';
 import type { Committer } from './committer.ts';
-import { limits, logs, settings } from './config.ts';
+import { limits, logs, restartLimits, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
+import {
+  armIfPending,
+  type PassPorts,
+  type RestartPorts,
+  RestartRecord,
+  restartPending,
+} from './idle-restart.ts';
 import {
   type CheckRun,
   ciVerdict,
@@ -35,7 +49,11 @@ import {
 import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
 import { githubRepo, type Repository } from './repository.ts';
-import { watchedFile } from './schedules.ts';
+import {
+  restartCheck,
+  restartCheckSchedule,
+  watchedFile,
+} from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
 import {
   commitFindings,
@@ -77,6 +95,56 @@ const asAgent =
     options: { readonly cwd?: string; readonly timeoutMs?: number } = {}
   ) =>
     shell.run(argv, { ...options, env: await environment() });
+
+/**
+ * A land's checkout gets its own patches laid over the packages this boot
+ * runs on, as its boot would, so the check runs the candidate patch: why
+ * one doesn't apply, or undefined. A boot whose launcher lays no patches
+ * has no status, and the check runs on the live checkout's packages.
+ */
+const layPatches = async (
+  context: Pick<Needs, 'shell' | 'environment' | 'disk' | 'join' | 'state'>,
+  checkout: string
+): Promise<string | undefined> => {
+  const status = (root: string) =>
+    context.join(
+      state({ root, join: context.join }).run(patchesOwner),
+      patchesStatusFile
+    );
+  const booted = await readJson(
+    context.disk,
+    context.join(context.state.run(patchesOwner), patchesStatusFile),
+    BootPatches
+  );
+  if (booted === undefined) return undefined;
+  const laid = await asAgent(context)(
+    [
+      settings.bun,
+      patchesTool,
+      '--workspace',
+      checkout,
+      '--modules',
+      booted.modules,
+    ],
+    { timeoutMs: limits.patches }
+  );
+  if (laid.code !== 0)
+    return `its patches couldn't be laid: ${laid.stderr.trim().slice(0, 300)}`;
+  const candidate = await readJson(context.disk, status(checkout), BootPatches);
+  if (candidate === undefined) return "its patches' status wasn't written";
+  if (candidate.problem !== undefined) return candidate.problem;
+  const broken = candidate.patches.filter(
+    ({ status }) => status === 'failed' || status === 'refused'
+  );
+  return broken.length === 0
+    ? undefined
+    : `its patches don't all apply: ${broken
+        .map(
+          ({ package: name, status, reason }) =>
+            `${name} ${status}${reason === undefined ? '' : ` (${reason})`}`
+        )
+        .join('; ')}`;
+};
 
 /** Whether the agent can reach GitHub as itself. */
 const hasGithub = ({ credentials }: Pick<Needs, 'credentials'>) =>
@@ -214,6 +282,65 @@ export const githubLanding = ({
 }): string | undefined =>
   token && pushUrl !== undefined ? githubRepo(pushUrl) : undefined;
 
+/** The restart file, under its lock (`idle-restart.ts`), in any of the agent's processes. */
+export const restartPortsOf = ({
+  heartbeat,
+  disk,
+  clock,
+  schedules,
+}: Pick<
+  Needs,
+  'heartbeat' | 'disk' | 'clock' | 'schedules'
+>): RestartPorts => ({
+  locked: async (act) => {
+    // A holder stuck past the wait must not cost a landing its restart.
+    const held = await heartbeat.lock(
+      heartbeat.paths.restartLock,
+      limits.restartLockWait
+    );
+    try {
+      return await act();
+    } finally {
+      held?.release();
+    }
+  },
+  read: () => readJson(disk, heartbeat.paths.restart, RestartRecord),
+  write: (record) => writeJson(disk, heartbeat.paths.restart, record),
+  now: () => clock.now(),
+  arm: async () => {
+    const set = await schedules.set(restartCheck, restartCheckSchedule);
+    if (set.kind === 'invalid') throw new Error(set.error);
+  },
+});
+
+/** At a boot, the one-minute check again if a restart is still pending. */
+export const armRestartIfPending = (
+  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'schedules'>
+): Promise<boolean> => armIfPending(restartPortsOf(context));
+
+/** What the agent's process checks a pending restart with, or undefined when nothing supervises it. */
+export const restartPassOf = (
+  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'log' | 'schedules'>
+): PassPorts | undefined => {
+  const { heartbeat, log } = context;
+  const { restart } = heartbeat;
+  if (restart === undefined) return undefined;
+  return {
+    ...restartPortsOf(context),
+    startedAt: heartbeat.startedAt,
+    busy: heartbeat.busy,
+    restart,
+    disarm: async () => {
+      await context.schedules.remove(restartCheck);
+    },
+    onHead: async (sha) =>
+      (await heartbeat.git(['merge-base', '--is-ancestor', sha, 'HEAD']))
+        .code === 0,
+    limits: restartLimits,
+    log: (entry) => log.event(logs.heartbeat, entry),
+  };
+};
+
 /** What a landing needs, for the repository as it is now: the repository's own check, or GitHub's PR and CI with a GitHub remote and the agent's token. */
 export const landDepsOf = async (
   context: Needs,
@@ -242,12 +369,14 @@ export const landDepsOf = async (
     checkouts: heartbeat.scratch,
     run: (argv, { cwd }) => run(argv, { cwd, timeoutMs: limits.ciTimeout }),
     check: [settings.bun, 'run', settings.checkScript],
+    prepare: (checkout) => layPatches(context, checkout),
     failed: (sha, text) =>
       log.event(logs.heartbeat, {
         line: `land: the check failed on ${sha.slice(0, 12)}`,
         output: text.trim().slice(-2000),
       }),
     now: () => isoText(clock.now()),
+    trace: context.trace,
     tested: async (line) => {
       await recordTests(
         disk,
@@ -314,7 +443,10 @@ export const landDepsOf = async (
             ),
     scratch: heartbeat.scratch,
     appendMerge: (row) => disk.append(heartbeat.paths.merges, `${row}\n`),
-    restart: heartbeat.restart,
+    restartPending:
+      heartbeat.restart === undefined
+        ? undefined
+        : restartPending(restartPortsOf(context)),
     pollMs: limits.ciPoll,
     ciTimeoutMs: limits.ciTimeout,
     lockWaitMs: limits.landLockWait,

@@ -288,6 +288,11 @@ async fn errors_carry_their_code() {
             StatusCode::BAD_GATEWAY,
             json!({ "code": "callback_endpoint_error", "reason": "challenge_failed" }),
         ),
+        (
+            McpSubscriptionError::Disabled,
+            StatusCode::FORBIDDEN,
+            json!({ "code": "disabled" }),
+        ),
     ] {
         let (actual_status, body) = send(
             FakeService::failing(error),

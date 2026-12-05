@@ -340,6 +340,8 @@ pub enum McpSubscriptionErrorBody {
         /// The failure category.
         reason: McpEndpointFailure,
     },
+    /// MCP Events is off for the acting user.
+    Disabled,
     /// Something on our side failed.
     Internal,
 }

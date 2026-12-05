@@ -116,7 +116,7 @@ async fn a_saved_rewrite_replaces_the_task_unless_the_owner_changed_it(pool: PgP
     edited.configuration_revision = edited.configuration_revision.next().unwrap();
     edited.task = json!({ "steps": [{ "type": "code", "title": "File", "source": "owner" }] });
     let edited = test_repo(pool.clone())
-        .update_action(edited, None)
+        .update_action(edited, None, None)
         .await
         .unwrap();
     let newer = sdk("0.4.0+newer");
@@ -214,6 +214,7 @@ impl crate::domain::ports::RoutineCode for Checks {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage::RoutineUsage>,
     ) -> std::result::Result<String, String> {
         unreachable!("checked code isn't rewritten")
     }

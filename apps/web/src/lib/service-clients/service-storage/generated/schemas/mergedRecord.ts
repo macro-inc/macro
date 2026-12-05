@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { MergedRecordLabel } from './mergedRecordLabel';
 
 /**
  * A record as the review names it.
@@ -11,6 +12,10 @@
 export interface MergedRecord {
   /** Record id. */
   id: string;
+  /** What the review calls it when another record in the merge shares its
+name: the name and, in parentheses, what tells it apart. Absent when
+the name is enough. */
+  label?: MergedRecordLabel;
   /** Display name, as listings show it. */
   name: string;
 }

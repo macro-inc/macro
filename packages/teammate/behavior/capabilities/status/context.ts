@@ -11,7 +11,8 @@ import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
 import { desktopAction } from '../../agent/computer.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
-import { scriptTool, type WakeStatus } from '../../agent/wake.ts';
+import { scriptTool } from '../../agent/guard.ts';
+import type { WakeStatus } from '../../agent/wake.ts';
 import { type AgentSide, type Base, macroKey } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import type { Side } from '../../context/side.ts';
@@ -45,6 +46,8 @@ export type StatusPorts = {
   readonly publish: () => void;
   /** The agent is stopping: the idle line goes up, waiting a few seconds at most. */
   readonly stopping: () => Promise<void>;
+  /** Something the line carries besides the line changed (a listening session): post it now. */
+  readonly refresh: () => void;
 };
 
 /** The relay route a script's signals go to: `/local/status/signal`. */
@@ -68,6 +71,8 @@ export type StatusNeeds = {
   readonly catalog: () => readonly string[];
   /** Asks a model one question (`context/side.ts`), its cost on the daily ledger. */
   readonly side: Side;
+  /** The end of the listening session running now, if one is (`capabilities/listening`). */
+  readonly listeningUntil: () => string | undefined;
 };
 
 const WatchingSchema: z.ZodType<Watching> = z.object({
@@ -177,6 +182,7 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
       },
       post: async (body, span) =>
         WatchingSchema.parse(await postBrain(span, 'status', body)),
+      listeningUntil: given.listeningUntil,
       complete: ({ system, user }) =>
         given.side({
           prompt: user,
@@ -207,6 +213,7 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
         running ??= start(needs);
         running.kick();
       },
+      refresh: () => running?.kick(),
       stopping: async () => {
         if (running === undefined) return;
         // Bounded: a stop never waits on the harness for long.
@@ -343,6 +350,7 @@ const scriptSide = (base: Base, wake: string | undefined): Made => {
       jobEnded: () => undefined,
       publish: () => undefined,
       stopping: async () => undefined,
+      refresh: () => undefined,
     },
     wake: {
       started: () => undefined,

@@ -5,6 +5,7 @@ import { rejectUnknownOptions } from '../../utils/options';
 import { MacroEntity } from '../entity';
 import { Task } from '../tasks/task';
 import { unwrapTime } from './errors';
+import { PlannedSession } from './planned-session';
 import { TimeEntry } from './time-entry';
 
 /** How `timer.stop` saves a timer. */
@@ -60,11 +61,20 @@ export class Timer extends MacroEntity<RunningTimer> {
   readonly startedAt = this.field('startedAt');
 
   /**
+   * The planned session it was started from, while that session exists;
+   * the entry the timer saves replaces it.
+   */
+  readonly plannedSession = this.mappedField('plannedSessionId', (id) =>
+    id === undefined ? undefined : PlannedSession.byId(this.client, id),
+  );
+
+  /**
    * Stop the timer and log its time on the task as an entry, returned. One
    * that ran under half a minute (up to `endedAt` when given) saves nothing
    * and, like one that was discarded, returns `undefined`. Past 8 hours it throws
    * `TimerOverLimitError` and saves nothing: ask the user when they stopped
-   * and pass `endedAt`, or pass `logAll: true`.
+   * and pass `endedAt`, or pass `logAll: true`. The entry of a timer started
+   * from a planned session replaces that session.
    *
    * @write
    * @idempotent

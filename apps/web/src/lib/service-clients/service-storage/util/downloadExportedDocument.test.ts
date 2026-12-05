@@ -55,6 +55,13 @@ describe('downloadExportedDocument', () => {
     await expect(
       downloadExportedDocument({ documentId: 'doc' })
     ).rejects.toThrow('Unable to download the exported document');
+    mocks.exportDocument.mockResolvedValueOnce(
+      ok({ presigned_url: 'https://bucket/export.docx' })
+    );
+    mocks.platformFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(
+      downloadExportedDocument({ documentId: 'doc' })
+    ).rejects.toMatchObject({ errors: [{ code: 'NETWORK_ERROR' }] });
   });
 
   it('identifies a processing response without downloading or caching an empty file', async () => {
