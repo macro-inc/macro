@@ -80,6 +80,12 @@ pub struct ChannelComputer {
     /// `needs_operator` update not cleared (since it ended), or an update
     /// still unsettled 30 minutes past its deadline (since then).
     pub held_since: Option<DateTime<Utc>>,
+    /// Its guest is running a runtime command (`runtime.install`, or a
+    /// `runtime.update` from anywhere) that has neither an outcome nor a
+    /// passed deadline. Unless that is this rollout's own update, the
+    /// rollout skips it this pass and counts nothing for it: what it runs is
+    /// about to change.
+    pub guest_busy: bool,
 }
 
 /// A channel's rollout of one release, as storage serializes its starts.
@@ -236,6 +242,8 @@ pub struct RolloutCounts {
     pub deferred: usize,
     /// Not tried yet.
     pub unstarted: usize,
+    /// Left out this pass: their guest is running another runtime command.
+    pub guest_busy: usize,
 }
 
 /// One pass's decisions for a channel.
@@ -294,6 +302,12 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
     let Some(disposition) = Disposition::of(latest) else {
         return Standing::InFlight;
     };
+    // It runs the release whatever its last try said: one refused while its
+    // first install was landing, or busy while an operator's update applied
+    // it, needs no retry.
+    if runs_release {
+        return Standing::Done;
+    }
     if exclusion(attempts).is_some() {
         return Standing::Excluded;
     }
@@ -302,7 +316,6 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
         // the attempt: another release applied since, a new image, or an
         // update whose outcome got lost all leave it off this release, and
         // it is rolled again.
-        Disposition::Applied if runs_release => Standing::Done,
         Disposition::Applied => Standing::Due,
         // Unreachable: `exclusion` takes these.
         Disposition::Excluded => Standing::Excluded,
@@ -433,6 +446,11 @@ pub fn plan_rollout(
             member.computer.runtime_version.as_ref() != Some(version) || !member.attempts.is_empty()
         })
         .collect();
+    // One whose guest is mid-install or mid-update (not this rollout's) sits
+    // this pass out, counted toward nothing: another update would only race it.
+    let before = members.len();
+    members.retain(|member| !member.computer.guest_busy || member.standing == Standing::InFlight);
+    plan.counts.guest_busy = before - members.len();
     members.sort_by_key(|member| member.computer.id.as_uuid());
 
     for member in &members {

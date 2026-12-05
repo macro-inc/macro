@@ -132,6 +132,7 @@ struct ChannelComputerRow {
     ready: bool,
     driven: bool,
     held_since: Option<DateTime<Utc>>,
+    guest_busy: bool,
 }
 
 /// The settings as stored.
@@ -648,7 +649,14 @@ impl ReleaseChannels for PgReleaseChannels {
                              AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
                                   OR (held.outcome IS NULL
                                       AND held.deadline_at < now() - interval '30 minutes'))
-                       ) AS held_since
+                       ) AS held_since,
+                       EXISTS (
+                           SELECT 1 FROM hosted_runtime_guest_command command
+                           WHERE command.computer_id = computer.id
+                             AND command.outcome_at IS NULL
+                             AND command.capability IN ('runtimeInstall', 'runtimeUpdate')
+                             AND command.sent_at + command.deadline_ms * interval '1 millisecond' > now()
+                       ) AS "guest_busy!"
                 FROM hosted_runtime computer
                 WHERE computer.agent_user_id IS NOT NULL
                   AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
@@ -678,7 +686,14 @@ impl ReleaseChannels for PgReleaseChannels {
                              AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
                                   OR (held.outcome IS NULL
                                       AND held.deadline_at < now() - interval '30 minutes'))
-                       ) AS held_since
+                       ) AS held_since,
+                       EXISTS (
+                           SELECT 1 FROM hosted_runtime_guest_command command
+                           WHERE command.computer_id = computer.id
+                             AND command.outcome_at IS NULL
+                             AND command.capability IN ('runtimeInstall', 'runtimeUpdate')
+                             AND command.sent_at + command.deadline_ms * interval '1 millisecond' > now()
+                       ) AS "guest_busy!"
                 FROM hosted_runtime computer
                 WHERE computer.runtime_channel = $1
                   AND computer.agent_user_id IS NOT NULL
@@ -700,6 +715,7 @@ impl ReleaseChannels for PgReleaseChannels {
                     ready: row.ready,
                     driven: row.driven,
                     held_since: row.held_since,
+                    guest_busy: row.guest_busy,
                 })
             })
             .collect()
