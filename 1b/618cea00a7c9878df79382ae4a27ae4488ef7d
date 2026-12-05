@@ -1,0 +1,31 @@
+packages/model-engine/harness/perf/run.ts
+  s_8758fe4b5c0d3f::t_4edc363d820cc0 365-382,423-426
+  s_8758fe4b5c0d3f::t_6acfcb50e9d55b 427-429
+  s_d50fdf29c957ab::t_0c75805958e85a 436
+packages/model-engine/README.md
+  s_8758fe4b5c0d3f::t_83bae835ad9db7 187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1b618cea00a7c9878df79382ae4a27ae4488ef7d",
+  "prompts": {},
+  "sessions": {
+    "s_8758fe4b5c0d3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21e93db7-b2fb-456a-9a8f-e5458594d5de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d50fdf29c957ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1cbf5d26-9877-42cf-a295-b62a359f14f2",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
