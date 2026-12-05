@@ -53,7 +53,10 @@ impl HomeManagerUnit for SystemctlHomeManager {
 fn status(config: &AgentHomeConfig) -> std::io::Result<Option<String>> {
     let (Some(directory), Some(name)) = (
         config.home_status.parent(),
-        config.home_status.file_name().and_then(|name| name.to_str()),
+        config
+            .home_status
+            .file_name()
+            .and_then(|name| name.to_str()),
     ) else {
         return Ok(None);
     };

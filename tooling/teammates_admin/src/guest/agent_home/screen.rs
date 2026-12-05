@@ -16,7 +16,9 @@
 use chrono::{DateTime, SecondsFormat};
 use teammate_guest_protocol::command::{HandBack, ScreenCommand, ScreenDrive, ScreenOutcome};
 
-use super::{AgentHomeConfig, open_beneath, open_directory, open_home, read_small, remove, replace, touch};
+use super::{
+    AgentHomeConfig, open_beneath, open_directory, open_home, read_small, remove, replace, touch,
+};
 
 /// The display gate's file.
 const DRIVER_FILE: &str = "driver";
@@ -99,8 +101,18 @@ fn take(config: &AgentHomeConfig, drive: &ScreenDrive) -> ScreenOutcome {
         let state = open_home(config).and_then(|home| open_beneath(&home, &config.state))?;
         // The gate first: the agent's input stops before it is told.
         touch(&open_directory(&config.display_gate)?, DRIVER_FILE, config)?;
-        replace(&state, RECORD_FILE, format!("{record}\n").as_bytes(), config)?;
-        replace(&state, ADVISORY_FILE, format!("{advisory}\n").as_bytes(), config)
+        replace(
+            &state,
+            RECORD_FILE,
+            format!("{record}\n").as_bytes(),
+            config,
+        )?;
+        replace(
+            &state,
+            ADVISORY_FILE,
+            format!("{advisory}\n").as_bytes(),
+            config,
+        )
     })();
     match told {
         Ok(()) => ScreenOutcome::Taken {},
@@ -132,8 +144,12 @@ fn release(config: &AgentHomeConfig, drive: &ScreenDrive, hand_back: &HandBack) 
         if !advisory.is_empty() && !advisory.starts_with(&prefix(drive)) {
             return ScreenOutcome::Superseded {};
         }
-        if let Err(error) = replace(&state, RECORD_FILE, format!("{record}\n").as_bytes(), config)
-        {
+        if let Err(error) = replace(
+            &state,
+            RECORD_FILE,
+            format!("{record}\n").as_bytes(),
+            config,
+        ) {
             tracing::error!(error = %error, "the hand-back's record could not be written");
             failed = true;
         }
@@ -142,8 +158,7 @@ fn release(config: &AgentHomeConfig, drive: &ScreenDrive, hand_back: &HandBack) 
             failed = true;
         }
     }
-    let opened = open_directory(&config.display_gate)
-        .and_then(|gate| remove(&gate, DRIVER_FILE));
+    let opened = open_directory(&config.display_gate).and_then(|gate| remove(&gate, DRIVER_FILE));
     if let Err(error) = opened {
         tracing::error!(error = %error, "the display gate could not be opened");
         failed = true;

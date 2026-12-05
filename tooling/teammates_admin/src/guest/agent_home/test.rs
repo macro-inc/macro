@@ -90,7 +90,11 @@ fn read(path: impl AsRef<Path>) -> String {
 }
 
 fn mode(path: impl AsRef<Path>) -> u32 {
-    std::fs::symlink_metadata(path).unwrap().permissions().mode() & 0o7777
+    std::fs::symlink_metadata(path)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o7777
 }
 
 #[test]
@@ -169,7 +173,10 @@ fn a_hand_back_with_no_advisory_still_opens_the_gate() {
     let home = agent_home(directory.path(), FakeHomeManager::default());
     std::fs::write(directory.path().join("gate/driver"), "").unwrap();
 
-    assert_eq!(home.screen(&release(DRIVE, None)), ScreenOutcome::Released {});
+    assert_eq!(
+        home.screen(&release(DRIVE, None)),
+        ScreenOutcome::Released {}
+    );
     assert!(!directory.path().join("gate/driver").exists());
 }
 
@@ -210,7 +217,11 @@ fn the_agent_cant_redirect_a_write_through_a_symlink() {
     .unwrap();
     assert_eq!(home.screen(&take(DRIVE)), ScreenOutcome::Taken {});
     assert!(!elsewhere.join("planted").exists());
-    assert!(std::fs::symlink_metadata(state.join("screen-drive.json")).unwrap().is_file());
+    assert!(
+        std::fs::symlink_metadata(state.join("screen-drive.json"))
+            .unwrap()
+            .is_file()
+    );
 
     // A state directory swapped for a symlink is refused.
     std::fs::remove_dir_all(&state).unwrap();
@@ -314,9 +325,24 @@ fn a_rebuild_runs_the_images_rebuild_only_when_the_generation_is_not_active() {
 #[test]
 fn a_rebuild_reports_what_the_images_rebuild_did() {
     for (before, writes, failing, outcome) in [
-        ("needs-switch", Some("active"), false, HomeOutcome::Rebuilt {}),
-        ("switch-failed", Some("active"), false, HomeOutcome::Rebuilt {}),
-        ("switch-failed", Some("switch-failed"), true, HomeOutcome::Failed {}),
+        (
+            "needs-switch",
+            Some("active"),
+            false,
+            HomeOutcome::Rebuilt {},
+        ),
+        (
+            "switch-failed",
+            Some("active"),
+            false,
+            HomeOutcome::Rebuilt {},
+        ),
+        (
+            "switch-failed",
+            Some("switch-failed"),
+            true,
+            HomeOutcome::Failed {},
+        ),
         // It ran to its end without switching: no `home/flake.nix`.
         ("needs-switch", None, false, HomeOutcome::NoConfiguration {}),
     ] {

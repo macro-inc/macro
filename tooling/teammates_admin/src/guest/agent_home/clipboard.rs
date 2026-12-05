@@ -100,9 +100,7 @@ pub(super) fn holds(mark: &[u8], now: u64) -> bool {
         .copied()
         .filter(|byte| !byte.is_ascii_whitespace())
         .collect();
-    if digits.is_empty()
-        || digits.len() > MAX_MARK_DIGITS
-        || !digits.iter().all(u8::is_ascii_digit)
+    if digits.is_empty() || digits.len() > MAX_MARK_DIGITS || !digits.iter().all(u8::is_ascii_digit)
     {
         return true;
     }

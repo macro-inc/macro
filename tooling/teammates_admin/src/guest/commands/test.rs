@@ -517,9 +517,13 @@ async fn a_take_over_and_its_hand_back_write_the_drive_files() {
     assert!(!computer.path("gate/driver").exists());
     assert!(!computer.path("agent/state/screen-driver").exists());
     // The stored outcome is a kind: neither the name nor the note.
-    let stored = std::fs::read_to_string(computer.path(&format!("state/outcomes/{SECOND_ID}.json")))
-        .unwrap();
-    assert!(!stored.contains("Driver Name") && !stored.contains("hand-back note"), "{stored}");
+    let stored =
+        std::fs::read_to_string(computer.path(&format!("state/outcomes/{SECOND_ID}.json")))
+            .unwrap();
+    assert!(
+        !stored.contains("Driver Name") && !stored.contains("hand-back note"),
+        "{stored}"
+    );
 }
 
 #[tokio::test]

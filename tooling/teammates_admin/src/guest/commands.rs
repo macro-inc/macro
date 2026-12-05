@@ -421,7 +421,8 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 adopt_remote_parent(&span, traceparent);
                 let home = Arc::clone(&self.home);
                 let run = async move {
-                    let outcome = blocking(move || home.clipboard(), ClipboardOutcome::Failed {}).await;
+                    let outcome =
+                        blocking(move || home.clipboard(), ClipboardOutcome::Failed {}).await;
                     commands.finish(id, GuestOutcome::Clipboard(outcome), received, deadline);
                 };
                 self.tracker.spawn(run.instrument(span));

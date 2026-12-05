@@ -98,14 +98,19 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
     let home_manager = Box::new(SystemctlHomeManager(home.home_rebuild_unit.clone()));
     let transaction = TransactionConfig::load(&args.runtime_transaction)?;
     let bundle_origin = transaction.paths.bundle_origin.clone();
-    let daemon = Daemon::new(
-        args.from,
-        StateDirectory::new(args.state),
-        bundle_origin,
-        Machine::default(),
+    let state = StateDirectory::new(args.state);
+    let commands = Commands::new(
         transaction.transaction()?,
         AgentEnvironment::new(agent, unit),
         AgentHome::new(home, home_manager),
+        state.clone(),
+    );
+    let daemon = Daemon::new(
+        args.from,
+        state,
+        bundle_origin,
+        Machine::default(),
+        commands,
         Timing::DEFAULT,
     )?;
     // Spans need the deployment's telemetry intake, which a computer learns
@@ -249,14 +254,12 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
         state: StateDirectory,
         bundle_origin: PathBuf,
         machine: Machine,
-        transaction: Transaction,
-        agent: AgentEnvironment,
-        home: AgentHome,
+        commands: Commands<Transaction>,
         timing: Timing,
     ) -> Result<Self, rootcause::Report> {
         Ok(Self {
             source,
-            commands: Arc::new(Commands::new(transaction, agent, home, state.clone())),
+            commands: Arc::new(commands),
             state,
             bundle_origin,
             machine,

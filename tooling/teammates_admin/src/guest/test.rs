@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::agent::test::{FakeUnit, agent_environment};
 use super::agent_home::test::{FakeHomeManager, agent_home};
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
-use super::commands::CAPABILITIES;
+use super::commands::{CAPABILITIES, Commands};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
 
@@ -595,14 +595,18 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         },
     };
     let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
+    let commands = Commands::new(
+        transaction,
+        agent_environment(directory.path(), FakeUnit::default()),
+        agent_home(directory.path(), FakeHomeManager::default()),
+        StateDirectory::new(state.clone()),
+    );
     let daemon = Daemon::new(
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
         bundle_origin.clone(),
         machine,
-        transaction,
-        agent_environment(directory.path(), FakeUnit::default()),
-        agent_home(directory.path(), FakeHomeManager::default()),
+        commands,
         timing,
     )
     .unwrap();
