@@ -36,13 +36,15 @@ use super::store::{Record, Store};
 use super::tail::Cursor;
 use crate::private_file;
 use agent_client_protocol::schema::v1::{
-    ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo,
+    ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo, StopReason,
 };
 use agent_fold::domain::transcript::{Fold, LogEvent};
 use agent_runtime_protocol::domain::credential::{
     SESSION_CREDENTIAL_CAPABILITY, SESSION_CREDENTIAL_METHOD,
 };
-use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
+use agent_runtime_protocol::domain::turn::{
+    FailureNotice, FailureNoticeKind, TurnCompleteNotification, TurnOutcome,
+};
 use claude_fold::ClaudeLog;
 use codex_fold::CodexLog;
 
@@ -402,6 +404,16 @@ enum TranscriptTurn {
     Ended,
 }
 
+/// How a transcript's turn end reads in Macro: only a cancellation is not a
+/// finished turn.
+fn finished_as(stop: StopReason) -> TurnOutcome {
+    match stop {
+        StopReason::Cancelled => TurnOutcome::Cancelled,
+        // `StopReason` is `#[non_exhaustive]`: any other end is a finished turn.
+        _ => TurnOutcome::Finished,
+    }
+}
+
 /// Whether a native turn is running: herdr reports the agent `working` and
 /// the transcript has not recorded the turn's end. `working` after the end
 /// only means background commands are still running, and the agent takes
@@ -414,7 +426,7 @@ fn turn_running(status: &str, live: &Live) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Interrupted {
     /// The transcript recorded the turn's end, for this reason.
-    Ended(&'static str),
+    Ended(StopReason),
     /// herdr reports the agent stopped; the transcript has not said so yet.
     Stopped,
     /// The turn kept running after every press.
@@ -797,7 +809,13 @@ impl Adapter {
                     }
                     Err(error) => {
                         tracing::warn!(session = %session.id, error = %error.message, "native transcript observation stopped");
-                        adapter.turn_complete(&session.id, "failed");
+                        adapter.turn_complete(
+                            &session.id,
+                            TurnOutcome::Failed {
+                                message: "native transcript could not be read; reload the session"
+                                    .to_owned(),
+                            },
+                        );
                         break;
                     }
                 }
@@ -813,7 +831,7 @@ impl Adapter {
                         };
                         if settled >= SETTLED_CHECKS && last_output.elapsed() >= SETTLED_QUIET {
                             tracing::info!(session = %session.id, "native turn settled without a transcript ending");
-                            adapter.turn_complete(&session.id, "end_turn");
+                            adapter.turn_complete(&session.id, TurnOutcome::Finished);
                             live.turn = TranscriptTurn::Ended;
                             open = false;
                             settled = 0;
@@ -869,22 +887,21 @@ impl Adapter {
             .is_ok_and(|info| matches!(info.status.as_str(), "idle" | "done"))
     }
 
-    fn turn_complete(&self, session: &str, stop: &str) {
-        let outcome = match stop {
-            "cancelled" => json!({"kind":"cancelled"}),
-            "failed" => {
-                json!({"kind":"failed", "message":"native transcript could not be read; reload the session"})
-            }
-            _ => json!({"kind":"finished"}),
+    fn turn_complete(&self, session: &str, outcome: TurnOutcome) {
+        let notification = TurnCompleteNotification {
+            session_id: SessionId::new(session),
+            outcome,
         };
-        self.send(json!({"jsonrpc":"2.0", "method":"_session/turn_complete", "params":{"sessionId":session, "outcome":outcome}}));
+        self.send(
+            json!({"jsonrpc":"2.0", "method":"_session/turn_complete", "params":notification}),
+        );
     }
 
     async fn prompt(
         self: &Arc<Self>,
         session: &Arc<Session>,
         text: &str,
-    ) -> Result<&'static str, RpcError> {
+    ) -> Result<StopReason, RpcError> {
         let herdr = self.herdr.as_ref().ok_or_else(|| {
             RpcError::internal("macrod herdr-acp needs a macrod started inside herdr")
         })?;
@@ -1005,7 +1022,7 @@ impl Adapter {
         {
             let requested = requested?;
             let message = tokio::select! {
-                () = cancel.cancelled() => return Ok("cancelled"),
+                () = cancel.cancelled() => return Ok(StopReason::Cancelled),
                 result = tokio::time::timeout(Duration::from_secs(20), self.codex_effort(session, live, requested)) => {
                     result.map_err(|_| RpcError::internal("effort change was not confirmed; check the native session in Herdr"))??
                 }
@@ -1016,7 +1033,7 @@ impl Adapter {
                     "sessionUpdate":"agent_message_chunk", "content":{"type":"text","text":message},
                 }),
             );
-            return Ok("end_turn");
+            return Ok(StopReason::EndTurn);
         }
         herdr.prompt_agent(&live.name, text).await?;
         if let Some(command) = commands::native_control(self.options.kind, text) {
@@ -1029,7 +1046,7 @@ impl Adapter {
                     self.options.kind.herdr_kind(),
                 )},
             }));
-            return Ok("end_turn");
+            return Ok(StopReason::EndTurn);
         }
         let outcome = self.follow(herdr, session, live, &cancel, false).await;
         *lock(&session.cancel) = None;
@@ -1182,7 +1199,7 @@ impl Adapter {
         live: &mut Live,
         cancel: &CancellationToken,
         running: bool,
-    ) -> Result<&'static str, RpcError> {
+    ) -> Result<StopReason, RpcError> {
         let started = Instant::now();
         let mut ticks = 0u32;
         let mut settled = 0u32;
@@ -1205,7 +1222,7 @@ impl Adapter {
                         Interrupted::Stopped => {
                             self.forward(session, live, &mut open_tool)?;
                             live.turn = TranscriptTurn::Ended;
-                            return Ok("cancelled");
+                            return Ok(StopReason::Cancelled);
                         }
                         Interrupted::Running => {}
                     }
@@ -1286,7 +1303,7 @@ impl Adapter {
                     {
                         self.forward(session, live, &mut open_tool)?;
                         live.turn = TranscriptTurn::Ended;
-                        return Ok("end_turn");
+                        return Ok(StopReason::EndTurn);
                     }
                     if !active && started.elapsed() > QUIET_START {
                         return Err(RpcError::internal(
@@ -1306,7 +1323,7 @@ impl Adapter {
         session: &Session,
         live: &mut Live,
         open_tool: &mut Option<OpenTool>,
-    ) -> Result<(bool, Option<&'static str>), RpcError> {
+    ) -> Result<(bool, Option<StopReason>), RpcError> {
         let mut moved = false;
         let mut ended = None;
         if live.pending.is_empty() {
@@ -1332,7 +1349,7 @@ impl Adapter {
                 }
                 LogEvent::TurnEnded(stop) => {
                     live.turn = TranscriptTurn::Ended;
-                    self.turn_complete(&session.id, stop);
+                    self.turn_complete(&session.id, finished_as(stop));
                     ended = Some(stop);
                     break;
                 }
@@ -1342,7 +1359,7 @@ impl Adapter {
                     moved = true;
                     self.notify_update(&session.id, update);
                     if !session.prompt_pending.load(Ordering::SeqCst) {
-                        self.turn_complete(&session.id, "end_turn");
+                        self.turn_complete(&session.id, TurnOutcome::Finished);
                     }
                 }
             }
