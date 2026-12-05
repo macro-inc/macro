@@ -27156,6 +27156,7 @@ dependencies = [
 name = "team_agents_inbound"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "axum",
  "bot_id",
  "chrono",
