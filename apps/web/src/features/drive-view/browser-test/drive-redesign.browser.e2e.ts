@@ -220,6 +220,67 @@ test('desktop keyboard navigation, extension-preserving inline rename, trash, un
   await expect(page.getByText('Trash is empty')).toBeVisible();
 });
 
+test('desktop Grid arrow keys move to the card directly above or below, across bands', async ({
+  page,
+}) => {
+  // Folders fit three columns at this width and files four.
+  await page.setViewportSize({ width: 1184, height: 900 });
+  await page.goto(`${FIXTURE_URL}?many`);
+  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole('button', { name: 'Grid' }).click();
+
+  const bands = page.locator('[data-drive-card-grid]');
+  await expect(bands).toHaveCount(2);
+  const [folders, files] = [bands.first(), bands.last()];
+  const layout = (band: typeof folders) =>
+    band.evaluate((grid) =>
+      [...grid.querySelectorAll('[data-drive-card-id]')].map((card) => {
+        const rect = card.getBoundingClientRect();
+        return {
+          id: card.getAttribute('data-drive-card-id') ?? '',
+          left: rect.left,
+          top: rect.top,
+          bottom: rect.bottom,
+        };
+      })
+    );
+  const folderCards = await layout(folders);
+  const fileCards = await layout(files);
+  const belowFirst = (cards: typeof fileCards) =>
+    cards.find(
+      (card) =>
+        Math.abs(card.left - cards[0].left) < 1 && card.top > cards[0].bottom
+    )?.id;
+  const lastFolderRowTop = Math.max(...folderCards.map((card) => card.top));
+  const cases = [
+    { from: folderCards[0].id, key: 'ArrowDown', to: belowFirst(folderCards) },
+    { from: fileCards[0].id, key: 'ArrowDown', to: belowFirst(fileCards) },
+    // The first file climbs into the first column of the last folder row.
+    {
+      from: fileCards[0].id,
+      key: 'ArrowUp',
+      to: folderCards.find((card) => card.top === lastFolderRowTop)?.id,
+    },
+  ];
+  for (const { from, key, to } of cases) {
+    expect(to).toBeTruthy();
+    // Ctrl-click focuses a card; F2 renames whichever card has focus.
+    await page
+      .locator(`[data-drive-card-id="${from}"]`)
+      .click({ modifiers: ['ControlOrMeta'] });
+    await page.keyboard.press(key);
+    await page.keyboard.press('F2');
+    await expect(
+      page
+        .locator(`[data-drive-card-id="${to}"]`)
+        .getByRole('textbox', { name: /^Rename / })
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('desktop inline rename and new folder fields stay usable after a commit fails', async ({
   page,
 }) => {
