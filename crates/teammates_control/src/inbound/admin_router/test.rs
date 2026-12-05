@@ -27,7 +27,8 @@ use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
 use crate::domain::areas::mail::{MailCommand, MailCommandKind, MailOutcome};
 use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
 use crate::domain::{
-    AdminAudit, AdminCommandKind, AuditRecord, ComputersArea, ControlPlane, HostsArea, MailArea, RuntimeArea,
+    AdminAudit, AdminCommandKind, AuditRecord, ComputersArea, ControlPlane, HostsArea, MailArea,
+    RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
@@ -360,9 +361,7 @@ async fn every_command_round_trips_and_reaches_its_area() {
                 );
                 assert_eq!(mail.received.lock().unwrap().pop(), Some(sent));
             }
-            AdminCommand::Images(_)
-            | AdminCommand::Proxies(_)
-            | AdminCommand::Agents(_) => {
+            AdminCommand::Images(_) | AdminCommand::Proxies(_) | AdminCommand::Agents(_) => {
                 assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
                 assert_eq!(body["error"], "notYet");
             }
