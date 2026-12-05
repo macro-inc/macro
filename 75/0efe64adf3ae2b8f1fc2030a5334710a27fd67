@@ -1,0 +1,21 @@
+crates/agent_language/tests/productions/main.rs
+  s_d441da060e347c::t_409086a6059315 18
+crates/agent_language/tests/productions/spans.rs
+  s_d441da060e347c::t_ee81f1de80f3e3 1-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "750efe64adf3ae2b8f1fc2030a5334710a27fd67",
+  "prompts": {},
+  "sessions": {
+    "s_d441da060e347c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c556b27-f761-46ed-9efe-e63dc967d34b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
