@@ -9,10 +9,11 @@ import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import FolderSimpleUserIcon from '@icon/system/regular/folder-simple-user.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import { Key } from '@solid-primitives/keyed';
-import { Badge, cn } from '@ui';
+import { Badge, cn, Tooltip } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
+  canTakeItems,
   type DestinationState,
   type FolderPicker,
   type FolderPickerView,
@@ -20,6 +21,81 @@ import {
   type PickerFolder,
   ROOT_KEY,
 } from '../folder-destinations';
+
+/** A tree row's name; hovering it shows all of it when it's cut short. */
+function FolderName(props: { id: string; name: string; dim: boolean }) {
+  let name!: HTMLSpanElement;
+  return (
+    <Tooltip.Root measureTarget={() => name}>
+      <Tooltip.Trigger
+        as="span"
+        ref={name}
+        id={props.id}
+        class={cn('min-w-0 flex-1 truncate', props.dim && 'text-ink-subtle')}
+      >
+        {props.name}
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content>
+          <span class="min-w-0 wrap-anywhere">{props.name}</span>
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
+/**
+ * A result's name and the folders above it. When either is cut short,
+ * hovering shows the whole path, which tells same-named folders apart. The
+ * chosen result wraps instead, so the keyboard and touch see it all too.
+ */
+function ResultName(props: {
+  folder: PickerFolder;
+  dim: boolean;
+  active: boolean;
+}) {
+  let name!: HTMLSpanElement;
+  let path: HTMLSpanElement | undefined;
+  const truncated = () =>
+    [name, path].find((part) => part && part.scrollWidth > part.clientWidth);
+  return (
+    <Tooltip.Root measureTarget={truncated}>
+      <Tooltip.Trigger
+        as="span"
+        class="flex min-w-0 flex-1 items-center gap-2 mobile:flex-col mobile:items-start mobile:gap-0"
+      >
+        <span
+          ref={name}
+          class={cn(
+            'min-w-0 max-w-full flex-1 mobile:flex-none',
+            props.active ? 'wrap-anywhere' : 'truncate',
+            props.dim && 'text-ink-subtle'
+          )}
+        >
+          {props.folder.name}
+        </span>
+        <Show when={props.folder.path.length > 0}>
+          <span
+            ref={path}
+            class={cn(
+              'max-w-48 text-xs text-ink-subtle mobile:max-w-full',
+              props.active ? 'wrap-anywhere' : 'truncate'
+            )}
+          >
+            {props.folder.path.join(' / ')}
+          </span>
+        </Show>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content>
+          <span class="min-w-0 wrap-anywhere">
+            {[...props.folder.path, props.folder.name].join(' / ')}
+          </span>
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
 
 /** The DOM id of a folder's tree row, for `aria-activedescendant`. */
 export const folderRowId = (base: string, key: string) =>
@@ -131,6 +207,7 @@ function TreeRow(props: {
     expandable() &&
     (creatingHere() || props.tree.view.expanded.includes(props.folder.key));
   const active = () => props.tree.view.active === props.folder.key;
+  const available = () => props.folder.state === 'available';
   const dim = () =>
     props.folder.state === 'moving' || props.folder.state === 'inside-moving';
 
@@ -139,7 +216,8 @@ function TreeRow(props: {
       role="treeitem"
       id={id()}
       aria-level={props.level}
-      aria-selected={active()}
+      // A row that can't take the items can be reached, not selected.
+      aria-selected={available() ? active() : undefined}
       aria-expanded={expandable() ? open() : undefined}
       // No aria-disabled: it would carry to every row nested inside, and
       // those may take the items. The description says why a row can't.
@@ -152,20 +230,15 @@ function TreeRow(props: {
     >
       <ViewSidebar.Item
         as="div"
-        active={active()}
+        active={active() && available()}
         aria-current={false}
         data-folder-row=""
-        class="pr-1"
+        class={cn('pr-1', active() && !available() && 'bg-hover text-ink')}
         onClick={() => props.tree.onChoose(props.folder.key)}
         onDblClick={() => props.tree.onMove(props.folder.key)}
       >
         <FolderGlyph folder={props.folder} open={open()} dim={dim()} />
-        <span
-          id={`${id()}-name`}
-          class={cn('min-w-0 flex-1 truncate', dim() && 'text-ink-subtle')}
-        >
-          {props.folder.name}
-        </span>
+        <FolderName id={`${id()}-name`} name={props.folder.name} dim={dim()} />
         <StateBadge id={`${id()}-state`} state={props.folder.state} />
         <Show when={childCount() > 0 && !open()}>
           <span
@@ -216,6 +289,9 @@ function TreeRow(props: {
               isFolder
               placeholder={t('drive.folderNamePlaceholder')}
               ariaLabel={t('drive.newFolderInputLabel')}
+              // Tab then Cancel must not create it on the way out; a named
+              // field waits for Enter or Escape.
+              commitOnBlur={false}
               onCommit={props.tree.onCommitCreate}
               onCancel={props.tree.onCancelCreate}
             />
@@ -315,20 +391,21 @@ export function FolderPickerResults(props: {
         {(row, index) => {
           const id = () => searchRowId(props.id, index());
           const active = () => props.active === index();
+          const available = () => canTakeItems(row);
           return (
             <ViewSidebar.Item
               as="div"
               role="option"
               id={id()}
-              aria-selected={active()}
-              aria-disabled={
-                (row.kind === 'folder' && row.folder.state !== 'available') ||
-                undefined
-              }
-              active={active()}
+              aria-selected={available() ? active() : undefined}
+              aria-disabled={!available() || undefined}
+              active={active() && available()}
               aria-current={false}
               data-folder-row=""
-              class="h-auto min-h-(--sidebar-row-height) py-1"
+              class={cn(
+                'h-auto min-h-(--sidebar-row-height) py-1',
+                active() && !available() && 'bg-hover text-ink'
+              )}
               onClick={() => props.onChoose(row)}
               onDblClick={() => props.onMove(row)}
             >
@@ -354,21 +431,11 @@ export function FolderPickerResults(props: {
                   return (
                     <>
                       <FolderGlyph folder={folder()} open={false} dim={dim()} />
-                      <span class="flex min-w-0 flex-1 items-center gap-2 mobile:flex-col mobile:items-start mobile:gap-0">
-                        <span
-                          class={cn(
-                            'min-w-0 max-w-full flex-1 truncate mobile:flex-none',
-                            dim() && 'text-ink-subtle'
-                          )}
-                        >
-                          {folder().name}
-                        </span>
-                        <Show when={folder().path.length > 0}>
-                          <span class="max-w-48 truncate text-xs text-ink-subtle mobile:max-w-full">
-                            {folder().path.join(' / ')}
-                          </span>
-                        </Show>
-                      </span>
+                      <ResultName
+                        folder={folder()}
+                        dim={dim()}
+                        active={active()}
+                      />
                       <StateBadge id={`${id()}-state`} state={folder().state} />
                     </>
                   );

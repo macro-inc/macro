@@ -46,7 +46,8 @@ export type FolderPicker = {
 /** Which rows are expanded and which one is chosen. */
 export type FolderPickerView = {
   expanded: readonly string[];
-  active: string;
+  /** None while the items' folder loads, or once the chosen one is gone. */
+  active: string | undefined;
 };
 
 export type FolderTreeKey =
@@ -225,7 +226,9 @@ function currentLocationKey(
 
 /**
  * The picker opens on the items' folder, with it and the folders open in a
- * split revealed.
+ * split revealed. Items in several places start on My Drive; items whose one
+ * folder isn't listed (yet) start on no row, so Enter can't move them before
+ * the folder list says where they are.
  */
 export function initialFolderView(
   picker: FolderPicker,
@@ -246,7 +249,11 @@ export function initialFolderView(
         ...revealed.flatMap((key) => ancestorKeys(picker, key)),
       ]),
     ],
-    active: current ?? ROOT_KEY,
+    active:
+      current ??
+      (new Set(options.entities.map(getEntityProjectId)).size > 1
+        ? ROOT_KEY
+        : undefined),
   };
 }
 
@@ -265,14 +272,16 @@ export function revealFolder(
 
 /**
  * Keeps a view valid as the folder list changes: the chosen row stays chosen,
- * with the rows above it expanded, or My Drive is chosen once it is gone.
- * Returns `view` itself when nothing needs to change.
+ * with the rows above it expanded. Once it is gone nothing is chosen, so the
+ * items never go somewhere the user didn't pick. Returns `view` itself when
+ * nothing needs to change.
  */
 export function reconcileFolderView(
   picker: FolderPicker,
   view: FolderPickerView
 ): FolderPickerView {
-  if (!picker.byKey.has(view.active)) return { ...view, active: ROOT_KEY };
+  if (view.active === undefined) return view;
+  if (!picker.byKey.has(view.active)) return { ...view, active: undefined };
   const hidden = ancestorKeys(picker, view.active).some(
     (key) => !view.expanded.includes(key)
   );
@@ -288,27 +297,31 @@ export function toggleFolder(
   if (!view.expanded.includes(key))
     return { ...view, expanded: [...view.expanded, key] };
   const expanded = view.expanded.filter((open) => open !== key);
-  const active = ancestorKeys(picker, view.active).includes(key)
-    ? key
-    : view.active;
+  const active =
+    view.active !== undefined && ancestorKeys(picker, view.active).includes(key)
+      ? key
+      : view.active;
   return { expanded, active };
 }
 
-/** The WAI-ARIA tree keys: move, open, close, step in and out. */
+/**
+ * The WAI-ARIA tree keys: move, open, close, step in and out. With no row
+ * chosen, a key chooses the first row (the last for ↑ and End). Returns
+ * `view` itself when the key changes nothing.
+ */
 export function folderTreeKeyStep(
   picker: FolderPicker,
   view: FolderPickerView,
   key: FolderTreeKey
 ): FolderPickerView {
   const rows = visibleFolders(picker, view.expanded);
-  const index = Math.max(
-    rows.findIndex((row) => row.key === view.active),
-    0
-  );
+  const choose = (next: PickerFolder | undefined): FolderPickerView =>
+    next && next.key !== view.active ? { ...view, active: next.key } : view;
+  const index = rows.findIndex((row) => row.key === view.active);
+  if (index < 0)
+    return choose(key === 'ArrowUp' || key === 'End' ? rows.at(-1) : rows[0]);
   const row = rows[index];
   if (!row) return view;
-  const choose = (next: PickerFolder | undefined): FolderPickerView =>
-    next ? { ...view, active: next.key } : view;
   const isOpen = view.expanded.includes(row.key) && row.children.length > 0;
 
   return match(key)
@@ -336,9 +349,10 @@ export function folderTreeKeyStep(
  */
 export function newFolderParentKey(
   picker: FolderPicker,
-  activeKey: string
+  activeKey: string | undefined
 ): string {
-  const folder = picker.byKey.get(activeKey);
+  const folder =
+    activeKey === undefined ? undefined : picker.byKey.get(activeKey);
   if (
     !folder ||
     folder.section !== 'mine' ||
@@ -401,15 +415,22 @@ export const searchRowKey = (row: FolderSearchRow) =>
   row.kind === 'folder' ? row.folder.key : `create:${row.name}`;
 
 /**
- * The chosen result: the row with `key`, else the first that can take the
- * items, else the first row.
+ * The result typing starts on: the first that can take the items, else the
+ * first row.
  */
-export function activeSearchIndex(
+export function firstSearchKey(
+  rows: readonly FolderSearchRow[]
+): string | undefined {
+  const row = rows[Math.max(rows.findIndex(canTakeItems), 0)];
+  return row && searchRowKey(row);
+}
+
+/**
+ * The chosen result's index as the results refresh, or -1 once it is gone:
+ * the choice never moves to a folder the user didn't pick.
+ */
+export const activeSearchIndex = (
   rows: readonly FolderSearchRow[],
   key: string | undefined
-): number {
-  const chosen =
-    key === undefined ? -1 : rows.findIndex((row) => searchRowKey(row) === key);
-  if (chosen >= 0) return chosen;
-  return Math.max(rows.findIndex(canTakeItems), 0);
-}
+): number =>
+  key === undefined ? -1 : rows.findIndex((row) => searchRowKey(row) === key);

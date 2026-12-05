@@ -27,7 +27,15 @@ declare global {
   interface Window {
     /** What the modal reported when it closed. */
     moveOutcome?:
-      | { kind: 'moved'; folder: { id: string | null; name: string } }
+      | {
+          kind: 'moved';
+          folder: {
+            id: string | null;
+            name: string;
+            count: number;
+            afterClose: boolean;
+          };
+        }
       | { kind: 'failed' }
       | { kind: 'cancelled' };
   }

@@ -246,6 +246,7 @@ export default {
   movePickerMoving: 'Moving…',
   movePickerKeyboardHint: '↑ ↓ to choose · → to open · Enter to move',
   movePickerSearchHint: '↑ ↓ to choose · Enter to move',
+  movePickerNamingHint: 'Enter to create · Esc to cancel',
   dragMoreItems: {
     one: '+ {{count}} more item',
     other: '+ {{count}} more items',

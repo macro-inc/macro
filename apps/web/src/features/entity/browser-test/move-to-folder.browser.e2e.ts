@@ -1,4 +1,10 @@
-import { expect, type Page, type Request, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  test,
+} from '@playwright/test';
 
 const VITE_PORT = process.env.EMAIL_SENDER_TEST_PORT ?? '3510';
 const VIEWER = 'macro|viewer@example.com';
@@ -16,6 +22,7 @@ const ID = {
   team: folderId(8),
   specs: folderId(9),
   created: folderId(10),
+  reviews: folderId(11),
 };
 const DOCUMENT_NAMES: Record<string, string> = {
   '01a23e68-0000-7000-8000-000000000001': 'Launch checklist',
@@ -50,12 +57,20 @@ const FOLDERS: StubFolder[] = [
 type MoveInput = { entity: { id: string; type: string }; projectId: unknown };
 type CreateBody = { name: string; projectParentId?: string };
 
+type StubOptions = {
+  extra?: StubFolder[];
+  /** Holds the folder list until it resolves. */
+  foldersLoaded?: Promise<void>;
+  /** Holds every move until it resolves. */
+  movesLanded?: Promise<void>;
+};
+
 /**
  * Answers the folder list, moves and folder creates the way Drive's backend
  * does, and records each write. Every other backend call is refused.
  */
-async function stubBackend(page: Page) {
-  const folders = [...FOLDERS];
+async function stubBackend(page: Page, options: StubOptions = {}) {
+  const folders = [...FOLDERS, ...(options.extra ?? [])];
   const moves: MoveInput[] = [];
   const creates: CreateBody[] = [];
   await page.route('**/*', async (route) => {
@@ -74,7 +89,8 @@ async function stubBackend(page: Page) {
       request.method() === 'POST'
     ) {
       const body = request.postDataJSON();
-      if (body.operationName === 'DriveFolders')
+      if (body.operationName === 'DriveFolders') {
+        await options.foldersLoaded;
         return route.fulfill({
           json: {
             data: {
@@ -92,9 +108,11 @@ async function stubBackend(page: Page) {
             },
           },
         });
+      }
       if (body.operationName === 'MoveEntities') {
         const inputs: MoveInput[] = body.variables.inputs;
         moves.push(...inputs);
+        await options.movesLanded;
         return route.fulfill({
           json: {
             data: {
@@ -204,16 +222,19 @@ test.beforeAll(async ({ browser }) => {
   await page.close();
 });
 
-async function openPicker(page: Page, query = '') {
-  const backend = await stubBackend(page);
-  await openFixture(page, `${FIXTURE}${query}`);
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('treeitem', { name: 'Personal' })).toBeVisible({
-    timeout: 30_000,
+/** A promise and the call that resolves it. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
   });
+  return { opened, open };
+}
+
+function pickerParts(page: Page) {
+  const dialog = page.getByRole('dialog');
   const tree = dialog.getByRole('tree');
   return {
-    ...backend,
     dialog,
     tree,
     search: dialog.getByRole('combobox'),
@@ -223,18 +244,41 @@ async function openPicker(page: Page, query = '') {
   };
 }
 
+async function openPicker(page: Page, query = '', options: StubOptions = {}) {
+  const backend = await stubBackend(page, options);
+  await openFixture(page, `${FIXTURE}${query}`);
+  const parts = pickerParts(page);
+  await expect(
+    parts.tree.getByRole('treeitem', { name: 'Personal' })
+  ).toBeVisible({ timeout: 30_000 });
+  return { ...backend, ...parts };
+}
+
 const movedTo = (moves: MoveInput[]) =>
   moves.map(({ entity, projectId }) => [entity.id, projectId]);
+
+/**
+ * Expects the search field to point at the row. A row that can't take the
+ * items is reached this way but never selected.
+ */
+async function expectReached(search: Locator, row: Locator) {
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    (await row.getAttribute('id')) ?? 'no row'
+  );
+}
 
 test('picks a folder with the keyboard alone, starting on the items’ folder', async ({
   page,
 }) => {
   const picker = await openPicker(page);
   const { search, selected, tree } = picker;
+  const q4 = tree.getByRole('treeitem', { name: 'Q4 launch' });
 
   await expect(search).toBeFocused();
-  await expect(selected).toHaveAccessibleName('Q4 launch');
-  await expect(selected).toHaveAccessibleDescription('Current');
+  await expectReached(search, q4);
+  await expect(q4).toHaveAccessibleDescription('Current');
+  await expect(selected).toHaveCount(0);
   await expect(picker.moveButton).toBeDisabled();
   await expect(tree.getByRole('treeitem', { name: 'Assets' })).toBeHidden();
 
@@ -242,16 +286,16 @@ test('picks a folder with the keyboard alone, starting on the items’ folder', 
   await expect(selected).toHaveAccessibleName('Notes');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  await expect(selected).toHaveAttribute('aria-expanded', 'true');
+  await expect(q4).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('ArrowRight');
   await expect(selected).toHaveAccessibleName('Assets');
   // Inside the items' own folder, yet a place they can go.
   await expect(selected).toBeEnabled();
   await expect(picker.moveButton).toBeEnabled();
   await page.keyboard.press('ArrowLeft');
-  await expect(selected).toHaveAccessibleName('Q4 launch');
+  await expectReached(search, q4);
   await page.keyboard.press('ArrowLeft');
-  await expect(selected).toHaveAttribute('aria-expanded', 'false');
+  await expect(q4).toHaveAttribute('aria-expanded', 'false');
 
   // Shared folders come after My Drive.
   await page.keyboard.press('End');
@@ -269,7 +313,7 @@ test('picks a folder with the keyboard alone, starting on the items’ folder', 
   expect(movedTo(picker.moves)).toEqual(DOCUMENTS.map((id) => [id, ID.specs]));
   expect(await picker.outcome()).toEqual({
     kind: 'moved',
-    folder: { id: ID.specs, name: 'Specs', count: 2 },
+    folder: { id: ID.specs, name: 'Specs', count: 2, afterClose: false },
   });
 });
 
@@ -285,7 +329,7 @@ test('moves items out of their folders into My Drive', async ({ page }) => {
   expect(movedTo(picker.moves)).toEqual(DOCUMENTS.map((id) => [id, null]));
   expect(await picker.outcome()).toEqual({
     kind: 'moved',
-    folder: { id: null, name: 'My Drive', count: 2 },
+    folder: { id: null, name: 'My Drive', count: 2, afterClose: false },
   });
 });
 
@@ -293,30 +337,31 @@ test('never moves a folder into itself or a folder inside it', async ({
   page,
 }) => {
   const picker = await openPicker(page, '?folder');
-  const { selected, tree } = picker;
+  const { search, selected, tree } = picker;
+  const myDrive = tree.getByRole('treeitem', { name: 'My Drive' });
   const projects = tree.getByRole('treeitem', { name: 'Projects' });
+  const archive = tree.getByRole('treeitem', { name: 'Archive' });
 
   // Projects sits in My Drive, so My Drive is where it already is.
-  await expect(selected).toHaveAccessibleName('My Drive');
-  await expect(selected).toHaveAccessibleDescription('Current');
+  await expectReached(search, myDrive);
+  await expect(myDrive).toHaveAccessibleDescription('Current');
+  await expect(selected).toHaveCount(0);
   await expect(projects).toHaveAccessibleDescription('Being moved');
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await expect(selected).toHaveAccessibleName('Projects');
+  await expectReached(search, projects);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  await expect(selected).toHaveAccessibleName('Archive');
-  await expect(selected).toHaveAccessibleDescription(
+  await expectReached(search, archive);
+  await expect(archive).toHaveAccessibleDescription(
     'Inside a folder being moved'
   );
+  await expect(selected).toHaveCount(0);
   await expect(picker.moveButton).toBeDisabled();
   await page.keyboard.press('Enter');
-  await tree
-    .getByRole('treeitem', { name: 'Archive' })
-    .locator('[data-folder-row]')
-    .dblclick();
+  await archive.locator('[data-folder-row]').dblclick();
   await expect(picker.dialog).toBeVisible();
   expect(picker.moves).toEqual([]);
 
@@ -391,6 +436,56 @@ test('Cancel with a new folder’s name typed creates nothing', async ({
   expect(picker.moves).toEqual([]);
 });
 
+test('Tab to Cancel with a new folder’s name typed creates nothing', async ({
+  page,
+}) => {
+  const picker = await openPicker(page);
+  const { dialog } = picker;
+  const nameField = dialog.getByRole('textbox', { name: 'New folder name' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await nameField.pressSequentially('Half typed', { delay: 30 });
+  for (let step = 0; step < 5; step++) {
+    if (await cancel.evaluate((button) => button === document.activeElement))
+      break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(cancel).toBeFocused();
+  // Leaving the field kept the name for Enter, not created it.
+  await expect(nameField).toHaveValue('Half typed');
+  expect(picker.creates).toEqual([]);
+  await page.keyboard.press('Enter');
+
+  await expect(dialog).toBeHidden();
+  expect(await picker.outcome()).toEqual({ kind: 'cancelled' });
+  expect(picker.creates).toEqual([]);
+  expect(picker.moves).toEqual([]);
+});
+
+test('Cancel during a move reports it as finished after close', async ({
+  page,
+}) => {
+  const landed = gate();
+  const picker = await openPicker(page, '', { movesLanded: landed.opened });
+
+  await page.keyboard.press('Home');
+  await picker.moveButton.click();
+  await expect.poll(() => picker.moves.length).toBe(DOCUMENTS.length);
+  await picker.dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker.dialog).toBeHidden();
+  expect(await picker.outcome()).toEqual({ kind: 'cancelled' });
+
+  landed.open();
+  // The caller still hears of the move, marked so it leaves focus alone.
+  await expect
+    .poll(() => picker.outcome())
+    .toEqual({
+      kind: 'moved',
+      folder: { id: null, name: 'My Drive', count: 2, afterClose: true },
+    });
+});
+
 test('typing switches to a flat list that tells same-named folders apart', async ({
   page,
 }) => {
@@ -427,6 +522,65 @@ test('typing switches to a flat list that tells same-named folders apart', async
 
   await expect(dialog).toBeHidden();
   expect(movedTo(picker.moves)).toEqual(DOCUMENTS.map((id) => [id, target]));
+});
+
+test('a folder list that loads after typing never changes what Enter moves to', async ({
+  page,
+}) => {
+  const loaded = gate();
+  const backend = await stubBackend(page, { foldersLoaded: loaded.opened });
+  // Not openFixture: it waits for the network to go quiet, and the folder
+  // list is held.
+  await page.goto(FIXTURE);
+  const { dialog, search, moveButton } = pickerParts(page);
+  const results = dialog.getByRole('listbox');
+  const chosen = results.getByRole('option', { selected: true });
+
+  await expect(search).toBeFocused({ timeout: 30_000 });
+  await search.fill('Personal');
+  await expect(chosen).toHaveAccessibleName('New folder “Personal”');
+
+  // The folder exists after all: its row replaces the offer to create it.
+  loaded.open();
+  await expect(results.getByText('Personal', { exact: true })).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+  await expect(moveButton).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  expect(backend.creates).toEqual([]);
+  expect(backend.moves).toEqual([]);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(chosen).toContainText('Personal');
+  await page.keyboard.press('Enter');
+
+  await expect(dialog).toBeHidden();
+  expect(movedTo(backend.moves)).toEqual(
+    DOCUMENTS.map((id) => [id, ID.personal])
+  );
+});
+
+test('hovering a cut-short result shows its whole path', async ({ page }) => {
+  const name = 'Quarterly planning, retrospectives and roadmap reviews';
+  const picker = await openPicker(page, '', {
+    extra: [{ id: ID.reviews, name, parentId: ID.specs, ownerId: TEAMMATE }],
+  });
+
+  await picker.search.fill('retrospectives');
+  // The chosen result shows all of itself; move off it to cut this one short.
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    picker.dialog.getByRole('option', { selected: true })
+  ).toHaveAccessibleName('New folder “retrospectives”');
+  await picker.dialog.getByRole('option').getByText(name).hover();
+
+  // The dialog hides the rest of the page from the accessibility tree, the
+  // portalled tooltip included, so find it by its role attribute.
+  const tooltip = page.locator('[role="tooltip"]');
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText(
+    `Shared folders / Team space / Specs / ${name}`
+  );
 });
 
 test('Escape in the search field closes the picker without moving', async ({

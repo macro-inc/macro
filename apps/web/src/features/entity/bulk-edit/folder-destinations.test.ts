@@ -6,6 +6,7 @@ import {
   entitiesToMove,
   type FolderPickerView,
   type FolderTreeKey,
+  firstSearchKey,
   folderPicker,
   folderTreeKeyStep,
   indexFolders,
@@ -162,6 +163,16 @@ describe('initialFolderView', () => {
     expect(view.active).toBe(ROOT_KEY);
     expect(view.expanded).toEqual([ROOT_KEY, 'team']);
   });
+
+  it('chooses nothing while the items’ one folder is not listed yet', () => {
+    const entities = [doc('a', 'notes')];
+    const loading = initialFolderView(picker([], entities), {
+      entities,
+      openFolderIds: [],
+    });
+
+    expect(loading).toEqual({ expanded: [ROOT_KEY], active: undefined });
+  });
 });
 
 describe('folderTreeKeyStep', () => {
@@ -177,7 +188,25 @@ describe('folderTreeKeyStep', () => {
     );
     expect(press(start, 'End').active).toBe('team');
     expect(press(start, 'End', 'Home').active).toBe(ROOT_KEY);
-    expect(press(start, 'ArrowUp')).toEqual(start);
+    expect(press(start, 'ArrowUp')).toBe(start);
+  });
+
+  it('returns the same view when a key changes nothing', () => {
+    const loading = picker([]);
+    const onRoot: FolderPickerView = { expanded: [ROOT_KEY], active: ROOT_KEY };
+
+    for (const key of ['Home', 'End', 'ArrowUp', 'ArrowDown'] as const) {
+      expect(folderTreeKeyStep(loading, onRoot, key)).toBe(onRoot);
+    }
+  });
+
+  it('chooses the first row, or the last for ArrowUp and End, when none is chosen', () => {
+    const none: FolderPickerView = { expanded: [ROOT_KEY], active: undefined };
+
+    expect(press(none, 'ArrowDown').active).toBe(ROOT_KEY);
+    expect(press(none, 'Home').active).toBe(ROOT_KEY);
+    expect(press(none, 'ArrowUp').active).toBe('team');
+    expect(press(none, 'End').active).toBe('team');
   });
 
   it('opens a row, steps into it, then out and closes it', () => {
@@ -227,7 +256,7 @@ describe('reconcileFolderView', () => {
     ).toContain('q4');
   });
 
-  it('chooses My Drive once the chosen folder is gone', () => {
+  it('chooses nothing once the chosen folder is gone', () => {
     const gone = TREE.filter((f) => f.id !== 'home');
 
     expect(
@@ -235,7 +264,7 @@ describe('reconcileFolderView', () => {
         expanded: [ROOT_KEY],
         active: 'home',
       })
-    ).toEqual({ expanded: [ROOT_KEY], active: ROOT_KEY });
+    ).toEqual({ expanded: [ROOT_KEY], active: undefined });
   });
 });
 
@@ -248,6 +277,7 @@ describe('newFolderParentKey', () => {
     expect(newFolderParentKey(tree, 'q4')).toBe(ROOT_KEY);
     expect(newFolderParentKey(tree, 'notes')).toBe(ROOT_KEY);
     expect(newFolderParentKey(tree, 'team')).toBe(ROOT_KEY);
+    expect(newFolderParentKey(tree, undefined)).toBe(ROOT_KEY);
   });
 });
 
@@ -306,7 +336,7 @@ describe('activeSearchIndex', () => {
     const rows = searchFolderRows(tree, 'road', []);
 
     expect(rows[0]?.kind === 'folder' && rows[0].folder.key).toBe('road');
-    expect(activeSearchIndex(rows, undefined)).toBe(1);
+    expect(activeSearchIndex(rows, firstSearchKey(rows))).toBe(1);
   });
 
   it('keeps the chosen result when the results refresh around it', () => {
@@ -325,6 +355,13 @@ describe('activeSearchIndex', () => {
     const index = activeSearchIndex(after, searchRowKey(chosen));
 
     expect(after[index] && searchRowKey(after[index])).toBe('roadmap');
-    expect(activeSearchIndex(after, 'create:gone')).toBe(1);
+  });
+
+  it('chooses nothing once the chosen result is gone', () => {
+    // Typed before the folders loaded: the create row was the only result.
+    const before = searchFolderRows(picker([]), 'Road', []);
+    const after = searchFolderRows(tree, 'Road', []);
+
+    expect(activeSearchIndex(after, firstSearchKey(before))).toBe(-1);
   });
 });

@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { beginInteraction } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { openFolderIds } from '@components/app/split-layout/open-folders';
 import { toast } from '@core/component/Toast/Toast';
@@ -7,14 +6,16 @@ import { useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
-import type { Span } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { createFolderList, type FolderRow } from '@queries/storage/folder-list';
 import { createProject } from '@queries/storage/projects';
 import { Button, CommandMenuSearchInput, CommandMenuShell, Dialog } from '@ui';
 import {
+  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -34,6 +35,7 @@ import {
   type FolderPickerView,
   type FolderSearchRow,
   type FolderTreeKey,
+  firstSearchKey,
   folderPicker,
   folderTreeKeyStep,
   indexFolders,
@@ -51,9 +53,16 @@ import { createMoveEntitiesToFolder } from './move-entities-to-folder';
 
 /**
  * Where the items went (a null id is My Drive, outside every folder) and how
- * many moved: items already there stay put.
+ * many moved: items already there stay put. `afterClose` is set when the
+ * picker was cancelled or closed while the move ran: the caller reports the
+ * move but leaves selection and focus alone, since the user has moved on.
  */
-export type MovedFolder = { id: string | null; name: string; count: number };
+export type MovedFolder = {
+  id: string | null;
+  name: string;
+  count: number;
+  afterClose: boolean;
+};
 
 type MoveTarget =
   | { kind: 'folder'; folder: PickerFolder }
@@ -69,23 +78,25 @@ const TREE_KEYS: Record<string, FolderTreeKey> = {
 };
 
 /**
- * One picker write as an interaction trace: the click, the folder it creates
- * and the move, findable by name.
+ * One picker write as one trace, with the folder it creates and the move as
+ * children. A write span, not an interaction: an interaction's window would
+ * stay open across the network waits and take in unrelated views.
  */
-async function pickerOperation<T>(
+function pickerOperation<T>(
   name: string,
   attributes: Record<string, string | number>,
   operation: (span: Span) => Promise<T>
 ): Promise<T> {
-  const interaction = beginInteraction(name, { attributes });
-  try {
-    return await interaction.span.run(() => operation(interaction.span));
-  } catch (error) {
-    interaction.span.error(error);
-    throw error;
-  } finally {
-    interaction.end();
-  }
+  return Telemetry.span(name, async (span) => {
+    for (const [key, value] of Object.entries(attributes))
+      span.setAttr(key, value);
+    try {
+      return await operation(span);
+    } catch (error) {
+      span.error(error);
+      throw error;
+    }
+  });
 }
 
 /** The arrow a key press means: arrows, plus Ctrl+J and Ctrl+K. */
@@ -120,7 +131,8 @@ export const BulkMoveToProjectView = (props: {
   // Undefined until the user expands or chooses a row: until then the view
   // follows the folder list as it loads.
   const [userView, setUserView] = createSignal<FolderPickerView>();
-  // The chosen result's key, so a refresh of the results keeps it chosen.
+  // The chosen result's key, so a refresh of the results keeps it chosen, or
+  // chooses nothing once it is gone.
   const [searchKey, setSearchKey] = createSignal<string>();
   const [createIn, setCreateIn] = createSignal<string>();
 
@@ -160,7 +172,8 @@ export const BulkMoveToProjectView = (props: {
       const row = searchRows()[activeSearch()];
       return canTakeItems(row) ? row : undefined;
     }
-    const folder = picker().byKey.get(view().active);
+    const key = view().active;
+    const folder = key === undefined ? undefined : picker().byKey.get(key);
     return folder?.state === 'available'
       ? { kind: 'folder', folder }
       : undefined;
@@ -168,8 +181,9 @@ export const BulkMoveToProjectView = (props: {
 
   const activeRowId = () => {
     if (searching())
-      return searchRows().length ? searchRowId(id, activeSearch()) : undefined;
-    return folderRowId(id, view().active);
+      return activeSearch() < 0 ? undefined : searchRowId(id, activeSearch());
+    const key = view().active;
+    return key === undefined ? undefined : folderRowId(id, key);
   };
 
   // A tree row scrolls its own line into view, not the branch under it.
@@ -181,6 +195,9 @@ export const BulkMoveToProjectView = (props: {
       : row?.querySelector(':scope > [data-folder-row]');
     line?.scrollIntoView({ block: 'nearest' });
   };
+  // Keeps the chosen row in sight as it changes: by key, by search, or as
+  // the folder list loads or refreshes around it.
+  createEffect(on(activeRowId, () => revealActive()));
 
   const chooseResult = (row: FolderSearchRow | undefined) => {
     if (row) setSearchKey(searchRowKey(row));
@@ -196,6 +213,7 @@ export const BulkMoveToProjectView = (props: {
       });
       span.setAttr('create.outcome', folderId ? 'created' : 'failed');
       if (!folderId) {
+        span.error('Folder create failed');
         toast.failure(t('create.failedToCreateFolder'));
         return undefined;
       }
@@ -231,7 +249,11 @@ export const BulkMoveToProjectView = (props: {
             indexFolders(folders())
           );
           await span.run(() => moveEntities(moving, folder));
-          props.onMoved({ ...folder, count: moving.length });
+          props.onMoved({
+            ...folder,
+            count: moving.length,
+            afterClose: dismissed,
+          });
           return true;
         }
       );
@@ -279,7 +301,6 @@ export const BulkMoveToProjectView = (props: {
     if (!folder || dismissed) return;
     setUserView(revealFolder(picker(), view(), folder.id));
     finishCreate();
-    revealActive();
   };
 
   const onSearchKeyDown = (event: KeyboardEvent) => {
@@ -305,11 +326,12 @@ export const BulkMoveToProjectView = (props: {
       const next = folderTreeKeyStep(picker(), view(), key);
       if (next !== view()) setUserView(next);
     }
-    revealActive();
   };
 
   const hint = () => {
     if (isPending()) return t('entityActions.movePickerMoving');
+    if (createIn() !== undefined)
+      return t('entityActions.movePickerNamingHint');
     if (searching()) return t('entityActions.movePickerSearchHint');
     return t('entityActions.movePickerKeyboardHint');
   };
@@ -331,8 +353,9 @@ export const BulkMoveToProjectView = (props: {
           disabled={isPending()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
-            setSearchKey(undefined);
-            revealActive();
+            // What Enter moves to is what the field showed when typed: a
+            // result that loads later doesn't take over.
+            setSearchKey(firstSearchKey(searchRows()));
           }}
           onKeyDown={onSearchKeyDown}
         />
@@ -402,8 +425,6 @@ export const BulkMoveToProjectView = (props: {
           variant="ghost"
           size="sm"
           class="ml-auto shrink-0"
-          // Keeps a new folder's name field from committing on blur.
-          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             dismissed = true;
             props.onCancel();
