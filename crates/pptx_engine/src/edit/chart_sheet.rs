@@ -456,6 +456,37 @@ impl Sheet {
         }
     }
 
+    /// Whether a cell holds anything: a value, a formula (with or without a
+    /// cached result) or inline text. Absent and styled blank cells are free.
+    pub(crate) fn occupied(&self, at: CellRef) -> bool {
+        self.cells
+            .get(&at)
+            .is_some_and(|&c| self.doc.children(c).next().is_some())
+    }
+
+    /// Gives every cell and row of `row`'s neighbourhood its explicit
+    /// address, so inserting or removing one never moves cells whose
+    /// address was implied by their position.
+    fn pin_addresses(&mut self, row: u32) {
+        let rows: Vec<(u32, NodeId)> = self.rows.iter().map(|(&r, &n)| (r, n)).collect();
+        for (r, node) in rows {
+            if self.doc.attr(node, "r").is_none() {
+                self.doc.set_attr(node, "r", &r.to_string());
+            }
+        }
+        let cells: Vec<(CellRef, NodeId)> = self
+            .cells
+            .iter()
+            .filter(|(p, _)| p.row == row)
+            .map(|(&p, &n)| (p, n))
+            .collect();
+        for (at, node) in cells {
+            if self.doc.attr(node, "r").is_none() {
+                self.doc.set_attr(node, "r", &at.a1());
+            }
+        }
+    }
+
     /// The number format code of a cell's style.
     pub(crate) fn format(&self, at: CellRef) -> Option<&str> {
         let &c = self.cells.get(&at)?;
@@ -481,6 +512,7 @@ impl Sheet {
         if let Some(&n) = self.rows.get(&row) {
             return Ok(n);
         }
+        self.pin_addresses(row);
         let data = self.sheet_data()?;
         let node = import_main(&mut self.doc, &format!("<row r=\"{row}\"/>"))?;
         let after = self.rows.keys().copied().filter(|&r| r > row).min();
@@ -496,6 +528,7 @@ impl Sheet {
     /// keeping its style; creates the cell in order when missing.
     fn put(&mut self, at: CellRef, kind: Option<&str>, content_xml: &str) -> Result<()> {
         self.wrote = true;
+        self.pin_addresses(at.row);
         let style = self
             .cells
             .get(&at)
@@ -541,6 +574,7 @@ impl Sheet {
             return self.put(at, None, "");
         }
         self.wrote = true;
+        self.pin_addresses(at.row);
         self.replaced_formula |= kid(&self.doc, c, "f").is_some();
         self.doc.detach(c);
         self.cells.remove(&at);
@@ -594,16 +628,27 @@ impl Sheet {
                 && range.start.row <= old.0.row
                 && range.end.col >= old.1.col
                 && range.end.row >= old.1.row;
-            if !covers || (range.start, range.end) == new {
+            if !covers {
                 continue;
             }
-            // Header row: the table's top row, over the new block's columns.
-            let header_row = new.0.row.min(range.start.row);
+            // Only the table's edges that were the data's edges follow it;
+            // the rest of the table (other columns, rows below) stays.
+            let edge = |table: u32, was: u32, now: u32| if table == was { now } else { table };
             let start = CellRef {
-                col: new.0.col.min(range.start.col),
-                row: header_row,
+                col: edge(range.start.col, old.0.col, new.0.col),
+                row: edge(range.start.row, old.0.row, new.0.row),
             };
-            let end = new.1;
+            let end = CellRef {
+                col: edge(range.end.col, old.1.col, new.1.col),
+                row: edge(range.end.row, old.1.row, new.1.row),
+            };
+            if (start, end) == (range.start, range.end)
+                || start.col > end.col
+                || start.row > end.row
+            {
+                continue;
+            }
+            let header_row = start.row;
             let mut used: Vec<String> = Vec::new();
             let mut names = Vec::new();
             for (n, col) in (start.col..=end.col).enumerate() {
@@ -636,42 +681,36 @@ impl Sheet {
             if let Some(filter) = kid(doc, root, "autoFilter") {
                 doc.set_attr(filter, "ref", &range_text);
             }
-            let old_columns: Vec<NodeId> = kid(doc, root, "tableColumns")
-                .map(|c| kids(doc, c, "tableColumn").collect())
-                .unwrap_or_default();
+            // Columns keep their definitions (formulas, totals) by position;
+            // only names change, and the count follows the range.
+            let holder = kid(doc, root, "tableColumns")
+                .ok_or_else(|| Error::InvalidEdit("the table has no columns".into()))?;
+            let old_columns: Vec<NodeId> = kids(doc, holder, "tableColumn").collect();
             let mut next_id = old_columns
                 .iter()
                 .filter_map(|&c| doc.attr_i64(c, "id"))
                 .max()
                 .unwrap_or(0);
-            let columns: String = names
-                .iter()
-                .enumerate()
-                .map(|(n, name)| {
-                    let id = match old_columns.get(n).and_then(|&c| doc.attr_i64(c, "id")) {
-                        Some(id) => id,
-                        None => {
-                            next_id += 1;
-                            next_id
-                        }
-                    };
-                    format!("<tableColumn id=\"{id}\" name=\"{}\"/>", xml_text(name))
-                })
-                .collect();
-            let new_columns = import_main(
-                doc,
-                &format!(
-                    "<tableColumns count=\"{}\">{columns}</tableColumns>",
-                    names.len()
-                ),
-            )?;
-            match kid(doc, root, "tableColumns") {
-                Some(old) => {
-                    doc.insert_before(old, new_columns);
-                    doc.detach(old);
+            for (n, name) in names.iter().enumerate() {
+                match old_columns.get(n) {
+                    Some(&column) => doc.set_attr(column, "name", name),
+                    None => {
+                        next_id += 1;
+                        let column = import_main(
+                            doc,
+                            &format!(
+                                "<tableColumn id=\"{next_id}\" name=\"{}\"/>",
+                                xml_text(name)
+                            ),
+                        )?;
+                        doc.append_child(holder, column);
+                    }
                 }
-                None => return Err(Error::InvalidEdit("the table has no columns".into())),
             }
+            for &extra in old_columns.iter().skip(names.len()) {
+                doc.detach(extra);
+            }
+            doc.set_attr(holder, "count", &names.len().to_string());
             *changed = true;
             self.wrote = true;
         }
