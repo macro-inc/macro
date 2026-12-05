@@ -4,7 +4,8 @@ use std::future::Future;
 
 use chrono::{DateTime, Duration, Utc};
 pub use teammate_guest_protocol::runtime::{
-    BundleOrigin, GuestRuntimeOutcome, InvalidBundleOrigin, RuntimeBundle, RuntimeUpdateProgress,
+    BundleOrigin, GuestRuntimeOutcome, InvalidBundleOrigin, RuntimeBundle, RuntimeRefusal,
+    RuntimeUpdateProgress,
 };
 use uuid::Uuid;
 
@@ -21,9 +22,40 @@ mod test;
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 
-/// Terminal outcome; the guest's reason for not applying, when it gives
-/// one, is on the `computer.runtime_update.guest` span, and the rest of its
-/// diagnostics in its service journal.
+/// A runtime bundle by what it is: the source commit it was built from and
+/// the digest of its archive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BundleIdentity {
+    /// The commit on `main` it was built from (40 hex digits).
+    pub commit: String,
+    /// The SHA-256 of its `runtime.tar.zst`, lowercase hex.
+    pub digest: String,
+}
+
+impl BundleIdentity {
+    /// The identity of `bundle`.
+    pub fn of(bundle: &RuntimeBundle) -> Self {
+        Self {
+            commit: bundle.version.clone(),
+            digest: bundle.digest.clone(),
+        }
+    }
+}
+
+/// What a computer runs, when the control plane knows: the bundle an
+/// applied install or update put there, and the release it was, if it was
+/// one (an operator's bundle need not be).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningRuntime {
+    /// The bundle.
+    pub bundle: BundleIdentity,
+    /// The release the bundle was installed as.
+    pub release: Option<semver::Version>,
+}
+
+/// Terminal outcome. A guest's refusal names its reason
+/// ([`RuntimeUpdateResult::refusal`]); the rest of its diagnostics are on its
+/// `teammates.guest.runtime.update` span and in its service journal.
 #[derive(
     Debug,
     Clone,
@@ -63,12 +95,50 @@ pub enum RuntimeUpdateOutcome {
 impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
     fn from(outcome: GuestRuntimeOutcome) -> Self {
         match outcome {
-            GuestRuntimeOutcome::Applied => Self::Applied,
-            GuestRuntimeOutcome::Refused => Self::Refused,
-            GuestRuntimeOutcome::RolledBack => Self::RolledBack,
-            GuestRuntimeOutcome::RollbackFailed => Self::RollbackFailed,
-            GuestRuntimeOutcome::Busy => Self::Busy,
-            GuestRuntimeOutcome::Incompatible => Self::Incompatible,
+            GuestRuntimeOutcome::Applied {} => Self::Applied,
+            GuestRuntimeOutcome::Refused { .. } => Self::Refused,
+            GuestRuntimeOutcome::RolledBack {} => Self::RolledBack,
+            GuestRuntimeOutcome::RollbackFailed {} => Self::RollbackFailed,
+            GuestRuntimeOutcome::Busy {} => Self::Busy,
+            GuestRuntimeOutcome::Incompatible {} => Self::Incompatible,
+        }
+    }
+}
+
+/// A terminal outcome, with the guest's reason when the guest refused. A
+/// refusal the control plane made itself (the computer asleep or its guest
+/// unable to update) has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeUpdateResult {
+    /// The outcome.
+    pub outcome: RuntimeUpdateOutcome,
+    /// Why the guest refused; only with [`RuntimeUpdateOutcome::Refused`].
+    pub refusal: Option<RuntimeRefusal>,
+}
+
+impl From<RuntimeUpdateOutcome> for RuntimeUpdateResult {
+    /// An outcome the guest gave no reason for.
+    fn from(outcome: RuntimeUpdateOutcome) -> Self {
+        Self {
+            outcome,
+            refusal: None,
+        }
+    }
+}
+
+impl From<GuestRuntimeOutcome> for RuntimeUpdateResult {
+    fn from(outcome: GuestRuntimeOutcome) -> Self {
+        let refusal = match outcome {
+            GuestRuntimeOutcome::Refused { reason } => Some(reason),
+            GuestRuntimeOutcome::Applied {}
+            | GuestRuntimeOutcome::RolledBack {}
+            | GuestRuntimeOutcome::RollbackFailed {}
+            | GuestRuntimeOutcome::Busy {}
+            | GuestRuntimeOutcome::Incompatible {} => None,
+        };
+        Self {
+            outcome: outcome.into(),
+            refusal,
         }
     }
 }
@@ -77,7 +147,7 @@ impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestRuntimeUpdateReport {
     /// The terminal outcome.
-    pub outcome: RuntimeUpdateOutcome,
+    pub result: RuntimeUpdateResult,
     /// The runtime the update replaced: a bundle version, or `image`.
     pub from_version: Option<String>,
 }
@@ -189,7 +259,7 @@ pub trait RuntimeUpdates: Send + Sync {
     fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<RuntimeUpdateOutcome>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<RuntimeUpdateResult>, Self::Err>> + Send;
 
     /// Claim one due request, including a request that needs to expire.
     /// A rollout's request is claimed only while no pass of its channel
@@ -246,12 +316,12 @@ pub trait RuntimeUpdates: Send + Sync {
     /// runs now: the request's release, or none for a bundle that is no
     /// release (the CLI's); `rollback_failed` records that what it runs is
     /// unknown (none). It takes the computer's row before the request's, as
-    /// starting an update does.
+    /// starting an update does. A refusal keeps the guest's reason.
     fn finish_runtime_update(
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Under the lease that holds request `id`: record that what its
@@ -294,7 +364,7 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
         &self,
         id: Uuid,
     ) -> impl Future<
-        Output = Result<Option<RuntimeUpdateOutcome>, crate::domain::service::ComputerError>,
+        Output = Result<Option<RuntimeUpdateResult>, crate::domain::service::ComputerError>,
     > + Send;
 }
 
@@ -303,7 +373,7 @@ pub trait GuestRuntimeUpdate: Send + Sync {
     /// A transport error leaves the result unknown and the lease intact.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Run the image's updater and wait for verification or rollback,
+    /// Run the guest daemon's `runtime.update` and wait for verification or rollback,
     /// sending each step the guest reports to `progress` as it happens.
     fn update_guest_runtime(
         &self,

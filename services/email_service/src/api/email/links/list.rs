@@ -83,6 +83,8 @@ pub async fn list_links_handler(
                 provider: api::link::UserProvider::from(link.provider),
                 is_sync_active: link.is_sync_active,
                 sync_status,
+                mailbox_issue: inbox.mailbox_issue,
+                unreadable_messages: inbox.unreadable_messages,
                 needs_reauth: link.needs_reauth,
                 needs_calendar_permission: entry.needs_calendar_permission,
                 calendar_disabled: inbox.calendar_disabled,

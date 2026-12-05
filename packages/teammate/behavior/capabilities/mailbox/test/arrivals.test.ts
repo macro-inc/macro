@@ -258,7 +258,11 @@ test('mail whose owner notice could not be sent stays unhandled, so the next cat
     { wakeFails: true, ownerUnreachable: true },
     { ownerUnreachable: true },
   ]) {
-    const risky = { ...arrival, messageId: 'in-risky', injectionRisk: 'high' as const };
+    const risky = {
+      ...arrival,
+      messageId: 'in-risky',
+      injectionRisk: 'high' as const,
+    };
     const mail = options.wakeFails ? arrival : risky;
     const { context, spans, disk } = rig(memoryDisk(), options);
     await (await mailArrived(mail, context))?.turn;
