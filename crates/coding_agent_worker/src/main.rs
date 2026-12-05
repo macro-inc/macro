@@ -35,6 +35,7 @@ mod harness;
 mod herdr;
 mod log_file;
 mod outbound;
+mod private_file;
 mod profiles;
 mod repository;
 mod retry_delay;
