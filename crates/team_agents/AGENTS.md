@@ -3,9 +3,8 @@
 Agent teammates: AI team members, each a real Macro account with its own Macro
 computer, workspace repository and mailbox, behind `enable-agent-teammates`.
 Served at `/team_agents` by authentication_service; browser network routes run
-in agent_harness_service. Control plane areas: `proxy_admin`, `agent_admin`.
-Computer lifecycle is
-`hosted_runtimes`; seats are `teams`. Design:
+in agent_harness_service; admin areas `proxy_admin`, `agent_admin`. Computers
+are `hosted_runtimes`; seats are `teams`. Design:
 [agent teammates](../../docs/design/agent-teammates.md); operations:
 [prod runbook](../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`.
 
