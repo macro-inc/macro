@@ -49,15 +49,17 @@ fn other_methods_are_not_notices() {
 }
 
 #[test]
-fn statuses_parse_their_own_spelling() {
-    for status in [
-        ToolApprovalStatus::Pending,
-        ToolApprovalStatus::Approved,
-        ToolApprovalStatus::Denied,
-        ToolApprovalStatus::Cancelled,
-        ToolApprovalStatus::Expired,
+fn statuses_keep_their_stored_spellings() {
+    for (status, spelling) in [
+        (ToolApprovalStatus::Pending, "pending"),
+        (ToolApprovalStatus::Approved, "approved"),
+        (ToolApprovalStatus::Denied, "denied"),
+        (ToolApprovalStatus::Cancelled, "cancelled"),
+        (ToolApprovalStatus::Expired, "expired"),
     ] {
-        assert_eq!(ToolApprovalStatus::parse(status.as_str()), Some(status));
+        assert_eq!(status.as_ref(), spelling);
+        assert_eq!(spelling.parse::<ToolApprovalStatus>().ok(), Some(status));
+        assert_eq!(serde_json::to_value(status).unwrap(), spelling);
     }
-    assert_eq!(ToolApprovalStatus::parse("maybe"), None);
+    assert!("maybe".parse::<ToolApprovalStatus>().is_err());
 }
