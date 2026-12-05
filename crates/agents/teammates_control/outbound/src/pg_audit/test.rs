@@ -99,7 +99,7 @@ async fn a_destructive_command_keeps_its_reason_kind(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn every_command_reason_is_in_the_closed_set(pool: PgPool) {
     use strum::IntoEnumIterator;
-    use team_agents::domain::agent_admin::{CreationReason, RemovalReason};
+    use team_agents_core::agent_admin::{CreationReason, RemovalReason};
 
     let audit = PgAdminAudit::new(pool.clone());
     let reasons = RemovalReason::iter()

@@ -44,7 +44,7 @@ pub const DEFAULT_CHANNEL: &str = "default";
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum RuntimeChoice {
     /// The newest release of any major, prereleases excluded, now and (once
     /// the rollout follows it) as each newer one is released. A brain that
@@ -61,7 +61,7 @@ pub enum RuntimeChoice {
 /// The environment's desired runtime, as stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct DesiredRuntime {
     /// Whether it follows the newest release.
     pub follow_newest: bool,
@@ -104,7 +104,7 @@ impl DesiredRuntime {
     derive(strum::EnumIter, strum::IntoStaticStr),
     strum(serialize_all = "camelCase")
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum RuntimeCommand {
     /// The desired runtime. A struct variant with no fields, not a unit
     /// one, so a stray field is refused: serde ignores the rest of the map
@@ -167,7 +167,7 @@ impl RuntimeCommand {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum RuntimeOutcome {
     /// The desired runtime as it now is (`Desired`, `SetDesired`); `None`
     /// before one is set.

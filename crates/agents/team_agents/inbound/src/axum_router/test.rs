@@ -67,7 +67,7 @@ impl TeamAgentService for Reached {
         _: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
         let acting = match receipt.auth() {
-            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
+            entity_access_core::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
             _ => "not a person",
         };
         self.2

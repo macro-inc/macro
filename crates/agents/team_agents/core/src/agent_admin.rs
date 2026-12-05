@@ -64,7 +64,7 @@ pub enum RemovalReason {
 )]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum CreationReason {
     /// It was removed and is invited again.
     Recreate,
@@ -375,7 +375,7 @@ pub struct RemovalPlan {
 /// invite resolves it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct CreationPlan {
     /// The owner's team, which it joins.
     pub team_id: Uuid,
@@ -388,17 +388,17 @@ pub struct CreationPlan {
 /// An agent just created: ids and state, never its user id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct CreatedAgent {
     /// Its telemetry id: the SHA-256 of its user id.
     pub id: String,
     /// Its team.
     pub team_id: Uuid,
     /// Its computer, once bought.
-    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub computer: Option<ComputerId>,
     /// Its status.
-    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub status: TeamAgentStatus,
     /// When it was invited; earlier than now when the purchase key
     /// repeated an invite.
@@ -544,7 +544,7 @@ pub trait AgentInvites: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<OwnerTeam>, TeamAgentError>> + Send;
 
     /// Invite an agent as `owner`, as they would in Members
-    /// ([`TeamAgentService::create`](crate::domain::ports::TeamAgentService::create)).
+    /// ([`TeamAgentService::create`](crate::ports::TeamAgentService::create)).
     /// Repeating a `purchase_key` creates nothing new.
     fn invite(
         &self,
