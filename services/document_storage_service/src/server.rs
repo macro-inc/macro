@@ -1326,10 +1326,14 @@ async fn run_server() -> anyhow::Result<()> {
         );
         let cancellation_token = consumer_cancellation_token.clone();
         async move {
+            // Carried across restarts: a restart resumes where the last run
+            // left off.
+            let mut state = event_stream::inbound::stream_consumer::StreamConsumerState::default();
             loop {
                 let result = event_stream::inbound::stream_consumer::run_stream_consumer(
                     &brokers,
                     &fan_out,
+                    &mut state,
                     cancellation_token.cancelled(),
                 )
                 .await;

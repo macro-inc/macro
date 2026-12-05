@@ -6,12 +6,13 @@
 //! A freshly started process starts [`FEED_RETENTION`] back (by broker
 //! timestamp) and fills its feed with what was published before it started,
 //! delivering none of it live, so a client that reconnects to it after a
-//! deploy still replays its last two minutes; a restarted consumer starts
-//! from `Latest`. Each record is normalized from its declared access and
-//! handed to [`FanOut`], which keeps public events in the process' feed for
-//! two minutes. A record that cannot be decoded or violates its access
-//! contract is logged and skipped. Events published while a running process
-//! was not consuming are missed: webhooks are the durable delivery.
+//! deploy still replays its last two minutes. A restarted consumer resumes
+//! from the offsets the last run reached ([`StreamConsumerState`]), so what
+//! was published meanwhile arrives late rather than never. Each record is
+//! normalized from its declared access and handed to [`FanOut`], which keeps
+//! public events in the process' feed for two minutes. A record that cannot
+//! be decoded or violates its access contract is logged and skipped.
+//! Webhooks are the durable delivery.
 //!
 //! Every [`STREAM_HEARTBEAT_INTERVAL`] it also hands every stream a
 //! heartbeat, but only while the consumer is making progress by its
@@ -31,7 +32,7 @@ use crate::domain::models::{CloseReason, STREAM_HEARTBEAT_INTERVAL};
 use crate::domain::ports::{AccessDirectory, ContactDirectory, GithubClaims, TeamDirectory};
 use crate::topics::StreamMacroEvent;
 use kafka_util::progress::{Progress, ProgressSample, assess};
-use kafka_util::{CatchUp, ConsumerStatistics, InitialOffset, KafkaEventConsumer, Ungrouped};
+use kafka_util::{ConsumerStatistics, KafkaEventConsumer, PartitionRange, Ungrouped};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEventCollection as _, MacroEventConsumerService,
 };
@@ -49,13 +50,49 @@ const METADATA_TIMEOUT: Duration = Duration::from_secs(10);
 type StreamKafkaAdapter = KafkaConsumerAdapter<Ungrouped, StreamMacroEvent>;
 type StreamKafkaConsumer = MacroEventConsumerService<StreamMacroEvent, StreamKafkaAdapter>;
 
+/// What a process' live stream consumer carries from one run to the next.
+#[derive(Default)]
+pub struct StreamConsumerState {
+    /// Where the fill starts: [`FEED_RETENTION`] before the first run.
+    since_ms: Option<i64>,
+    /// The next record to read on each partition, by topic.
+    positions: HashMap<String, HashMap<i32, i64>>,
+    /// What the fill has left to read, from the first assignment on.
+    fill: Option<Fill>,
+}
+
+impl StreamConsumerState {
+    fn position(&self, topic: &str, partition: i32) -> Option<i64> {
+        self.positions.get(topic)?.get(&partition).copied()
+    }
+}
+
+/// Record that the next record to read on a partition is `next`.
+fn advance(
+    positions: &mut HashMap<String, HashMap<i32, i64>>,
+    topic: &str,
+    partition: i32,
+    next: i64,
+) {
+    match positions.get_mut(topic) {
+        Some(partitions) => {
+            partitions.insert(partition, next);
+        }
+        None => {
+            positions.insert(topic.to_owned(), HashMap::from([(partition, next)]));
+        }
+    }
+}
+
 /// Consume the public topics into `fan_out` until `shutdown`, then close
-/// every stream: the first run fills the feed from [`FEED_RETENTION`] back,
-/// a restart reads from now on. Returns an error when the consumer cannot
-/// start or stops receiving; the caller restarts it.
+/// every stream. The first run fills the feed from [`FEED_RETENTION`] back;
+/// a restart, with the same `state`, resumes where the last run left off.
+/// Returns an error when the consumer cannot start or stops receiving; the
+/// caller restarts it.
 pub async fn run_stream_consumer<A, T, C, G>(
     brokers: &str,
     fan_out: &FanOut<A, T, C, G>,
+    state: &mut StreamConsumerState,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), rootcause::Report>
 where
@@ -66,29 +103,46 @@ where
 {
     let (observer, progress) = ProgressCheck::start();
     let feed = fan_out.feed();
-    // However this run ends, resuming streams stop waiting for its fill.
-    let _filled = FilledOnDrop(feed);
     let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
         .map_err(|error| rootcause::report!(error))?;
-    let (consumer, mut fill) = if feed.claim_fill() {
+    let consumer = if state.positions.is_empty() {
+        // Nothing assigned yet: fill from the retention before the first run.
         let retention = i64::try_from(FEED_RETENTION.as_millis()).unwrap_or(i64::MAX);
-        let since_ms = chrono::Utc::now().timestamp_millis().saturating_sub(retention);
-        let (consumer, catch_up) =
-            StreamKafkaAdapter::since(consumer, since_ms, METADATA_TIMEOUT)?;
-        (consumer, Fill::new(catch_up))
+        let since_ms = *state.since_ms.get_or_insert_with(|| {
+            chrono::Utc::now()
+                .timestamp_millis()
+                .saturating_sub(retention)
+        });
+        let (consumer, ranges) = StreamKafkaAdapter::since(consumer, since_ms, METADATA_TIMEOUT)?;
+        for range in &ranges {
+            advance(
+                &mut state.positions,
+                &range.topic,
+                range.partition,
+                range.start,
+            );
+        }
+        state.fill.get_or_insert_with(|| Fill::new(&ranges));
+        consumer
     } else {
-        let consumer = StreamKafkaAdapter::new(consumer, InitialOffset::Latest, METADATA_TIMEOUT)?;
-        (consumer, Fill::default())
+        // Late rather than lost: what was published while it was down.
+        StreamKafkaAdapter::at(
+            consumer,
+            |topic, partition| state.position(topic, partition),
+            METADATA_TIMEOUT,
+        )?
     };
     let consumer = StreamKafkaConsumer::new(consumer);
+    let StreamConsumerState {
+        positions, fill, ..
+    } = state;
+    let fill = fill.get_or_insert_with(Fill::default);
     tracing::info!(
         topics = ?StreamMacroEvent::topics(),
         filling_partitions = fill.pending.len(),
         "live event stream consumer listening"
     );
-    if fill.is_done() {
-        feed.filled();
-    }
+    fill.settle(feed);
 
     let mut heartbeat = Heartbeat::new(progress);
     let mut ticks = tokio::time::interval(STREAM_HEARTBEAT_INTERVAL);
@@ -105,32 +159,21 @@ where
                 if heartbeat.beat() == Progress::Progressing {
                     fan_out.heartbeat();
                 }
-                if fill.overdue() {
-                    tracing::warn!(
-                        partitions = fill.pending.len(),
-                        "live event stream consumer gave up filling the feed"
-                    );
-                    fill.pending.clear();
-                    feed.filled();
-                }
+                fill.settle(feed);
                 continue;
             }
             message = consumer.recv() => message?,
         };
         let kafka_message = message.inner();
-        // Before decoding: a poison record still moves its partition on.
-        let backfill = fill.consumed(
+        let (topic, partition, offset) = (
             kafka_message.topic(),
             kafka_message.partition(),
             kafka_message.offset(),
         );
-        if backfill && fill.is_done() {
-            tracing::info!(
-                elapsed_ms = u64::try_from(fill.started.elapsed().as_millis()).unwrap_or(u64::MAX),
-                "live event stream consumer filled the feed"
-            );
-            feed.filled();
-        }
+        advance(positions, topic, partition, offset.saturating_add(1));
+        // Before decoding: a poison record still moves its partition on.
+        let backfill = fill.consumed(topic, partition, offset);
+        fill.settle(feed);
         // The publisher's context, handed on rather than spanned here: every
         // process reads every record, and most reach no stream.
         let trace = kafka_util::record_trace_context(kafka_message);
@@ -171,38 +214,35 @@ where
     }
 }
 
-/// Marks the feed filled when a consumer run ends, however it ends.
-struct FilledOnDrop<'a>(&'a StreamFeed);
-
-impl Drop for FilledOnDrop<'_> {
-    fn drop(&mut self) {
-        self.0.filled();
-    }
-}
-
 /// The records a freshly started consumer reads before it is live: those
 /// published before it started, up to each partition's end offset then.
+/// They are kept in the feed and delivered to no stream live, even after
+/// resuming streams stopped waiting for them.
 struct Fill {
     /// Each partition still filling, by its end offset at assignment.
     pending: HashMap<(String, i32), i64>,
     started: Instant,
+    /// Whether the feed was marked filled: done, or given up.
+    settled: bool,
 }
 
 impl Default for Fill {
     /// Nothing to fill.
     fn default() -> Self {
-        Self::new(Vec::new())
+        Self::new(&[])
     }
 }
 
 impl Fill {
-    fn new(catch_up: Vec<CatchUp>) -> Self {
+    fn new(ranges: &[PartitionRange]) -> Self {
         Self {
-            pending: catch_up
-                .into_iter()
-                .map(|partition| ((partition.topic, partition.partition), partition.end))
+            pending: ranges
+                .iter()
+                .filter(|range| range.start < range.end)
+                .map(|range| ((range.topic.clone(), range.partition), range.end))
                 .collect(),
             started: Instant::now(),
+            settled: false,
         }
     }
 
@@ -222,14 +262,28 @@ impl Fill {
         offset < end
     }
 
-    fn is_done(&self) -> bool {
-        self.pending.is_empty()
-    }
-
-    /// Still filling after resuming streams stopped waiting for it, as when
-    /// a partition's last offsets hold no record.
-    fn overdue(&self) -> bool {
-        !self.is_done() && self.started.elapsed() >= FILL_WAIT
+    /// Whether resuming streams may replay now: every partition is filled, or
+    /// resuming streams stopped waiting ([`FILL_WAIT`]), as when a
+    /// partition's last offsets hold no record. Marks `feed` filled once.
+    fn settle(&mut self, feed: &StreamFeed) -> bool {
+        if self.settled {
+            return true;
+        }
+        let elapsed_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        if self.pending.is_empty() {
+            tracing::info!(elapsed_ms, "live event stream consumer filled the feed");
+        } else if self.started.elapsed() >= FILL_WAIT {
+            tracing::warn!(
+                elapsed_ms,
+                partitions = self.pending.len(),
+                "live event stream consumer gave up waiting for the feed to fill"
+            );
+        } else {
+            return false;
+        }
+        self.settled = true;
+        feed.filled();
+        true
     }
 }
 

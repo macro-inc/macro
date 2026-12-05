@@ -17,7 +17,9 @@ freshly started process seeks every partition to its first record of the
 last 2 minutes (`KafkaEventConsumer::assign_topics_since`, by broker
 timestamp) and fills the feed with what was published before it started,
 delivering none of it live; resuming streams wait for the fill (at most
-`FILL_WAIT`, 10 s). A restarted consumer starts from `Latest`. Each record is normalized from its declared access
+`FILL_WAIT`, 10 s). A restarted consumer resumes from the offsets the last
+run reached (`StreamConsumerState`), so what was published meanwhile arrives
+late rather than never. Each record is normalized from its declared access
 (`domain/invalidations.rs`, `domain/normalize.rs`) and handed to
 `domain/fan_out.rs`, which applies its access invalidations, keeps its public
 event in the in-memory feed (`domain/feed.rs`: 2 minutes, at most 4,096
@@ -77,11 +79,11 @@ the durable delivery.
   `Unauthorized`) is logged at error and admits nobody: the event is dropped
   and no stream closes, so a resume never loops on it.
   Upstream is at most once (no outbox); SSE is at least once within the
-  2-minute feed when the client resumes with its last event id (every process
-  keeps every public event, so whichever it reaches holds it); a process started by a deploy fills the 2 minutes
-  before it first. Events published while a running process' consumer
-  restarts are missed there: webhooks are the durable
-  path.
+  2-minute feed when the client resumes with its last event id (every
+  process keeps every public event, so whichever it reaches holds it); a
+  process started by a deploy fills the 2 minutes before it first, and a
+  restarted consumer resumes from its offsets. Longer gaps are missed:
+  webhooks are the durable path.
 - `channel.participant_removed` is `Entity` only (unchanged behaviour of a
   stable event): the removed user no longer has access, so neither streams nor
   webhooks deliver the removal to them. New removal events (such as
@@ -91,8 +93,11 @@ the durable delivery.
 - Resuming (main's contract, which macrod, teammates and the SDK rely on):
   `resume=true` with a `Last-Event-ID` works the same on every stream,
   flagged or not. A UUIDv7 broker event id, or one macrod mints from a
-  timestamp, replays the feed's events minted from 5 s before it on, except
-  that event; clients drop repeats by id. At most the last 2 minutes
+  timestamp, replays the feed's events minted or published (broker record
+  timestamp) from 5 s before it on, except that event; clients drop repeats
+  by id. Publish time catches an event an outbox published long after it
+  minted its id. The SDK reconnects before its first event with an id minted
+  when the stream opened. At most the last 2 minutes
   (`FEED_RETENTION`, 4,096 events) are kept. Never refused: an unreadable id
   opens live, an older one replays what is kept. Without `resume=true` a
   `Last-Event-ID` is ignored, so a browser `EventSource` never replays. A

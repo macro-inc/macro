@@ -9,7 +9,7 @@
 //!
 //! Every SSE id is the event's broker id (a UUIDv7). Any stream, flagged or
 //! not, can ask to `resume=true` with a `Last-Event-ID` (the agent runtimes
-//! and the SDK do): it replays the kept events minted from
+//! and the SDK do): it replays the kept events minted or published from
 //! [`RESUME_LOOKBACK`] before that id on, except that event itself, at most
 //! the last [`FEED_RETENTION`], before going live (on a freshly started
 //! process, once its feed is filled). It is never refused: an id
@@ -85,8 +85,8 @@ pub struct OpenStream {
     pub credential: Arc<dyn CredentialCheck>,
 }
 
-/// Where a stream's replay starts: every kept event minted at or after
-/// `since_ms` except `event_id`, the one the client named.
+/// Where a stream's replay starts: every kept event minted or published at
+/// or after `since_ms` except `event_id`, the one the client named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ReplayFrom {
     since_ms: u64,

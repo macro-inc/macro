@@ -3,9 +3,9 @@
 //! Every public event this process consumes is kept for
 //! [`FEED_RETENTION`], at most [`FEED_CAPACITY`] of them. A stream that asks
 //! to `resume=true` with the broker id of the last event it saw replays the
-//! ones minted from [`RESUME_LOOKBACK`] before that id on. Events older than
-//! that, or consumed while this process was not running, are missed: webhooks
-//! are the durable delivery.
+//! ones minted or published from [`RESUME_LOOKBACK`] before that id on.
+//! Events older than that, or consumed while this process was not running,
+//! are missed: webhooks are the durable delivery.
 //!
 //! Each kept event gets a sequence number in consumption order, which is how
 //! a stream's replay and its live deliveries meet without a gap or a repeat.
@@ -22,7 +22,6 @@ mod test;
 use crate::domain::models::{NormalizedEvent, PublicStreamEvent};
 use event_access::{Audience, Stage};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -37,8 +36,8 @@ pub const FEED_RETENTION: Duration = Duration::from_secs(120);
 pub const FEED_CAPACITY: usize = 4_096;
 
 /// How far before a resumed event id's mint time its replay starts: events
-/// minted that close before it may be consumed after it, since a process
-/// reads the partitions in its own order.
+/// minted or published that close before it may be consumed after it, since
+/// a process reads the partitions in its own order, and clocks differ.
 pub const RESUME_LOOKBACK: Duration = Duration::from_secs(5);
 
 /// Longest a resuming stream waits for a freshly started process to fill
@@ -55,6 +54,9 @@ pub struct FeedEntry {
     pub seq: FeedSeq,
     /// When this process consumed it, in Unix milliseconds.
     pub consumed_ms: u64,
+    /// The broker record's timestamp (when it was published), in Unix
+    /// milliseconds, when it had one.
+    pub published_ms: Option<u64>,
     /// The event.
     pub event: Arc<NormalizedEvent>,
     /// Whose current access decides who receives it.
@@ -74,6 +76,14 @@ impl FeedEntry {
             .and_then(uuid_v7_ms)
             .unwrap_or(self.consumed_ms)
     }
+
+    /// The later of when it was minted and when it was published: what a
+    /// replay goes by. An outbox publishes some events long after it minted
+    /// their ids; a client that saw an event published before them has not
+    /// seen them.
+    fn replay_ms(&self) -> u64 {
+        self.minted_ms().max(self.published_ms.unwrap_or_default())
+    }
 }
 
 /// What a resuming stream replays.
@@ -92,10 +102,8 @@ pub struct StreamFeed {
     capacity: usize,
     retention: Duration,
     /// Whether the feed holds what was published in the retention before the
-    /// process started (or gave up filling it).
+    /// process started (or its consumer gave up filling it).
     filled: watch::Sender<bool>,
-    /// Whether a consumer has taken on filling it.
-    fill_claimed: AtomicBool,
 }
 
 struct FeedInner {
@@ -118,9 +126,8 @@ impl StreamFeed {
         feed
     }
 
-    /// A feed a consumer fills before resuming streams replay from it: it
-    /// claims the fill ([`Self::claim_fill`]) and says when it is done
-    /// ([`Self::filled`]).
+    /// A feed a consumer fills before resuming streams replay from it, and
+    /// says when it is done ([`Self::filled`]).
     pub fn unfilled(capacity: usize, retention: Duration) -> Self {
         Self {
             inner: Mutex::new(FeedInner {
@@ -130,17 +137,10 @@ impl StreamFeed {
             capacity,
             retention,
             filled: watch::Sender::new(false),
-            fill_claimed: AtomicBool::new(false),
         }
     }
 
-    /// Whether the caller should fill the feed: `true` once, while it is not
-    /// filled. A consumer restarted after that starts from now.
-    pub fn claim_fill(&self) -> bool {
-        !*self.filled.borrow() && !self.fill_claimed.swap(true, Ordering::AcqRel)
-    }
-
-    /// The feed is filled, or its filler stopped: resuming streams replay.
+    /// The feed is filled, or its consumer gave up: resuming streams replay.
     pub fn filled(&self) {
         self.filled.send_replace(true);
     }
@@ -169,6 +169,7 @@ impl StreamFeed {
         &self,
         event: PublicStreamEvent,
         trace: Option<opentelemetry::Context>,
+        published_ms: Option<u64>,
         consumed_ms: u64,
     ) -> Arc<FeedEntry> {
         let oldest_kept = consumed_ms.saturating_sub(self.retention_ms());
@@ -177,6 +178,7 @@ impl StreamFeed {
         let entry = Arc::new(FeedEntry {
             seq: inner.last_seq,
             consumed_ms,
+            published_ms,
             event: Arc::new(event.event),
             audience: event.audience,
             stage: event.stage,
@@ -193,10 +195,11 @@ impl StreamFeed {
         entry
     }
 
-    /// The kept events minted at or after `since_ms`, except `event_id`
-    /// (the one the client named), and where the replay leaves off.
+    /// The kept events minted or published at or after `since_ms`, except
+    /// `event_id` (the one the client named), and where the replay leaves
+    /// off.
     ///
-    /// By when each event was minted, not where it sits here: processes
+    /// By time, not where each event sits here: processes
     /// consume the topics in their own order, so the events after an id on
     /// one can sit before it on another. Looking back a little more repeats
     /// some the client saw, which it drops by id.
@@ -210,7 +213,7 @@ impl StreamFeed {
             .iter()
             .filter(|entry| entry.consumed_ms >= oldest_kept)
             .filter(|entry| entry.event.event_id != event_id)
-            .filter(|entry| entry.minted_ms() >= since_ms)
+            .filter(|entry| entry.replay_ms() >= since_ms)
             .cloned()
             .collect();
         Replay {

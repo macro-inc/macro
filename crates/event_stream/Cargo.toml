@@ -101,7 +101,6 @@ thiserror = { workspace = true }
 teams = { path = "../teams", default-features = false, features = ["ports"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-stream = { workspace = true }
-tokio-util = { workspace = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 password_events = { path = "../password_events" }
@@ -122,5 +121,4 @@ tower = { workspace = true }
 bot_id = { path = "../bot_id" }
 trigger_context = { path = "../trigger_context" }
 model_owner = { path = "../model_owner" }
-macro_env_var = { path = "../macro_env_var" }
 tokio = { workspace = true, features = ["test-util"] }

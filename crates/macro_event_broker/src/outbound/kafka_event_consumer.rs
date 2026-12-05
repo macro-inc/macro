@@ -3,7 +3,7 @@
 
 use std::{marker::PhantomData, time::Duration};
 
-use kafka_util::{CatchUp, GroupName, InitialOffset, KafkaEventConsumer, Ungrouped};
+use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, PartitionRange, Ungrouped};
 use rdkafka::{
     TopicPartitionList,
     consumer::CommitMode,
@@ -42,21 +42,36 @@ impl<M: MacroEventCollection> KafkaConsumerAdapter<Ungrouped, M> {
 
     /// Creates an ungrouped adapter that assigns every topic in `M` from its
     /// first record published at or after `since_ms` (Unix milliseconds), and
-    /// returns the partitions with records published before the assignment;
-    /// see [`KafkaEventConsumer::assign_topics_since`].
+    /// returns where each partition starts and ends; see
+    /// [`KafkaEventConsumer::assign_topics_since`].
     pub fn since(
         consumer: KafkaEventConsumer<Ungrouped>,
         since_ms: i64,
         metadata_timeout: Duration,
-    ) -> Result<(Self, Vec<CatchUp>), rootcause::Report> {
-        let catch_up = consumer.assign_topics_since(M::topics(), since_ms, metadata_timeout)?;
+    ) -> Result<(Self, Vec<PartitionRange>), rootcause::Report> {
+        let ranges = consumer.assign_topics_since(M::topics(), since_ms, metadata_timeout)?;
         Ok((
             KafkaConsumerAdapter {
                 inner: consumer,
                 topics: PhantomData,
             },
-            catch_up,
+            ranges,
         ))
+    }
+
+    /// Creates an ungrouped adapter that assigns every topic in `M` at the
+    /// offset `position` gives for each partition, or at its end; see
+    /// [`KafkaEventConsumer::assign_topics_at`].
+    pub fn at(
+        consumer: KafkaEventConsumer<Ungrouped>,
+        position: impl Fn(&str, i32) -> Option<i64>,
+        metadata_timeout: Duration,
+    ) -> Result<Self, rootcause::Report> {
+        consumer.assign_topics_at(M::topics(), position, metadata_timeout)?;
+        Ok(KafkaConsumerAdapter {
+            inner: consumer,
+            topics: PhantomData,
+        })
     }
 }
 

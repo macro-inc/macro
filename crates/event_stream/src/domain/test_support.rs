@@ -605,7 +605,7 @@ impl Harness {
     /// without fanning it out.
     pub fn keep_at(&self, consumed_ms: u64, record: StreamRecord) {
         let public = record.event.expect("a public event");
-        self.feed.keep(public, None, consumed_ms);
+        self.feed.keep(public, None, None, consumed_ms);
     }
 
     /// Open a stream; `resume` is the `Last-Event-ID` of a `resume=true`

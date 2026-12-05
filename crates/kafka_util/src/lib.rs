@@ -244,17 +244,18 @@ pub enum InitialOffset {
     Latest,
 }
 
-/// A partition an ungrouped consumer was assigned from a point in time
-/// ([`KafkaEventConsumer::assign_topics_since`]) that has records to catch
-/// up on: those from `start` to before `end`, all published before the
-/// assignment.
+/// Where an ungrouped consumer assigned from a point in time
+/// ([`KafkaEventConsumer::assign_topics_since`]) starts on one partition:
+/// the records from `start` to before `end` were published before the
+/// assignment (none when they are equal).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CatchUp {
+pub struct PartitionRange {
     /// The partition's topic.
     pub topic: String,
     /// The partition.
     pub partition: i32,
-    /// The first record published at or after the requested time.
+    /// The first record published at or after the requested time, or `end`
+    /// when there is none.
     pub start: i64,
     /// The partition's end offset at assignment: the first record after it.
     pub end: i64,
@@ -443,33 +444,51 @@ where
     Ok(assignment)
 }
 
-/// The partitions whose start offset is before their end offset.
-fn catch_up(starts: &TopicPartitionList, ends: &TopicPartitionList) -> KafkaResult<Vec<CatchUp>> {
-    let mut catch_up = Vec::new();
+/// Each partition's range from the offsets looked up at a time (`starts`)
+/// and at the end (`ends`). A partition with no record since the time starts
+/// at the end offset already looked up, not at a symbolic end resolved
+/// later, so a record published in between is not skipped.
+fn partition_ranges(
+    starts: &TopicPartitionList,
+    ends: &TopicPartitionList,
+) -> KafkaResult<Vec<PartitionRange>> {
+    let unknown =
+        || KafkaError::OffsetFetch(rdkafka::types::RDKafkaErrorCode::UnknownTopicOrPartition);
+    let mut ranges = Vec::new();
     for start in starts.elements() {
         start.error()?;
-        // No record at or after the time: the partition starts at its end.
-        let Offset::Offset(first) = start.offset() else {
-            continue;
-        };
         let end = ends
             .find_partition(start.topic(), start.partition())
-            .ok_or_else(|| {
-                KafkaError::OffsetFetch(rdkafka::types::RDKafkaErrorCode::UnknownTopicOrPartition)
-            })?;
+            .ok_or_else(unknown)?;
         end.error()?;
-        if let Offset::Offset(end) = end.offset()
-            && first < end
-        {
-            catch_up.push(CatchUp {
-                topic: start.topic().to_owned(),
-                partition: start.partition(),
-                start: first,
-                end,
-            });
-        }
+        let Offset::Offset(end) = end.offset() else {
+            return Err(unknown());
+        };
+        let start_offset = match start.offset() {
+            Offset::Offset(first) => first.min(end),
+            _ => end,
+        };
+        ranges.push(PartitionRange {
+            topic: start.topic().to_owned(),
+            partition: start.partition(),
+            start: start_offset,
+            end,
+        });
     }
-    Ok(catch_up)
+    Ok(ranges)
+}
+
+/// An assignment at each partition's start.
+fn range_assignment(ranges: &[PartitionRange]) -> KafkaResult<TopicPartitionList> {
+    let mut assignment = TopicPartitionList::new();
+    for range in ranges {
+        assignment.add_partition_offset(
+            &range.topic,
+            range.partition,
+            Offset::Offset(range.start),
+        )?;
+    }
+    Ok(assignment)
 }
 
 impl KafkaEventProducer {
@@ -629,8 +648,8 @@ impl KafkaEventConsumer<Ungrouped> {
 
     /// Manually assigns every current partition of `topics` at its first
     /// record published at or after `since_ms` (Unix milliseconds), or at its
-    /// end when it has none, and returns the partitions with records to catch
-    /// up on before the end offsets at assignment.
+    /// end offset when it has none, and returns where each starts and its end
+    /// offset at assignment.
     ///
     /// Like [`Self::assign_topics`] it joins no group and persists nothing.
     pub fn assign_topics_since(
@@ -638,7 +657,7 @@ impl KafkaEventConsumer<Ungrouped> {
         topics: &[&str],
         since_ms: i64,
         metadata_timeout: Duration,
-    ) -> KafkaResult<Vec<CatchUp>> {
+    ) -> KafkaResult<Vec<PartitionRange>> {
         either::for_both!(&self.consumer.0, consumer => {
             prime_oauth_token(consumer);
             let at_time =
@@ -650,9 +669,38 @@ impl KafkaEventConsumer<Ungrouped> {
             }
             let starts = consumer.offsets_for_times(at_time, metadata_timeout)?;
             let ends = consumer.offsets_for_times(at_end, metadata_timeout)?;
-            let catch_up = catch_up(&starts, &ends)?;
-            consumer.assign(&starts)?;
-            Ok(catch_up)
+            let ranges = partition_ranges(&starts, &ends)?;
+            consumer.assign(&range_assignment(&ranges)?)?;
+            Ok(ranges)
+        })
+    }
+
+    /// Manually assigns every current partition of `topics` at the offset
+    /// `position` gives for it (the next record to read), or at its end when
+    /// it gives none, as a partition added since.
+    ///
+    /// Like [`Self::assign_topics`] it joins no group and persists nothing.
+    pub fn assign_topics_at(
+        &self,
+        topics: &[&str],
+        position: impl Fn(&str, i32) -> Option<i64>,
+        metadata_timeout: Duration,
+    ) -> KafkaResult<()> {
+        either::for_both!(&self.consumer.0, consumer => {
+            prime_oauth_token(consumer);
+            let mut assignment = build_assignment(consumer, topics, Offset::End, metadata_timeout)?;
+            let positioned: Vec<(String, i32, i64)> = assignment
+                .elements()
+                .iter()
+                .filter_map(|element| {
+                    position(element.topic(), element.partition())
+                        .map(|offset| (element.topic().to_owned(), element.partition(), offset))
+                })
+                .collect();
+            for (topic, partition, offset) in positioned {
+                assignment.set_partition_offset(&topic, partition, Offset::Offset(offset))?;
+            }
+            consumer.assign(&assignment)
         })
     }
 

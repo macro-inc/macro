@@ -410,7 +410,7 @@ async fn a_live_delivery_the_replay_considered_is_not_sent_twice() {
     let pending = doc_event("document.updated");
     let entry = harness
         .feed
-        .keep(pending.event.clone().unwrap(), None, now_ms());
+        .keep(pending.event.clone().unwrap(), None, None, now_ms());
 
     let mut stream = harness
         .open(

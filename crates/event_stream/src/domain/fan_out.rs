@@ -113,7 +113,7 @@ where
             return;
         };
         let now_ms = u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap_or_default();
-        let entry = self.feed.keep(public, trace, now_ms);
+        let entry = self.feed.keep(public, trace, published_ms, now_ms);
         // Published before the process started: no open stream was waiting
         // for it live, and a resuming one replays it from the feed.
         if backfill {
