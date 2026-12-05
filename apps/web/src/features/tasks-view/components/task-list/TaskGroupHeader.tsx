@@ -14,6 +14,7 @@ import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { TagOptionDot } from '@property/tags/TagOptionDot';
 import { ComposerSurface, cn, Layer } from '@ui';
 import { createMemo, Match, Show, Switch } from 'solid-js';
 import type { TaskGroupBy } from '../../types';
@@ -27,8 +28,11 @@ export const EMPTY_GROUP_PROPERTY_IDS: Partial<Record<TaskGroupBy, string>> = {
   start_date: SYSTEM_PROPERTY_IDS.START_DATE,
 };
 
+/** Task groupings, plus Projects' grouping by tag option. */
+type GroupHeaderBy = TaskGroupBy | 'tag';
+
 /** The group of tasks without the date a date grouping buckets by. */
-export function isNoDateGroup(groupBy: TaskGroupBy, groupId: string) {
+export function isNoDateGroup(groupBy: GroupHeaderBy, groupId: string) {
   return (
     (groupBy === 'due_date' && groupId === 'no_due_date') ||
     (groupBy === 'start_date' && groupId === 'no_start_date')
@@ -50,7 +54,7 @@ export const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
 
 export function TaskGroupHeader(props: {
   row: SoupGroupHeaderRow;
-  groupBy: TaskGroupBy;
+  groupBy: GroupHeaderBy;
   expanded: boolean;
   focused: boolean;
   /** Grid columns the header row spans. */
@@ -165,7 +169,9 @@ export function TaskGroupHeader(props: {
                     >
                       <PropertyEmptyIcon
                         propertyDefinitionId={
-                          EMPTY_GROUP_PROPERTY_IDS[props.groupBy]
+                          props.groupBy === 'tag'
+                            ? undefined
+                            : EMPTY_GROUP_PROPERTY_IDS[props.groupBy]
                         }
                         class={cn(
                           'size-3.5 text-ink-extra-muted',
@@ -194,6 +200,10 @@ export function TaskGroupHeader(props: {
                     </Match>
                     <Match when={props.groupBy === 'project'}>
                       <ProjectIcon class="size-3.5 shrink-0" />
+                    </Match>
+                    {/* Only Projects groups by tag, under its tag sets provider. */}
+                    <Match when={props.groupBy === 'tag'}>
+                      <TagOptionDot optionId={props.row.groupId} />
                     </Match>
                   </Switch>
                 </span>

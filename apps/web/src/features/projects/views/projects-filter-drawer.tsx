@@ -6,7 +6,7 @@ import { Input } from '@ui';
 import { createSignal, createUniqueId, For } from 'solid-js';
 import type { createProjectCollection } from '../primitives/project-collection';
 
-export type ProjectFilterGroup = 'status' | 'priority' | 'assignee';
+export type ProjectFilterGroup = 'status' | 'priority' | 'assignee' | 'tag';
 export const PROJECT_SORT_OPTIONS = [
   {
     id: 'updated',
@@ -44,6 +44,12 @@ export const PROJECT_GROUP_OPTIONS = [
     id: 'assignee',
     get label() {
       return t('viewMenus.assignee');
+    },
+  },
+  {
+    id: 'tag',
+    get label() {
+      return t('viewMenus.tag');
     },
   },
 ] as const;
@@ -116,14 +122,15 @@ export function ProjectsFilterDrawer(props: {
               {group.label}
             </MobileDrawer.Label>
             <MobileDrawer.Section
-              role="radiogroup"
+              role={group.selectionMode === 'multiple' ? 'group' : 'radiogroup'}
               aria-labelledby={`${prefix}-${group.id}`}
             >
               <For each={group.options}>
                 {(option) => (
                   <MobileFilterDrawer.Option
-                    selectionMode="single"
+                    selectionMode={group.selectionMode ?? 'single'}
                     checked={props.isSelected(group.id, option.id)}
+                    disabled={option.disabled}
                     onChange={() =>
                       props.onSelectionChange(
                         group.id,

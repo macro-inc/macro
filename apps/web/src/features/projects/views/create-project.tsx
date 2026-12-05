@@ -1,11 +1,17 @@
 import { t } from '@app/lib/i18n';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
 import { setEditorStateFromMarkdown } from '@core/component/LexicalMarkdown/utils';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import {
+  InlineTagsPill,
+  InlineTagsSheetPill,
+} from '@property/tags/EntityRowTags';
+import { useLocalDocTags } from '@property/tags/useDocTags';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import {
@@ -16,6 +22,7 @@ import {
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
 import { projectTemplateContents } from '../../project-templates/primitives/editor';
 import { ProjectTemplateControls } from '../../project-templates/views/project-template-controls';
@@ -48,6 +55,11 @@ export function CreateProject(props: {
     context.createCommands(),
     props.initialDraft,
     () => context.templates?.enabled() ?? false
+  );
+  const tags = useLocalDocTags(
+    (definitionId) => [...composer.tagOptionIds(definitionId)],
+    (definition, optionIds) =>
+      composer.setTagOptionIds(definition.id, optionIds)
   );
   const pending = () =>
     composer.pending() || Boolean(props.templateEditor?.saving());
@@ -140,6 +152,17 @@ export function CreateProject(props: {
     editor.update(() => $getRoot().getFirstChild()?.selectStart());
     editor.focus();
   };
+  // A tag deleted while the draft was open would fail the whole create. The
+  // composer reads the tag sets itself, so until they load nothing is dropped.
+  const dropDeletedTags = () => {
+    if (tags.tagSets().length === 0) return;
+    const known = new Set(tags.appliedTags().map((tag) => tag.optionId));
+    for (const draft of composer.tags())
+      composer.setTagOptionIds(
+        draft.propertyDefinitionId,
+        draft.optionIds.filter((id) => known.has(id))
+      );
+  };
   const readTemplateContents = () =>
     projectTemplateContents(
       composer.snapshot(),
@@ -170,6 +193,7 @@ export function CreateProject(props: {
       );
       return;
     }
+    dropDeletedTags();
     const submission = composer.submit();
     if (submission) props.onSubmit(submission);
   };
@@ -313,6 +337,20 @@ export function CreateProject(props: {
           </EntityComposer.Body>
           <div>
             <EntityComposer.Properties>
+              {/* Templates don't carry tags, so their editor offers none. */}
+              <Show when={!props.templateEditor && !fieldsDisabled()}>
+                {/* The same pill picks tags in a stacked sheet on touch. */}
+                <Dynamic
+                  component={
+                    isTouchDevice() ? InlineTagsSheetPill : InlineTagsPill
+                  }
+                  docTags={tags}
+                  variant="secondary"
+                  size="xs"
+                  showPlaceholder
+                  class="shrink-0"
+                />
+              </Show>
               <For each={pills()}>
                 {(property) => {
                   const templateDate = () => {

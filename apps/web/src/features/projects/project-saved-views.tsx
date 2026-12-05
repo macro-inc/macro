@@ -65,6 +65,7 @@ export function createProjectSavedViews(props: {
       dueBefore: initial?.dueBefore ?? '',
       dueAfter: initial?.dueAfter ?? '',
       mine: initial?.mine ?? false,
+      tags: (initial?.tags ?? []).map((tag) => ({ ...tag })),
       sort: initial?.sort ?? 'updated',
       groupBy: initial?.groupBy ?? 'status',
     },

@@ -6,9 +6,9 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
 
 ## Start here
 
-- `projects.tsx`: authorized source composition.
+- `projects.tsx`: authorized source composition and the tag catalog.
 - `core/project.ts` + `core/project-saved-view.ts`: identity, scopes, and the
-  saved-view codec.
+  saved-view codec; tag filters keep their tag set and option UUIDs.
 - `views/projects-collection.tsx`: collection state, list and Gantt rows.
 - `project-detail.tsx` + `project-title-menu.tsx`: the detail host.
 - `project-property-creation.ts`: inline create from a task's Project picker.
@@ -17,7 +17,7 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
 
 - A project view mounts one full read (`createProjectSource`); labels use the
   light identity read. Refresh only via `refreshProjectQueries(ids)`, never
-  timers or focus refetches.
+  timers or focus refetches; tags also reread on pushes and reconnects.
 - Open projects through `openProject` so a project split retargets in place;
   the legacy `initiative-view` route beside an open project stalls loading.
 - Phones falling back from Gantt to List keep the raw saved layout; entry

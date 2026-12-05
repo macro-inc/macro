@@ -16,6 +16,7 @@ import type {
   ProjectCreationInput,
   ProjectPropertyDraft,
   ProjectsContext,
+  ProjectTagDraft,
 } from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 
@@ -73,6 +74,7 @@ export function createProjectComposer(
     description: initial?.description ?? '',
     shareWithTeam: initial?.shareWithTeam ?? true,
     properties: initial?.properties ?? [],
+    tags: initial?.tags ?? [],
     templateApplication: initial?.templateApplication,
     pending: false,
     error: initial?.error,
@@ -119,6 +121,7 @@ export function createProjectComposer(
     description: state.description,
     shareWithTeam: state.shareWithTeam,
     properties: structuredClone(unwrap(state.properties)),
+    tags: structuredClone(unwrap(state.tags ?? [])),
     error: state.error,
     ...(state.templateApplication
       ? {
@@ -168,13 +171,31 @@ export function createProjectComposer(
     recovering,
     error: () => state.error,
     dateDefaults,
+    tags: (): readonly ProjectTagDraft[] => state.tags ?? [],
+    /** The tag options drafted for one tag set. */
+    tagOptionIds: (propertyDefinitionId: string) =>
+      state.tags?.find(
+        (tag) => tag.propertyDefinitionId === propertyDefinitionId
+      )?.optionIds ?? [],
+    setTagOptionIds(propertyDefinitionId: string, optionIds: string[]) {
+      if (recovering()) return;
+      setState('tags', (previous = []) => [
+        ...previous.filter(
+          (tag) => tag.propertyDefinitionId !== propertyDefinitionId
+        ),
+        ...(optionIds.length ? [{ propertyDefinitionId, optionIds }] : []),
+      ]);
+    },
     snapshot,
     template: () => state.templateApplication?.template,
     templateDirty: () =>
       baseline
         ? comparable() !== baseline
         : Boolean(
-            state.name || state.description.trim() || changedProperties()
+            state.name ||
+              state.description.trim() ||
+              changedProperties() ||
+              state.tags?.length
           ),
     setDefinitions: (value: readonly Property[]) => {
       definitions = withStartDate(value);
@@ -228,6 +249,7 @@ export function createProjectComposer(
               contents.propertyDefaults[property.propertyDefinitionId];
             return value ? [{ property, value }] : [];
           }),
+          tags: [],
           templateApplication: {
             template: structuredClone(template),
             creationId: crypto.randomUUID(),
@@ -240,7 +262,9 @@ export function createProjectComposer(
     },
     /** Whether there is anything for Clear Draft to clear. */
     edited: () =>
-      Boolean(state.name || state.description.trim()) || changedProperties(),
+      Boolean(state.name || state.description.trim()) ||
+      changedProperties() ||
+      Boolean(state.tags?.length),
     clear() {
       if (state.pending) return;
       setState({
@@ -248,6 +272,7 @@ export function createProjectComposer(
         description: '',
         shareWithTeam: true,
         properties: preset,
+        tags: [],
         templateApplication: undefined,
         error: undefined,
       });

@@ -2,7 +2,10 @@ import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
-import { createProjectCollection } from './project-collection';
+import {
+  createProjectCollection,
+  type ProjectTagCatalog,
+} from './project-collection';
 
 describe('project collection', () => {
   it('passes filters to the source and follows the current assignee identity', () => {
@@ -213,7 +216,89 @@ describe('project collection', () => {
       dispose();
     });
   });
+
+  it('filters by tags bound to their tag set and groups each project under every tag it has', () => {
+    createRoot((dispose) => {
+      const [labels, setLabels] = createSignal<Record<string, string>>({});
+      const tags: ProjectTagCatalog = {
+        options: () => [],
+        ready: () => Object.keys(labels()).length > 0,
+        definitionId: (id) => (labels()[id] ? 'team-tags' : undefined),
+        label: (id) => labels()[id],
+      };
+      let filters: () => ProjectFilters = () => ({});
+      const collection = createProjectCollection({
+        userId: () => 'user',
+        tags,
+        createSource: (input = () => ({})) => {
+          filters = input;
+          return {
+            ...emptySource(),
+            rows: () => [
+              tagged('platform', ['eng']),
+              tagged('rollout', ['ops', 'eng', 'hidden']),
+              tagged('misc', ['hidden']),
+            ],
+          };
+        },
+      });
+      // A restored filter keeps its binding before the tags load.
+      const eng = { propertyDefinitionId: 'team-tags', optionId: 'eng' };
+      collection.setTags([eng]);
+      expect(filters().tags).toEqual([eng]);
+      // A tag the catalog can't bind is not selectable.
+      collection.selectTag('ops', true);
+      expect(collection.tagIds()).toEqual(['eng']);
+      setLabels({ eng: 'ENG', ops: 'OPS' });
+      collection.selectTag('ops', true);
+      expect(filters().tags).toEqual([
+        eng,
+        { propertyDefinitionId: 'team-tags', optionId: 'ops' },
+      ]);
+      collection.selectTag('ops', false);
+      expect(collection.tagIds()).toEqual(['eng']);
+      // At the cap, menus disable the rest and selecting one does nothing.
+      const many = Array.from({ length: 10 }, (_, n) => `tag-${n}`);
+      setLabels(Object.fromEntries(['ops', ...many].map((id) => [id, id])));
+      collection.setTags([]);
+      for (const id of many) collection.selectTag(id, true);
+      expect(collection.tagIds()).toEqual(many);
+      expect(collection.canSelectTag('ops')).toBe(false);
+      expect(collection.canSelectTag('tag-0')).toBe(true);
+      collection.selectTag('ops', true);
+      expect(collection.tagIds()).toEqual(many);
+      collection.setTags([]);
+      setLabels({});
+      collection.setGroupBy('tag');
+      // Tag sections wait for the tags' names rather than moving rows later.
+      expect(collection.state().kind).toBe('loading');
+      setLabels({ eng: 'ENG', ops: 'OPS' });
+      const sections: [string, string[]][] = [];
+      for (const item of collection.items()) {
+        if (item.kind === 'group-header') sections.push([item.label, []]);
+        if (item.kind === 'entity') sections.at(-1)?.[1].push(item.entity.id);
+      }
+      expect(sections).toEqual([
+        ['ENG', ['platform', 'rollout']],
+        ['OPS', ['rollout']],
+        ['No tag', ['misc']],
+      ]);
+      dispose();
+    });
+  });
 });
+
+function tagged(id: string, optionIds: string[]): ProjectRow {
+  return {
+    ...row(id),
+    tagProperties: [
+      {
+        definition: { id: 'team-tags', data_type: 'TAG' },
+        value: { type: 'SelectOption', value: optionIds },
+      } as unknown as NonNullable<ProjectRow['tagProperties']>[number],
+    ],
+  };
+}
 
 function row(id: string): ProjectRow {
   return {

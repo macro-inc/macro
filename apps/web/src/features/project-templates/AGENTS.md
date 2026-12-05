@@ -11,7 +11,7 @@ starter-task blueprints. Projects are initiatives, never Drive folders.
   `queries/application.ts`: cleared fields and stable application identities.
 - `views/project-template-controls.tsx`: picker and editor dialogs.
 - `../projects/views/create-project.tsx`: the form shared by creation and
-  template authoring.
+  template authoring. Templates store no tags; apply sends drafted ones.
 
 ## Boundaries
 
