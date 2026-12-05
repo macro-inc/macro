@@ -211,3 +211,4 @@ still succeed but events may be lost under the at-most-once contract.
 - Reject new task Status assignments outside this build's supported builtin IDs before option validation or persistence; keep unknown stored selections readable.
 - `transition_task_status` preserves same-category selections and selects a supported default for the requested category; catalog visibility and retirement policy belong to custom-status support.
 - Index categories for valid single selected status options on any entity type and definition; malformed selections and foreign-definition IDs stay unresolved.
+- Keep generic option and definition reads limited to null/system `task_status_scope`; later team/personal catalogs must remain private even when services roll back to this foundation.

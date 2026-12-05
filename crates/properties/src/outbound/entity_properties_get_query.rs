@@ -112,6 +112,7 @@ pub async fn get_entity_properties(
                 number_value
             FROM property_options
             WHERE property_definition_id = ANY($1)
+              AND (task_status_scope IS NULL OR task_status_scope = 'system')
             ORDER BY display_order
             "#,
             &select_prop_ids,

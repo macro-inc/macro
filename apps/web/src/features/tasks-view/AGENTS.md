@@ -11,7 +11,7 @@ shared app GraphQL provider.
 - `queries/use-tasks-query.ts`: the list, board, Gantt, and search query.
 - `filters/task-saved-view.ts`: strict capture and permissive decoding over
   `features/saved-views/`.
-- `core/task-due-date.ts`: date buckets and midnight or time zone restarts.
+- `core/task-due-date.ts`: date buckets and midnight or time zone restarts; status metadata rules are in `README.md`.
 
 ## Boundaries
 
@@ -40,10 +40,6 @@ shared app GraphQL provider.
   and fences completions by account, navigation, and filter edits.
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
   before opening mobile action dialogs (`onCloseAutoFocus`).
-- Pass the list-owned status-category snapshot into row due-date rendering so
-  completed and canceled categories suppress overdue warnings without per-row reads.
-- Keep pull-request link inputs cached independently of status categories; reproject
-  closed-state ordering and priority on catalog changes without refetching links.
 
 ## Checks
 

@@ -307,6 +307,7 @@ async fn read_property_definitions_with_options(
         FROM visible_ids visible
         JOIN property_definitions pd ON pd.id = visible.id
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
+          AND (po.task_status_scope IS NULL OR po.task_status_scope = 'system')
         ORDER BY LOWER(pd.display_name), po.display_order, po.number_value, LOWER(po.string_value)
         "#,
                 team_id,
@@ -344,6 +345,7 @@ async fn read_property_definitions_with_options(
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
+          AND (po.task_status_scope IS NULL OR po.task_status_scope = 'system')
         WHERE
             pd.id = ANY($4)
             AND (

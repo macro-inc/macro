@@ -70,6 +70,7 @@ pub async fn get_property_option(
             updated_at
         FROM property_options 
         WHERE id = $1
+          AND (task_status_scope IS NULL OR task_status_scope = 'system')
         "#,
         option_id
     )
@@ -100,6 +101,7 @@ pub async fn get_property_options(
             updated_at
         FROM property_options 
         WHERE property_definition_id = $1
+          AND (task_status_scope IS NULL OR task_status_scope = 'system')
         ORDER BY display_order, number_value, LOWER(string_value)
         "#,
         property_definition_id
@@ -138,6 +140,7 @@ pub async fn get_property_options_batch(
             updated_at
         FROM property_options 
         WHERE property_definition_id = ANY($1)
+          AND (task_status_scope IS NULL OR task_status_scope = 'system')
         ORDER BY property_definition_id, display_order, number_value, LOWER(string_value)
         "#,
         property_definition_ids
@@ -715,6 +718,7 @@ pub async fn replace_property_options(
             updated_at
         FROM property_options
         WHERE property_definition_id = $1
+          AND (task_status_scope IS NULL OR task_status_scope = 'system')
         ORDER BY display_order, number_value, LOWER(string_value)
         "#,
         property_definition_id
