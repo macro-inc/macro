@@ -48,16 +48,23 @@ steps) records the execution, then:
    `permission.status = "declined"`;
 6. only then is a credential minted and the program run (`SdkRunner`).
 
+Between steps 1 and 2 the program is type-checked; one that doesn't
+type-check fails like a TypeScript program would, before anyone is asked.
+
 Records and receipts carry `module` and `permission` only when present, so
 flag-off ones serialize as before. Spans: `agent_permissions.gate` (methods,
 outcome, approval id) and `agent_permissions.hold`; never code text.
 
 ## Wiring
 
-The analyzer, catalog, policy store and two-piece runtime are separate
-crates. Until they are wired, `code_mode::permissions::permission_gate()`
-returns `None` and a flag-on `ExecuteCode` refuses with "agent permissions
-aren't available on this server yet; nothing ran". `InterimSdkRunner` runs
-`sdk` as today's module and refuses `module` until the runtime lands. The
-internal MCP lists the permission tools only once `InternalTools::permissions`
-is set.
+`code_mode::permissions::permission_parts` builds the gate in the harness:
+the catalog is the SDK kind table (`sdk_catalog`, `KindTableCatalog`), the
+policies are the policy store (`agent_permissions`, `StorePolicies`), holds
+go through the `macro-sdk` tool approvals, and programs run on code
+execution's two-piece runtime (`ExecutorSdkRunner`: `sdk` as the program,
+`module` in its worker). The same catalog and policies back
+`ShowPermissions` and `ChangePermissions`. Until the SDK language analyzer
+(`agent_language`) is wired, the analyzer port is `AnalyzerUnavailable`, so a
+flag-on program is refused with a diagnostic and nothing runs. After the
+analyzer, the program is type-checked (`check_program`, with its module)
+before anyone is asked or a credential is minted.

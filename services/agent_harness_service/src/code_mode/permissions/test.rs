@@ -35,8 +35,12 @@ async fn the_flag_is_on_only_where_posthog_says_so() {
 }
 
 #[test]
-fn no_gate_is_wired_until_its_crates_land() {
-    assert!(permission_gate().is_none());
+fn the_analyzer_refuses_every_program_until_it_is_installed() {
+    let refused = AnalyzerUnavailable
+        .analyze("export async function main() { return { data: 1 }; }")
+        .unwrap_err();
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].rendered, ANALYZER_UNAVAILABLE);
 }
 
 /// Answers every hold with a fixed answer and records what it was asked.

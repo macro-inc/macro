@@ -971,6 +971,14 @@ pub async fn run() -> anyhow::Result<()> {
         agent_code_mode::domain::ui_commands::NavigableRoutes::generated()
             .context("the generated agent route table does not parse")?,
     );
+    // Agent permissions over the SDK kind table, the policy store, the
+    // owner holds and the code runner.
+    let permission_parts = code_mode::permissions::permission_parts(
+        pool.clone(),
+        session_repo.clone(),
+        tool_approvals.clone(),
+        code_executor.clone(),
+    )?;
     let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> = Arc::new(
         agent_code_mode::domain::CodeModeService::new(
             code_executor,
@@ -997,13 +1005,13 @@ pub async fn run() -> anyhow::Result<()> {
             )),
         )
         // Agent permissions (`enable-agent-permissions`): each turn's
-        // code-mode kind follows the owner's flag; with no gate wired yet,
-        // a flag-on turn's programs are refused and nothing runs.
+        // code-mode kind follows the owner's flag, and a flag-on turn's
+        // programs go through the gate.
         .with_permissions(
             Arc::new(code_mode::permissions::PermissionsFlag(
                 feature_flags.clone(),
             )),
-            code_mode::permissions::permission_gate(),
+            permission_parts.gate.clone(),
         ),
     );
     let session_metadata_realtime = SessionListRealtime::new(
@@ -1078,8 +1086,7 @@ pub async fn run() -> anyhow::Result<()> {
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
             app_url: macro_service_urls::AppServiceUrl::new()?.as_str().into(),
-            // Wired with the policy store (`agent_permissions`).
-            permissions: None,
+            permissions: Some(permission_parts.settings.clone()),
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
