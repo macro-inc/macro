@@ -8,15 +8,13 @@ use agent_language_fuzz::{check_diagnostics, fixture_table, on_small_stack, time
 
 libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
     let src = String::from_utf8_lossy(bytes);
-    on_small_stack(|| {
-        match timed("parse", &src, || parse(&src)) {
-            Ok(module) => {
-                let _ = ts_tree::print_module(&module);
-                if let Err(diagnostics) = timed("analyze", &src, || analyze(&src, fixture_table())) {
-                    check_diagnostics(&src, &diagnostics, "analyze");
-                }
+    on_small_stack(|| match timed("parse", &src, || parse(&src)) {
+        Ok(module) => {
+            let _ = ts_tree::print_module(&module);
+            if let Err(diagnostics) = timed("analyze", &src, || analyze(&src, fixture_table())) {
+                check_diagnostics(&src, &diagnostics, "analyze");
             }
-            Err(diagnostics) => check_diagnostics(&src, &diagnostics, "parse"),
         }
+        Err(diagnostics) => check_diagnostics(&src, &diagnostics, "parse"),
     });
 });

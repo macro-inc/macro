@@ -30,12 +30,15 @@ fn agree(src: &str, table: &KindTable) -> Result<Analysis, Vec<Diagnostic>> {
         Ok(module) => {
             let direct = analyze_module(module, src, table).into_result();
             if direct != analyzed {
-                panic!("analyze differs from parse + analyze_module:\n{src}\n{analyzed:#?}\n{direct:#?}");
+                panic!(
+                    "analyze differs from parse + analyze_module:\n{src}\n{analyzed:#?}\n{direct:#?}"
+                );
             }
             if let Err(diagnostics) = &analyzed {
                 check_diagnostics(src, diagnostics, "analyze");
-                if let Some(diagnostic) =
-                    diagnostics.iter().find(|d| !ANALYZER_CODES.contains(&d.code))
+                if let Some(diagnostic) = diagnostics
+                    .iter()
+                    .find(|d| !ANALYZER_CODES.contains(&d.code))
                 {
                     panic!(
                         "parse accepted but analyze refused with a grammar code {}:\n{src}\n{}",
