@@ -3,8 +3,9 @@
 use std::future::Future;
 
 use chrono::{DateTime, Duration, Utc};
-use serde::{Deserialize, Serialize};
-use url::Url;
+pub use teammate_guest_protocol::runtime::{
+    BundleOrigin, GuestRuntimeOutcome, InvalidBundleOrigin, RuntimeBundle, RuntimeUpdateProgress,
+};
 use uuid::Uuid;
 
 use crate::domain::ids::{ComputerId, HostId};
@@ -19,102 +20,6 @@ mod test;
 /// so a later report is an unrelated start, such as a reboot days after a
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
-
-/// The request and its presigned, short-lived download URL. Its `Debug`
-/// leaves the URL out.
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
-pub struct RuntimeBundle {
-    pub(crate) version: String,
-    pub(crate) digest: String,
-    pub(crate) url: String,
-}
-
-impl std::fmt::Debug for RuntimeBundle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RuntimeBundle")
-            .field("version", &self.version)
-            .field("digest", &self.digest)
-            .finish_non_exhaustive()
-    }
-}
-
-/// Where this deployment's runtime bundles download from: the bucket's
-/// origin (`https://<bucket>.s3.<region>.amazonaws.com`), or for a path-style
-/// endpoint, the origin and the bucket's path. A computer's enrollment names
-/// the same one (`Deployment::runtime_bucket_url`), and its updater accepts
-/// nothing else.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BundleOrigin(Url);
-
-/// An origin bundles cannot be downloaded from.
-#[derive(Debug, thiserror::Error)]
-#[error("a runtime bundle origin is an http(s) host and an optional path, nothing else")]
-pub struct InvalidBundleOrigin;
-
-impl BundleOrigin {
-    /// `url` as an origin: `https` (or `http`, which only a local stack's
-    /// LocalStack uses), a host, no credentials, query or fragment.
-    pub fn new(url: Url) -> Result<Self, InvalidBundleOrigin> {
-        let usable = matches!(url.scheme(), "https" | "http")
-            && url.host_str().is_some_and(|host| !host.is_empty())
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none();
-        usable.then_some(Self(url)).ok_or(InvalidBundleOrigin)
-    }
-
-    /// `version`'s bundle path below this origin.
-    fn bundle_path(&self, version: &str) -> String {
-        format!(
-            "{}/agent-runtime-bundles/{version}/runtime.tar.zst",
-            self.0.path().trim_end_matches('/')
-        )
-    }
-}
-
-impl RuntimeBundle {
-    /// The request's own format, before it is recorded: storage and the
-    /// guest's parser need nothing more. Where it downloads from is
-    /// [`Self::valid`]'s check, made before the request runs.
-    pub fn well_formed(&self) -> bool {
-        let hex = |value: &str, len| {
-            value.len() == len
-                && value
-                    .bytes()
-                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-        };
-        if !hex(&self.version, 40) || !hex(&self.digest, 64) || self.url.len() > 8192 {
-            return false;
-        }
-        let Ok(url) = Url::parse(&self.url) else {
-            return false;
-        };
-        let suffix = format!("/agent-runtime-bundles/{}/runtime.tar.zst", self.version);
-        url.username().is_empty()
-            && url.password().is_none()
-            && url.fragment().is_none()
-            && url.path().ends_with(&suffix)
-            && url.query_pairs().any(|(key, _)| key == "X-Amz-Signature")
-    }
-
-    /// Well formed, and a presigned download of this version's bundle from
-    /// `origin` exactly: its scheme, host, port and bucket path.
-    pub fn valid(&self, origin: &BundleOrigin) -> bool {
-        if !self.well_formed() {
-            return false;
-        }
-        let Ok(url) = Url::parse(&self.url) else {
-            return false;
-        };
-        url.scheme() == origin.0.scheme()
-            && url.host_str() == origin.0.host_str()
-            && url.port() == origin.0.port()
-            && url.path() == origin.bundle_path(&self.version)
-    }
-}
 
 /// Terminal outcome; the guest's reason for not applying, when it gives
 /// one, is on the `computer.runtime_update.guest` span, and the rest of its
@@ -155,15 +60,17 @@ pub enum RuntimeUpdateOutcome {
     Incompatible,
 }
 
-/// What the guest reported while an update ran, in the order it happened.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RuntimeUpdateProgress {
-    /// The runtime the update replaces: a bundle version, or `image`.
-    Replacing(String),
-    /// The fence is up: the agent takes no new work until it restarts.
-    Fenced,
-    /// The agent's service restart on the new runtime began.
-    Restarted,
+impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
+    fn from(outcome: GuestRuntimeOutcome) -> Self {
+        match outcome {
+            GuestRuntimeOutcome::Applied => Self::Applied,
+            GuestRuntimeOutcome::Refused => Self::Refused,
+            GuestRuntimeOutcome::RolledBack => Self::RolledBack,
+            GuestRuntimeOutcome::RollbackFailed => Self::RollbackFailed,
+            GuestRuntimeOutcome::Busy => Self::Busy,
+            GuestRuntimeOutcome::Incompatible => Self::Incompatible,
+        }
+    }
 }
 
 /// How a guest update ended, and what it replaced when the guest said.
