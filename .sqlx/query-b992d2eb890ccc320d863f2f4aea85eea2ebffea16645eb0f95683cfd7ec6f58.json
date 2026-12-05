@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE email_focus_inboxes\n            SET read_at = $2, full_read_at = COALESCE($3, full_read_at)\n            WHERE link_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b992d2eb890ccc320d863f2f4aea85eea2ebffea16645eb0f95683cfd7ec6f58"
+}

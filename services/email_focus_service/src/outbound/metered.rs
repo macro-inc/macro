@@ -13,7 +13,8 @@ use ai_usage::{
 use chrono::{DateTime, Utc};
 use email::domain::focus::{
     ClassifierLane, FocusCheck, FocusClassifier, FocusClassifierError, FocusInbox, FocusInboxOwner,
-    FocusMail, FocusRecord, FocusStore, StalePage, StaleQuery, StaleThread, ThreadFocus,
+    FocusInboxProgress, FocusMail, FocusRecord, FocusStore, StalePage, StaleQuery, StaleThread,
+    ThreadFocus,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -287,8 +288,34 @@ impl<S: FocusStore> FocusStore for TimedStore<S> {
         self.inner.recheck_senders(link_id, senders, since).await
     }
 
-    async fn inboxes_with_focus(&self) -> Result<Vec<FocusInboxOwner>, Report> {
-        self.inner.inboxes_with_focus().await
+    async fn inbox_progress(&self) -> Result<Vec<FocusInboxProgress>, Report> {
+        self.inner.inbox_progress().await
+    }
+
+    async fn inbox_top_filled(&self, link_id: Uuid, at: DateTime<Utc>) -> Result<(), Report> {
+        self.inner.inbox_top_filled(link_id, at).await
+    }
+
+    async fn inbox_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        self.inner.inbox_filled(link_id, at, full_read_at).await
+    }
+
+    async fn inbox_read(
+        &self,
+        link_id: Uuid,
+        read_at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        self.inner.inbox_read(link_id, read_at, full_read_at).await
+    }
+
+    async fn forget_inboxes(&self, link_ids: &[Uuid]) -> Result<(), Report> {
+        self.inner.forget_inboxes(link_ids).await
     }
 
     async fn syncing_inboxes(&self) -> Result<Vec<FocusInboxOwner>, Report> {

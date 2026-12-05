@@ -35,7 +35,7 @@ mod with_posthog_and_the_database {
     use std::time::Duration;
 
     use email::{
-        domain::focus::{ClassifyOutcome, DueDates, FocusService},
+        domain::focus::{ClassifyOutcome, DueDates, FocusService, SweepReport},
         outbound::FocusPgRepository,
     };
     use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
@@ -50,7 +50,7 @@ mod with_posthog_and_the_database {
 
     use super::*;
     use crate::test_support::{
-        NoDueDates, NoProfile, NoReaders, OTHERS_LINK, OTHERS_THREAD, OWNERS_THREAD,
+        NoDueDates, NoProfile, NoReaders, OTHERS_LINK, OTHERS_THREAD, OWNERS_LINK, OWNERS_THREAD,
         RecordingClassifier,
     };
 
@@ -102,7 +102,14 @@ mod with_posthog_and_the_database {
             service.classify_thread(OTHERS_THREAD).await.unwrap(),
             ClassifyOutcome::NotEnabled
         );
-        // A sweep reads the same definitions: one poll in all.
+        // Both inboxes filled before: a sweep reads the same definitions, one
+        // poll in all, and only the owner's inbox.
+        for link_id in [OWNERS_LINK, OTHERS_LINK] {
+            service
+                .filled(link_id, chrono::Utc::now(), &SweepReport::default())
+                .await
+                .unwrap();
+        }
         let report = service
             .sweep(chrono::Duration::days(30), 100)
             .await
@@ -194,6 +201,12 @@ mod with_posthog_and_the_database {
             .await
             .unwrap();
         assert_eq!(backfill.inboxes, 1);
+        for link_id in [OWNERS_LINK, OTHERS_LINK] {
+            service
+                .filled(link_id, chrono::Utc::now(), &backfill)
+                .await
+                .unwrap();
+        }
         // The hourly sweep covers both inboxes the primary user's tab shows.
         let report = service
             .sweep(chrono::Duration::days(30), 100)

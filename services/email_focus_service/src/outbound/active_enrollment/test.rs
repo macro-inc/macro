@@ -166,7 +166,7 @@ mod with_the_database {
 
     use activity::{SeenLog, outbound::pg_activity_repo::PgActivityRepo};
     use email::{
-        domain::focus::{ClassifyOutcome, DueDates, FocusInboxOwner, FocusService},
+        domain::focus::{ClassifyOutcome, DueDates, FocusInboxOwner, FocusService, SweepReport},
         outbound::FocusPgRepository,
     };
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -253,18 +253,20 @@ mod with_the_database {
     async fn an_owner_away_for_a_week_gets_no_focus_work_until_seen(pool: Pool<Postgres>) {
         insert_person(&pool, OWNER).await;
         seen(&pool, OWNER, chrono::Duration::days(8)).await;
-        // Within a month the owner was around, so their inbox holds Focus.
+        // Within a month the owner was around, so their inbox was filled.
         let earlier = RecordingClassifier::new(Duration::ZERO);
+        let earlier = service(&pool, Enrolled::owner(OWNER), MONTH, &earlier);
         assert!(matches!(
-            service(&pool, Enrolled::owner(OWNER), MONTH, &earlier)
-                .classify_thread(OWNERS_THREAD)
-                .await
-                .unwrap(),
+            earlier.classify_thread(OWNERS_THREAD).await.unwrap(),
             ClassifyOutcome::Classified(_)
         ));
+        earlier
+            .filled(OWNERS_LINK, chrono::Utc::now(), &SweepReport::default())
+            .await
+            .unwrap();
 
         // Not within the week: live mail, the look, a backfill and the sweep
-        // all leave the inbox alone, though it holds Focus.
+        // all leave the inbox alone, though it is filled.
         let classifier = RecordingClassifier::new(Duration::ZERO);
         let service = service(&pool, Enrolled::owner(OWNER), WEEK, &classifier);
         assert_eq!(
