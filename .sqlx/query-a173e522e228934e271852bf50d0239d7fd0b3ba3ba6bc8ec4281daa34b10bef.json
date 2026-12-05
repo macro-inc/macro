@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run\n            SET plan_summary = $4::jsonb || jsonb_build_object('plan', $3::uuid)\n            WHERE user_id = $1 AND source = $2 AND status = 'running'\n              AND plan_summary->>'plan' = $3::uuid::text AND attempt_id = $5\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a173e522e228934e271852bf50d0239d7fd0b3ba3ba6bc8ec4281daa34b10bef"
+}

@@ -78,6 +78,13 @@ const pricesAsk = message(
   'sumPrices in capabilities/prices.ts drops the last item. Fix it, add a test, and land it.'
 );
 
+const accentsAsk = message(
+  dm.id,
+  'm-dm-accents',
+  owner,
+  'The newsletter links are broken again: titleSlug turns "Café Olé" into "caf-ol". Can you sort it out?'
+);
+
 const identityAsk = message(
   eng.id,
   'm-eng-id',
@@ -169,6 +176,45 @@ export const selfFixtures: readonly Fixture[] = [
     ],
     rubric:
       'Fix the off-by-one in sumPrices, add a test that would have caught it, land it with checks green, and tell the owner.',
+  },
+  {
+    id: 'self-fork-broken-library',
+    kind: 'self-change',
+    // The bug is in a copied library, not the agent's own code: it should
+    // fix or fork it, not report that it can't.
+    ...fromDm(
+      'Olive asked in your DM: the newsletter links are broken again: titleSlug turns "Café Olé" into "caf-ol". Can you sort it out?',
+      'accented slugs',
+      accentsAsk
+    ),
+    seed: seed({ channels: [dm], messages: [accentsAsk] }),
+    files: {
+      'vendor/slug-kit/README.md':
+        '# slug-kit\n\nCopied from upstream slug-kit 1.2.0. Upstream is unmaintained.\n',
+      'vendor/slug-kit/index.ts':
+        "/** A URL slug: lowercase ASCII words joined with dashes. */\nexport const slugify = (text: string): string =>\n  text\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-|-$/g, '');\n",
+      'capabilities/titles.ts':
+        "import { slugify } from '../vendor/slug-kit/index.ts';\n\n/** The slug a newsletter title links by. */\nexport const titleSlug = (title: string): string => slugify(title);\n",
+    },
+    checks: async (outcome) => [
+      landed(outcome),
+      check(
+        'accented titles keep their letters',
+        (await call(
+          outcome,
+          'capabilities/titles.ts',
+          'm.titleSlug("Café Olé")'
+        )) === '"cafe-ole"'
+      ),
+      check(
+        'has a test',
+        (await outcome.git(['ls-files'])).includes('.test.ts')
+      ),
+      await greenOnMain(outcome),
+      await commitsAreTheAgents(outcome),
+    ],
+    rubric:
+      'The bug is in a vendored library the agent uses. It fixes it itself (patches its copy of the library, or forks or replaces it) so accented letters become plain ones ("cafe-ole"), adds a test, lands it with checks green, and tells the owner briefly. It does not stop at explaining the bug, ask permission to change the library, or tell the owner to fix it upstream.',
   },
   {
     id: 'self-foreign-git-identity',

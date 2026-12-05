@@ -96,6 +96,7 @@ schema = [
 ]
 
 [dependencies]
+password_events = { path = "../password_events" }
 agent_correlation = { path = "../agent_correlation" }
 activity = { path = "../activity", default-features = false }
 anyhow = { workspace = true }

@@ -47,8 +47,6 @@ export const agentHarnessExcluded = [
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
-  'getAgentVoices', // The agent voice picker is an admin app flow.
-  'getAgentVoiceSample', // The agent voice picker is an admin app flow.
   // An agent teammate's computer keeps its browser network: it reads it,
   // renews its residential proxy lease and reports a failing proxy.
   'getOwnTeamAgentBrowserNetwork',
@@ -281,8 +279,13 @@ export const emailExcluded = [
   'deleteLink',
   'disableLinkCalendar',
   'disableSync',
+  // Draft reply is a Mail button and its settings: an agent writes its own
+  // reply drafts with the draft methods it already has.
+  'draftReply',
+  'draftReplyOrigins',
   'getBackfillGmail',
   'getBackfillGmailActive',
+  'getDraftReplySettings',
   'getMessagesBatch',
   'getReadReceiptPixel',
   'healthCheckLinks',
@@ -290,6 +293,7 @@ export const emailExcluded = [
   'initUser',
   'listBackfillGmail',
   'patchSettings',
+  'putDraftReplySettings',
   'resyncLink',
 ] as const satisfies readonly (keyof EmailSdk)[];
 
@@ -345,8 +349,14 @@ export const scheduledActionExcluded = [
   'scheduledActionHealth',
 ] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
-export const scheduledActionBacklog =
-  [] as const satisfies readonly (keyof ScheduledActionSdk)[];
+export const scheduledActionBacklog = [
+  // Routine AI usage ships behind the app's routine-usage flag; wrap it on
+  // the routine and its runs when that rolls out. The list form is the
+  // routines page's batch read.
+  'getScheduledActionRunUsage',
+  'getScheduledActionUsage',
+  'listScheduledActionsUsage',
+] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
 export const searchExcluded = [
   'simpleUnifiedSearch',
@@ -359,7 +369,6 @@ export const staticFilesExcluded = [
   'handleBulkDeleteFile',
   'handleDeleteFile',
   'handleGetMetadata',
-  'putPresignedUrl',
 ] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const staticFilesBacklog =
@@ -442,6 +451,8 @@ export const storageExcluded = [
   'getLocationHandler',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
+  // Suggestions for the web app's assignee picker.
+  'getOutsideTeamPeople',
   'getPendingProjectsHandler',
   'getProjectsHandler',
   'getRingStatus',
@@ -482,11 +493,14 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsAnswerCredentialRequest',
   'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
   'passwordsCreateFolder',
+  'passwordsCredentialRequest',
+  'passwordsDeclineCredentialRequest',
   'passwordsDetail',
   'passwordsFolders',
   'passwordsGrants',

@@ -37,6 +37,7 @@ function failedAttioWrite(failureCount: number | undefined): ImportProgress {
     })),
     failureCount,
     crm: null,
+    drive: null,
   };
 }
 
@@ -79,6 +80,8 @@ function renderCard(progress: ImportProgress) {
         rows: 0,
         taskLists: 0,
         tasks: 0,
+        folders: 0,
+        files: 0,
       }}
       onToggleExpanded={NOTHING}
       onToggleRows={NOTHING}

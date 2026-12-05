@@ -50,6 +50,7 @@ render(
                   documentId="canvas"
                   initial={initial}
                   canEdit={editable}
+                  decks
                   fitOnLoad={false}
                 />
               </DragDropProvider>

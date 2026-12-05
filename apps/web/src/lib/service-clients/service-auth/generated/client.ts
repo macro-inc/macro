@@ -132,6 +132,7 @@ import type {
   TeamAgentMail,
   TeamAgentMailbox,
   TeamAgentMailPage,
+  TeamAgentOwnCosts,
   TeamAgents,
   TeamInviteLinkResponse,
   TeamInviteLinkTeam,
@@ -6951,6 +6952,166 @@ export const createTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as createTeamAgentResponse;
+};
+
+/**
+ * @summary The calling agent changes its own name, picture (a drawn portrait's look
+or an uploaded image) or job description, with its own credential; each
+is checked as at invite, and the change shows wherever Macro shows the
+agent, as an admin's edit does. Only its own record: 404 for an account
+that isn't an agent of its team. Answers with the agent as the list shows
+it.
+ */
+export type updateOwnTeamAgentResponse200 = {
+  data: TeamAgent;
+  status: 200;
+};
+
+export type updateOwnTeamAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateOwnTeamAgentResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type updateOwnTeamAgentResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateOwnTeamAgentResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateOwnTeamAgentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateOwnTeamAgentResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type updateOwnTeamAgentResponseSuccess =
+  updateOwnTeamAgentResponse200 & {
+    headers: Headers;
+  };
+export type updateOwnTeamAgentResponseError = (
+  | updateOwnTeamAgentResponse400
+  | updateOwnTeamAgentResponse401
+  | updateOwnTeamAgentResponse403
+  | updateOwnTeamAgentResponse404
+  | updateOwnTeamAgentResponse500
+  | updateOwnTeamAgentResponse502
+) & {
+  headers: Headers;
+};
+
+export type updateOwnTeamAgentResponse =
+  | updateOwnTeamAgentResponseSuccess
+  | updateOwnTeamAgentResponseError;
+
+export const getUpdateOwnTeamAgentUrl = () => {
+  return `/team_agents/me`;
+};
+
+export const updateOwnTeamAgent = async (
+  updateTeamAgent: UpdateTeamAgent,
+  options?: RequestInit
+): Promise<updateOwnTeamAgentResponse> => {
+  const res = await fetch(getUpdateOwnTeamAgentUrl(), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateTeamAgent),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateOwnTeamAgentResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateOwnTeamAgentResponse;
+};
+
+/**
+ * @summary What the calling agent cost today, over the last 7 and the last 30 UTC
+days, and on each of those days: all its model usage at provider cost,
+in cents, and the part counted against the AI allowance. With its own
+credential, and only its own record: 404 for an account that isn't an
+agent of its team.
+ */
+export type getOwnTeamAgentCostsResponse200 = {
+  data: TeamAgentOwnCosts;
+  status: 200;
+};
+
+export type getOwnTeamAgentCostsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getOwnTeamAgentCostsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getOwnTeamAgentCostsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getOwnTeamAgentCostsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getOwnTeamAgentCostsResponseSuccess =
+  getOwnTeamAgentCostsResponse200 & {
+    headers: Headers;
+  };
+export type getOwnTeamAgentCostsResponseError = (
+  | getOwnTeamAgentCostsResponse401
+  | getOwnTeamAgentCostsResponse403
+  | getOwnTeamAgentCostsResponse404
+  | getOwnTeamAgentCostsResponse500
+) & {
+  headers: Headers;
+};
+
+export type getOwnTeamAgentCostsResponse =
+  | getOwnTeamAgentCostsResponseSuccess
+  | getOwnTeamAgentCostsResponseError;
+
+export const getGetOwnTeamAgentCostsUrl = () => {
+  return `/team_agents/me/costs`;
+};
+
+export const getOwnTeamAgentCosts = async (
+  options?: RequestInit
+): Promise<getOwnTeamAgentCostsResponse> => {
+  const res = await fetch(getGetOwnTeamAgentCostsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOwnTeamAgentCostsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getOwnTeamAgentCostsResponse;
 };
 
 /**

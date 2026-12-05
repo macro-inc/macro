@@ -197,6 +197,22 @@ export function emailSendInProgress(intent: EmailSendIntent): boolean {
 }
 
 /**
+ * A claim stands until its lease ends, or until its owner is among
+ * `departed`: owners whose pages are known to have been hidden or gone.
+ */
+export function emailSendLeased(
+  intent: EmailSendIntent,
+  now: number,
+  departed: ReadonlySet<string> = new Set()
+): boolean {
+  const owner = intent.dispatch?.owner;
+  return (
+    (intent.dispatch?.leaseUntil ?? 0) > now &&
+    (owner === undefined || !departed.has(owner))
+  );
+}
+
+/**
  * Whether `messageId` is a message one of these sends is still delivering.
  * The server holds it as a draft until the provider confirms it, and refuses
  * a reply to a draft.

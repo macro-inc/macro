@@ -613,6 +613,25 @@ test.describe('the agent status line', () => {
     await expect(page.locator('[data-screen-activity]')).toHaveCount(0);
   });
 
+  test('listening: a badge over the picture, also while someone drives', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 680 });
+    await open(page, 'state=watch&activity=listening&width=600');
+    const badge = page.locator('[data-agent-listening]');
+    await expect(badge).toHaveText('Listening');
+    const stage = (await page
+      .getByRole('img', { name: 'Eve’s desktop' })
+      .boundingBox())!;
+    const box = (await badge.boundingBox())!;
+    expect(box.y).toBeLessThan(stage.y + 48);
+    expect(box.x).toBeLessThan(stage.x + 48);
+    await shot(page, 'status-desktop-listening-light');
+
+    await open(page, 'state=other&activity=listening&width=600');
+    await expect(page.locator('[data-agent-listening]')).toBeVisible();
+  });
+
   test('no line before the agent has said anything', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 680 });
     await open(page, 'state=watch&width=600');

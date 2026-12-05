@@ -1,5 +1,10 @@
-import { createRoot, createSignal } from 'solid-js';
+import type { EntityData } from '@entity';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  createDriveActiveSelection,
+  createDriveBrowseState,
+} from './drive-browse-state';
 import { createDriveInlineEdit } from './drive-inline-edit';
 import { createDriveUndoManager } from './drive-undo';
 
@@ -69,6 +74,83 @@ describe('drive-inline-edit', () => {
       expect(edit.isEditing()).toBe(false);
       dispose();
     });
+  });
+});
+
+describe('drive-inline-edit, when a write fails', () => {
+  it('keeps the field open for another try and rethrows', async () => {
+    await createRoot(async (dispose) => {
+      const edit = createDriveInlineEdit({ visit: () => undefined });
+      edit.startRename({
+        id: 'd1',
+        name: 'Doc.md',
+        isFolder: false,
+        surface: 'list',
+      });
+
+      await expect(
+        edit.runCommit(() => Promise.reject(new Error('down')))
+      ).rejects.toThrow('down');
+      expect(edit.isPending()).toBe(false);
+      expect(edit.renaming()?.id).toBe('d1');
+
+      expect(await edit.runCommit(async () => true)).toBe(true);
+      expect(edit.isEditing()).toBe(false);
+      dispose();
+    });
+  });
+
+  it('writes nothing without an open field', async () => {
+    await createRoot(async (dispose) => {
+      const edit = createDriveInlineEdit({ visit: () => undefined });
+      const write = vi.fn(async () => true);
+      expect(await edit.runCommit(write)).toBe(false);
+      expect(write).not.toHaveBeenCalled();
+      dispose();
+    });
+  });
+});
+
+describe('drive-inline-edit, commits started while another change lands', () => {
+  it('runs a commit asked for while a field opens, and answers it', async () => {
+    await createRoot(async (dispose) => {
+      const edit = createDriveInlineEdit({ visit: () => undefined });
+      const write = vi.fn(async () => true);
+      let commit: Promise<boolean> | undefined;
+      // An observer that commits as soon as the field opens: its commit
+      // reaches the machine only after the opening is handled.
+      createComputed(() => {
+        if (edit.renaming() && !commit) commit = edit.runCommit(write);
+      });
+      edit.startRename({
+        id: 'd1',
+        name: 'Doc.md',
+        isFolder: false,
+        surface: 'list',
+      });
+      expect(write).toHaveBeenCalledOnce();
+      expect(await commit).toBe(true);
+      expect(edit.isPending()).toBe(false);
+      expect(edit.isEditing()).toBe(false);
+      dispose();
+    });
+  });
+
+  it('answers a commit made after its owner went away without writing', async () => {
+    const edit = createRoot((dispose) => {
+      const created = createDriveInlineEdit({ visit: () => undefined });
+      created.startRename({
+        id: 'd1',
+        name: 'Doc.md',
+        isFolder: false,
+        surface: 'list',
+      });
+      dispose();
+      return created;
+    });
+    const write = vi.fn(async () => true);
+    expect(await edit.runCommit(write)).toBe(false);
+    expect(write).not.toHaveBeenCalled();
   });
 });
 
@@ -309,6 +391,127 @@ describe('drive-undo manager', () => {
       // Newer rename remains on top of the stack for the next Cmd+Z.
       expect(manager.latest()?.id).toBe(newerRenameId);
 
+      dispose();
+    });
+  });
+});
+
+const row = (id: string) => ({
+  id,
+  entity: { id, type: 'document', name: id } as EntityData,
+});
+
+function setup(ids: string[]) {
+  return createRoot((dispose) => {
+    const [rows, setRows] = createSignal(ids.map(row));
+    const [scope, setScope] = createSignal<object>({});
+    const browse = createDriveBrowseState({ scope, rows });
+    return { browse, setRows, setScope, dispose };
+  });
+}
+
+describe('createDriveBrowseState', () => {
+  it('starts selection, expansion and groups over when the scope changes', () => {
+    const view = setup(['a', 'b']);
+    view.browse.toggleSelected('a');
+    view.browse.toggleExpanded('b');
+    view.browse.toggleGroup('shared:team');
+    view.browse.setKeyboardNav(true);
+    expect(view.browse.selectedIds()).toEqual(['a']);
+    expect(view.browse.isGroupExpanded('shared:team')).toBe(false);
+
+    view.setScope({});
+    expect(view.browse.hasSelection()).toBe(false);
+    expect(view.browse.anchorId()).toBeUndefined();
+    expect(view.browse.isExpanded('b')).toBe(false);
+    expect(view.browse.isGroupExpanded('shared:team')).toBe(true);
+    expect(view.browse.keyboardNav()).toBe(false);
+    view.dispose();
+  });
+
+  it('keeps its selection and expansion lookups while the keyboard ring toggles', () => {
+    const view = setup(['a', 'b']);
+    view.browse.toggleSelected('a');
+    view.browse.toggleExpanded('b');
+    const selected = view.browse.selectedIdSet();
+    const expanded = view.browse.expandedIdSet();
+    view.browse.setKeyboardNav(true);
+    view.browse.setKeyboardNav(false);
+    expect(view.browse.selectedIdSet()).toBe(selected);
+    expect(view.browse.expandedIdSet()).toBe(expanded);
+    view.browse.toggleSelected('b');
+    expect(view.browse.selectedIdSet()).not.toBe(selected);
+    view.dispose();
+  });
+
+  it('focuses the first row until another is focused, and after that row leaves', () => {
+    const view = setup(['a', 'b', 'c']);
+    expect(view.browse.focusedId()).toBe('a');
+    view.browse.focus('c');
+    expect(view.browse.focusedId()).toBe('c');
+
+    view.setRows(['a', 'b'].map(row));
+    expect(view.browse.focusedId()).toBe('a');
+    // A focused row that left keeps focus on the first row when it returns.
+    view.setRows(['a', 'b', 'c'].map(row));
+    expect(view.browse.focusedId()).toBe('a');
+    view.browse.focus('c');
+    expect(view.browse.focusedId()).toBe('c');
+    // The same holds when nothing reads focus while the row is gone.
+    view.setRows(['a', 'b'].map(row));
+    view.setRows(['a', 'b', 'c'].map(row));
+    expect(view.browse.focusedId()).toBe('a');
+    view.setRows([]);
+    expect(view.browse.focusedId()).toBeUndefined();
+    view.dispose();
+  });
+
+  it('adds a range without moving the anchor, and lists selected rows in order', () => {
+    const view = setup(['a', 'b', 'c', 'd']);
+    view.browse.toggleSelected('d');
+    expect(view.browse.selectRange('d', 'b')).toBe(true);
+    expect(view.browse.anchorId()).toBe('d');
+    expect(view.browse.selectedEntities().map((entity) => entity.id)).toEqual([
+      'b',
+      'c',
+      'd',
+    ]);
+    expect(view.browse.selectRange('d', 'missing')).toBe(false);
+
+    // A selected row that leaves the screen is not part of the selection.
+    view.setRows(['a', 'b'].map(row));
+    expect(view.browse.selectedEntities().map((entity) => entity.id)).toEqual([
+      'b',
+    ]);
+    view.dispose();
+  });
+});
+
+describe('createDriveActiveSelection', () => {
+  it('reads the registered view until it unregisters', () => {
+    createRoot((dispose) => {
+      const active = createDriveActiveSelection();
+      expect(active.selectedEntities()).toEqual([]);
+
+      const [entities, setEntities] = createSignal<EntityData[]>([]);
+      let cleared = 0;
+      const unregister = active.registerSelection({
+        entities,
+        clear: () => {
+          cleared += 1;
+        },
+      });
+      setEntities([row('a').entity]);
+      expect(active.selectedEntities().map((entity) => entity.id)).toEqual([
+        'a',
+      ]);
+      active.clearActiveSelection();
+      expect(cleared).toBe(1);
+
+      unregister();
+      expect(active.selectedEntities()).toEqual([]);
+      active.clearActiveSelection();
+      expect(cleared).toBe(1);
       dispose();
     });
   });

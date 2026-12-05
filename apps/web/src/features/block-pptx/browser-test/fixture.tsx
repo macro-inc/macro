@@ -148,6 +148,7 @@ function Fixture() {
     },
     notifyError: (message) => setErrors((list) => [...list, message]),
     notifyInfo: (message) => setNotices((list) => [...list, message]),
+    notifyWarning: (message) => setNotices((list) => [...list, message]),
     watchStoredFile: (onChange) => {
       watchers.add(onChange);
       return () => watchers.delete(onChange);

@@ -61,6 +61,18 @@ export type Answered = {
   readonly synced: Exclude<CommitResult, 'locked'>;
 };
 
+/**
+ * An apply that didn't run: the agent has uncommitted changes in `files`,
+ * which the migration touches. They are its own to commit (git's `commit`)
+ * or undo first; nothing is recorded, so it can apply again after.
+ */
+export type Refused = {
+  readonly number: number;
+  readonly refused: 'uncommitted-changes';
+  readonly files: readonly string[];
+  readonly reason: string;
+};
+
 const literal = (path: string): string => `:(literal)${path}`;
 
 const firstLine = (text: string): string =>
@@ -292,19 +304,14 @@ const pendingFirst = async (
     );
 };
 
-/** Throws when the agent has uncommitted changes in what the migration touches: they are its own to commit first. */
-const touchedClean = async (
+/** The paths the migration touches that the agent has uncommitted changes in: its own to commit first. */
+const touchedDirty = async (
   repository: Repository,
   touches: readonly string[]
-): Promise<void> => {
-  const dirty = (await changes(repository))
+): Promise<readonly string[]> =>
+  (await changes(repository))
     .map(({ path }) => path)
     .filter((path) => covered(touches, path));
-  if (dirty.length > 0)
-    throw new Error(
-      `commit or undo your changes to ${dirty.join(', ')} first (git's commit), then apply it`
-    );
-};
 
 /** The manifest the record is written into: the brain's copy, or the runtime's when it has none. */
 const documentOf = (places: Places): Document =>
@@ -323,13 +330,23 @@ export const stage = async (
 export const apply = (
   context: Deciding,
   { number, decidedBy }: { readonly number: number; readonly decidedBy: string }
-): Promise<Answered> =>
-  locked(context, async (repository) => {
+): Promise<Answered | Refused> =>
+  locked(context, async (repository): Promise<Answered | Refused> => {
     await pendingFirst(repository, number);
     const { disk, join, migrations } = context;
     const places = await placesOf(context, number);
     answerable(places);
-    await touchedClean(repository, places.source.manifest.touches);
+    const dirty = await touchedDirty(
+      repository,
+      places.source.manifest.touches
+    );
+    if (dirty.length > 0)
+      return {
+        number,
+        refused: 'uncommitted-changes',
+        files: dirty,
+        reason: `commit or undo your changes to ${dirty.join(', ')} first (git's commit), then apply it`,
+      };
     await copyIn(context, places);
     const document = documentOf(places);
     const main = join(places.folder, settings.main);

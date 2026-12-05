@@ -124,7 +124,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
   nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
   refused start says nothing: nobody waited. No task running (a shell): nobody is told.
-- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, `captcha.page_kind` (`google_sorry` for Google's unusual-traffic page, else `other`), `captcha.data_s` for a reCAPTCHA v2, and `captcha.fallback` when it ran),
+- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, `captcha.page_kind` (`google_sorry` for Google's unusual-traffic page, else `other`), `browser.exit` (`residential` or `direct`, the network that met the check), `captcha.data_s` for a reCAPTCHA v2, and `captcha.fallback` when it ran),
   `captcha.fallback` (trigger, model, turns, per-tool counts, end, outcome, `cost_usd`, elapsed)
   with a `captcha.fallback.tool` child per tool call, `captcha.solve` per attempt,
   `captcha.harness_solve` and `captcha.apply` (what putting the token in did: fields filled, where

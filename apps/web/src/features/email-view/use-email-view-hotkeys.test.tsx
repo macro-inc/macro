@@ -23,12 +23,17 @@ function press(key: string, init: KeyboardEventInit = {}) {
   document.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
 }
 
-function setup(initialTab: EmailTab = 'noise', initialSearch = '') {
+function setup(
+  initialTab: EmailTab = 'noise',
+  initialSearch = '',
+  initialFieldOpen = false
+) {
   const goHome = vi.fn(() => true);
   const goTasks = vi.fn(() => true);
   const openCreateMenu = vi.fn(() => true);
   const [tab, setTab] = createSignal<EmailTab>(initialTab);
   const [search, setSearch] = createSignal(initialSearch);
+  const [fieldOpen, setFieldOpen] = createSignal(initialFieldOpen);
   let pushUndo!: ReturnType<typeof useMutationUndoContext>['pushUndo'];
 
   function Harness() {
@@ -76,7 +81,9 @@ function setup(initialTab: EmailTab = 'noise', initialSearch = '') {
       setTab,
       listHasKeyboard: () => !isScopeInActiveBranch(readerScope),
       hasSelection: () => false,
-      hasSearch: () => search().length > 0,
+      hasSearch: () => search().length > 0 || fieldOpen(),
+      searchFieldEmpty: () => fieldOpen() && !search(),
+      closeSearchField: () => setFieldOpen(false),
     });
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
@@ -99,6 +106,7 @@ function setup(initialTab: EmailTab = 'noise', initialSearch = '') {
     openCreateMenu,
     tab,
     setSearch,
+    fieldOpen,
     pushUndo: () => pushUndo,
   };
 }
@@ -137,6 +145,24 @@ it('stays on the tab on Escape while a search is on screen', () => {
   expect(tab()).toBe('archived');
 
   setSearch('');
+  press('Escape');
+  expect(tab()).toBe('important');
+});
+
+it('keeps a typed search through Escape, and closes a field left empty first', () => {
+  const { view, tab, setSearch, fieldOpen } = setup('archived', 'budget', true);
+  view.getByTestId('email').focus();
+
+  press('Escape');
+  press('Escape');
+  expect(fieldOpen()).toBe(true);
+  expect(tab()).toBe('archived');
+
+  setSearch('');
+  press('Escape');
+  expect(fieldOpen()).toBe(false);
+  expect(tab()).toBe('archived');
+
   press('Escape');
   expect(tab()).toBe('important');
 });

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -59,7 +60,7 @@ export function useCalendarTeamSettings() {
       setSharing.mutate(
         { identity: current, sharing: value },
         {
-          onError: () => toast.failure('Could not update calendar sharing'),
+          onError: () => toast.failure(t('calendar.sharingSaveFailed')),
         }
       );
     },
@@ -82,7 +83,7 @@ export function CalendarTeamSettings() {
       <Suspense
         fallback={
           <p class="px-6 text-sm text-ink-muted">
-            Loading team calendar settings…
+            {t('calendar.loadingTeamSharing')}
           </p>
         }
       >

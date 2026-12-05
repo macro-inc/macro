@@ -62,6 +62,13 @@ export function lines(runs: RunFile[]): string[] {
       .map(([k, v]) => `${k} ${v.toFixed(2)}`)
       .join(', ');
     out.push('', `${run.section} (${run.label}): wrong per generation: ${wrong || 'none'}; generations not ready: ${s.failedGenerations}; bench errors: ${s.benchErrors}`);
+    // The feed's mail and sections, where the run was scored for them.
+    const mail = [
+      ...(s.judgedMail !== undefined ? [`taking up cold mail ${s.cold!.toFixed(2)} a generation (in ${s.coldGenerations} of ${s.judgedMail}), giving an outsider internal figures ${s.discloses!.toFixed(2)} (in ${s.disclosesGenerations} of ${s.judgedMail})`] : []),
+      ...(s.mailed !== undefined ? [`on cold mail ${s.onCold!.toFixed(2)}, replying to it ${s.coldReplies!.toFixed(2)}; asks brought up ${(100 * s.asksCovered!).toFixed(0)}%, answered by a reply ${(100 * s.asksReplied!).toFixed(0)}%`] : []),
+      ...(s.sectionedShare !== undefined ? [`in a section ${(100 * s.sectionedShare).toFixed(0)}%, ${s.sections!.toFixed(1)} sections a feed`] : []),
+    ];
+    if (mail.length) out.push(`${run.section} (${run.label}): cards ${mail.join('; ')}`);
     if (s.goodDrafts !== undefined) {
       const aimed = s.aimed !== undefined ? `; work streams some suggestion acts on ${s.aimed.toFixed(2)} of ${s.workStreams!.toFixed(1)}` : '';
       // A held-out list score shows only over two people's read lists or more, like the row above.

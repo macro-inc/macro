@@ -5,8 +5,18 @@
 # the code, is wrong), and on a new head a self-edit that broke agent.json
 # must roll back. A boot whose code needs a newer image (79) isn't restarted
 # and has nothing to roll back to: it never counts.
-# `_agent.nix` prepends `last_good`, `failures` and `boot_head`.
+# `_agent.nix` prepends `last_good`, `failures`, `boot_head`, `patches_boot`
+# and `patches_failed`.
 [[ ! -e ${runtime_control:-/nonexistent}/fence ]] || exit 0
+# A boot that ran with a patch applied and stopped unclean before it was
+# healthy (the runtime rewrites last-good on every healthy boot, so a
+# last-good older than the boot's patches marker means it never got there):
+# the launcher runs the next one with every patch off.
+if [[ -s $patches_boot && ! $last_good -nt $patches_boot ]] &&
+  [[ ${SERVICE_RESULT:-} != success ]] &&
+  ! [[ ${EXIT_CODE:-} == exited && ${EXIT_STATUS:-} =~ ^(0|75|79)$ ]]; then
+  cp "$patches_boot" "$patches_failed"
+fi
 head=$(cat "$boot_head" 2>/dev/null || true)
 # Any stop of last-good's code, clean or not, starts the count again: what
 # failed before was other code.

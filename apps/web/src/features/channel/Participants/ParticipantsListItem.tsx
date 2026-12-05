@@ -1,5 +1,5 @@
 import { UserIcon } from '@core/component/UserIcon';
-import { getDisplayName, idToEmail, tryMacroId } from '@core/user';
+import { getDisplayName, getShownEmailFor, tryMacroId } from '@core/user';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import IconX from '@icon/system/regular/x.svg';
 import type { ChannelParticipant } from '@queries/channel/types';
@@ -21,7 +21,8 @@ export function ParticipantsListItem(props: {
   const displayName = () =>
     getDisplayName(tryMacroId(props.participant.user_id), {
       emailFallback: 'local-part',
-    }) || idToEmail(props.participant.user_id);
+    }) || props.participant.user_id;
+  const email = () => getShownEmailFor(props.participant.user_id);
 
   const navigationHandlers = useSplitNavigationHandler<HTMLAnchorElement>(
     async (event) => {
@@ -55,9 +56,11 @@ export function ParticipantsListItem(props: {
           />
           <Item.Content>
             <Item.Title class="truncate">{displayName()}</Item.Title>
-            <Item.Description class="truncate">
-              {idToEmail(props.participant.user_id)}
-            </Item.Description>
+            <Show when={email()}>
+              {(shown) => (
+                <Item.Description class="truncate">{shown()}</Item.Description>
+              )}
+            </Show>
           </Item.Content>
           <Item.Actions>
             <Badge variant="outline" size="sm">

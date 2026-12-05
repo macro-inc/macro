@@ -12,6 +12,12 @@ import {
   createKeyboardReturn,
   useSoupViewHotkeys,
 } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
+import {
+  type ProjectsContext,
+  ProjectsProvider,
+} from '@app/features/projects/context/projects-context';
+import { createProjectCollection } from '@app/features/projects/primitives/project-collection';
+import { ProjectsList } from '@app/features/projects/views/projects-list';
 import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
   TutorialPillView,
@@ -474,6 +480,92 @@ function SoupPane(props: { scopeId: string }) {
   );
 }
 
+const unused = (): never => {
+  throw new Error('Not used by the fixture');
+};
+
+/** Projects named like the other lists' items, held in memory; with `?more`, more are still to load. */
+const PROJECTS_CONTEXT: ProjectsContext = {
+  userId: () => 'viewer',
+  createCollectionSource: () => ({
+    rows: () =>
+      ITEMS.map((name) => ({
+        project: { id: name, name, updatedAt: '', access: 'owner' as const },
+        properties: [],
+      })),
+    loading: () => false,
+    error: () => undefined,
+    hasMore: () => PARAMS.has('more'),
+    loadingMore: () => false,
+    loadMore: async () => {},
+    refresh: async () => {},
+  }),
+  createProjectSource: unused,
+  createProjectIdentitySource: unused,
+  createPropertyDefinitionsSource: () => ({
+    properties: () => [],
+    loading: () => false,
+    error: () => undefined,
+  }),
+  createCommands: () => ({
+    createTask: unused,
+    pending: () => false,
+    create: unused,
+    rename: unused,
+    setMembers: unused,
+    assignTasks: unused,
+    delete: unused,
+    deleteMany: unused,
+    saveProperty: unused,
+    saveProperties: unused,
+  }),
+};
+
+/**
+ * The real Projects list, under a header's Sort, with its rows, keyboard and
+ * the selection toolbar it shows.
+ */
+function ProjectsPane(props: { scopeId: string }) {
+  const collection = createProjectCollection({
+    createSource: PROJECTS_CONTEXT.createCollectionSource,
+    userId: PROJECTS_CONTEXT.userId,
+    onOpen: setOpened,
+    initialState: {
+      search: '',
+      status: '',
+      priority: '',
+      dueBefore: '',
+      dueAfter: '',
+      mine: false,
+      sort: 'updated',
+      groupBy: 'none',
+      scrollOffset: 0,
+      collapsedGroupIds: [],
+    },
+  });
+  return (
+    <ProjectsProvider context={PROJECTS_CONTEXT}>
+      <PaneButton name="Sort" />
+      <div class="flex h-64 flex-col">
+        <ProjectsList
+          collection={collection}
+          commands={PROJECTS_CONTEXT.createCommands()}
+          definitions={() => []}
+          scopeId={props.scopeId}
+          isActive={() => true}
+          onOpen={setOpened}
+          canOpenInNewSplit={() => true}
+          onCopyLink={unused}
+          onCopyId={unused}
+          loadingContent={null}
+          errorContent={null}
+          emptyContent={null}
+        />
+      </div>
+    </ProjectsProvider>
+  );
+}
+
 const PANES: Record<string, (props: { scopeId: string }) => JSX.Element> = {
   tasks: TasksPane,
   home: HomePane,
@@ -482,6 +574,7 @@ const PANES: Record<string, (props: { scopeId: string }) => JSX.Element> = {
   reviews: ReviewsPane,
   plain: PlainPane,
   soup: SoupPane,
+  projects: ProjectsPane,
 };
 
 function Providers(props: ParentProps) {

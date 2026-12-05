@@ -5,7 +5,7 @@ import type { CallRecordingStatus } from '../primitives/create-call-recording';
 import { type RecordedStatus, RecordingStatusLabel } from './RecordingStatus';
 
 /** How long "Recording resumed" shows before it reads "Recording" again. */
-const RECORDING_RESUMED_MS = 4000;
+export const RECORDING_RESUMED_MS = 4000;
 
 /**
  * Says whether a recorded call is being recorded, for as long as the call
@@ -24,20 +24,30 @@ export function RecordingIndicator(props: {
   onStop?: () => void;
   /** Given only to someone who may resume it: the stopped chip asks to. */
   onResume?: () => void;
-  /** A resume is under way. */
-  resuming?: boolean;
+  /**
+   * The owner's own stop or resume shows before the server said it
+   * happened: the chip already says what it will be, and waits.
+   */
+  pending?: boolean;
   class?: string;
 }) {
   const [resumed, setResumed] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
   createEffect(
     on(
-      () => props.status,
-      (status, previous) => {
-        const justResumed = status === 'recording' && previous === 'stopped';
+      () => [props.status, props.pending === true] as const,
+      ([status, pending], previous) => {
+        // Only the wait ended: the change it showed stands.
+        if (previous && previous[0] === status) return;
+        clearTimeout(timer);
+        // A change the server refused goes back without a word.
+        const refused = previous?.[1] === true && !pending;
+        const justResumed =
+          !refused && status === 'recording' && previous?.[0] === 'stopped';
         setResumed(justResumed);
         if (!justResumed) return;
-        const timer = setTimeout(() => setResumed(false), RECORDING_RESUMED_MS);
-        onCleanup(() => clearTimeout(timer));
+        timer = setTimeout(() => setResumed(false), RECORDING_RESUMED_MS);
       }
     )
   );
@@ -49,13 +59,20 @@ export function RecordingIndicator(props: {
       ? t('calls.recordingDescription')
       : t('calls.recordingStoppedDescription');
   const run = () => {
+    if (props.pending) return;
     if (props.status === 'recording') props.onStop?.();
     else props.onResume?.();
   };
   return (
     <Show when={recorded()}>
       {(status) => (
-        <div class={cn('flex items-center', props.class)}>
+        // An opaque backing the chip's own size: the owner's button face is
+        // see-through in dark mode, and a tile's border or speaking ring
+        // must never show through it.
+        <div
+          data-call-recording-backing
+          class={cn('flex items-center rounded-full bg-panel', props.class)}
+        >
           <Show
             when={owner()}
             fallback={
@@ -85,10 +102,17 @@ export function RecordingIndicator(props: {
                   ? t('calls.recordingStopAction')
                   : t('calls.recordingResumeAction')
               }
-              disabled={props.resuming}
+              aria-busy={props.pending}
+              // Not `disabled`: the waiting chip keeps its full ink, with a
+              // spinner for its dot, and only ignores presses.
+              aria-disabled={props.pending}
               onClick={run}
             >
-              <RecordingStatusLabel status={status()} resumed={resumed()} />
+              <RecordingStatusLabel
+                status={status()}
+                resumed={resumed()}
+                pending={props.pending}
+              />
             </Button>
           </Show>
         </div>

@@ -229,6 +229,7 @@ function Title() {
             portalScope={composer.portalScope()}
             ref={composer.setTitleEditorRoot}
             autofocus={mode === 'task' && composer.autofocusTitle}
+            releaseEscape={composer.isPopover() || mode === 'template'}
           />
         )}
       </Show>

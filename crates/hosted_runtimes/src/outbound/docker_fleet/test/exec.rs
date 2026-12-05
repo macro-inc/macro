@@ -7,7 +7,8 @@ fn exec_attaches_stdin_as_the_macro_user_without_a_tty() {
     assert_eq!(
         exec_args(
             COMPUTER_ID,
-            &["harnessd", "--state-dir", "/var/lib/harnessd"]
+            &["harnessd", "--state-dir", "/var/lib/harnessd"],
+            ExecUser::Guest,
         ),
         [
             "exec",
@@ -24,6 +25,39 @@ fn exec_attaches_stdin_as_the_macro_user_without_a_tty() {
             "harnessd",
             "--state-dir",
             "/var/lib/harnessd",
+        ]
+    );
+}
+
+/// Root only for the runtime updater, which a Firecracker host also runs
+/// as root with the macro user's environment and directory.
+#[test]
+fn the_runtime_updater_runs_as_root_with_the_guest_environment() {
+    assert_eq!(
+        exec_args(
+            COMPUTER_ID,
+            &[
+                "/run/current-system/sw/bin/env",
+                "macro-agent-runtime-update",
+                "submit"
+            ],
+            ExecUser::Root,
+        ),
+        [
+            "exec",
+            "-i",
+            "-u",
+            "0:0",
+            "-w",
+            "/home/macro",
+            "-e",
+            "HOME=/home/macro",
+            "-e",
+            "PATH=/run/wrappers/bin:/run/current-system/sw/bin",
+            "macro-computer-01900000-0000-7000-8000-000000000001",
+            "/run/current-system/sw/bin/env",
+            "macro-agent-runtime-update",
+            "submit",
         ]
     );
 }
@@ -124,6 +158,19 @@ async fn exec_streams_stdin_to_stdout_and_reports_the_exit_code() {
         "1000:1000 /home/macro /home/macro /run/wrappers/bin:/run/current-system/sw/bin\n"
     );
     assert_eq!(identity.exit.await.unwrap(), 0);
+
+    let mut root = fleet
+        .exec_as_root(
+            computer_id,
+            &["/bin/sh", "-c", "echo \"$(/bin/id -u):$(/bin/id -g)\""],
+        )
+        .await
+        .unwrap();
+    drop(root.stdin);
+    let mut printed = String::new();
+    root.stdout.read_to_string(&mut printed).await.unwrap();
+    assert_eq!(printed, "0:0\n");
+    assert_eq!(root.exit.await.unwrap(), 0);
 
     let failing = fleet
         .exec(computer_id, &["/bin/sh", "-c", "echo oops >&2; exit 3"])

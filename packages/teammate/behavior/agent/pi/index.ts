@@ -31,6 +31,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
+import { traceparentVariable } from '../../context/telemetry.ts';
 import { wakeHeader } from '../../context/wake-header.ts';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
@@ -38,12 +39,13 @@ import {
   desktopStatusAttribute,
   type ScreenDriver,
 } from '../computer.ts';
-import type { Guard } from '../guard.ts';
+import { type Guard, scriptTool } from '../guard.ts';
 import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   answerText,
   type Billing,
+  cancelledWake,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -54,20 +56,16 @@ import {
   toolGate,
   toolMaskedAttribute,
   type WakeStatus,
+  type WakeStops,
   type WakeTool,
   wakePrompt,
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
-import { guardCall, hostToolDefinitions } from './tools.ts';
+import { guardCall, hostToolDefinitions, unmaskedHostTools } from './tools.ts';
 
 /** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
-const unmaskedTools: readonly string[] = [
-  'read',
-  'write',
-  'edit',
-  'RunCapabilityScript',
-];
+const unmaskedTools: readonly string[] = [...unmaskedHostTools, scriptTool];
 
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
@@ -137,7 +135,8 @@ export type RunEnded = {
   readonly session: { readonly kind: SessionKind; readonly id: string };
   /** Set when the run continued a job's session. */
   readonly jobId?: string;
-  readonly outcome: 'done' | 'failed' | 'timed_out';
+  /** `cancelled`: the wake was called off (`WakeStops`, a job cancelled). */
+  readonly outcome: 'done' | 'failed' | 'timed_out' | 'cancelled';
   readonly reason?:
     | 'budget'
     | 'turns'
@@ -159,6 +158,8 @@ type Outcome =
   | { readonly kind: 'budget' }
   | { readonly kind: 'turns' }
   | { readonly kind: 'timeout' }
+  /** Called off (`WakeStops`, a job cancelled). */
+  | { readonly kind: 'cancelled' }
   | { readonly kind: 'provider_error'; readonly error: string }
   | { readonly kind: 'no_reply' };
 
@@ -267,9 +268,19 @@ export const agentPi = ({
   ownerRefused,
   processStopped = () => 0,
   status,
+  stops,
+  calledOff = async () => false,
 }: {
   /** A wake runs on `brain`. A job retries on `deep` after two failures. */
   readonly roles: Pick<Roles, 'brain' | 'deep'>;
+  /** Where each wake registers its stop as it starts, so it can be called off (`cancelJob`). */
+  readonly stops?: Pick<WakeStops, 'register'>;
+  /**
+   * Whether the job a wake is asked to do was called off already: such a
+   * wake ends before its prompt. Asked after its stop is registered, so a
+   * cancel never falls between the two.
+   */
+  readonly calledOff?: (wake: Pick<WakeContext, 'request'>) => Promise<boolean>;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Where a run's scripts record their side effects: its session, while it runs. */
@@ -373,8 +384,13 @@ export const agentPi = ({
       roles.brain;
     span.set('gen_ai.conversation.id', where.id);
     span.set('agent.session.kind', where.kind);
+    const parent = span.traceparent();
     const env = Object.fromEntries(
-      Object.entries(await environment()).flatMap(([name, value]) =>
+      Object.entries({
+        ...(await environment()),
+        // A `bin/agent` the wake's shell runs joins the wake's trace.
+        ...(parent === undefined ? {} : { [traceparentVariable]: parent }),
+      }).flatMap(([name, value]) =>
         value === undefined ? [] : [[name, value]]
       )
     );
@@ -398,9 +414,9 @@ export const agentPi = ({
     let turns = 0;
     // Input excludes what was read from or written to the cache, as each provider reports it.
     const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
-    let stopped: 'budget' | 'turns' | 'timeout' | undefined;
+    let stopped: 'budget' | 'turns' | 'timeout' | 'cancelled' | undefined;
     let session: AgentSession | undefined;
-    const stop = (why: 'budget' | 'turns' | 'timeout') => {
+    const stop = (why: 'budget' | 'turns' | 'timeout' | 'cancelled') => {
       stopped ??= why;
       void session?.abort();
     };
@@ -546,7 +562,13 @@ export const agentPi = ({
 
     let finished: Outcome | undefined;
     const cancel = after(timeoutMs, () => stop('timeout'));
+    // Called off (a job cancelled): Pi's abort ends the turn and the tool
+    // calls in flight see the session abort. Registered first, then checked:
+    // a cancel saved before the stop was there is seen here, and the wake
+    // ends before its prompt.
+    const unregister = stops?.register(id, () => stop('cancelled'));
     try {
+      if (await calledOff({ request })) stop('cancelled');
       sessionManager = sessions.open(where.kind, where.id);
       // A run that continues a session first answers what the last run left
       // unanswered, and marks where it starts.
@@ -628,7 +650,8 @@ export const agentPi = ({
       span.set('agent.tokens.cached', tokens.cached);
       span.set('agent.tokens.cache_write', tokens.cacheWrite);
       span.set('agent.tokens.output', tokens.output);
-      if (outcome.kind !== 'done') span.fail?.(outcome.kind);
+      if (outcome.kind !== 'done' && outcome.kind !== 'cancelled')
+        span.fail?.(outcome.kind);
       sessionManager.appendCustomEntry(endEntry, {
         wakeId: id,
         outcome: outcome.kind,
@@ -660,8 +683,10 @@ export const agentPi = ({
         }))
         .with({ kind: 'timeout' }, () => ({
           kind: 'failed' as const,
+          reason: 'timed_out' as const,
           error: `timed out after ${timeoutMs}ms`,
         }))
+        .with({ kind: 'cancelled' }, () => cancelledWake)
         .with({ kind: 'provider_error' }, ({ error }) => ({
           kind: 'failed' as const,
           error: `provider_error: ${error}`,
@@ -685,6 +710,7 @@ export const agentPi = ({
       throw error;
     } finally {
       cancel();
+      unregister?.();
       // Cleaning up never turns a finished wake into a failed one: each
       // step's failure is marked on the span and the rest still run.
       const quietly = async (step: string, work: () => unknown) => {
@@ -721,6 +747,9 @@ export const agentPi = ({
             .with({ kind: 'done' }, () => ({ outcome: 'done' as const }))
             .with({ kind: 'timeout' }, () => ({
               outcome: 'timed_out' as const,
+            }))
+            .with({ kind: 'cancelled' }, () => ({
+              outcome: 'cancelled' as const,
             }))
             .with(
               { kind: 'budget' },

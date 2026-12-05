@@ -30,6 +30,8 @@ pub async fn get_user_name(db: &sqlx::PgPool, macro_user_id: &str) -> anyhow::Re
         last_name: row.last_name,
         is_agent: row.is_agent,
         status: AccountStatus::from_deactivated(row.deactivated),
+        // The address to show is authentication_service's to decide.
+        email: None,
     })
     .fetch_optional(db)
     .await?;
@@ -43,6 +45,7 @@ pub async fn get_user_name(db: &sqlx::PgPool, macro_user_id: &str) -> anyhow::Re
         last_name: None,
         is_agent: false,
         status: AccountStatus::Active,
+        email: None,
     }))
 }
 
@@ -73,6 +76,7 @@ pub async fn get_user_names(
         last_name: row.last_name,
         is_agent: row.is_agent,
         status: AccountStatus::from_deactivated(row.deactivated),
+        email: None,
     })
     .fetch_all(db)
     .await?;
@@ -100,6 +104,7 @@ pub async fn get_user_names_with_email(
         last_name: row.last_name,
         is_agent: row.is_agent,
         status: AccountStatus::from_deactivated(row.deactivated),
+        email: None,
     })
     .fetch_all(db)
     .await?;

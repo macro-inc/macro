@@ -87,10 +87,14 @@ event names:
   `channel.participant_added`, `channel.participant_removed`,
   `channel.picture_changed`, and `channel.access_requested` (someone outside a
   private or team channel asked to join; the payload carries the request id).
-- Messages, on channels and document discussions alike: `message.posted`,
+- Messages, on every message parent alike: `message.posted`,
   `message.patched`, `message.deleted`, `message.attachment_created`,
-  `message.attachment_removed`, and `message.mentioned`. Each payload carries
-  the message's `parent` (`{"type": "channel" | "document", "id": ...}`).
+  `message.attachment_removed`, `message.mentioned`, `message.reaction_added`,
+  and `message.reaction_removed`. Each payload carries the message's `parent`
+  (`{"type": "channel" | "document" | "call" | "initiative" | "crm_company" |
+  "crm_contact", "id": ...}`). Reaction payloads add the
+  `emoji`, the reacting `actor`, and `added_at` or `removed_at`; re-adding a
+  reaction the user already has publishes nothing.
 - Webhooks: `webhook.created`, `webhook.updated`, `webhook.deleted`, and
   `webhook.validated`.
 - Agent triggers: `agent_trigger.new` and `agent_trigger.existing`.
@@ -111,7 +115,9 @@ event names:
 - Agent mail: `mail.received` (`entity_type = "agent_mail_message"`, entity is
   the mailbox message id; metadata `messageId`, `receivedAt`, `injectionRisk`,
   and an optional `traceparent`), addressed to the agent whose mailbox
-  received it.
+  received it. The topic's `mail.changed` hint (index entries changed, for the
+  web app's live mailbox view) reaches no webhook or stream and is not in the
+  published `WebhookEvent` schema.
 - Calls: `call.started`, `call.ended`, `call.participant_joined`,
   `call.participant_left`, `call.recording_ready`, `call.summarized`,
   `call.ringing`, `call.answered`, `call.declined`, and `call.invited`.

@@ -12,6 +12,8 @@ pub use send::{
 };
 mod objects;
 mod operation;
+#[cfg(test)]
+mod test_support;
 mod user_objects;
 mod user_query;
 

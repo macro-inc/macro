@@ -220,6 +220,16 @@ pub enum TrackerError {
     /// The connection lookup or the call through it failed.
     #[error("Issue tracker transport failed: {0}")]
     Transport(rootcause::Report),
+    /// Google refused a value the request sent (`reason: invalid`).
+    /// `page_token` says whether Google placed it at the paging token:
+    /// `Some(true)` there, `Some(false)` elsewhere, `None` when it said not.
+    #[error("The provider refused a value in the request ({status})")]
+    InvalidValue {
+        /// HTTP status.
+        status: u16,
+        /// Where Google located the refused value, when it did.
+        page_token: Option<bool>,
+    },
 }
 
 /// What a provider's failed answer means.
@@ -248,6 +258,11 @@ impl std::fmt::Debug for TrackerError {
                 .field("reason", reason)
                 .finish(),
             Self::Transport(report) => formatter.debug_tuple("Transport").field(report).finish(),
+            Self::InvalidValue { status, page_token } => formatter
+                .debug_struct("InvalidValue")
+                .field("status", status)
+                .field("page_token", page_token)
+                .finish(),
         }
     }
 }
@@ -263,6 +278,15 @@ pub enum ForbiddenReason {
     /// The user did not authorize the grant for the workspace being read
     /// (ClickUp's team not authorized codes).
     WorkspaceNotAuthorized,
+    /// The resource is too large for the provider to serve this way
+    /// (Google's `exportSizeLimitExceeded`).
+    TooLarge,
+    /// The account's quota was still exhausted after every retry (Google's
+    /// 403 `userRateLimitExceeded` and `rateLimitExceeded`).
+    RateLimited,
+    /// The calling project's daily quota ran out (Google's
+    /// `dailyLimitExceeded`); not retried, it resets the next day.
+    ProjectQuota,
     /// The workspace's plan does not allow the read (Attio's
     /// `billing_error`).
     Billing,
