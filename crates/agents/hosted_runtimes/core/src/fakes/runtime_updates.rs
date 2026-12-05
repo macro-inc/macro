@@ -293,15 +293,15 @@ impl RuntimeUpdates for FakeRepo {
         }
         let stamped = self
             .leased_runtime_update(holder, id, |update| match progress {
-                RuntimeUpdateProgress::Replacing(version) => {
+                RuntimeUpdateProgress::Replacing { from: version } => {
                     update.from_version = Some(version.clone());
                 }
-                RuntimeUpdateProgress::Fenced => {
+                RuntimeUpdateProgress::Fenced {} => {
                     update.fenced_at = Some(at);
                     update.restarted_at = None;
                     update.back_online_at = None;
                 }
-                RuntimeUpdateProgress::Restarted => {
+                RuntimeUpdateProgress::Restarted {} => {
                     update.restarted_at = Some(at);
                     update.back_online_at = None;
                 }

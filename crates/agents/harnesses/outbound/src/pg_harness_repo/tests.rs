@@ -3,7 +3,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
 use harnesses_core::account_logins::{AccountLoginChange, AgentProvider, ProviderAccountIdentity};
-use harnesses_core::models::ClaudeMode;
+use harnesses_core::models::{ClaudeMode, PairingStatus};
 use harnesses_core::tokens;
 
 const TEAMMATE_ID: &str = "macro|teammate@example.com";

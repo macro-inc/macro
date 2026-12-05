@@ -64,7 +64,7 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
             .record_runtime_update_progress(
                 Uuid::now_v7(),
                 id,
-                &RuntimeUpdateProgress::Fenced,
+                &RuntimeUpdateProgress::Fenced {},
                 fenced_at
             )
             .await
@@ -77,9 +77,12 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
         None
     );
     for (progress, at) in [
-        (RuntimeUpdateProgress::Replacing(from.clone()), fenced_at),
-        (RuntimeUpdateProgress::Fenced, fenced_at),
-        (RuntimeUpdateProgress::Restarted, restarted_at),
+        (
+            RuntimeUpdateProgress::Replacing { from: from.clone() },
+            fenced_at,
+        ),
+        (RuntimeUpdateProgress::Fenced {}, fenced_at),
+        (RuntimeUpdateProgress::Restarted {}, restarted_at),
     ] {
         assert!(
             repo.record_runtime_update_progress(holder, id, &progress, at)
@@ -125,7 +128,7 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
     );
     assert!(
         !repo
-            .record_runtime_update_progress(holder, id, &RuntimeUpdateProgress::Restarted, now())
+            .record_runtime_update_progress(holder, id, &RuntimeUpdateProgress::Restarted {}, now())
             .await
             .unwrap()
     );
@@ -149,7 +152,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
         repo.record_runtime_update_progress(
             holder,
             older,
-            &RuntimeUpdateProgress::Restarted,
+            &RuntimeUpdateProgress::Restarted {},
             now()
         )
         .await
@@ -192,7 +195,7 @@ async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
         repo.record_runtime_update_progress(
             holder,
             update,
-            &RuntimeUpdateProgress::Restarted,
+            &RuntimeUpdateProgress::Restarted {},
             restarted_at
         )
         .await

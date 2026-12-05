@@ -34,9 +34,9 @@ declares topics and dispatches. Layers: [`core`](core/AGENTS.md), [`inbound`](in
 - Purges are announced only to people who may still show the activity, read in
   the deleting statement (`purge.sql`), split at `MAX_PURGE_EVENT_IDS`, through
   a channel apart from the bounded update queue.
-- `core/src/visible_reads.rs` owns project and CRM read visibility; compose it
-  with the primary-backed `outbound/src/entity_access_audience.rs`. Keep raw
-  cursors when filtering.
+- `core/src/visible_reads.rs` owns project, CRM and property-definition read
+  visibility; compose it with primary-backed entity and property access. Filter
+  whole private property events, including malformed ones, and keep raw cursors.
 - External chats are excluded from activity ranking and Soup.
 
 Docs: `docs/architecture/agent-activity-correlation.md`.

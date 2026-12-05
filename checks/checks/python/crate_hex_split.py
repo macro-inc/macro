@@ -72,6 +72,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/agents/dynamic_ui": "not_hexagonal",
     "crates/agents/harnessd": "not_hexagonal",
     "crates/agents/harnessd_protocol": "types",
+    "crates/agents/teammate_guest_protocol": "types",
     "crates/agents/macrod": "binary",
     "crates/agents/routine_program": "not_hexagonal",
     "crates/agents/suggestions_db_utils": "not_hexagonal",

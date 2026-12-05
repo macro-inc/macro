@@ -15,6 +15,8 @@ resolvers to surfaces.
   clients keep paging.
 - Database and form timelines are by id and access-checked, not
   loader-batched (they are not Soup items).
-- `activityUpdates` rechecks current access for project and CRM records just
+- Entity loaders carry the authenticated viewer; all history and subscriptions
+  require `ActivityPropertyVisibility` from the primary-backed properties service.
+- `activityUpdates` rechecks definition access and project/CRM record access just
   before yielding a queued event, through the activity domain's visibility
   policy, and fails closed on permission lookup errors.

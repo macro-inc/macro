@@ -17,6 +17,7 @@ entity_kind = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
+model_owner = { workspace = true }
 permissions_types = { workspace = true }
 properties_types = { workspace = true }
 rootcause = { workspace = true }

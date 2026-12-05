@@ -24,3 +24,6 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 activity_core = {workspace = true, features = ["realtime"], default-features = false}
 entity_access_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+model_owner = { workspace = true }

@@ -13571,6 +13571,7 @@ dependencies = [
  "futures",
  "graphql_common",
  "macro_user_id",
+ "model_owner",
  "pagination_types",
  "serde",
  "serde_json",
@@ -14746,6 +14747,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum 0.27.2",
+ "teammate_guest_protocol",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
@@ -21387,6 +21389,7 @@ dependencies = [
  "macro_event_topics",
  "macro_user_id",
  "mockall",
+ "model_owner",
  "permissions_types",
  "properties_types",
  "rootcause",
@@ -21540,6 +21543,7 @@ dependencies = [
  "macro_user_id",
  "mockall",
  "properties_types",
+ "rootcause",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -27287,6 +27291,20 @@ dependencies = [
  "teams_outbound",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_guest_protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "url",
+ "utoipa",
+ "uuid",
  "workspace-hack",
 ]
 

@@ -23,6 +23,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 mockall = { workspace = true, optional = true }
 properties_types = { workspace = true }
+rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -8,9 +8,9 @@ version = "0.1.0"
 schema = ["dep:utoipa"]
 reads = ["dep:async-trait"]
 json_schema = ["dep:schemars", "reads"]
-consumer = ["dep:futures", "dep:rootcause", "dep:tokio"]
+consumer = ["dep:futures", "dep:tokio"]
 default = ["consumer", "realtime"]
-realtime = ["dep:broadcast", "dep:rootcause", "dep:tokio", "dep:tokio-retry"]
+realtime = ["dep:broadcast", "dep:tokio", "dep:tokio-retry"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -27,7 +27,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
 readonly = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

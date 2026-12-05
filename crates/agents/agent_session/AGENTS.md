@@ -40,6 +40,7 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
   cleared.
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
+- Session activity hides whole property events without current definition access.
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
 
