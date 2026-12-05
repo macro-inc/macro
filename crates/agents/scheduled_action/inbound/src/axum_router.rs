@@ -30,6 +30,7 @@ use scheduled_action_core::models::{
 use scheduled_action_core::ports::{SavedAction, ScheduledActionService};
 use scheduled_action_core::target_validation::TargetValidationError;
 use scheduled_action_core::templates::TemplateInputError;
+use scheduled_action_core::usage::UsageRequestError;
 use serde::{Deserialize, Serialize};
 use shared_types::response::EmptyResponse;
 use utoipa::{IntoParams, ToSchema};
@@ -1095,6 +1096,9 @@ impl IntoResponse for ScheduledActionApiError {
                 | ActionPolicyError::NulCharacter(_) => StatusCode::BAD_REQUEST,
             };
             return (status, policy.for_caller()).into_response();
+        }
+        if let Some(usage) = error.downcast_ref::<UsageRequestError>() {
+            return (StatusCode::BAD_REQUEST, usage.to_string()).into_response();
         }
         if let Some(draft) = error.downcast_ref::<InvalidDraft>() {
             return (StatusCode::BAD_REQUEST, draft.to_string()).into_response();

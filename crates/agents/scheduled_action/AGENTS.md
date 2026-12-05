@@ -39,6 +39,9 @@ before treating a gap as unintentional. Layers: [`core`](core/AGENTS.md), [`inbo
 - `template_id` is a plain pointer, not a foreign key.
 - Dispatchers log a refused run's kind and app count only: app names are the
   owner's configuration.
+- Routine usage reads (`core/src/usage.rs`) stop at a row budget per path;
+  keep it, or a routine running every few minutes reads hundreds of thousands
+  of `ai_usage` rows per request.
 
 ## Related
 

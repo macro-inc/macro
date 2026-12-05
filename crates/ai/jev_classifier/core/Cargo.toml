@@ -6,10 +6,11 @@ version = "0.1.0"
 
 [features]
 batches = ["dep:futures"]
-decisions = ["dep:ai_admission", "dep:async-trait", "dep:macro_user_id"]
+decisions = ["dep:agent_attribution", "dep:ai_admission", "dep:async-trait", "dep:macro_user_id"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_attribution = { workspace = true, optional = true }
 ai_admission = { workspace = true, default-features = false, features = ["http"], optional = true }
 ai_usage_core = { workspace = true }
 async-trait = { workspace = true, optional = true }

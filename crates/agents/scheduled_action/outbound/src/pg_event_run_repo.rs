@@ -46,6 +46,7 @@ struct ConfigurationRow {
     configuration_revision: i64,
     event_filters: Value,
     event_activated_at: DateTime<Utc>,
+    parent_id: Option<Uuid>,
 }
 
 /// Deliberately excludes persisted content and underlying parser errors.
@@ -75,6 +76,7 @@ impl TryFrom<ConfigurationRow> for EventActionConfiguration {
             filters: serde_json::from_value(row.event_filters)
                 .map_err(|_| InvalidConfiguration::Filters)?,
             activated_at: row.event_activated_at,
+            parent_id: row.parent_id,
         })
     }
 }
@@ -134,7 +136,8 @@ impl EventRunRepository for PgEventRunRepo {
             ConfigurationRow,
             r#"
             SELECT id AS action_id, owner, enabled, configuration_revision,
-                   event_filters AS "event_filters!", event_activated_at AS "event_activated_at!"
+                   event_filters AS "event_filters!", event_activated_at AS "event_activated_at!",
+                   parent_id
             FROM scheduled_action
             WHERE enabled AND event_filters IS NOT NULL
               AND ($1::uuid IS NULL OR id > $1)
@@ -184,7 +187,8 @@ impl EventRunRepository for PgEventRunRepo {
             ConfigurationRow,
             r#"
             SELECT id AS action_id, owner, enabled, configuration_revision,
-                   event_filters AS "event_filters!", event_activated_at AS "event_activated_at!"
+                   event_filters AS "event_filters!", event_activated_at AS "event_activated_at!",
+                   parent_id
             FROM scheduled_action WHERE id = $1 AND event_filters IS NOT NULL
             "#,
             action_id,
@@ -584,7 +588,9 @@ impl EventRunRepository for PgEventRunRepo {
             tx.rollback().await?;
             return Ok(());
         }
-        let id = generate_uuid_v7();
+        // The dispatcher's id for the run, which its condition check's AI
+        // was recorded under.
+        let id = record.id.unwrap_or_else(generate_uuid_v7);
         sqlx::query!(
             r#"
             INSERT INTO action_execution_record

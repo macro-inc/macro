@@ -629,6 +629,12 @@ pub async fn build(
         recorder,
         ai_usage_outbound::composition::pg_tracking(db.clone()),
     );
+    // What an agent session's or a routine step's code spends through these
+    // endpoints counts toward the session or run its credential proves.
+    let recorder = ai_usage_core::for_requests(recorder, || ai_usage_core::RequestAttribution {
+        agent_session_id: agent_correlation_core::context::current_session(),
+        routine: crate::routine_code::current_run(),
+    });
 
     let decision_classifier = config
         .typesafe_api_key

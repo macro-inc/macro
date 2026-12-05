@@ -15,6 +15,7 @@ pub mod enrollment;
 #[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod fakes;
+pub mod guest;
 pub mod ids;
 pub mod image;
 pub mod image_upgrade;

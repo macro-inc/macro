@@ -59,6 +59,7 @@ agent_session_core = {workspace = true, features = ["admission"], default-featur
 documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+ai_usage_core = { workspace = true }
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 entity_access_outbound = { workspace = true, default-features = true }

@@ -10,3 +10,4 @@ pub mod task_dates;
 pub mod template_router;
 
 pub mod swagger;
+pub mod usage_router;

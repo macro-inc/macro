@@ -225,6 +225,7 @@ impl RoutineCode for Areas {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage_core::RoutineUsage>,
     ) -> Result<String, String> {
         Err("no rewrites here".into())
     }

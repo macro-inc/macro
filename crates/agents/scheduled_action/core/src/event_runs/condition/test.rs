@@ -69,6 +69,10 @@ fn authorized() -> AuthorizedEventRun {
     AuthorizedEventRun::prepare(pending, &configuration, access).unwrap()
 }
 
+fn usage() -> RoutineUsage {
+    configuration().usage(super::super::ClaimToken::generate())
+}
+
 fn questions(texts: &[&str]) -> Vec<YesNoQuestion> {
     texts
         .iter()
@@ -84,9 +88,15 @@ async fn any_yes_meets_the_conditions_and_bills_the_owner() {
         classifier.clone(),
     );
     let run = authorized();
+    let routine = usage();
 
     let verdict = gate
-        .check(&user(), &run, &questions(&["Invoice?", "Receipt?"]))
+        .check(
+            &user(),
+            &run,
+            &questions(&["Invoice?", "Receipt?"]),
+            routine,
+        )
         .await
         .unwrap();
 
@@ -96,9 +106,11 @@ async fn any_yes_meets_the_conditions_and_bills_the_owner() {
     );
     let calls = classifier.calls.lock().unwrap();
     let (usage, input, asked) = &calls[0];
-    assert_eq!(usage.feature, AiFeature::Automation);
+    assert_eq!(usage.feature, AiFeature::RoutineCondition);
     assert_eq!(usage.user, user());
     assert_eq!(usage.entity, Some(run.pending.action_id));
+    // Recorded against the run it decides.
+    assert_eq!(usage.routine, Some(routine));
     assert_eq!(input, &json!({ "title": "Q3 invoice" }));
     assert_eq!(asked, &questions(&["Invoice?", "Receipt?"]));
 }
@@ -111,7 +123,7 @@ async fn every_no_leaves_the_conditions_unmet() {
     );
 
     let verdict = gate
-        .check(&user(), &authorized(), &questions(&["A?", "B?"]))
+        .check(&user(), &authorized(), &questions(&["A?", "B?"]), usage())
         .await
         .unwrap();
 
@@ -129,7 +141,7 @@ async fn the_threshold_itself_counts_as_yes() {
     );
 
     let verdict = gate
-        .check(&user(), &authorized(), &questions(&["A?"]))
+        .check(&user(), &authorized(), &questions(&["A?"]), usage())
         .await
         .unwrap();
 
@@ -142,7 +154,7 @@ async fn unreadable_content_is_transient_and_skips_the_classifier() {
     let gate = ConditionGate::new(Arc::new(Content(Err("db down"))), classifier.clone());
 
     let error = gate
-        .check(&user(), &authorized(), &questions(&["A?"]))
+        .check(&user(), &authorized(), &questions(&["A?"]), usage())
         .await
         .unwrap_err();
 
@@ -160,7 +172,7 @@ async fn classifier_errors_keep_their_retryability() {
         let gate = ConditionGate::new(Arc::new(Content(Ok(json!({})))), Classifier::failing(error));
 
         let result = gate
-            .check(&user(), &authorized(), &questions(&["A?"]))
+            .check(&user(), &authorized(), &questions(&["A?"]), usage())
             .await
             .unwrap_err();
 

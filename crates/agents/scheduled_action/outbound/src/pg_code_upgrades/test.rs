@@ -214,6 +214,7 @@ impl scheduled_action_core::ports::RoutineCode for Checks {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage_core::RoutineUsage>,
     ) -> std::result::Result<String, String> {
         unreachable!("checked code isn't rewritten")
     }

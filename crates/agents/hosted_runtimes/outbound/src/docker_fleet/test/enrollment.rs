@@ -54,6 +54,7 @@ impl FleetEnrollment for TestEnrollment {
             deployment: hosted_runtimes_core::fakes::deployment(),
             traceparent: None,
             role: hosted_runtimes_core::enrollment::ComputerRole::Person,
+            guest_secret: None,
         })
     }
 }

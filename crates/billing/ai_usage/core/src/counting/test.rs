@@ -1,6 +1,6 @@
 use super::*;
 
-const FEATURES: [(AiFeature, bool); 21] = [
+const FEATURES: [(AiFeature, bool); 23] = [
     (AiFeature::Chat, true),
     (AiFeature::Memory, false),
     (AiFeature::Automation, true),
@@ -20,6 +20,8 @@ const FEATURES: [(AiFeature, bool); 21] = [
     (AiFeature::EmailFocus, false),
     (AiFeature::WebSearch, true),
     (AiFeature::NonBillableAgentSession, false),
+    (AiFeature::RoutineCondition, true),
+    (AiFeature::RoutineCodeUpgrade, false),
     (AiFeature::EmailDraftReply, true),
     (AiFeature::EmailDraftReplyFree, false),
 ];
@@ -37,7 +39,7 @@ fn feature_classification_preserves_billing_policy() {
         assert_eq!(is_billable_feature(feature), billable, "{feature:?}");
         assert_eq!(NON_BILLABLE_AI_FEATURES.contains(&feature), !billable);
     }
-    assert_eq!(NON_BILLABLE_AI_FEATURES.len(), 10);
+    assert_eq!(NON_BILLABLE_AI_FEATURES.len(), 11);
 }
 
 #[test]

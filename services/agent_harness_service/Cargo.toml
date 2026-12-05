@@ -147,6 +147,7 @@ sse-core = { workspace = true }
 static_file_service_client = { workspace = true }
 strum = { workspace = true }
 sync_service_client = { workspace = true }
+teammate_guest_protocol = { workspace = true }
 teammates_control_core = { workspace = true }
 teammates_control_inbound = { workspace = true }
 tempfile = { workspace = true }
