@@ -725,42 +725,85 @@ fn box_pass(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, horizont
     }
 }
 
+/// Dilates (max) or erodes (min) alpha over a square of half-width
+/// `radius`, treating pixels outside the image as transparent: two
+/// separable passes of a running max/min.
 fn morph(a: &mut [u8], w: usize, h: usize, radius: f32, dilate: bool) {
     let r = radius.round() as i32;
-    if r <= 0 {
+    if r <= 0 || w == 0 || h == 0 {
         return;
     }
-    let src = a.to_vec();
-    let mut tmp = vec![0u8; src.len()];
-    let pick = |x: u8, y: u8| if dilate { x.max(y) } else { x.min(y) };
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let mut v = if dilate { 0 } else { 255 };
-            for k in -r..=r {
-                let xx = x + k;
-                let s = if xx < 0 || xx >= w as i32 {
-                    0
-                } else {
-                    src[(y * w as i32 + xx) as usize]
-                };
-                v = pick(v, s);
-            }
-            tmp[(y * w as i32 + x) as usize] = v;
+    let r = r as usize;
+    let mut window = Window::new(r, w.max(h), dilate);
+    let mut line = vec![0u8; w.max(h)];
+    for row in a.chunks_exact_mut(w) {
+        line[..w].copy_from_slice(row);
+        window.run(&line[..w], row);
+    }
+    let mut column = vec![0u8; h];
+    for x in 0..w {
+        for (y, v) in line[..h].iter_mut().enumerate() {
+            *v = a[y * w + x];
+        }
+        window.run(&line[..h], &mut column);
+        for (y, v) in column.iter().enumerate() {
+            a[y * w + x] = *v;
         }
     }
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let mut v = if dilate { 0 } else { 255 };
-            for k in -r..=r {
-                let yy = y + k;
-                let s = if yy < 0 || yy >= h as i32 {
-                    0
-                } else {
-                    tmp[(yy * w as i32 + x) as usize]
-                };
-                v = pick(v, s);
-            }
-            a[(y * w as i32 + x) as usize] = v;
+}
+
+/// A running max (or min) over `2r + 1` samples, with zeros past both ends
+/// (van Herk / Gil-Werman: three comparisons per sample, whatever `r`).
+struct Window {
+    r: usize,
+    dilate: bool,
+    padded: Vec<u8>,
+    prefix: Vec<u8>,
+    suffix: Vec<u8>,
+}
+
+impl Window {
+    fn new(r: usize, longest: usize, dilate: bool) -> Self {
+        let n = longest + 2 * r;
+        Self {
+            r,
+            dilate,
+            padded: vec![0; n],
+            prefix: vec![0; n],
+            suffix: vec![0; n],
+        }
+    }
+
+    fn pick(&self, x: u8, y: u8) -> u8 {
+        if self.dilate { x.max(y) } else { x.min(y) }
+    }
+
+    /// `out[i]` = max/min of `src[i - r ..= i + r]`, zero outside `src`.
+    fn run(&mut self, src: &[u8], out: &mut [u8]) {
+        let (r, n) = (self.r, src.len());
+        let size = 2 * r + 1;
+        let len = n + 2 * r;
+        self.padded[..len].fill(0);
+        self.padded[r..r + n].copy_from_slice(src);
+        // Running picks from each block's start (prefix) and to its end (suffix).
+        for i in 0..len {
+            let v = self.padded[i];
+            self.prefix[i] = if i % size == 0 {
+                v
+            } else {
+                self.pick(self.prefix[i - 1], v)
+            };
+        }
+        for i in (0..len).rev() {
+            let v = self.padded[i];
+            self.suffix[i] = if i + 1 == len || (i + 1) % size == 0 {
+                v
+            } else {
+                self.pick(self.suffix[i + 1], v)
+            };
+        }
+        for (i, o) in out.iter_mut().enumerate().take(n) {
+            *o = self.pick(self.suffix[i], self.prefix[i + size - 1]);
         }
     }
 }
