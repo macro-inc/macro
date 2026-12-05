@@ -79,39 +79,6 @@ impl FakeRepo {
 }
 
 impl GithubSyncRepo for FakeRepo {
-    async fn request_review_thread_refreshes(
-        &self,
-        _: &[crate::domain::models::ReviewThreadRefreshRequest],
-    ) -> Result<(), Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-
-    async fn request_review_thread_refresh(
-        &self,
-        _: &crate::domain::models::ReviewThreadRefreshRequest,
-    ) -> Result<(), Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-    async fn claim_review_thread_refreshes(
-        &self,
-        _: u32,
-    ) -> Result<Vec<crate::domain::models::ClaimedReviewThreadRefresh>, Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-    async fn review_thread_refresh_lease_valid(
-        &self,
-        _: &crate::domain::models::ClaimedReviewThreadRefresh,
-    ) -> Result<bool, Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-    async fn finish_review_thread_refresh(
-        &self,
-        _: &crate::domain::models::ClaimedReviewThreadRefresh,
-        _: Option<crate::domain::models::ReviewThreadRetry>,
-    ) -> Result<(), Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-
     type Err = anyhow::Error;
 
     async fn upsert_task_ids(
@@ -376,12 +343,15 @@ impl FakePullRequests {
 }
 
 impl GithubPullRequestService for FakePullRequests {
-    async fn lock_review_thread_sync(
+    async fn begin_review_thread_fetch(
         &self,
         _: i64,
         _: i64,
-    ) -> Result<Box<dyn Send>, github_pull_requests::domain::models::GithubPullRequestError> {
-        unreachable!("no thread refresh in this fixture")
+    ) -> Result<
+        Option<chrono::DateTime<chrono::Utc>>,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        unreachable!("no thread fetch in this fixture")
     }
     async fn update_review_threads(
         &self,

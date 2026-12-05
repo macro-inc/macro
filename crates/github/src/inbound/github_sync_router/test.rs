@@ -212,10 +212,6 @@ impl MockGithubSyncService {
 }
 
 impl GithubSyncService for MockGithubSyncService {
-    async fn process_due_review_thread_refreshes(&self) -> Result<usize, GithubError> {
-        unreachable!("router does not drain jobs")
-    }
-
     async fn validate_webhook_event(
         &self,
         _event_type: &str,

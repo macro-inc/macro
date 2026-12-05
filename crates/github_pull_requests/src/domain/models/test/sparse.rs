@@ -305,7 +305,7 @@ fn ordinary_metadata_cannot_initialize_queue_owned_threads() {
             .merge(None);
         assert!(row.review_threads.is_none());
         assert!(row.review_thread_comments.is_none());
-        assert!(row.review_threads_observed_at.is_none());
+        assert!(row.review_threads_fetched_at.is_none());
     }
     pr.comments = Some(vec![comment.clone()]);
     let row = GithubPullRequestWrite::from_enriched(&pr)
@@ -313,7 +313,7 @@ fn ordinary_metadata_cannot_initialize_queue_owned_threads() {
         .merge(None);
     assert!(row.review_threads.is_none());
     assert!(row.review_thread_comments.is_none());
-    assert!(row.review_threads_observed_at.is_none());
+    assert!(row.review_threads_fetched_at.is_none());
 }
 
 #[test]

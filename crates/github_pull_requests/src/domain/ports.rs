@@ -41,14 +41,15 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         pull_request: &EnrichedGithubPullRequest,
     ) -> impl Future<Output = Result<Vec<ForeignEntity>, GithubPullRequestError>> + Send;
 
-    /// Serialize review-thread reconciliation for a verified repository and pull request.
-    fn lock_review_thread_sync(
+    /// Reserve a five-second fetch slot by verified identity; return its database timestamp.
+    /// None means the PR is missing or a fetch started within the cooldown.
+    fn begin_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
-    ) -> impl Future<Output = Result<Box<dyn Send>, GithubPullRequestError>> + Send;
+    ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, GithubPullRequestError>> + Send;
 
-    /// Replace a complete thread snapshot and publish after commit. False means no typed PR row exists.
+    /// Replace a complete snapshot if its fetch start is current; publish changed content after commit.
     fn update_review_threads(
         &self,
         repository_id: i64,
@@ -152,12 +153,12 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         github_key: &str,
     ) -> impl Future<Output = Result<Option<GithubPullRequestRow>, Self::Err>> + Send;
 
-    /// Hold a namespaced review-thread lock without consuming a data-pool connection.
-    fn lock_review_thread_sync(
+    /// Atomically reserve a five-second fetch slot and return its database timestamp.
+    fn begin_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
-    ) -> impl Future<Output = Result<Box<dyn Send>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err>> + Send;
 
     /// Replace one identity-verified thread snapshot and return source IDs for publication.
     fn update_review_threads(
@@ -170,15 +171,6 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
     + Send;
-
-    /// Acknowledge a publication only if its observation still owns the pending snapshot.
-    fn acknowledge_review_threads(
-        &self,
-        repository_id: i64,
-        number: i64,
-        installation_id: i64,
-        observed_at: chrono::DateTime<chrono::Utc>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Whether this record's source is still associated with the snapshot installation and viewer.
     fn review_thread_source_visible(

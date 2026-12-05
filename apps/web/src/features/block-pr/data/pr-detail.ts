@@ -25,6 +25,7 @@ export function usePrDetail(
         pullRequest: {
           ...value.pullRequest,
           comments: discussion.data?.comments,
+          reviewThreads: discussion.data?.reviewThreads,
         },
       };
     },

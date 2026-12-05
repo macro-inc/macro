@@ -4,13 +4,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::domain::{
     models::{
-        ClaimedReviewThreadRefresh, EnrichedGithubPullRequest,
-        GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GitRef, GithubAppInstallationSource,
-        GithubAuthenticatedUser, GithubError, GithubInstallationAccessToken, GithubKey,
-        GithubPullRequestCheckRun, GithubPullRequestComment, GithubPullRequestDetails,
-        GithubPullRequestStatus, GithubSetupAccessToken, GithubUserInstallation, MacroTaskId,
-        ResolvedTeamTaskReference, ReviewThreadRefreshRequest, TeamTaskReference,
-        ValidatedGithubWebhookEvent,
+        EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GitRef,
+        GithubAppInstallationSource, GithubAuthenticatedUser, GithubError,
+        GithubInstallationAccessToken, GithubKey, GithubPullRequestCheckRun,
+        GithubPullRequestComment, GithubPullRequestDetails, GithubPullRequestStatus,
+        GithubSetupAccessToken, GithubUserInstallation, MacroTaskId, ResolvedTeamTaskReference,
+        TeamTaskReference, ValidatedGithubWebhookEvent,
     },
     ports::{GithubSyncClient, GithubSyncRepo, GithubSyncService},
 };
@@ -382,12 +381,6 @@ impl DocumentService for StubDocumentService {
 /// Stateful stub repo that tracks task IDs per github key.
 struct StubSyncRepo {
     tasks: Mutex<HashMap<String, HashSet<String>>>,
-    review_refresh_requests: Mutex<Vec<ReviewThreadRefreshRequest>>,
-    failing_review_refresh_numbers: Mutex<HashSet<i64>>,
-    review_refresh_claims: Mutex<Vec<ClaimedReviewThreadRefresh>>,
-    review_refresh_finishes: Mutex<Vec<(i64, bool)>>,
-    review_refresh_delays: Mutex<Vec<Option<std::time::Duration>>>,
-    review_refresh_lease: std::sync::atomic::AtomicBool,
     /// Maps (installation_id, normalized team_slug, team_task_id) -> matching
     /// (team_id, task ID) pairs. Multiple entries model a slug shared by
     /// several of the installation's teams.
@@ -416,12 +409,6 @@ impl StubSyncRepo {
     fn new() -> Self {
         Self {
             tasks: Mutex::new(HashMap::new()),
-            review_refresh_requests: Mutex::new(Vec::new()),
-            failing_review_refresh_numbers: Mutex::new(HashSet::new()),
-            review_refresh_claims: Mutex::default(),
-            review_refresh_finishes: Mutex::default(),
-            review_refresh_delays: Mutex::default(),
-            review_refresh_lease: std::sync::atomic::AtomicBool::new(true),
             team_task_references: Mutex::new(HashMap::new()),
             github_links: Mutex::new(HashMap::new()),
             github_login_links: Mutex::new(HashMap::new()),
@@ -530,75 +517,6 @@ impl StubSyncRepo {
 
 impl GithubSyncRepo for StubSyncRepo {
     type Err = anyhow::Error;
-
-    async fn request_review_thread_refreshes(
-        &self,
-        requests: &[ReviewThreadRefreshRequest],
-    ) -> Result<(), Self::Err> {
-        let mut first = None;
-        for request in requests {
-            if let Err(error) = self.request_review_thread_refresh(request).await {
-                first.get_or_insert(error);
-            }
-        }
-        match first {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
-    }
-
-    async fn request_review_thread_refresh(
-        &self,
-        request: &ReviewThreadRefreshRequest,
-    ) -> Result<(), Self::Err> {
-        self.review_refresh_requests
-            .lock()
-            .unwrap()
-            .push(request.clone());
-        if self
-            .failing_review_refresh_numbers
-            .lock()
-            .unwrap()
-            .contains(&request.pull_number)
-        {
-            anyhow::bail!("queue unavailable for {}", request.pull_number);
-        }
-        Ok(())
-    }
-
-    async fn claim_review_thread_refreshes(
-        &self,
-        limit: u32,
-    ) -> Result<Vec<ClaimedReviewThreadRefresh>, Self::Err> {
-        let mut claims = self.review_refresh_claims.lock().unwrap();
-        let count = claims.len().min(limit as usize);
-        Ok(claims.drain(..count).collect())
-    }
-
-    async fn review_thread_refresh_lease_valid(
-        &self,
-        _claim: &ClaimedReviewThreadRefresh,
-    ) -> Result<bool, Self::Err> {
-        Ok(self
-            .review_refresh_lease
-            .load(std::sync::atomic::Ordering::SeqCst))
-    }
-
-    async fn finish_review_thread_refresh(
-        &self,
-        claim: &ClaimedReviewThreadRefresh,
-        retry_after: Option<crate::domain::models::ReviewThreadRetry>,
-    ) -> Result<(), Self::Err> {
-        self.review_refresh_delays
-            .lock()
-            .unwrap()
-            .push(retry_after.map(|retry| retry.delay()));
-        self.review_refresh_finishes
-            .lock()
-            .unwrap()
-            .push((claim.generation, retry_after.is_none()));
-        Ok(())
-    }
 
     async fn get_task_ids(&self, github_key: GithubKey) -> Result<Vec<MacroTaskId>, Self::Err> {
         let tasks = self.tasks.lock().unwrap();
@@ -878,7 +796,6 @@ struct StubSyncClient {
     pr_comments: Mutex<Vec<PrCommentCall>>,
     pull_request_details: Mutex<HashMap<String, GithubPullRequestDetails>>,
     pull_request_details_calls: Mutex<Vec<PullRequestDetailsCall>>,
-    review_read_barriers: Mutex<Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>>,
     review_limit_exceeded: Mutex<bool>,
     review_failure: Mutex<Option<ReviewReadFailure>>,
     open_pull_requests: Mutex<Vec<EnrichedGithubPullRequest>>,
@@ -902,7 +819,6 @@ impl StubSyncClient {
             pr_comments: Mutex::new(Vec::new()),
             pull_request_details: Mutex::new(HashMap::new()),
             pull_request_details_calls: Mutex::new(Vec::new()),
-            review_read_barriers: Mutex::default(),
             review_limit_exceeded: Mutex::new(false),
             review_failure: Mutex::new(None),
             open_pull_requests: Mutex::new(Vec::new()),
@@ -986,13 +902,6 @@ impl GithubSyncClient for StubSyncClient {
         repo: &str,
         number: u64,
     ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
-        let barriers = self.review_read_barriers.lock().unwrap().clone();
-        if let Some((entered, resume)) = barriers
-            && number == 7
-        {
-            entered.notify_one();
-            resume.notified().await;
-        }
         let details = self
             .get_pull_request_details(token, owner, repo, number)
             .await?;
@@ -1452,15 +1361,6 @@ type TestPullRequestService =
 struct NoPullRequestRows(StubForeignEntityService);
 
 impl GithubPullRequestRepository for NoPullRequestRows {
-    async fn acknowledge_review_threads(
-        &self,
-        _: i64,
-        _: i64,
-        _: i64,
-        _: chrono::DateTime<chrono::Utc>,
-    ) -> Result<(), Self::Err> {
-        Ok(())
-    }
     async fn review_thread_source_visible(
         &self,
         _: i64,
@@ -1480,8 +1380,15 @@ impl GithubPullRequestRepository for NoPullRequestRows {
             .collect())
     }
 
-    async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
-        Ok(Box::new(()))
+    async fn begin_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err> {
+        Ok(
+            (!self.0.foreign_entities().is_empty() && !*self.0.missing_thread_row.lock().unwrap())
+                .then(chrono::Utc::now),
+        )
     }
     async fn update_review_threads(
         &self,
@@ -3575,9 +3482,15 @@ async fn github_pr_status_changed_edited_does_not_notify() {
 async fn authenticated_installation_setup_backfill_does_not_notify() {
     let service = make_setup_sync_service();
     service.client.set_user_installations(&[12345]);
+    let mut pull_request = backfilled_pull_request("Backfilled PR");
+    pull_request.repository_id = Some(42);
+    let mut details = pull_request_details("Backfilled PR", 0, 0, Some(vec![]), None);
+    details.repository_id = Some(42);
+    details.review_threads = Some(vec![]);
     service
         .client
-        .set_open_pull_requests(vec![backfilled_pull_request("Backfilled PR")]);
+        .set_pull_request_details("my-org", "my-repo", 42, details);
+    service.client.set_open_pull_requests(vec![pull_request]);
 
     service
         .complete_installation_setup(
@@ -3591,6 +3504,7 @@ async fn authenticated_installation_setup_backfill_does_not_notify() {
 
     assert_eq!(service.foreign_entity_service.foreign_entities().len(), 1);
     assert!(service.notification_ingress.requests().is_empty());
+    assert_eq!(service.client.pull_request_details_calls().len(), 1);
 }
 
 #[tokio::test]
@@ -6704,12 +6618,15 @@ struct StackRecords {
 }
 
 impl github_pull_requests::domain::ports::GithubPullRequestService for StackRecords {
-    async fn lock_review_thread_sync(
+    async fn begin_review_thread_fetch(
         &self,
         _: i64,
         _: i64,
-    ) -> Result<Box<dyn Send>, github_pull_requests::domain::models::GithubPullRequestError> {
-        Ok(Box::new(self.guard.clone().lock_owned().await))
+    ) -> Result<
+        Option<chrono::DateTime<chrono::Utc>>,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        Ok(Some(chrono::Utc::now()))
     }
     async fn update_review_threads(
         &self,
@@ -7068,503 +6985,14 @@ async fn membership_webhooks_recompute_stack_but_review_requests_do_not() {
 }
 
 #[tokio::test]
-async fn review_thread_webhook_only_registers_valid_resolutions() {
-    let sync = make_sync_service();
-    for action in ["resolved", "unresolved", "created", "deleted"] {
-        let event = ValidatedGithubWebhookEvent::new(
-            "pull_request_review_thread".to_string(),
-            serde_json::json!({
-                "action": action,
-                "repository": {"id": 42, "owner": {"login": "org"}, "name": "repo"},
-                "pull_request": {"number": 7},
-                "installation": {"id": 9},
-                "thread": {"is_resolved": false}
-            }),
-        );
-        sync.service.process_webhook_event(&event).await.unwrap();
-    }
-    let requests = sync.service.repo.review_refresh_requests.lock().unwrap();
-    assert_eq!(requests.len(), 2);
-    assert_eq!(requests[0].repository_id, 42);
-    assert_eq!(requests[0].pull_number, 7);
-    assert_eq!(requests[0].installation_id, 9);
-    assert_eq!(requests[0].owner, "org");
-    assert_eq!(requests[0].repo, "repo");
-}
-
-#[tokio::test]
-async fn review_thread_webhook_rejects_unverified_identity() {
-    let sync = make_sync_service();
-    for id in [
-        serde_json::Value::Null,
-        serde_json::json!(0),
-        serde_json::json!(-1),
-    ] {
-        let event = ValidatedGithubWebhookEvent::new(
-            "pull_request_review_thread".to_string(),
-            serde_json::json!({
-                "action": "resolved",
-                "repository": {"id": id, "owner": {"login": "org"}, "name": "repo"},
-                "pull_request": {"number": 7},
-                "installation": {"id": 9}
-            }),
-        );
-        sync.service.process_webhook_event(&event).await.unwrap();
-    }
-    assert!(
-        sync.service
-            .repo
-            .review_refresh_requests
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[tokio::test]
-async fn review_thread_worker_finishes_success_failure_and_expired_claims() {
-    for (has_snapshot, valid_lease, oversized, success) in [
-        (true, true, false, true),
-        (false, true, false, false),
-        (true, false, false, false),
-        (true, true, true, true),
-    ] {
-        let sync = make_sync_service();
-        *sync.service.client.review_limit_exceeded.lock().unwrap() = oversized;
-        sync.service
-            .repo
-            .installation_source_rows
-            .lock()
-            .unwrap()
-            .insert(
-                "9".into(),
-                HashSet::from([GithubAppInstallationSource::User(
-                    "macro|user@example.com".into(),
-                )]),
-            );
-        sync.service
-            .repo
-            .review_refresh_lease
-            .store(valid_lease, std::sync::atomic::Ordering::SeqCst);
-        if has_snapshot {
-            let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
-            details.repository_id = Some(42);
-            details.review_threads = Some(vec![]);
-            sync.service
-                .client
-                .set_pull_request_details("org", "repo", 7, details);
-        }
-        sync.service
-            .repo
-            .review_refresh_claims
-            .lock()
-            .unwrap()
-            .push(ClaimedReviewThreadRefresh {
-                attempts: 1,
-                request: ReviewThreadRefreshRequest {
-                    trace_id: None,
-                    delay: std::time::Duration::ZERO,
-                    repository_id: 42,
-                    pull_number: 7,
-                    installation_id: 9,
-                    owner: "org".into(),
-                    repo: "repo".into(),
-                },
-                generation: 3,
-                lease_token: uuid::Uuid::now_v7(),
-                claimed_at: chrono::Utc::now(),
-                event_count: 3,
-            });
-        assert_eq!(
-            sync.service
-                .process_due_review_thread_refreshes()
-                .await
-                .unwrap(),
-            1
-        );
-        assert_eq!(
-            *sync.service.repo.review_refresh_finishes.lock().unwrap(),
-            vec![(3, success)]
-        );
-        assert_eq!(
-            sync.service.client.pull_request_details_calls().len(),
-            usize::from(valid_lease)
-        );
-    }
-}
-
-#[tokio::test]
-async fn review_thread_delivery_during_refresh_only_queues_the_follow_up() {
-    let sync = make_sync_service();
-    sync.service
-        .repo
-        .installation_source_rows
-        .lock()
-        .unwrap()
-        .insert(
-            "9".into(),
-            HashSet::from([GithubAppInstallationSource::User(
-                "macro|user@example.com".into(),
-            )]),
-        );
-    let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
-    details.repository_id = Some(42);
-    details.review_threads = Some(vec![]);
-    sync.service
-        .client
-        .set_pull_request_details("org", "repo", 7, details);
-    let entered = Arc::new(tokio::sync::Notify::new());
-    let resume = Arc::new(tokio::sync::Notify::new());
-    *sync.service.client.review_read_barriers.lock().unwrap() =
-        Some((entered.clone(), resume.clone()));
-    sync.service
-        .repo
-        .review_refresh_claims
-        .lock()
-        .unwrap()
-        .push(ClaimedReviewThreadRefresh {
-            attempts: 1,
-            request: ReviewThreadRefreshRequest {
-                trace_id: None,
-                delay: std::time::Duration::ZERO,
-                repository_id: 42,
-                pull_number: 7,
-                installation_id: 9,
-                owner: "org".into(),
-                repo: "repo".into(),
-            },
-            generation: 2,
-            lease_token: uuid::Uuid::now_v7(),
-            claimed_at: chrono::Utc::now(),
-            event_count: 2,
-        });
-    let (processed, ()) = tokio::join!(sync.service.process_due_review_thread_refreshes(), async {
-        tokio::time::timeout(std::time::Duration::from_secs(5), entered.notified())
-            .await
-            .expect("worker did not enter the review-thread read");
-        for action in ["resolved", "unresolved"] {
-            sync.service.process_webhook_event(&ValidatedGithubWebhookEvent::new(
-                "pull_request_review_thread".into(), serde_json::json!({
-                    "action": action, "repository": {"id":42,"owner":{"login":"org"},"name":"repo"},
-                    "pull_request":{"number":7},"installation":{"id":9}
-                })
-            )).await.unwrap();
-        }
-        assert!(sync.service.client.pull_request_details_calls().is_empty());
-        resume.notify_one();
-    });
-    assert_eq!(processed.unwrap(), 1);
-    assert_eq!(sync.service.client.pull_request_details_calls().len(), 1);
-    assert_eq!(
-        sync.service
-            .repo
-            .review_refresh_requests
-            .lock()
-            .unwrap()
-            .len(),
-        2
-    );
-    assert_eq!(
-        *sync.service.repo.review_refresh_finishes.lock().unwrap(),
-        vec![(2, true)]
-    );
-}
-
-#[derive(Clone)]
-struct ThreadPublicationRecorder(
-    Arc<Mutex<Vec<github_pull_requests::domain::events::GithubPullRequestUpdated>>>,
-);
-
-impl github_pull_requests::domain::ports::GithubPullRequestEventPublisher
-    for ThreadPublicationRecorder
-{
-    fn publish_updated(
-        &self,
-        update: github_pull_requests::domain::events::GithubPullRequestUpdated,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + '_>> {
-        Box::pin(async move {
-            self.0.lock().unwrap().push(update);
-            Ok(())
-        })
-    }
-}
-
-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
-async fn review_thread_reconciliation_measures_large_snapshot_and_source_fanout(
-    pool: sqlx::PgPool,
-) {
-    use crate::outbound::pg_github_sync_repo::PgGithubSyncRepo;
-    use foreign_entity::{
-        domain::service::ForeignEntityServiceImpl,
-        outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
-    };
-    use github_pull_requests::outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
-    let key = "org/repo/pull/7";
-    let source_ids = (0..1000).map(|_| uuid::Uuid::now_v7()).collect::<Vec<_>>();
-    let record_ids = (0..1000).map(|_| uuid::Uuid::now_v7()).collect::<Vec<_>>();
-    sqlx::query!("INSERT INTO github_app_installation(id,source_id,source_type) SELECT '9', id::text, 'team'::github_app_installation_source_type FROM unnest($1::uuid[]) id", &source_ids)
-        .execute(&pool).await.unwrap();
-    sqlx::query!("INSERT INTO foreign_entity(id,foreign_entity_id,foreign_entity_source,stored_for_id,stored_for_auth_entity,metadata) SELECT record_id,$3,'github_pull_request',source_id::text,'team','{}'::jsonb FROM unnest($1::uuid[],$2::uuid[]) AS seed(record_id,source_id)", &record_ids, &source_ids, key)
-        .execute(&pool).await.unwrap();
-    let pr_repo = PgGithubPullRequestRepo::new(pool.clone());
-    let row = GithubPullRequestWrite::from_metadata(&serde_json::json!({
-        "githubKey":key,"repositoryId":42,"number":7,"owner":"org","repo":"repo",
-        "url":"https://github.com/org/repo/pull/7","displayName":"org/repo#7"
-    }))
-    .unwrap();
-    pr_repo.upsert_row(&row).await.unwrap();
-    let publications = Arc::new(Mutex::new(Vec::new()));
-    let prs = GithubPullRequestServiceImpl::new(
-        ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(pool.clone())),
-        pr_repo,
-    )
-    .with_event_publisher(ThreadPublicationRecorder(publications.clone()));
-    let service = GithubSyncServiceImpl::new(
-        make_sync_service().service.config,
-        Arc::new(StubDocumentService::new()),
-        Arc::new(prs),
-        StubNotificationIngress::new(),
-        PgGithubSyncRepo::new(pool.clone()),
-        StubSyncClient::new(),
-        StubRealtime::default(),
-    );
-    let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
-    details.repository_id = Some(42);
-    details.review_threads = Some(
-        (0..1000)
-            .map(
-                |thread| github_pull_requests::domain::models::GithubPullRequestReviewThread {
-                    id: format!("PRRT_{thread}"),
-                    is_resolved: true,
-                    is_outdated: false,
-                    resolved_by: None,
-                    path: "src/lib.rs".into(),
-                    line: Some(5),
-                    original_line: Some(5),
-                    comment_ids: ((thread * 10 + 1)..=(thread * 10 + 10)).collect(),
-                },
-            )
-            .collect(),
-    );
-    details.comments = Some(serde_json::from_value(serde_json::Value::Array((1..=10000).map(|id| serde_json::json!({
-        "id":id,"body":"A representative review comment about the changed implementation.","source":"review_comment","authorId":42
-    })).collect())).unwrap());
-    service
-        .client
-        .set_pull_request_details("org", "repo", 7, details);
-    service
-        .repo
-        .request_review_thread_refresh(&ReviewThreadRefreshRequest {
-            trace_id: None,
-            delay: std::time::Duration::ZERO,
-            repository_id: 42,
-            pull_number: 7,
-            installation_id: 9,
-            owner: "org".into(),
-            repo: "repo".into(),
-        })
-        .await
-        .unwrap();
-    sqlx::query!("WITH jobs AS (UPDATE github_review_thread_refresh SET due_at = clock_timestamp() - interval '1 second' WHERE repository_id=42 AND pull_number=7 RETURNING installation_id) UPDATE github_review_thread_schedule SET next_due_at = clock_timestamp() - interval '1 second' WHERE installation_id IN (SELECT installation_id FROM jobs)")
-        .execute(&pool).await.unwrap();
-    let start = std::time::Instant::now();
-    assert_eq!(
-        service.process_due_review_thread_refreshes().await.unwrap(),
-        1
-    );
-    eprintln!(
-        "REVIEW_THREAD_RECONCILIATION sources=1000 threads=1000 comments=10000 elapsed_ms={}",
-        start.elapsed().as_secs_f64() * 1000.0
-    );
-    let published = publications.lock().unwrap();
-    assert_eq!(published.len(), 1);
-    assert_eq!(published[0].foreign_entity_ids.len(), 1000);
-    assert_eq!(service.client.pull_request_details_calls().len(), 1);
-    let stored = sqlx::query!("SELECT jsonb_array_length(review_threads) AS thread_count, jsonb_array_length(review_thread_comments) AS comment_count FROM github_pull_request WHERE repository_id=42 AND number=7")
-        .fetch_one(&pool).await.unwrap();
-    assert_eq!(stored.thread_count, Some(1000));
-    assert_eq!(stored.comment_count, Some(10000));
-}
-
-#[tokio::test]
-async fn review_thread_missing_row_does_not_create_stub_records() {
-    let sync = make_sync_service();
-    sync.service
-        .repo
-        .installation_source_rows
-        .lock()
-        .unwrap()
-        .insert(
-            "9".into(),
-            HashSet::from([
-                GithubAppInstallationSource::User("macro|user@example.com".into()),
-                GithubAppInstallationSource::Team(uuid::Uuid::from_u128(17)),
-            ]),
-        );
-    let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
-    details.repository_id = Some(42);
-    details.review_threads = Some(vec![]);
-    sync.service
-        .client
-        .set_pull_request_details("org", "repo", 7, details);
-    sync.service
-        .repo
-        .review_refresh_claims
-        .lock()
-        .unwrap()
-        .push(ClaimedReviewThreadRefresh {
-            request: ReviewThreadRefreshRequest {
-                repository_id: 42,
-                pull_number: 7,
-                installation_id: 9,
-                owner: "org".into(),
-                repo: "repo".into(),
-                trace_id: None,
-                delay: std::time::Duration::ZERO,
-            },
-            attempts: 1,
-            generation: 1,
-            lease_token: uuid::Uuid::now_v7(),
-            claimed_at: chrono::Utc::now(),
-            event_count: 1,
-        });
-    assert_eq!(
-        sync.service
-            .process_due_review_thread_refreshes()
-            .await
-            .unwrap(),
-        1
-    );
-    assert!(sync.foreign_entity_service.foreign_entities().is_empty());
-    assert_eq!(
-        *sync.service.repo.review_refresh_finishes.lock().unwrap(),
-        vec![(1, true)]
-    );
-}
-
-#[tokio::test]
-async fn backfill_attempts_all_enqueues_and_stack_reads_after_queue_failure() {
-    let sync = make_sync_service();
-    let source = GithubAppInstallationSource::User("macro|user@example.com".into());
-    sync.service
-        .repo
-        .failing_review_refresh_numbers
-        .lock()
-        .unwrap()
-        .extend([7, 8]);
-    for number in [7, 8, 9] {
-        let mut pull_request = EnrichedGithubPullRequest::from_reference(
-            crate::domain::models::GithubPullRequestNumber {
-                owner: "org".into(),
-                repo: "repo".into(),
-                number,
-            }
-            .to_reference(),
-        );
-        pull_request.repository_id = Some(42);
-        sync.service
-            .client
-            .open_pull_requests
-            .lock()
-            .unwrap()
-            .push(pull_request);
-    }
-    let result = sync
-        .service
-        .backfill_open_pull_request_foreign_entities(9, &[source])
-        .await;
-    assert!(result.is_err());
-    assert!(format!("{:?}", result.unwrap_err()).contains("7"));
-    assert_eq!(
-        sync.service
-            .repo
-            .review_refresh_requests
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|request| request.pull_number)
-            .collect::<Vec<_>>(),
-        vec![7, 8, 9]
-    );
-    assert_eq!(
-        sync.service.client.stack_reads.lock().unwrap().as_slice(),
-        ["org/repo/pull/7", "org/repo/pull/8", "org/repo/pull/9"]
-    );
-}
-
-#[tokio::test]
-async fn thread_admission_accepts_only_the_four_actual_pr_events() {
+async fn only_actual_pr_events_fetch_review_threads_after_storing_records() {
     for kind in [
-        "issues",
-        "issue_comment",
-        "check_run",
-        "push",
         "pull_request",
         "pull_request_review",
         "pull_request_review_comment",
         "pull_request_review_thread",
-    ] {
-        for actual_pr in [false, true] {
-            let sync = make_sync_service();
-            sync.service
-                .repo
-                .failing_review_refresh_numbers
-                .lock()
-                .unwrap()
-                .insert(7);
-            let mut payload = serde_json::json!({
-                "action":"resolved", "installation":{"id":9},
-                "repository":{"id":42,"name":"repo","owner":{"login":"org"}},
-                "issue":{"number":7}, "check_run":{"pull_requests":[{"number":7}]}
-            });
-            if actual_pr {
-                payload["pull_request"] = serde_json::json!({"number":7,"state":"open"});
-            }
-            let event = ValidatedGithubWebhookEvent::new(kind.into(), payload);
-            let _ = sync.service.process_webhook_event(&event).await;
-            let allowed = actual_pr
-                && matches!(
-                    kind,
-                    "pull_request"
-                        | "pull_request_review"
-                        | "pull_request_review_comment"
-                        | "pull_request_review_thread"
-                );
-            assert_eq!(
-                sync.service
-                    .repo
-                    .review_refresh_requests
-                    .lock()
-                    .unwrap()
-                    .len(),
-                usize::from(allowed),
-                "{kind} actual_pr={actual_pr}"
-            );
-        }
-    }
-}
-
-#[tokio::test]
-async fn thread_failures_use_terminal_results_provider_deadlines_and_bounded_backoff() {
-    use std::time::Duration;
-    for (failure, attempt, expected) in [
-        (ReviewReadFailure::Gone, 1, None),
-        (
-            ReviewReadFailure::RateLimited(Duration::from_secs(123)),
-            1,
-            Some(Duration::from_secs(123)),
-        ),
-        (
-            ReviewReadFailure::Transient,
-            1,
-            Some(Duration::from_secs(5)),
-        ),
-        (
-            ReviewReadFailure::Transient,
-            2,
-            Some(Duration::from_secs(10)),
-        ),
-        (ReviewReadFailure::Transient, 6, None),
+        "issue_comment",
+        "check_run",
     ] {
         let sync = make_sync_service();
         sync.service
@@ -7584,113 +7012,75 @@ async fn thread_failures_use_terminal_results_provider_deadlines_and_bounded_bac
         sync.service
             .client
             .set_pull_request_details("org", "repo", 7, details);
-        *sync.service.client.review_failure.lock().unwrap() = Some(failure);
-        sync.service
-            .repo
-            .review_refresh_claims
-            .lock()
-            .unwrap()
-            .push(ClaimedReviewThreadRefresh {
-                request: ReviewThreadRefreshRequest {
-                    repository_id: 42,
-                    pull_number: 7,
-                    installation_id: 9,
-                    owner: "org".into(),
-                    repo: "repo".into(),
-                    trace_id: Some("11111111111111111111111111111111".into()),
-                    delay: Duration::ZERO,
-                },
-                attempts: attempt,
-                generation: 1,
-                lease_token: uuid::Uuid::now_v7(),
-                claimed_at: chrono::Utc::now(),
-                event_count: 1,
-            });
-        sync.service
-            .process_due_review_thread_refreshes()
-            .await
-            .unwrap();
-        assert_eq!(
-            *sync.service.repo.review_refresh_delays.lock().unwrap(),
-            vec![expected]
+        let event = ValidatedGithubWebhookEvent::new(
+            kind.into(),
+            serde_json::json!({
+                "action": "resolved", "installation": {"id": 9},
+                "repository": {"id": 42, "owner": {"login": "org"}, "name": "repo"},
+                "pull_request": {"number": 7, "state": "open"},
+                "issue": {"number": 7, "pull_request": {}},
+            }),
         );
+        sync.service.process_webhook_event(&event).await.unwrap();
+        let expected = usize::from(matches!(
+            kind,
+            "pull_request"
+                | "pull_request_review"
+                | "pull_request_review_comment"
+                | "pull_request_review_thread"
+        ));
+        // Ordinary sync also requests PR metadata; only the four PR events request threads.
+        let calls = sync.service.client.pull_request_details_calls().len();
+        assert_eq!(calls, if expected == 0 { 1 } else { 2 }, "{kind}");
     }
-    assert_eq!(
-        super::review_threads::transient_retry_delay(20),
-        Duration::from_secs(300)
-    );
 }
 
 #[tokio::test]
-async fn independent_thread_slots_finish_while_another_read_waits() {
-    let sync = make_sync_service();
-    sync.service
-        .repo
-        .installation_source_rows
-        .lock()
-        .unwrap()
-        .insert(
-            "9".into(),
-            HashSet::from([GithubAppInstallationSource::User(
-                "macro|user@example.com".into(),
-            )]),
-        );
-    for number in [7, 8] {
+async fn failed_thread_fetch_keeps_ordinary_review_records() {
+    for (failure, oversized) in [
+        (Some(ReviewReadFailure::Gone), false),
+        (
+            Some(ReviewReadFailure::RateLimited(
+                std::time::Duration::from_secs(30),
+            )),
+            false,
+        ),
+        (Some(ReviewReadFailure::Transient), false),
+        (None, true),
+    ] {
+        let sync = make_sync_service();
+        sync.service
+            .repo
+            .installation_source_rows
+            .lock()
+            .unwrap()
+            .insert(
+                "9".into(),
+                HashSet::from([GithubAppInstallationSource::User(
+                    "macro|user@example.com".into(),
+                )]),
+            );
         let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
         details.repository_id = Some(42);
         details.review_threads = Some(vec![]);
         sync.service
             .client
-            .set_pull_request_details("org", "repo", number, details);
-        sync.service
-            .repo
-            .review_refresh_claims
-            .lock()
-            .unwrap()
-            .push(ClaimedReviewThreadRefresh {
-                request: ReviewThreadRefreshRequest {
-                    repository_id: 42,
-                    pull_number: number as i64,
-                    installation_id: 9,
-                    owner: "org".into(),
-                    repo: "repo".into(),
-                    trace_id: None,
-                    delay: std::time::Duration::ZERO,
-                },
-                attempts: 1,
-                generation: number as i64,
-                lease_token: uuid::Uuid::now_v7(),
-                claimed_at: chrono::Utc::now(),
-                event_count: 1,
-            });
+            .set_pull_request_details("org", "repo", 7, details);
+        *sync.service.client.review_failure.lock().unwrap() = failure;
+        *sync.service.client.review_limit_exceeded.lock().unwrap() = oversized;
+        let event = ValidatedGithubWebhookEvent::new(
+            "pull_request_review".into(),
+            serde_json::json!({
+                "action": "submitted", "installation": {"id": 9},
+                "repository": {"id": 42, "owner": {"login": "org"}, "name": "repo"},
+                "pull_request": {"number": 7, "state": "open"},
+                "review": {"user": {"id": 55, "login": "reviewer"}, "state": "APPROVED"},
+            }),
+        );
+        sync.service.process_webhook_event(&event).await.unwrap();
+        let records = sync.foreign_entity_service.foreign_entities();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].metadata["reviews"].as_array().unwrap().len(), 1);
+        assert_eq!(sync.service.client.pull_request_details_calls().len(), 2);
     }
-    let entered = Arc::new(tokio::sync::Notify::new());
-    let resume = Arc::new(tokio::sync::Notify::new());
-    *sync.service.client.review_read_barriers.lock().unwrap() =
-        Some((entered.clone(), resume.clone()));
-    let (first, ()) = tokio::join!(sync.service.process_due_review_thread_refreshes(), async {
-        tokio::time::timeout(std::time::Duration::from_secs(2), entered.notified())
-            .await
-            .expect("first slot entered read");
-        assert_eq!(
-            tokio::time::timeout(
-                std::time::Duration::from_secs(2),
-                sync.service.process_due_review_thread_refreshes()
-            )
-            .await
-            .expect("second slot must finish independently")
-            .unwrap(),
-            1
-        );
-        assert_eq!(
-            *sync.service.repo.review_refresh_finishes.lock().unwrap(),
-            vec![(8, true)]
-        );
-        resume.notify_one();
-    });
-    assert_eq!(first.unwrap(), 1);
-    assert_eq!(
-        *sync.service.repo.review_refresh_finishes.lock().unwrap(),
-        vec![(8, true), (7, true)]
-    );
 }

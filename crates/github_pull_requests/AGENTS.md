@@ -42,6 +42,6 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub
   account, else the lowest Macro id. Spans record counts, never Macro ids.
-- Only the queue writes thread snapshots; acknowledge publication after success. Soup projections omit discussion collections; detail reads load complete stored discussion by record ID, with shared threads/comments restricted to viewer-authorized sources in the snapshot installation.
+- Reserve five-second thread fetch slots with database timestamps; reject older snapshots and skip unchanged writes. Keep full discussion on detail reads, gated by current snapshot-installation source membership; omit it from Soup projections.
 
 Rules: `.agents/rules/rust/db.md`.

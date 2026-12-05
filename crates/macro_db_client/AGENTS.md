@@ -46,3 +46,4 @@ guide](../../docs/development/database.md), `migration-review` and
 - GitHub stack refresh finds every source copy across repository casing through
   the partial `idx_foreign_entity_github_lower_key`;
   `github_pull_request.code_review_stack` is nullable for older rows and writers.
+- Review-thread snapshots use one nullable-column migration; `review_threads_fetched_at` reserves the inline fetch cooldown and fences snapshot writes. There is no thread job queue or backfill.

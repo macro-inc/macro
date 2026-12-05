@@ -1015,15 +1015,6 @@ type TestGithubLinkService = GithubLinkServiceImpl<
 struct NoPullRequestRows;
 
 impl GithubPullRequestRepository for NoPullRequestRows {
-    async fn acknowledge_review_threads(
-        &self,
-        _: i64,
-        _: i64,
-        _: i64,
-        _: chrono::DateTime<chrono::Utc>,
-    ) -> Result<(), Self::Err> {
-        Ok(())
-    }
     async fn review_thread_source_visible(
         &self,
         _: i64,
@@ -1040,8 +1031,12 @@ impl GithubPullRequestRepository for NoPullRequestRows {
         unreachable!()
     }
 
-    async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
-        unreachable!("no thread refresh in this fixture")
+    async fn begin_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err> {
+        unreachable!("no thread fetch in this fixture")
     }
     async fn update_review_threads(
         &self,

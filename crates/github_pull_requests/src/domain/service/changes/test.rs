@@ -226,11 +226,11 @@ struct StubPullRequests {
 }
 
 impl GithubPullRequestService for StubPullRequests {
-    async fn lock_review_thread_sync(
+    async fn begin_review_thread_fetch(
         &self,
         _: i64,
         _: i64,
-    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, GithubPullRequestError> {
         unreachable!("changes never synchronize review threads")
     }
     async fn update_review_threads(

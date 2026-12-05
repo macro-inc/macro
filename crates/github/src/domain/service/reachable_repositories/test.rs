@@ -44,39 +44,6 @@ struct FakeRepo {
 }
 
 impl GithubSyncRepo for FakeRepo {
-    async fn request_review_thread_refreshes(
-        &self,
-        _: &[crate::domain::models::ReviewThreadRefreshRequest],
-    ) -> Result<(), Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-
-    async fn request_review_thread_refresh(
-        &self,
-        _: &crate::domain::models::ReviewThreadRefreshRequest,
-    ) -> Result<(), Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-    async fn claim_review_thread_refreshes(
-        &self,
-        _: u32,
-    ) -> Result<Vec<crate::domain::models::ClaimedReviewThreadRefresh>, Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-    async fn review_thread_refresh_lease_valid(
-        &self,
-        _: &crate::domain::models::ClaimedReviewThreadRefresh,
-    ) -> Result<bool, Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-    async fn finish_review_thread_refresh(
-        &self,
-        _: &crate::domain::models::ClaimedReviewThreadRefresh,
-        _: Option<crate::domain::models::ReviewThreadRetry>,
-    ) -> Result<(), Self::Err> {
-        unreachable!("no thread refresh in this fixture")
-    }
-
     type Err = anyhow::Error;
 
     async fn get_user_team_ids(&self, _macro_id: &str) -> Result<Vec<uuid::Uuid>, Self::Err> {

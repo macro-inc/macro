@@ -43,14 +43,11 @@ pub use link::{
 };
 pub use repository::{GithubRepository, PullRequestIndexPage, PullRequestIndexRequest};
 pub use sync::{
-    ClaimedReviewThreadRefresh, GithubAppInstallationSource, GithubAuthenticatedUser,
-    GithubInstallationAccessToken, GithubInstallationSetupAction, GithubSetupAccessToken,
-    GithubUserInstallation, GithubUserInstallationsPage, GithubWebhookEventType, MacroTaskId,
-    REVIEW_THREAD_BACKFILL_STAGGER, REVIEW_THREAD_DEBOUNCE, REVIEW_THREAD_LEASE,
-    REVIEW_THREAD_MAX_ATTEMPTS, REVIEW_THREAD_MAX_DEBOUNCE, REVIEW_THREAD_TIMEOUT,
-    ResolvedTeamTaskReference, ReviewThreadRefreshRequest, ReviewThreadRetry, TeamTaskReference,
-    ValidatedGithubWebhookEvent, extract_github_mentions, pull_request_task_reference,
-    strip_markdown_code,
+    GithubAppInstallationSource, GithubAuthenticatedUser, GithubInstallationAccessToken,
+    GithubInstallationSetupAction, GithubSetupAccessToken, GithubUserInstallation,
+    GithubUserInstallationsPage, GithubWebhookEventType, MacroTaskId, ResolvedTeamTaskReference,
+    TeamTaskReference, ValidatedGithubWebhookEvent, extract_github_mentions,
+    pull_request_task_reference, strip_markdown_code,
 };
 use upstream_error::UpstreamError;
 pub use webhook_delivery::{

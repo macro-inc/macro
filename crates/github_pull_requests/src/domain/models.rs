@@ -142,7 +142,7 @@ pub struct GithubPullRequestRow {
     /// Review comments from the same complete observation.
     pub review_thread_comments: Option<Vec<GithubPullRequestComment>>,
     /// Local observation start used to reject older snapshots.
-    pub review_threads_observed_at: Option<DateTime<Utc>>,
+    pub review_threads_fetched_at: Option<DateTime<Utc>>,
     /// Installation that supplied the complete thread snapshot.
     pub review_threads_installation_id: Option<i64>,
 }
@@ -191,7 +191,7 @@ impl GithubPullRequestRow {
             head: pull_request.head,
             review_threads: None,
             review_thread_comments: None,
-            review_threads_observed_at: None,
+            review_threads_fetched_at: None,
             review_threads_installation_id: None,
         })
     }
@@ -321,7 +321,7 @@ impl GithubPullRequestWrite {
                 head: None,
                 review_threads: None,
                 review_thread_comments: None,
-                review_threads_observed_at: None,
+                review_threads_fetched_at: None,
                 review_threads_installation_id: None,
             });
         row.repository_id = self.repository_id.or(row.repository_id);

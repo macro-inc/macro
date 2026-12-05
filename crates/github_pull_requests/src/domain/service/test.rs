@@ -219,8 +219,12 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         Ok(Vec::new())
     }
 
-    async fn lock_review_thread_sync(&self, _: i64, _: i64) -> Result<Box<dyn Send>, Self::Err> {
-        Ok(Box::new(()))
+    async fn begin_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        Ok(Some(Utc::now()))
     }
     async fn update_review_threads(
         &self,
@@ -232,16 +236,6 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
         Ok(self.review_thread_changes.lock().unwrap().clone())
-    }
-
-    async fn acknowledge_review_threads(
-        &self,
-        _: i64,
-        _: i64,
-        _: i64,
-        _: DateTime<Utc>,
-    ) -> Result<(), Self::Err> {
-        Ok(())
     }
 
     async fn review_thread_source_visible(
@@ -779,7 +773,7 @@ async fn upsert_writes_the_row_from_the_merged_metadata() {
         vec![GithubPullRequestRow {
             review_thread_comments: None,
             review_threads: None,
-            review_threads_observed_at: None,
+            review_threads_fetched_at: None,
             review_threads_installation_id: None,
             github_key: GITHUB_KEY.to_string(),
             repository_id: Some(99),

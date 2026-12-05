@@ -321,7 +321,7 @@ async fn ordinary_refresh_does_not_initialize_or_publish_threads() {
 }
 
 #[tokio::test]
-async fn failed_review_thread_publication_retries_unchanged_snapshot() {
+async fn review_thread_publication_reports_failure_and_skips_unchanged_content() {
     let foreign = StubForeignEntityService::default();
     let rows = StubPullRequestRows::default();
     let saved = service(&foreign, &rows)
@@ -349,19 +349,18 @@ async fn failed_review_thread_publication_retries_unchanged_snapshot() {
     );
     assert_eq!(events.lock().unwrap().len(), 1);
 
-    // The repository returns source IDs again even when the stored snapshot is unchanged.
-    let retry = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+    // No durable retry exists; an unchanged next fetch does not republish.
+    rows.review_thread_changes.lock().unwrap().clear();
+    let next = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
         events: events.clone(),
         rows: rows.clone(),
         fail: false,
     });
     assert!(
-        retry
+        !next
             .update_review_threads(42, 7, 123, &[], &[], Utc::now())
             .await
             .unwrap()
     );
-    let events = events.lock().unwrap();
-    assert_eq!(events.len(), 2);
-    assert_eq!(events[1].foreign_entity_ids, vec![saved.foreign_entity.id]);
+    assert_eq!(events.lock().unwrap().len(), 1);
 }

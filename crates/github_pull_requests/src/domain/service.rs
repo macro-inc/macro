@@ -356,13 +356,13 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         Ok(refreshed)
     }
 
-    async fn lock_review_thread_sync(
+    async fn begin_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
-    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, GithubPullRequestError> {
         self.repo
-            .lock_review_thread_sync(repository_id, number)
+            .begin_review_thread_fetch(repository_id, number)
             .await
             .map_err(repository_error)
     }
@@ -393,15 +393,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             )
             .await
             .map_err(repository_error)?;
-        let exists = if changed.is_empty() {
-            self.repo
-                .github_key_for(repository_id, number)
-                .await
-                .map_err(repository_error)?
-                .is_some()
-        } else {
-            true
-        };
+        let content_changed = !changed.is_empty();
         for (key, ids) in changed {
             if self.events.is_none() && !ids.is_empty() {
                 return Err(GithubPullRequestError::Repository(anyhow::anyhow!(
@@ -409,12 +401,8 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
                 )));
             }
             self.publish_updated_checked(&key, ids).await?;
-            self.repo
-                .acknowledge_review_threads(repository_id, number, installation_id, observed_at)
-                .await
-                .map_err(repository_error)?;
         }
-        Ok(exists)
+        Ok(content_changed)
     }
 
     async fn lock_stack_sync(

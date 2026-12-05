@@ -1,6 +1,5 @@
 //! PostgreSQL implementation of the [`GithubSyncRepo`] port.
 
-mod review_threads;
 #[cfg(test)]
 mod test;
 
@@ -11,8 +10,8 @@ use sqlx::PgPool;
 
 use crate::domain::{
     models::{
-        ClaimedReviewThreadRefresh, GithubAppInstallationSource, GithubKey, MacroTaskId,
-        ResolvedTeamTaskReference, ReviewThreadRefreshRequest, TeamTaskReference,
+        GithubAppInstallationSource, GithubKey, MacroTaskId, ResolvedTeamTaskReference,
+        TeamTaskReference,
     },
     ports::{GithubInstallationLister, GithubSyncRepo},
 };
@@ -57,42 +56,6 @@ impl GithubInstallationLister for PgGithubSyncRepo {
 
 impl GithubSyncRepo for PgGithubSyncRepo {
     type Err = sqlx::Error;
-
-    async fn request_review_thread_refresh(
-        &self,
-        request: &ReviewThreadRefreshRequest,
-    ) -> Result<(), Self::Err> {
-        self.enqueue_review_thread_refresh(request).await
-    }
-
-    async fn request_review_thread_refreshes(
-        &self,
-        requests: &[ReviewThreadRefreshRequest],
-    ) -> Result<(), Self::Err> {
-        self.enqueue_review_thread_refreshes(requests).await
-    }
-
-    async fn claim_review_thread_refreshes(
-        &self,
-        limit: u32,
-    ) -> Result<Vec<ClaimedReviewThreadRefresh>, Self::Err> {
-        self.claim_due_review_threads(limit).await
-    }
-
-    async fn review_thread_refresh_lease_valid(
-        &self,
-        claim: &ClaimedReviewThreadRefresh,
-    ) -> Result<bool, Self::Err> {
-        self.review_thread_lease_valid(claim).await
-    }
-
-    async fn finish_review_thread_refresh(
-        &self,
-        claim: &ClaimedReviewThreadRefresh,
-        retry_after: Option<crate::domain::models::ReviewThreadRetry>,
-    ) -> Result<(), Self::Err> {
-        self.finish_review_thread_lease(claim, retry_after).await
-    }
 
     #[tracing::instrument(skip(self), err)]
     async fn get_task_ids(&self, github_key: GithubKey) -> Result<Vec<MacroTaskId>, Self::Err> {

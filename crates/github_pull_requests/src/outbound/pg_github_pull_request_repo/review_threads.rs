@@ -1,4 +1,4 @@
-//! Serialized review-thread snapshot persistence.
+//! Atomic cooldown and fetch-start-fenced review-thread persistence.
 
 use std::collections::BTreeMap;
 
@@ -11,28 +11,34 @@ use super::PgGithubPullRequestRepo;
 
 impl PgGithubPullRequestRepo {
     #[tracing::instrument(
-        name = "github.review_threads.lock",
+        name = "github.review_threads.cooldown",
         skip_all,
         fields(repository_id, number),
         err
     )]
-    pub(super) async fn review_thread_lock(
+    pub(super) async fn begin_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
-    ) -> Result<Box<dyn Send>, sqlx::Error> {
-        let mut tx = self.thread_locks.begin().await?;
+    ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
-        sqlx::query!(
-            "SELECT pg_advisory_xact_lock(hashtextextended('github_review_threads:' || $1::text || ':' || $2::text, 0))",
-            repository_id.to_string(),
-            number.to_string(),
+        let fetched_at = sqlx::query_scalar!(
+            r#"UPDATE github_pull_request
+               SET review_threads_fetched_at = clock_timestamp()
+               WHERE repository_id = $1 AND number = $2
+                 AND (review_threads_fetched_at IS NULL
+                      OR review_threads_fetched_at < clock_timestamp() - interval '5 seconds')
+               RETURNING review_threads_fetched_at AS "fetched_at!""#,
+            repository_id,
+            number,
         )
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        Ok(Box::new(tx))
+        tx.commit().await?;
+        Ok(fetched_at)
     }
 
     #[tracing::instrument(name = "github.review_threads.persist", skip_all, fields(repository_id, number, thread_count = threads.len() as i64), err)]

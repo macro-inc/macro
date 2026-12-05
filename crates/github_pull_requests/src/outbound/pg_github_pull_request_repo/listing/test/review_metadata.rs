@@ -250,7 +250,7 @@ async fn hydration_resolves_each_verified_identity_without_truncating_other_keys
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool: PgPool) {
+async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgPool) {
     use crate::domain::models::GithubPullRequestReviewThread;
     let foreign_repo = PgForeignEntityRepo::new(pool.clone());
     let repo = PgGithubPullRequestRepo::new(pool);
@@ -357,36 +357,29 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
     published.sort();
     source_ids.sort();
     assert_eq!(published, source_ids);
-    assert!(
-        sqlx::query_scalar!(
-            "SELECT review_threads_publish_pending FROM github_pull_request WHERE github_key = $1",
-            key
-        )
-        .fetch_one(&repo.pool)
-        .await
-        .unwrap()
-    );
-    // A failed publisher leaves the snapshot pending across an unchanged observation.
+    // Unchanged snapshots do not rewrite the JSON or emit another publication.
+    let before = sqlx::query_scalar!(
+        "SELECT xmin::text FROM github_pull_request WHERE github_key = $1",
+        key
+    )
+    .fetch_one(&repo.pool)
+    .await
+    .unwrap();
     let retried_at = now + chrono::Duration::milliseconds(1);
-    assert_eq!(
+    assert!(
         repo.update_review_threads(99, 7, 123, &threads, &comments, retried_at)
             .await
-            .unwrap()[key]
-            .len(),
-        2
+            .unwrap()
+            .is_empty()
     );
-    repo.acknowledge_review_threads(99, 7, 123, now)
-        .await
-        .unwrap();
-    assert!(
-        sqlx::query_scalar!(
-            "SELECT review_threads_publish_pending FROM github_pull_request WHERE github_key = $1",
-            key
-        )
-        .fetch_one(&repo.pool)
-        .await
-        .unwrap()
-    );
+    let after = sqlx::query_scalar!(
+        "SELECT xmin::text FROM github_pull_request WHERE github_key = $1",
+        key
+    )
+    .fetch_one(&repo.pool)
+    .await
+    .unwrap();
+    assert_eq!(before, after);
 
     assert!(
         repo.update_review_threads(100, 7, 123, &[], &[], now)
@@ -425,31 +418,6 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
     let stored = repo.pull_request_row(key).await.unwrap().unwrap();
     assert_eq!(stored.review_threads, Some(threads.clone()));
     assert_eq!(stored.review_thread_comments, Some(comments.clone()));
-    repo.acknowledge_review_threads(99, 7, 123, retried_at)
-        .await
-        .unwrap();
-    assert!(
-        repo.update_review_threads(
-            99,
-            7,
-            123,
-            &threads,
-            &comments,
-            now + chrono::Duration::milliseconds(1)
-        )
-        .await
-        .unwrap()
-        .is_empty()
-    );
-    assert!(
-        !sqlx::query_scalar!(
-            "SELECT review_threads_publish_pending FROM github_pull_request WHERE github_key = $1",
-            key
-        )
-        .fetch_one(&repo.pool)
-        .await
-        .unwrap()
-    );
     let mut excluded = rows.clone();
     repo.hydrate_review_metadata(&mut excluded, None)
         .await
@@ -478,51 +446,130 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_observations(pool
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn review_thread_guards_do_not_hold_data_connections(pool: PgPool) {
+async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(pool: PgPool) {
     let one = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
         .connect_with((*pool.connect_options()).clone())
         .await
         .unwrap();
     let repo = PgGithubPullRequestRepo::new(one.clone());
-    let guard = repo.lock_review_thread_sync(99, 7).await.unwrap();
+    let key = "owner/repo/pull/7";
+    let write = GithubPullRequestWrite::from_metadata(&json!({
+        "githubKey":key,"owner":"owner","repo":"repo","number":7,"repositoryId":99,
+        "url":"https://github.com/owner/repo/pull/7","displayName":"PR"
+    }))
+    .unwrap();
+    repo.upsert_row(&write).await.unwrap();
     assert!(
-        repo.pull_request_row("owner/repo/pull/7")
+        repo.begin_review_thread_fetch(100, 7)
             .await
             .unwrap()
             .is_none()
     );
-    let mut waiter = Box::pin(repo.lock_review_thread_sync(99, 7));
-    std::future::poll_fn(|cx| {
-        assert!(std::future::Future::poll(waiter.as_mut(), cx).is_pending());
-        std::task::Poll::Ready(())
-    })
-    .await;
-    drop(waiter);
-    drop(guard);
-    let released = tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        repo.lock_review_thread_sync(99, 7),
-    )
-    .await
-    .unwrap()
+    assert!(
+        repo.begin_review_thread_fetch(99, 8)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let (left, right) = tokio::join!(
+        repo.begin_review_thread_fetch(99, 7),
+        repo.begin_review_thread_fetch(99, 7)
+    );
+    let left = left.unwrap();
+    let right = right.unwrap();
+    assert_ne!(left.is_some(), right.is_some());
+    let first = left.or(right).unwrap();
+    assert!(
+        repo.begin_review_thread_fetch(99, 7)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // Returning a slot leaves no connection held across the provider request.
+    let connection = one.acquire().await.unwrap();
+    drop(connection);
+    let stored = repo.pull_request_row(key).await.unwrap().unwrap();
+    assert_eq!(stored.review_threads, None);
+    assert_eq!(stored.review_threads_fetched_at, Some(first));
+
+    // Advance only the fixture timestamp, never sleep for the cooldown.
+    sqlx::query!(
+        "UPDATE github_pull_request SET review_threads_fetched_at = clock_timestamp() - interval '6 seconds' WHERE github_key = $1", key
+    ).execute(&one).await.unwrap();
+    let second = repo
+        .begin_review_thread_fetch(99, 7)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(second > first);
+    let mut threads = serde_json::from_value::<
+        Vec<crate::domain::models::GithubPullRequestReviewThread>,
+    >(json!([{
+        "id":"thread","isResolved":true,"isOutdated":false,"resolvedBy":null,
+        "path":"a.rs","line":null,"originalLine":null,"commentIds":[]
+    }]))
     .unwrap();
-    drop(released);
-    let mut thread_guards = Vec::new();
-    for number in 0..4 {
-        thread_guards.push(repo.lock_review_thread_sync(99, number).await.unwrap());
-    }
-    let first_stack = repo.lock_stack_sync("owner/repo-a").await.unwrap();
-    let second_stack = tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        repo.lock_stack_sync("owner/repo-b"),
-    )
-    .await
-    .expect("thread guards must not starve stack guards")
-    .unwrap();
-    drop(second_stack);
-    drop(first_stack);
-    drop(thread_guards);
+
+    // An older in-flight result cannot overwrite a later slot, even before it completes.
+    assert!(
+        repo.update_review_threads(99, 7, 123, &threads, &[], first)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.pull_request_row(key)
+            .await
+            .unwrap()
+            .unwrap()
+            .review_threads
+            .is_none()
+    );
+    repo.update_review_threads(99, 7, 123, &threads, &[], second)
+        .await
+        .unwrap();
+    threads[0].is_resolved = false;
+    assert!(
+        repo.update_review_threads(99, 7, 123, &threads, &[], first)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.pull_request_row(key)
+            .await
+            .unwrap()
+            .unwrap()
+            .review_threads
+            .unwrap()[0]
+            .is_resolved
+    );
+
+    // A later successful event heals a previously skipped final state.
+    sqlx::query!(
+        "UPDATE github_pull_request SET review_threads_fetched_at = clock_timestamp() - interval '6 seconds' WHERE github_key = $1", key
+    ).execute(&one).await.unwrap();
+    let third = repo
+        .begin_review_thread_fetch(99, 7)
+        .await
+        .unwrap()
+        .unwrap();
+    repo.update_review_threads(99, 7, 123, &threads, &[], third)
+        .await
+        .unwrap();
+    assert!(
+        !repo
+            .pull_request_row(key)
+            .await
+            .unwrap()
+            .unwrap()
+            .review_threads
+            .unwrap()[0]
+            .is_resolved
+    );
     one.close().await;
 }
 

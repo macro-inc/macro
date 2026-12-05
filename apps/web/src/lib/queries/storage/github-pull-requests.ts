@@ -96,6 +96,7 @@ export type GithubPullRequestWithDetails = GithubPullRequest &
       StoredGithubPullRequest,
       | 'requestedReviewerGithubUserIds'
       | 'reviews'
+      | 'reviewThreads'
       | 'reviewDecision'
       | 'mergedBy'
       | 'closedBy'

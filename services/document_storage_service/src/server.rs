@@ -804,10 +804,6 @@ async fn run_server() -> anyhow::Result<()> {
             macro_event_broker.clone(),
         )),
     );
-    consumer_tracker.spawn(crate::github_review_threads::run(
-        github_sync_service_impl.clone(),
-        consumer_cancellation_token.clone(),
-    ));
 
     let github_pull_request_index_state = PullRequestIndexRouterState {
         service: Arc::new(PullRequestIndexService::new(

@@ -24,7 +24,6 @@ use crate::domain::{
 pub struct PgGithubPullRequestRepo {
     pool: PgPool,
     locks: PgPool,
-    thread_locks: PgPool,
 }
 
 impl PgGithubPullRequestRepo {
@@ -39,20 +38,7 @@ impl PgGithubPullRequestRepo {
                     .clone()
                     .options([("lock_timeout", "5s"), ("statement_timeout", "10s")]),
             );
-        // Long thread reads cannot consume stack-guard or ordinary data connections.
-        let thread_locks = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(4)
-            .acquire_timeout(Duration::from_secs(5))
-            .connect_lazy_with(
-                (*pool.connect_options())
-                    .clone()
-                    .options([("lock_timeout", "5s"), ("statement_timeout", "10s")]),
-            );
-        Self {
-            pool,
-            locks,
-            thread_locks,
-        }
+        Self { pool, locks }
     }
 }
 
@@ -211,7 +197,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                     review_decision,
                     review_threads: None,
                     review_thread_comments: None,
-                    review_threads_observed_at: None,
+                    review_threads_fetched_at: None,
                     review_threads_installation_id: stored.review_threads_installation_id,
                     base: (stored.base_ref.is_some() || stored.base_sha.is_some()).then_some(
                         GitRef {
@@ -387,7 +373,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 head_sha,
                 review_threads,
                 review_thread_comments,
-                review_threads_observed_at,
+                review_threads_fetched_at,
                 review_threads_installation_id
             FROM github_pull_request
             WHERE github_key = $1
@@ -425,7 +411,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             reviews: decode(row.reviews)?,
             review_threads: row.review_threads.map(decode).transpose()?,
             review_thread_comments: row.review_thread_comments.map(decode).transpose()?,
-            review_threads_observed_at: row.review_threads_observed_at,
+            review_threads_fetched_at: row.review_threads_fetched_at,
             review_threads_installation_id: row.review_threads_installation_id,
             review_decision: row
                 .review_decision
@@ -436,12 +422,12 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         }))
     }
 
-    async fn lock_review_thread_sync(
+    async fn begin_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
-    ) -> Result<Box<dyn Send>, Self::Err> {
-        self.review_thread_lock(repository_id, number).await
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err> {
+        self.begin_thread_fetch(repository_id, number).await
     }
 
     async fn update_review_threads(
@@ -462,22 +448,6 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             observed_at,
         )
         .await
-    }
-    async fn acknowledge_review_threads(
-        &self,
-        repository_id: i64,
-        number: i64,
-        installation_id: i64,
-        observed_at: chrono::DateTime<chrono::Utc>,
-    ) -> Result<(), Self::Err> {
-        sqlx::query!(
-            "UPDATE github_pull_request SET review_threads_publish_pending = false WHERE repository_id = $1 AND number = $2 AND review_threads_installation_id = $3 AND review_threads_observed_at = $4",
-            repository_id,
-            number,
-            installation_id,
-            observed_at,
-        ).execute(&self.pool).await?;
-        Ok(())
     }
 
     async fn review_thread_source_visible(

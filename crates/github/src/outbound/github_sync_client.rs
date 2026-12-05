@@ -473,7 +473,7 @@ impl GithubSyncClient for GithubSyncClientImpl {
             .map_err(GithubError::Internal)
     }
 
-    #[tracing::instrument(name = "github.review_threads.fetch", skip_all, fields(number = number as i64), err)]
+    #[tracing::instrument(name = "github.review_threads.fetch", skip_all, fields(number = number as i64))]
     async fn get_pull_request_review_threads(
         &self,
         access_token: &str,
