@@ -1463,9 +1463,9 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
 /// One computer's attempts of a rollout, read both ways, oldest first.
 async fn own_attempts(
     repo: &PgComputerRepo,
-    rollout: &crate::domain::release_rollout::RolloutScope,
+    rollout: &hosted_runtimes_core::release_rollout::RolloutScope,
     computer: ComputerId,
-) -> Vec<crate::domain::release_rollout::RolloutAttempt> {
+) -> Vec<hosted_runtimes_core::release_rollout::RolloutAttempt> {
     let mut own = repo
         .computer_rollout_attempts(&rollout.channel, &rollout.version, computer)
         .await
@@ -1487,7 +1487,7 @@ async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     channels_rolling(&pool).await;
     let rollout = scope(&pool, "stable").await;
-    for _ in 0..crate::domain::release_rollout::MAX_GUEST_REFUSALS {
+    for _ in 0..hosted_runtimes_core::release_rollout::MAX_GUEST_REFUSALS {
         repo.request_rollout_updates(
             &rollout,
             1,
@@ -1500,11 +1500,11 @@ async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
         settle(&repo, microvm, computer, RuntimeUpdateOutcome::Refused).await;
     }
     let refused = own_attempts(&repo, &rollout, computer).await;
-    let mut own: Vec<&crate::domain::release_rollout::RolloutAttempt> = refused.iter().collect();
+    let mut own: Vec<&hosted_runtimes_core::release_rollout::RolloutAttempt> = refused.iter().collect();
     own.sort_by_key(|attempt| attempt.id);
     assert_eq!(
-        crate::domain::release_rollout::exclusion(&own),
-        Some(crate::domain::release_rollout::Exclusion::Refused)
+        hosted_runtimes_core::release_rollout::exclusion(&own),
+        Some(hosted_runtimes_core::release_rollout::Exclusion::Refused)
     );
 
     // The same image again changes nothing; a new one boots its own runtime.
@@ -1518,7 +1518,7 @@ async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
     if let Some(image) = image {
         repo.record_image(
             computer,
-            &crate::domain::image::GuestImage::try_new(&image).unwrap(),
+            &hosted_runtimes_core::image::GuestImage::try_new(&image).unwrap(),
         )
         .await
         .unwrap();
@@ -1531,15 +1531,15 @@ async fn refusals_before_a_new_image_no_longer_skip_the_computer(pool: PgPool) {
     }
     repo.record_image(
         computer,
-        &crate::domain::image::GuestImage::try_new("macro-box-agent/2099-01-01").unwrap(),
+        &hosted_runtimes_core::image::GuestImage::try_new("macro-box-agent/2099-01-01").unwrap(),
     )
     .await
     .unwrap();
     let reimaged = own_attempts(&repo, &rollout, computer).await;
     assert!(reimaged.iter().all(|attempt| attempt.before_image));
-    let mut own: Vec<&crate::domain::release_rollout::RolloutAttempt> = reimaged.iter().collect();
+    let mut own: Vec<&hosted_runtimes_core::release_rollout::RolloutAttempt> = reimaged.iter().collect();
     own.sort_by_key(|attempt| attempt.id);
-    assert_eq!(crate::domain::release_rollout::exclusion(&own), None);
+    assert_eq!(hosted_runtimes_core::release_rollout::exclusion(&own), None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -1698,8 +1698,8 @@ async fn a_claim_after_a_pass_halted_the_channel_sees_the_halt(pool: PgPool) {
 /// outcome and its deadline has not passed; other commands don't count.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn channel_computers_say_whose_guest_runs_a_runtime_command(pool: PgPool) {
-    use crate::domain::ports::ReleaseChannels;
-    use crate::domain::release_channel::ChannelName;
+    use hosted_runtimes_core::ports::ReleaseChannels;
+    use hosted_runtimes_core::release_channel::ChannelName;
 
     let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
