@@ -47,7 +47,29 @@ or IO.
 - Levers: pause the backfill or worker driving the load; roll back the deploy
   that introduced the query; add the missing index in a follow-up.
 
-## Connections
+CPU saturated (Grafana `macrodb-primary-cpu-saturated`, notify only) fires
+when every minute of five on the primary is at least 90% and resolves once
+five minutes stay under 80%: the five-minute warning before the 15-minute CPU
+page. Hundreds of copies of one query with `LWLock:BufferMapping` waits was the
+November 9 shape.
+
+## Dev memory
+
+Grafana rules `macrodb-dev-freeable-memory` (freeable memory at most 512 MiB
+for five minutes) and `macrodb-dev-swap` (swap at least 1 GiB for five
+minutes) on `macro-db-dev` and its read replica. They notify GoAlert, never
+page. At this level the dev instances have killed Postgres backends,
+crash-recovered and lost replication, and WAL held for the broken replica then
+filled the disk.
+
+- Check connections on the instance (Prod alerts dashboard, Dev macrodb row,
+  or `aws.rds.database_connections`): dev services share it, and a service
+  with a large pool or a leak takes the memory.
+- Check replication: a crash recovery on the primary can leave the replica
+  behind and WAL accumulating (`aws.rds.replication_slot_disk_usage`).
+- Levers: restart or scale down the service holding the most connections;
+  lower its pool; resize the dev instance if the load is real.
+
 
 Connection count on the primary or replica. Each ECS task opens its own pool,
 so connections scale with task count times pool size.
