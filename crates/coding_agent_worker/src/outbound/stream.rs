@@ -26,12 +26,10 @@ use rootcause::prelude::ResultExt as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::config::{HarnessCredentials, MacroApi};
+use crate::config::{HARNESS_TOKEN_HEADER, HarnessCredentials, MacroApi};
 
 #[cfg(test)]
 mod test;
-
-const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
 
 /// Response header a live event stream sets when it sends heartbeats: the
 /// interval in whole seconds. Mirrors `event_stream`'s constant (checked by a

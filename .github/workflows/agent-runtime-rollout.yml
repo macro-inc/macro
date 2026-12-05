@@ -5,11 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Development only
+        description: Where the teammate runs
         required: true
         type: choice
         options:
           - dev
+          - prod
       source_sha:
         description: Full commit SHA on main
         required: true
@@ -35,11 +36,11 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Validate dev, main and one computer id
+      - name: Validate the environment, main and one computer id
         run: |
           set -euo pipefail
-          [[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]] || {
-            echo 'Runtime rollout only accepts a dispatch from main to dev' >&2
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ && $GITHUB_REF == refs/heads/main ]] || {
+            echo 'Runtime rollout only accepts a dispatch from main to dev or prod' >&2
             exit 1
           }
           [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]] || {
@@ -50,10 +51,24 @@ jobs:
             echo 'Supply a single computer id' >&2
             exit 1
           }
+          # Prod only for a repository admin or maintainer (`role_name`: the legacy
+          # `permission` field reports maintain as write).
+          if [[ $ENVIRONMENT == prod ]]; then
+            [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] || {
+              echo 'A prod rollout is only dispatched by hand' >&2
+              exit 1
+            }
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
+            [[ $role == admin || $role == maintain ]] || {
+              echo "A prod rollout needs a repository admin or maintainer; $GITHUB_ACTOR is $role" >&2
+              exit 1
+            }
+          fi
           git cat-file -e "$SOURCE_SHA^{commit}"
           git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           ENVIRONMENT: ${{ inputs.environment }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           COMPUTER: ${{ inputs.computer }}
@@ -297,7 +312,7 @@ jobs:
 
           # Runs after agent_runtime_pack.sh and agent_runtime_bundle.sh, which the
           # step embeds first.
-          [[ $ENVIRONMENT == dev && $(git rev-parse HEAD) == "$SOURCE_SHA" ]]
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ && $(git rev-parse HEAD) == "$SOURCE_SHA" ]]
           build_runtime_bundle
           publish_runtime_bundle
         shell: bash
@@ -321,7 +336,7 @@ jobs:
   roll-out:
     needs:
       - build
-    name: Activate on the selected dev teammate
+    name: Activate on the selected teammate
     runs-on: namespace-profile-linux-small
     env:
       ARTIFACT_DIR: target/agent-runtime
@@ -342,7 +357,7 @@ jobs:
       - name: Request the runtime update and wait for verification
         run: |
           set -euo pipefail
-          [[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]]
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ && $GITHUB_REF == refs/heads/main ]]
 
           fail() {
             echo "::error::$1"
@@ -372,17 +387,22 @@ jobs:
           jq -n --arg version "$SOURCE_SHA" --arg digest "$digest" --arg url "$url" \
             '{version:$version,digest:$digest,url:$url}' >"$secrets/request.json"
 
-          # The harness records the request and runs it; the CLI holds only dev's
-          # teammates operator key, never database or AWS access.
+          # The harness records the request and runs it; the CLI holds only the
+          # environment's teammates operator key, from agent-harness-service's Doppler
+          # config, never database or AWS access.
+          case $ENVIRONMENT in
+            dev) config=dev ;;
+            prod) config=prd ;;
+          esac
           curl --fail --silent --show-error --retry 3 \
             --header "Authorization: Bearer $DOPPLER_TOKEN" \
-            'https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=dev&format=json&secrets=TEAMMATES_OPERATOR_KEY' \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=$config&format=json&secrets=TEAMMATES_OPERATOR_KEY" \
             >"$secrets/harness.json"
           operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json")
           echo "::add-mask::$operator_key"
 
           env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
-            ENVIRONMENT=dev TEAMMATES_OPERATOR_KEY="$operator_key" \
+            TEAMMATES_OPERATOR_KEY="$operator_key" \
             "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
             | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
@@ -396,5 +416,5 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 concurrency:
-  group: agent-runtime-rollout-${{ inputs.computer }}
+  group: agent-runtime-rollout-${{ inputs.environment }}-${{ inputs.computer }}
   cancel-in-progress: false
