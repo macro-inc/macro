@@ -1,0 +1,983 @@
+.config/nextest.toml
+  s_082ceaf214f715::t_6f786057919b26 18-24
+.github/workflows/agent-runtime-rollout.yml
+  s_082ceaf214f715::t_ab303fe275dfa7 8,13,39,42-43,54-66,71,315,339,360,390-396,399,401-402,405,419
+.github/workflows/alert-native-build-failures.yml
+  s_082ceaf214f715::t_41e91daa7c8793 57
+.github/workflows/channels_e2e.yml
+  s_082ceaf214f715::t_2d16e8f85d4c58 941-944,985,1085-1089,1516-1518,1634-1640,1644-1645,1675-1677,1694-1697,1710,1728
+.github/workflows/connectors_e2e.yml
+  s_082ceaf214f715::t_7745d12944b931 773-776,817,917-921,1348-1350,1466-1472,1476-1477,1507-1509,1526-1529,1542,1560
+.github/workflows/dev-deploy-alert.yml
+  s_082ceaf214f715::t_e808c33811cff5 29-30,67-71,578-580,677-683,755-763,765,768
+.github/workflows/email_e2e.yml
+  s_082ceaf214f715::t_7bfc8a69cee7e1 2944-2947,2988,3088-3092,3519-3521,3637-3643,3647-3648,3678-3680,3697-3700,3713,3731
+.github/workflows/email_e2e_browser.yml
+  s_082ceaf214f715::t_9102f437a3a39d 1649-1652,1693,1793-1797,2224-2226,2342-2348,2352-2353,2383-2385,2402-2405,2418,2436
+.github/workflows/email_e2e_full_stack.yml
+  s_082ceaf214f715::t_024f5db2dea09d 872-875,916,1016-1020,1447-1449,1565-1571,1575-1576,1606-1608,1625-1628,1641,1659
+.github/workflows/main_tests.yml
+  s_082ceaf214f715::t_99b8a471418750 162-165,206,306-310,737-739,855-861,865-866,896-898,915-918,931,949
+.github/workspace-dep-closures.json
+  s_082ceaf214f715::t_606b335abe538b 12304-12401
+.sqlx/query-0072c24ece0da6180e6f50f8e3af773f045f5b9c5a5f721b26cbe6e39516e872.json
+  s_082ceaf214f715::t_ddf45f64f392bf 1-26
+.sqlx/query-0572aa543395fd0cb2752bd06e70b05cb11327af6a52eb7f4af00feb5ebe557e.json
+  s_082ceaf214f715::t_2125407007568a 1-15
+.sqlx/query-0ae7a46800ec7e5eaf86fbbe086c8e05ac18baf03a6fdc37bc7ff6298b97c9c2.json
+  s_082ceaf214f715::t_cb4457a8f77a8f 1-31
+.sqlx/query-0c11bd177115eb49ec14b9ed8a9952ec81b656ab5d4740fffe265ec23fa6f786.json
+  s_082ceaf214f715::t_996175e17f9038 1-46
+.sqlx/query-0de3b9ca0952128e4132300ba54e5c0b13d6b76f5289bf5ec046c25897e5ca78.json
+  s_082ceaf214f715::t_82adb5b2646691 1-56
+.sqlx/query-100e51b612a7af0f26598eb566696dc15e15611f7ee653dd8bc244c9fc47d695.json
+  s_082ceaf214f715::t_47124103448d50 1-66
+.sqlx/query-1120d6179d323e717c4292f42bf69fa686ba8306e0bfe0b452f02fe6b7f78936.json
+  s_082ceaf214f715::t_fedb1130e29344 1-5,7-9,11-29
+.sqlx/query-16e85ad1bdcab15a181a179b9797201220755626f1bf05f9453e35161e634aef.json
+  s_082ceaf214f715::t_445c468e33606d 1-35
+.sqlx/query-19d2d2a8a7e2fbe02dba5f988fe1eb8c5b2ae44124b00ebd2ee66ad3542cbbfb.json
+  s_082ceaf214f715::t_df6742ab330217 1-14
+.sqlx/query-1ba7e7d11cc7bc86e34038ae2e43f2b952b6bf29a2c8ba287134bc0f7577e590.json
+  s_082ceaf214f715::t_9d09a30f619bb9 1-35
+.sqlx/query-2195f3564418bf003ad752816e0c3623e55085fa44506f8702b565a8530af146.json
+  s_082ceaf214f715::t_b10dfec1c45e2d 1-77
+.sqlx/query-270313c7b4c764985cbcbe30c7d5ece707505934eb57fa06712278026e6d66da.json
+  s_082ceaf214f715::t_951cd5d7f8cabe 1-15
+.sqlx/query-27b32542a8f531961830e64044922716b08c11f60cb6e10e2af13a858e7cfce5.json
+  s_082ceaf214f715::t_64eb8aa192398d 1-15
+.sqlx/query-27eca05ac6436c695e638ba1e5492f05c5cdfcfd27f295ed4c5a1a2b61275332.json
+  s_082ceaf214f715::t_f13566b5326a42 1-26
+.sqlx/query-29408f19914f275a7e274e7eb6dfb7440607f03e6dd1acc5215253239864fb12.json
+  s_082ceaf214f715::t_dad08525866c56 1-36
+.sqlx/query-2be1f6b15d5d65e0911fdd761a34058da1f5593e187e1581e19f36cc32be73bf.json
+  s_082ceaf214f715::t_c90323822fa436 1-38
+.sqlx/query-2e8c506f75238fe53f85a12491a4f9d5f3b7e91b213ad7b3ff69b78c23412288.json
+  s_082ceaf214f715::t_ebb916c9a0e352 1-78
+.sqlx/query-2f81fdf229099d778f3305ac51932c567485fadcd9149895a7f55a238cf56306.json
+  s_082ceaf214f715::t_4ff14b33960844 1-30
+.sqlx/query-3032996c70d1f8be5603721944654fa9e7fe96fa967efcc3514d2fe2752751a5.json
+  s_082ceaf214f715::t_2cbd4a50232e2b 1-16
+.sqlx/query-32332d0a6b7bcdbc8f1f9eb5be4abaefec9c7e80e2f1a2471ae8d658a7673803.json
+  s_082ceaf214f715::t_52f5d1953ee470 1-16
+.sqlx/query-33e214924a5685ad21db977a8921c2bd339a782afecc3c64362666eb4fa62128.json
+  s_082ceaf214f715::t_aee52f97a8f9df 1-27
+.sqlx/query-34d861f01f67839dd1e04dce967ca6d5273dbf7a46c58fdd957124e617366799.json
+  s_082ceaf214f715::t_569ef3a925068e 1-30
+.sqlx/query-3a78ec04d2c8934b9ed7a84289625944927393b21b3c1fdd75fab76472bca27d.json
+  s_082ceaf214f715::t_ab92cf0b090590 1-26
+.sqlx/query-3dd03d989f7eb0ee45e675a139e7c0f7307892dc193db4c1870097339efc9a97.json
+  s_082ceaf214f715::t_a0890dbe3bf7cf 1-30
+.sqlx/query-3e0ad7f7882d39a8e21cc7d78e29b0991bbacd9212fe3d9beedf9e32a1736dbb.json
+  s_082ceaf214f715::t_1d5a5491631a60 1-30
+.sqlx/query-406b5d1d33211f1a4082ef97fdeebd5f388d7385b829f6052160fd68d75a3e67.json
+  s_082ceaf214f715::t_e78ce214851e43 1-12
+.sqlx/query-43e97f89be0f6836a03c431d24d83687f7f0cd586b7f6f22b26993d0e17e0356.json
+  s_082ceaf214f715::t_42728bcb0cae5c 1-22
+.sqlx/query-520e3ef94ae8a6f8611ed8a3cc8a2830d982943bc9234c857168d499ca6c4b3f.json
+  s_082ceaf214f715::t_7ffe5abf0205fd 1-19
+.sqlx/query-5466c2a3863a367d9cd4195f04fb4bc732d20f593ccd6ec551bdb43304d035e4.json
+  s_082ceaf214f715::t_83cd5b44af84a2 1-78
+.sqlx/query-55643005f61adde15a2cead35cace0aa785934e904354dfc34f471f6e8ccba96.json
+  s_082ceaf214f715::t_d382a2098b204c 1-42
+.sqlx/query-56f527d522846d9995e880ab4c230a4b888d4ab351047ba4bb2d09fdaa817ee0.json
+  s_082ceaf214f715::t_395185d0c1f8e4 1-16
+.sqlx/query-56f6d1d4f485832f82206cae547cb2cb014c74298cc2c4931823bf645f6c5061.json
+  s_082ceaf214f715::t_6189e13db1dd2d 1-65
+.sqlx/query-573a147ce33d2d9786df0bd6039d35c228a2506b0af7b86628b490a5fbfd8105.json
+  s_082ceaf214f715::t_0b082ef5716bbb 1-21
+.sqlx/query-5ede093873cdd5fa859f9bb82ac9a9d17a2f1eb32e50dedc9593f42b37cd8c6f.json
+  s_082ceaf214f715::t_61b38bc93c073e 1-23
+.sqlx/query-62f80a6f9d6d535a96231c811583e878d038673557f27c04273e661fa031b24a.json
+  s_082ceaf214f715::t_a67baaaa35ab86 1-28
+.sqlx/query-63d18643adaebf218b9cbfdf2b32cd9adb936d7fc587055e40496dc683797530.json
+  s_082ceaf214f715::t_21903241af8780 1-16
+.sqlx/query-67079c8e9a9f263a85e18aa857dd5c811f7c0d3b8c9bbe6c8c8adb1c2c5efe62.json
+  s_082ceaf214f715::t_17859b75186b62 1-40
+.sqlx/query-6b6d12b492aab67b8c0573f63ff416ef5946d3fc7d6eacab1c6b65937e8dc806.json
+  s_082ceaf214f715::t_f51a3d2bc8ad76 1-22
+.sqlx/query-6e4041c69bd5e711cfdba3090b84b8372a3ca51f5ac8f6580449ba30c3191fe3.json
+  s_082ceaf214f715::t_4be94b8a72f29e 1-64
+.sqlx/query-70f8aefbc0ff74df4ddb7002eb603181aaa1b1699696f0b490cdc7fb4b1ca8ef.json
+  s_082ceaf214f715::t_0d0aa3ac47c406 1-15
+.sqlx/query-74478abe073008ae67b61556f0fc448e0d30675034b323771ae021ec4c4985a8.json
+  s_082ceaf214f715::t_14dde1e5f08a20 1-25
+.sqlx/query-74516b20fa1a4864e81e6c458588ec33808dffd08912478d96ef636524efbf14.json
+  s_082ceaf214f715::t_82d9b8d7ff8e5c 1-23
+.sqlx/query-74bc6abe44ff3b666cf4ced382a674a1a7ff282b2b289b811c99eda0aa287fc2.json
+  s_082ceaf214f715::t_e5ea07b5cbbc54 1-65
+.sqlx/query-74e936987e54826fd029edbf0868cf0dd9dfe62719d1151d6c2d87b7caa06ba5.json
+  s_082ceaf214f715::t_70a4236f0975f6 1-48
+.sqlx/query-772bdcc1fa9363c730f62ad3f3a4be81fd058f1153465d3d69ccb46d3e4cfe88.json
+  s_082ceaf214f715::t_102f0dd3c20909 1-15
+.sqlx/query-79a6cffe105e284bf4a24e5fc30ba4f78d57916a2801a6047827babaf368d69b.json
+  s_082ceaf214f715::t_47da1c969cc440 1-15
+.sqlx/query-7cf3ddc2b8faeab2381bc2e0f0223e398cade64c361064c8c187d441ea2055a6.json
+  s_082ceaf214f715::t_63552c57a309a3 1-23
+.sqlx/query-808a13d6549f1f884b6f9e9ed0d00810157a3cbf99f160f53f9447167c85cb9d.json
+  s_082ceaf214f715::t_52d8778e193aaa 1-12
+.sqlx/query-82d97df6d5197bd51524948485530d321575ca856b288b82985f50099594e74a.json
+  s_082ceaf214f715::t_1d888849532040 1-24
+.sqlx/query-83f097f9d6e9e037d2a5184f83d18747fbeb26cd19f74edd5aae2d59c203883a.json
+  s_082ceaf214f715::t_58e7586439278d 1-30
+.sqlx/query-84907869961dc985dcd34fae6a9cfa46d44a89beefdd1d68eaa5c2305663dca0.json
+  s_082ceaf214f715::t_0b5cda22717b2e 1-24
+.sqlx/query-885d85abbca791048ba83522bb231c14727f3aed1b02344bbd6a34371d06e049.json
+  s_082ceaf214f715::t_bc40b5c168f099 1-12
+.sqlx/query-94a77a74ec6e65a946cf9966159e46b5d6e9ff4a40b7ee3fb6cad35cccd0f650.json
+  s_082ceaf214f715::t_8af3b223ef6c5d 1-15
+.sqlx/query-9506037b41754a425f38f76e05520cfa622fc9fa42ce503989c38c57298250ec.json
+  s_082ceaf214f715::t_459ce968f35069 1-66
+.sqlx/query-956eb54e54056a273a038cd889a599deb2e06818df7dce7c2bada1042b5aeac2.json
+  s_082ceaf214f715::t_3684b11715f5f6 1-29
+.sqlx/query-96c1de282f42e767f9ea14cc768244cf3a499e75630efe06f7102f63f2b8d3bb.json
+  s_082ceaf214f715::t_65f152e2c102d7 1-25
+.sqlx/query-96ed7b03243296cccf9dff95ec9da7a60399966ee8a23d91f6e8f85439174330.json
+  s_082ceaf214f715::t_43537b79bb3e07 1-50
+.sqlx/query-98292548b5abe8377c63a0c58e737d53f9fab489c0093101f65cd48e07591f77.json
+  s_082ceaf214f715::t_af0c1f5a010b5d 1-16
+.sqlx/query-9c7349a69129d510ec11805a8c9e2b489e039eee758af2d59aac41ddf84dae2d.json
+  s_082ceaf214f715::t_0e604015ac7af2 1-16
+.sqlx/query-9cf287dc7edf2362c5a29ce7193313c1731ca725e6e4a02d50637a0b11a431eb.json
+  s_082ceaf214f715::t_c5115ab0d9b3bf 1-12
+.sqlx/query-9df8ccabfd43c5c5d2dd349eeb57949840966b9a899bbbb4deaf0e374a08b10a.json
+  s_082ceaf214f715::t_8ddae9332ced76 1-16
+.sqlx/query-a0ec5a5d51051ed6718d471c5305bec05949ea07bb5df1be675beb50f2ccda32.json
+  s_082ceaf214f715::t_2b612b746d8209 3,87-88,109
+.sqlx/query-a1854af55d27d38d47eb9d1498400891f71ca0c1c172f8860430abdeb6e613f4.json
+  s_082ceaf214f715::t_3e9a57ef73b539 1-15
+.sqlx/query-a407a501188cb2d69a088253c8b587bccea48b3a4113087ca860f28bd93abff2.json
+  s_082ceaf214f715::t_bf90de2076d2ca 1-15
+.sqlx/query-a4fdd202bfac62ef2757ca9b5c01b59c5b945447374aac0548d1b59c0b6207ce.json
+  s_082ceaf214f715::t_6186cb5816f932 1-15
+.sqlx/query-a6d58153893a60036d1c080611968a30a05aee312a2353e842e35375b12a2081.json
+  s_082ceaf214f715::t_dca5645433496f 1-22
+.sqlx/query-a75d00c31b85a79bf9ced8e1e51b9f9dbf1f500a70ea306b2abe1367aa7a6a59.json
+  s_082ceaf214f715::t_37a00f86c5cdea 1-64
+.sqlx/query-a85e73e29329fdb613ca20775c16217666df834b958db7ed62ac851231f5027e.json
+  s_082ceaf214f715::t_24754a0fe8c3df 1-22
+.sqlx/query-a876846f9f921dc1003264120295c12ceb3c6522795dcf4551bbaaf477326b0e.json
+  s_082ceaf214f715::t_db4bd99875a0d7 1-26
+.sqlx/query-a8b18fa9a6c78346944a75082aa49738420b3ab5d7d0c20c90f7b88062f7dd45.json
+  s_082ceaf214f715::t_e9b46d1fd1d4bf 1-19
+.sqlx/query-ab30aabfc7e3a986b32fa6a2ff85f9113ebf12b69a240bd1b6cfb12c9bafe1e8.json
+  s_082ceaf214f715::t_ed111550f4f595 1-25
+.sqlx/query-b9b0418e01fdba73b312e27aee3c03bc887921d793894c922a8c3a8c63548fc3.json
+  s_082ceaf214f715::t_e0bc9a044fd034 1-12
+.sqlx/query-ba3b97f7ec599dc7996b880fd11a59b351ccb6922d26d987b67350164cb762f6.json
+  s_082ceaf214f715::t_e843f7c2862f9e 1-12
+.sqlx/query-c408eaf30b26e78ac45646f05358f0fee8f3fd78a6eb2491f1b45314330860f6.json
+  s_082ceaf214f715::t_e0a2dd39baa547 1-15
+.sqlx/query-c759014637d74ab53166369e82c0f27fc1176edcf80450915386ca330de9bba2.json
+  s_082ceaf214f715::t_c0430f1b57aa24 1-17
+.sqlx/query-c7dc2ef89b713e0478068804c82294435efe753848105822665686f119e9b3a5.json
+  s_082ceaf214f715::t_c55d00c4206eb7 1-33
+.sqlx/query-ccc66dde2fdb225e870c9651be47a90a29502e6f75f19d13e78c5e0ebf64c35c.json
+  s_082ceaf214f715::t_2da8c503258a50 1-65
+.sqlx/query-cd0ee2fe4a6a80586c8dce65e5e0b7d93ee445ba686092bcbfbb9bcb52e72596.json
+  s_082ceaf214f715::t_6772404b824542 1-44
+.sqlx/query-cd38d49d15b679e864ffc16781db9597ca0fdd7317125e19ce3df9748f4bf656.json
+  s_082ceaf214f715::t_d1b2349f7c252f 1-20
+.sqlx/query-ce8f55c0a3155deeabfcefe8194d80042f39690c052c639b941b0abff9a02f54.json
+  s_082ceaf214f715::t_2236c7b87ee131 1-77
+.sqlx/query-cf5f6f3627efec461e38fa7a955c43ee39dfd80a48d749a69a03eb751f9e5dd8.json
+  s_082ceaf214f715::t_50a3bbda9336bd 1-16
+.sqlx/query-d772e481837d40e648e7b88ab993fec138dc867aabac7166b0e6d55d3acad000.json
+  s_082ceaf214f715::t_9fd206215cce55 1-80
+.sqlx/query-dc343fa6f2b426b7521c2970391686a08d27e807967132f24339ad3117ecd2d2.json
+  s_082ceaf214f715::t_a1fdaf1a92a6d6 1-31
+.sqlx/query-de882da8face93a25093952021451a43e804edd680984e2007a90176242588ca.json
+  s_082ceaf214f715::t_c4f816a9ed589f 1-19
+.sqlx/query-e1c875ab35eb0d60f06c2eb804328c7852e875ce88baf7e6b2262d84b75af2fc.json
+  s_082ceaf214f715::t_8afc0a9db2625a 1-79
+.sqlx/query-e3eac5a85690d519be75eff8c3b492425d214df4441f8b9fef832500dbd9aab0.json
+  s_082ceaf214f715::t_a87e659af777a5 1-26
+.sqlx/query-ea047b814c251346f2f62fd005e77312294d2979508d4b3eeeb84207a380b065.json
+  s_082ceaf214f715::t_fd76c244b0ed63 1-55
+.sqlx/query-ea4841521d3ea8b33a9bdd783fa1df48807510ca6f6cfc098e233691b1bdbe2b.json
+  s_082ceaf214f715::t_81fcb9ec9325cb 1-81
+.sqlx/query-eb69786c2bd3d7b90ad78261a99c8f2657c814afa37858a485e63a7d4bb04963.json
+  s_082ceaf214f715::t_55436e0d7be43c 1-45
+.sqlx/query-eb69db5a402b29244db75929f32e739b13f3a9195eee10df26bcaeb48e608a53.json
+  s_082ceaf214f715::t_72de173dad9c51 1-15
+.sqlx/query-ef156f845cf8919d19669bd4da5745f92299f66e4ecb885dc48a34382c4cbc65.json
+  s_082ceaf214f715::t_6afc2ed3831357 1-22
+.sqlx/query-f15b3c00d375591a961b994f02b5667a4cb214c859b727a3fb7195d8a3a34665.json
+  s_082ceaf214f715::t_c07bc4f7962dd3 1-78
+.sqlx/query-f5d7eaa06c991d3dd153516061cd65d7573a7956e7ceace1c1d0ab720328c648.json
+  s_082ceaf214f715::t_53d2bdd6b3c00b 1-148
+.sqlx/query-f67f5ab58d020188a806700c7972b066f9944102d3e4a8ed295e38e5b8ec1c38.json
+  s_082ceaf214f715::t_c697501db799b2 1-17
+.sqlx/query-f76cf7283057373ca22f55e966851fc0187f715dba1862cf900f4133066ab0c7.json
+  s_082ceaf214f715::t_e6000ff0301601 1-16
+.sqlx/query-f80c31f02f3298939c2ff834f6f60a7eb0d520d5f97f160f7d1fef4eb78c4aa8.json
+  s_082ceaf214f715::t_98e976e29be95c 1-15
+.sqlx/query-fae73b4ed6f3f7e6b2fb777a62dd8be2948c588b9360193c48c70dc2421cf82b.json
+  s_082ceaf214f715::t_a1bb81a3edc836 1-16
+.sqlx/query-fd09f0d5c1737634a8a4820a1beee3a5fdf9d87a6ed10e30ab383e4f281fe249.json
+  s_082ceaf214f715::t_8ef622b4fd0106 1-30
+Cargo.lock
+  s_082ceaf214f715::t_a2d99e80311980 2180-2202,11922-11976,14052,14054,19832-19837,21373-21384,22310,22312,22316,22325,25400,25500
+Cargo.toml
+  s_082ceaf214f715::t_8da4d41157d2dd 11,291-295,439,600
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_082ceaf214f715::t_95e470366b5108 41
+apps/web/src/features/teammate-sidebar/browser-test/people-fixture.ts
+  s_082ceaf214f715::t_16857a94dc4057 14,17-21,23-24,115-116,456,460,465-466,473,480,494,518,521,528,532,547,559
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.test.ts
+  s_082ceaf214f715::t_378288a3a650ae 2-6,9-12,16,21,27,37,49,59-60,62,165,173,177-178
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.ts
+  s_082ceaf214f715::t_29ed3a9882e28e 1-5,10-20,38-44,47-74,77,92,104,130,140,146,155,164,181,184-185,208,231
+crates/agent_code_mode/src/domain/reviews.rs
+  s_082ceaf214f715::t_481a63dff5c863 565-571,612,797-800,862-864
+crates/agent_code_mode/src/domain/reviews/test.rs
+  s_082ceaf214f715::t_c1286053fcb76a 738,1128,1164,1200-1203,1616
+crates/agent_code_mode/src/outbound/reviews/test.rs
+  s_082ceaf214f715::t_59aaf3943b6565 106-108,115
+crates/agent_harness/src/domain/app_connections.rs
+  s_082ceaf214f715::t_8f97901b0bb6f7 186-189
+crates/agent_harness/src/domain/app_connections/test.rs
+  s_082ceaf214f715::t_3442b057a98b8c 98
+crates/agent_harness/src/domain/owner_wakes.rs
+  s_082ceaf214f715::t_f58b293225285e 71-73,81,102-103,106-110,112-116,118-119
+crates/agent_harness/src/domain/owner_wakes/test.rs
+  s_082ceaf214f715::t_91693cf22538e0 51,60-63,78-82,84-85,90,92,98-99,221,223,232-233
+crates/agent_harness/src/domain/service/test/chat_reply/conversations/notifications.rs
+  s_082ceaf214f715::t_ce07049939a483 47
+crates/agent_harness/src/domain/service/test/notifications.rs
+  s_082ceaf214f715::t_f4a901916e75eb 177,182-183,185-194,215,220,230,253-254,300,333,361,400,432,485,527,538,563,598,648,703,741-742,770-797,799,909,1049,1185,1252-1259,1390,1447,1515
+crates/agent_harness/src/outbound/connected_apps/test.rs
+  s_082ceaf214f715::t_440dcb6e0a1270 138
+crates/agent_runtime_protocol/AGENTS.md
+  s_082ceaf214f715::t_fade46cf0d398e 16-21
+crates/agent_runtime_protocol/src/domain/action/test.rs
+  s_082ceaf214f715::t_989fe5da7d2431 558
+crates/agent_runtime_protocol/src/domain/notification.rs
+  s_082ceaf214f715::t_15968c4d1cc05f 8-9,11,17,21-57,60-65,67-72,74-79,82-83,89-96,101-103,107-201,489-490,495,505,507-511,515
+crates/agent_runtime_protocol/src/domain/notification/test.rs
+  s_082ceaf214f715::t_7fb530e2320ae6 20-29,46,64-66,71-73,79-88,92,96,99-129
+crates/agent_session/src/domain/action_history/test.rs
+  s_082ceaf214f715::t_837477fe3a8ece 226-234
+crates/agent_session/src/domain/notifications.rs
+  s_082ceaf214f715::t_7460a57219d751 5-7,18,22,30-66,86,89-91,94
+crates/agent_session/src/domain/notifications/test.rs
+  s_082ceaf214f715::t_c2591f36619ffb 9,21-24,28
+crates/agent_session/src/outbound/notifications.rs
+  s_082ceaf214f715::t_a51f73cb3f6ba3 22-23,29,136-142,144,164-165,175
+crates/agent_session/src/outbound/notifications/test.rs
+  s_082ceaf214f715::t_c0de76a81f8dbd 13,62,86,132,145,153,191,257,274,287,307,345,370,402,483-485,490-493,513-520
+crates/agent_session/src/outbound/postgres/test.rs
+  s_082ceaf214f715::t_edda5a103543c5 3639,3764
+crates/coding_agent_worker/AGENTS.md
+  s_082ceaf214f715::t_5ddc34594f917a 10-11
+crates/coding_agent_worker/Cargo.toml
+  s_082ceaf214f715::t_68ff39f09f9887 63
+crates/coding_agent_worker/src/config.rs
+  s_082ceaf214f715::t_31c3cd6383dad7 83-85
+crates/coding_agent_worker/src/herdr/acp_agent.rs
+  s_082ceaf214f715::t_176b25d22dc447 35,37,39,45-47,407-416,429,812-818,834,890-893,895-897,904,1025,1036,1049,1187,1202,1225,1306,1326,1352,1362
+crates/coding_agent_worker/src/herdr/acp_agent/credential.rs
+  s_082ceaf214f715::t_c54327c69900de 29,60
+crates/coding_agent_worker/src/herdr/acp_agent/credential/test.rs
+  s_082ceaf214f715::t_b8e347edf5c590 10-11,252,298,355
+crates/coding_agent_worker/src/herdr/acp_agent/test.rs
+  s_082ceaf214f715::t_c698cf3a5f23a1 413,533,667,784,887,1235,1284,1325,1354,1433
+crates/coding_agent_worker/src/herdr/mcp.rs
+  s_082ceaf214f715::t_3e11da03b496fa 4,89,106
+crates/coding_agent_worker/src/herdr/repositories.rs
+  s_082ceaf214f715::t_27b86aea4016ce 56
+crates/coding_agent_worker/src/herdr/store.rs
+  s_082ceaf214f715::t_cbd20cabe3d399 5,37
+crates/coding_agent_worker/src/main.rs
+  s_082ceaf214f715::t_4772a4066a0ba9 38,334-335
+crates/coding_agent_worker/src/outbound/agent_session.rs
+  s_082ceaf214f715::t_7dbc81f152ac2e 15
+crates/coding_agent_worker/src/outbound/link.rs
+  s_082ceaf214f715::t_53b4ae2624cc02 27
+crates/coding_agent_worker/src/outbound/stream.rs
+  s_082ceaf214f715::t_e4d674aed36de7 31
+crates/coding_agent_worker/src/private_file.rs
+  s_082ceaf214f715::t_1d7b0676208c30 1-32
+crates/coding_agent_worker/src/private_file/test.rs
+  s_082ceaf214f715::t_99460571920a69 1-74
+crates/coding_agent_worker/src/service.rs
+  s_082ceaf214f715::t_2c5bd662627018 30-32,90-92,96-98,101-103,105-106,170-171,176-177,184-185,207-212,232-233,249-250
+crates/coding_agent_worker/src/telemetry/operational.rs
+  s_082ceaf214f715::t_c464a426d4eda2 603
+crates/coding_agent_worker/src/tui/api.rs
+  s_082ceaf214f715::t_fe5360772c7c9f 12
+crates/coding_agent_worker/src/tui/config_form.rs
+  s_082ceaf214f715::t_36958e88d30520 358
+crates/folds/agent_fold/src/domain/fold/turn.rs
+  s_082ceaf214f715::t_27345be33b81bf 184,189,191
+crates/folds/agent_fold/src/domain/model/metadata.rs
+  s_082ceaf214f715::t_0224dba7cc00da 175
+crates/folds/agent_fold/src/domain/test/notifications.rs
+  s_082ceaf214f715::t_de12fc46c9684f 21,75,111,140,164,170-171,174-175,182,233,265,321,366,412,449,509
+crates/folds/agent_fold/src/domain/test/replay.rs
+  s_082ceaf214f715::t_76bc32963ea53f 709,824
+crates/folds/agent_fold/src/domain/transcript.rs
+  s_082ceaf214f715::t_92c7b8f53c05e7 3,24
+crates/folds/claude_fold/src/lib.rs
+  s_082ceaf214f715::t_81b3d86140ea83 12,99-101,140
+crates/folds/claude_fold/src/test.rs
+  s_082ceaf214f715::t_63736007af6944 63,156,238-241,260
+crates/folds/codex_fold/src/lib.rs
+  s_082ceaf214f715::t_ed53b2c7fa4577 13,76,80
+crates/folds/codex_fold/src/test.rs
+  s_082ceaf214f715::t_18d3914a040941 53,106,173
+crates/hosted_runtimes/src/domain/agent.rs
+  s_082ceaf214f715::t_d181eaec299f4a 36,70,73
+crates/hosted_runtimes/src/domain/fakes/release_channels.rs
+  s_082ceaf214f715::t_eb3463fa77e839 14,190-191,195,199
+crates/hosted_runtimes/src/domain/ports/release_channels.rs
+  s_082ceaf214f715::t_4b7b1c3bf2adf0 80-83
+crates/hosted_runtimes/src/domain/ports/runtime_releases.rs
+  s_082ceaf214f715::t_0cc20cc3fad950 36-37,42-74,76,79
+crates/hosted_runtimes/src/domain/runtime_admin.rs
+  s_082ceaf214f715::t_c525869fe6e81b 6-9,25,27,49-51,68,208-210,276-305,390-413,423-425,431
+crates/hosted_runtimes/src/domain/runtime_admin/test.rs
+  s_082ceaf214f715::t_8f5c1ef9be5cbd 113,128-129,134,137-146,148-161,163,241-259
+crates/hosted_runtimes/src/outbound/pg/release_channels.rs
+  s_082ceaf214f715::t_307a5da069fa01 392-397,400-405,410,421
+crates/hosted_runtimes/src/outbound/pg/test/release_channels.rs
+  s_082ceaf214f715::t_6ff8a0ce1716ae 652-682
+crates/imap_engine/AGENTS.md
+  s_082ceaf214f715::t_4bc9d212240e51 1-46
+crates/imap_engine/CLAUDE.md
+  s_082ceaf214f715::t_0727a4ecafeaa2 1
+crates/imap_engine/Cargo.toml
+  s_082ceaf214f715::t_d9d3b0aa4e74c2 1-50
+crates/imap_engine/LICENSE_EMAILENGINE.txt
+  s_082ceaf214f715::t_4c46429afce8a8 1-118
+crates/imap_engine/PROVENANCE.md
+  s_082ceaf214f715::t_95f863f099e0f6 1-253
+crates/imap_engine/catalog/providers.toml
+  s_082ceaf214f715::t_9013a3227e8fff 1-212
+crates/imap_engine/proptest-regressions/domain/service/test/folder_sync/address_space.txt
+  s_082ceaf214f715::t_d164d1d9781305 1-11
+crates/imap_engine/proptest-regressions/domain/sync_core/test/identity.txt
+  s_082ceaf214f715::t_6a1e7430893cf3 1-7
+crates/imap_engine/proptest-regressions/domain/sync_core/test/reconcile.txt
+  s_082ceaf214f715::t_a3c0fcd2a7f6c5 1-7
+crates/imap_engine/src/domain.rs
+  s_082ceaf214f715::t_ee8f15852f8e8e 1-14
+crates/imap_engine/src/domain/account_settings.rs
+  s_082ceaf214f715::t_e2aa255fddacde 1-213
+crates/imap_engine/src/domain/account_settings/test.rs
+  s_082ceaf214f715::t_ba2d0efee6aa13 1-132
+crates/imap_engine/src/domain/adaptive_idle.rs
+  s_082ceaf214f715::t_4f32b31374ed80 1-273
+crates/imap_engine/src/domain/adaptive_idle/test.rs
+  s_082ceaf214f715::t_c45be8731c6fe8 1-73
+crates/imap_engine/src/domain/bounce.rs
+  s_082ceaf214f715::t_2bb392cecd45c2 1-350
+crates/imap_engine/src/domain/bounce/corpus.rs
+  s_082ceaf214f715::t_e6ee04890c2186 1-187
+crates/imap_engine/src/domain/bounce/test.rs
+  s_082ceaf214f715::t_3fb8be252106d8 1-40
+crates/imap_engine/src/domain/bounce/text.rs
+  s_082ceaf214f715::t_6f0a5281a04025 1-126
+crates/imap_engine/src/domain/discovery.rs
+  s_082ceaf214f715::t_57f40478c178ef 1-205
+crates/imap_engine/src/domain/discovery/test.rs
+  s_082ceaf214f715::t_a7aced481565f4 1-50
+crates/imap_engine/src/domain/fingerprint.rs
+  s_082ceaf214f715::t_0f3ae85747dc39 1-84
+crates/imap_engine/src/domain/folder_health.rs
+  s_082ceaf214f715::t_386c4fe158a127 1-142
+crates/imap_engine/src/domain/folder_health/test.rs
+  s_082ceaf214f715::t_837b5947c4e88b 1-82
+crates/imap_engine/src/domain/ids.rs
+  s_082ceaf214f715::t_7588b8964e2441 1-419
+crates/imap_engine/src/domain/ids/test.rs
+  s_082ceaf214f715::t_b9f491bac427aa 1-74
+crates/imap_engine/src/domain/inbound.rs
+  s_082ceaf214f715::t_fff23bb88d5c82 1-231
+crates/imap_engine/src/domain/models.rs
+  s_082ceaf214f715::t_d30d897e4b1832 1-1132
+crates/imap_engine/src/domain/ports.rs
+  s_082ceaf214f715::t_67f89a7174e8d3 1-840
+crates/imap_engine/src/domain/server_features.rs
+  s_082ceaf214f715::t_871899133ae95b 1-29
+crates/imap_engine/src/domain/service.rs
+  s_082ceaf214f715::t_143d0521c7783c 1-1020
+crates/imap_engine/src/domain/service/actor.rs
+  s_082ceaf214f715::t_18742c74b97219 1-434
+crates/imap_engine/src/domain/service/admission.rs
+  s_082ceaf214f715::t_b64981e86dd0cc 1-156
+crates/imap_engine/src/domain/service/folder_sync.rs
+  s_082ceaf214f715::t_58b5839fdbdbb3 1-532
+crates/imap_engine/src/domain/service/folder_sync/arrivals.rs
+  s_082ceaf214f715::t_8122801236e3af 1-409
+crates/imap_engine/src/domain/service/folder_sync/catalog.rs
+  s_082ceaf214f715::t_23a99a56cb87f3 1-205
+crates/imap_engine/src/domain/service/folder_sync/changes.rs
+  s_082ceaf214f715::t_23b3482ce9bf74 1-117
+crates/imap_engine/src/domain/service/folder_sync/departures.rs
+  s_082ceaf214f715::t_19e84e498ad6b8 1-233
+crates/imap_engine/src/domain/service/folder_sync/folder.rs
+  s_082ceaf214f715::t_8448e51a97f1ce 1-428
+crates/imap_engine/src/domain/service/folder_sync/gmail_feeds.rs
+  s_082ceaf214f715::t_d660baa67611c7 1-437
+crates/imap_engine/src/domain/service/folder_sync/headers.rs
+  s_082ceaf214f715::t_e6c9f477ac438a 1-160
+crates/imap_engine/src/domain/service/folder_sync/maintenance.rs
+  s_082ceaf214f715::t_6fff21bd742067 1-44
+crates/imap_engine/src/domain/service/folder_sync/page_write.rs
+  s_082ceaf214f715::t_7a6359ac7124ad 1-162
+crates/imap_engine/src/domain/service/folder_sync/scan.rs
+  s_082ceaf214f715::t_e633f74f97e9d5 1-457
+crates/imap_engine/src/domain/service/host_notifications.rs
+  s_082ceaf214f715::t_43bd542997577e 1-201
+crates/imap_engine/src/domain/service/inbound.rs
+  s_082ceaf214f715::t_6755fcf5356e5c 1-363
+crates/imap_engine/src/domain/service/organization.rs
+  s_082ceaf214f715::t_b4414a422315d5 1-384
+crates/imap_engine/src/domain/service/organization/test.rs
+  s_082ceaf214f715::t_d229b6ff3a52e8 1-130
+crates/imap_engine/src/domain/service/recent.rs
+  s_082ceaf214f715::t_727e9d5e0dc2de 1-128
+crates/imap_engine/src/domain/service/scheduler.rs
+  s_082ceaf214f715::t_3ce821e0a56da6 1-158
+crates/imap_engine/src/domain/service/scheduler/test.rs
+  s_082ceaf214f715::t_d42a790b7f5711 1-101
+crates/imap_engine/src/domain/service/send.rs
+  s_082ceaf214f715::t_0cb201405e1980 1-652
+crates/imap_engine/src/domain/service/sync.rs
+  s_082ceaf214f715::t_f06d2c3c765cbf 1-339
+crates/imap_engine/src/domain/service/test.rs
+  s_082ceaf214f715::t_e7e9d493bc662f 1-702
+crates/imap_engine/src/domain/service/test/admission.rs
+  s_082ceaf214f715::t_7187ed36904a97 1-697
+crates/imap_engine/src/domain/service/test/credential_health.rs
+  s_082ceaf214f715::t_cb299b5004924e 1-620
+crates/imap_engine/src/domain/service/test/fake_server.rs
+  s_082ceaf214f715::t_edd25126477c03 1-791
+crates/imap_engine/src/domain/service/test/fakes.rs
+  s_082ceaf214f715::t_10108195169d82 1-1447
+crates/imap_engine/src/domain/service/test/fingerprint.rs
+  s_082ceaf214f715::t_5f96abf241747e 1-121
+crates/imap_engine/src/domain/service/test/folder_sync.rs
+  s_082ceaf214f715::t_b4dd1d9c8f11bc 1-2011
+crates/imap_engine/src/domain/service/test/folder_sync/address_space.rs
+  s_082ceaf214f715::t_a29b8474596058 1-521
+crates/imap_engine/src/domain/service/test/gmail.rs
+  s_082ceaf214f715::t_38355b5eaf095b 1-185
+crates/imap_engine/src/domain/service/test/idle.rs
+  s_082ceaf214f715::t_226b38a2cb0d5f 1-310
+crates/imap_engine/src/domain/service/test/interrupted_send.rs
+  s_082ceaf214f715::t_d309147a2c1fe8 1-468
+crates/imap_engine/src/domain/service/test/ownership.rs
+  s_082ceaf214f715::t_039c932d77e6b7 1-450
+crates/imap_engine/src/domain/service/test/reads.rs
+  s_082ceaf214f715::t_7b33807df46411 1-371
+crates/imap_engine/src/domain/service/test/send_lifetime.rs
+  s_082ceaf214f715::t_fd66d08b59defd 1-336
+crates/imap_engine/src/domain/service/test/sync_cost.rs
+  s_082ceaf214f715::t_929f31b97f5ead 1-441
+crates/imap_engine/src/domain/service/verification.rs
+  s_082ceaf214f715::t_b3e5e6a81333d8 1-69
+crates/imap_engine/src/domain/service/verification/test.rs
+  s_082ceaf214f715::t_56b95251e16bad 1-115
+crates/imap_engine/src/domain/sync_core.rs
+  s_082ceaf214f715::t_282fcaa4ea994f 1-170
+crates/imap_engine/src/domain/sync_core/identity.rs
+  s_082ceaf214f715::t_3d338633221cfc 1-252
+crates/imap_engine/src/domain/sync_core/plan.rs
+  s_082ceaf214f715::t_15e3215738ea2b 1-267
+crates/imap_engine/src/domain/sync_core/range.rs
+  s_082ceaf214f715::t_e5d3ad5666c32d 1-78
+crates/imap_engine/src/domain/sync_core/reconcile.rs
+  s_082ceaf214f715::t_8b35e9f12eccae 1-216
+crates/imap_engine/src/domain/sync_core/test.rs
+  s_082ceaf214f715::t_3d84156403fd7a 1-28
+crates/imap_engine/src/domain/sync_core/test/identity.rs
+  s_082ceaf214f715::t_063bb0e7f6f182 1-488
+crates/imap_engine/src/domain/sync_core/test/plan.rs
+  s_082ceaf214f715::t_8a5f31f9e121cd 1-440
+crates/imap_engine/src/domain/sync_core/test/range.rs
+  s_082ceaf214f715::t_88495a0c45b8cc 1-189
+crates/imap_engine/src/domain/sync_core/test/reconcile.rs
+  s_082ceaf214f715::t_d6806d6384d4f8 1-391
+crates/imap_engine/src/lib.rs
+  s_082ceaf214f715::t_eccedd1ee3e3b7 1-5
+crates/imap_engine/src/outbound.rs
+  s_082ceaf214f715::t_4c4effa2bd1f78 1-7
+crates/imap_engine/src/outbound/crypto.rs
+  s_082ceaf214f715::t_163698e95fe4eb 1-187
+crates/imap_engine/src/outbound/crypto/health.rs
+  s_082ceaf214f715::t_1b57aed09a15f3 1-107
+crates/imap_engine/src/outbound/crypto/test.rs
+  s_082ceaf214f715::t_07ed4168282af2 1-126
+crates/imap_engine/src/outbound/crypto/test/fleet.rs
+  s_082ceaf214f715::t_6de1df8dd884c8 1-146
+crates/imap_engine/src/outbound/discovery.rs
+  s_082ceaf214f715::t_78b73aeaaba99c 1-289
+crates/imap_engine/src/outbound/discovery/xml.rs
+  s_082ceaf214f715::t_856f299f0985c5 1-189
+crates/imap_engine/src/outbound/discovery/xml/test.rs
+  s_082ceaf214f715::t_62c85cb5fc4d71 1-68
+crates/imap_engine/src/outbound/network.rs
+  s_082ceaf214f715::t_b2480e3c4a496b 1-566
+crates/imap_engine/src/outbound/network/circuit.rs
+  s_082ceaf214f715::t_db759ab3419bd5 1-131
+crates/imap_engine/src/outbound/network/circuit/test.rs
+  s_082ceaf214f715::t_a4fde04103f85e 1-68
+crates/imap_engine/src/outbound/network/test.rs
+  s_082ceaf214f715::t_69bd6ad7f7b2f3 1-141
+crates/imap_engine/src/outbound/postgres.rs
+  s_082ceaf214f715::t_d5db47a70df3ee 1-748
+crates/imap_engine/src/outbound/postgres/acquisition.rs
+  s_082ceaf214f715::t_397033e857b73a 1-175
+crates/imap_engine/src/outbound/postgres/configuration_feed.rs
+  s_082ceaf214f715::t_82dc70c2635aff 1-73
+crates/imap_engine/src/outbound/postgres/folder_index.rs
+  s_082ceaf214f715::t_1e8b0378c6bd52 1-1892
+crates/imap_engine/src/outbound/postgres/location_fingerprints.sql
+  s_082ceaf214f715::t_49a543ccb41f78 1-50
+crates/imap_engine/src/outbound/postgres/reads.rs
+  s_082ceaf214f715::t_2ca6a2568f4816 1-68
+crates/imap_engine/src/outbound/postgres/settings.rs
+  s_082ceaf214f715::t_90fd18451e9373 1-158
+crates/imap_engine/src/outbound/postgres/storage.rs
+  s_082ceaf214f715::t_e90aca54179089 1-1279
+crates/imap_engine/src/outbound/postgres/storage/test.rs
+  s_082ceaf214f715::t_c3227b01badab5 1-31
+crates/imap_engine/src/outbound/postgres/test.rs
+  s_082ceaf214f715::t_b1b2cb3fd37e1b 1-1329
+crates/imap_engine/src/outbound/postgres/test/credential_health.rs
+  s_082ceaf214f715::t_97584118bd8f74 1-46
+crates/imap_engine/src/outbound/postgres/test/folder_index.rs
+  s_082ceaf214f715::t_13a5017e6f069c 1-2220
+crates/imap_engine/src/outbound/postgres/test/folder_index/audit4.rs
+  s_082ceaf214f715::t_d68f7fdf9631db 1-1003
+crates/imap_engine/src/outbound/postgres/test/reads.rs
+  s_082ceaf214f715::t_125463f80a7396 1-273
+crates/imap_engine/src/outbound/postgres/test/restart.rs
+  s_082ceaf214f715::t_a9747e77567491 1-125
+crates/imap_engine/src/outbound/postgres/test/send_lifetime.rs
+  s_082ceaf214f715::t_c4e2f5504cc495 1-148
+crates/imap_engine/src/outbound/postgres/test/sync_cost.rs
+  s_082ceaf214f715::t_21fc9d4d564414 1-63
+crates/imap_engine/src/outbound/postgres/test/verification.rs
+  s_082ceaf214f715::t_288580b9faf736 1-34
+crates/imap_engine/src/outbound/postgres/test_schema.sql
+  s_082ceaf214f715::t_78c2220b92d278 1-14
+crates/imap_engine/src/outbound/protocol.rs
+  s_082ceaf214f715::t_9fa964cbf349af 1-876
+crates/imap_engine/src/outbound/protocol/commands.rs
+  s_082ceaf214f715::t_20369581cb0b2f 1-186
+crates/imap_engine/src/outbound/protocol/commands/test.rs
+  s_082ceaf214f715::t_28668e0dc1ca8b 1-704
+crates/imap_engine/src/outbound/protocol/folder_reader.rs
+  s_082ceaf214f715::t_ef89d5889ed126 1-760
+crates/imap_engine/src/outbound/protocol/folder_reader/test.rs
+  s_082ceaf214f715::t_e808b82036071c 1-510
+crates/imap_engine/src/outbound/protocol/folder_roles.rs
+  s_082ceaf214f715::t_fa37322b10e72a 1-206
+crates/imap_engine/src/outbound/protocol/folder_roles/LICENSE.txt
+  s_082ceaf214f715::t_845d54d26479a7 1-16
+crates/imap_engine/src/outbound/protocol/folder_roles/names.rs
+  s_082ceaf214f715::t_f3e2034fbef152 1-824
+crates/imap_engine/src/outbound/protocol/folder_roles/test.rs
+  s_082ceaf214f715::t_8ff6f8bb5c85bd 1-101
+crates/imap_engine/src/outbound/protocol/gmail.rs
+  s_082ceaf214f715::t_61a19b3029e77a 1-91
+crates/imap_engine/src/outbound/protocol/gmail/test.rs
+  s_082ceaf214f715::t_28e5d2e63d71e6 1-41
+crates/imap_engine/src/outbound/protocol/identity.rs
+  s_082ceaf214f715::t_bf23a3142d03b0 1-187
+crates/imap_engine/src/outbound/protocol/idle.rs
+  s_082ceaf214f715::t_c9823b25f3b93f 1-33
+crates/imap_engine/src/outbound/protocol/login.rs
+  s_082ceaf214f715::t_951ac48f60b15c 1-69
+crates/imap_engine/src/outbound/protocol/login/test.rs
+  s_082ceaf214f715::t_10dcdbbdbfb475 1-66
+crates/imap_engine/src/outbound/protocol/message.rs
+  s_082ceaf214f715::t_36855c65de29d7 1-85
+crates/imap_engine/src/outbound/protocol/polling.rs
+  s_082ceaf214f715::t_4f6c97bdb8c89e 1-69
+crates/imap_engine/src/outbound/protocol/sent.rs
+  s_082ceaf214f715::t_cd1f741ee6cc2b 1-164
+crates/imap_engine/src/outbound/protocol/smtp.rs
+  s_082ceaf214f715::t_0d23c6887ba089 1-650
+crates/imap_engine/src/outbound/protocol/smtp/authentication_test.rs
+  s_082ceaf214f715::t_bc0828bd8816d4 1-58
+crates/imap_engine/src/outbound/protocol/smtp/extensions_test.rs
+  s_082ceaf214f715::t_c6f1695cb558c2 1-27
+crates/imap_engine/src/outbound/protocol/smtp/retry_test.rs
+  s_082ceaf214f715::t_7dcb8b14d5385f 1-302
+crates/imap_engine/src/outbound/protocol/smtp/reuse_test.rs
+  s_082ceaf214f715::t_9a651a6484d5c1 1-567
+crates/imap_engine/src/outbound/protocol/smtp/telemetry_test.rs
+  s_082ceaf214f715::t_1b5606d0aac920 1-107
+crates/imap_engine/src/outbound/protocol/smtp/timeout_test.rs
+  s_082ceaf214f715::t_296453c1945894 1-162
+crates/imap_engine/src/outbound/protocol/smtp/transcript_test.rs
+  s_082ceaf214f715::t_01996e8926e798 1-506
+crates/imap_engine/src/outbound/protocol/test.rs
+  s_082ceaf214f715::t_3dd9106e4b3600 1-987
+crates/imap_engine/src/outbound/protocol/test/authentication.rs
+  s_082ceaf214f715::t_e799e739c9e197 1-184
+crates/imap_engine/src/outbound/protocol/test/fault.rs
+  s_082ceaf214f715::t_0f62abcce60a7d 1-170
+crates/imap_engine/src/outbound/protocol/test/fence.rs
+  s_082ceaf214f715::t_5dccf75824fba5 1-38
+crates/imap_engine/src/outbound/protocol/test/gmail.rs
+  s_082ceaf214f715::t_c894783cb8fe6c 1-156
+crates/imap_engine/src/outbound/protocol/test/idle_gap.rs
+  s_082ceaf214f715::t_07250af08bf1c8 1-509
+crates/imap_engine/src/outbound/protocol/test/scale.rs
+  s_082ceaf214f715::t_635ddde7041ac3 1-555
+crates/imap_engine/src/outbound/protocol/test/submission.rs
+  s_082ceaf214f715::t_5d9dc4af105580 1-203
+crates/imap_engine/src/outbound/protocol/wire.rs
+  s_082ceaf214f715::t_5e5232ef22db89 1-151
+crates/imap_engine/src/outbound/provider_hint.rs
+  s_082ceaf214f715::t_e3dcec6fd563d4 1-140
+crates/imap_engine/src/outbound/provider_hint/test.rs
+  s_082ceaf214f715::t_23dc3c7f99686e 1-55
+crates/import/src/domain/service/workspace/events.rs
+  s_082ceaf214f715::t_4a760fecd94664 87-90,119-122,162-165
+crates/import/src/domain/service/workspace/run/test/events.rs
+  s_082ceaf214f715::t_baa1d9dc953f0b 51-54,372,374,423,583,757
+crates/import/src/domain/service/workspace/run/test/hubspot/cancel.rs
+  s_082ceaf214f715::t_149bb733a64bdc 33-36
+crates/macro_db_client/migrations/20261204205931_teammates_admin_audit.sql
+  s_082ceaf214f715::t_d5c7c7ef8f8f5a 1-24
+crates/macro_service_urls/src/lib.rs
+  s_082ceaf214f715::t_abfabd332eb0aa 895-903
+crates/teammate_guest_protocol/src/command.rs
+  s_082ceaf214f715::t_a689a1de2e9dcb 92-117,209-233
+crates/teammate_guest_protocol/src/test.rs
+  s_082ceaf214f715::t_e29efc66a64ec0 9-10,64,72-74,199-219
+crates/teammates_control/AGENTS.md
+  s_082ceaf214f715::t_c0850bcc012405 3-7,12-22,26-31,35,39-44
+crates/teammates_control/Cargo.toml
+  s_082ceaf214f715::t_3f1a8f128964a2 12,14,18,22,25,30,32,35
+crates/teammates_control/src/domain.rs
+  s_082ceaf214f715::t_011a5b350329e8 4,10,12,14-17
+crates/teammates_control/src/domain/areas/agents.rs
+  s_082ceaf214f715::t_cb86c44b65168a 23,32,44
+crates/teammates_control/src/domain/audit.rs
+  s_082ceaf214f715::t_e92efbb02f252a 1-61
+crates/teammates_control/src/domain/control_plane.rs
+  s_082ceaf214f715::t_3d745f2de1d99d 2,5,7-16,18-81,83-105,108-125,128-235,237,241,243,245-246,250-276,278,293-333
+crates/teammates_control/src/domain/control_plane/test.rs
+  s_082ceaf214f715::t_8f7399cdaf970d 1-124
+crates/teammates_control/src/domain/error.rs
+  s_082ceaf214f715::t_9d13f870da8e8b 18-20
+crates/teammates_control/src/domain/ports.rs
+  s_082ceaf214f715::t_5a70518eacc979 8-14,24-96
+crates/teammates_control/src/inbound/admin_router.rs
+  s_082ceaf214f715::t_b6435bb5bdbb69 2-4,8,10,14,16-17,33-56,58-63,66,70,76,78,82-103,112,122-124,127,136,148
+crates/teammates_control/src/inbound/admin_router/test.rs
+  s_082ceaf214f715::t_a66d518d64978d 2-3,25,27,29-31,33-34,36-38,61-65,139,148,178,216,245,253,255-271,273-284,286,300
+crates/teammates_control/src/lib.rs
+  s_082ceaf214f715::t_e7c7fc845aff44 15
+crates/teammates_control/src/outbound.rs
+  s_082ceaf214f715::t_24352a496552bf 3,5-6
+crates/teammates_control/src/outbound/pg_audit.rs
+  s_082ceaf214f715::t_0b61e028d0de63 1-74
+crates/teammates_control/src/outbound/pg_audit/test.rs
+  s_082ceaf214f715::t_822aa3eae21b5f 1-67
+crates/teammates_control/src/outbound/runtime.rs
+  s_082ceaf214f715::t_924b44a6f0176d 35
+crates/teammates_control/src/wire.rs
+  s_082ceaf214f715::t_8515b512182057 1-10
+crates/workspace-hack/Cargo.toml
+  s_082ceaf214f715::t_09ffbd05a8f3d9 38-39,52,98,115,125,219-220,234,282,299,309
+deny.toml
+  s_082ceaf214f715::t_cc222819608066 264
+docs/architecture/imap-engine.md
+  s_082ceaf214f715::t_9c34f199287694 1-921
+docs/design/agent-mailboxes.md
+  s_082ceaf214f715::t_9c6b4d6cef2f5a 185-203
+docs/design/agent-session-notifications.md
+  s_082ceaf214f715::t_806a4795e2f0d9 79-81,100-101
+docs/design/teammates-control-plane.md
+  s_082ceaf214f715::t_64dc3a5161dcce 556-584
+docs/development/ci.md
+  s_082ceaf214f715::t_d6b98c6ede8c70 95-96,172-177,191,246-247
+docs/development/infrastructure.md
+  s_082ceaf214f715::t_73ce8559a7d4b8 228-231,246
+docs/runbooks/db-migrator-runner.md
+  s_082ceaf214f715::t_997774836f9915 11
+docs/runbooks/email-focus.md
+  s_082ceaf214f715::t_a9d525bf04fe09 68,71-72
+docs/runbooks/firecracker-computers-rollout.md
+  s_082ceaf214f715::t_0985c219340919 405-407,413-418
+docs/runbooks/queues.md
+  s_082ceaf214f715::t_4ca92532432124 22,32-34
+docs/runbooks/regressions.md
+  s_082ceaf214f715::t_cf9317de601335 14-15
+docs/runbooks/teammates-prod-launch.md
+  s_082ceaf214f715::t_54aa1b00176032 40,85
+infra/k8s/observability/cluster/README.md
+  s_082ceaf214f715::t_7c897d2e19e62a 491-493
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_082ceaf214f715::t_509365fa58b4f3 5-6
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-dd-queue-alerts.yaml
+  s_082ceaf214f715::t_5c701d6bfa4699 3
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-email-focus.yaml
+  s_082ceaf214f715::t_54c29ec7c2efeb 3
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-prod-alerts.yaml
+  s_082ceaf214f715::t_ed69420683596a 3
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_082ceaf214f715::t_ea267babce82de 29
+infra/k8s/observability/cluster/manifests/prod/mimir/ConfigMap-mimir-rules.yaml
+  s_082ceaf214f715::t_d33cc451ee0430 25-26
+infra/k8s/observability/cluster/modules/derived-metrics/errors.nix
+  s_082ceaf214f715::t_41e9939563e837 345-352,368,424-431
+infra/k8s/observability/cluster/modules/grafana.nix
+  s_082ceaf214f715::t_d3df82e485bf49 429-461
+infra/stacks/email-suppression/index.ts
+  s_082ceaf214f715::t_cc3873abd1a6b2 10-13,71-93
+infra/stacks/monitoring/README.md
+  s_082ceaf214f715::t_6cd3f57b2fff71 117-121,125-127,140-149,155-157,172-186,289,291-293
+infra/stacks/monitoring/monitors/ai-providers.ts
+  s_082ceaf214f715::t_0ee8351c14e463 183,192,210
+infra/stacks/monitoring/monitors/dynamodb.ts
+  s_082ceaf214f715::t_765e07c2b7a29e 29-31,36
+infra/stacks/monitoring/monitors/graphql-soup.ts
+  s_082ceaf214f715::t_1ff6b10423747d 4-8,11-12,21-26,59,153,234-240,242,244-245,260-265,267,269,271-273,289-293,295,297-298
+infra/stacks/monitoring/monitors/load-balancer.ts
+  s_082ceaf214f715::t_ad4fcd00876c27 49-51,56
+infra/stacks/monitoring/monitors/queues.ts
+  s_082ceaf214f715::t_c9ffaf0d85aa65 1,43,54-56,58,120,131-132,138
+infra/stacks/monitoring/monitors/rds.ts
+  s_082ceaf214f715::t_7ed210d7c27808 120-121,126
+infra/stacks/monitoring/monitors/ses.ts
+  s_082ceaf214f715::t_643c086f4eb60e 9-11,22,24,55-58,63,65
+infra/stacks/monitoring/prod-monitor.ts
+  s_082ceaf214f715::t_f53e9cee85f1f3 48-52,87-91
+infra/stacks/notification-service/AGENTS.md
+  s_082ceaf214f715::t_beca068757c6aa 22-25
+infra/stacks/notification-service/index.ts
+  s_082ceaf214f715::t_858cab2a879678 17,210-217
+infra/stacks/notification-service/service.ts
+  s_082ceaf214f715::t_4281b89b0a0c60 526-582
+infra/stacks/observability/README.md
+  s_082ceaf214f715::t_1fdadfd2d16192 912
+infra/stacks/observability/nixos/grafana-provisioning/alerting.nix
+  s_082ceaf214f715::t_c0a41208edcac0 110,125-130,149-151,322-336,424-429,436-485
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/MAPPING.md
+  s_082ceaf214f715::t_62e0cdc7b45f33 135-137
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/queues.nix
+  s_082ceaf214f715::t_079de59b387bb7 78,83,88-89,101
+infra/stacks/observability/nixos/grafana-provisioning/datadog/MAPPING.md
+  s_082ceaf214f715::t_d473ce694196a9 36,92,95,99-101,195,737-740,742,856-857,861,863,865,903,905,907,909-911,913,915,917,919-922,924,926,928,930,932-934,1114,1116,1121,1123,1844-1845,1847,1951,1959
+infra/stacks/observability/nixos/grafana-provisioning/datadog/default.nix
+  s_082ceaf214f715::t_0c80a77b7d183d 5-8,550,579-590,596-599
+infra/stacks/observability/nixos/grafana-provisioning/datadog/dynamodb.nix
+  s_082ceaf214f715::t_8c63f21522a2a6 37-38,58-64,83,90-93,139-144
+infra/stacks/observability/nixos/grafana-provisioning/datadog/graphql-soup.nix
+  s_082ceaf214f715::t_1aa7d054e6a07c 62,65,68-69,71,75,83,85-90,93,96-99,104-122,124-125,133-137,139-143,195
+infra/stacks/observability/nixos/grafana-provisioning/datadog/load-balancer.nix
+  s_082ceaf214f715::t_0fc00a5f1ad1ee 2,22-27,89,97,103,105-108,116
+infra/stacks/observability/nixos/grafana-provisioning/datadog/logs.nix
+  s_082ceaf214f715::t_ad99abfce0251d 55
+infra/stacks/observability/nixos/grafana-provisioning/datadog/queues.nix
+  s_082ceaf214f715::t_5712734b042273 124
+infra/stacks/observability/nixos/grafana-provisioning/datadog/rds.nix
+  s_082ceaf214f715::t_ac3f96efea5b54 6-11,115-117,119,229
+infra/stacks/observability/nixos/grafana-provisioning/datadog/regressions.nix
+  s_082ceaf214f715::t_c5b2821e598d81 123,133
+infra/stacks/observability/nixos/grafana-provisioning/datadog/ses.nix
+  s_082ceaf214f715::t_a42d1fce7ae2ec 40,47-51,56,59,63
+infra/stacks/observability/nixos/grafana-provisioning/email-focus-dashboard.nix
+  s_082ceaf214f715::t_2a0e46f6a301e4 11-59,84-86
+infra/stacks/observability/nixos/grafana-provisioning/email-focus.nix
+  s_082ceaf214f715::t_67e0d59a36fb2e 10-11,238,295-317,319
+infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix
+  s_082ceaf214f715::t_be097ea1c3f546 33,541-542
+nix/macro-box/_agent.nix
+  s_082ceaf214f715::t_7c93de1fddb2d1 560-569,820-821,834-837
+nix/macro-box/_guest-daemon-test.nix
+  s_082ceaf214f715::t_10a1cb9bcd5726 12-16,41-43,74-76,112-126,128,136,148-160,176,183,213,316-318,390-392,433,492-534
+nix/macro-box/_guest.nix
+  s_082ceaf214f715::t_6253ba23c76161 123-132
+packages/teammate/PROMPTS.md
+  s_082ceaf214f715::t_93bf729ab9d1d1 86
+packages/teammate/behavior/agent/guards/index.ts
+  s_082ceaf214f715::t_37bdde8210c592 9,19-20
+packages/teammate/behavior/agent/guards/mail-wake.ts
+  s_082ceaf214f715::t_65c195fea6f53d 1-570
+packages/teammate/behavior/agent/guards/reply-run.ts
+  s_082ceaf214f715::t_ed0f2da0a70de9 100-103
+packages/teammate/behavior/agent/guards/test/mail-wake.test.ts
+  s_082ceaf214f715::t_4adb5e276745c4 1-545
+packages/teammate/behavior/capabilities/mailbox/arrivals.ts
+  s_082ceaf214f715::t_9823ea431d16e8 13,171-222
+packages/teammate/behavior/capabilities/mailbox/arrived-expected.md
+  s_082ceaf214f715::t_62419fd1a00e58 1-6
+packages/teammate/behavior/capabilities/mailbox/arrived.md
+  s_082ceaf214f715::t_7dac74121c4044 10-12
+packages/teammate/behavior/capabilities/mailbox/context.ts
+  s_082ceaf214f715::t_14f944fa110928 3,32-52
+packages/teammate/behavior/capabilities/mailbox/index.ts
+  s_082ceaf214f715::t_a744a9d3117e34 181-183
+packages/teammate/behavior/capabilities/mailbox/links.ts
+  s_082ceaf214f715::t_4711a1ea1d4eab 1-36
+packages/teammate/behavior/capabilities/mailbox/macro.ts
+  s_082ceaf214f715::t_fbb66032a30837 135-140
+packages/teammate/behavior/capabilities/mailbox/prompt.ts
+  s_082ceaf214f715::t_4949c21a03b74a 3,9-16,20-28
+packages/teammate/behavior/capabilities/mailbox/test/arrivals.test.ts
+  s_082ceaf214f715::t_31f889bf5f9d6f 261-265
+packages/teammate/behavior/capabilities/mailbox/test/links.test.ts
+  s_082ceaf214f715::t_f396fa0e5d8617 1-82
+packages/teammate/behavior/prompt/charter/macro.md
+  s_082ceaf214f715::t_5fd868c39ed1d0 49-51
+packages/teammate/behavior/prompt/charter/trust.md
+  s_082ceaf214f715::t_c310bf22433a92 12-16,50-58
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_082ceaf214f715::t_0050bd88178245 322-324,331-356,840-844,879-887,989-991
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_082ceaf214f715::t_a0a7b291d3f5d0 314-320
+packages/teammate/eval/arms.ts
+  s_082ceaf214f715::t_bcb8c48548249a 9,127
+packages/teammate/eval/fixture.ts
+  s_082ceaf214f715::t_8bff16698b9d07 20-21
+packages/teammate/eval/fixtures/browser.ts
+  s_082ceaf214f715::t_9c1542eaf8540a 1,3-4,7,64-111,216-234
+packages/teammate/eval/fixtures/chat.ts
+  s_082ceaf214f715::t_17e621e7fa0e97 199-206,480-504
+packages/teammate/eval/fixtures/common.ts
+  s_082ceaf214f715::t_078a67c84060a5 60
+packages/teammate/eval/fixtures/index.ts
+  s_082ceaf214f715::t_c51f3ee8b109ee 3-6,13,24
+packages/teammate/eval/fixtures/mail.ts
+  s_082ceaf214f715::t_f3ac96cfae9970 1-67
+packages/teammate/eval/site.ts
+  s_082ceaf214f715::t_bdc91f8c2b3a94 4-6,33-35,38-40,121-141,206-230
+packages/teammate/eval/test/eval.test.ts
+  s_082ceaf214f715::t_7a20463d2ab628 55,61,64,149,369-476
+packages/teammate/eval/world/mailbox.ts
+  s_082ceaf214f715::t_b56eb8a5fe8e72 2-4,29,31-50,53,56-70,93,96,103-111
+packages/teammate/eval/world/state.ts
+  s_082ceaf214f715::t_3f2bbc9aa7fc5a 53-54,112-113
+packages/teammate/index.ts
+  s_082ceaf214f715::t_bf10a0a792d3d3 41,685-686
+postmortems/2026/2026-12-05-pr14068-keep-git-output-out-of-the-worktree-span.md
+  s_082ceaf214f715::t_ea95d6357a94e0 1-42
+postmortems/2026/2026-12-05-pr14071-save-macrod-toml-by-replacing-it-not-truncating-it.md
+  s_082ceaf214f715::t_97c233b3b61a75 1-49
+postmortems/2026/2026-12-05-pr14073-stop-serving-when-the-embedders-stdout-is-gone.md
+  s_082ceaf214f715::t_7354dbd8b0d626 1-43
+postmortems/2026/2026-12-05-pr14130-give-the-ai-spend-cap-monitors-a-monthly-evaluation-window.md
+  s_082ceaf214f715::t_82888a428fd45d 1-56
+services/agent_harness_service/AGENTS.md
+  s_082ceaf214f715::t_d56fbe71037190 36-38
+services/agent_harness_service/src/config.rs
+  s_082ceaf214f715::t_15cab2eb0ec82c 45-48,227-228
+services/agent_harness_service/src/config/test.rs
+  s_082ceaf214f715::t_2da5adbc058983 99-100,188-189,375
+services/agent_harness_service/src/runtime_operations.rs
+  s_082ceaf214f715::t_8b85ab56d68893 24-25,43-52
+services/bots_service/goalert-bot/AGENTS.md
+  s_082ceaf214f715::t_e541a15f80074b 16-20
+services/bots_service/goalert-bot/README.md
+  s_082ceaf214f715::t_52e3791d847fd4 29-33,57-62,83-87,100,105-110,123-125
+services/bots_service/goalert-bot/src/format.ts
+  s_082ceaf214f715::t_5e3d38d290745b 7-12,237-281
+services/bots_service/goalert-bot/src/goalert-api.ts
+  s_082ceaf214f715::t_9b3f58252cc8bd 1-81
+services/bots_service/goalert-bot/src/goalert.ts
+  s_082ceaf214f715::t_5708020748a712 77,80-84
+services/bots_service/goalert-bot/src/index.ts
+  s_082ceaf214f715::t_7de6f186c4abe2 9,11,17,20,26,28-34,43-47,50-52,59-62,97,99-101,121-159,162-163,169,193-194,205-206,245,248-250
+services/bots_service/goalert-bot/src/server.ts
+  s_082ceaf214f715::t_5084d62fa42e40 2,5,14-15,24-30,33,35-40,45-56
+services/bots_service/goalert-bot/src/summary.ts
+  s_082ceaf214f715::t_b30f17cb04b8df 1-128
+services/bots_service/goalert-bot/src/traced.ts
+  s_082ceaf214f715::t_c0e289400c6e9b 3,5,75-106
+services/bots_service/goalert-bot/src/worker.ts
+  s_082ceaf214f715::t_953a9234bf0dd6 4,6,8-9,12-34,38-40,47-50,52-53,68-69,71,74-130,134-138,149,151-156,159,162,170-178
+services/bots_service/goalert-bot/test/goalert-api.test.ts
+  s_082ceaf214f715::t_8b79b1f7e9a44c 1-68
+services/bots_service/goalert-bot/test/summary.test.ts
+  s_082ceaf214f715::t_d4ea5c42927094 1-43
+services/bots_service/goalert-bot/test/webhook.test.ts
+  s_082ceaf214f715::t_dd32ae2ad5a101 4,7,36-58,61-63,69-84,246,252-264,271,278,280-297,302,305-310,316-325,332-525
+services/bots_service/goalert-bot/wrangler.jsonc
+  s_082ceaf214f715::t_2351cdb195d21c 11-12,29-30,42-53
+services/notification_service/AGENTS.md
+  s_082ceaf214f715::t_ad22e388dcc900 40-41
+tooling/teammates_admin/AGENTS.md
+  s_082ceaf214f715::t_77f7451351972b 6-7
+tooling/teammates_admin/src/control_plane.rs
+  s_082ceaf214f715::t_3175e214e77d86 1-77
+tooling/teammates_admin/src/guest.rs
+  s_082ceaf214f715::t_eca364939fe3ee 5-6,8,28,60-62,87-88,94,236,241
+tooling/teammates_admin/src/guest/agent.rs
+  s_082ceaf214f715::t_86ff10c73733d3 1-281
+tooling/teammates_admin/src/guest/agent/test.rs
+  s_082ceaf214f715::t_9fa62ad9edb4b9 1-289
+tooling/teammates_admin/src/guest/commands.rs
+  s_082ceaf214f715::t_f0d693694f7b20 12-13,23,32-34,46,82,92,300-341
+tooling/teammates_admin/src/guest/commands/test.rs
+  s_082ceaf214f715::t_8b624e92fc1a63 1,9-10,18,135,378,399-454
+tooling/teammates_admin/src/guest/test.rs
+  s_082ceaf214f715::t_737ed8a5260d57 21,281-282,539,591-592
+tooling/teammates_admin/src/harness.rs
+  s_082ceaf214f715::t_dc78df832586d3 5
+tooling/teammates_admin/src/main.rs
+  s_082ceaf214f715::t_757f73977e492b 14-15
+tooling/teammates_admin/src/runtime.rs
+  s_082ceaf214f715::t_ad8b1328eb4a39 24,114,118,130,145,171,196,199,208,211,214,220,223,230,233,240,267,270
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_082ceaf214f715::t_40fabd73be85f1 771-776
+tooling/xtask/crates/xtask_local/src/local/local_env/test.rs
+  s_082ceaf214f715::t_5bb50e36fe52c4 165
+tooling/xtask/crates/xtask_workflows/AGENTS.md
+  s_082ceaf214f715::t_79dd1a58a52cbc 39-41
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_082ceaf214f715::t_d7f06082ae1e9f 9
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout.rs
+  s_082ceaf214f715::t_3872d6ed26919e 1-6,56-57,75-76,108,110-112,173
+tooling/xtask/crates/xtask_workflows/src/workflows/alert_native_build_failures.rs
+  s_082ceaf214f715::t_8983d89291777a 10-11,29
+tooling/xtask/crates/xtask_workflows/src/workflows/connectors_e2e.rs
+  s_082ceaf214f715::t_842b375338e37e 46
+tooling/xtask/crates/xtask_workflows/src/workflows/dev_deploy_alert.rs
+  s_082ceaf214f715::t_7cee3658fe55f6 2
+tooling/xtask/crates/xtask_workflows/src/workflows/email_e2e_alert.rs
+  s_082ceaf214f715::t_05dd167203d625 7-8,39-41,51-53,211-214
+tooling/xtask/crates/xtask_workflows/src/workflows/email_e2e_alert/test.rs
+  s_082ceaf214f715::t_0a6ed9c6aec2dd 191-207
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_build.sh
+  s_082ceaf214f715::t_9b5a3234bab855 4
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_run.sh
+  s_082ceaf214f715::t_9f8846fcb08dbc 2,32-38,41,43-44,47
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_validate.sh
+  s_082ceaf214f715::t_7850bc40af85aa 2-3,14-26
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/alert_native_build_failures.sh
+  s_082ceaf214f715::t_6ad06bfc623e17 37
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/dev_deploy_alert.test.ts
+  s_082ceaf214f715::t_07289c3f5ebf5d 678,689,705,737,832,991,1000-1004
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/dev_deploy_alert.ts
+  s_082ceaf214f715::t_30f0b790a644a7 1-2,39-43,550-552,649-655,727-735,737,740
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/email_e2e_alert.test.ts
+  s_082ceaf214f715::t_c5659d14655a2d 535-554
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/email_e2e_alert.ts
+  s_082ceaf214f715::t_0f8cd0ac0579ec 11-14,55,155-159,586-588,704-710,714-715,745-747,764-767,780
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10992e26830a6728d9f379b43c8ef77eeb3243d3",
+  "prompts": {},
+  "sessions": {
+    "s_082ceaf214f715": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d595bb0-f919-450e-8d79-bb7ce8280afe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
