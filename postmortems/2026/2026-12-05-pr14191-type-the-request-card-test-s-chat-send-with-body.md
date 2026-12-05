@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14191
 title: "fix(teammate): type the request card test's chat send with Body"
 date: 2026-12-05
 area: "teammate"
@@ -13,7 +13,7 @@ source: written
 
 # fix(teammate): type the request card test's chat send with Body
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged _not yet_.
+[#14191](https://github.com/macro-inc/macro/pull/14191), merged _not yet_.
 
 ## Symptom
 
