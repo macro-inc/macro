@@ -105,6 +105,55 @@ render(
             renderContext={renderContext}
           />
         </div>
+        <div data-tool-row="edit-no-preview">
+          <Dynamic
+            component={
+              editPresentationHandler.render as Component<
+                Record<string, unknown>
+              >
+            }
+            tool={{
+              name: 'EditPresentation',
+              data: { documentId: DOCUMENT, operations: [{ op: 'setText' }] },
+            }}
+            response={{
+              name: 'EditPresentation',
+              data: {
+                documentId: DOCUMENT,
+                created: [],
+                structureChanged: false,
+                changedSlides: 'Slide 4 (id 259) ...',
+              },
+            }}
+            renderContext={renderContext}
+          />
+        </div>
+        <div data-tool-row="render-unavailable">
+          <Dynamic
+            component={
+              renderPresentationHandler.render as Component<
+                Record<string, unknown>
+              >
+            }
+            tool={{
+              name: 'RenderPresentation',
+              data: { documentId: DOCUMENT, slides: [7] },
+            }}
+            response={{
+              name: 'RenderPresentation',
+              data: {
+                documentId: DOCUMENT,
+                slideCount: 9,
+                images: [
+                  { fileId: 'render-7', slides: [7], width: 1568, height: 882 },
+                ],
+                omitted: [],
+                imagesShownOnce: 1,
+              },
+            }}
+            renderContext={renderContext}
+          />
+        </div>
       </main>
     </QueryClientProvider>
   ),
