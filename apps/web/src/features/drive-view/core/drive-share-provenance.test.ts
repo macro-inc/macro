@@ -94,6 +94,12 @@ describe('drive-share-provenance', () => {
       )
     ).toBe(undefined);
     expect(driveShareProvenanceChip(undefined)).toBe(undefined);
+
+    // A kind this client doesn't know yet shows no chip instead of throwing.
+    const fromNewerServer: DriveShareProvenance = JSON.parse(
+      '{"entityType":"document","entityId":"8","kind":"group_dm"}'
+    );
+    expect(driveShareProvenanceChip(fromNewerServer)).toBe(undefined);
   });
 
   it('keeps chipless direct messages and group chats in their share sources', () => {

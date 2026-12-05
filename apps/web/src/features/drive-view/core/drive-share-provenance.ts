@@ -52,7 +52,8 @@ export type DriveShareProvenanceChip =
  * The chip for a redesign row's share, or none. A direct message shows none,
  * and so does a group chat: a channel with no name of its own. An item shared
  * both in a direct message and a channel shows none either: the server
- * answers with the most direct grant, the direct message.
+ * answers with the most direct grant, the direct message. A kind from a newer
+ * server shows none.
  */
 export function driveShareProvenanceChip(
   provenance: DriveShareProvenance | undefined
@@ -70,7 +71,7 @@ export function driveShareProvenanceChip(
       kind: 'team',
       name: provenance.teamName?.trim() || undefined,
     }))
-    .exhaustive();
+    .exhaustive(() => undefined);
 }
 
 export const DRIVE_SHARE_SOURCE_FACET_ID = 'share-source';
