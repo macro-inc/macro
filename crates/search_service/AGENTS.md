@@ -396,8 +396,11 @@ per-entity-type search plus a unified search across them — mounted into
   `simple_unified/test/paging.rs` pages through simulated sources that sort as
   their searches do.
 - Find in a channel reads `from:` in the web app and sends its people as
-  `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
-  query (`channel_search_terms`), and its builder opts in with
+  `/search/channel`'s `sender_ids`; a typed name also asks for the matching
+  members' messages (`sender_ids`) and for the messages mentioning them or
+  items of that name (`mentions`, the index's `<type>:<id>` keys). With
+  `sender_ids` or `mentions` the endpoint needs no query
+  (`channel_search_terms`), and its builder opts in with
   `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
   over the requested channel ids (`ids_only`). Unified search opts in too,
   over the caller's channels, so a sender alone lists their messages there.

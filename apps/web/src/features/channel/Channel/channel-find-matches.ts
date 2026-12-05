@@ -133,6 +133,11 @@ export type ChannelFindServerHits = {
   total: number;
   /** Every page is read. */
   complete: boolean;
+  /**
+   * Whether `total` is every hit: the index counts exactly only so far
+   * (10,000 hits), and past it says "at least".
+   */
+  exact?: boolean;
 };
 
 export type ChannelFindMatches = {

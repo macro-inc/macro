@@ -52,6 +52,8 @@ import {
 } from './channel-find-query';
 
 const SEARCH_PAGE_SIZE = 50;
+/** The index counts hits exactly up to this many (OpenSearch's default). */
+const INDEX_EXACT_COUNT = 10_000;
 /** How long typing rests before the channel search is asked. */
 const SEARCH_DEBOUNCE_MS = 250;
 /**
@@ -249,6 +251,8 @@ export function createChannelLiveFindWith(
   let retryFailedNames = () => {};
   let loadedOnly: Accessor<number> = () => 0;
   let afterStep = () => {};
+  let atKnownEnd = () => false;
+  let pendingStep = false;
 
   // A step to a match that isn't rendered yet loads its window or thread;
   // the bar shows it until the match renders, and closing it stops it.
@@ -256,12 +260,14 @@ export function createChannelLiveFindWith(
   let stopWaiting: (() => void) | undefined;
   const waitForRender = (messageId: string) => {
     stopWaiting?.();
-    const root = options.root();
     const selector = `[data-message-id="${messageId}"]`;
-    if (!root || root.querySelector(selector)) return;
+    // The list can be replaced while a window loads, so each check reads
+    // the list on screen now.
+    const rendered = () => !!options.root()?.querySelector(selector);
+    if (!options.root() || rendered()) return;
     setRevealing(true);
     const observer = new MutationObserver(() => {
-      if (root.querySelector(selector)) done();
+      if (rendered()) done();
     });
     const timer = setTimeout(done, REVEAL_TIMEOUT_MS);
     function done() {
@@ -270,7 +276,7 @@ export function createChannelLiveFindWith(
       stopWaiting = undefined;
       setRevealing(false);
     }
-    observer.observe(root, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true });
     stopWaiting = done;
   };
   onCleanup(() => stopWaiting?.());
@@ -477,6 +483,23 @@ export function createChannelLiveFindWith(
       // A step near the last match known reads the next page, one at a
       // time, from the search whose last hit is the newest unread frontier:
       // its next page is what can list the matches after it.
+      // A step past the last match known waits for the page being read,
+      // and takes place as it lands, rather than being lost.
+      atKnownEnd = () =>
+        activeIndex() > 0 &&
+        activeIndex() >= results().length &&
+        !serverComplete();
+      createEffect(
+        on(
+          () => results().length,
+          (length) => {
+            if (!pendingStep || activeIndex() >= length) return;
+            pendingStep = false;
+            untrack(() => stepOlder());
+          },
+          { defer: true }
+        )
+      );
       afterStep = () => {
         const index = activeIndex();
         if (index === 0 || results().length - index > STEP_PAGE_THRESHOLD)
@@ -537,6 +560,7 @@ export function createChannelLiveFindWith(
         if (answers.every((answer) => answer.complete)) return true;
         return (
           answers.length === 1 &&
+          contentSearch.answer()?.exact !== false &&
           !!contentSearch.answer() &&
           !sendersRequest() &&
           !mentionsRequest()
@@ -594,11 +618,17 @@ export function createChannelLiveFindWith(
     step();
   };
   // Older matches page in on the steps toward them (the bar's next).
-  const stepOlder = () => {
+  function stepOlder() {
+    if (atKnownEnd()) {
+      pendingStep = true;
+      afterStep();
+      return;
+    }
     stepFromStart(controller.next)();
     afterStep();
-  };
+  }
   const close = () => {
+    pendingStep = false;
     if (revealing()) options.cancelReveal?.();
     stopWaiting?.();
     controller.close();
@@ -614,6 +644,10 @@ export function createChannelLiveFindWith(
     ...controller,
     loadedOnly: () => loadedOnly(),
     isRevealing: revealing,
+    setQuery: (value) => {
+      pendingStep = false;
+      controller.setQuery(value);
+    },
     open,
     close,
     next: stepOlder,
@@ -660,10 +694,12 @@ function useChannelFindSearch(
           isChannelMessageEntity(entity) && entity.channelId === channelId()
       )
       .map((entity) => channelFindHit(entity.messageId, entity.threadId));
+    const total = data.totalCount ?? hits.length;
     return {
       hits,
-      total: data.totalCount ?? hits.length,
+      total,
       complete: !query.hasNextPage,
+      exact: total < INDEX_EXACT_COUNT,
     };
   });
   return {

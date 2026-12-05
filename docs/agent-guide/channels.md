@@ -1189,23 +1189,39 @@ naming no one matches nothing.
 
 With the `find-in-view-channels` flag on (`createChannelLiveFind`), the bar
 finds as you type and never changes the channel: no scroll, reload, loading
-state or refetch of the timeline while typing. The loaded timeline messages
-and their replies (each thread's cached replies, else its preview) match at
-once, a word's start ignoring case, a phrase for several words, `from:`
-applied (`matchLoadedChannelMessages`); `/search/channel` is asked 250 ms
-after typing rests and adds the full count and the older hits, merged in the
-same thread order with each message once (`mergeChannelFindHits`). The count
-reads `41` until a step and `3/41` after. Every match on screen is
-highlighted with the CSS Custom Highlight API (`createFindHighlights`,
-`::highlight(find-match)` and `find-match-active` under
-`[data-find-highlights]`), redrawn when rows mount, without touching message
-DOM. Enter and Shift+Enter step through `goToMessage` (a reply opens its
-thread), as do `Cmd+G` and `Cmd+Shift+G` while the field has the focus.
-Escape closes the bar, clears the highlights and gives the focus to the
-message list. **Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in
-the channel, open the Search view on `in:#channel` (bound to the channel's
-id, `searchChannelOperator`) and the typed text. With the flag off the bar is
-the search above, run on Enter.
+state or refetch of the timeline while typing. It matches what a message row
+shows: the sender's name, the body with mentions as their names, and the
+items mentioned or attached (by the names the on-device cache gives them,
+through Quick Access), in the loaded timeline messages and their replies
+(each thread's cached replies, else its preview), at once
+(`matchLoadedChannelMessages`; a word's start ignoring case, a phrase for
+several words, `from:` applied). 250 ms after typing rests it asks
+`/search/channel` for the first page only of each search the text needs: the
+words, the members whose names match (`sender_ids`), and the messages
+mentioning them or the named items (`mentions`); they merge in the same
+thread order with each message once (`mergeChannelFindHits`). Nothing reads
+further pages until a step within five of the last match known reads the
+next, one page at a time; a step past the last waits for it. The count reads
+`41` until a step and `3 of 41` after, `50+` while more pages exist and the
+total isn't exact (several searches, or 10,000 hits and more), and `No
+matches`; a match only the loaded messages show (an attachment's name, or a
+mention while the server can't list mentions) is counted under the bar as
+found in loaded messages only. Every match on screen is highlighted with the
+CSS Custom Highlight API (`createFindHighlights`, `::highlight(find-match)`
+and `find-match-active` under `[data-find-highlights]`), in the sender's name
+(`data-find-text`), the body and its chips, and the attachments, redrawn when
+rows mount, without touching message DOM. Enter and Shift+Enter step through
+`goToMessage` (a reply opens its thread), as do `Cmd+G` and `Cmd+Shift+G`
+while the field has the focus; a step whose match isn't rendered shows a
+spinner in the count until it is. Escape closes the bar, stops a step's
+window load and the requests in flight, clears the highlights and gives the
+focus to the message list; reopening on the same text reuses the pages read.
+**Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in the channel,
+open the Search view on `in:#channel` (bound to the channel's id,
+`searchChannelOperator`) and the typed text. With the flag off the bar is
+the search above, run on Enter. Its backend-free large-channel suite (200,000
+messages, every request counted) is
+`bunx playwright test --config src/features/channel/Channel/find-browser-test/playwright.config.ts`.
 
 ## Message scrolling and navigation
 
