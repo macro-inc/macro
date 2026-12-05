@@ -27,10 +27,10 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use agent_runtime_protocol_core::channel::Channel;
 use agent_runtime_protocol_core::schema::v0::{
     ACCEPTS_AGENTS_CHANGED, RUNTIME_ACCEPTS_HEADER, ToRuntimeMessage, ToServerMessage,
 };
-use agent_runtime_protocol_outbound::websocket::connect_socket;
 use axum::Router;
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRef, State};
@@ -41,14 +41,6 @@ use axum::routing::get;
 use harness_id::HarnessId;
 use tokio::time::Instant;
 use tracing::Instrument as _;
-use {
-    agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED,
-    agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT,
-    agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY,
-    agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER,
-    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
-    agent_runtime_protocol_core::schema::v0::ToServerMessage,
-};
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::HarnessOnly,

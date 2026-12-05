@@ -320,10 +320,7 @@ where
         return Ok(None);
     };
     let url = catalog
-        .bundle_url(
-            &release,
-            crate::release_rollout::BUNDLE_URL_LIFETIME,
-        )
+        .bundle_url(&release, crate::release_rollout::BUNDLE_URL_LIFETIME)
         .await
         .map_err(RuntimeAdminError::Catalog)?;
     Ok(Some(release.bundle(url)))

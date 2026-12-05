@@ -30,7 +30,9 @@ mod stderr_tail;
 /// person's computer, the teammate guest daemon on an agent's (the image's
 /// unit names, `nix/macro-box`).
 #[cfg(feature = "fleet")]
-pub(crate) fn daemon_restart(role: hosted_runtimes_core::enrollment::ComputerRole) -> [&'static str; 3] {
+pub(crate) fn daemon_restart(
+    role: hosted_runtimes_core::enrollment::ComputerRole,
+) -> [&'static str; 3] {
     use hosted_runtimes_core::enrollment::ComputerRole;
     let unit = match role {
         ComputerRole::Person => "macrod.service",

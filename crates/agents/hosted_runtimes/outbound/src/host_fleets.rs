@@ -11,6 +11,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::configured_fleet::ConfiguredFleet;
+use crate::firecracker_fleet::{FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError};
+use crate::guest_runtime_update::{GuestSocketRuntimeUpdate, GuestSocketUpdateError};
+use firecracker_host_api::client::HostEndpoint;
 use hosted_runtimes_core::guest::command::SharedGuestCommands;
 use hosted_runtimes_core::ids::{ComputerId, HostId};
 use hosted_runtimes_core::image::{GuestImage, GuestImages};
@@ -19,16 +23,6 @@ use hosted_runtimes_core::ports::{FleetHandle, Fleets};
 use hosted_runtimes_core::runtime_update::{
     GuestRuntimeUpdate, GuestRuntimeUpdateReport, RuntimeBundle, RuntimeUpdateProgress,
 };
-use crate::configured_fleet::ConfiguredFleet;
-use crate::firecracker_fleet::{
-    FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError,
-};
-use crate::guest_runtime_update::{GuestSocketRuntimeUpdate, GuestSocketUpdateError};
-use firecracker_host_api::client::HostEndpoint;
-use hosted_runtimes_core::ids::HostId;
-use hosted_runtimes_core::image::{GuestImage, GuestImages};
-use hosted_runtimes_core::models::{ControlPlaneId, HostRecord};
-use hosted_runtimes_core::ports::{FleetHandle, Fleets};
 
 #[cfg(test)]
 mod test;

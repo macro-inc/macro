@@ -11,7 +11,7 @@ use hosted_runtimes_core::moves::MoveStage as DomainMoveStage;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "computer_timer_kind", rename_all = "snake_case")]
 pub(crate) enum TimerKind {
-    MacrodMissing,
+    DaemonMissing,
     RestartDue,
     PowerOnRetry,
     CapacityChanged,
@@ -22,7 +22,7 @@ pub(crate) enum TimerKind {
 impl From<TimerKind> for DomainTimerKind {
     fn from(value: TimerKind) -> Self {
         match value {
-            TimerKind::MacrodMissing => Self::MacrodMissing,
+            TimerKind::DaemonMissing => Self::DaemonMissing,
             TimerKind::RestartDue => Self::RestartDue,
             TimerKind::PowerOnRetry => Self::PowerOnRetry,
             TimerKind::CapacityChanged => Self::CapacityChanged,
@@ -35,7 +35,7 @@ impl From<TimerKind> for DomainTimerKind {
 impl From<DomainTimerKind> for TimerKind {
     fn from(value: DomainTimerKind) -> Self {
         match value {
-            DomainTimerKind::MacrodMissing => Self::MacrodMissing,
+            DomainTimerKind::DaemonMissing => Self::DaemonMissing,
             DomainTimerKind::RestartDue => Self::RestartDue,
             DomainTimerKind::PowerOnRetry => Self::PowerOnRetry,
             DomainTimerKind::CapacityChanged => Self::CapacityChanged,

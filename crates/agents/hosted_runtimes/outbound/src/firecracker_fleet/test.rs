@@ -613,7 +613,10 @@ async fn restarting_an_agents_daemon_runs_systemctl_as_root_and_fails_on_a_nonze
     let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
 
     let error = fleet
-        .restart_daemon(COMPUTER_ID, hosted_runtimes_core::enrollment::ComputerRole::Agent)
+        .restart_daemon(
+            COMPUTER_ID,
+            hosted_runtimes_core::enrollment::ComputerRole::Agent,
+        )
         .await
         .unwrap_err();
 

@@ -296,11 +296,7 @@ async fn a_redelivery_is_refused_unless_the_running_agent_can_take_it() {
     let away = running_agent_computer(&operator).await;
     operator
         .repo
-        .apply(
-            away,
-            crate::lifecycle::Event::GuestDisconnected,
-            now(),
-        )
+        .apply(away, crate::lifecycle::Event::GuestDisconnected, now())
         .await
         .unwrap();
     assert_eq!(

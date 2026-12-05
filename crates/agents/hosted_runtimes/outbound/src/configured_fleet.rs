@@ -2,6 +2,8 @@
 //! Docker host its control plane's environment configures. There is no
 //! fallback between them.
 
+use crate::docker_fleet::{DockerFleet, DockerFleetError};
+use crate::firecracker_fleet::{FirecrackerFleet, FirecrackerFleetError};
 use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::GuestImage;
