@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14183
 title: "fix(notifications): say what a message of only attachments sent"
 date: 2026-12-05
 area: "notifications"
@@ -22,6 +22,8 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/views/inbox/utils.test.ts"
   - "apps/web/src/features/next-soup/soup-view/views/inbox/utils.ts"
   - "apps/web/src/features/notifications-inbox/AGENTS.md"
+  - "apps/web/src/features/notifications-inbox/browser-test/message-previews.browser.e2e.ts"
+  - "apps/web/src/features/notifications-inbox/browser-test/notifications-view.tsx"
   - "apps/web/src/features/notifications-inbox/primitives/describe-row.test.ts"
   - "apps/web/src/features/notifications-inbox/primitives/describe-row.ts"
   - "apps/web/src/features/notifications/notification-metadata.ts"
@@ -69,14 +71,14 @@ paths:
   - "services/notification_service/src/api/user_notification/test.rs"
   - "static_assets/schema.graphql"
   - "tooling/notification_sandbox/src/main.rs"
-  - "postmortems/2026/2026-12-05-pr0-say-what-an-attachment-only-message-sent.md"
+  - "postmortems/2026/2026-12-05-pr14183-say-what-an-attachment-only-message-sent.md"
 severity: user-facing
 source: written
 ---
 
 # fix(notifications): say what a message of only attachments sent
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14183](https://github.com/macro-inc/macro/pull/14183), opened 2026-12-05.
 
 ## Symptom
 
