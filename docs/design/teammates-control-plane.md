@@ -85,6 +85,7 @@ enum RuntimeCommand {
     SetDesired { choice: RuntimeChoice /* Newest | Version */, expected: Option<Version> },
     Update { computer: ComputerId, bundle: RuntimeBundle, confirm: ComputerId },
     Status { id: Uuid },
+    Abandon { id: Uuid, reason: AbandonReason /* Recreate | Other */, confirm: Uuid },
 }
 ```
 

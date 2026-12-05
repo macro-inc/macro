@@ -104,7 +104,9 @@ computer 01a246a9-2b6a-73e0-934b-4dd0ef66f7c8 of team 019a2655-62e5-7e3d-9c94-77
 ### runtime and channels
 
 `runtime desired`, `set-desired <version|newest>`, `update` (one computer, to
-try a build) and `status <update id>`. `channels` manages release channels:
+try a build), `status <update id>` and `abandon <update id> --reason
+<recreate|other>` (end an update its guest never started, so it stops holding
+its computer). `channels` manages release channels:
 `list`, `show`, `create`, `edit`, `set-candidate`, `set-target`, `promote`,
 `pause`, `resume` and `pin`. Both are covered in the
 [rollout runbook](firecracker-computers-rollout.md).
@@ -210,6 +212,10 @@ dry run: nothing changed; removing would release agent a7014d28…: computer 01a
 - It is refused (exit 5) if the teammate's status or computer changed since
   `show`: read it again.
 - Running it again finishes a removal that stopped part way.
+- A runtime update still pending on the computer holds its release, and the
+  removal fails until the update ends. If `runtime status <update id>` shows
+  it pending on a guest that never started it, `runtime abandon <update id>
+  --reason recreate` ends it ([rollout runbook](firecracker-computers-rollout.md)).
 
 **Recreate.** The harness sends the owner's own Members invite as the owner.
 The teammate joins their team as theirs, and its computer is bought on their

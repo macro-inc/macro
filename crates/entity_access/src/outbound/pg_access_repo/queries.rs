@@ -61,6 +61,25 @@ mod typed_owner_test;
 #[derive(Debug, Clone)]
 pub struct SourceIds(pub Vec<String>);
 
+/// Whether an anyone-with-the-link share (`linkShare = 'PUBLIC'`) grants its
+/// level. A team link (`linkShare = 'TEAM'`) grants the owner's teammates
+/// either way: it names who may open the link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicLinks {
+    /// A public link grants its level to anyone who opens it.
+    Grant,
+    /// Only a relationship with the entity grants access: ownership, a share,
+    /// a team, project or channel grant, or a team link.
+    Ignore,
+}
+
+impl PublicLinks {
+    /// Bound into the queries as the condition a public link must also meet.
+    fn grants(self) -> bool {
+        self == Self::Grant
+    }
+}
+
 type UserSourceIdsKey = (DatabaseKey, String);
 type UserSourceIds = Result<Arc<SourceIds>, Arc<sqlx::Error>>;
 

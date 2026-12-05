@@ -29,8 +29,9 @@ fn rollout_batch(
     }
 }
 use crate::domain::runtime_update::{
-    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAbandoned,
+    RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult,
+    RuntimeUpdates,
 };
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
@@ -689,6 +690,87 @@ impl RuntimeUpdates for PgComputerRepo {
         }
         tx.commit().await?;
         Ok(true)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.abandon_stored", skip_all, fields(update_id = %id), err)]
+    async fn abandon_runtime_update(
+        &self,
+        id: Uuid,
+    ) -> Result<RuntimeUpdateAbandoned, PgComputerError> {
+        let mut tx = self.pool.begin().await?;
+        // The computer's row first, as finishing an update takes it: what
+        // the computer runs may be forgotten below.
+        let computer = sqlx::query_scalar!(
+            r#"
+            SELECT computer.id FROM hosted_runtime computer
+            JOIN agent_runtime_update request ON request.computer_id = computer.id
+            WHERE request.id = $1
+            FOR UPDATE OF computer
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(computer) = computer else {
+            return Ok(RuntimeUpdateAbandoned::NotFound);
+        };
+        // Under the request's lock, a lease holder's stamps and outcome
+        // wait for this decision, and find the request settled after it.
+        let Some(request) = sqlx::query!(
+            r#"
+            SELECT outcome, lease_holder IS NOT NULL AS "leased!",
+                   (fenced_at IS NOT NULL OR restarted_at IS NOT NULL
+                    OR back_online_at IS NOT NULL OR from_version IS NOT NULL) AS "started!"
+            FROM agent_runtime_update WHERE id = $1
+            FOR UPDATE
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(RuntimeUpdateAbandoned::NotFound);
+        };
+        if let Some(outcome) = request.outcome {
+            let outcome: RuntimeUpdateOutcome = outcome.parse().map_err(|_| {
+                PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+            })?;
+            return Ok(match outcome {
+                RuntimeUpdateOutcome::Abandoned => RuntimeUpdateAbandoned::Abandoned,
+                outcome => RuntimeUpdateAbandoned::Settled(outcome),
+            });
+        }
+        if request.started {
+            return Ok(RuntimeUpdateAbandoned::Started);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE agent_runtime_update
+            SET outcome = 'abandoned', source_url = NULL, lease_holder = NULL,
+                finished_at = now()
+            WHERE id = $1
+            "#,
+            id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        // A lease may have sent it to the guest, whose transaction could
+        // still run after a lost connection: what the computer runs is
+        // unknown until a later update says.
+        if request.leased {
+            sqlx::query!(
+                r#"
+                UPDATE hosted_runtime
+                SET runtime_version = NULL, runtime_bundle = NULL, runtime_digest = NULL
+                WHERE id = $1
+                "#,
+                computer,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(RuntimeUpdateAbandoned::Abandoned)
     }
 
     async fn forget_runtime_version(
