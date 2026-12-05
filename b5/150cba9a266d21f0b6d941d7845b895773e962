@@ -1,0 +1,29 @@
+connect/tooling/import/code/run
+  s_3dbd56d26d6784::t_47d78efa46d409 1-246
+connect/tooling/import-from-macro-connect.sh
+  s_b463fef64282d1::t_d65eeb7f81e599 2,4,6-11,14-15,19-29,31-33,36-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b5150cba9a266d21f0b6d941d7845b895773e962",
+  "prompts": {},
+  "sessions": {
+    "s_3dbd56d26d6784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60b1fecb-25a3-407b-92ff-cc72ed88ebb6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
