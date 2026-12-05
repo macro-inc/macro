@@ -65,7 +65,7 @@ function SheetTile(
   );
   return (
     <Button
-      variant={rest['aria-pressed'] ? 'primary' : 'ghost'}
+      variant="ghost"
       size="sm"
       class={cn(
         'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5',
@@ -100,7 +100,7 @@ export function RibbonButton(props: ButtonProps) {
   }
   return (
     <Button
-      variant={local['aria-pressed'] ? 'primary' : 'ghost'}
+      variant="ghost"
       size="icon-sm"
       aria-pressed={local['aria-pressed']}
       class={cn('size-6 rounded-md p-1 [&_svg]:size-4', local.class)}
@@ -691,7 +691,7 @@ export function RibbonPopover(props: {
           sheet
             ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5'
             : large()
-              ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
+              ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
               : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
         }
         // The open menu says what the control is; a tooltip would cover it.
@@ -722,11 +722,11 @@ export function RibbonPopover(props: {
           <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
             {props.icon}
           </span>
-          <span class="flex min-w-0 max-w-full items-center gap-0.5">
-            <span class="line-clamp-2 min-w-0">
-              {props.text ?? props.label}
-            </span>
-            <CaretDown class="size-2.5 shrink-0 opacity-60" />
+          {/* The ▾ flows with the words, so a long caption wraps whole
+              ("Insert / Placeholder ▾") instead of being cut. */}
+          <span class="line-clamp-2 min-w-0 max-w-full">
+            {props.text ?? props.label}{' '}
+            <CaretDown class="inline size-2.5 align-middle opacity-60" />
           </span>
         </Show>
       </Popover.Trigger>

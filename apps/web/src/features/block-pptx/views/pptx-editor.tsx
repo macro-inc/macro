@@ -1964,6 +1964,7 @@ export function PptxEditor() {
     present,
     find: (replace) => setFind({ replace }),
     zoom,
+    zoomLevel: () => scale() / PX_PER_PT,
     setZoom,
     sorter,
     setSorter,
