@@ -178,15 +178,34 @@ fn the_search_topic_carries_its_program_in_the_language() {
     // The SDK's guidance has exactly one program; it is the one swapped.
     assert_eq!(search_guide().matches("```typescript\n").count(), 1);
     assert_eq!(guide.matches("```typescript\n").count(), 1);
+    assert!(search_guide().contains(search_program().unwrap()));
+}
 
+#[test]
+fn guidance_reads_in_the_language() {
+    use crate::domain::{GuideHost, inline_guides};
+    // A prompt that inlines the SDK's guidance loses its SDK type imports
+    // (the compose-routines skill has one), and nothing else.
+    let inline = inline_guides(GuideHost::Code);
+    assert!(inline.lines().any(imports_sdk_types));
+    let read = in_language(inline);
+    assert!(!read.lines().any(imports_sdk_types));
+    assert!(!read.contains("from '@macro-inc/sdk'"));
     assert_eq!(
-        in_language("before\n```typescript\nold\n```\nafter"),
+        read.len(),
+        inline.len()
+            - inline
+                .split_inclusive('\n')
+                .filter(|line| imports_sdk_types(line))
+                .map(str::len)
+                .sum::<usize>()
+    );
+    let search = format!("before\n{}after", search_program().unwrap());
+    assert_eq!(
+        in_language(&search),
         format!("before\n{SEARCH_EXAMPLE}after")
     );
-    assert_eq!(
-        in_language("no program"),
-        format!("no program\n\n{SEARCH_EXAMPLE}")
-    );
+    assert_eq!(in_language("plain text"), "plain text");
 }
 
 async fn describe(

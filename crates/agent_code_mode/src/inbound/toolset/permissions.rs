@@ -176,37 +176,56 @@ impl LanguageTopic {
     }
 }
 
-/// The SDK's `search` guidance with its program swapped for
-/// [`SEARCH_EXAMPLE`], which the language accepts. Should the SDK's guidance
-/// lose its program, the example is appended instead.
+/// The SDK's `search` guidance as a permissions turn reads it
+/// ([`in_language`]).
 fn language_search_guide() -> &'static str {
     static GUIDE: LazyLock<String> = LazyLock::new(|| in_language(search_guide()));
     &GUIDE
 }
 
-/// `guide` with its first whole `typescript` program replaced by
-/// [`SEARCH_EXAMPLE`].
-fn in_language(guide: &str) -> String {
+/// The whole program the SDK's `search` guidance carries, fences and
+/// trailing newline included: it tests a field with `in`, which the language
+/// leaves out.
+fn search_program() -> Option<&'static str> {
     const FENCE: &str = "```typescript\n";
-    let Some(start) = guide.find(FENCE) else {
-        return format!("{guide}\n\n{SEARCH_EXAMPLE}");
-    };
-    let Some(length) = guide[start + FENCE.len()..].find("```") else {
-        return format!("{guide}\n\n{SEARCH_EXAMPLE}");
-    };
+    let guide = search_guide();
+    let start = guide.find(FENCE)?;
+    let length = guide[start + FENCE.len()..].find("```")?;
     let end = start + FENCE.len() + length + "```".len();
     let end = guide[end..].strip_prefix('\n').map_or(end, |_| end + 1);
-    format!("{}{SEARCH_EXAMPLE}{}", &guide[..start], &guide[end..])
+    Some(&guide[start..end])
+}
+
+/// Whether `line` imports types from the SDK, which a program in the
+/// language never does: SDK names are ambient there.
+fn imports_sdk_types(line: &str) -> bool {
+    let line = line.trim();
+    line.starts_with("import type ") && line.ends_with("from '@macro-inc/sdk';")
+}
+
+/// SDK guidance text (an entity's guide, its attached skill, or a prompt
+/// that inlines them) as a permissions turn reads it: the `search` guide's
+/// program in the language ([`SEARCH_EXAMPLE`]) and no `import type` of SDK
+/// names. Hosts apply it to the guidance they put in a permissions turn's
+/// prompt; text without either comes back unchanged.
+pub fn in_language(text: &str) -> String {
+    let text = match search_program() {
+        Some(program) => text.replace(program, SEARCH_EXAMPLE),
+        None => text.to_owned(),
+    };
+    if !text.lines().any(imports_sdk_types) {
+        return text;
+    }
+    text.split_inclusive('\n')
+        .filter(|line| !imports_sdk_types(line))
+        .collect()
 }
 
 /// An entity as a permissions turn's discovery hands it out: with its guide
-/// and attached skill, and the `search` guidance's program in the language.
+/// and attached skill, read [`in_language`].
 fn language_entity(doc: &CodeToolDescription) -> CodeToolDescription {
     let mut doc = with_attached_skill(doc);
-    // The entity whose guidance is `search_guide()`.
-    if doc.name == "search" {
-        doc.guide = doc.guide.as_deref().map(in_language);
-    }
+    doc.guide = doc.guide.as_deref().map(in_language);
     doc
 }
 
