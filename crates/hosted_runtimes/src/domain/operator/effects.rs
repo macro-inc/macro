@@ -321,6 +321,7 @@ where
                 };
                 let enrollment = CreateEnrollment {
                     harnesses: &self.harnesses,
+                    guests: &self.repo,
                     deployment: self.deployment.as_ref(),
                     computer: &computer,
                     generation: *generation,
@@ -383,6 +384,10 @@ where
             Effect::RevokeHarness => {
                 let computer = self.computer(computer_id).await?;
                 self.harnesses.revoke(&computer).await.map_err(internal)?;
+                self.repo
+                    .revoke_guest_credentials(computer_id)
+                    .await
+                    .map_err(internal)?;
                 Ok(None)
             }
             Effect::DeliverAgent => {
@@ -528,15 +533,18 @@ fn effect_host(effect: &Effect) -> Option<HostId> {
     }
 }
 
-struct CreateEnrollment<'a, Registry> {
+struct CreateEnrollment<'a, Registry, Guests> {
     harnesses: &'a Registry,
+    guests: &'a Guests,
     deployment: &'a dyn crate::domain::enrollment::DeploymentSource,
     computer: &'a Computer,
     generation: EnrollmentGeneration,
     role: crate::domain::enrollment::ComputerRole,
 }
 
-impl<Registry: Harnesses> FleetEnrollment for CreateEnrollment<'_, Registry> {
+impl<Registry: Harnesses, Guests: ComputerRepo> FleetEnrollment
+    for CreateEnrollment<'_, Registry, Guests>
+{
     async fn claimed(&self, pairing: PairingId) -> Result<bool, EnrollmentIssueError> {
         self.harnesses
             .pairing_claimed(pairing)
@@ -558,6 +566,19 @@ impl<Registry: Harnesses> FleetEnrollment for CreateEnrollment<'_, Registry> {
             .create_hosted_pairing(self.computer)
             .await
             .map_err(|_| EnrollmentIssueError)?;
+        // The caller holds the enrollment guard, which the claim takes too,
+        // so a guest never claims against a secret being replaced.
+        let guest_secret = match self.role {
+            crate::domain::enrollment::ComputerRole::Agent => {
+                let secret = crate::domain::enrollment::GuestSecret::generate();
+                self.guests
+                    .record_guest_secret(self.computer.id, self.generation, secret.hash())
+                    .await
+                    .map_err(|_| EnrollmentIssueError)?;
+                Some(secret)
+            }
+            crate::domain::enrollment::ComputerRole::Person => None,
+        };
         Ok(Enrollment {
             computer_id: self.computer.id,
             generation: self.generation,
@@ -567,6 +588,7 @@ impl<Registry: Harnesses> FleetEnrollment for CreateEnrollment<'_, Registry> {
             deployment,
             traceparent: crate::domain::telemetry::traceparent(),
             role: self.role,
+            guest_secret,
         })
     }
 }
