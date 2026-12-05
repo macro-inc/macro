@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import {
@@ -19,13 +19,14 @@ import {
  * Find in a channel over dataset D2 (200,000 messages, `synthetic-channel.ts`),
  * scenarios S1-S12 and S14 of `~/plans/cmd-f-search/TEST-PLAN.md`. Every
  * request the channel makes is answered here and counted; each scenario
- * records its numbers to `test-results/find-metrics.jsonl`.
+ * records its numbers to `find-metrics.jsonl` beside this file (ignored).
  */
 
 const PATH = '/src/features/channel/Channel/find-browser-test/find.html';
 const RUNS = Number(process.env.CHANNEL_FIND_RUNS ?? 20);
+// Beside the output folder, which Playwright empties at the start of a run.
 const METRICS = fileURLToPath(
-  new URL('./test-results/find-metrics.jsonl', import.meta.url)
+  new URL('./find-metrics.jsonl', import.meta.url)
 );
 
 type Logged = {
@@ -42,9 +43,6 @@ type Logged = {
 type Latency = { search: number; timeline: number; slowSearch: number };
 
 function record(scenario: string, numbers: Record<string, unknown>) {
-  mkdirSync(fileURLToPath(new URL('./test-results', import.meta.url)), {
-    recursive: true,
-  });
   appendFileSync(METRICS, `${JSON.stringify({ scenario, ...numbers })}\n`);
   console.log(scenario, JSON.stringify(numbers));
 }
@@ -235,7 +233,9 @@ async function focusList(page: Page) {
 async function openFind(page: Page) {
   await focusList(page);
   await page.keyboard.press('Control+f');
-  await page.locator('[data-find-bar] [contenteditable="true"]').waitFor();
+  await page
+    .locator('[data-find-bar] [contenteditable="true"]')
+    .waitFor({ state: 'visible' });
 }
 
 async function typeTerm(page: Page, term: string, delay = 40) {
@@ -246,13 +246,15 @@ async function typeTerm(page: Page, term: string, delay = 40) {
 }
 
 async function closeFind(page: Page) {
-  // A first Escape may only close the field's suggestions.
+  // A first Escape may only close the field's suggestions. A closed bar
+  // stays mounted, hidden.
+  const bar = page.locator('[data-find-bar]');
   for (let i = 0; i < 3; i++) {
-    if ((await page.locator('[data-find-bar]').count()) === 0) return;
+    if (!(await bar.isVisible())) return;
     await page.keyboard.press('Escape');
     await page.waitForTimeout(50);
   }
-  await expect(page.locator('[data-find-bar]')).toHaveCount(0);
+  await expect(bar).toBeHidden();
 }
 
 const searches = (log: Logged[], since = 0) =>
@@ -412,6 +414,8 @@ test('S4 a dense term reads one page and holds little memory', async ({
 test('S6 stepping forward through 500 matches pages one at a time', async ({
   page,
 }) => {
+  // Five hundred steps, most of them loading a window.
+  test.setTimeout(2_400_000);
   const log = await openChannel(page);
   await openFind(page);
   await typeTerm(page, 'beta');
