@@ -11,7 +11,11 @@ const workspaceDirectory = fileURLToPath(
   new URL('../../../../../../', import.meta.url)
 );
 
-/** The real phone Time sheet over a task's entries held in memory. */
+/**
+ * The real Time sheet, desktop pill and panel, and B's typed line, over a
+ * task's entries and planned sessions held in memory. The app's pill runs over
+ * the fixture's adapters (`app-adapters.tsx`).
+ */
 export default defineConfig({
   root: directory,
   cacheDir: `${directory}/.vite`,
@@ -29,6 +33,16 @@ export default defineConfig({
         find: /^.*\/primitives\/create-task-time$/,
         replacement: `${directory}/task-time-adapter.ts`,
       },
+      {
+        find: /^.*\/primitives\/create-task-planning$/,
+        replacement: `${directory}/planning-adapter.ts`,
+      },
+      ...[
+        /^.*\/time-tracking-provider$/,
+        /^.*\/entry-person$/,
+        /^.*\/task-timer-count$/,
+        /^@app\/lib\/analytics\/posthog$/,
+      ].map((find) => ({ find, replacement: `${directory}/app-adapters.tsx` })),
     ],
   },
   optimizeDeps: { rolldownOptions: { transform: { target: 'esnext' } } },

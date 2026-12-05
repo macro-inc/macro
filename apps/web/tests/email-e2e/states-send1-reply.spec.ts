@@ -95,7 +95,7 @@ for (const provider of PROVIDERS) {
       ).toBeVisible();
       saw('STC-064');
       await scheduledNotice(page).getByRole('button', { name: 'Undo' }).click();
-      await expect(notice(page, /^Schedule cancelled\.$/)).toBeVisible();
+      await expect(replyEditor(page)).toBeEditable();
       await expect.poll(() => scheduled(mailbox)).toEqual([]);
 
       // Scheduled and marked done; Undo cannot put the thread back.

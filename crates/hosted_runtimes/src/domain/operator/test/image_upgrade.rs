@@ -1042,6 +1042,34 @@ async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host
 }
 
 #[tokio::test]
+async fn an_upgrade_of_no_computers_stages_every_admitting_host_and_finishes() {
+    let operator = upgrade_operator(vec![]).await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    operator
+        .start_image_upgrade(&request(vec![], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    *operator.fleet.microvm.staged.lock().unwrap() = vec![StagedImage::Ready(Some(files()))];
+
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+
+    assert_eq!(
+        operator.fleet.microvm.logged(&format!("stage {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .microvm
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
+}
+
+#[tokio::test]
 async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_ones_alone() {
     let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
         GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
@@ -1117,4 +1145,38 @@ async fn the_goldens_pass_leaves_a_failed_build_and_counts_an_image_the_host_lac
             .logged("build golden macro-box/2026-12-01a"),
         0
     );
+}
+
+#[tokio::test]
+async fn the_goldens_pass_remembers_a_failed_golden_until_it_is_no_longer_failed() {
+    let image = GuestImage::try_new("macro-box/2026-12-01a").unwrap();
+    let operator = upgrade_operator(vec![])
+        .await
+        .with_golden_images(vec![image.clone()]);
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    *operator.fleet.microvm.goldens.lock().unwrap() = vec![
+        GoldenState::Failed("the guest never settled".to_owned()),
+        GoldenState::Failed("the guest never settled".to_owned()),
+        GoldenState::Ready,
+    ];
+    let failed_golden = (
+        MICROVM,
+        image,
+        crate::domain::spec::COMPUTER_SPEC.resources(),
+    );
+
+    // Two passes find it failed: the error is logged on the first only.
+    assert_eq!(operator.ensure_goldens().await.unwrap().failed, 1);
+    assert_eq!(
+        *operator.failed_goldens.lock().unwrap(),
+        std::collections::HashSet::from([failed_golden.clone()])
+    );
+    assert_eq!(operator.ensure_goldens().await.unwrap().failed, 1);
+    assert_eq!(
+        *operator.failed_goldens.lock().unwrap(),
+        std::collections::HashSet::from([failed_golden])
+    );
+
+    assert_eq!(operator.ensure_goldens().await.unwrap().ready, 1);
+    assert!(operator.failed_goldens.lock().unwrap().is_empty());
 }

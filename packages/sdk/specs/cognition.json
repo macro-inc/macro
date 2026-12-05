@@ -4025,7 +4025,9 @@
           "web_search",
           "non_billable_agent_session",
           "routine_condition",
-          "routine_code_upgrade"
+          "routine_code_upgrade",
+          "email_draft_reply",
+          "email_draft_reply_free"
         ]
       },
       "AssistantMessagePart": {

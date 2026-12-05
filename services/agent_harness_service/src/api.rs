@@ -74,6 +74,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     listening: Option<tokio::sync::watch::Sender<bool>>,
     cognition: Router,
     universal_input: Router,
+    email_reply: Router,
     scheduling: Router,
     preview: Router,
     agent_git: Router,
@@ -84,6 +85,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     capabilities: Router,
     voices: Router,
     browser_network: Router,
+    runtime_operations: Router,
     mode_choice: Router,
     conversations: Router,
     pull_requests: Router,
@@ -139,6 +141,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             listening: None,
             cognition: Router::new(),
             universal_input: Router::new(),
+            email_reply: Router::new(),
             scheduling: Router::new(),
             preview: Router::new(),
             agent_git: Router::new(),
@@ -149,6 +152,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             capabilities: Router::new(),
             voices: Router::new(),
             browser_network: Router::new(),
+            runtime_operations: Router::new(),
             mode_choice: Router::new(),
             conversations: Router::new(),
             pull_requests: Router::new(),
@@ -196,6 +200,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
         self
     }
 
+    /// Attach the internal router that writes Mail's reply drafts.
+    pub fn with_email_reply(mut self, router: Router) -> Self {
+        self.email_reply = router;
+        self
+    }
+
     /// Attach routine APIs with their existing scheduling middleware.
     pub fn with_scheduling(mut self, router: Router) -> Self {
         self.scheduling = router;
@@ -217,6 +227,13 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the agent browser proxy pool's `/team_agents` routes.
     pub fn with_browser_network(mut self, router: Router) -> Self {
         self.browser_network = router;
+        self
+    }
+
+    /// Attach the operator's teammate runtime routes
+    /// (`/internal/release-channels*`, `/internal/runtime-updates*`).
+    pub fn with_runtime_operations(mut self, router: Router) -> Self {
+        self.runtime_operations = router;
         self
     }
 
@@ -482,10 +499,12 @@ where
         .merge(states.capabilities)
         .merge(states.voices)
         .merge(states.browser_network)
+        .merge(states.runtime_operations)
         .merge(states.mode_choice)
         .merge(states.conversations)
         .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
+        .nest("/email_reply", states.email_reply)
         .nest("/runtime", runtime_gateway_router(states.gateway))
         .merge(states.operational_telemetry)
 }

@@ -92,6 +92,10 @@ pub enum AiFeature {
     /// Rewriting a routine's code for a newer SDK before it runs: upkeep
     /// Macro owes the user, so it is recorded and never billed.
     RoutineCodeUpgrade,
+    /// A reply draft written by a model the person chose from their plan.
+    EmailDraftReply,
+    /// A reply draft written by the free model. Recorded, never billed.
+    EmailDraftReplyFree,
 }
 
 /// Strip a provider prefix from a routing id, yielding the bare model api id

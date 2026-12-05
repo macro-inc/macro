@@ -4,6 +4,8 @@ pub mod crm_cleanup;
 /// Email-owned invitation extraction.
 pub mod invitation_extraction;
 
+/// Draft reply's harness writer and rollout flag.
+pub mod draft_reply;
 /// Email provider API adapters and composition types.
 pub mod email_api;
 /// Frozen content and attachment inputs for durable Outlook draft work.

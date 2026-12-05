@@ -121,6 +121,48 @@ where
     .await
 }
 
+/// Live writes on one label that are newer than a write on the same messages.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NewerLabelWrites {
+    pub provider_label_id: String,
+    pub messages: i64,
+}
+
+/// For each of `provider_label_ids`, how many of `message_ids` carry an
+/// unexpired write staged after `write_id`'s own row on that message.
+pub async fn newer_label_writes<'e, E>(
+    executor: E,
+    message_ids: &[Uuid],
+    provider_label_ids: &[String],
+    write_id: Uuid,
+) -> Result<Vec<NewerLabelWrites>, sqlx::Error>
+where
+    E: Executor<'e, Database = Postgres>,
+{
+    sqlx::query_as!(
+        NewerLabelWrites,
+        r#"
+        SELECT
+            newer.provider_label_id AS "provider_label_id!",
+            COUNT(DISTINCT newer.message_id) AS "messages!"
+        FROM email_gmail_pending_label_writes mine
+        JOIN email_gmail_pending_label_writes newer
+            ON newer.message_id = mine.message_id
+            AND newer.provider_label_id = ANY($3)
+            AND newer.seq > mine.seq
+            AND newer.expires_at > now()
+        WHERE mine.message_id = ANY($1) AND mine.write_id = $2
+        GROUP BY newer.provider_label_id
+        ORDER BY newer.provider_label_id
+        "#,
+        message_ids,
+        write_id,
+        provider_label_ids,
+    )
+    .fetch_all(executor)
+    .await
+}
+
 /// Gmail applied `write_id` on `message_ids`: removes its rows and those of
 /// every older write on the same labels, which Gmail no longer needs. A
 /// newer write's row now falls back to this write's state. Callers hold
