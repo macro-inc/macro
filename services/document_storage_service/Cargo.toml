@@ -267,7 +267,7 @@ forms_core = {workspace = true, features = ["entity_mutation"], default-features
 forms_inbound = {workspace = true, features = ["entity_mutation", "gateway", "static_files"], default-features = false}
 forms_outbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres", "static_files"], default-features = false}
 email_core = {workspace = true, features = ["gmail_senders", "sqs"], default-features = false}
-email_inbound = {workspace = true, default-features = false, features = ["gmail_senders", "sqs"]}
+email_inbound = {workspace = true, default-features = false}
 email_outbound = {workspace = true, features = ["gmail_senders", "gmail_token", "sqs"], default-features = false}
 entity_access_core = {workspace = true, features = ["schema"], default-features = true}
 entity_access_inbound = {workspace = true,  default-features = true}

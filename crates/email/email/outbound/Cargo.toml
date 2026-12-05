@@ -13,11 +13,10 @@ gmail_senders = [
   "gmail_token",
   "dep:gmail_client",
   "dep:email_types",
-  "email_core/gmail_senders",
 ]
 gmail_token = ["dep:authentication_service_client", "dep:google_token", "dep:redis"]
 http_client = ["dep:reqwest"]
-sqs = ["dep:email_types", "dep:sqs_client", "email_core/sqs"]
+sqs = ["dep:email_types", "dep:sqs_client"]
 s3 = ["dep:aws-sdk-s3"]
 
 [dependencies]

@@ -214,7 +214,7 @@ crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup"]
 unfurl_core = {workspace = true,  default-features = false}
 unfurl_outbound = {workspace = true,  default-features = false}
 email_core = {workspace = true, features = ["calendar_invitations", "gmail_senders", "mailbox", "sqs"], default-features = false}
-email_inbound = {workspace = true, features = ["gmail_senders", "mailbox", "sqs"], default-features = false}
+email_inbound = {workspace = true, features = ["mailbox"], default-features = false}
 email_outbound = {workspace = true, features = ["calendar_invitations", "gmail_senders", "gmail_token", "mailbox", "sqs"], default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}

@@ -43,7 +43,7 @@ activity_outbound = {workspace = true,  default-features = false}
 crm_core = {workspace = true, features = ["call_link"], default-features = true}
 crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup"], default-features = true}
 email_core = {workspace = true, features = ["ai_tools", "sqs"], default-features = false}
-email_inbound = {workspace = true, features = ["ai_tools", "sqs"], default-features = false}
+email_inbound = {workspace = true, features = ["ai_tools"], default-features = false}
 email_outbound = {workspace = true, features = ["ai_tools", "sqs"], default-features = false}
 entity_access_core = {workspace = true,  default-features = true}
 entity_access_management_core = {workspace = true,  default-features = true}

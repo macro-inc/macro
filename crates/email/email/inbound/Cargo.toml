@@ -9,8 +9,6 @@ mailbox = ["email_core/mailbox"]
 attachment = ["dep:attachment", "dep:non_empty", "email_core/attachment"]
 ai_schema = ["dep:schemars", "email_core/ai_schema"]
 ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:email_validator", "dep:schemars", "dep:specta", "email_core/ai_tools"]
-gmail_senders = ["email_core/gmail_senders"]
-sqs = ["email_core/sqs"]
 
 [dependencies]
 email_types = { workspace = true }

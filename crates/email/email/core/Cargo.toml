@@ -12,8 +12,6 @@ mailbox = ["dep:email_api_client_core", "dep:subtle", "dep:url", "dep:imap_engin
 attachment = ["dep:attachment"]
 ai_schema = ["dep:schemars"]
 ai_tools = ["dep:schemars"]
-gmail_senders = []
-sqs = []
 
 [dependencies]
 imap_engine_core = { workspace = true, optional = true }
