@@ -53,9 +53,9 @@ const setup = (
       me: MacroUserId.parse('macro|agent@example.com'),
       name: 'Agent',
       email: 'agent@example.com',
-      timeZone: 'America/New_York',
     },
     roles: roles(undefined, 'config/models.json'),
+    timeZone: () => 'America/New_York',
   });
   const state = makeState({ root, join });
   const ran: string[] = [];

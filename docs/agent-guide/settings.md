@@ -89,9 +89,9 @@ same rows. Outlook appears only once `/link/email/providers` offers it to the
 account (the `enable-outlook` flag); Integrations keeps an Outlook row with
 Manage alone for an account that already has an Outlook inbox. Its **Email settings**
 gear opens the dedicated page, and Email links to Notifications and Calendar.
-Outlook is in beta: the Connect email chooser's Outlook option, each Outlook
-inbox row, **Connect an Outlook account**, and the Integrations Outlook row
-carry a **Beta** badge (`OutlookBetaBadge`).
+Outlook and IMAP / SMTP are in beta: their Connect email chooser options, each
+Outlook or IMAP inbox row, **Connect an Outlook account**, the IMAP connect row,
+and their Integrations rows carry a **Beta** badge (`BetaBadge`).
 With a composer open, save a changed signature or reply-signature preference and
 verify its preview updates. Once the account refresh completes, reopen a composer
 offline and confirm it uses the saved settings.
@@ -153,6 +153,18 @@ regression, which also covers the sample (`?view=settings` in the fixture), is
 and saves immediately on this device, on desktop and phone. Turned off,
 opening a thread leaves it unread until **Mark as read** is chosen; see
 [reading a thread](email.md).
+
+### Email draft reply
+
+With `enable-email-draft-reply`, **Settings → Email → Behavior** adds Draft
+reply's rows under **Mark as read when opened**, saved on the server for the
+person (all their inboxes) and immediately. **Draft reply model** (paid plans
+only) picks **Free model**, the default and never billed, or a model on the
+plan, billed to the AI allowance. **Draft replies to Focus emails ahead of
+time** (off by default) shows only with `enable-email-focus`; while it is on,
+**Ahead-of-time draft model** (paid plans) picks those drafts' model the same
+way. A failed save puts the old value back and shows **Failed to update draft
+settings.** See [Draft reply](email.md).
 
 ### Notification permission prompt
 
@@ -507,7 +519,8 @@ previous scroll position. `API Keys` is desktop-only and has no row here; `Accou
 access can be revoked from a phone.
 **Close settings** at the top right, Escape, an
 outside tap, or a downward swipe dismisses the sheet. A tap that dismisses a
-menu opened inside the sheet leaves the sheet itself open. Opening Settings again
+menu opened inside the sheet leaves the sheet itself open. Tapping controls in a
+dialog opened from Settings also keeps the current settings page behind it. Opening Settings again
 starts at the main page; explicit links (for example Account) open their
 section directly. Existing settings URLs open the requested section in the sheet
 and restore the underlying app route. The header stays visible while forms

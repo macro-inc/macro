@@ -433,6 +433,19 @@ pub trait EmailRepo: Send + Sync + 'static {
         is_draft: bool,
     ) -> impl Future<Output = Result<Option<SettledDraftIds>, EmailErr>> + Send;
 
+    /// Insert a reply draft Macro wrote, with the record that it did, only
+    /// when the message has no unsent reply draft in the inbox. The check and
+    /// the insert hold one lock per replied-to message, so two such inserts
+    /// never both write.
+    fn insert_macro_reply_draft(
+        &self,
+        input: &ResolvedDraftInput,
+        contacts: &UpsertedContacts,
+        link_id: Uuid,
+        new_thread: Option<ThreadRow>,
+        origin: &crate::domain::draft_reply::MacroDraftOrigin,
+    ) -> impl Future<Output = Result<crate::domain::draft_reply::MacroDraftInsert, EmailErr>> + Send;
+
     /// Fetch a label by its database ID and link ID.
     fn get_label_by_id(
         &self,

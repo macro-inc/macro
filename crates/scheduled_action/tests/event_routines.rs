@@ -22,6 +22,7 @@ use entity_access::domain::service::EntityAccessServiceImpl;
 use entity_access::outbound::PgAccessRepository;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
+use github::outbound::pg_installation_claims::PgGithubInstallationClaims;
 use macro_authorization::{
     InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
     MacroAuthorizationState,
@@ -35,10 +36,10 @@ use rootcause::Report;
 use scheduled_action::{
     domain::{
         event_runs::{
-            AuthorizedEventRun, ClaimToken, ClaimedEventRun, CurrentOwnerAccess,
-            EventAccessCapability, EventExecutor, EventIngestion, EventIngestionResult,
-            EventRunKey, EventRunOutcome, EventRunRepository, FinalizationResult, PageSize,
-            PendingEventRun,
+            AuthorizedEventRun, CancellationReason, ClaimToken, ClaimedEventRun,
+            CurrentOwnerAccess, EventAccessCapability, EventExecutor, EventIngestion,
+            EventIngestionResult, EventRunKey, EventRunOutcome, EventRunRepository,
+            FinalizationResult, PageSize, PendingEventRun,
             admission::EventAdmissionService,
             dispatch::{DispatchResult, EventDispatchService, EventRunDispatch},
         },
@@ -61,9 +62,9 @@ use scheduled_action::{
         task_dates::RoutineTaskDates,
     },
     outbound::{
-        email_owner_inboxes::EmailOwnerInboxes, inprocess_executor::InProcessExecutor,
-        pg_event_run_repo::PgEventRunRepo, pg_inbox_delegates::PgInboxDelegates,
-        pg_scheduled_action_repo::PgScheduledActionRepo,
+        email_owner_inboxes::EmailOwnerInboxes, event_access::EventAccessAdapter,
+        inprocess_executor::InProcessExecutor, pg_event_run_repo::PgEventRunRepo,
+        pg_inbox_delegates::PgInboxDelegates, pg_scheduled_action_repo::PgScheduledActionRepo,
     },
 };
 use serde_json::{Value, json};
@@ -76,6 +77,9 @@ use tower::ServiceExt;
 
 const USER: &str = "macro|event-run@macro.com";
 const ACTOR: &str = "macro|event-actor@macro.com";
+/// USER's team, the same in every test database: a user's access source ids
+/// are cached per process for a few seconds, by user alone.
+const USER_TEAM: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_00a1);
 const BOT: &str = "bot|01900000-0000-7000-8000-000000000004";
 const TEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -237,8 +241,12 @@ impl ScheduledActionLiveUpdate for NoLiveUpdates {
 
 type ActionRepo = PgScheduledActionRepo<PgBotsRepo>;
 type Executor = InProcessExecutor<ActionRepo, NoLiveUpdates, FakeRunner>;
-type Admission = EventAdmissionService<PgEventRunRepo, FakeAccess, PgInboxDelegates>;
-type Dispatch = EventDispatchService<PgEventRunRepo, FakeAccess, Executor, Everyone>;
+type Admission<A = FakeAccess> = EventAdmissionService<PgEventRunRepo, A, PgInboxDelegates>;
+type Dispatch<A = FakeAccess> = EventDispatchService<PgEventRunRepo, A, Executor, Everyone>;
+/// The check the harness gives routines: the owner's relationship with the
+/// entity, read through the entity-access service.
+type OwnerAccess =
+    EventAccessAdapter<EntityAccessServiceImpl<PgAccessRepository>, PgGithubInstallationClaims>;
 
 /// Every owner is in the event routines rollout.
 #[derive(Clone, Copy)]
@@ -269,6 +277,40 @@ impl scheduled_action::domain::event_rollout::EventRoutineRollout for Everyone {
     }
 }
 
+async fn insert_user(pool: &PgPool, user: &str) {
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2) ON CONFLICT DO NOTHING",
+        generate_uuid_v7(), user,
+    ).execute(pool).await.unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id)
+           SELECT $1, $1, id FROM macro_user WHERE email = $1 ON CONFLICT DO NOTHING"#,
+        user,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn insert_team(pool: &PgPool, team: Uuid, member: &str) {
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team', $2)",
+        team,
+        member,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        member,
+        team,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 struct Harness {
     pool: PgPool,
     app: Router,
@@ -282,19 +324,8 @@ struct Harness {
 }
 impl Harness {
     async fn new(pool: PgPool, runner: FakeRunner) -> Self {
-        let user_id = generate_uuid_v7();
-        sqlx::query!(
-            "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2) ON CONFLICT DO NOTHING",
-            user_id, USER,
-        ).execute(&pool).await.unwrap();
-        sqlx::query!(
-            r#"INSERT INTO "User" (id, email, macro_user_id)
-           SELECT $1, $1, id FROM macro_user WHERE email = $1 ON CONFLICT DO NOTHING"#,
-            USER,
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
+        insert_user(&pool, USER).await;
+        insert_team(&pool, USER_TEAM, USER).await;
         let actions = Arc::new(PgScheduledActionRepo::new(
             pool.clone(),
             OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone()))),
@@ -336,21 +367,51 @@ impl Harness {
         }
     }
     fn admission(&self) -> Admission {
+        self.admission_with(Arc::new(FakeAccess))
+    }
+    fn admission_with<A: CurrentOwnerAccess>(&self, access: Arc<A>) -> Admission<A> {
         // Fresh adapters model restarted intake using only durable state.
         EventAdmissionService::new(
             Arc::new(PgEventRunRepo::new(self.pool.clone())),
-            Arc::new(FakeAccess),
+            access,
             Arc::new(PgInboxDelegates::new(self.pool.clone())),
             PageSize::try_from(1).unwrap(),
         )
     }
     fn dispatch(&self) -> Dispatch {
+        self.dispatch_with(Arc::new(FakeAccess))
+    }
+    fn dispatch_with<A: CurrentOwnerAccess>(&self, access: Arc<A>) -> Dispatch<A> {
         EventDispatchService::new(
             Arc::new(PgEventRunRepo::new(self.pool.clone())),
-            Arc::new(FakeAccess),
+            access,
             self.executor.clone(),
             Everyone,
         )
+    }
+    fn owner_access(&self) -> Arc<OwnerAccess> {
+        Arc::new(EventAccessAdapter::new(
+            EntityAccessServiceImpl::new(PgAccessRepository::new(self.pool.clone())),
+            PgGithubInstallationClaims::new(self.pool.clone()),
+        ))
+    }
+    /// Ingests `event` as the harness does, checking each owner's access.
+    async fn ingest_checked(&self, event: &IncomingEvent, inserted: u64) {
+        assert_eq!(
+            self.admission_with(self.owner_access())
+                .ingest(event)
+                .await
+                .unwrap(),
+            EventIngestionResult::Admitted { inserted }
+        );
+    }
+    /// Dispatches the oldest pending run as the harness does, checking its
+    /// owner's access again.
+    async fn dispatch_checked(&self) -> DispatchResult {
+        self.dispatch_with(self.owner_access())
+            .dispatch(self.head().await, pending())
+            .await
+            .unwrap()
     }
     async fn create(&self, body: Value) -> Value {
         let (status, action) = request(&self.app, "POST", "/scheduled-actions", body).await;
@@ -515,6 +576,9 @@ fn incoming(name: &str, actor: &str) -> IncomingEvent {
         "sender":actor, "channel_type":"public", "content":"simulated tool output", "mentions":[], "attachments":[],
         "created_at":Utc::now(), "updated_at":Utc::now()
     }});
+    published(name, envelope)
+}
+fn published(name: &str, envelope: Value) -> IncomingEvent {
     IncomingEvent {
         event_id: generate_uuid_v7(),
         schema_version: 1,
@@ -527,6 +591,23 @@ fn incoming(name: &str, actor: &str) -> IncomingEvent {
             EventPayload::Channel(serde_json::from_value(envelope).unwrap())
         },
     }
+}
+/// `name` about the document or channel `entity_id`, which `owner` owns,
+/// done by someone other than the routine's owner. A created task is a
+/// created document of the task type.
+fn about(name: &str, entity_id: Uuid, owner: &str) -> IncomingEvent {
+    let (name, sub_type) = match name {
+        "task.created" => ("document.created", Some("task")),
+        name => (name, None),
+    };
+    let envelope = json!({"event_type":name, "metadata":{
+        "document_id":entity_id, "owner":owner, "actor":ACTOR, "actor_user_id":ACTOR,
+        "document_name":"Plan", "sub_type":sub_type, "share_permission_updated":false,
+        "channel_id":entity_id, "message_id":generate_uuid_v7(), "sender":ACTOR,
+        "channel_type":"public", "content":"hello", "mentions":[], "attachments":[],
+        "created_at":Utc::now(), "updated_at":Utc::now()
+    }});
+    published(name, envelope)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -1095,4 +1176,235 @@ async fn a_task_due_date_starts_only_the_routines_watching_it_once(pool: PgPool)
         true,
     )
     .await;
+}
+
+/// Someone with no relationship to the routine's owner.
+const STRANGER: &str = "macro|stranger@elsewhere.test";
+
+/// A document `owner` owns that anyone with its link can open.
+async fn insert_linked_document(pool: &PgPool, owner: &str) -> Uuid {
+    let document_id = generate_uuid_v7();
+    let share_permission_id = generate_uuid_v7().to_string();
+    sqlx::query!(
+        r#"INSERT INTO "Document" (id, name, owner) VALUES ($1, 'Plan', $2)"#,
+        document_id.to_string(),
+        owner,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel")
+           VALUES ($1, 'PUBLIC', 'view')"#,
+        share_permission_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "DocumentPermission" ("documentId", "sharePermissionId") VALUES ($1, $2)"#,
+        document_id.to_string(),
+        share_permission_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    share_document(pool, document_id, owner, "owner").await;
+    document_id
+}
+
+async fn share_document(pool: &PgPool, document_id: Uuid, user: &str, level: &str) {
+    sqlx::query!(
+        r#"INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+           VALUES ($1, 'document', $2, 'user', $3::text::"AccessLevel")"#,
+        document_id,
+        user,
+        level,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn share_document_with_team(pool: &PgPool, document_id: Uuid, team: Uuid) {
+    sqlx::query!(
+        r#"INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+           VALUES ($1, 'document', $2, 'team', 'view')"#,
+        document_id,
+        team.to_string(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn unshare_document(pool: &PgPool, document_id: Uuid, user: &str) {
+    sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'document' AND source_id = $2",
+        document_id,
+        user,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A public channel `owner` made, which anyone in the organization may join.
+async fn insert_public_channel(pool: &PgPool, owner: &str) -> Uuid {
+    let channel_id = generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO comms_channels (id, name, channel_type, owner_id) VALUES ($1, 'General', 'public', $2)",
+        channel_id,
+        owner,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    channel_id
+}
+
+async fn join_channel(pool: &PgPool, channel_id: Uuid, user: &str) {
+    sqlx::query!(
+        "INSERT INTO comms_channel_participants (channel_id, role, user_id) VALUES ($1, 'member', $2)",
+        channel_id,
+        user,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn leave_channel(pool: &PgPool, channel_id: Uuid, user: &str) {
+    sqlx::query!(
+        "UPDATE comms_channel_participants SET left_at = now() WHERE channel_id = $1 AND user_id = $2",
+        channel_id,
+        user,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+const ACCESS_DENIED: EventRunOutcome = EventRunOutcome::Cancelled {
+    reason: CancellationReason::AccessDenied,
+};
+
+/// Event routines require relationship access, never anyone-with-the-link
+/// access: a routine gets events about documents and tasks its owner owns or
+/// was shared, directly or through a team, not about ones they could open
+/// only through a public link, and a run whose owner is left with only the
+/// link when it starts is cancelled.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn document_events_need_the_owners_relationship_not_a_public_link(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    insert_user(&h.pool, STRANGER).await;
+    let routine = action_id(
+        &h.create(watching(json!([
+            "document.created",
+            "document.updated",
+            "task.created",
+            "task.due"
+        ])))
+        .await,
+    );
+    let linked = insert_linked_document(&h.pool, STRANGER).await;
+    let linked_task = insert_linked_document(&h.pool, STRANGER).await;
+
+    h.ingest_checked(&about("document.created", linked, STRANGER), 0)
+        .await;
+    h.ingest_checked(&about("document.updated", linked, STRANGER), 0)
+        .await;
+    h.ingest_checked(&about("task.created", linked_task, STRANGER), 0)
+        .await;
+    RoutineTaskDates::new(h.admission_with(h.owner_access()))
+        .fired(&TaskDateFiring {
+            task_id: linked_task,
+            kind: TaskDateKind::Due,
+            minutes_before: 0,
+            fire_at: Utc::now(),
+            owner: model_owner::Owner::User(
+                MacroUserIdStr::parse_from_str(STRANGER)
+                    .unwrap()
+                    .into_owned(),
+            ),
+        })
+        .await
+        .unwrap();
+    assert_eq!(h.count().await, 0);
+
+    // The owner's own document reaches the routine, link or not.
+    let own = insert_linked_document(&h.pool, USER).await;
+    let mine = about("document.updated", own, USER);
+    h.ingest_checked(&mine, 1).await;
+    assert_eq!(
+        h.dispatch_checked().await,
+        DispatchResult::Finished(FinalizationResult::Finalized)
+    );
+    h.assert_terminal(key(routine, &mine), EventRunOutcome::Succeeded, true)
+        .await;
+
+    // So does one shared with their team.
+    let team_shared = insert_linked_document(&h.pool, STRANGER).await;
+    share_document_with_team(&h.pool, team_shared, USER_TEAM).await;
+    let ours = about("document.updated", team_shared, STRANGER);
+    h.ingest_checked(&ours, 1).await;
+    assert_eq!(
+        h.dispatch_checked().await,
+        DispatchResult::Finished(FinalizationResult::Finalized)
+    );
+    h.assert_terminal(key(routine, &ours), EventRunOutcome::Succeeded, true)
+        .await;
+
+    // And one shared with them, until the share is gone.
+    share_document(&h.pool, linked, USER, "view").await;
+    let shared = about("document.updated", linked, STRANGER);
+    h.ingest_checked(&shared, 1).await;
+    unshare_document(&h.pool, linked, USER).await;
+    assert_eq!(
+        h.dispatch_checked().await,
+        DispatchResult::Cancelled(CancellationReason::AccessDenied)
+    );
+    h.assert_terminal(key(routine, &shared), ACCESS_DENIED, false)
+        .await;
+    assert_eq!(
+        h.event_calls(),
+        vec![key(routine, &mine), key(routine, &ours)]
+    );
+}
+
+/// Event routines require relationship access, never a public channel's open
+/// membership: a routine gets posts in a channel its owner takes part in, not
+/// in a public channel they never joined, and a run whose owner has left by
+/// the time it starts is cancelled.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn channel_events_need_the_owners_participation_not_an_open_channel(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    insert_user(&h.pool, STRANGER).await;
+    let routine = action_id(&h.create(watching(json!(["channel.message_posted"]))).await);
+    let channel = insert_public_channel(&h.pool, STRANGER).await;
+
+    h.ingest_checked(&about("channel.message_posted", channel, STRANGER), 0)
+        .await;
+    assert_eq!(h.count().await, 0);
+
+    join_channel(&h.pool, channel, USER).await;
+    let joined = about("channel.message_posted", channel, STRANGER);
+    h.ingest_checked(&joined, 1).await;
+    assert_eq!(
+        h.dispatch_checked().await,
+        DispatchResult::Finished(FinalizationResult::Finalized)
+    );
+    h.assert_terminal(key(routine, &joined), EventRunOutcome::Succeeded, true)
+        .await;
+
+    let left = about("channel.message_posted", channel, STRANGER);
+    h.ingest_checked(&left, 1).await;
+    leave_channel(&h.pool, channel, USER).await;
+    assert_eq!(
+        h.dispatch_checked().await,
+        DispatchResult::Cancelled(CancellationReason::AccessDenied)
+    );
+    h.assert_terminal(key(routine, &left), ACCESS_DENIED, false)
+        .await;
+    assert_eq!(h.event_calls(), vec![key(routine, &joined)]);
 }

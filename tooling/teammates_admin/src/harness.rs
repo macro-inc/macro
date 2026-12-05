@@ -2,18 +2,18 @@
 //! caller: `INTERNAL_API_KEY` at `AgentHarnessServiceUrl`. Areas whose
 //! service holds the database, AWS grants or keys (`proxies`, `computers`,
 //! `channels`, `runtime`) go through here, so the operator holds only that key.
-//! [`Harness::admin`] is the control plane's one endpoint, `POST /internal/admin`.
+//! The control plane's one endpoint is [`crate::control_plane`]'s.
 
 use std::time::Duration;
 
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
 use macro_service_urls::AgentHarnessServiceUrl;
+use macro_service_urls::macro_env::Environment;
 use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use teammates_control::domain::{AdminCommand, AdminError, AdminOutcome};
 
 env_vars! {
     struct InternalApiKey;
@@ -28,14 +28,14 @@ pub struct Harness {
 
 impl Harness {
     /// A client whose calls each take at most `timeout`.
-    pub fn new(timeout: Duration) -> Result<Self, rootcause::Report> {
+    pub fn new(timeout: Duration, env: Environment) -> Result<Self, rootcause::Report> {
         let key = InternalApiKey::new()?;
         let mut key = HeaderValue::from_str(key.as_ref())
             .map_err(|_| rootcause::report!("INTERNAL_API_KEY is not a header value"))?;
         key.set_sensitive(true);
         Ok(Self {
             client: reqwest::Client::builder().timeout(timeout).build()?,
-            base: AgentHarnessServiceUrl::new()?
+            base: AgentHarnessServiceUrl::new_for_environment(env)?
                 .to_string()
                 .trim_end_matches('/')
                 .to_owned(),
@@ -67,25 +67,6 @@ impl Harness {
         body: &Body,
     ) -> Result<Answer, rootcause::Report> {
         self.call(Method::PUT, path, Some(body)).await
-    }
-
-    /// Run one control plane command (`POST /internal/admin`). A refused
-    /// command is its [`AdminError`].
-    pub async fn admin(&self, command: &AdminCommand) -> Result<AdminOutcome, rootcause::Report> {
-        let response = self
-            .request(Method::POST, "/internal/admin")
-            .json(command)
-            .send()
-            .await?;
-        let status = response.status();
-        if status.is_success() {
-            return Ok(response.json().await?);
-        }
-        let body = response.bytes().await.unwrap_or_default();
-        Err(match serde_json::from_slice::<AdminError>(&body) {
-            Ok(error) => rootcause::report!("{}: {error}", error.kind()),
-            Err(_) => rootcause::report!("the harness answered {status}"),
-        })
     }
 
     fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {

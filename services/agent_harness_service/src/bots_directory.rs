@@ -60,13 +60,12 @@ impl BotDirectory for PgBotDirectory {
                 .await
                 .map_err(AgentSessionError::Unknown)?;
             let harness_id = agent.as_ref().and_then(|agent| agent.harness_id);
-            let is_managed = agent
-                .as_ref()
-                .map_or_else(
-                    || AgentKind::of(bot),
-                    |agent| AgentKind::from_harness(&agent.harness),
-                )
-                .is_managed();
+            let kind = match &agent {
+                Some(agent) => AgentKind::for_agent(bot, &agent.harness)
+                    .map_err(|error| AgentSessionError::Unknown(error.into()))?,
+                None => AgentKind::of(bot),
+            };
+            let is_managed = kind.is_managed();
             let selected_channels = agent
                 .as_ref()
                 .is_some_and(|agent| agent.channel_scope == AgentChannelScope::Selected);

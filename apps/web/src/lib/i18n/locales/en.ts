@@ -29,11 +29,14 @@ import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import drive from './en/drive';
+import emailConnect from './en/email-connect';
+import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
+import imap from './en/imap';
 import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
@@ -113,11 +116,14 @@ export default {
   databaseAnswers,
   dictation,
   drive,
+  emailConnect,
+  emailEmpty,
   emailThread,
   emailViews,
   entityActions,
   entityIcons,
   importJobs,
+  imap,
   suggestions,
   localRuntime,
   markdownEditor,

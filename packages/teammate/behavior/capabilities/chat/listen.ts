@@ -3,6 +3,7 @@
  * handler supplies the history and the relevance screen.
  */
 import { z } from 'zod';
+import { isBotId } from '../../context/user-id.ts';
 import type { Entry, Incoming } from './entry.ts';
 
 export type Probabilities = Readonly<Record<string, number>>;
@@ -149,7 +150,7 @@ export const judge = async (
   const sender = entry.sender_id;
   if (sender === '') return { kind: 'ignored', because: 'no_sender' };
   if (sender === me) return { kind: 'ignored', because: 'own' };
-  if (sender.startsWith('bot|')) return { kind: 'ignored', because: 'bot' };
+  if (isBotId(sender)) return { kind: 'ignored', because: 'bot' };
 
   const mentioned = mentions.includes(me) || textMentions(entry.text, [me]);
   if (mentioned || entry.dm)
