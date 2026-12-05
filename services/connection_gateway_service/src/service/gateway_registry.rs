@@ -194,6 +194,10 @@ impl Liveness<'_> {
 /// count starts again from the read that finds an entry missing, and from
 /// the first read after a gap or a failed read, unless the instance is dead
 /// already.
+///
+/// It watches at most [GATEWAY_OBSERVED_CAPACITY] instances. At the bound,
+/// an instance the registry holds takes the place of one judged dead and
+/// gone from the registry, so forgetting dead entries makes room.
 #[derive(Debug, Default)]
 pub(crate) struct RegistryObserver {
     seen: HashMap<GatewayId, Observation>,
@@ -275,6 +279,7 @@ impl RegistryObserver {
             read_at.saturating_duration_since(ended) <= GATEWAY_READ_GAP_LIMIT
         });
         self.last_read_ended = Some(read_ended);
+        self.make_room(&records, &held, read_ended);
         for record in &records {
             let room = self.seen.len() < GATEWAY_OBSERVED_CAPACITY;
             let entry = match record.heartbeat_at {
@@ -344,6 +349,42 @@ impl RegistryObserver {
             .map(|(gateway, _)| gateway.clone())
             .collect();
         RegistrySnapshot::new(read_at, taken_at, records, dead)
+    }
+
+    /// Makes room, as far as the bound needs, for instances in `records` it
+    /// does not watch yet, by no longer watching ones judged dead that the
+    /// registry no longer holds, the longest gone first. A row that still
+    /// names one is relayed to, and heard of again once there is room.
+    fn make_room(
+        &mut self,
+        records: &[GatewayRecord],
+        held: &HashSet<&GatewayId>,
+        read_ended: Instant,
+    ) {
+        let arriving = records
+            .iter()
+            .filter(|record| !self.seen.contains_key(&record.gateway_id))
+            .count();
+        let excess = (self.seen.len() + arriving).saturating_sub(GATEWAY_OBSERVED_CAPACITY);
+        if excess == 0 {
+            return;
+        }
+        let mut gone: Vec<(Instant, GatewayId)> = self
+            .seen
+            .iter()
+            .filter(|(gateway, observation)| observation.dead && !held.contains(gateway))
+            .map(|(gateway, observation)| {
+                let missing_since = match observation.entry {
+                    Held::Missing(since) => since,
+                    Held::Readable | Held::Unreadable => read_ended,
+                };
+                (missing_since, gateway.clone())
+            })
+            .collect();
+        gone.sort_unstable_by_key(|(missing_since, _)| *missing_since);
+        for (_, gateway) in gone.into_iter().take(excess) {
+            self.seen.remove(&gateway);
+        }
     }
 }
 

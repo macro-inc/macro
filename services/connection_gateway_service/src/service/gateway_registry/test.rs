@@ -545,6 +545,48 @@ fn registry_entries_past_the_bound_are_not_watched() {
     assert_eq!(later.gateways.len(), GATEWAY_OBSERVED_CAPACITY + 1);
 }
 
+#[test]
+fn at_the_bound_instances_the_registry_holds_take_the_place_of_dead_ones_it_lost() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    let entries = |prefix: &str, count: usize| -> Vec<GatewayRecord> {
+        (0..count)
+            .map(|n| record(&format!("{prefix}-{n}"), HOUR, HOUR))
+            .collect()
+    };
+    let watched = |observer: &RegistryObserver, prefix: &str| {
+        observer
+            .seen
+            .keys()
+            .filter(|gateway| gateway.0.starts_with(prefix))
+            .count()
+    };
+
+    // A full bound: instances that stop, and one heard of that is missing
+    // but not yet dead.
+    let full = GATEWAY_OBSERVED_CAPACITY - 1;
+    let all_dead = start + GATEWAY_DEAD_AFTER;
+    observe_until(&mut observer, start, all_dead, || entries("stopped", full));
+    observer.hear(ids(&["heard-of"]));
+    let heard_at = all_dead + GATEWAY_HEARTBEAT_INTERVAL;
+    let snapshot = observe_at(&mut observer, heard_at, entries("stopped", full));
+    assert_eq!(snapshot.dead.len(), full);
+    assert_eq!(observer.seen.len(), GATEWAY_OBSERVED_CAPACITY);
+
+    // Their entries are forgotten as new instances register: the new ones
+    // take the dead ones' places, and the one not yet dead keeps its own.
+    let snapshot = observe_at(
+        &mut observer,
+        heard_at + GATEWAY_HEARTBEAT_INTERVAL,
+        entries("registered", GATEWAY_OBSERVED_CAPACITY),
+    );
+    assert_eq!(observer.seen.len(), GATEWAY_OBSERVED_CAPACITY);
+    assert_eq!(watched(&observer, "stopped-"), 0);
+    assert!(observer.seen.contains_key(&GatewayId::from("heard-of")));
+    assert_eq!(watched(&observer, "registered-"), full);
+    assert!(snapshot.dead.is_empty());
+}
+
 /// What a registry call does instead of succeeding at once.
 #[derive(Debug, Default, Clone, Copy)]
 enum Fault {

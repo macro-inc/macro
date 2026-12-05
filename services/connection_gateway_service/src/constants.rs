@@ -86,8 +86,11 @@ pub(crate) const GATEWAY_FORGET_LIMIT_PER_ROUND: usize = 16;
 pub(crate) const GATEWAY_HEARD_OF_CAPACITY: usize = 1024;
 
 /// The most gateway instances one instance watches, registry entries and
-/// ones only heard of together, for at most [GATEWAY_FORGET_AFTER] each.
-/// Past it, it hears of no more, and their rows are relayed to.
+/// ones only heard of together. One the registry holds is watched for as
+/// long as it does; one missing from it, for at most [GATEWAY_FORGET_AFTER].
+/// At the bound, an instance the registry holds takes the place of one
+/// judged dead and gone from it; past that, no more are watched or heard
+/// of, and their rows are relayed to.
 pub(crate) const GATEWAY_OBSERVED_CAPACITY: usize = 8 * 1024;
 
 /// Clock skew allowed between instances where a row's times are compared
