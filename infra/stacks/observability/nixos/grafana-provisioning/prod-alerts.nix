@@ -66,7 +66,6 @@ let
   workQueues = [
     "email-service-refresh-queue-prod"
     "convert-service-queue-prod"
-    "ai-projection-queue-prod"
     "email-service-gmail-webhook-queue-prod"
     "notification-ingress-queue-prod"
   ];

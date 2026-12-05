@@ -1,6 +1,9 @@
-//! Build an immutable runtime from main and request activation on one dev
-//! teammate with `teammates_admin runtime update`, through agent_harness_service's
-//! internal routes with dev's internal API key: no database access.
+//! Build an immutable runtime from main and request activation on one
+//! teammate of an environment with `teammates_admin runtime update`, through
+//! the environment's teammates control plane (`POST /internal/admin`) with
+//! its `TEAMMATES_OPERATOR_KEY`, read from agent-harness-service's Doppler
+//! config (`dev` or `prd`): no database access. Prod may be dispatched only
+//! from `main` by a repository admin or maintainer.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
@@ -50,8 +53,8 @@ pub fn agent_runtime_rollout() -> Workflow {
             WorkflowDispatch::default()
                 .add_input(
                     "environment",
-                    WorkflowInput::choice(["dev"])
-                        .description("Development only")
+                    WorkflowInput::choice(["dev", "prod"])
+                        .description("Where the teammate runs")
                         .required(true),
                 )
                 .add_input(
@@ -69,7 +72,8 @@ pub fn agent_runtime_rollout() -> Workflow {
         ))
         .concurrency(
             Concurrency::new(format!(
-                "agent-runtime-rollout-{}",
+                "agent-runtime-rollout-{}-{}",
+                input::<Str>("environment"),
                 input::<Str>("computer")
             ))
             .cancel_in_progress(false),
@@ -101,9 +105,11 @@ fn validate() -> Job {
         .timeout_minutes(10u32)
         .add_step(steps::checkout(true, false))
         .add_step(inputs(
-            Step::new("Validate dev, main and one computer id")
+            Step::new("Validate the environment, main and one computer id")
                 .run(include_str!("scripts/agent_runtime_rollout_validate.sh"))
-                .shell("bash"),
+                .shell("bash")
+                // To read the dispatcher's role for a prod rollout.
+                .add_env(Env::new("GH_TOKEN", github().token())),
         ))
 }
 
@@ -164,7 +170,7 @@ fn build() -> Job {
 
 fn roll_out() -> Job {
     Job::default()
-        .name("Activate on the selected dev teammate")
+        .name("Activate on the selected teammate")
         .needs(vec![BUILD.to_string()])
         .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(120u32)
