@@ -31,6 +31,13 @@ export default defineConfig({
       use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
     },
     {
+      // The swipe rows' reflow is a WebKit layout bug: Chromium never had it.
+      // Its launch options drop the Chromium executable override above.
+      name: 'phone-webkit',
+      testMatch: 'swipe-row-reflow.browser.e2e.ts',
+      use: { ...devices['iPhone 13'], launchOptions: {} },
+    },
+    {
       name: 'tablet',
       testMatch: 'row-press.browser.e2e.ts',
       use: { ...devices['iPad Pro 11'], defaultBrowserType: 'chromium' },
