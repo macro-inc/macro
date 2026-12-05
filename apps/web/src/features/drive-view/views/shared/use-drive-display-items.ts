@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { arrayEquals, deepEqual } from '@core/util/compareUtils';
 import type { EntityData, ProjectEntity } from '@entity';
 import { createMemo } from 'solid-js';
 import type { ActiveFilterChip } from '../../components/redesign/active-filter-chips';
@@ -33,6 +34,32 @@ export type DriveDisplayRow = {
   isFolder: boolean;
   subfolderCount: number;
 };
+
+/**
+ * The display rows for ordered entities. A row whose entity and counts are
+ * unchanged keeps its previous object, so a cache or server read that
+ * returns equal records leaves the rendered rows alone.
+ */
+export function stableDriveDisplayRows(
+  entities: readonly EntityData[],
+  counts: ReadonlyMap<string, number>,
+  previous: readonly DriveDisplayRow[]
+): DriveDisplayRow[] {
+  const previousById = new Map(previous.map((row) => [row.id, row]));
+  return entities.map((entity) => {
+    const isFolder = entity.type === 'project';
+    const subfolderCount = isFolder ? (counts.get(entity.id) ?? 0) : 0;
+    const row = previousById.get(entity.id);
+    if (
+      row &&
+      row.isFolder === isFolder &&
+      row.subfolderCount === subfolderCount &&
+      deepEqual(row.entity, entity)
+    )
+      return row;
+    return { id: entity.id, entity, isFolder, subfolderCount };
+  });
+}
 
 /** A Shared with me (All) section and, when it pages on its own, its pages. */
 export type DriveSharedGroup = {
@@ -108,139 +135,132 @@ export function useDriveDisplayItems() {
     return loc.kind === 'tab' && loc.tab === 'shared';
   };
 
-  const items = createMemo<DriveDisplayRow[]>(() => {
-    const loc = state.value().location;
-    const searching = isSearching();
-    const filtered = hasFilters();
-    const counts = subfolderCounts();
+  const items = createMemo<DriveDisplayRow[]>(
+    (previous) => {
+      const loc = state.value().location;
+      const searching = isSearching();
+      const filtered = hasFilters();
+      const counts = subfolderCounts();
 
-    const rawEntities: EntityData[] = source.items().map((row) => row.entity);
-    const seen = new Set(rawEntities.map((entity) => entity.id));
+      const rawEntities: EntityData[] = source.items().map((row) => row.entity);
+      const seen = new Set(rawEntities.map((entity) => entity.id));
 
-    const folderFilter = driveFolderFilter(
-      state.value(),
-      {
-        userId: actions.userId(),
-        myAgentIds: agents?.myAgentIds(),
-        teamAgentIds: agents?.teamAgentIds(),
-      },
-      today
-    );
-    const excludesFoldersByFilter = folderFilter.excludesFolders;
-    const creatorFilters = state.value().facets['created-by'] ?? [];
+      const folderFilter = driveFolderFilter(
+        state.value(),
+        {
+          userId: actions.userId(),
+          myAgentIds: agents?.myAgentIds(),
+          teamAgentIds: agents?.teamAgentIds(),
+        },
+        today
+      );
+      const excludesFoldersByFilter = folderFilter.excludesFolders;
+      const creatorFilters = state.value().facets['created-by'] ?? [];
 
-    // Synthesize top-level folders where Soup's legacy tab query omits them.
-    const extraFolders: ProjectEntity[] = [];
-    const addFolders = (folders: readonly DriveFolderMetadata[]) => {
-      for (const folder of folders) {
-        if (seen.has(folder.id)) continue;
-        if (!folderFilter.matches(folder)) continue;
-        seen.add(folder.id);
-        extraFolders.push(folderToProjectEntity(folder));
-      }
-    };
+      // Synthesize top-level folders where Soup's legacy tab query omits them.
+      const extraFolders: ProjectEntity[] = [];
+      const addFolders = (folders: readonly DriveFolderMetadata[]) => {
+        for (const folder of folders) {
+          if (seen.has(folder.id)) continue;
+          if (!folderFilter.matches(folder)) continue;
+          seen.add(folder.id);
+          extraFolders.push(folderToProjectEntity(folder));
+        }
+      };
 
-    if (loc.kind === 'tab' && loc.tab === 'owned') {
-      const showFolders =
-        !excludesFoldersByFilter &&
-        (preferences.rootMode() === 'browse' || searching || filtered);
-      if (showFolders) {
-        const pool =
-          creatorFilters.length > 0
-            ? sidebar.folders()
-            : partitionedFolders().owned;
-        const candidates = searching || filtered ? pool : topLevelFolders(pool);
-        addFolders(candidates);
-      }
-    } else if (loc.kind === 'tab' && loc.tab === 'shared') {
-      if (!excludesFoldersByFilter) {
-        const currentShareScope = shareScope();
-        const candidates = folderFilter.flattens
-          ? partitionedFolders().shared
-          : topLevelFolders(partitionedFolders().shared);
-        addFolders(
-          currentShareScope === 'all'
-            ? candidates
-            : candidates.filter((folder) =>
-                matchesDriveShareScope(
-                  currentShareScope,
-                  shareProvenance?.get({ type: 'project', id: folder.id }),
-                  false
+      if (loc.kind === 'tab' && loc.tab === 'owned') {
+        const showFolders =
+          !excludesFoldersByFilter &&
+          (preferences.rootMode() === 'browse' || searching || filtered);
+        if (showFolders) {
+          const pool =
+            creatorFilters.length > 0
+              ? sidebar.folders()
+              : partitionedFolders().owned;
+          const candidates =
+            searching || filtered ? pool : topLevelFolders(pool);
+          addFolders(candidates);
+        }
+      } else if (loc.kind === 'tab' && loc.tab === 'shared') {
+        if (!excludesFoldersByFilter) {
+          const currentShareScope = shareScope();
+          const candidates = folderFilter.flattens
+            ? partitionedFolders().shared
+            : topLevelFolders(partitionedFolders().shared);
+          addFolders(
+            currentShareScope === 'all'
+              ? candidates
+              : candidates.filter((folder) =>
+                  matchesDriveShareScope(
+                    currentShareScope,
+                    shareProvenance?.get({ type: 'project', id: folder.id }),
+                    false
+                  )
                 )
-              )
-        );
-      }
-    } else if (loc.kind === 'folder' && loc.id === null) {
-      // Replace the flattened all-depth legacy dump with top-level folders only.
-      const topIds = new Set(
-        topLevelFolders(sidebar.folders()).map((folder) => folder.id)
-      );
-      const topOnly = rawEntities.filter(
-        (entity) => entity.type !== 'project' || topIds.has(entity.id)
-      );
-      const orderedTop = orderDriveDisplayItems(topOnly, {
-        foldersFirst: preferences.foldersFirst(),
-        sort: state.value().sort,
-        direction: preferences.sortDirection(),
-      });
-      return orderedTop.map((entity) => ({
-        id: entity.id,
-        entity,
-        isFolder: entity.type === 'project',
-        subfolderCount:
-          entity.type === 'project' ? (counts.get(entity.id) ?? 0) : 0,
-      }));
-    }
-
-    let combined: EntityData[] = [...extraFolders, ...rawEntities];
-
-    if (loc.kind === 'tab' && loc.tab === 'shared') {
-      const currentShareScope = shareScope();
-      if (currentShareScope !== 'all') {
-        combined = combined.filter((entity) => {
-          const provenance = shareProvenance?.get(entity);
-          // Soup's shareSource literal already narrowed the listed documents,
-          // databases and forms. Text search has no share-source filter, so a
-          // searched document, like a folder from the folder graph, waits for
-          // its provenance.
-          const fallback =
-            entity.type === 'database' ||
-            entity.type === 'form' ||
-            (entity.type === 'document' && !searching);
-          return matchesDriveShareScope(
-            currentShareScope,
-            provenance,
-            fallback
           );
-        });
-      }
-    }
-
-    if (loc.kind === 'tab' && loc.tab === 'owned') {
-      combined = filterRootBrowseItems(
-        combined,
-        preferences.rootMode(),
-        searching || filtered
-      );
-    }
-
-    // Recent keeps strict server recency order (touched_by_me).
-    const ordered = isRecentTab()
-      ? combined
-      : orderDriveDisplayItems(combined, {
+        }
+      } else if (loc.kind === 'folder' && loc.id === null) {
+        // Replace the flattened all-depth legacy dump with top-level folders only.
+        const topIds = new Set(
+          topLevelFolders(sidebar.folders()).map((folder) => folder.id)
+        );
+        const topOnly = rawEntities.filter(
+          (entity) => entity.type !== 'project' || topIds.has(entity.id)
+        );
+        const orderedTop = orderDriveDisplayItems(topOnly, {
           foldersFirst: preferences.foldersFirst(),
           sort: state.value().sort,
           direction: preferences.sortDirection(),
         });
+        return stableDriveDisplayRows(orderedTop, counts, previous);
+      }
 
-    return ordered.map((entity) => ({
-      id: entity.id,
-      entity,
-      isFolder: entity.type === 'project',
-      subfolderCount:
-        entity.type === 'project' ? (counts.get(entity.id) ?? 0) : 0,
-    }));
-  });
+      let combined: EntityData[] = [...extraFolders, ...rawEntities];
+
+      if (loc.kind === 'tab' && loc.tab === 'shared') {
+        const currentShareScope = shareScope();
+        if (currentShareScope !== 'all') {
+          combined = combined.filter((entity) => {
+            const provenance = shareProvenance?.get(entity);
+            // Soup's shareSource literal already narrowed the listed documents,
+            // databases and forms. Text search has no share-source filter, so a
+            // searched document, like a folder from the folder graph, waits for
+            // its provenance.
+            const fallback =
+              entity.type === 'database' ||
+              entity.type === 'form' ||
+              (entity.type === 'document' && !searching);
+            return matchesDriveShareScope(
+              currentShareScope,
+              provenance,
+              fallback
+            );
+          });
+        }
+      }
+
+      if (loc.kind === 'tab' && loc.tab === 'owned') {
+        combined = filterRootBrowseItems(
+          combined,
+          preferences.rootMode(),
+          searching || filtered
+        );
+      }
+
+      // Recent keeps strict server recency order (touched_by_me).
+      const ordered = isRecentTab()
+        ? combined
+        : orderDriveDisplayItems(combined, {
+            foldersFirst: preferences.foldersFirst(),
+            sort: state.value().sort,
+            direction: preferences.sortDirection(),
+          });
+
+      return stableDriveDisplayRows(ordered, counts, previous);
+    },
+    [],
+    { equals: arrayEquals }
+  );
 
   const activeFilterChips = createMemo<ActiveFilterChip[]>(() => {
     const chips: ActiveFilterChip[] = [];
