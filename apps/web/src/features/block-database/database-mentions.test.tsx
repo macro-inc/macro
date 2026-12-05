@@ -96,7 +96,11 @@ const task: EntityItem = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
-  displayHook.mockReturnValue({ name: () => 'Ada', icon: () => <span /> });
+  displayHook.mockReturnValue({
+    name: () => 'Ada',
+    icon: () => <span />,
+    isLoading: () => false,
+  });
 });
 afterEach(cleanup);
 
@@ -303,7 +307,7 @@ describe('database mention display', () => {
     });
     displayHook.mockImplementation(() => {
       const [result] = createResource(() => name);
-      return { name: result, icon: () => <span /> };
+      return { name: result, icon: () => <span />, isLoading: () => false };
     });
     render(() => (
       <div>
