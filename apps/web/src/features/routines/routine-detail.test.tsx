@@ -708,6 +708,13 @@ describe('routine execution target autosave', () => {
   );
 });
 
+/** A run's row in the Runs list, by its title. */
+function runRow(title: string): HTMLElement {
+  return within(screen.getByRole('listitem', { name: title })).getByRole(
+    'button'
+  );
+}
+
 describe('routine history integration', () => {
   function mixedHistory(): void {
     const legacy = mocks.history();
@@ -736,12 +743,16 @@ describe('routine history integration', () => {
       setSchedules([{ ...cron, ...saved }]);
       fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
       fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-      fireEvent.click(screen.getByText('Run transcript'));
+      // A run opens beside the list; its conversation opens from there.
+      fireEvent.click(runRow('Run transcript'));
+      fireEvent.click(
+        screen.getByRole('button', { name: /Open conversation/ })
+      );
       expect(mocks.openWithSplit).toHaveBeenLastCalledWith(
         { type: 'chat', id: 'chat-id' },
         { activate: true, preferNewSplit: false }
       );
-      fireEvent.click(screen.getByText('Agent transcript'), { shiftKey: true });
+      fireEvent.click(runRow('Agent transcript'), { shiftKey: true });
       expect(mocks.openWithSplit).toHaveBeenLastCalledWith(
         { type: 'agent', id: 'agent-id' },
         { activate: true, preferNewSplit: true }
@@ -771,11 +782,16 @@ describe('routine history integration', () => {
         screen.getByRole('textbox', { name: 'Instructions' })
       ).toBeTruthy();
       fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-      const labels = screen.getAllByText(
-        status === 'pending' ? 'Loading…' : 'Run unavailable'
-      );
-      expect(labels).toHaveLength(2);
-      for (const label of labels) fireEvent.click(label);
+      const rows = screen.getAllByRole('listitem', {
+        name: status === 'pending' ? 'Loading…' : 'Untitled run',
+      });
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        fireEvent.click(within(row).getByRole('button'), { shiftKey: true });
+      }
+      expect(
+        screen.queryByRole('button', { name: /Open conversation/ })
+      ).toBeNull();
       expect(mocks.openWithSplit).not.toHaveBeenCalled();
     }
   );
@@ -786,9 +802,16 @@ describe('routine history integration', () => {
     mocks.agentMetadata = () => undefined;
     render(() => <Routine />);
     fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-    const unavailable = screen.getAllByText('Run unavailable');
+    const unavailable = screen.getAllByRole('listitem', {
+      name: 'Untitled run',
+    });
     expect(unavailable).toHaveLength(2);
-    for (const label of unavailable) fireEvent.click(label);
+    for (const row of unavailable) {
+      fireEvent.click(within(row).getByRole('button'), { shiftKey: true });
+    }
+    expect(
+      screen.queryByRole('button', { name: /Open conversation/ })
+    ).toBeNull();
     expect(mocks.openWithSplit).not.toHaveBeenCalled();
   });
 });
@@ -858,7 +881,7 @@ describe('routine editor triggers', () => {
     expect(history.getAttribute('aria-controls')).toBe(
       screen.getByRole('tabpanel', { name: 'Runs' }).id
     );
-    expect(screen.getByText('Run transcript')).toBeTruthy();
+    expect(runRow('Run transcript')).toBeTruthy();
   });
 
   it('edits an event routine and retains its filters through autosave and refetch errors', async () => {
@@ -878,7 +901,7 @@ describe('routine editor triggers', () => {
       }),
     });
     fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-    expect(screen.getByText('Run transcript')).toBeTruthy();
+    expect(runRow('Run transcript')).toBeTruthy();
   });
   it('retains cron editing, duplication, run-now, and history navigation', async () => {
     render(() => <Routine />);
@@ -920,7 +943,8 @@ describe('routine editor triggers', () => {
       scheduleId: 'routine-id',
     });
     fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-    fireEvent.click(screen.getByText('Run transcript'));
+    fireEvent.click(runRow('Run transcript'));
+    fireEvent.click(screen.getByRole('button', { name: /Open conversation/ }));
     expect(mocks.openWithSplit).toHaveBeenCalledWith(
       { type: 'chat', id: 'chat-id' },
       { activate: true, preferNewSplit: false }

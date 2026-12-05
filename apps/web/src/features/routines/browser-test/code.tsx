@@ -94,7 +94,6 @@ function Fixture() {
           ],
         }}
         title="Count threads"
-        describe={() => 'Count threads'}
       />
       <RunDetail
         record={{
@@ -111,12 +110,10 @@ function Fixture() {
           ],
         }}
         title="Failed step"
-        describe={() => 'Count threads'}
       />
       <RunDetail
         record={{ id: 'failed-run', success: false, error: RUN_ERROR }}
         title="Failed run"
-        describe={() => 'Count threads'}
       />
     </div>
   );
