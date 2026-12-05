@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "rate_limit_core"
+publish = false
+version = "0.1.0"
+
+[features]
+testing = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+hex = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+twox-hash = { version = "2" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -542,7 +542,7 @@ jobs:
               - '.github/workspace-dep-closures.json'
             generated_workflows:
               - 'tooling/xtask/**'
-              - 'crates/platform/macro_event_topics/**'
+              - 'crates/platform/events/macro_event_topics/**'
               - '.github/workflows/**'
               - '.github/actions/**'
               - '.github/actionlint.yaml'

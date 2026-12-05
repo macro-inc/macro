@@ -146,7 +146,7 @@ Pages run like this:
   is not a 5xx.
 - 429 with `Retry-After` when the user's budget across streams and tasks is
   spent (`stream/budget.rs` in DSS, counted in Redis through
-  `crates/platform/rate_limit`, one shared Redis connection): 30 stream starts a
+  `crates/platform/http/rate_limit`, one shared Redis connection): 30 stream starts a
   minute, and 30 minutes of page execution time an hour, waits for a turn
   excluded. Only a stream that can run counts a start (a 409 or a full table
   costs nothing). Each page's time is charged once, from when it got its turn

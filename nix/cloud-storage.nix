@@ -76,7 +76,7 @@
       # `static_assets/schema.graphql` that `cache-schema`'s build script reads;
       # `.jsonl` for the recorded sessions `agent_fold` tests embed; `.mjs`
       # for the Deno bootstrap and timer shims; `.lua` for the Redis scripts
-      # `crates/platform/rate_limit` embeds;
+      # `crates/platform/http/rate_limit` embeds;
       # `.proto` for the protobuf files the `whatsmeow_proto` and
       # `whatsmeow_signal` build scripts compile; `.schema` for the marker
       # `cache-core` embeds with `include_bytes!`.

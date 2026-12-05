@@ -115,7 +115,7 @@
         "crates/comms/channels/outbound/**",
         "crates/comms/messages/**",
         "crates/importers/import/**",
-        "crates/platform/macro_queues/**",
+        "crates/platform/events/macro_queues/**",
         "crates/service_urls/**",
         "crates/accounts/teams/**",
         "crates/email/invite_email/**",
@@ -319,7 +319,7 @@
     },
     "kafka-cluster": {
       "source_paths": [
-        "crates/platform/macro_event_topics/**"
+        "crates/platform/events/macro_event_topics/**"
       ],
       "stack_path": "infra/stacks/kafka-cluster/**"
     },

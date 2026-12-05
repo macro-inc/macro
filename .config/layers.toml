@@ -87,7 +87,7 @@ paths = [
   "crates/importers/**",
   "crates/ai/teammates/macrod",
   # These platform packages have domain-facing roles.
-  "crates/platform/user_events",
+  "crates/platform/events/user_events",
 ]
 overrides = ["platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]

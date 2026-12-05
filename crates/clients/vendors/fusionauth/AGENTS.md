@@ -12,7 +12,7 @@ still accepted only from Microsoft's issuer, which the emulator's carry.
 - Map request failures with `.map_err(FusionAuthClientError::transport)` and
   undocumented statuses with `FusionAuthClientError::unexpected_response` (or
   `unexpected` after reading the body); they become `Upstream` 502/503 via
-  `crates/platform/upstream_error`, while a hand-written `Generic` becomes a 500.
+  `crates/platform/http/upstream_error`, while a hand-written `Generic` becomes a 500.
   `just check` enforces this (`rust-fusionauth-classify-transport`).
 - Calls to Google or Microsoft name the provider:
   `FusionAuthClientError::provider_transport("Google", e)`.

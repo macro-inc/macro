@@ -1,13 +1,13 @@
 # Event streams
 
 Public Macro events leave through two deliveries that share one core,
-`crates/platform/event_stream`: persisted webhooks (`crates/integrations/webhook`) and live SSE
+`crates/platform/events/event_stream`: persisted webhooks (`crates/integrations/webhook`) and live SSE
 streams (`GET /events/stream`, alias `GET /webhook/events/stream`). Who
 receives each event, and in what shape, is the event's own declaration
-([access model](../../crates/platform/event_access/ACCESS_MODEL.md)); the webhook
+([access model](../../crates/platform/events/event_access/ACCESS_MODEL.md)); the webhook
 contract (event names, filters, retries) is
 [crates/integrations/webhook/README.md](../../crates/integrations/webhook/README.md). Short paths below
-are relative to `crates/platform/event_stream`.
+are relative to `crates/platform/events/event_stream`.
 
 ## How the live stream works
 

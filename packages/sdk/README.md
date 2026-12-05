@@ -1316,7 +1316,7 @@ Event names and payloads are **generated from the backend**: the Rust webhook
 crate exposes a `WebhookEvent` union in the storage OpenAPI spec, and
 `src/events/types.ts` derives `EventName` / `EventPayload` from it. A family
 joins the union through `public_event_registry!` in
-`crates/platform/event_stream/core/src/catalog.rs`. `subscribe()`, SSE (`listen()`)
+`crates/platform/events/event_stream/core/src/catalog.rs`. `subscribe()`, SSE (`listen()`)
 and persisted webhooks (`webhook()`) dispatch the same union; one hydrator per
 family in `src/events/hydrate/` attaches handles, and a family without one is
 delivered raw.

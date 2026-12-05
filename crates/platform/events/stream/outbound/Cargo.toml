@@ -1,0 +1,27 @@
+[package]
+name = "stream_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+redis-test = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-stream = { workspace = true }
+async-trait = { workspace = true }
+dashmap = { workspace = true }
+entity_kind = { workspace = true }
+futures = { workspace = true }
+redis = { workspace = true, features = ["streams", "aio", "tokio-comp", "tokio-rustls-comp"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+stream_core = { workspace = true, default-features = false }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+serial_test = "3.3.1"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

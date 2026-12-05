@@ -19,7 +19,7 @@ Two independent passes, because either alone misses things the other catches:
 - A pass for well-known formats (`sk-ant-...`, `ghp_...`, `AKIA...`, PEM
   key blocks, credentialed connection strings, JWTs, ...) that a model can
   occasionally decline to flag or paraphrase instead of quoting verbatim:
-  the repository's table of secret shapes, `crates/platform/secret_masking`, through
+  the repository's table of secret shapes, `crates/platform/auth/secret_masking`, through
   its `secret_shapes` binary (needs `cargo`, run inside `nix develop`).
 
 Every match, from either pass, is replaced by a placeholder derived from a
@@ -127,7 +127,7 @@ empty list.
 """
 
 # Defense-in-depth for well-known formats: the repository's one table of
-# secret shapes (crates/platform/secret_masking), run through its `secret_shapes`
+# secret shapes (crates/platform/auth/secret_masking), run through its `secret_shapes`
 # binary. Only shapes, not its random-string scan: that would collapse
 # distinct ids (tool call ids) a fixture needs kept apart.
 REPOSITORY = Path(__file__).resolve().parents[4]

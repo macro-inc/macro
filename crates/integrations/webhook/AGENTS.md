@@ -5,8 +5,8 @@ tracked HTTP delivery. [README.md](README.md) has the contract (event names,
 filters, retry schedule, queue config, tracing fields); read it before changing
 ingestion or delivery. Normalization, filters, the event catalog and union,
 webhook lifecycle event types and the live SSE stream live in
-`crates/platform/event_stream`; who receives each event is its `EventAccess`
-(`crates/platform/event_access/ACCESS_MODEL.md`).
+`crates/platform/events/event_stream`; who receives each event is its `EventAccess`
+(`crates/platform/events/event_access/ACCESS_MODEL.md`).
 
 ## Checks
 
@@ -14,7 +14,7 @@ webhook lifecycle event types and the live SSE stream live in
 
 ## Gotchas
 
-- A new ingestible family follows `crates/platform/event_stream/AGENTS.md` ("Make a
+- A new ingestible family follows `crates/platform/events/event_stream/AGENTS.md` ("Make a
   family public"): ingestion needs only its `ingest_public_event` arm in
   `inbound/src/kafka_consumer.rs` and README's event table. A new `Audience`
   class needs its workspace mapping in `core/src/ingestion.rs`.

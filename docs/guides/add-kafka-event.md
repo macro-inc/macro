@@ -14,14 +14,14 @@ section below is one place, in order; past misses are called out inline.
 
 | Adding | Copy | Why |
 | --- | --- | --- |
-| A topic | The `macro.messages` registration: `crates/platform/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
+| A topic | The `macro.messages` registration: `crates/platform/events/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
 | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` and `core/src/events.rs` (one variant), `crates/comms/messages/core/src/events.rs` and `outbound/src/broker.rs` (several) | Topic enum, its access in `events.rs`, keyed envelope, broker-backed adapter for a domain port |
 | A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
 | An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
 | A per-process fan-out (GraphQL subscription) | `crates/ai/sessions/agent_session_realtime/outbound/src/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
-| Public events to API clients (SSE, webhooks) | Nothing to copy: declare access (section 8) | `crates/platform/event_stream` delivers every public event |
+| Public events to API clients (SSE, webhooks) | Nothing to copy: declare access (section 8) | `crates/platform/events/event_stream` delivers every public event |
 
-Background: `crates/platform/macro_event_broker/AGENTS.md` maps the broker crate;
+Background: `crates/platform/events/macro_event_broker/AGENTS.md` maps the broker crate;
 `crates/databases/properties/README.md` ("Delivery semantics and compatibility") states the
 delivery contract every producer has.
 
@@ -31,7 +31,7 @@ Add a variant to an existing topic when the event is about the same entity as
 the topic's other events; add a topic only for a new entity stream.
 
 - Add `MacroXTopic => "macro.<snake_plural>"` with a doc comment to `topics!` in
-  `crates/platform/macro_event_topics/src/lib.rs`, and an assertion to
+  `crates/platform/events/macro_event_topics/src/lib.rs`, and an assertion to
   `all_topic_names_includes_declared_topics` in `src/test.rs`.
 - Run `cargo x kafka-topics` and commit `.github/kafka-cluster-topics.json`. Never
   hand-edit it. CI (`check_generated`) fails when it is stale, and the
@@ -112,7 +112,7 @@ rg -l 'declare_topics!' crates services | xargs rg -l '<XMacroEvent>'
 
 | Consumer | What to add | Silent-drop behavior if you don't |
 | --- | --- | --- |
-| Public events (webhooks and live streams): access in the producer, registry in `crates/platform/event_stream/core/src/catalog.rs`, topic lists in `crates/platform/event_stream/core/src/topics.rs` | Its `access()` arm (section 8); for a public event, its catalog entry | A public event whose name is not in the catalog is logged as unregistered and dropped by both deliveries; an agent-trigger shape with no arm is rejected as `InvalidEntityId` and committed, logged in DSS, not by the producer |
+| Public events (webhooks and live streams): access in the producer, registry in `crates/platform/events/event_stream/core/src/catalog.rs`, topic lists in `crates/platform/events/event_stream/core/src/topics.rs` | Its `access()` arm (section 8); for a public event, its catalog entry | A public event whose name is not in the catalog is logged as unregistered and dropped by both deliveries; an agent-trigger shape with no arm is rejected as `InvalidEntityId` and committed, logged in DSS, not by the producer |
 | Realtime Soup, `crates/search/soup/soup_realtime/inbound/src/kafka_consumer.rs` | Patches for every Soup item the event changes, including items reached through the event (entities shared into a channel) | No patch means no realtime update; the channel-shared case was missed once |
 | Activity, `services/document_storage_service/src/service/activity.rs` and the owning domain's activity mapping | Map the variant to an activity row | No activity entry |
 | Search, `services/search_processing_service/src/inbound/kafka_consumer.rs` | Index or delete | Stale search results |
@@ -189,11 +189,11 @@ payload change must be readable by both the deployed code and the new code.
 
 ## 8. Declare access
 
-Every topic event implements `EventAccess` (`crates/platform/event_access`,
+Every topic event implements `EventAccess` (`crates/platform/events/event_access`,
 re-exported as `macro_event_broker_core::access`); `TopicEvent` requires it, so a
 topic event without it does not compile. The access model, the audience
 decision guide and the full steps to expose a family are in
-[`crates/platform/event_access/ACCESS_MODEL.md`](../../crates/platform/event_access/ACCESS_MODEL.md).
+[`crates/platform/events/event_access/ACCESS_MODEL.md`](../../crates/platform/events/event_access/ACCESS_MODEL.md).
 The checklist:
 
 - `impl EventAccess` in the crate's `events.rs` (ast-grep
@@ -204,14 +204,14 @@ The checklist:
 - A public event has a thin, explicit payload with a JSON-literal test, an
   audience test per variant, and ships `Stage::Preview`.
 - Register it in `public_event_registry!`
-  (`crates/platform/event_stream/core/src/catalog.rs`) and in
+  (`crates/platform/events/event_stream/core/src/catalog.rs`) and in
   `catalog/access_samples.json`; move its topic out of `INTERNAL_TOPICS` into
-  both `declare_topics!` lists (`crates/platform/event_stream/core/src/topics.rs`) and add
+  both `declare_topics!` lists (`crates/platform/events/event_stream/core/src/topics.rs`) and add
   its `ingest_public_event` arm in `crates/integrations/webhook/inbound/src/kafka_consumer.rs`.
   A new topic fails `every_topic_is_delivered_or_listed_internal` until it is
   delivered or listed internal.
 - An event that changes access returns its `Invalidation` in
-  `crates/platform/event_stream/core/src/invalidations.rs`; an internal topic whose
+  `crates/platform/events/event_stream/core/src/invalidations.rs`; an internal topic whose
   events only change access goes in `ACCESS_CHANGE_TOPICS` and
   `StreamMacroEvent`.
 - Regenerate the clients and hydrate the family in the SDK, and add its row

@@ -110,7 +110,7 @@ describe('Slack import Fargate worker', () => {
       'crates/comms/channels/**',
       'crates/comms/messages/**',
       'crates/importers/import/**',
-      'crates/platform/macro_queues/**',
+      'crates/platform/events/macro_queues/**',
       'crates/service_urls/**',
     ]) {
       expect(service.source_paths).toContain(path);

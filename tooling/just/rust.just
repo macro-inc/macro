@@ -157,7 +157,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/documents/documents/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/folder/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/foreign_entity/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/platform/stream/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/platform/events/stream/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/integrations/github/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/project/.env

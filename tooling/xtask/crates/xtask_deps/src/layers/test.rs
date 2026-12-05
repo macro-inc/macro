@@ -475,7 +475,7 @@ fn split_crates() -> Vec<Crate> {
         krate("teams_core", "crates/accounts/teams/core"),
         krate("contacts", "crates/comms/contacts"),
         krate("contacts_core", "crates/comms/contacts/core"),
-        krate("kafka_util", "crates/platform/kafka_util"),
+        krate("kafka_util", "crates/platform/events/kafka_util"),
         krate("messages", "crates/comms/messages"),
     ]
 }
@@ -654,7 +654,7 @@ fn platform_family_roles_preserve_unrelated_platform_and_core_boundaries() {
         ("macro_event_broker", ["core", "inbound", "outbound"]),
     ];
     let mut crates = vec![
-        krate("user_events", "crates/platform/user_events"),
+        krate("user_events", "crates/platform/events/user_events"),
         krate("platform_sentinel", "crates/platform/platform_sentinel"),
         krate("type_sentinel", "crates/types/type_sentinel"),
     ];

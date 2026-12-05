@@ -5,7 +5,7 @@ agent's account: `mail.received` for the agent, and `mail.changed`, a hint for
 the web app's live view of the mailbox (index entries created, changed or
 removed). Noticing and publishing mail is `crates/ai/teammates/agent_mailbox`; who receives
 each event outside Macro is its `EventAccess` in `src/events.rs`, delivered by
-`crates/integrations/webhook` and `crates/platform/event_stream`; live fan-out is `crates/ai/teammates/agent_mail_realtime`.
+`crates/integrations/webhook` and `crates/platform/events/event_stream`; live fan-out is `crates/ai/teammates/agent_mail_realtime`.
 
 ## Gotchas
 

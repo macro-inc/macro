@@ -80,20 +80,20 @@ events: today `macro.documents`, `macro.channels`, `macro.messages`,
 `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
 `macro.users`, `macro.call_notifications`, `macro.passwords` and
 `macro.agent_mail` among them (declared once in
-`crates/platform/event_stream/core/src/topics.rs`, shared with the live stream consumer; every
+`crates/platform/events/event_stream/core/src/topics.rs`, shared with the live stream consumer; every
 other topic is listed there as internal). The group starts at `Latest` on a
 partition it has never committed, so a topic added to it does not replay its
 retention.
 
 What is delivered, to whom, and in what shape is declared by each event's
 `EventAccess::access()` in its producing crate (vocabulary in
-`crates/platform/event_access`, model in `crates/platform/event_access/ACCESS_MODEL.md`) and
+`crates/platform/events/event_access`, model in `crates/platform/events/event_access/ACCESS_MODEL.md`) and
 normalized by `event_stream_core::normalize`,
 shared with live streams; `core/src/ingestion.rs` only maps the declared
 `Audience` to webhook workspaces. Internal events are skipped. `Preview`
 events reach a webhook only when its creator has the `public-event-stream`
 feature flag. Live streams (`GET /events/stream`) live in
-`crates/platform/event_stream`. It supports these event names:
+`crates/platform/events/event_stream`. It supports these event names:
 
 - Documents: `document.created`, `document.updated`, `document.deleted`,
   `document.copied`, and `document.interaction` (a peer joined or left, or a
