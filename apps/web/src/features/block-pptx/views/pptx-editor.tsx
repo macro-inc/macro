@@ -472,6 +472,17 @@ export function PptxEditor() {
   const expectText = (start: Promise<unknown>) => {
     editor.expectEditing(start);
     focusInput();
+    // No edit began (a failed insert, a table gone): the keyboard goes back.
+    fireAndForget(
+      (async () => {
+        try {
+          await start;
+        } finally {
+          if (!editor.editing()) refocus();
+        }
+      })(),
+      'pptx-editor'
+    );
   };
 
   const toSlide = (e: { clientX: number; clientY: number }): Point => {
@@ -808,12 +819,17 @@ export function PptxEditor() {
     const slide = session.currentSlide();
     if (!slide) return;
     const rows = shape.table?.rowHeights.length ?? 0;
-    editor.stopEditing();
-    await session.apply([
-      { op: 'insertTableRow', slide: slide.id, shape: shape.id, at: rows },
-    ]);
-    const updated = editor.findShape(shape.id);
-    if (updated) await editCell(updated, { row: rows, col: 0 });
+    const adding = (async () => {
+      editor.stopEditing();
+      await session.apply([
+        { op: 'insertTableRow', slide: slide.id, shape: shape.id, at: rows },
+      ]);
+      const updated = editor.findShape(shape.id);
+      if (updated) await editCell(updated, { row: rows, col: 0 });
+    })();
+    // Keys typed while the row is added go into its first cell.
+    expectText(adding);
+    await adding;
   };
 
   /** The table (and cell) under a point, when a click should go to its cells. */
@@ -1234,7 +1250,8 @@ export function PptxEditor() {
     await (redoing ? session.redo() : session.undo());
   };
   const queueStep = (redoing: boolean) => {
-    const next = lastStep.then(() => step(redoing));
+    // In turn with text commands: keys typed before the undo apply first.
+    const next = lastStep.then(() => editor.inTurn(() => step(redoing)));
     lastStep = next.catch(() => {});
     return next;
   };
@@ -1523,9 +1540,15 @@ export function PptxEditor() {
       painter.cancel();
     } else if (key === 'Escape') {
       handled();
-      const edit = editor.editing();
-      stopEditing();
-      if (edit) editor.select(edit.shape);
+      // After the keys before it, as they would have run a moment later.
+      fireAndForget(
+        editor.inTurn(async () => {
+          const edit = editor.editing();
+          stopEditing();
+          if (edit) editor.select(edit.shape);
+        }),
+        'pptx-editor'
+      );
     } else if (key === 'Tab') {
       handled();
       // Decided once editing has started: a key can arrive before it has.
@@ -1563,7 +1586,10 @@ export function PptxEditor() {
       );
     } else if (mod && key.toLowerCase() === 'a') {
       handled();
-      editor.selectAllText();
+      fireAndForget(
+        editor.inTurn(async () => editor.selectAllText()),
+        'pptx-editor'
+      );
     } else if (sharedShortcut(e)) {
       handled();
     }

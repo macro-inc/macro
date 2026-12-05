@@ -978,9 +978,16 @@ export function createSlideEditor(options: SlideEditorOptions) {
    */
   function expectEditing(start: Promise<unknown>) {
     const token = {};
+    const before = editReady;
     expecting = token;
     editReady = (async () => {
-      await start.catch(() => {});
+      // An edit already starting finishes first.
+      await before;
+      try {
+        await start;
+      } catch {
+        // Its owner reports the failure; the commands go on without it.
+      }
       // `start` began editing (a new `editReady`), or it didn't.
       if (expecting !== token) await editReady;
       else expecting = null;

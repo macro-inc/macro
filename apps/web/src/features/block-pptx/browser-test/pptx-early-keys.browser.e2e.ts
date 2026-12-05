@@ -133,3 +133,21 @@ test('a misspelling underline never stays where its word was', async ({
   // And it comes back under the word once the check runs again.
   await expect(teh).toHaveCount(1);
 });
+
+test('Escape and Ctrl+Z typed right after the text apply after it, in order', async ({
+  page,
+}) => {
+  await open(page);
+  const at = await screen(page, TITLE.x + 120, TITLE.y + TITLE.h / 2);
+  await page.mouse.dblclick(at.x, at.y);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' draft');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.type('!');
+  await page.keyboard.press('Escape');
+  // The typing was undone in place, "!" went where it had started, and
+  // Escape then ended editing with the box selected.
+  await expect.poll(() => titleText(page)).toBe(`${TITLE_TEXT}!`);
+  await expect(page.getByTestId('pptx-caret')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+});

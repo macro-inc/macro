@@ -13,6 +13,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   on,
   onCleanup,
@@ -274,7 +275,7 @@ export function createSpellCheck(options: SpellCheckOptions) {
    * were found in, so a squiggle never sits under words that moved (typing,
    * Enter) while the next check is pending.
    */
-  const squiggles = (): Squiggle[] => {
+  const squiggles = createMemo((): Squiggle[] => {
     const list = checked();
     if (list.length === 0) return list;
     const slide = session.currentSlide();
@@ -290,7 +291,7 @@ export function createSpellCheck(options: SpellCheckOptions) {
     return list.filter(
       (sq) => texts.get(sourceKey(sq.shape, sq.cell)) === sq.checkedText
     );
-  };
+  });
 
   /** The misspelling drawn at slide point `p`. */
   const at = (p: Point): Squiggle | undefined =>
