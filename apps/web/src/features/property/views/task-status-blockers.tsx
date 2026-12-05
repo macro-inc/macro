@@ -8,7 +8,7 @@ import {
   createTaskDependencyStatesSource,
 } from '@property/queries/task-dependencies';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { Button } from '@ui';
+import { Button, RowActionFade } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { TaskReference } from '../component/TaskReference';
 import { statusOf } from '../core/task-dependencies';
@@ -86,7 +86,7 @@ export function TaskStatusBlockers(props: {
         </div>
         <For each={blockers()}>
           {(reference) => (
-            <div class="flex items-center gap-1 rounded-md hover:bg-hover">
+            <div class="group/blocker relative flex items-center rounded-md bg-(--blocker-row-overlay) [--blocker-row-overlay:transparent] hover:[--blocker-row-overlay:var(--color-hover)] focus-within:[--blocker-row-overlay:var(--color-hover)] active:[--blocker-row-overlay:var(--color-active)]">
               <div class="min-w-0 flex-1">
                 <TaskReference
                   id={reference.entityId}
@@ -99,25 +99,34 @@ export function TaskStatusBlockers(props: {
                   blocked={related.states().get(reference.entityId)?.isBlocked}
                   size={16}
                   link
+                  appearance="bare"
                 />
               </div>
               <Show when={props.canEdit}>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('entityActions.taskRemoveBlocker')}
-                  tooltip={t('entityActions.taskRemoveBlocker')}
-                  disabled={removing()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    fireAndForget(
-                      remove(reference.entityId),
-                      'tasks.dependencies.remove'
-                    );
-                  }}
-                >
-                  <RemoveIcon class="size-4" />
-                </Button>
+                <span class="pointer-events-none absolute inset-y-0 right-0 z-10 isolate flex items-center rounded-r-md pl-6 opacity-0 transition-opacity duration-120 ease-out group-hover/blocker:opacity-100 group-focus-within/blocker:opacity-100 touch:opacity-100 motion-reduce:transition-none">
+                  <RowActionFade
+                    surface="var(--color-menu)"
+                    overlay="var(--blocker-row-overlay)"
+                    class="rounded-r-md"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t('entityActions.taskRemoveBlocker')}
+                    tooltip={t('entityActions.taskRemoveBlocker')}
+                    disabled={removing()}
+                    class="pointer-events-auto"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      fireAndForget(
+                        remove(reference.entityId),
+                        'tasks.dependencies.remove'
+                      );
+                    }}
+                  >
+                    <RemoveIcon class="size-4" />
+                  </Button>
+                </span>
               </Show>
             </div>
           )}

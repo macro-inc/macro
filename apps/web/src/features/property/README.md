@@ -30,6 +30,7 @@ Emit strict assignment-link patches only after one explicit cache-record read pr
 
 Task **Blocked by** and **Blocking** use the existing multi-task entity editor in both directions. The canonical system definition is named Blocked by; its UUID and serialized DependsOn key remain stable. Saves send only the opening draft's added/removed IDs through `setTaskProperty`, preserving concurrent unrelated links. The application replay adapter composes reciprocal assignments and Blocked state through the generic cache replay hook. `views/task-dependency-pills.tsx` supplies title and panel pills; only the dependency picker switches to a sheet on phones. Primary-task access permits aggregate Blocked state and opaque relationship IDs, not individual completion/deletion facts for inaccessible blockers. Keep optimistic unblocking conservative when unreadable prerequisites prevent proving the result. The shared cache owns rollback; never maintain a second relationship cache in a component.
 Give each authored dependency delta a fresh durable mutation UUID; full-set slot coalescing would replace earlier unsent additions. Status assignments retain their existing slot identity.
+Task replay reads only graph and status evidence, not completion-policy metadata. Retained caches without newly selected policy fields must keep reciprocal optimistic updates and must not invent a policy value.
 Keep legacy Status schema fallback at the shared HTTP transport boundary, before browser/native queue settlement. Retry only an unknown setTaskProperty field with no execution path or partial data; never replay dependency deltas, policy denials, or transport failures through the full-set legacy mutation.
 
 Adding blockers requires Edit on the blocked task and View on the blocker;
@@ -64,7 +65,7 @@ Completed and Canceled prerequisites resolve blockers consistently in server rea
 
 Use canonical server definition labels at API conversion boundaries and in views; do not rename Depends On in shared display transforms. Preserve IDs and serialized keys.
 
-Task side-panel actions keep Status, Blocked by, and Blocking attached. Clear relationships through their editor instead of generic Remove from entity so reciprocal optimistic and canonical effects stay together. The existing status menu retains its search, touch behavior, options, icons, ordering, and selected presentation; only the blocker section and owner-policy Completed guard extend it. Removing a blocker is a separate tooltip-labeled button and never activates the task link.
+Task side-panel actions keep Status, Blocked by, and Blocking attached. Clear relationships through their editor instead of generic Remove from entity so reciprocal optimistic and canonical effects stay together. The existing status menu retains its search, touch behavior, options, icons, ordering, and selected presentation; only the blocker section and owner-policy Completed guard extend it. Removing a blocker is a separate tooltip-labeled button and never activates the task link. Its right-edge fade reuses `RowActionFade` from conversation rows, appears on hover/focus-within, and stays visible on touch without reserving row width.
 
 `extractors/PropertyEmpty.tsx` shares empty-value glyphs across task list rows,
 board cards, group and column headers, and pickers: the wide ascending priority

@@ -3,7 +3,7 @@ import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import LockIcon from '@icon/system/regular/lock.svg';
 import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
-import { Button } from '@ui';
+import { Button, type ButtonClassOptions } from '@ui';
 import type { ParentProps } from 'solid-js';
 import { Match, Show, Switch } from 'solid-js';
 import type { DependencyMember } from '../core/task-dependencies';
@@ -16,6 +16,7 @@ export function TaskReference(
     size: 12 | 16;
     link?: boolean;
     iconOnly?: boolean;
+    appearance?: ButtonClassOptions['appearance'];
   }
 ) {
   const lock = () => (
@@ -45,6 +46,7 @@ function ReadableTaskReference(
     size: 12 | 16;
     link?: boolean;
     iconOnly?: boolean;
+    appearance?: ButtonClassOptions['appearance'];
     lock: () => import('solid-js').JSX.Element;
   }
 ) {
@@ -94,7 +96,9 @@ function ReadableTaskReference(
     <Switch>
       <Match when={!item()}>{props.lock()}</Match>
       <Match when={props.link}>
-        <TaskReferenceButton taskId={props.id}>{content()}</TaskReferenceButton>
+        <TaskReferenceButton taskId={props.id} appearance={props.appearance}>
+          {content()}
+        </TaskReferenceButton>
       </Match>
       <Match when={true}>
         <span class="inline-flex min-w-0 max-w-full items-center gap-1.5">
@@ -106,7 +110,12 @@ function ReadableTaskReference(
 }
 
 /** Share chip navigation, including focus preservation and Shift-click splits. */
-function TaskReferenceButton(props: ParentProps<{ taskId: string }>) {
+function TaskReferenceButton(
+  props: ParentProps<{
+    taskId: string;
+    appearance?: ButtonClassOptions['appearance'];
+  }>
+) {
   const { open, canOpen } = usePropertyEntityLink(() => ({
     entity_id: props.taskId,
     entity_type: 'TASK',
@@ -115,6 +124,7 @@ function TaskReferenceButton(props: ParentProps<{ taskId: string }>) {
   return (
     <Button
       variant="ghost"
+      appearance={props.appearance}
       size="xs"
       class="min-w-0 max-w-full w-full justify-start gap-1.5 px-2 py-0.5 text-xs leading-5 text-ink-muted rounded-sm"
       disabled={!canOpen()}
