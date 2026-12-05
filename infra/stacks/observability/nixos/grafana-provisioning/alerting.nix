@@ -463,6 +463,9 @@ in
             # graphql-soup-dss-5xx's and ses-high-email-sends' warnings
             "dd-62f0debe358f-warn"
             "dd-2ac9f2f73291-warn"
+            # macrodb-free-storage-forecast, a free-bytes forecast that
+            # autoscaling reset (datadog/macrodb.nix)
+            "dd-b9093b523f81-crit"
           ]
           ++ lib.concatMap
             (
