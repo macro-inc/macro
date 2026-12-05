@@ -19,6 +19,7 @@ fn observer_receives_statistics_once_without_default_payload_logging() {
     let context = StatisticsContext {
         inner: DefaultConsumerContext,
         offset_resets: offset_resets_counter(),
+        revoked: Revoked::default(),
         observer: Some(Arc::new(move |stats| {
             assert_eq!(stats.rxmsgs, 12);
             observed.fetch_add(1, Ordering::SeqCst);
@@ -54,6 +55,7 @@ fn wrapping_statistics_preserves_iam_token_refresh() {
     let context = StatisticsContext {
         inner: AuthContext,
         offset_resets: offset_resets_counter(),
+        revoked: Revoked::default(),
         observer: None,
     };
     let token = context
@@ -97,6 +99,7 @@ async fn ungrouped_consumer_reports_application_offsets_without_commits() {
         .create_with_context(StatisticsContext {
             inner: DefaultConsumerContext,
             offset_resets: offset_resets_counter(),
+            revoked: Revoked::default(),
             observer: Some(observer),
         })
         .expect("consumer");
@@ -182,6 +185,7 @@ fn only_offset_reset_warnings_are_counted_by_topic() {
         inner: DefaultConsumerContext,
         observer: None,
         offset_resets: provider.meter("test").u64_counter(OFFSET_RESETS).build(),
+        revoked: Revoked::default(),
     };
 
     context.log(RDKafkaLogLevel::Warning, OFFSET_FACILITY, OUT_OF_RANGE);
@@ -234,6 +238,7 @@ async fn statistics_keep_arriving_while_idle_and_stop_without_polling() {
         .create_with_context(StatisticsContext {
             inner: DefaultConsumerContext,
             offset_resets: offset_resets_counter(),
+            revoked: Revoked::default(),
             observer: Some(observer),
         })
         .expect("consumer");
@@ -259,4 +264,37 @@ async fn statistics_keep_arriving_while_idle_and_stop_without_polling() {
     tokio::time::sleep(idle).await;
     let without_polling = samples.load(Ordering::SeqCst) - while_polling;
     assert_eq!(without_polling, 0, "samples need a polling loop");
+}
+
+#[test]
+fn a_refused_commit_is_a_failure_and_an_empty_one_is_not() {
+    let mut offsets = TopicPartitionList::new();
+    offsets
+        .add_partition_offset("macro.email", 0, rdkafka::Offset::Offset(4))
+        .expect("partition");
+
+    assert_eq!(commit_failure(&Ok(()), &offsets), None);
+    assert_eq!(
+        commit_failure(
+            &Err(KafkaError::ConsumerCommit(RDKafkaErrorCode::NoOffset)),
+            &TopicPartitionList::new()
+        ),
+        None
+    );
+    assert_eq!(
+        commit_failure(
+            &Err(KafkaError::ConsumerCommit(
+                RDKafkaErrorCode::RebalanceInProgress
+            )),
+            &offsets
+        ),
+        Some(CommitFailure {
+            error: Some(KafkaError::ConsumerCommit(
+                RDKafkaErrorCode::RebalanceInProgress
+            )),
+            partitions: 1,
+            refused: 0,
+            refusals: Vec::new(),
+        })
+    );
 }

@@ -1,14 +1,21 @@
-//! Opt-in statistics delivery without changing assignment or commit behavior.
+//! Opt-in statistics delivery without changing assignment or commit behavior,
+//! the logging of commits the broker refused, and the partitions a member
+//! lost.
 
-use std::sync::Arc;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use opentelemetry::{KeyValue, metrics::Counter};
 use rdkafka::{
+    TopicPartitionList,
     client::{ClientContext, OAuthToken},
     config::RDKafkaLogLevel,
-    consumer::ConsumerContext,
-    error::KafkaError,
+    consumer::{BaseConsumer, Consumer, ConsumerContext, Rebalance},
+    error::{KafkaError, KafkaResult},
     statistics::Statistics,
+    types::RDKafkaErrorCode,
 };
 
 /// A nonblocking observer of librdkafka statistics. Called while polling the
@@ -28,6 +35,27 @@ pub(crate) struct StatisticsContext<C> {
     pub(crate) inner: C,
     pub(crate) observer: Option<ConsumerStatistics>,
     pub(crate) offset_resets: Counter<u64>,
+    pub(crate) revoked: Revoked,
+}
+
+/// The partitions a member lost since the application last asked, bounded by
+/// the partitions the member can be assigned.
+#[derive(Default)]
+pub(crate) struct Revoked(Mutex<HashSet<(String, i32)>>);
+
+impl Revoked {
+    fn insert(&self, partitions: &TopicPartitionList) {
+        let mut revoked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for partition in partitions.elements() {
+            revoked.insert((partition.topic().to_owned(), partition.partition()));
+        }
+    }
+
+    /// Empties the set, returning what it held.
+    pub(crate) fn take(&self) -> Vec<(String, i32)> {
+        let mut revoked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        revoked.drain().collect()
+    }
 }
 
 /// [`OFFSET_RESETS`] on the global meter provider. Build it after the
@@ -102,8 +130,95 @@ impl<C: ClientContext> ClientContext for StatisticsContext<C> {
     }
 }
 
-// Both supported inner contexts use the default rebalance/commit callbacks.
-impl<C: ConsumerContext> ConsumerContext for StatisticsContext<C> {}
+/// A commit the broker refused, in whole or for some partitions.
+#[derive(Debug, PartialEq)]
+pub(crate) struct CommitFailure {
+    /// The error of the whole commit, when it failed as a whole.
+    pub(crate) error: Option<KafkaError>,
+    /// How many partitions the commit carried.
+    pub(crate) partitions: usize,
+    /// How many of them the broker refused.
+    pub(crate) refused: usize,
+    /// The first [`LOGGED_REFUSALS`] refused partitions, as
+    /// `topic/partition@offset: error`.
+    pub(crate) refusals: Vec<String>,
+}
+
+/// How many refused partitions a commit warning names.
+const LOGGED_REFUSALS: usize = 10;
+
+/// What a commit result says went wrong. A commit with no new marks to
+/// commit is not a failure.
+pub(crate) fn commit_failure(
+    result: &KafkaResult<()>,
+    offsets: &TopicPartitionList,
+) -> Option<CommitFailure> {
+    let elements = offsets.elements();
+    let refused = elements
+        .iter()
+        .filter(|partition| partition.error().is_err())
+        .count();
+    let refusals = elements
+        .iter()
+        .filter_map(|partition| {
+            let error = partition.error().err()?;
+            Some(format!(
+                "{}/{}@{:?}: {error}",
+                partition.topic(),
+                partition.partition(),
+                partition.offset()
+            ))
+        })
+        .take(LOGGED_REFUSALS)
+        .collect();
+    let error = match result {
+        Ok(()) => None,
+        Err(KafkaError::ConsumerCommit(RDKafkaErrorCode::NoOffset)) => return None,
+        Err(error) => Some(error.clone()),
+    };
+    (error.is_some() || refused > 0).then_some(CommitFailure {
+        error,
+        partitions: elements.len(),
+        refused,
+        refusals,
+    })
+}
+
+// Both supported inner contexts use the default rebalance callbacks, so
+// recording revocations here replaces nothing of theirs.
+impl<C: ConsumerContext> ConsumerContext for StatisticsContext<C> {
+    /// Records the partitions a rebalance takes away; an error rebalance
+    /// unassigns them all. The client forgets their marks.
+    fn pre_rebalance(&self, consumer: &BaseConsumer<Self>, rebalance: &Rebalance<'_>) {
+        match rebalance {
+            Rebalance::Assign(_) => {}
+            Rebalance::Revoke(partitions) => self.revoked.insert(partitions),
+            Rebalance::Error(_) => {
+                if let Ok(assignment) = consumer.assignment() {
+                    self.revoked.insert(&assignment);
+                }
+            }
+        }
+    }
+
+    /// Commits of marks run on the client's timer, on revocation and on close,
+    /// where no caller sees their result: a refused one is logged here, and its
+    /// marks are committed by a later commit or read again by the next owner.
+    /// A close commit's result can go unlogged: rust-rdkafka stops serving
+    /// callbacks once the client reports it closed.
+    fn commit_callback(&self, result: KafkaResult<()>, offsets: &TopicPartitionList) {
+        if let Some(failure) = commit_failure(&result, offsets) {
+            tracing::warn!(
+                error = ?failure.error,
+                partitions = failure.partitions,
+                refused_partitions = failure.refused,
+                refusals = ?failure.refusals,
+                "Kafka refused a commit of marked records"
+            );
+        }
+        self.inner.commit_callback(result, offsets);
+    }
+}
 
 #[cfg(test)]
 mod test;
