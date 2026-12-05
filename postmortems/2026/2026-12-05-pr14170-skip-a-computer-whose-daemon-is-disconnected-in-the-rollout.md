@@ -1,5 +1,5 @@
 ---
-pr: 00000
+pr: 14170
 title: "fix(hosted_runtimes): skip a computer whose daemon is disconnected in the rollout"
 date: 2026-12-05
 area: "teammates"
@@ -14,7 +14,7 @@ source: written
 
 # fix(hosted_runtimes): skip a computer whose daemon is disconnected in the rollout
 
-[#00000](https://github.com/macro-inc/macro/pull/00000), merged 2026-12-05.
+[#14170](https://github.com/macro-inc/macro/pull/14170), merged 2026-12-05.
 
 ## Symptom
 
