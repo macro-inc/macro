@@ -3214,7 +3214,7 @@ async fn a_walk_records_what_it_rules_out_and_reads_it_again_only_once_it_change
         scripts("email_focus", "email_focus_waiting")
     )
 )]
-async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_newest_mail_and_senders(
+async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_latest_mail_and_senders(
     pool: Pool<Postgres>,
 ) -> Result<(), Report> {
     project_threads(&pool).await?;
@@ -3285,8 +3285,41 @@ async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_newest_ma
     .await?;
     assert!(ruled_out_again().await?);
 
-    // As many senders as it looks up, the stranger's among them: ruled out.
-    // One more: kept, for the service to judge.
+    // A calendar change with more newer drafts than the probe reads is still
+    // the latest message as the service reads the thread: kept.
+    sqlx::query!(
+        "UPDATE email_messages SET subject = 'Meeting rescheduled: Weekly numbers'
+         WHERE thread_id = $1 AND internal_date_ts = $2",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id, is_sent, is_draft, from_contact_id,
+                                     internal_date_ts)
+         SELECT ('00000000-0000-0000-0000-f' || lpad(to_hex(g), 11, '0'))::uuid, $1,
+                '00000000-0000-0000-0000-000000000f01', false, true,
+                '00000000-0000-0000-0000-0000000cf002', $2::timestamptz + make_interval(secs => g)
+         FROM generate_series(1, $3::int) g",
+        NOISE,
+        now,
+        i32::try_from(THREAD_PROBE_LIMIT)? + 50,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(!ruled_out_again().await?);
+    sqlx::query!(
+        "UPDATE email_messages SET subject = NULL WHERE thread_id = $1 AND internal_date_ts = $2",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(ruled_out_again().await?);
+
+    // As many senders as it looks up one by one, the stranger's among them:
+    // ruled out. More, none of them written to lately: ruled out too.
     let add_senders = |first: i64, last: i64| {
         let pool = pool.clone();
         async move {
@@ -3315,7 +3348,28 @@ async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_newest_ma
     };
     add_senders(1, OVERFLOW_SENDERS - 1).await?;
     assert!(ruled_out_again().await?);
-    add_senders(OVERFLOW_SENDERS, OVERFLOW_SENDERS).await?;
+    add_senders(OVERFLOW_SENDERS, OVERFLOW_SENDERS + 1).await?;
+    assert!(ruled_out_again().await?);
+
+    // One more, whom the owner wrote to lately, past those looked up one by
+    // one: kept.
+    add_senders(OVERFLOW_SENDERS + 2, OVERFLOW_SENDERS + 2).await?;
+    assert!(ruled_out_again().await?);
+    sqlx::query!(
+        "INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+         SELECT (
+             SELECT m.id FROM email_messages m
+             WHERE m.link_id = '00000000-0000-0000-0000-000000000f01'
+               AND m.is_sent AND NOT m.is_draft
+             ORDER BY m.internal_date_ts DESC
+             LIMIT 1
+         ), c.id, 'TO'
+         FROM email_contacts c
+         WHERE c.link_id = '00000000-0000-0000-0000-000000000f01' AND c.email_address = $1",
+        format!("sender{}@numbers.example", OVERFLOW_SENDERS + 2),
+    )
+    .execute(&pool)
+    .await?;
     assert!(!ruled_out_again().await?);
     Ok(())
 }

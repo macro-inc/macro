@@ -156,11 +156,12 @@ worker dies in the middle of (a stopping worker waits for its rechecks); a
 stale read that began before the owner's mail was stored and records the
 thread's first check after the recheck ran; and threads of a sender with more
 than 500 messages in the inbox beyond the 500 read. A thread with more than
-100 messages is judged from its newest 101 and its senders (more than 200
-senders keeps it for the worker), so a calendar change behind more than 100
-newer drafts waits too, and the worker reads a thread's newest 1,000 messages,
-so one whose newest 1,000 are all drafts or trash reads as empty. Deleting a
-thread's check row makes the next sweep that covers it read it again.
+100 messages is judged from its latest message as the worker reads it and from
+its senders (with more than 200 senders, from whether one of the owner's
+recent recipients wrote in it). The worker reads a thread's newest 1,000
+messages, so one whose newest 1,000 are all drafts or trash reads as empty.
+Deleting a thread's check row makes the next sweep that covers it read it
+again.
 
 ## Drafts written ahead of time
 
