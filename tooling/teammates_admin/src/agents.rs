@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use hosted_runtimes::domain::ids::ComputerId;
+use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control::domain::areas::agents::{
     AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, ExpectedAgent,
     RemovalPlan, RemovalReason,
@@ -132,16 +133,15 @@ fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failu
 /// An inviter's user id from what the operator typed: a user id as is, an
 /// email as the user id it signs in as.
 fn owner_user_id(owner: String) -> Result<String, Failure> {
-    if owner.starts_with("macro|") {
-        Ok(owner)
-    } else if owner.contains('@') {
-        Ok(format!("macro|{owner}"))
-    } else {
-        Err(Failure::new(
-            Exit::Usage,
-            rootcause::report!("--owner takes an email or a user id (macro|<email>)"),
-        ))
-    }
+    MacroUserIdStr::parse_from_str(&owner)
+        .or_else(|_| MacroUserIdStr::try_from_email(&owner))
+        .map(|user_id| user_id.as_ref().to_owned())
+        .map_err(|_| {
+            Failure::new(
+                Exit::Usage,
+                rootcause::report!("--owner takes an email or a user id (macro|<email>)"),
+            )
+        })
 }
 
 /// The command for `remove`, decided from `read`.

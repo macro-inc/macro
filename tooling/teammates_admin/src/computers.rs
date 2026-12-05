@@ -202,7 +202,9 @@ fn lines(outcome: &ComputerOutcome) -> Vec<String> {
                 .map_or_else(|| "unknown".to_owned(), |host| host.to_string()),
             computer.image.as_deref().unwrap_or("none"),
             computer.runtime_version.as_deref().unwrap_or("the image's"),
-            computer.enrollment_generation,
+            computer
+                .enrollment_generation
+                .map_or_else(|| "none".to_owned(), |generation| generation.to_string()),
             if computer.hibernated {
                 ", hibernated"
             } else {

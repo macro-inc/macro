@@ -4,11 +4,17 @@ use std::time::Duration;
 
 use futures::{SinkExt as _, StreamExt as _};
 use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
+use hosted_runtimes::domain::guest::command::{
+    CommandEvent, GuestPresence, RecordedFrame, Sent, SentCommand,
+};
 use hosted_runtimes::domain::guest::{
     ClaimVerdict, GuestClaim, GuestCredentialId, GuestIdentity, GuestStore,
 };
-use teammate_guest_protocol::command::Capability;
-use teammate_guest_protocol::frame::{Build, HomeStatus, PROTOCOL_VERSION};
+use teammate_guest_protocol::command::{
+    Capability, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+};
+use teammate_guest_protocol::frame::{Build, HomeStatus, PROTOCOL_VERSION, Progress};
+use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeUpdateProgress};
 use tokio_tungstenite::tungstenite;
 use uuid::Uuid;
 
@@ -87,18 +93,138 @@ impl GuestStore for FakeGuests {
     }
 }
 
+/// A sent command as the fake records it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct CommandRow {
+    outcome: Option<GuestOutcome>,
+    progressed: u32,
+    acked: u32,
+}
+
+/// The commands sent to `COMPUTER`, by id.
+#[derive(Default)]
+struct FakeCommands(Arc<Mutex<HashMap<Uuid, CommandRow>>>);
+
+impl GuestCommandStore for FakeCommands {
+    type Err = FakeError;
+
+    async fn presence(&self, _computer_id: ComputerId) -> Result<Option<GuestPresence>, FakeError> {
+        Ok(None)
+    }
+
+    async fn record_sent(&self, _command: &SentCommand) -> Result<Sent, FakeError> {
+        Ok(Sent::Pending)
+    }
+
+    async fn outcome(&self, id: Uuid) -> Result<Option<GuestOutcome>, FakeError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .get(&id)
+            .and_then(|row| row.outcome.clone()))
+    }
+
+    async fn record_progress(
+        &self,
+        computer_id: ComputerId,
+        id: Uuid,
+    ) -> Result<Option<RecordedFrame>, FakeError> {
+        let mut rows = self.0.lock().unwrap();
+        let Some(row) = rows.get_mut(&id).filter(|_| computer_id == COMPUTER) else {
+            return Ok(None);
+        };
+        row.progressed += 1;
+        Ok(Some(RecordedFrame {
+            first: true,
+            traceparent: None,
+        }))
+    }
+
+    async fn record_outcome(
+        &self,
+        computer_id: ComputerId,
+        id: Uuid,
+        outcome: &GuestOutcome,
+    ) -> Result<Option<RecordedFrame>, FakeError> {
+        let mut rows = self.0.lock().unwrap();
+        let Some(row) = rows.get_mut(&id).filter(|_| computer_id == COMPUTER) else {
+            return Ok(None);
+        };
+        let first = row.outcome.is_none();
+        if first {
+            row.outcome = Some(outcome.clone());
+        }
+        Ok(Some(RecordedFrame {
+            first,
+            traceparent: None,
+        }))
+    }
+
+    async fn record_ack(&self, _computer_id: ComputerId, id: Uuid) -> Result<(), FakeError> {
+        if let Some(row) = self.0.lock().unwrap().get_mut(&id) {
+            row.acked += 1;
+        }
+        Ok(())
+    }
+
+    async fn unsettled(
+        &self,
+        _computer_id: ComputerId,
+        _capabilities: &[Capability],
+    ) -> Result<bool, FakeError> {
+        Ok(false)
+    }
+}
+
+/// Keeps what is published; nothing is forwarded or subscribed here.
+#[derive(Default)]
+struct FakeBus(Arc<Mutex<Vec<(Uuid, CommandEvent)>>>);
+
+impl GuestCommandBus for FakeBus {
+    type Err = FakeError;
+
+    async fn forward(
+        &self,
+        _computer_id: ComputerId,
+        _presence: &GuestPresence,
+        _envelope: Envelope,
+    ) -> Result<(), FakeError> {
+        Ok(())
+    }
+
+    async fn subscribe(
+        &self,
+        _id: Uuid,
+    ) -> Result<futures::stream::BoxStream<'static, CommandEvent>, FakeError> {
+        Ok(futures::stream::pending().boxed())
+    }
+
+    async fn publish(&self, id: Uuid, event: &CommandEvent) -> Result<(), FakeError> {
+        self.0.lock().unwrap().push((id, event.clone()));
+        Ok(())
+    }
+}
+
 struct Served {
     base: String,
     credential: String,
-    routes: GuestRoutes<FakeGuests>,
+    routes: GuestRoutes<FakeGuests, FakeCommands, FakeBus>,
     revoked: Arc<Mutex<bool>>,
+    commands: Arc<Mutex<HashMap<Uuid, CommandRow>>>,
+    published: Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
 }
 
 async fn serve(verdict: ClaimVerdict) -> Served {
     let credential = GuestCredential::generate();
     let raw = credential.expose().to_owned();
     let revoked = Arc::new(Mutex::new(false));
+    let commands = FakeCommands::default();
+    let bus = FakeBus::default();
+    let rows = Arc::clone(&commands.0);
+    let published = Arc::clone(&bus.0);
     let routes = GuestRoutes {
+        commands: Arc::new(GuestCommandService::new(commands, bus)),
         guests: Arc::new(GuestService::new(FakeGuests {
             credential,
             identity: GuestIdentity {
@@ -133,6 +259,8 @@ async fn serve(verdict: ClaimVerdict) -> Served {
         credential: raw,
         routes,
         revoked,
+        commands: rows,
+        published,
     }
 }
 
@@ -307,6 +435,150 @@ async fn a_socket_without_this_protocols_hello_is_closed() {
     let mut silent = dial(&served).await;
     assert_eq!(closed_with(&mut silent).await, 4408);
     assert!(served.routes.sockets.live().is_empty());
+}
+
+/// Read until the harness sends a frame.
+async fn harness_frame(client: &mut Client) -> HarnessFrame {
+    loop {
+        match client.next().await {
+            Some(Ok(tungstenite::Message::Text(text))) => {
+                return serde_json::from_str(text.as_str()).unwrap();
+            }
+            Some(Ok(tungstenite::Message::Ping(_))) => {}
+            other => panic!("expected a frame, got {other:?}"),
+        }
+    }
+}
+
+fn guest_frame(frame: &GuestFrame) -> tungstenite::Message {
+    tungstenite::Message::text(serde_json::to_string(frame).unwrap())
+}
+
+#[tokio::test]
+async fn a_forwarded_command_reaches_the_guest_and_its_outcome_is_recorded_then_acked() {
+    let served = serve(ClaimVerdict::Granted).await;
+    let mut client = dial(&served).await;
+    client.send(hello_frame(PROTOCOL_VERSION, 1)).await.unwrap();
+    pinged(&mut client).await;
+    let connection = served.routes.sockets.live()[0].connection;
+
+    // The sender recorded it before forwarding.
+    let id = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0d01);
+    served
+        .commands
+        .lock()
+        .unwrap()
+        .insert(id, CommandRow::default());
+    let envelope = Envelope {
+        id,
+        traceparent: None,
+        deadline_ms: 60_000,
+        command: GuestCommand::Runtime(RuntimeCommand::Status {}),
+    };
+    // Another replica's command is not this one's to send.
+    forward_command(
+        &served.routes.sockets,
+        &served.routes.commands,
+        ForwardGuestCommand {
+            guest_command_replica: Uuid::from_u128(8),
+            guest_computer_id: COMPUTER,
+            guest_connection: connection.as_uuid(),
+            envelope: envelope.clone(),
+        },
+    )
+    .await;
+    forward_command(
+        &served.routes.sockets,
+        &served.routes.commands,
+        ForwardGuestCommand {
+            guest_command_replica: Uuid::from_u128(7),
+            guest_computer_id: COMPUTER,
+            guest_connection: connection.as_uuid(),
+            envelope: envelope.clone(),
+        },
+    )
+    .await;
+    assert_eq!(
+        harness_frame(&mut client).await,
+        HarnessFrame::Command { envelope }
+    );
+
+    let outcome = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::Applied,
+        from: None,
+    });
+    client
+        .send(guest_frame(&GuestFrame::Progress {
+            id,
+            progress: Progress::Runtime(RuntimeUpdateProgress::Fenced {}),
+        }))
+        .await
+        .unwrap();
+    client
+        .send(guest_frame(&GuestFrame::Outcome {
+            id,
+            outcome: outcome.clone(),
+        }))
+        .await
+        .unwrap();
+    assert_eq!(harness_frame(&mut client).await, HarnessFrame::Ack { id });
+    // The guest replays it after a reconnect it thinks happened: acked again,
+    // recorded once.
+    client
+        .send(guest_frame(&GuestFrame::Outcome {
+            id,
+            outcome: GuestOutcome::Runtime(RuntimeOutcome::Busy {}),
+        }))
+        .await
+        .unwrap();
+    assert_eq!(harness_frame(&mut client).await, HarnessFrame::Ack { id });
+
+    assert_eq!(
+        served.commands.lock().unwrap()[&id],
+        CommandRow {
+            outcome: Some(outcome.clone()),
+            progressed: 1,
+            acked: 2,
+        }
+    );
+    assert_eq!(
+        *served.published.lock().unwrap(),
+        vec![
+            (
+                id,
+                CommandEvent::Progress {
+                    progress: Progress::Runtime(RuntimeUpdateProgress::Fenced {}),
+                }
+            ),
+            (id, CommandEvent::Outcome { outcome }),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_command_for_a_socket_this_replica_no_longer_holds_is_undelivered() {
+    let served = serve(ClaimVerdict::Granted).await;
+    let id = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0d02);
+    forward_command(
+        &served.routes.sockets,
+        &served.routes.commands,
+        ForwardGuestCommand {
+            guest_command_replica: Uuid::from_u128(7),
+            guest_computer_id: COMPUTER,
+            guest_connection: Uuid::from_u128(9),
+            envelope: Envelope {
+                id,
+                traceparent: None,
+                deadline_ms: 60_000,
+                command: GuestCommand::Runtime(RuntimeCommand::Status {}),
+            },
+        },
+    )
+    .await;
+    assert_eq!(
+        *served.published.lock().unwrap(),
+        vec![(id, CommandEvent::Undelivered {})]
+    );
 }
 
 #[tokio::test]

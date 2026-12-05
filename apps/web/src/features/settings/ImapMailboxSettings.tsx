@@ -85,106 +85,111 @@ function SettingsDialog(props: {
             {t('imap.mailboxSettings')}
           </Dialog.Title>
         </Panel.Header>
-        <Panel.Body scroll={!isMobile()} class="flex flex-col gap-4 p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <Dialog.Description class="ph-no-capture min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere]">
-              {props.emailAddress}
-            </Dialog.Description>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                props.close();
-                props.onReconnect();
-              }}
-            >
-              {t('emailConnect.reconnect')}
-            </Button>
-          </div>
-          <Show
-            when={mailbox.settings()}
-            fallback={
-              <Show when={!mailbox.loadFailed()}>
-                <ImapSettingsSkeleton />
-              </Show>
-            }
-          >
-            {(settings) => (
-              <>
-                <ImapServerSummary settings={settings()} />
-                <Show when={imapHelpUrl(settings().helpUrl)}>
-                  {(url) => (
-                    <ExternalHelpLink
-                      url={url()}
-                      label={t('imap.setupInstructions', {
-                        provider: settings().provider ?? t('imap.mailProvider'),
-                      })}
-                    />
-                  )}
+        <Panel.Body scroll={!isMobile()} class="p-5">
+          <div class="flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <Dialog.Description class="ph-no-capture min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere]">
+                {props.emailAddress}
+              </Dialog.Description>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  props.close();
+                  props.onReconnect();
+                }}
+              >
+                {t('emailConnect.reconnect')}
+              </Button>
+            </div>
+            <Show
+              when={mailbox.settings()}
+              fallback={
+                <Show when={!mailbox.loadFailed()}>
+                  <ImapSettingsSkeleton />
                 </Show>
-                <section
-                  aria-labelledby={foldersHeadingId}
-                  class="flex flex-col gap-2"
-                >
-                  <h3 id={foldersHeadingId} class="text-sm font-semibold">
-                    {t('imap.folders')}
-                  </h3>
-                  <Show
-                    when={settings().folders.length}
-                    fallback={
-                      <p class="text-sm text-ink-muted">
-                        {t('imap.foldersPending')}
-                      </p>
-                    }
-                  >
-                    <Show when={unsyncedCount()}>
-                      {(count) => (
-                        <p class="text-sm text-ink-muted">
-                          {t('imap.unsyncedFolders', { count: count() })}
-                        </p>
-                      )}
-                    </Show>
-                    <div class="flex flex-col divide-y divide-edge-muted">
-                      <For each={settings().folders}>
-                        {(folder) => (
-                          <ImapFolderRow
-                            folder={folder}
-                            roleOverride={mailbox.roleOverride(folder.id)}
-                            included={mailbox.included(folder.id)}
-                            disabled={mailbox.saving()}
-                            onRole={(role) => mailbox.setRole(folder.id, role)}
-                            onIncluded={(included) =>
-                              mailbox.setIncluded(folder.id, included)
-                            }
-                          />
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                </section>
-              </>
-            )}
-          </Show>
-          <Show when={mailbox.error()}>
-            {(key) => (
-              <p role="alert" class="text-sm text-failure">
-                {t(key())}
-              </p>
-            )}
-          </Show>
-          <Show when={mailbox.readFailed()}>
-            <Button
-              variant="secondary"
-              size="sm"
-              class="self-start"
-              loading={mailbox.retrying()}
-              onClick={() =>
-                fireAndForget(mailbox.retry(), 'imap-read-settings')
               }
             >
-              {t('emailConnect.retry')}
-            </Button>
-          </Show>
+              {(settings) => (
+                <>
+                  <ImapServerSummary settings={settings()} />
+                  <Show when={imapHelpUrl(settings().helpUrl)}>
+                    {(url) => (
+                      <ExternalHelpLink
+                        url={url()}
+                        label={t('imap.setupInstructions', {
+                          provider:
+                            settings().provider ?? t('imap.mailProvider'),
+                        })}
+                      />
+                    )}
+                  </Show>
+                  <section
+                    aria-labelledby={foldersHeadingId}
+                    class="flex flex-col gap-2"
+                  >
+                    <h3 id={foldersHeadingId} class="text-sm font-semibold">
+                      {t('imap.folders')}
+                    </h3>
+                    <Show
+                      when={settings().folders.length}
+                      fallback={
+                        <p class="text-sm text-ink-muted">
+                          {t('imap.foldersPending')}
+                        </p>
+                      }
+                    >
+                      <Show when={unsyncedCount()}>
+                        {(count) => (
+                          <p class="text-sm text-ink-muted">
+                            {t('imap.unsyncedFolders', { count: count() })}
+                          </p>
+                        )}
+                      </Show>
+                      <div class="flex flex-col divide-y divide-edge-muted">
+                        <For each={settings().folders}>
+                          {(folder) => (
+                            <ImapFolderRow
+                              folder={folder}
+                              roleOverride={mailbox.roleOverride(folder.id)}
+                              included={mailbox.included(folder.id)}
+                              disabled={mailbox.saving()}
+                              onRole={(role) =>
+                                mailbox.setRole(folder.id, role)
+                              }
+                              onIncluded={(included) =>
+                                mailbox.setIncluded(folder.id, included)
+                              }
+                            />
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </section>
+                </>
+              )}
+            </Show>
+            <Show when={mailbox.error()}>
+              {(key) => (
+                <p role="alert" class="text-sm text-failure">
+                  {t(key())}
+                </p>
+              )}
+            </Show>
+            <Show when={mailbox.readFailed()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                class="self-start"
+                loading={mailbox.retrying()}
+                onClick={() =>
+                  fireAndForget(mailbox.retry(), 'imap-read-settings')
+                }
+              >
+                {t('emailConnect.retry')}
+              </Button>
+            </Show>
+          </div>
         </Panel.Body>
         <Dialog.Footer class="justify-end gap-2 px-5 py-3">
           <Button variant="ghost" onClick={props.close}>
