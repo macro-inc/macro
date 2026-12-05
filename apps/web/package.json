@@ -203,6 +203,7 @@
   "devDependencies": {
     "typescript6": "npm:typescript@6.0.3",
     "@apidevtools/json-schema-ref-parser": "^15.3.5",
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.5.6",
     "@datadog/datadog-ci": "^3.7.0",
     "@graphql-codegen/cli": "^7.1.3",

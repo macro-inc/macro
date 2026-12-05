@@ -8,6 +8,7 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import type {
   CollabEntries,
   EditOp,
@@ -223,6 +224,9 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// `?theme=Macro Light` (or another theme's name) draws the editor in it.
+const theme = params.get('theme');
+if (theme) applyTheme(theme);
 render(
   () =>
     params.has('socket') ? (
