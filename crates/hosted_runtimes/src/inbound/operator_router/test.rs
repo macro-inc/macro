@@ -13,6 +13,7 @@ use tower::ServiceExt;
 use super::*;
 use crate::domain::fakes::{FakeReleaseCatalog, FakeReleaseChannels, FixedClock};
 use crate::domain::runtime_release::release_key;
+use crate::domain::runtime_update::RuntimeUpdateResult;
 
 const INTERNAL_KEY: &str = "internal-key";
 const PRESIGNED: &str = "https://fixture.s3.amazonaws.com/agent-runtime-bundles/cccccccccccccccccccccccccccccccccccccccc/runtime.tar.zst?X-Amz-Signature=secret-signature";
@@ -290,8 +291,8 @@ impl RuntimeUpdateAdmin for Updates {
         Ok(RuntimeUpdateRequested::Recorded(Uuid::from_u128(7)))
     }
 
-    async fn outcome(&self, id: Uuid) -> Result<Option<RuntimeUpdateOutcome>, ComputerError> {
-        Ok((id == Uuid::from_u128(7)).then_some(RuntimeUpdateOutcome::Applied))
+    async fn outcome(&self, id: Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
+        Ok((id == Uuid::from_u128(7)).then_some(RuntimeUpdateOutcome::Applied.into()))
     }
 }
 
@@ -346,7 +347,10 @@ async fn a_runtime_update_is_requested_and_its_outcome_read_without_echoing_its_
         ),
     )
     .await;
-    assert_eq!(outcome, serde_json::json!({ "outcome": "applied" }));
+    assert_eq!(
+        outcome,
+        serde_json::json!({ "outcome": "applied", "refusal": null })
+    );
     let (_, pending) = send(
         &router,
         internal(
@@ -356,5 +360,8 @@ async fn a_runtime_update_is_requested_and_its_outcome_read_without_echoing_its_
         ),
     )
     .await;
-    assert_eq!(pending, serde_json::json!({ "outcome": null }));
+    assert_eq!(
+        pending,
+        serde_json::json!({ "outcome": null, "refusal": null })
+    );
 }

@@ -6,6 +6,7 @@ use semver::Version;
 use super::*;
 use crate::domain::fakes::{FakeReleaseCatalog, FakeReleaseChannels, FixedClock};
 use crate::domain::runtime_release::release_key;
+use crate::domain::runtime_update::RuntimeUpdateResult;
 
 /// No computer operator: every request is refused before it is reached.
 struct NoUpdates;
@@ -19,7 +20,7 @@ impl RuntimeUpdateAdmin for NoUpdates {
         Ok(RuntimeUpdateRequested::Ineligible)
     }
 
-    async fn outcome(&self, _id: Uuid) -> Result<Option<RuntimeUpdateOutcome>, ComputerError> {
+    async fn outcome(&self, _id: Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
         Ok(None)
     }
 }

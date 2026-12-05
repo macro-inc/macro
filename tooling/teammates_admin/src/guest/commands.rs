@@ -13,7 +13,7 @@ use teammate_guest_protocol::command::{
     RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
-use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle};
+use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeRefusal};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::{Duration, Instant};
 use tokio_util::task::TaskTracker;
@@ -408,9 +408,10 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
 fn checked(bundle: &RuntimeBundle) -> Result<(), RuntimeOutcome> {
     let span = tracing::Span::current();
     if !bundle.well_formed() {
-        span.record("reason", "the bundle request is malformed");
+        let reason = RuntimeRefusal::MalformedRequest;
+        span.record("reason", <&str>::from(reason));
         return Err(RuntimeOutcome::Finished {
-            result: GuestRuntimeOutcome::Refused,
+            result: GuestRuntimeOutcome::Refused { reason },
             from: None,
         });
     }

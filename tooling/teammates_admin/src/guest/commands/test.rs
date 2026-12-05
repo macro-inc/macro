@@ -10,7 +10,9 @@ use teammate_guest_protocol::command::{
     RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
-use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeUpdateProgress};
+use teammate_guest_protocol::runtime::{
+    GuestRuntimeOutcome, RuntimeBundle, RuntimeRefusal, RuntimeUpdateProgress,
+};
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
@@ -159,7 +161,7 @@ impl Computer {
 
 fn applied(from: Option<&str>) -> RuntimeOutcome {
     RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::Applied,
+        result: GuestRuntimeOutcome::Applied {},
         from: from.map(str::to_owned),
     }
 }
@@ -240,7 +242,9 @@ async fn a_malformed_bundle_runs_nothing() {
         ..bundle()
     };
     let refused = GuestOutcome::Runtime(RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::Refused,
+        result: GuestRuntimeOutcome::Refused {
+            reason: RuntimeRefusal::MalformedRequest,
+        },
         from: None,
     });
     for (id, command) in [

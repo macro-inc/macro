@@ -30,7 +30,7 @@ fn rollout_batch(
 }
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress, RuntimeUpdates,
+    RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
 };
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
@@ -359,18 +359,28 @@ impl RuntimeUpdates for PgComputerRepo {
     async fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> Result<Option<RuntimeUpdateOutcome>, PgComputerError> {
-        let outcome =
-            sqlx::query_scalar!("SELECT outcome FROM agent_runtime_update WHERE id = $1", id,)
-                .fetch_one(&self.pool)
-                .await?;
-        outcome
-            .map(|outcome| {
-                outcome.parse().map_err(|_| {
-                    PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+    ) -> Result<Option<RuntimeUpdateResult>, PgComputerError> {
+        let row = sqlx::query!(
+            "SELECT outcome, refusal FROM agent_runtime_update WHERE id = $1",
+            id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        let Some(outcome) = row.outcome else {
+            return Ok(None);
+        };
+        let outcome = outcome
+            .parse()
+            .map_err(|_| PgComputerError::Corrupt("invalid runtime update outcome".to_owned()))?;
+        let refusal = row
+            .refusal
+            .map(|refusal| {
+                refusal.parse().map_err(|_| {
+                    PgComputerError::Corrupt("invalid runtime update refusal".to_owned())
                 })
             })
-            .transpose()
+            .transpose()?;
+        Ok(Some(RuntimeUpdateResult { outcome, refusal }))
     }
 
     async fn claim_runtime_update(
@@ -609,8 +619,9 @@ impl RuntimeUpdates for PgComputerRepo {
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> Result<bool, PgComputerError> {
+        let RuntimeUpdateResult { outcome, refusal } = result;
         let mut tx = self.pool.begin().await?;
         // The computer's row first, as starting an update takes it before
         // the one-unsettled-request index: the other order deadlocks with a
@@ -632,13 +643,15 @@ impl RuntimeUpdates for PgComputerRepo {
         let finished = sqlx::query!(
             r#"
             UPDATE agent_runtime_update
-            SET outcome = $3, source_url = NULL, lease_holder = NULL, finished_at = now()
+            SET outcome = $3, refusal = $4, source_url = NULL, lease_holder = NULL,
+                finished_at = now()
             WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
             RETURNING computer_id, release_version
             "#,
             id,
             holder,
             outcome.as_ref(),
+            refusal.map(<&str>::from),
         )
         .fetch_optional(&mut *tx)
         .await?;
