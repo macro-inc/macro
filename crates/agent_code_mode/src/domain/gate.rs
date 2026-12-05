@@ -71,11 +71,14 @@ pub struct Diagnostic {
     pub rendered: String,
 }
 
-/// Reads an `sdk` program for the SDK methods it may call. Pure. Real:
-/// `agent_language::analyze` over the SDK kind table.
+/// Reads an `sdk` program for the SDK methods it may call. Real:
+/// `agent_language::analyze` over the SDK kind table, off the async runtime
+/// (a wide program takes CPU time no runtime worker should spend).
+// `async_trait`: the gate holds it as `Arc<dyn SdkAnalyzer>`.
+#[async_trait]
 pub trait SdkAnalyzer: Send + Sync + 'static {
     /// The methods the program may call, or why it can't be read.
-    fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>>;
+    async fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>>;
 }
 
 /// A [`CodeModeKind::Permissions`] program: the analyzed `sdk`, a module
@@ -387,10 +390,11 @@ pub(super) struct Admitted {
 impl PermissionGate {
     /// Step 1: the methods `program` may call, or the analyzer's
     /// diagnostics as the record's refusal.
-    pub(super) fn analyze(&self, program: &SdkProgram) -> Result<Vec<MethodKey>, GateStop> {
+    pub(super) async fn analyze(&self, program: &SdkProgram) -> Result<Vec<MethodKey>, GateStop> {
         let analysis = self
             .analyzer
             .analyze(&program.sdk)
+            .await
             .map_err(|diagnostics| GateStop {
                 error: format!(
                     "{CANNOT_ANALYZE}\n\n{}",
@@ -493,18 +497,23 @@ impl PermissionGate {
         };
         let owner = identity.owner.email_str();
         match outcome.answer {
-            HoldAnswer::Allowed { scope, answered_by } => {
+            HoldAnswer::Allowed {
+                mut scope,
+                answered_by,
+            } => {
                 if scope == AllowScope::Session {
                     let keys: Vec<MethodKey> =
                         asked.iter().map(|method| method.method.clone()).collect();
-                    // The person approved this call either way; only the
-                    // session entry is lost.
+                    // The person approved this call either way; without the
+                    // session entry the record says once, as the next call
+                    // will ask again.
                     if let Err(error) = self
                         .policies
                         .allow_for_session(identity.session, &keys)
                         .await
                     {
                         tracing::error!(error = ?error, "could not allow the asked methods for the session");
+                        scope = AllowScope::Once;
                     }
                 }
                 Ok((
@@ -586,6 +595,18 @@ fn listed(methods: &[GatedMethod]) -> String {
         .map(GatedMethod::described)
         .collect::<Vec<_>>()
         .join("; ")
+}
+
+/// What a public-MCP agent is told of a program that may call denied
+/// methods: it has no permission tools, so the person changes the setting
+/// in Macro.
+pub(super) fn blocked_text_outside_macro(denied: &[GatedMethod]) -> String {
+    format!(
+        "This program did not run: this agent is not allowed to use {}. Nothing ran. Do not \
+         try to do this another way. The person can change this agent's permissions in Macro \
+         (Settings > Agents).",
+        listed(denied)
+    )
 }
 
 /// What the agent is told of a program that may call denied methods.

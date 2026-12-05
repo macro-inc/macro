@@ -243,7 +243,7 @@ impl UserCodeModeService {
                 permission: stop.permission,
             }
         };
-        let methods = match gate.analyze(&program) {
+        let methods = match gate.analyze(&program).await {
             Ok(methods) => methods,
             Err(stop) => return Ok(stopped(stop)),
         };
@@ -275,7 +275,16 @@ impl UserCodeModeService {
         }
         let asked = match gate.resolve(&identity, methods).await {
             Ok(admitted) => admitted.asked,
-            Err(Ok(stop)) => return Ok(stopped(stop)),
+            // This host lists no ShowPermissions or ChangePermissions to
+            // point the agent at.
+            Err(Ok(mut stop)) => {
+                if let Some(super::gate::ExecutionPermission::Blocked { methods }) =
+                    &stop.permission
+                {
+                    stop.error = super::gate::blocked_text_outside_macro(methods);
+                }
+                return Ok(stopped(stop));
+            }
             Err(Err(error)) => return Err(error),
         };
         let mut permission = None;

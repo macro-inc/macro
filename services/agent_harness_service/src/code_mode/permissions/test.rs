@@ -34,12 +34,13 @@ async fn the_flag_is_on_only_where_posthog_says_so() {
     assert!(!PermissionsFlag::<FakeFeatureFlags>(None).enabled(&on).await);
 }
 
-#[test]
-fn the_language_analyzer_lists_the_methods_an_sdk_program_calls() {
+#[tokio::test]
+async fn the_language_analyzer_lists_the_methods_an_sdk_program_calls() {
     let analysis = LanguageAnalyzer::embedded()
         .analyze(
             "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  await task.rename('Done');\n  return { data: null };\n}\n",
         )
+        .await
         .unwrap();
     assert!(
         analysis
@@ -52,10 +53,13 @@ fn the_language_analyzer_lists_the_methods_an_sdk_program_calls() {
     );
 }
 
-#[test]
-fn a_program_outside_the_language_comes_back_with_its_rendered_diagnostics() {
+#[tokio::test]
+async fn a_program_outside_the_language_comes_back_with_its_rendered_diagnostics() {
     let program = "import x from 'y';\nexport async function main({ macro }: CodeContext) {\n  return { data: null };\n}\n";
-    let refused = LanguageAnalyzer::embedded().analyze(program).unwrap_err();
+    let refused = LanguageAnalyzer::embedded()
+        .analyze(program)
+        .await
+        .unwrap_err();
     assert!(!refused.is_empty());
     assert!(
         refused[0].rendered.contains("error["),
@@ -64,10 +68,11 @@ fn a_program_outside_the_language_comes_back_with_its_rendered_diagnostics() {
     );
 }
 
-#[test]
-fn without_a_kind_table_every_program_is_refused() {
+#[tokio::test]
+async fn without_a_kind_table_every_program_is_refused() {
     let refused = LanguageAnalyzer { table: None }
         .analyze("export async function main() { return { data: 1 }; }")
+        .await
         .unwrap_err();
     assert_eq!(refused[0].rendered, ANALYZER_UNAVAILABLE);
 }
@@ -227,11 +232,9 @@ async fn with_no_turn_to_ask_in_nobody_is_asked() {
     assert!(approvals.held.lock().unwrap().is_empty());
 }
 
-/// The analyzer has quadratic corners in literal width (object and tuple
-/// literals), so the gate's 64 KiB cap on `sdk` (checked before analysis)
-/// must keep the widest program it admits fast.
-#[test]
-fn the_widest_programs_the_size_cap_admits_analyze_quickly() {
+/// The widest programs the 64 KiB cap admits (checked before analysis):
+/// array, object and string-tuple literals as wide as fits.
+fn widest_programs() -> Vec<String> {
     let max = code_execution::domain::Limits::default().max_source_bytes;
     let fill = |item: &dyn Fn(usize) -> String, open: &str, close: &str| {
         let head = format!(
@@ -247,15 +250,24 @@ fn the_widest_programs_the_size_cap_admits_analyze_quickly() {
         }
         format!("{head}{body}{tail}")
     };
-    let analyzer = LanguageAnalyzer::embedded();
-    for program in [
+    let programs = vec![
         fill(&|_| "1, ".to_owned(), "[", "0]"),
         fill(&|index| format!("k{index}: 1, "), "{ ", "z: 0 }"),
         fill(&|index| format!("'s{index}', "), "[", "'end']"),
-    ] {
-        assert!(program.len() <= max);
+    ];
+    assert!(programs.iter().all(|program| program.len() <= max));
+    programs
+}
+
+/// The analyzer has quadratic corners in literal width (object and tuple
+/// literals), so the gate's 64 KiB cap on `sdk` (checked before analysis)
+/// must keep the widest program it admits fast.
+#[tokio::test]
+async fn the_widest_programs_the_size_cap_admits_analyze_quickly() {
+    let analyzer = LanguageAnalyzer::embedded();
+    for program in widest_programs() {
         let started = std::time::Instant::now();
-        let analyzed = analyzer.analyze(&program);
+        let analyzed = analyzer.analyze(&program).await;
         let took = started.elapsed();
         // Analyzed in full, not refused early.
         assert!(
@@ -269,4 +281,35 @@ fn the_widest_programs_the_size_cap_admits_analyze_quickly() {
             program.len()
         );
     }
+}
+
+/// Analysis runs off the async runtime: on a single-threaded runtime, a
+/// timer keeps ticking while the widest programs are analyzed.
+#[tokio::test(flavor = "current_thread")]
+async fn analysis_leaves_the_runtime_free() {
+    let analyzer = LanguageAnalyzer::embedded();
+    let programs = widest_programs();
+    let ticks = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = std::sync::Arc::clone(&ticks);
+    let ticker = tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    for program in &programs {
+        let started = std::time::Instant::now();
+        // Several in a row, so the analysis outlasts many ticks.
+        for _ in 0..5 {
+            assert!(analyzer.analyze(program).await.is_ok());
+        }
+        let elapsed = started.elapsed();
+        let ticked = ticks.swap(0, std::sync::atomic::Ordering::Relaxed);
+        // Blocking the only worker would leave the ticker at 0 or 1.
+        assert!(
+            elapsed < std::time::Duration::from_millis(20) || ticked >= 3,
+            "{ticked} ticks in {elapsed:?}"
+        );
+    }
+    ticker.abort();
 }

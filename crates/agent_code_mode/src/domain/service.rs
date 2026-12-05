@@ -267,7 +267,7 @@ impl CodeModeService {
                 gate,
                 timeout_ms,
             } => {
-                let methods = match gate.analyze(program) {
+                let methods = match gate.analyze(program).await {
                     Ok(methods) => {
                         approved = methods.iter().cloned().collect();
                         methods
