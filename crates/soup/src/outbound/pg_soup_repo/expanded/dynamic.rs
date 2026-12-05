@@ -1741,10 +1741,20 @@ fn document_literal_sql(
         DocumentLiteral::EmailAttachmentParticipant(email) => {
             email_attachment_participant_predicate(&email, "d.id")
         }
-        DocumentLiteral::NameContains(name) => format!(
-            "STRPOS(LOWER(d.name), {}) > 0",
-            sql_string_literal(&name.to_lowercase())
-        ),
+        // ILIKE, not STRPOS, so `idx_document_name_trgm` can find the few
+        // names a rare term matches instead of reading every accessible
+        // document. The term's LIKE wildcards are escaped to match literally.
+        DocumentLiteral::NameContains(name) => {
+            let mut pattern = String::from("%");
+            for c in name.chars() {
+                if matches!(c, '\\' | '%' | '_') {
+                    pattern.push('\\');
+                }
+                pattern.push(c);
+            }
+            pattern.push('%');
+            format!("d.name ILIKE {}", sql_string_literal(&pattern))
+        }
         // The Soup domain replaces CRM associations with the associated
         // document ids before querying, so an unresolved one matches nothing.
         DocumentLiteral::CrmAssociated(_) => "FALSE".to_string(),
