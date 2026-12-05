@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14117
 title: "fix(dates): keep Tomorrow in the date picker on a weekend"
 date: 2026-12-05
 area: "dates"
@@ -14,7 +14,7 @@ source: written
 
 # fix(dates): keep Tomorrow in the date picker on a weekend
 
-[#0](https://github.com/macro-inc/macro/pull/0). Pending merge.
+[#14117](https://github.com/macro-inc/macro/pull/14117).
 
 ## Symptom
 
