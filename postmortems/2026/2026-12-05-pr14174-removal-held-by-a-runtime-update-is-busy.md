@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14174
 title: "fix(teammates): a removal a runtime update holds is busy, not a failure"
 date: 2026-12-05
 area: "teammates"
@@ -24,7 +24,7 @@ source: written
 
 # fix(teammates): a removal a runtime update holds is busy, not a failure
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14174](https://github.com/macro-inc/macro/pull/14174), merged YYYY-MM-DD.
 
 ## Symptom
 
