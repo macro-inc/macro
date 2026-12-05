@@ -1,0 +1,19 @@
+services/connect_service/src/outbound/mcp.rs
+  s_b463fef64282d1::t_47c487cf0fa5cb 20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ee0dbb65b2d94e577344e59024e342ec03922e8",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
