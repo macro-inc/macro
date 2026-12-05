@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:59
+      for (const p of [task.name(), null]) { const s = String(p); }
+                                                              ^
+found: a promise in `String`
+why:   built-in functions take plain data; an SDK object would be converted or copied
+write: await it first: `await p`

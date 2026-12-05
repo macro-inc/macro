@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ITERATE] 10:19
+      for (const t of macro.tasks.search('x')) { }
+                      ^^^^^^^^^^^^^^^^^^^^^^^
+found: a stream in `for…of`
+why:   a stream is read with `for await`
+write: for await (const item of macro.tasks.search('x')) { … }

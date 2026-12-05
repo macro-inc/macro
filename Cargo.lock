@@ -938,6 +938,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_language"
+version = "0.1.0"
+dependencies = [
+ "agent_language",
+ "arbitrary",
+ "clap",
+ "insta",
+ "nom 8.0.0",
+ "proptest",
+ "regress",
+ "sdk_catalog",
+ "serde",
+ "serde_json",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_mail_events"
 version = "0.1.0"
 dependencies = [
@@ -18273,6 +18290,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "regress"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "reminders"
 version = "0.1.0"
 dependencies = [
@@ -25149,6 +25175,7 @@ dependencies = [
  "ahash",
  "aho-corasick",
  "anyhow",
+ "arbitrary",
  "arrayvec 0.7.6",
  "async-graphql",
  "async-openai",

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-INDEX] 10:36
+      const p = task.name(); const v = p[0];
+                                       ^^^^
+found: `[…]` on a promise (`p`)
+why:   only plain data and lists are read by index
+write: await it first: (await p)[…]

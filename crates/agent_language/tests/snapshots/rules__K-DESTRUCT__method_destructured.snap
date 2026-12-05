@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-UNCALLED] 10:11
+      const { create } = macro.tasks;
+              ^^^^^^
+found: `tasks.create` read without being called
+why:   every SDK call must be written as `object.method(…)` so its permission can be checked before the program runs
+write: call it where you need it: `await macro.tasks.create(…)`; to reuse it, wrap it: `const create = (…) => macro.tasks.create(…);`

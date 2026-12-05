@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SDKARG] 10:63
+      try { await task.delete(); } catch (e) { await channel.send(e); }
+                                                                  ^
+found: a caught value passed to `Channel.send`
+why:   SDK methods take data and SDK objects
+write: pass `String(e)`

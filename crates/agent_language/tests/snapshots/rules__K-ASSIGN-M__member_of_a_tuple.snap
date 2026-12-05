@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ASSIGN] 10:33
+      const pair = [task, channel]; pair[0] = task;
+                                    ^^^^^^^
+found: a write into an array holding SDK objects (`pair`)
+why:   no member of an SDK object, an array literal of mixed kinds, a built-in, the module or a function is ever assigned
+write: build a new value instead

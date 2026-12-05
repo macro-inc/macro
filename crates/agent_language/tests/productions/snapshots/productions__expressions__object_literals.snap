@@ -1,0 +1,105 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"const o = { m() { return 1; } };\",\n\"const o = { get x() { return 1; } };\", \"const o = { set x(v) {} };\",\n\"const o = { async m() {} };\", \"const o = { *m() {} };\",\n\"const o = { get 'x'() { return 1; } };\", \"const o = { set 1(v) {} };\",\n\"const o = { get [s]() { return 1; } };\", \"const o = { a = 1 };\",\n\"const o = { this };\", \"const o = { ['constructor']: 1 };\",\n\"const o = { a: 1 b: 2 };\", \"const o = { a: };\",])"
+---
+=== const o = { m() { return 1; } };
+error[E-METHOD] 7:13
+    const o = { m() { return 1; } };
+                ^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { get x() { return 1; } };
+error[E-METHOD] 7:13
+    const o = { get x() { return 1; } };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { set x(v) {} };
+error[E-METHOD] 7:13
+    const o = { set x(v) {} };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { async m() {} };
+error[E-METHOD] 7:13
+    const o = { async m() {} };
+                ^^^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { *m() {} };
+error[E-METHOD] 7:13
+    const o = { *m() {} };
+                ^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { get 'x'() { return 1; } };
+error[E-METHOD] 7:13
+    const o = { get 'x'() { return 1; } };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { set 1(v) {} };
+error[E-METHOD] 7:13
+    const o = { set 1(v) {} };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { get [s]() { return 1; } };
+error[E-METHOD] 7:13
+    const o = { get [s]() { return 1; } };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { a = 1 };
+error[E-SYNTAX] 7:15
+    const o = { a = 1 };
+                  ^
+found: `=` in an object literal
+why:   an object literal pairs keys and values with `:`
+write: name: value
+
+=== const o = { this };
+error[E-SYNTAX] 7:13
+    const o = { this };
+                ^^^^
+found: `this` as a shorthand property
+why:   a shorthand property names a variable, and a reserved word is not one
+write: this: value
+
+=== const o = { ['constructor']: 1 };
+error[E-BANNED] 7:14
+    const o = { ['constructor']: 1 };
+                 ^^^^^^^^^^^^^
+found: `['constructor']`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { a: 1 b: 2 };
+error[E-SYNTAX] 7:18
+    const o = { a: 1 b: 2 };
+                     ^
+found: `b`
+why:   expected `,` or `}` here
+
+=== const o = { a: };
+error[E-SYNTAX] 7:16
+    const o = { a: };
+                   ^
+found: `}`
+why:   expected an expression here

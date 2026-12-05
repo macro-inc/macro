@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KEY] 10:94
+      let i = 0; const s = `${{ v: [1].map((x) => { i = 'x'; return x; }) }.v}`; const t = tasks[i];
+                                                                                                 ^
+found: `[i]` with a key that is not a number
+why:   a computed key could name a built-in member such as `constructor`, so data is read by fixed name or numeric index
+write: use a Map (`tasks.get(i)`), loop with `Object.entries(tasks)`, or a fixed name (`tasks.name`); for an array position use `[Number(i)]`

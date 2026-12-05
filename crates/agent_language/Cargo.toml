@@ -1,0 +1,28 @@
+[package]
+name = "agent_language"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Parser and permission analyzer for the SDK program language (GRAMMAR.md)."
+
+[features]
+# The program generator and mutator for property tests and fuzzing (src/generate).
+generate = ["dep:arbitrary"]
+
+[dependencies]
+arbitrary = { workspace = true, optional = true }
+nom = { workspace = true }
+regress = { workspace = true }
+sdk_catalog = { path = "../sdk_catalog", default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+# Turns on `generate` for the crate's own tests and examples.
+agent_language = { path = ".", features = ["generate"] }
+arbitrary = { workspace = true }
+sdk_catalog = { path = "../sdk_catalog", features = ["embedded"] }
+clap = { workspace = true }
+insta = { workspace = true }
+proptest = { workspace = true }

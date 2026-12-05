@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-ARG] 8:14
+      await both([task]);
+                 ^^^^^^
+found: a list of Tasks passed to `both`, whose first parameter `pair` is an array holding SDK objects (declared at 1:21)
+why:   a parameter's type tells the checker what it holds
+write: pass an array holding SDK objects as `pair`

@@ -233,6 +233,35 @@ describe('the SDK kind table', () => {
     });
   });
 
+  test('names option types whose fields hold handles, joinable field by field', () => {
+    // A program annotates `const routine: RoutineOptions = { … }`; each
+    // variant lists every field some variant holds a handle in, so the
+    // loader's join is exact, and a field a variant declares `never` is absent.
+    const options = table.types.RoutineOptions;
+    if (!options || typeof options !== 'object' || !('oneOf' in options))
+      throw new Error('RoutineOptions is a union of records');
+    const fields = options.oneOf.map((variant) =>
+      typeof variant === 'object' && 'record' in variant
+        ? Object.keys(variant.record).sort()
+        : []
+    );
+    expect(fields).toEqual([
+      ['agent', 'trigger'],
+      ['steps', 'subRoutines', 'trigger'],
+    ]);
+    expect(kindText(table.types.RoutineEventFilter ?? 'data')).toContain(
+      'entities:list(shape(EntityReference))'
+    );
+    // A union of plain objects that are all data is data.
+    expect(table.types.RoutineTrigger).toBeUndefined();
+  });
+
+  test('every name in types is a name the SDK root exports', () => {
+    // buildKindTable throws otherwise; the table built above passed.
+    expect(Object.keys(table.types)).toContain('SimilarTask');
+    expect(Object.keys(table.types)).toContain('RoutineOptions');
+  });
+
   test('a getter that awaits is a prop that makes a request', () => {
     expect(prop('PropertyDefinition.displayName')).toMatchObject({
       kind: { promise: 'data' },

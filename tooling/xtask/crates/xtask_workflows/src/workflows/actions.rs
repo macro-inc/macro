@@ -3837,6 +3837,33 @@ impl From<CallObservabilityImage> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/agent_language_check.yml` (Agent language check), defined in `workflows/agent_language_check.rs`.
+#[must_use]
+pub struct CallAgentLanguageCheck(CallJob);
+
+impl CallAgentLanguageCheck {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/agent_language_check.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallAgentLanguageCheck> for CallJob {
+    fn from(call: CallAgentLanguageCheck) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/test_macrod_update.yml` (Test macrod update), defined in `workflows/test_macrod_update.rs`.
 #[must_use]
 pub struct CallTestMacrodUpdate(CallJob);

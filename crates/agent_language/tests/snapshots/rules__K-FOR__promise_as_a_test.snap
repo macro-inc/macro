@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-AWAITTEST] 10:7
+      if (task.name()) { }
+          ^^^^^^^^^^^
+found: a promise used as a test (`task.name()`)
+why:   a promise is always true; the test would not wait for its value
+write: await it: `(await task.name())`

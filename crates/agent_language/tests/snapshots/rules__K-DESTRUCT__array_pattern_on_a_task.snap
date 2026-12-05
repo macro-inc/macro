@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-INDEX] 10:10
+      const [a] = task;
+             ^
+found: an array pattern on a Task (`task`)
+why:   only plain data and lists are read by position
+write: name the members you need: `const { id } = …`

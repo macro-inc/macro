@@ -1,0 +1,9 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+3:36 call users.search read
+7:32 free documents.byId
+8:21 call Document.access.grant delete
+9:57 call User.name read
+9:75 free Document.webUrl

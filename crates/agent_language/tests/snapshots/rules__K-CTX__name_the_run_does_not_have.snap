@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-CONTEXT] 2:37
+    export async function main({ macro, session }: CodeContext) {
+                                        ^^^^^^^
+found: `session` in main's parameter
+why:   main receives only `macro`, `session`, `execution` and `module`, those this run has; the SDK is already authenticated
+write: export async function main({ macro }: CodeContext)

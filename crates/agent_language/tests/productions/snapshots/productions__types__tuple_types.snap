@@ -1,0 +1,26 @@
+---
+source: crates/agent_language/tests/productions/types.rs
+expression: "reject_bodies(&[\"let t: [Task?];\", \"let t: [...Task[]];\",\n\"let t: [Task string];\"])"
+---
+=== let t: [Task?];
+error[E-SYNTAX] 7:13
+    let t: [Task?];
+                ^
+found: an optional element in a tuple type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: [...Task[]];
+error[E-SYNTAX] 7:9
+    let t: [...Task[]];
+            ^^^
+found: a rest element in a tuple type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: [Task string];
+error[E-SYNTAX] 7:14
+    let t: [Task string];
+                 ^^^^^^
+found: `string`
+why:   expected `,` or `]` here

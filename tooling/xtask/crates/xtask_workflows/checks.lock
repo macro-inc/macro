@@ -7,6 +7,10 @@ script-reads-job	pr-ci.yml	CI gate
 check	agent-runtime-rollout.yml	validate	Validate the inputs
 check	agent-runtime-rollout.yml	build	Build and publish the runtime
 check	agent-runtime-rollout.yml	roll-out	Activate on the selected dev teammate
+check	agent_language_check.yml	check	Agent language
+check	agent_language_nightly.yml	corpora	Corpora, generated programs and oracles
+check	agent_language_nightly.yml	fuzz	Fuzz
+check	agent_language_nightly.yml	mutants	Mutants
 check	alert-native-build-failures.yml	alert	alert
 check	android-apk-on-release.yml	build	Build signed Android APK
 check	android-apk-on-release.yml	publish	Attach the APK to the release
@@ -205,6 +209,7 @@ check	pr-ci.yml	sdk/check-package	SDK / SDK Package Check
 check	pr-ci.yml	observability-aws/validate	Observability AWS layer / Render and validate
 check	pr-ci.yml	observability-image/build-image	Observability image / Build observability image
 check	pr-ci.yml	observability-cluster/check-manifests	Observability cluster / Check rendered manifests
+check	pr-ci.yml	agent-language/check	Agent language / Agent language
 check	pr-ci.yml	macrod-update/linux	macrod update / macrod update (linux)
 check	pr-ci.yml	macrod-update/macos	macrod update / macrod update (macos)
 check	pr-ci.yml	macrod-update/windows	macrod update / macrod update (windows)

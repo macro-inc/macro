@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:25
+      const ns = tasks.map((t: string) => t);
+                            ^^^^^^^^^
+found: `.map` passes a Task as the first argument, but `t` is declared as plain data
+why:   a callback's parameters must accept what the built-in method passes
+write: declare `t: Task`, or leave it without a type

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:18
+      const mixed = [...ids, task];
+                     ^^^^^^^^^^^^
+found: an array holding plain data and a Task
+why:   an array holds SDK objects or plain data, not both
+write: keep SDK objects and plain data in separate arrays

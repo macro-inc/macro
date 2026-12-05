@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 1:15
+    function f(x: Task | string) { return 1; }
+                  ^^^^^^^^^^^^^
+found: `Task | string`, a union of a Task and plain data
+why:   a value is an SDK object or plain data, never either; a union of SDK classes is fine
+write: use `| null` for "nothing" (`Task | null`), or two variables

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ASSIGN] 10:3
+      f++;
+      ^
+found: `++` on `f`, a function (declared at 1:10)
+why:   only a `let` binding is assigned; constants, parameters, functions, loop constants and caught values keep their value
+write: declare it with `let f = …;`, or use a new name
