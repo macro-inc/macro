@@ -1,0 +1,57 @@
+packages/sdk/specs/agent-harness.json
+  s_4e6abbeb42ee3a::t_9ff47d9f5ce556 3629-3719,6087-6097,9704-9715,10233-10253
+packages/sdk/tests/agent-sessions.test.ts
+  s_4e6abbeb42ee3a::t_06a53ea45c8e43 184
+packages/sdk/src/entities/agent-sessions/code-execution.ts
+  s_4e6abbeb42ee3a::t_79a88a7f6b5e94 73
+crates/macro_db_client/migrations/20261204200002_agent_session_status.sql
+  s_4e6abbeb42ee3a::t_a175b39ff1426b 4-7
+packages/sdk/generated/agent-harness/index.ts
+  s_4e6abbeb42ee3a::t_9ff47d9f5ce556 4
+packages/sdk/generated/agent-harness/sdk.gen.ts
+  s_4e6abbeb42ee3a::t_9ff47d9f5ce556 5,757-764
+  s_4e6abbeb42ee3a::t_9de730822e8e00 765-772
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_4e6abbeb42ee3a::t_9ff47d9f5ce556 777,3319-3328,3613-3631,5259-5288
+  s_4e6abbeb42ee3a::t_752ff135addaed 5289
+.sqlx/query-3f200582a0bd177aeed5dc75b018b3e268dfe77d251fa2e4a83f51ceb1c20c95.json
+  s_4e6abbeb42ee3a::t_90382d89ef28f5 1-28
+.sqlx/query-f018c356d7321145987befda0c1df42db16b293cb42ebc6f67413cd23efe1274.json
+  s_4e6abbeb42ee3a::t_cb593f8ad84ae5 1-23
+apps/web/src/lib/service-clients/service-agent-harness/generated/client.ts
+  s_4e6abbeb42ee3a::t_e7564c906067be 93,102,4200-4280
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/agentSessionResponse.ts
+  s_4e6abbeb42ee3a::t_5f250c57bef1fa 19,86
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/agentSessionResponseWorkStatus.ts
+  s_4e6abbeb42ee3a::t_24e794f666bf90 1-9
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/index.ts
+  s_4e6abbeb42ee3a::t_2f729eb4ec720a 113,500,558-559
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/setWorkStatusRequest.ts
+  s_4e6abbeb42ee3a::t_8d5231b90a4dd2 1-15
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/workStatus.ts
+  s_4e6abbeb42ee3a::t_ce1dd1a7250504 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/workStatusReport.ts
+  s_4e6abbeb42ee3a::t_7b165192b4f307 1-17
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  s_4e6abbeb42ee3a::t_49c33f8afdb2b9 3629-3719,6087-6097,9704-9715,10233-10253
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_4e6abbeb42ee3a::t_48c1594e16233f 12
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_4e6abbeb42ee3a::t_fbdfe11d2ad2f8 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3dd557d31137cadaf4e475511e0289926d44c36f",
+  "prompts": {},
+  "sessions": {
+    "s_4e6abbeb42ee3a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adf86f06-c594-4750-9115-49be82b46450",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
