@@ -4,7 +4,7 @@ Registration for user-run agent harnesses (macrod; "machines" in the product)
 and hosted Macro computers: device-code pairing, the usable list and teammate
 directory, team access, revocation, provider account logins, and the
 bound-agent list the daemon reconciles from. Direct grants and access requests
-are `crates/entities/access_requests` (`ShareEntityType::Harness`); other services
+are `crates/entities/access/access_requests` (`ShareEntityType::Harness`); other services
 authorize through `authorize_harness(caller, id, HarnessPermission::…)`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas

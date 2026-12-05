@@ -6,9 +6,9 @@ area: "activity"
 crates:
   - "activity"
 paths:
-  - "crates/search/activity/outbound/src/pg_activity_repo/team_feed.sql"
-  - "crates/search/activity/outbound/src/pg_activity_repo/test/teammate_feed.rs"
-  - "crates/search/activity/AGENTS.md"
+  - "crates/search/feeds/activity/outbound/src/pg_activity_repo/team_feed.sql"
+  - "crates/search/feeds/activity/outbound/src/pg_activity_repo/test/teammate_feed.rs"
+  - "crates/search/feeds/activity/AGENTS.md"
   - "docs/agent-guide/activity.md"
 severity: user-facing
 source: written

@@ -505,7 +505,7 @@ ensure-agent-fold-wasm:
 # Build the database-sql wasm module (the SQL engine's staged `Query`) into
 # src/lib/core/database-sql/wasm (gitignored).
 build-database-sql-wasm:
-    scripts/cached-wasm-build.sh database_sql {{justfile_directory()}}/src/lib/core/database-sql/wasm -- env CARGO_TARGET_DIR="{{database_sql_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/databases/database_sql_wasm --out-name database_sql --target web --release --out-dir {{justfile_directory()}}/src/lib/core/database-sql/wasm
+    scripts/cached-wasm-build.sh database_sql {{justfile_directory()}}/src/lib/core/database-sql/wasm -- env CARGO_TARGET_DIR="{{database_sql_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/databases/database_sql/database_sql_wasm --out-name database_sql --target web --release --out-dir {{justfile_directory()}}/src/lib/core/database-sql/wasm
 
 # Dev fast path: build the database-sql wasm pkg only when it is missing or
 # any source it is compiled from is newer than the built artifact: the
@@ -533,7 +533,7 @@ ensure-database-sql-wasm:
 # Build the natural-time wasm module (English date phrases, read in the
 # browser) into src/lib/core/natural-time/wasm (gitignored).
 build-natural-time-wasm:
-    scripts/cached-wasm-build.sh natural_time {{justfile_directory()}}/src/lib/core/natural-time/wasm -- env CARGO_TARGET_DIR="{{natural_time_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/types/natural_time --target web --release --out-dir {{justfile_directory()}}/src/lib/core/natural-time/wasm
+    scripts/cached-wasm-build.sh natural_time {{justfile_directory()}}/src/lib/core/natural-time/wasm -- env CARGO_TARGET_DIR="{{natural_time_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/types/primitives/natural_time --target web --release --out-dir {{justfile_directory()}}/src/lib/core/natural-time/wasm
 
 # Build the password-import wasm module (1Password and Bitwarden export
 # parsing, hosted in a worker by the passwords import dialog) into
@@ -560,7 +560,7 @@ ensure-natural-time-wasm:
     #!/usr/bin/env bash
     set -euo pipefail
     WASM="{{justfile_directory()}}/src/lib/core/natural-time/wasm/natural_time_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/types/natural_time"
+    CRATE="{{justfile_directory()}}/../../crates/types/primitives/natural_time"
     if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
         just --justfile "{{justfile()}}" build-natural-time-wasm
     fi
@@ -689,7 +689,7 @@ gen-dynamic-ui-types:
 
 # Regenerate src/lib/core/database-sql/generated/types.ts from the
 # database_sql_engine engine's wire types with specta. Run after changing any type
-# that crosses the wasm boundary (see crates/databases/database_sql_engine/src/wasm.rs); biome
+# that crosses the wasm boundary (see crates/databases/database_sql/database_sql_engine/src/wasm.rs); biome
 # reformats specta's output for the same reason as gen-agent-fold-types.
 gen-database-sql-types:
     cargo run -p database_sql_engine --features cli --bin database_sql_types

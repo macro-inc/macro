@@ -1,0 +1,29 @@
+[package]
+edition = "2024"
+name = "task_dedup_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_loop = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+connection_gateway_client = { workspace = true }
+embedding = { workspace = true }
+entity_kind = { workspace = true }
+genai_telemetry = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+task_dedup_core = { workspace = true, default-features = false }
+tracing = { workspace = true }
+uuid = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+lexical_client = { workspace = true }
+macro_db_migrator = { workspace = true }

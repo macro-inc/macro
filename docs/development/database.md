@@ -27,7 +27,7 @@ conversions both ways. Import that mirror under the query override's existing
 bare identifier so SQL text and offline cache hashes stay unchanged. Convert
 binds, query records, optional values and vectors explicitly; `query_as!`
 converts individual non-optional fields through `Into`, not whole `Option`s.
-See `crates/entities/entity_access/outbound/src/sql_types.rs` for a worked example.
+See `crates/entities/access/entity_access/outbound/src/sql_types.rs` for a worked example.
 
 When unrelated SQL consumers need the same plain enum, own its actual
 definition in a types crate with optional SQLx derives, and re-export it from

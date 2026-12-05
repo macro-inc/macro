@@ -205,8 +205,8 @@
         "crates/comms/channels/**",
         "crates/search/item_filters/**",
         "crates/comms/messages/**",
-        "crates/types/shared_types/**",
-        "crates/types/properties_types/**",
+        "crates/types/models/shared_types/**",
+        "crates/types/models/properties_types/**",
         "crates/search/search_types/**"
       ],
       "stack_path": "infra/stacks/search-freshness-probe/**",
@@ -218,7 +218,7 @@
       "source_paths": [
         "services/search_processing_service/**",
         "crates/search/search_types/**",
-        "crates/types/opensearch_types/**",
+        "crates/types/models/opensearch_types/**",
         "crates/clients/vendors/opensearch_client/**",
         "crates/comms/comms_db_client/**"
       ],

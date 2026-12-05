@@ -22,7 +22,7 @@ export const workLogStream = 'work-log';
 
 /**
  * The entity types a row may link, as Macro names them (`EntityType` in
- * `crates/types/entity_kind`, snake_case): the ones a teammate makes or changes.
+ * `crates/types/models/entity_kind`, snake_case): the ones a teammate makes or changes.
  */
 export type EntityType =
   | 'document'

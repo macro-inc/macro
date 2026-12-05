@@ -36,13 +36,17 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`crm/core`](crm/core/AGENTS.md) (package `crm_core`) | Part of `crm`: the domain: models, ports and services. No I/O. |
 | [`crm/inbound`](crm/inbound/AGENTS.md) (package `crm_inbound`) | Part of `crm`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`crm/outbound`](crm/outbound/AGENTS.md) (package `crm_outbound`) | Part of `crm`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`database_sql_engine`](database_sql_engine/AGENTS.md) | Part of the Databases feature: the SQL subset agents and the console use to read and write Macro databases. |
-| [`database_sql_runner`](database_sql_runner/AGENTS.md) | Part of the Databases feature: runs the `database_sql_engine` engine over Macro databases for agents and authenticated HTTP clients, alongside the browser's direct … |
-| [`database_sql_runner/core`](database_sql_runner/core/AGENTS.md) (package `database_sql_runner_core`) | Part of `database_sql_runner`: the domain: models, ports and services. No I/O. |
-| [`database_sql_runner/inbound`](database_sql_runner/inbound/AGENTS.md) (package `database_sql_runner_inbound`) | Part of `database_sql_runner`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
-| [`database_sql`](database_sql_wasm/AGENTS.md) | The browser build of `database_sql_engine` (the database SQL engine the web app runs in the browser). |
+| [`database_sql/database_sql_engine`](database_sql/database_sql_engine/AGENTS.md) | Part of the Databases feature: the SQL subset agents and the console use to read and write Macro databases. |
+| [`database_sql/database_sql_runner`](database_sql/database_sql_runner/AGENTS.md) | Part of the Databases feature: runs the `database_sql_engine` engine over Macro databases for agents and authenticated HTTP clients, alongside the browser's direct … |
+| [`database_sql/database_sql_runner/core`](database_sql/database_sql_runner/core/AGENTS.md) (package `database_sql_runner_core`) | Part of `database_sql_runner`: the domain: models, ports and services. No I/O. |
+| [`database_sql/database_sql_runner/inbound`](database_sql/database_sql_runner/inbound/AGENTS.md) (package `database_sql_runner_inbound`) | Part of `database_sql_runner`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`database_sql/database_sql_wasm`](database_sql/database_sql_wasm/AGENTS.md) | The browser build of `database_sql_engine` (the database SQL engine the web app runs in the browser). |
 | [`database_webhooks`](database_webhooks/AGENTS.md) | Secret webhook URLs that insert validated rows with their creator's current access. |
+| [`database_webhooks/core`](database_webhooks/core/AGENTS.md) |  |
+| [`database_webhooks/inbound`](database_webhooks/inbound/AGENTS.md) |  |
+| [`database_webhooks/outbound`](database_webhooks/outbound/AGENTS.md) |  |
 | [`databases`](databases/AGENTS.md) | The core of the Databases feature (also underlies CRM and Forms storage): tables of typed rows whose cells are entity properties, behind a hexagonal service with Axum … |
+| [`databases/cli`](databases/cli/AGENTS.md) |  |
 | [`databases/core`](databases/core/AGENTS.md) (package `databases_core`) | Part of `databases`: the domain: models, ports and services. No I/O. |
 | [`databases/inbound`](databases/inbound/AGENTS.md) (package `databases_inbound`) | Part of `databases`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`databases/outbound`](databases/outbound/AGENTS.md) (package `databases_outbound`) | Part of `databases`: the outbound adapters behind the core's ports: storage, queues and external clients. |
@@ -51,8 +55,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`forms/inbound`](forms/inbound/AGENTS.md) (package `forms_inbound`) | Part of `forms`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`forms/outbound`](forms/outbound/AGENTS.md) (package `forms_outbound`) | Part of `forms`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`properties`](properties/AGENTS.md) | Part of the Databases and CRM features. |
-| [`properties/inbound`](properties/inbound/AGENTS.md) (package `properties_inbound`) | Part of `properties`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`properties/core`](properties/core/AGENTS.md) (package `properties_core`) | Part of `properties`: the domain: models, ports and services. No I/O. |
+| [`properties/inbound`](properties/inbound/AGENTS.md) (package `properties_inbound`) | Part of `properties`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`properties/outbound`](properties/outbound/AGENTS.md) (package `properties_outbound`) | Part of `properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`properties_service`](properties_service/AGENTS.md) | Part of the Databases and CRM features. |
 | [`saved_views`](saved_views/AGENTS.md) |  |

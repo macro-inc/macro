@@ -14,7 +14,7 @@
 //!
 //! Paging, notification loading, acknowledgment and the adapters over the
 //! services that own the data are the shared feed layer's
-//! (`crates/search/attention_feed`).
+//! (`crates/search/feeds/attention_feed`).
 //!
 //! Notification inbox domain: models, policy, rows and the service.
 

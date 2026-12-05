@@ -1,0 +1,26 @@
+[package]
+name = "task_date_firings_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+properties_core = { workspace = true, default-features = false }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+strum = { workspace = true }
+system_properties_core = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

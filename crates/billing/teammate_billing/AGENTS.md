@@ -13,7 +13,7 @@ the routes and gateway hook are in `services/agent_harness_service`. Layers: `co
   `/brain/anthropic`, `crates/ai/teammates/brain_gateway` (`WakeStamps` port) for every OpenAI and Gemini
   call. A wake none of whose calls were stamped finishes `unknown`.
 - The wake is `x-macro-agent-session-id` (`WAKE_HEADER`, UUIDv7, the vault's wake id), read
-  by `WakeId::from_header` (`crates/types/agent_wake`) on every route. A call without it is on no
+  by `WakeId::from_header` (crate `agent_wake`) on every route. A call without it is on no
   wake; a header naming no wake (not a recent UUIDv7) gets a 400.
 - The runtime calls `POST /brain/teammate/wakes/{id}/finish`. `Wake::is_running`: not
   finished, a call within `WAKE_IDLE_CLOSE`, under `WAKE_MAX`.

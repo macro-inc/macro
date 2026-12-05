@@ -2,7 +2,7 @@
 
 Soup's GraphQL surface (`soup`, `groupSoup`, `soupUpdates`, by-id reads): types,
 inputs, loaders and resolvers. The composed schema and its conventions are
-`crates/complete_graph`; Soup's queries are `crates/search/soup`; filter input parsing
+`crates/complete_graph`; Soup's queries are `crates/search/soup/soup`; filter input parsing
 is `crates/graphql/graphql_soup_filter_input`.
 
 ## Checks

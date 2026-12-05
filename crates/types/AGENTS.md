@@ -1,10 +1,12 @@
 # crates/types
 
-Leaf value types shared across the backend and the web client: ids (`macro_user_id`, `bot_id`, `harness_id`), tokens, entity kinds, owners and error responses, and the `shared_types`/`<area>_types` wire models. No I/O; `sqlx`, `utoipa` and similar derives sit behind optional features. New ids get their own `<thing>_id` crate here.
+Leaf value types shared across the backend and the web client: ids (`macro_user_id`, `bot_id`, `harness_id`), tokens, entity kinds, owners and error responses, and the `shared_types`/`<area>_types` wire models. No I/O; `sqlx`, `utoipa` and similar derives sit behind optional features. New ids get their own `ids/<thing>_id` crate.
 
 Layer: `types` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
 
-Crates: [`agent_wake`](agent_wake/AGENTS.md), [`ai_tool_annotations`](ai_tool_annotations/AGENTS.md), [`agent_attribution`](agent_attribution/AGENTS.md), [`agent_session_id`](agent_session_id/AGENTS.md), [`bearer_token`](bearer_token/AGENTS.md), [`calendar_event_id`](calendar_event_id/AGENTS.md), [`channel_id`](channel_id/AGENTS.md), [`channel_types`](channel_types/AGENTS.md), [`chat_id`](chat_id/AGENTS.md), [`chat_message`](chat_message/AGENTS.md), [`computer_id`](computer_id/), [`computer_types`](computer_types/), [`database_id`](database_id/AGENTS.md), [`databases_types`](databases_types/AGENTS.md), [`document_id`](document_id/AGENTS.md), [`document_permission_types`](document_permission_types/AGENTS.md), [`email_thread_id`](email_thread_id/AGENTS.md), [`email_types`](email_types/AGENTS.md), [`entity_basic_types`](entity_basic_types/AGENTS.md), [`entity_kind`](entity_kind/AGENTS.md), [`form_id`](form_id/AGENTS.md), [`forms_types`](forms_types/), [`id_newtype`](id_newtype/AGENTS.md), [`macro_user_id`](macro_user_id/AGENTS.md), [`message_id`](message_id/AGENTS.md), [`message_parent`](message_parent/AGENTS.md), [`model_owner`](model_owner/AGENTS.md), [`natural_time`](natural_time/AGENTS.md), [`notification_state`](notification_state/AGENTS.md), [`pagination_types`](pagination_types/), [`pairing_id`](pairing_id/), [`permissions_types`](permissions_types/AGENTS.md), [`project_id`](project_id/AGENTS.md), [`properties_types`](properties_types/), [`s3_key`](s3_key/AGENTS.md), [`shared_types`](shared_types/), [`soup_property`](soup_property/AGENTS.md), [`stripe_provider`](stripe_provider/AGENTS.md), [`subsequence_match`](subsequence_match/AGENTS.md), [`team_id`](team_id/AGENTS.md), [`trigger_context`](trigger_context/AGENTS.md).
+Subgroups: [`ids`](ids/AGENTS.md) (typed ids), [`primitives`](primitives/AGENTS.md)
+(small shared helpers and value types) and [`models`](models/AGENTS.md) (wire
+models); each lists its crates.
 
 Each crate's own `AGENTS.md` covers it; the full table with one line per crate and layer, and this group's notes, are in [README.md](README.md).

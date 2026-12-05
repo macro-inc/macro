@@ -86,7 +86,7 @@ fn fixture(pool: &PgPool) -> Fixture {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../entities/entity_access/fixtures",
+        path = "../../../../../entities/access/entity_access/fixtures",
         scripts("typed_owner_team")
     )
 )]

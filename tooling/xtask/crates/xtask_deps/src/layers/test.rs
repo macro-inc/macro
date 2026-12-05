@@ -19,7 +19,7 @@ fn edge_into_a_layer_not_in_may_depend_on_is_a_violation() {
     let crates = vec![
         Crate {
             name: "bot_id".to_owned(),
-            path: "crates/types/bot_id".to_owned(),
+            path: "crates/types/ids/bot_id".to_owned(),
         },
         Crate {
             name: "email".to_owned(),
@@ -70,7 +70,7 @@ fn single_star_does_not_match_nested_directories_and_literal_paths_match_exactly
     let crates = vec![
         Crate {
             name: "harness_id".to_owned(),
-            path: "crates/types/harness_id".to_owned(),
+            path: "crates/types/ids/harness_id".to_owned(),
         },
         Crate {
             name: "bot_id".to_owned(),
@@ -103,7 +103,7 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
         r#"
         [[layer]]
         name = "types"
-        paths = ["crates/types/shared_types"]
+        paths = ["crates/types/models/shared_types"]
         may_depend_on = ["types"]
 
         [[layer]]
@@ -126,7 +126,7 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
     let crates = vec![
         Crate {
             name: "shared_types".to_owned(),
-            path: "crates/types/shared_types".to_owned(),
+            path: "crates/types/models/shared_types".to_owned(),
         },
         Crate {
             name: "agent_loop".to_owned(),

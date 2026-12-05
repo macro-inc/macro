@@ -78,7 +78,7 @@ Entity audiences mean explicit accessors only: the owner, direct grants,
 active channel participants, team grants and project inheritance through
 `entity_access`. Someone who can open an entity only through a share link
 is never in its audience (`EntityAccessService::is_accessor` and
-`get_users_by_entity_uncached` in `crates/entities/entity_access/core/src/ports.rs`;
+`get_users_by_entity_uncached` in `crates/entities/access/entity_access/core/src/ports.rs`;
 `crates/platform/event_stream/outbound/src/entity_access.rs`).
 
 This differs from Soup and Activity for initiatives: their audience
@@ -129,7 +129,7 @@ the audience, never because one of its members is:
 
 - an `Entity` or `EntityAtLeast` event, when the team holds access to the
   entity as a team (`EntityTeamAccess::get_teams_by_entity` in
-  `crates/entities/entity_access/core/src/ports.rs`, read uncached by
+  `crates/entities/access/entity_access/core/src/ports.rs`, read uncached by
   `teams_with_access` in `crates/integrations/webhook/core/src/ingestion.rs`):
   - the entity carries a `team` grant for the team, or a grant to a channel
     the team owns (a team channel), including grants inherited from a project

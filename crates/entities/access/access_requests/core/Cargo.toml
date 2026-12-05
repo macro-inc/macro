@@ -1,0 +1,23 @@
+[package]
+name = "access_requests_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+chrono = { workspace = true }
+entity_access_core = { workspace = true, default-features = false  }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

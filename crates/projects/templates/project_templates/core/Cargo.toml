@@ -1,0 +1,25 @@
+[package]
+name = "project_templates_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+activity_core = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+entity_access_core = { workspace = true }
+entity_templates = { workspace = true }
+macro_uuid = { workspace = true }
+project_core = { workspace = true, features = ["schema"] }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+system_properties_core = { workspace = true }
+task_templates_core = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }

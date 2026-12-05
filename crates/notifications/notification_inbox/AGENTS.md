@@ -2,7 +2,7 @@
 
 The unified notifications inbox: the viewer's pending notifications grouped by
 the entity they are filed under and cut into rows (`core/src/rows.rs`), on
-the shared feed layer `crates/search/attention_feed`. A new notification kind follows
+the shared feed layer `crates/search/feeds/attention_feed`. A new notification kind follows
 [add a notification kind](../../../docs/guides/add-notification-kind.md). Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks

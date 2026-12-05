@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "attention_feed_core"
+publish = false
+version = "0.1.0"
+
+[features]
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-stream = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+entity_access_core = { workspace = true  }
+entity_kind = { workspace = true }
+futures = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true }
+notification_core = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

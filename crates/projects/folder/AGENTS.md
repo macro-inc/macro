@@ -2,7 +2,7 @@
 
 Projects (folders for documents and other entities): hierarchy, sharing and
 team-share policy, soft delete, restore and purge, duplication, and bulk
-upload into a project tree. Generic access is `crates/entities/entity_access`;
+upload into a project tree. Generic access is `crates/entities/access/entity_access`;
 property values are `crates/databases/properties`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas

@@ -351,11 +351,11 @@ fn should_run_includes_fold_wasm_inputs() {
         "fold wasm path dep must rebuild the web artifact: {should_run}"
     );
     assert!(
-        should_run.contains("crates/databases/database_sql_engine/**"),
+        should_run.contains("crates/databases/database_sql/database_sql_engine/**"),
         "SQL engine wasm source must rebuild the web artifact: {should_run}"
     );
     assert!(
-        should_run.contains("crates/types/natural_time/**"),
+        should_run.contains("crates/types/primitives/natural_time/**"),
         "date phrase wasm source must rebuild the web artifact: {should_run}"
     );
 }

@@ -1,12 +1,12 @@
 # source_items
 
 Backfill, audit and tests for the `source_items` listing projection: one row
-per (source, document/chat/project), read newest first by `crates/search/soup`.
+per (source, document/chat/project), read newest first by `crates/search/soup/soup`.
 Triggers on `entity_access`, `"Document"`, `"Chat"`, `"Project"` and
 `document_sub_type` keep it current for every writer, including cascades and
 replica-mode loads; the inputs stay authoritative. The functions live in
 `crates/comms/messages/migrations/*_source_items.sql` (see its header).
-Rollout and recovery: `crates/search/soup/SOURCE_ITEMS_ROLLOUT.md` and
+Rollout and recovery: `crates/search/soup/soup/SOURCE_ITEMS_ROLLOUT.md` and
 `docs/runbooks/source-items.md`.
 
 ## Gotchas

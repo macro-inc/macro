@@ -26,7 +26,7 @@ house crates (`macro_auth`, `macro_cors`, `sqs_worker`, ...) over generic ones.
   or message can reach; return a typed error, even for "impossible" states. No
   `catch_unwind`, `JoinError` recovery, `Box<dyn Error>`, or `Result<_, String>`.
 - **CS-58** Parse text with `nom` (`logos` to tokenize a grammar, as
-  `crates/databases/database_sql_engine` does), not `split_once` / `strip_prefix` / index scans.
+  `crates/databases/database_sql/database_sql_engine` does), not `split_once` / `strip_prefix` / index scans.
 - **CS-59** Enum string forms (CS-11) use `strum` derives (`EnumString`,
   `Display`, `AsRefStr`, `IntoStaticStr`, `EnumIter`) from `strum`, not
   `strum_macros`, with `serialize_all` matching serde's `rename_all`. API DTOs

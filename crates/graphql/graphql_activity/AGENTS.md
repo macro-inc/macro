@@ -1,6 +1,6 @@
 # graphql_activity
 
-GraphQL reads over `crates/search/activity`'s log: the viewer's feed, a trailing-year
+GraphQL reads over `crates/search/feeds/activity`'s log: the viewer's feed, a trailing-year
 overview, a DataLoader-batched per-entity `activity` edge, database/form
 timelines and the `activityUpdates` subscription. The `src/lib.rs` doc maps
 resolvers to surfaces.

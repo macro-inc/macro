@@ -1,0 +1,57 @@
+[package]
+edition = "2024"
+name = "soup_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "email_core/ai_tools", "soup_types/schema", "soup_core/ai_tools", "email_inbound/ai_tools"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+axum = {workspace = true}
+axum-extra = {workspace = true}
+chrono = { workspace = true }
+cowlike = { workspace = true }
+entity_kind = { workspace = true }
+filter_ast = { workspace = true }
+grouping_types = { workspace = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
+macro_user_id = { workspace = true }
+model_error_response = {workspace = true}
+non_empty = { workspace = true }
+pagination_types = {workspace = true, features = ["axum"]}
+properties_types = { workspace = true }
+recursion = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+soup_core = { workspace = true, default-features = false  }
+soup_types = {workspace = true, features = ["schema"]}
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+email_core = {workspace = true,  default-features = false}
+email_inbound = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+ai_toolset = { workspace = true }
+email_thread_id = { workspace = true }
+filter_ast = { workspace = true }
+http-body-util = { workspace = true }
+item_filters = {workspace = true, default-features = true, features = ["mock", "schema"]}
+model_owner = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
+crm_core = {workspace = true, default-features = false}

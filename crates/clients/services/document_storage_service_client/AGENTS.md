@@ -2,7 +2,7 @@
 
 Rust HTTP client for `document_storage_service` (DSS): one module per resource
 adding methods to `DocumentStorageServiceClient`. Request and response types
-live in `crates/types/shared_types`; failures map to `DssClientError`.
+live in `crates/types/models/shared_types`; failures map to `DssClientError`.
 
 ## Gotchas
 

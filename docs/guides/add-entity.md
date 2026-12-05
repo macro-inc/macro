@@ -54,7 +54,7 @@ until the backend is complete.
 
 ## 1. The entity type
 
-- **`crates/types/entity_kind/src/lib.rs`:** add the `EntityType` variant (strum
+- **`crates/types/models/entity_kind/src/lib.rs`:** add the `EntityType` variant (strum
   `snake_case`; that string is stored in `entity_access.entity_type`) and its arm
   in `is_valid_entity_access_entity`. Add a round-trip case in `src/tests.rs`.
 - **`crates/graphql/graphql_common/src/entity_type.rs`:** both directions of
@@ -63,8 +63,8 @@ until the backend is complete.
 - Fix every exhaustive match the compiler now reports. Do not add `_ =>` arms to
   make it compile; each arm is a decision about the new kind.
 - **Entity registry (decide explicitly):**
-  `crates/entities/shared_entity_registry/src/lib.rs` `RegisteredEntityType`
-  plus `crates/entities/entity_registry/core/src/owner_grant_policy.rs` records one owner per
+  `crates/entities/registry/shared_entity_registry/src/lib.rs` `RegisteredEntityType`
+  plus `crates/entities/registry/entity_registry/core/src/owner_grant_policy.rs` records one owner per
   resource; team deletion cleans up only registered kinds. The `TryFrom` there has
   a catch-all, and the `entity` table's CHECK constraint lists the allowed kinds,
   so an unregistered kind is rejected silently. Recent kinds did not register;
@@ -125,7 +125,7 @@ migrations, the SQLx cache, and tests.
 
 ## 4. Access and sharing
 
-The `crates/entities/entity_access/AGENTS.md` recipe is ports, then service, then
+The `crates/entities/access/entity_access/AGENTS.md` recipe is ports, then service, then
 Postgres repo.
 
 - **`core/src/ports.rs`:** `get_<kind>_access`. Add `list_<kind>_access` only if
@@ -135,7 +135,7 @@ Postgres repo.
   public grants; exclude trashed rows; require the `<kind>_entities` row to exist.
   Copy `form_access.rs` for a public audience, `pipeline_access.rs` for the
   minimum. Add `explain_<kind>_access` behind `explain_binary`, and new
-  `AccessGrant` variants in `crates/entities/entity_access/core/src/models/access_explanation.rs` if the kind
+  `AccessGrant` variants in `crates/entities/access/entity_access/core/src/models/access_explanation.rs` if the kind
   introduces a new grant.
 - **`outbound/src/pg_access_repo.rs`:** the trait impl and the
   `get_team_entity_access` arm.
@@ -146,7 +146,7 @@ Postgres repo.
   - `get_team_scope_permission` decides bot and team receipts.
 - **`inbound/src/axum_extractors/<kind>.rs`** plus `axum_extractors.rs`: handle
   users, bots, internal callers, and anonymous public callers if supported.
-- **`crates/entities/entity_access_db_utils/src/lib.rs`:** the channel-share matches.
+- **`crates/entities/access/entity_access_db_utils/src/lib.rs`:** the channel-share matches.
 - **Legacy `SharePermission` storage** is only for initiative-style kinds; new
   kinds keep grants in `entity_access` plus an audience column. If you do use it,
   `share_permission_db_utils::get_share_permission_id` ends in `bail!`, and
@@ -190,7 +190,7 @@ Postgres repo.
 
 ## 6. Properties (optional)
 
-- `crates/types/properties_types/src/shared/entity_type.rs` (maps to the Postgres enum
+- `crates/types/models/properties_types/src/shared/entity_type.rs` (maps to the Postgres enum
   `property_entity_type`; see the enum rule in section 2) and
   `src/api/property_target.rs`.
 - `crates/databases/properties/core/src/model.rs` (`canonical_entity_type`,
@@ -221,12 +221,12 @@ Required for anything people act on; Recent is built from activity.
 - **Activity:** implement `activity::ActivitySource` in
   `crates/<kind>/src/domain/activity.rs` with an exhaustive match. Shared actions
   use `CommonAction`; new `Action` variants go in
-  `crates/search/activity/core/src/models.rs` (codec and `ActionTag`),
-  `crates/search/activity/core/src/activity_range.rs` (`ToolActivityAction`), and
+  `crates/search/feeds/activity/core/src/models.rs` (codec and `ActionTag`),
+  `crates/search/feeds/activity/core/src/activity_range.rs` (`ToolActivityAction`), and
   `crates/graphql/graphql_activity/src/objects.rs`.
 - Register the topic in `services/document_storage_service/src/service/activity.rs`
   (`declare_topics!` and an `ingest` arm). Hard deletes return `Ingest::Purge`.
-- **`crates/search/activity/outbound/src/pg_activity_repo.rs`:** the const fn
+- **`crates/search/feeds/activity/outbound/src/pg_activity_repo.rs`:** the const fn
   `_rankable_entity_types_are_exhaustive` forces an arm, but the list in
   `rankable_entity_types()` beside it is not checked. Update both.
 - **Lesson:** events that reference other entities (an initiative's tasks) must be
@@ -247,14 +247,14 @@ feeds to show a new row before their next page, give the kind's tag an arm in
 without one, those feeds show the kind's rows only from their next page, and
 an own write reads every mounted GraphQL list again.
 
-- **Model:** `crates/search/soup_types/src/<kind>.rs` and a `SoupItem` variant in
+- **Model:** `crates/search/soup/soup_types/src/<kind>.rs` and a `SoupItem` variant in
   `item.rs`.
 - **Filters:** `crates/search/item_filters/src/ast/<kind>.rs`, a field on
   `EntityFilterAst` in `ast.rs` (plus `expand_ast` and `IsEmpty`), and
   `<Kind>Filters` in `lib.rs`. Make the kind **opt-in**: an empty filter excludes
   it. Set the new field in every `EntityFilterAst { .. }` literal the compiler
   reports.
-- **Postgres legs** in `crates/search/soup/outbound/src/pg_soup_repo/`: `<kind>.rs` with
+- **Postgres legs** in `crates/search/soup/soup/outbound/src/pg_soup_repo/`: `<kind>.rs` with
   `<kind>/by_ids.sql` (hydration, registered in both by-ids paths of
   `pg_soup_repo.rs`); `expanded/dynamic/<kind>.rs` with detail and grouped SQL;
   an `include_<kind>` gate in both builders of `expanded/dynamic.rs`; and a
@@ -264,19 +264,19 @@ an own write reads every mounted GraphQL list again.
 - **Feeds** (if it belongs in Recent, inbox, or the Home work feed):
   `candidate_gates.rs`, `touched.rs` (Recent, which reads activity, so section 7
   is a prerequisite), `notified.rs` with `notified/query.sql`, `attention/`, and
-  the routing arms in `crates/search/soup/core/src/service.rs` and
+  the routing arms in `crates/search/soup/soup/core/src/service.rs` and
   `domain/service/favorites.rs`. Keep new gates index-only; these queries have
   been cancelled on the replica in production for scanning too much.
-- **Prefer a listing port** owned by your crate (`crates/search/soup/core/src/models/contact_listing.rs`
-  is the pattern) over SQL inside `crates/search/soup` when the kind's data lives in its
+- **Prefer a listing port** owned by your crate (`crates/search/soup/soup/core/src/models/contact_listing.rs`
+  is the pattern) over SQL inside `crates/search/soup/soup` when the kind's data lives in its
   own crate.
 - **Projection:** `crates/local_cache/soup_filter_projection/src/lib.rs` returns `Ok(None)` and
   `crates/local_cache/item_filter_index/src/lib.rs` returns `Unsupported(..)` unless you build
   local-first filtering.
-- **Realtime:** `crates/search/soup_realtime/inbound/src/kafka_consumer.rs`: add the topic
+- **Realtime:** `crates/search/soup/soup_realtime/inbound/src/kafka_consumer.rs`: add the topic
   to `declare_topics!`, write `patches_from_<kind>_event`, map property events in
   `soup_entity_type_from_property`, and add the channel-reference arm; add the
-  crate to `crates/search/soup_realtime/inbound/Cargo.toml`. Kinds have
+  crate to `crates/search/soup/soup_realtime/inbound/Cargo.toml`. Kinds have
   launched without realtime and lists stopped repainting. Patch the single
   entity; never invalidate every Soup list, which once saturated the production
   replica. Delivery is at least once.
@@ -313,7 +313,7 @@ literal, so lists that don't name it never get it. Drive names it (section
 
 ## 10. Discussions and notifications (optional)
 
-- **Parent:** a `MessageParent` variant in `crates/types/message_parent/src/lib.rs`
+- **Parent:** a `MessageParent` variant in `crates/types/models/message_parent/src/lib.rs`
   (re-exported by `messages_core::models`)
   and a migration widening the parent-type CHECK (two-step, section 2). The
   compiler then walks you through `crates/comms/messages`, `agent_trigger`,

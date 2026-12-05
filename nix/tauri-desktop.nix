@@ -230,12 +230,12 @@
         }
         {
           name = "database_sql";
-          crate = "crates/databases/database_sql_wasm";
+          crate = "crates/databases/database_sql/database_sql_wasm";
           dir = "database-sql";
         }
         {
           name = "natural_time";
-          crate = "crates/types/natural_time";
+          crate = "crates/types/primitives/natural_time";
           dir = "natural-time";
         }
         {
