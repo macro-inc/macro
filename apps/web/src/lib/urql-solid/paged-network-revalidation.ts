@@ -21,7 +21,11 @@ const READ_ATTEMPTS = 3;
 type PagedNetworkRevalidationOptions = {
   /** The client the list reads through. */
   client: Accessor<Client>;
-  /** Identifies the chain (its first-page input); a new value gets a new owner. */
+  /**
+   * Identifies the chain (its first-page input). A new value the list reads
+   * gets a new owner; a list that comes back to its chain without reading
+   * another keeps the owner, and with it the pages it loaded.
+   */
   chain: Accessor<unknown>;
   /** Whether the list reads the network now (enabled and not paused). */
   reads: Accessor<boolean>;
@@ -57,10 +61,22 @@ export function createPagedNetworkRevalidation(
   });
   // Only a changed value starts a new chain, not a recomputed equal one.
   const chain = createMemo(options.chain);
+  // The chain the list last read. A disabled list's input can follow the
+  // view elsewhere (another tab) and come back; its pages wait, disabled,
+  // under the owner in their context, and a new owner would discard them.
+  const readChain = createMemo<{ chain: unknown } | undefined>(
+    (previous) =>
+      !previous || options.reads() ? { chain: chain() } : previous,
+    undefined,
+    { equals: (a, b) => a?.chain === b?.chain }
+  );
   const owner: Accessor<NetworkRevalidation> = createMemo(() => {
-    chain();
+    const ownChain = readChain()?.chain;
     const self: NetworkRevalidation = {
-      gone: () => disposed || owner() !== self,
+      // While the list is away from its chain, the exchange re-sends the
+      // chain's pages for any other reader; the list's pages add the owner
+      // back as they read again.
+      gone: () => disposed || owner() !== self || chain() !== ownChain,
       active: () => !self.gone() && options.reads(),
       revalidate: async (trace, signal) => {
         if (!self.active()) return 'stopped';
