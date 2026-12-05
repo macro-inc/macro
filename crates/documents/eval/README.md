@@ -67,6 +67,11 @@ series, and notes. They also cover these:
   slide (3:1 by default); the theme's slide number, date and footer are left
   to the template.
 - `slide_count_range`: between a minimum and maximum number of slides.
+
+A shape is named by `placeholder`, `name`, `id` or `text_was`, or as the
+slide's only chart or table (`chart: true`, `table: true`) when the model may
+replace it. `chart_series` takes `*` for a chart's only series, and with
+`categories` it matches each value to its category in any order.
 - `slides_preserved`: no original slide deleted or emptied.
 - `charts`: a slide still has at least N charts.
 - `reply`: the model's final reply says one of some phrases (goldens record
@@ -103,11 +108,12 @@ instead of the tuned suites; report their pass rate next to the tuned one.
 
 `run --judge` has a vision model (`--judge-model`, default
 `google/gemini-3.8-flash`) look at the slides each passing run changed,
-before and after (at most 6; it is told about the rest), and answer pass or fail with issues (overflow, overlap,
-off-slide, contrast, inconsistent style, wrong change). It runs only after
-every check passed, is reported on its own line, and does not change
-`passed`. Slides with no visible change (notes, transitions, hiding) are not
-judged. A judgement costs about $0.002-0.008.
+before and after (at most 6; it is told about the rest), and answer pass or
+fail with issues (overflow, overlap, off-slide, contrast, inconsistent
+style, wrong change). It runs only after every check passed, is reported on
+its own line, and does not change `passed`. Slides with no visible change
+(notes, transitions, hiding) are not judged. A judgement costs about
+$0.002-0.008.
 
 `judge/labels.json` is a hand-labelled sample: corpus decks plus edit
 operations, each labelled pass or fail from its renders before the judge saw

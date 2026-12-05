@@ -468,6 +468,13 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
             let close = |v: Option<f64>, want: f64| {
                 v.is_some_and(|v| (v - want).abs() <= CHART_TOLERANCE * want.abs().max(1.0))
             };
+            if !categories.is_empty() && categories.len() != values.len() {
+                return Err(format!(
+                    "the case gives {} categories for {} values",
+                    categories.len(),
+                    values.len()
+                ));
+            }
             let ok = found.values.len() == values.len()
                 && if categories.is_empty() {
                     found
@@ -1045,7 +1052,9 @@ fn text_contrast(d: &mut Deck, number: usize) -> Result<Vec<(u32, f32)>, String>
         let (x0, x1) = (px(left, raster.width), px(right, raster.width));
         let (y0, y1) = (px(top, raster.height), px(bottom, raster.height));
         let mut lum: Vec<f32> = (y0..y1)
-            .flat_map(|y| (x0..x1).map(move |x| ((y * raster.width + x) * 4) as usize))
+            .flat_map(|y| {
+                (x0..x1).map(move |x| (y as usize * raster.width as usize + x as usize) * 4)
+            })
             .filter_map(|i| rgba.get(i..i + 4).map(luminance))
             .collect();
         if lum.len() < 16 {
