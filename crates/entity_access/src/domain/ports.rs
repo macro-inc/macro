@@ -452,6 +452,43 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_org_id: Option<i64>,
     ) -> impl Future<Output = Result<ChannelRoleResult, AccessError>> + Send;
 
+    /// The highest access level a user holds on a document, email thread or
+    /// call through a relationship with it: ownership, a share, a team,
+    /// project or channel grant, or a team link. An anyone-with-the-link
+    /// share grants nothing here. Other entity types are a bad request.
+    ///
+    /// Only the database-backed repository answers it; others fail loudly.
+    fn get_relationship_access(
+        &self,
+        _entity_id: &Uuid,
+        _entity_type: EntityType,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send {
+        async {
+            Err(AccessError::internal(
+                "this repository does not check relationship access",
+            ))
+        }
+    }
+
+    /// The user's role in a channel from their relationship with it, as
+    /// [`Self::get_channel_role`] decides it without a public channel's open
+    /// membership or an organization default: an active participant's role, or
+    /// view-only for a member of a team channel's team.
+    ///
+    /// Only the database-backed repository answers it; others fail loudly.
+    fn get_channel_relationship_role(
+        &self,
+        _channel_id: &Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ChannelRoleResult, AccessError>> + Send {
+        async {
+            Err(AccessError::internal(
+                "this repository does not check relationship access",
+            ))
+        }
+    }
+
     /// Gets all the user's that have access to a given entity.
     fn get_entity_users(
         &self,
@@ -671,6 +708,29 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_id: &str,
         entity_type: EntityType,
     ) -> impl Future<Output = Result<EntityAccessReceipt<T>, AccessError>> + Send;
+
+    /// Generates an [`EntityAccessReceipt<T>`] only from the user's
+    /// relationship with a document, email thread, call or channel:
+    /// ownership, a share, a team, project or channel grant, a team link, or
+    /// channel participation (view-only for a member of a team channel's
+    /// team). Never from an anyone-with-the-link share or a public channel's
+    /// open membership, so knowing an entity's id is never enough. For work
+    /// that acts for a user who did not open the entity, such as a routine
+    /// started by an event on it. Other entity types are a bad request.
+    ///
+    /// Only the database-backed service answers it; others fail loudly.
+    fn generate_relationship_access_receipt<T: RequiredPermission>(
+        &self,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+        _entity_id: &Uuid,
+        _entity_type: EntityType,
+    ) -> impl Future<Output = Result<EntityAccessReceipt<T>, AccessError>> + Send {
+        async {
+            Err(AccessError::internal(
+                "this access service does not check relationship access",
+            ))
+        }
+    }
 
     /// Visible CRM entity keys under the same current policy as individual view receipts.
     fn visible_crm_entities(

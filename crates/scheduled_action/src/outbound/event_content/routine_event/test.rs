@@ -107,6 +107,7 @@ fn ended_call(transcript: Vec<CallRecordTranscriptSegment>) -> CallRecord {
         guests: Vec::new(),
         transcript,
         source: None,
+        imported: false,
     }
 }
 
