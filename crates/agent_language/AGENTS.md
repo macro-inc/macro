@@ -17,8 +17,10 @@ implement it exactly; a change to the language starts there.
   left-nested trees call `check_chain`. The dev profile builds this crate
   optimized (root `Cargo.toml`) so the limit fits a 2 MB thread stack;
   `tests/productions/limits.rs` checks it on such a thread.
-- Linear time: arrow parameters are tried once per `(` (`failed_arrows`);
-  never add backtracking that re-reads nested input.
+- Linear time: whether `(` opens arrow parameters is decided by a bracket
+  scan (`parser/brackets.rs`, each byte scanned once) before anything is
+  parsed, so every `(` is parsed once; never add backtracking that re-reads
+  nested input. `limits.rs` times it.
 - One parser method per grammar production, named after it in snake case;
   list each in `PRODUCTIONS` and mark its test with `// production: <name>`.
   Removed syntax gets a refusal with its own `ErrorCode`, never E-SYNTAX.
