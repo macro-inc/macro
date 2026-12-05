@@ -120,6 +120,10 @@ export function DriveRedesignHeader(props: {
     const folder = activeFolder();
     return folder && !isOptimisticFolderId(folder.id) ? folder : undefined;
   };
+  const shareOpenFolder = () => {
+    const folder = shareableFolder();
+    if (folder) host.shareEntities([folderToProjectEntity(folder)]);
+  };
 
   const parentFolder = createMemo(() => {
     const chain = ancestors();
@@ -449,21 +453,19 @@ export function DriveRedesignHeader(props: {
           }}
         />
 
-        {/* No Cmd+S: a document open beside the list binds it in this pane. */}
-        <Show when={shareableFolder()}>
-          {(folder) => (
+        {/* Keyed so copy feedback stays with its folder. No Cmd+S: a
+            document open beside the list binds it in this pane. */}
+        <Show when={shareableFolder()?.id} keyed>
+          {(id) => (
             <div
               class="group/header-labels contents"
               data-labels-hidden={collapsed('shareLabel') ? '' : undefined}
             >
               <ShareTrigger
                 size="md"
-                id={folder().id}
+                id={id}
                 blockType="project"
-                onClick={() =>
-                  host.shareEntities([folderToProjectEntity(folder())])
-                }
-                copyLink={() => host.copyLink(folderToProjectEntity(folder()))}
+                onClick={shareOpenFolder}
               />
             </div>
           )}

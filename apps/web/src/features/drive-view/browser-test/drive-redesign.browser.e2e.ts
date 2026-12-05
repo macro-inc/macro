@@ -51,8 +51,6 @@ async function backControlStyle(page: Page, button: Locator) {
 
 const shareCalls = (page: Page) =>
   page.evaluate(() => window.driveShareCalls ?? []);
-const copyLinkCalls = (page: Page) =>
-  page.evaluate(() => window.driveCopyLinkCalls ?? []);
 
 test('desktop My Drive unifies folders and files, supports inline expand, Grid, and long filename truncation', async ({
   page,
@@ -855,9 +853,11 @@ test('desktop Shared with me keeps a section whose read failed, with its own Try
 
 test('desktop folder header: Back goes up one level with the shell Back control, and Share shares the open folder', async ({
   page,
+  context,
 }) => {
   // Share's dialog warms its roster on hover; no service is reachable here.
   await page.route('https://**', (route) => route.abort());
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${FIXTURE_URL}?signedIn&backReference`);
   const row = (id: string) => page.locator(`[data-drive-row-id="${id}"]`);
@@ -883,25 +883,29 @@ test('desktop folder header: Back goes up one level with the shell Back control,
     await backControlStyle(page, reference)
   );
 
-  // Share and Copy link act on the open folder.
+  // Share and Copy Share Link act on the open folder.
   await share.hover();
   await expect(page.getByRole('tooltip')).toHaveText('Share folder');
   await share.click();
-  await copyLink.click();
   expect(await shareCalls(page)).toEqual([['folder-product']]);
-  expect(await copyLinkCalls(page)).toEqual(['folder-product']);
+  await copyLink.click();
+  await expect(copyLink.locator('[data-copy-feedback]')).toHaveCount(1);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+    /\/app\/project\/folder-product$/
+  );
+
+  // Depth 2: Back returns to the parent folder, not to My Drive. Each
+  // folder gets its own Copy button, so Product's check stays behind.
+  await row('folder-specs').click();
+  await expect(row('folder-q3')).toBeVisible();
+  expect(await copyLink.locator('[data-copy-feedback]').count()).toBe(0);
+  await crumbs.getByRole('button', { name: 'Up to Product' }).click();
+  await expect(row('folder-specs')).toBeVisible();
 
   await upToMyDrive.click();
   await expect(row('folder-engineering')).toBeVisible();
   await expect(share).toHaveCount(0);
-
-  // Depth 2: Back returns to the parent folder, not to My Drive.
   await row('folder-product').click();
-  await row('folder-specs').click();
-  await expect(row('folder-q3')).toBeVisible();
-  await crumbs.getByRole('button', { name: 'Up to Product' }).click();
-  await expect(row('folder-specs')).toBeVisible();
-  await expect(upToMyDrive).toBeVisible();
 
   // Depth 4 collapses the middle crumbs; Back still goes up one level.
   await row('folder-specs').click();
@@ -955,28 +959,59 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
   await share.click();
   expect(await shareCalls(page)).toEqual([['folder-partner']]);
 
-  // Narrow: Share drops its label before anything leaves the header, and
-  // New, Search, Share and Back stay inside it.
+  // Narrow: Share drops its label before List, Grid and Sort leave, and
+  // New, Search, Share and Back stay inside the header row at every width.
   await page
     .getByRole('navigation', { name: 'Drive views' })
     .getByRole('button', { name: 'My Drive' })
     .click();
-  await page.setViewportSize({ width: 500, height: 800 });
   await row('folder-product').click();
   await expect(share).toBeVisible();
-  await expect(share.locator('[data-header-action-label]')).toBeHidden();
-  await expect(
-    page.getByRole('button', { name: 'Up to My Drive' })
-  ).toBeVisible();
-  for (const control of [
-    share,
-    page.getByRole('button', { name: 'Copy Share Link' }),
-    page.getByRole('button', { name: 'New file or folder in Product' }),
-  ]) {
-    const box = await control.boundingBox();
-    expect(box).not.toBeNull();
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(500);
+  const header = () =>
+    page.evaluate(() => {
+      const button = (name: string) =>
+        document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
+      const shareButton = button('Share');
+      let row = shareButton?.parentElement ?? null;
+      while (row && !row.querySelector('nav[aria-label="Folders"]'))
+        row = row.parentElement;
+      const right = (el: Element | null) => el?.getBoundingClientRect().right;
+      const label = shareButton?.querySelector('[data-header-action-label]');
+      return {
+        rowRight: right(row) ?? 0,
+        rights: [
+          right(shareButton),
+          right(button('Copy Share Link')),
+          right(button('New file or folder in Product')),
+          right(button('Search Drive')),
+          right(button('Up to My Drive')),
+        ],
+        shareLabel: !!label && getComputedStyle(label).display !== 'none',
+        shareCollapsed: !!shareButton
+          ?.closest('[class~="group/header-labels"]')
+          ?.hasAttribute('data-labels-hidden'),
+        viewOptions: !!button('List')?.checkVisibility(),
+      };
+    });
+  const widths: number[] = [];
+  for (let width = 760; width >= 500; width -= 10) widths.push(width);
+  let shareCollapsedFirst = false;
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(150);
+    const state = await header();
+    for (const r of state.rights) {
+      expect(r, `${width}px`).toBeDefined();
+      expect(r ?? Infinity, `${width}px`).toBeLessThanOrEqual(
+        state.rowRight + 0.5
+      );
+    }
+    if (!state.viewOptions) expect(state.shareLabel, `${width}px`).toBe(false);
+    if (state.shareCollapsed && state.viewOptions) shareCollapsedFirst = true;
   }
+  // Some width hides only Share's label, through Drive's own collapse step.
+  expect(shareCollapsedFirst).toBe(true);
+  await expect(share.locator('[data-header-action-label]')).toBeHidden();
   const overflows = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1
   );

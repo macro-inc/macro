@@ -132,9 +132,8 @@ declare global {
      */
     holdDriveRenames?: boolean;
     driveRenameReleases?: Array<() => void>;
-    /** The ids each Share and Copy link call was given, in order. */
+    /** The ids each Share call was given, in order. */
     driveShareCalls?: string[][];
-    driveCopyLinkCalls?: string[];
   }
 }
 const holdRename = async () => {
@@ -447,11 +446,24 @@ function DriveRedesignFixture() {
   // With `?signedIn` the viewer is signed in, so Share opens instead of
   // asking to log in. No session exists, and tests abort every service call.
   if (params.has('signedIn')) {
-    queryClient.setQueryData(authKeys.userInfo.queryKey, {
-      authenticated: true,
+    const viewer: UserInfoData = {
       id: ALICE_ID,
+      userId: ALICE_ID,
+      authenticated: true,
       permissions: [],
-    } as unknown as UserInfoData);
+      email: '',
+      name: null,
+      licenseStatus: 'inactive',
+      tutorialComplete: true,
+      isAgent: false,
+      group: null,
+      hasChromeExt: false,
+      hasTrialed: false,
+      aiDataConsent: false,
+      referralCode: '',
+      createdAt: undefined,
+    };
+    queryClient.setQueryData(authKeys.userInfo.queryKey, viewer);
   }
   const router = createSplitRouter({
     routes: {
@@ -1063,12 +1075,7 @@ function DriveRedesignFixture() {
         entities.map((entity) => entity.id),
       ];
     },
-    copyLink: async (entity) => {
-      window.driveCopyLinkCalls = [
-        ...(window.driveCopyLinkCalls ?? []),
-        entity.id,
-      ];
-    },
+    copyLink: async () => {},
     createNewItem: (blockName) => {
       const id = `doc-created-${createdSeq++}`;
       setDocs((prev) => [

@@ -754,6 +754,10 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
     const folder = activeFolder();
     return folder && !isOptimisticFolderId(folder.id) ? folder : undefined;
   };
+  const shareOpenFolder = () => {
+    const folder = shareableFolder();
+    if (folder) host.shareEntities([folderToProjectEntity(folder)]);
+  };
 
   const currentTitle = () => {
     const folder = activeFolder();
@@ -919,8 +923,8 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                             <DriveRedesignMobileFilterDrawer />
                           </Show>
 
-                          <Show when={shareableFolder()}>
-                            {(folder) => (
+                          <Show when={shareableFolder()?.id} keyed>
+                            {(id) => (
                               // Icon only, as in other phone headers; the
                               // folder's row sheet keeps Copy link.
                               <MobileHeaderIsland
@@ -928,14 +932,10 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                 data-labels-hidden=""
                               >
                                 <ShareTrigger
-                                  id={folder().id}
+                                  id={id}
                                   blockType="project"
                                   showCopyLink={false}
-                                  onClick={() =>
-                                    host.shareEntities([
-                                      folderToProjectEntity(folder()),
-                                    ])
-                                  }
+                                  onClick={shareOpenFolder}
                                 />
                               </MobileHeaderIsland>
                             )}
