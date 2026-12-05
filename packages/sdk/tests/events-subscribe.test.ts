@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { EventStream } from '../src/events/subscribe';
-import { EventStreamResetError, Macro } from '../src/macro';
+import { Macro } from '../src/macro';
 import { MacroError } from '../src/utils';
 
 const originalFetch = globalThis.fetch;
@@ -89,9 +89,9 @@ async function take<T>(stream: AsyncIterable<T>, count: number): Promise<T[]> {
 }
 
 describe('macro.events.subscribe', () => {
-  test('sends its filters and yields hydrated events with their cursor', async () => {
+  test('sends its filters and yields hydrated events with their id as the cursor', async () => {
     const requests = fakeServer([
-      { frames: [frame('document.created', created('e1'), '1-0')], hang: true },
+      { frames: [frame('document.created', created('e1'), 'e1')], hang: true },
     ]);
     const channel = { id: 'chan_1' };
 
@@ -106,13 +106,14 @@ describe('macro.events.subscribe', () => {
     expect(event?.event_type).toBe('document.created');
     if (event?.event_type !== 'document.created') throw new Error('narrowing');
     expect(event.document.id).toBe('doc_1');
-    expect(stream.cursor).toBe('1-0');
+    expect(stream.cursor).toBe('e1');
     expect(stream.closeReason).toBe('closed');
 
     const url = new URL(requests[0]?.url ?? '');
     expect(url.pathname).toBe('/events/stream');
     expect(url.searchParams.get('scope')).toBe('team');
-    expect(url.searchParams.get('cursor')).toBeNull();
+    expect(url.searchParams.get('resume')).toBeNull();
+    expect(requests[0]?.headers.get('last-event-id')).toBeNull();
     expect(JSON.parse(url.searchParams.get('filters') ?? '')).toEqual([
       {
         events: ['document.*', 'message.posted'],
@@ -123,20 +124,28 @@ describe('macro.events.subscribe', () => {
     expect(requests[0]?.headers.get('authorization')).toBe('Bearer user-token');
   });
 
-  test('resumes from a saved cursor', async () => {
+  test('resumes after a saved event id and drops the repeat of it', async () => {
     const requests = fakeServer([
-      { frames: [frame('document.created', created('e2'), '2-0')], hang: true },
+      {
+        frames: [
+          frame('document.created', created('e1'), 'e1'),
+          frame('document.created', created('e2', 'doc_2'), 'e2'),
+        ],
+        hang: true,
+      },
     ]);
 
     const stream = macro().events.subscribe({
       events: ['document.created'],
-      cursor: '1-0',
+      cursor: 'e1',
     });
-    await take(stream, 1);
+    const [event] = await take(stream, 1);
 
+    expect(event?.metadata.document_id).toBe('doc_2');
     const url = new URL(requests[0]?.url ?? '');
-    expect(url.searchParams.get('cursor')).toBe('1-0');
-    expect(requests[0]?.headers.get('last-event-id')).toBe('1-0');
+    expect(url.searchParams.get('resume')).toBe('true');
+    expect(url.searchParams.get('cursor')).toBeNull();
+    expect(requests[0]?.headers.get('last-event-id')).toBe('e1');
   });
 
   test('skips heartbeats and hands on the trace beside the envelope', async () => {
@@ -145,9 +154,9 @@ describe('macro.events.subscribe', () => {
       {
         frames: [
           ': open\n\n',
-          frame('document.created', { ...created('e1'), traceparent }, '1-0'),
+          frame('document.created', { ...created('e1'), traceparent }, 'e1'),
           'event: heartbeat\ndata: {}\n\n',
-          frame('document.created', created('e2', 'doc_2'), '2-0'),
+          frame('document.created', created('e2', 'doc_2'), 'e2'),
           'event: heartbeat\ndata: {}\n\n',
         ],
         hang: true,
@@ -164,46 +173,52 @@ describe('macro.events.subscribe', () => {
       ['doc_2', undefined],
     ]);
     // A heartbeat has no id: the cursor stays on the last event.
-    expect(stream.cursor).toBe('2-0');
+    expect(stream.cursor).toBe('e2');
   });
 
-  test('reconnects with its cursor after the server closes and drops duplicates', async () => {
+  test('resumes after its last event when the server closes and drops repeats', async () => {
     const requests = fakeServer([
-      { frames: [frame('document.created', created('e1'), '1-0')] },
       {
         frames: [
-          // Replayed after the cursor by an at-least-once server.
-          frame('document.created', created('e1'), '1-0'),
-          frame('document.created', created('e2', 'doc_2'), '2-0'),
+          frame('document.created', created('e1'), 'e1'),
+          frame('document.created', created('e2', 'doc_2'), 'e2'),
+        ],
+      },
+      {
+        frames: [
+          // The replay starts shortly before e2's mint time.
+          frame('document.created', created('e1'), 'e1'),
+          frame('document.created', created('e3', 'doc_3'), 'e3'),
         ],
         hang: true,
       },
     ]);
 
     const stream = macro().events.subscribe({ events: ['document.created'] });
-    const events = await take(stream, 2);
+    const events = await take(stream, 3);
 
     expect(events.map((event) => event.metadata.document_id)).toEqual([
       'doc_1',
       'doc_2',
+      'doc_3',
     ]);
+    expect(stream.cursor).toBe('e3');
     expect(requests).toHaveLength(2);
-    expect(requests[1]?.headers.get('last-event-id')).toBe('1-0');
-    expect(new URL(requests[1]?.url ?? '').searchParams.get('cursor')).toBe(
-      '1-0',
-    );
-    expect(stream.cursor).toBe('2-0');
+    const reconnect = new URL(requests[1]?.url ?? '');
+    expect(reconnect.searchParams.get('resume')).toBe('true');
+    expect(reconnect.searchParams.get('cursor')).toBeNull();
+    expect(requests[1]?.headers.get('last-event-id')).toBe('e2');
   });
 
-  test('reconnects at once from the lagged cursor', async () => {
+  test('reconnects at once after the event lagged names', async () => {
     const requests = fakeServer([
       {
         frames: [
-          frame('document.created', created('e1'), '1-0'),
-          frame('lagged', { type: 'lagged', cursor: '1-5' }),
+          frame('document.created', created('e1'), 'e1'),
+          frame('lagged', { type: 'lagged', last_event_id: 'e5' }),
         ],
       },
-      { frames: [frame('document.created', created('e2'), '2-0')], hang: true },
+      { frames: [frame('document.created', created('e6'), 'e6')], hang: true },
     ]);
 
     const stream = macro().events.subscribe({ events: ['document.created'] });
@@ -211,39 +226,26 @@ describe('macro.events.subscribe', () => {
     await take(stream, 2);
 
     expect(performance.now() - started).toBeLessThan(400);
-    expect(requests[1]?.headers.get('last-event-id')).toBe('1-5');
+    expect(new URL(requests[1]?.url ?? '').searchParams.get('resume')).toBe(
+      'true',
+    );
+    expect(requests[1]?.headers.get('last-event-id')).toBe('e5');
   });
 
-  test('throws a typed error on reset', async () => {
-    fakeServer([
+  test('keeps its last event when lagged names none', async () => {
+    const requests = fakeServer([
       {
         frames: [
-          frame('document.created', created('e1'), '1-0'),
-          frame('reset', { type: 'reset' }),
+          frame('document.created', created('e1'), 'e1'),
+          frame('lagged', { type: 'lagged', last_event_id: null }),
         ],
       },
+      { frames: [frame('document.created', created('e2'), 'e2')], hang: true },
     ]);
 
-    const stream = macro().events.subscribe({ events: ['document.created'] });
-    const seen: string[] = [];
-    const error = await (async () => {
-      for await (const event of stream) seen.push(event.metadata.document_id);
-    })().catch((caught: unknown) => caught);
+    await take(macro().events.subscribe({ events: ['document.created'] }), 2);
 
-    expect(seen).toEqual(['doc_1']);
-    expect(error).toBeInstanceOf(EventStreamResetError);
-    expect(stream.cursor).toBeUndefined();
-  });
-
-  test('throws a typed error when the cursor is gone on open (410)', async () => {
-    fakeServer([{ status: 410 }]);
-
-    const stream = macro().events.subscribe({
-      events: ['document.created'],
-      cursor: '0-1',
-    });
-
-    await expect(take(stream, 1)).rejects.toBeInstanceOf(EventStreamResetError);
+    expect(requests[1]?.headers.get('last-event-id')).toBe('e1');
   });
 
   test('ends without an error when the credential is revoked', async () => {
@@ -282,7 +284,7 @@ describe('macro.events.subscribe', () => {
 
   test('stops when its signal aborts', async () => {
     fakeServer([
-      { frames: [frame('document.created', created('e1'), '1-0')], hang: true },
+      { frames: [frame('document.created', created('e1'), 'e1')], hang: true },
     ]);
     const controller = new AbortController();
 
@@ -325,8 +327,8 @@ describe('macro.events.subscribe', () => {
     fakeServer([
       {
         frames: [
-          frame('project.created', project, '1-0'),
-          frame('team.created', team, '2-0'),
+          frame('project.created', project, 'p1'),
+          frame('team.created', team, 't1'),
         ],
         hang: true,
       },
@@ -353,7 +355,7 @@ describe('macro.events.subscribe', () => {
       event_type: 'chat.pinned',
       metadata: { chat_id: 'chat_1' },
     };
-    fakeServer([{ frames: [frame('chat.pinned', pinned, '1-0')], hang: true }]);
+    fakeServer([{ frames: [frame('chat.pinned', pinned, 'c1')], hang: true }]);
 
     const [event] = await take(
       macro().events.subscribe({ events: ['chat.*'] }),
@@ -373,7 +375,7 @@ describe('macro.events.subscribe', () => {
             pulled += 1;
             controller.enqueue(
               encoder.encode(
-                frame('document.created', created(`e${pulled}`), `${pulled}-0`),
+                frame('document.created', created(`e${pulled}`), `e${pulled}`),
               ),
             );
           },

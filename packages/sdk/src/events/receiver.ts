@@ -68,11 +68,10 @@ export interface ListenOptions {
   /**
    * Told once each time an open stream drops (the server closed it, as a
    * restart or deploy does, or the connection failed), before it reconnects
-   * on its own; failed reconnect attempts while it is down aren't told.
-   * Events published while it was down may be missed, unless `resume` (or
-   * the `public-event-stream` beta's cursor) catches the gap: resync them
-   * from history from `at` after `onOpen`, e.g. with a channel's
-   * `messagesAfter`.
+   * on its own; failed reconnect attempts while it is down aren't told. The
+   * reconnect replays the events after the last one seen, but only the last
+   * two minutes of them: resync from history from `at` after `onOpen`, e.g.
+   * with a channel's `messagesAfter`.
    */
   onDrop?: (at: Date) => void;
   /**
@@ -83,22 +82,19 @@ export interface ListenOptions {
    */
   onOpen?: (at: Date) => void;
   /**
-   * Ask the server to replay the events after the last one seen, on the
-   * first connection (`lastEventId`, e.g. stored by a process before it
-   * restarted) and on each reconnect. Works with or without the
-   * `public-event-stream` beta. The server replays at most the last two
+   * Replay the events after `lastEventId` (e.g. stored by a process before
+   * it restarted) on the first connection; reconnects always replay after
+   * the last event the stream saw. The server replays at most the last two
    * minutes and doesn't say when a gap was longer: resync from history as
-   * well, and expect repeats across restarts (drop them by id).
+   * well, and expect repeats across restarts (drop them by id). Webhooks are
+   * the durable path.
    */
   resume?: { readonly lastEventId?: string };
   /**
    * Told each event's id once its handlers are done, whether or not they
    * succeeded (an event that always fails must not be replayed forever), to
    * resume from later as `resume.lastEventId`. It is the SSE id: the broker
-   * event id, or with the `public-event-stream` beta a log cursor
-   * (`<ms>-<seq>`). A server resumes from a cursor only while the account
-   * has the beta; without it a stored cursor opens the stream live, so
-   * resync from history after `onOpen` either way.
+   * event id.
    */
   onEventId?: (id: string) => void;
   /**
@@ -132,8 +128,9 @@ export interface SubscribeOptions<P extends EventPattern> {
   /** Only events whose entity type is one of these, such as `'document'`. */
   entityTypes?: readonly string[];
   /**
-   * Resume after this position: a `stream.cursor` saved earlier. Events
-   * within the replay window (about an hour) are delivered again from there.
+   * Resume after this event id: a `stream.cursor` saved earlier. The server
+   * replays what it still holds after it, at most the last two minutes;
+   * webhooks are the durable path.
    */
   cursor?: string;
   /**
@@ -289,16 +286,16 @@ export class MacroEvents {
 
   /**
    * Read live events with `for await`, resuming after restarts from a saved
-   * `stream.cursor`. Beta: cursors, replay, wildcards and preview families
-   * need the `public-event-stream` flag; without it the stream is live only.
+   * `stream.cursor` (the last event id; replay covers at most two minutes).
+   * Beta: wildcards and preview families need the `public-event-stream` flag.
    *
-   * The stream reconnects by itself (with backoff, resuming from its cursor)
-   * and never yields one `event_id` twice. Events of one item arrive in
-   * order; there is no order across items. It throws
-   * {@link EventStreamResetError} when the cursor is older than the replay
-   * window: resync through the list APIs, then subscribe without a cursor.
-   * It ends without an error when `signal` aborts, the loop breaks, or the
-   * server revokes the credential (`stream.closeReason === 'revoked'`).
+   * The stream reconnects by itself (with backoff, replaying after its last
+   * event) and never yields one `event_id` twice. Events of one item arrive
+   * in order; there is no order across items. A gap longer than two minutes
+   * is not reported: resync through the list APIs, or use webhooks for
+   * durable delivery. It ends without an error when `signal` aborts, the
+   * loop breaks, or the server revokes the credential
+   * (`stream.closeReason === 'revoked'`).
    *
    * @example
    * const stream = macro.events.subscribe({ events: ['document.*'], cursor: saved });
@@ -380,12 +377,10 @@ export class MacroEvents {
    * Open a live Server-Sent Events stream of matching broker events. This is
    * the default way to receive events — no public URL or signing secret
    * required. It runs on the same stream as {@link subscribe}: it reconnects
-   * by itself and, with the `public-event-stream` beta, resumes from its
-   * cursor so a reconnect inside the replay window misses nothing. Without
-   * the beta delivery is best-effort: events published while disconnected
-   * are missed, unless `resume` asks the server to replay them (it does on
-   * every stream). If the cursor expires it continues live from now.
-   * Resync from history after `onOpen` reports a reopen.
+   * by itself and replays the events after the last one seen, so a
+   * reconnect within two minutes misses nothing. Beyond that delivery is
+   * best effort: resync from history after `onOpen` reports a reopen, or use
+   * webhooks for durable delivery.
    *
    * A handler that throws doesn't end the stream: the error goes to
    * `onHandlerError`. The callbacks in `opts` must not throw; one that does
@@ -438,11 +433,9 @@ export class MacroEvents {
         filters,
         scope: opts.scope ?? 'user',
         // With `resume`, the first connect replays after the caller's id;
-        // every reconnect sends the last id the stream saw.
+        // every reconnect replays after the last id the stream saw.
         cursor: opts.resume?.lastEventId,
-        resume: opts.resume !== undefined,
         signal: opts.signal,
-        resetToLive: true,
         // A token function is resolved again on every reconnect, so a
         // revoked (expired) stream resumes with the refreshed token.
         reconnectOnRevoked: typeof this.client.authConfig.token === 'function',

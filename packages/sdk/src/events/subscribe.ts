@@ -1,8 +1,8 @@
 // The live event stream as an async iterator: the one transport `listen()`
-// and `subscribe()` share. It owns reconnecting (with backoff and the
-// stream's cursor as `Last-Event-ID`), the server's control events and
-// heartbeats, and dedupe by `event_id`; callers see only events (with their
-// SSE id and trace) and typed errors.
+// and `subscribe()` share. It owns reconnecting (with backoff, resuming after
+// the last event id it saw), the server's control events and heartbeats, and
+// dedupe by `event_id`; callers see only events (with their SSE id and trace)
+// and typed errors.
 
 import { match } from 'ts-pattern';
 import type {
@@ -19,7 +19,7 @@ const DEDUPE_WINDOW = 4_096;
 /**
  * Events read ahead of the caller before the stream stops reading; the
  * server's own buffer then fills and it reports `lagged`, so a slow consumer
- * resumes from its cursor instead of growing this queue.
+ * resumes after its last event instead of growing this queue.
  */
 const READ_AHEAD = 256;
 
@@ -40,20 +40,6 @@ const LONG_LIVED_MS = 120_000;
 /** First reconnect delay; doubles per failed attempt up to the cap. */
 const BASE_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
-
-/**
- * The stream's cursor is older than the server's replay window (about an
- * hour): events were missed. Resync through the list APIs, then subscribe
- * again without a cursor.
- */
-export class EventStreamResetError extends MacroError {
-  constructor() {
-    super(
-      'event stream cursor expired: resync through the list APIs, then subscribe without a cursor',
-    );
-    this.name = 'EventStreamResetError';
-  }
-}
 
 /**
  * The server revoked a listener's credential (it expired, was revoked, or its
@@ -84,16 +70,15 @@ export type EventStreamCloseReason =
 
 /** A control event the server sends before it closes a stream. */
 type ControlEvent =
-  | { type: 'lagged'; cursor?: string | null }
-  | { type: 'revoked'; reason?: string }
-  | { type: 'reset' };
+  | { type: 'lagged'; last_event_id?: string | null }
+  | { type: 'revoked'; reason?: string };
 
 /** An event as the stream sends it: the envelope, plus its trace. */
 type WireEvent = MacroEvent & { event_id?: string; traceparent?: unknown };
 
 /** What the stream says about one event besides its envelope. */
 export interface Delivery extends EventTrace {
-  /** The event's SSE id: the cursor (flagged streams) or its event id. */
+  /** The event's SSE id: its broker event id. */
   id?: string;
 }
 
@@ -110,27 +95,23 @@ type Frame =
 type ConnectionEnd =
   | { kind: 'reconnect'; immediate: boolean }
   | { kind: 'revoked'; reason?: string }
-  | { kind: 'reset' }
   | { kind: 'fatal'; error: MacroError };
 
 /** What the transport needs to open a stream. */
 export interface StreamRequest {
   filters: WebhookFilter[];
   scope: WebhookScope;
+  /**
+   * The last event id seen before this stream: the first connect resumes
+   * after it, as every reconnect resumes after the stream's last event.
+   */
   cursor?: string;
   signal?: AbortSignal;
-  /** Reconnect without a cursor instead of throwing on `reset`. */
-  resetToLive?: boolean;
   /**
    * Reconnect after `revoked` instead of ending, for a credential that can
    * refresh: every reconnect resolves the token source again.
    */
   reconnectOnRevoked?: boolean;
-  /**
-   * Send `resume=true` on every connect, so the server replays the events
-   * after `Last-Event-ID` (the cursor) on any stream, flagged or not.
-   */
-  resume?: boolean;
   /** Told each time a connection is accepted (a 2xx response). */
   onOpen?: () => void;
   /**
@@ -176,12 +157,25 @@ function splitTrace(data: WireEvent): {
   };
 }
 
+/**
+ * Ask for a replay after `Last-Event-ID` with `resume=true`, which the server
+ * keeps out of its OpenAPI spec: its clients opt in on their own. The server
+ * replays its retained events from shortly before that id's mint time, at
+ * most the last two minutes, then goes live.
+ */
+function resuming(request: Request): Request {
+  const url = new URL(request.url);
+  url.searchParams.set('resume', 'true');
+  // Everything else (headers, signal, ...) is kept from the original.
+  return new Request(url, request);
+}
+
 function isControl(
   name: string | undefined,
   data: unknown,
 ): data is ControlEvent {
   return (
-    (name === 'lagged' || name === 'revoked' || name === 'reset') &&
+    (name === 'lagged' || name === 'revoked') &&
     typeof data === 'object' &&
     data !== null
   );
@@ -243,18 +237,16 @@ class FrameQueue {
 
 /**
  * A live stream of events, read with `for await`. Each event's `event_type`
- * narrows its `metadata` and handles. `cursor` is the position of the last
- * event read: save it and pass it back as `subscribe({ cursor })` to resume
- * after a restart.
+ * narrows its `metadata` and handles. `cursor` is the id of the last event
+ * read: save it and pass it back as `subscribe({ cursor })` to resume after a
+ * restart (the server replays at most the last two minutes).
  *
  * @mcp-exclude A live event stream; MCP calls carry JSON only.
  */
 export class EventStream<T> implements AsyncIterable<T> {
   /**
-   * The position of the last delivered event, to resume from with
-   * `subscribe({ cursor })`. Undefined until the first event. Without the
-   * `public-event-stream` beta it is the last event id, which such servers
-   * ignore on resume.
+   * The id of the last delivered event, to resume after with
+   * `subscribe({ cursor })`. Undefined until the first event.
    */
   get cursor(): string | undefined {
     return this.position;
@@ -291,6 +283,8 @@ export class EventStream<T> implements AsyncIterable<T> {
     private readonly map: (event: MacroEvent, delivery: Delivery) => T | undefined,
   ) {
     this.position = request.cursor;
+    // The caller already had the event it resumes after.
+    if (request.cursor !== undefined) this.remember(request.cursor);
     this.backoff = request.backoff ?? defaultBackoff;
     const signal = request.signal;
     if (signal?.aborted) this.controller.abort();
@@ -351,7 +345,7 @@ export class EventStream<T> implements AsyncIterable<T> {
   /**
    * Decide what follows a connection: `false` ends the stream, `true`
    * reconnects (after a backoff when one is due). Throws a typed error for
-   * `reset` and refused requests.
+   * refused requests.
    */
   private async afterConnection(
     end: ConnectionEnd,
@@ -379,11 +373,6 @@ export class EventStream<T> implements AsyncIterable<T> {
       return true;
     }
     if (end.kind === 'fatal') throw end.error;
-    if (end.kind === 'reset') {
-      this.position = undefined;
-      if (this.request.resetToLive) return true;
-      throw new EventStreamResetError();
-    }
     if (end.immediate) {
       // A server that closes at once again and again is backed off too.
       retry.idle = delivered ? 0 : retry.idle + 1;
@@ -451,26 +440,28 @@ export class EventStream<T> implements AsyncIterable<T> {
     };
   }
 
-  /** Advance the cursor past an event; its mapped form unless a duplicate. */
+  /**
+   * Deliver an event and move the position to it, unless it is a repeat: a
+   * resume replays from shortly before the position, so repeats are normal.
+   */
   private accept(frame: Extract<Frame, { kind: 'event' }>): T | undefined {
-    if (frame.delivery.id !== undefined) this.position = frame.delivery.id;
     const id = frame.event.event_id;
     if (id !== undefined) {
       if (this.seen.has(id)) return undefined;
       this.remember(id);
     }
+    if (frame.delivery.id !== undefined) this.position = frame.delivery.id;
     return this.map(frame.event, frame.delivery);
   }
 
   private onControl(control: ControlEvent): ConnectionEnd {
     return match(control)
       .returnType<ConnectionEnd>()
-      .with({ type: 'lagged' }, ({ cursor }) => {
-        if (cursor) this.position = cursor;
+      .with({ type: 'lagged' }, ({ last_event_id }) => {
+        if (last_event_id) this.position = last_event_id;
         return { kind: 'reconnect', immediate: true };
       })
       .with({ type: 'revoked' }, ({ reason }) => ({ kind: 'revoked', reason }))
-      .with({ type: 'reset' }, () => ({ kind: 'reset' }))
       .exhaustive((unknown) => {
         console.warn('macro sdk: unknown stream control event', unknown);
         return { kind: 'reconnect', immediate: true };
@@ -517,19 +508,20 @@ export class EventStream<T> implements AsyncIterable<T> {
     let status: number | undefined;
     let failure: unknown;
     let pending: { event?: string; id?: string } = {};
-    const cursor = this.position;
+    const lastEventId = this.position;
     const options = {
       query: {
         scope: this.request.scope,
         filters: JSON.stringify(this.request.filters),
-        ...(cursor ? { cursor } : {}),
       },
-      headers: cursor ? { 'Last-Event-ID': cursor } : undefined,
+      headers: lastEventId ? { 'Last-Event-ID': lastEventId } : undefined,
       signal,
       sseMaxRetryAttempts: 1,
       fetch: Object.assign(
         async (request: Request) => {
-          const response = await globalThis.fetch(this.resuming(request));
+          const response = await globalThis.fetch(
+            lastEventId ? resuming(request) : request,
+          );
           status = response.status;
           if (response.ok) onOpen();
           return response;
@@ -549,7 +541,7 @@ export class EventStream<T> implements AsyncIterable<T> {
       : await this.client.storage.streamEvents(options);
     for await (const data of stream as AsyncIterable<unknown>) {
       const { event: name, id } = pending;
-      // Liveness only: no id, never an event, and the cursor stays put.
+      // Liveness only: no id, never an event, and the position stays put.
       if (name === 'heartbeat') continue;
       if (isControl(name, data)) {
         await push({ kind: 'control', control: data });
@@ -562,7 +554,6 @@ export class EventStream<T> implements AsyncIterable<T> {
     }
 
     if (signal.aborted) return { kind: 'reconnect', immediate: true };
-    if (status === 410) return { kind: 'reset' };
     if (status === 404 && !this.useAlias) {
       this.useAlias = true;
       return { kind: 'reconnect', immediate: true };
@@ -576,19 +567,7 @@ export class EventStream<T> implements AsyncIterable<T> {
       };
     }
     // Network errors, 429, 5xx, and a server closing a healthy stream (a
-    // deploy) all resume from the cursor after a backoff.
+    // deploy) all resume after the last event after a backoff.
     return { kind: 'reconnect', immediate: false };
-  }
-
-  /**
-   * Ask for a replay with `resume=true`, which the server keeps out of its
-   * OpenAPI spec: its clients opt in on their own.
-   */
-  private resuming(request: Request): Request {
-    if (!this.request.resume) return request;
-    const url = new URL(request.url);
-    url.searchParams.set('resume', 'true');
-    // Everything else (headers, signal, ...) is kept from the original.
-    return new Request(url, request);
   }
 }

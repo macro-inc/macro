@@ -389,13 +389,13 @@ describe('MacroEvents', () => {
     expect(ids).toEqual(['e1', 'e2']);
   });
 
-  test('listen() reconnects against a server without cursors and continues live after a reset', async () => {
+  test('listen() without resume replays after its last event on a reconnect', async () => {
     const requests: Request[] = [];
     const bodies = [
-      // A server without the beta: SSE ids are event ids, then it closes.
       `id: e1\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e1' })}\n\n`,
-      'event: reset\ndata: {"type":"reset"}\n\n',
-      `id: e2\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e2' })}\n\n`,
+      // The replay repeats e1, which the stream drops.
+      `id: e1\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e1' })}\n\n` +
+        `id: e2\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e2' })}\n\n`,
     ];
     globalThis.fetch = (async (input) => {
       const request = input instanceof Request ? input : new Request(input);
@@ -421,17 +421,20 @@ describe('MacroEvents', () => {
     stop();
 
     expect(seen).toEqual(['doc_1', 'doc_1']);
+    expect(requests).toHaveLength(2);
+    expect(new URL(requests[0]?.url ?? '').searchParams.get('resume')).toBeNull();
+    expect(new URL(requests[1]?.url ?? '').searchParams.get('resume')).toBe(
+      'true',
+    );
     expect(requests[1]?.headers.get('last-event-id')).toBe('e1');
-    // After the reset it reconnects live, without a cursor.
-    expect(requests[2]?.headers.get('last-event-id')).toBeNull();
   });
 
   test('listen() reconnects with a refreshed token after the credential is revoked', async () => {
     const requests: Request[] = [];
     const bodies = [
-      `id: 1-0\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e1' })}\n\n` +
+      `id: e1\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e1' })}\n\n` +
         'event: revoked\ndata: {"type":"revoked","reason":"credential"}\n\n',
-      `id: 2-0\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e2' })}\n\n`,
+      `id: e2\nevent: document.created\ndata: ${JSON.stringify({ ...created, event_id: 'e2' })}\n\n`,
     ];
     globalThis.fetch = (async (input) => {
       const request = input instanceof Request ? input : new Request(input);
@@ -463,7 +466,7 @@ describe('MacroEvents', () => {
     expect(errors).toEqual([]);
     expect(requests[0]?.headers.get('authorization')).toBe('Bearer token-1');
     expect(requests[1]?.headers.get('authorization')).toBe('Bearer token-2');
-    expect(requests[1]?.headers.get('last-event-id')).toBe('1-0');
+    expect(requests[1]?.headers.get('last-event-id')).toBe('e1');
   });
 
   test('listen() does not reconnect a deleted bot, even with a token function', async () => {
