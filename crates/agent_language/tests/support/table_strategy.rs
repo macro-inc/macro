@@ -76,10 +76,15 @@ fn kind(receivers: Vec<String>, shape_limit: usize) -> BoxedStrategy<Value> {
     .boxed()
 }
 
+/// A promise or a stream is only ever returned by a request-making member.
+fn starts_a_request(kind: &Value) -> bool {
+    kind.get("promise").is_some() || kind.get("stream").is_some()
+}
+
 fn member(receivers: Vec<String>) -> impl Strategy<Value = Value> {
     let prop = (kind(receivers.clone(), SHAPES), any::<bool>(), hint()).prop_map(
         |(kind, request, hint)| {
-            if request {
+            if request || starts_a_request(&kind) {
                 json!({ "prop": { "kind": kind, "request": true, "hint": hint } })
             } else {
                 json!({ "prop": { "kind": kind } })
@@ -89,7 +94,7 @@ fn member(receivers: Vec<String>) -> impl Strategy<Value = Value> {
 
     let call =
         (kind(receivers, SHAPES), any::<bool>(), hint()).prop_map(|(returns, request, hint)| {
-            if request {
+            if request || starts_a_request(&returns) {
                 json!({ "call": { "returns": returns, "request": true, "hint": hint } })
             } else {
                 json!({ "call": { "returns": returns, "request": false } })
