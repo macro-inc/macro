@@ -16,8 +16,8 @@ Layers: core/inbound/outbound.
   other area `Unbuilt` (`notYet`) until `with_<area>` sets it; the exhaustive
   dispatch and the `teammates.admin` span. A command runs only once its
   `requested` row is in `teammates_admin_audit` (`outbound/src/pg_audit.rs`,
-  insert only); a `finished` row follows. `Actor` (`core/src/audit.rs`) is a
-  GitHub run or an operator, never a name.
+  insert only), with its reason and `dry_run` (`AdminCommand::dry_run`); then
+  a `finished` row. `Actor` (`core/src/audit.rs`): a GitHub run or operator, never a name.
 - `inbound/src/admin_router.rs`: the route over any `AdminCommands`, its
   status per `AdminError`, and `AdminApi`; `core/src/wire.rs`: the CLI's headers.
 - `core/src/{runtime,hosts,computers}_area.rs`: those areas' port impls over

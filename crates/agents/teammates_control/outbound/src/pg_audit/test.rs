@@ -16,6 +16,7 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
             command: "setDesired",
             target: Some("3.0.148".to_owned()),
             reason: None,
+            dry_run: false,
         })
         .await
         .unwrap();
@@ -80,6 +81,7 @@ async fn a_destructive_command_keeps_its_reason_kind(pool: PgPool) {
             command: "remove",
             target: Some("01930000-0000-7000-8000-0000000000c1".to_owned()),
             reason: Some("seatEnded"),
+            dry_run: false,
         })
         .await
         .unwrap();
@@ -115,6 +117,7 @@ async fn every_command_reason_is_in_the_closed_set(pool: PgPool) {
                 command: "create",
                 target: None,
                 reason: Some(given),
+                dry_run: false,
             })
             .await
             .unwrap();
@@ -140,8 +143,52 @@ async fn a_reason_outside_the_closed_set_is_refused(pool: PgPool) {
             command: "remove",
             target: None,
             reason: Some("the owner, Ada, asked"),
+            dry_run: false,
         })
         .await;
 
     assert!(refused.is_err());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_dry_run_is_marked_on_its_requested_row(pool: PgPool) {
+    let audit = PgAdminAudit::new(pool.clone());
+    let command_id = Uuid::now_v7();
+    audit
+        .record(AuditRecord::Requested {
+            command_id,
+            actor: Actor::Operator,
+            area: "agents",
+            command: "remove",
+            target: None,
+            reason: Some("other"),
+            dry_run: true,
+        })
+        .await
+        .unwrap();
+    audit
+        .record(AuditRecord::Finished {
+            command_id,
+            outcome: "ok",
+        })
+        .await
+        .unwrap();
+
+    let rows: Vec<(String, Option<bool>)> = sqlx::query!(
+        "SELECT phase, dry_run FROM teammates_admin_audit WHERE command_id = $1 ORDER BY id",
+        command_id,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.phase, row.dry_run))
+    .collect();
+    assert_eq!(
+        rows,
+        [
+            ("requested".to_owned(), Some(true)),
+            ("finished".to_owned(), None)
+        ]
+    );
 }

@@ -94,6 +94,25 @@ impl AdminCommand {
         }
     }
 
+    /// Whether it only checks and answers what it would do, changing
+    /// nothing, for the audit log.
+    pub fn dry_run(&self) -> bool {
+        match self {
+            Self::Hosts(HostCommand::Edit { dry_run, .. })
+            | Self::Proxies(ProxyCommand::Import { dry_run, .. })
+            | Self::Agents(
+                AgentCommand::Create { dry_run, .. } | AgentCommand::Remove { dry_run, .. },
+            ) => *dry_run,
+            Self::Runtime(_)
+            | Self::Images(_)
+            | Self::Hosts(_)
+            | Self::Computers(_)
+            | Self::Proxies(_)
+            | Self::Mail(_)
+            | Self::Agents(_) => false,
+        }
+    }
+
     /// The id or version it acts on, for spans.
     pub fn target(&self) -> Option<String> {
         match self {

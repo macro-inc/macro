@@ -63,7 +63,8 @@ moves to its own credential and policy (`OperatorOnly`: a separate
 `TEAMMATES_OPERATOR_KEY` held by the harness, the GitHub `prod` environment
 and operators, and nothing else). Each request then also names its actor (the
 GitHub run, or the operator), which goes on the span and in an append-only
-`teammates_admin_audit` row (actor, command, target, outcome, time). Prod
+`teammates_admin_audit` row (actor, command, target, reason, whether it was a
+dry run, outcome, time). Prod
 writes also need the GitHub `prod` environment's required reviewers.
 
 ```rust

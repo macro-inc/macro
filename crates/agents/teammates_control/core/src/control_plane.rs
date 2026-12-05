@@ -237,6 +237,7 @@ where
         let name = command.command();
         let target = command.target();
         let reason = command.reason();
+        let dry_run = command.dry_run();
         let span = tracing::info_span!(
             "teammates.admin",
             command_id = %command_id,
@@ -244,6 +245,7 @@ where
             command = name,
             target = target.as_deref(),
             reason,
+            dry_run,
             actor = actor.kind(),
             github_run_id = actor.run_id(),
             outcome = tracing::field::Empty,
@@ -257,6 +259,7 @@ where
                     command: name,
                     target,
                     reason,
+                    dry_run,
                 })
                 .await
                 .map_err(|error| {
