@@ -309,9 +309,9 @@ started on its first open, so a session requested before its stream covered a
 newly bound agent still reaches it. That floor uses macrod's clock against the
 service's, so it assumes the two agree to within the seconds between macrod
 starting and the first request. The header is the standard SSE one and is not
-listed in the OpenAPI spec, and without `resume=true` it is ignored: a browser
-`EventSource` reconnecting or an SDK listener gets exactly the live stream it
-always got.
+listed in the OpenAPI spec, and without `resume=true` it is ignored, so a
+browser `EventSource` reconnecting never replays. The SDK sends `resume=true`
+with its last event id on every reconnect, `listen()` included.
 
 Every stream starts with an `: open` comment, written as soon as it opens. The
 gateway forwards a response's headers only with its first body bytes, so without

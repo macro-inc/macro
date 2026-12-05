@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// The rollout flag for cursors, replay, the catalog, wildcards and preview
-/// events.
+/// The rollout flag for the catalog, family wildcards, preview events and
+/// the flagged streams' limits; replay works on every stream without it.
 pub const PUBLIC_EVENT_STREAM_FLAG: &str = "public-event-stream";
 
 /// How long one user's evaluation is reused. Webhook ingestion evaluates per

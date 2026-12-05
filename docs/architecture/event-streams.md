@@ -69,10 +69,18 @@ the durable delivery.
   user.
 - Metrics (`src/metrics.rs`, global OTel meter): `events.stream.open`,
   `events.stream.closes{reason}`, `events.stream.fan_out_lag` (Kafka record
-  timestamp to fan-out). No ids as attributes.
+  timestamp to fan-out), `events.stream.feed_evicted_early` and
+  `events.stream.feed_window` (see Memory). No ids as attributes.
+- The email family (about 50 events a second, preview-only) is skipped by
+  every process' consumer before decoding until the default-off service flag
+  `public-event-stream-email` is on (`domain/switches.rs`, refreshed every
+  minute in the background): until then preview email events are not
+  live-streamed. Webhooks deliver them either way.
 - Audience lookup errors are classified as webhook ingestion does
   (`outbound/entity_access.rs`). Only a transient one (`AccessError::Unavailable`)
-  is retried twice (50 ms, 250 ms); if it still fails, every stream the event
+  is retried twice (50 ms, 250 ms), all within 2 s (`RESOLVE_TIMEOUT` in
+  `domain/fan_out.rs`; a lookup still running then counts as transient, so a
+  stuck query never holds the consumer longer); if it still fails, every stream the event
   may reach (and a replaying stream) closes as `lagged` instead of skipping
   it, so resuming clients replay it. A missing entity (`NotFound`, such as a
   deleted call) admits nobody, and a permanent error (`Internal`,
@@ -123,8 +131,24 @@ the durable delivery.
 
 ## Memory
 
-The feed holds at most 4,096 events per process (about 1-2 KB each, so
-under 10 MB), for at most 2 minutes. With email on the public topics,
-`macro.email` alone is about 50 events a second at the median and 150 in the
-peak hour, so at peak the feed holds well under 2 minutes; a longer per-team
-replay is future design, and webhooks are the durable path.
+The feed holds at most 4,096 events per process (`FEED_CAPACITY`; about
+1-2 KB each, so under 10 MB) for at most 2 minutes (`FEED_RETENTION`). It
+holds the full 2 minutes only while public events stay under about 34 a
+second (4,096 / 120 s):
+
+- Email off (`public-event-stream-email`, the default): the measured prod
+  topics (7 days, 2026-11) give about 12k events an hour at the median
+  (about 3.3 a second) and 60k in the peak hour (about 17 a second; documents
+  10.6, properties 4.2, GitHub 1.1, messages 0.4, the rest under 0.2). That
+  fits about 4 minutes at the peak-hour average. Calendar and activity have
+  only lower bounds (at least 0.8 and 0.5 a second), and notifications and
+  mentions are unmeasured; bursts inside the peak hour run higher.
+- Email on: `macro.email` adds about 52 a second at the median and 147 in
+  the peak hour, so the feed holds about 80 s at the median and under 30 s at
+  peak. That is why the email family stays off the live stream until the
+  feed is sized for it.
+
+`events.stream.feed_evicted_early` and `events.stream.feed_window` show
+when the window shrinks below 2 minutes ([runbook](../runbooks/event-streams.md#feed-evicting-early)).
+A longer per-team replay is future design, and webhooks are the durable
+path.
