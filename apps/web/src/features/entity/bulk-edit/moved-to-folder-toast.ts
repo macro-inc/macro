@@ -21,31 +21,26 @@ export function toastMovedToFolder(count: number, folderId: string | null) {
   };
   const canOpenNewSplit =
     !isTouchDevice() && !!globalSplitManager()?.canAppendSplit();
-  const toastId = toast.success(
-    count > 1
-      ? t('entityActions.toastMovedCount', { count })
-      : t('entityActions.toastMovedToFolder'),
-    {
-      dismissStyle: 'icon',
-      actions: [
-        ...(canOpenNewSplit
-          ? [
-              {
-                label: t('entityActions.toastOpenSplit'),
-                icon: SplitIcon,
-                trailingIcon: true,
-                variant: 'secondary' as const,
-                onClick: () => open(true),
-              },
-            ]
-          : []),
-        {
-          label: t('entityActions.open'),
-          icon: ArrowSquareOutIcon,
-          trailingIcon: true,
-          onClick: () => open(false),
-        },
-      ],
-    }
-  );
+  const toastId = toast.success(t('entityActions.toastMovedCount', { count }), {
+    dismissStyle: 'icon',
+    actions: [
+      ...(canOpenNewSplit
+        ? [
+            {
+              label: t('entityActions.toastOpenSplit'),
+              icon: SplitIcon,
+              trailingIcon: true,
+              variant: 'secondary' as const,
+              onClick: () => open(true),
+            },
+          ]
+        : []),
+      {
+        label: t('entityActions.open'),
+        icon: ArrowSquareOutIcon,
+        trailingIcon: true,
+        onClick: () => open(false),
+      },
+    ],
+  });
 }

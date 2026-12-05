@@ -221,8 +221,8 @@ export default {
   toastMarkUnreadFailed: 'Failed to mark as unread',
   toastMovedToFolder: 'Moved to folder',
   toastMovedCount: {
-    one: 'Moved {{count}} item',
-    other: 'Moved {{count}} items',
+    one: 'Moved to folder',
+    other: 'Moved {{count}} items to folder',
   },
   toastMoveToFolderFailed: 'Failed to move to folder',
   toastMovedToMyDrive: {
