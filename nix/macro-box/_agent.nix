@@ -515,6 +515,34 @@ let
     ''
     + builtins.readFile ./files/agent-runtime-update;
   };
+  # The guest daemon's runtime transaction (`teammates_admin guest`,
+  # `--runtime-transaction`): the script's paths and inspection sandbox, so
+  # the two share one lock, journal and selection until the cut-over
+  # deletes the script.
+  runtimeTransaction = json.generate "macro-agent-runtime-transaction.json" {
+    agentUnit = "macro-agent.service";
+    paths = {
+      bundles = runtimeBundles;
+      control = runtimeControl;
+      restartLock = "${restartState}/lock";
+      bundleOrigin = "/var/lib/macrod/runtime-bucket-url";
+      imageSystem = "/run/current-system";
+      imageRuntime = cfg.runtime;
+      agentCgroup = "/sys/fs/cgroup/macro.slice/${sandbox.Slice}/macro-agent.service";
+      inherit workspace lastGood bootHead;
+    };
+    restartMarker = restartFile;
+    inspection = {
+      properties = inspectionProperties;
+      path = lib.makeBinPath [
+        pkgs.bash
+        pkgs.coreutils
+        pkgs.git
+        pkgs.util-linux
+      ];
+      env = "${pkgs.coreutils}/bin/env";
+    };
+  };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
   '';
@@ -552,7 +580,7 @@ in
         description = ''
           Run the teammate guest daemon (`teammates_admin guest serve`): it
           claims this computer's credential from its enrollment, holds its
-          socket to the harness, and runs the runtime updater when asked.
+          socket to the harness, and installs and updates the runtime (in Rust) when asked.
           Dark until the cut-over: off by default, and nothing depends on it.
         '';
       };
@@ -733,9 +761,27 @@ in
         RequiresMountsFor = "/home";
         StartLimitIntervalSec = 0;
       };
+      # The runtime transaction drives systemd with `systemctl` and runs the
+      # agent's view in `systemd-run` units.
+      path = [ config.systemd.package ];
       serviceConfig = {
-        # `runtime.update` submits the updater's transaction to systemd
-        # (`systemd-run`), so the transaction runs outside this sandbox.
+        # Before it serves, an interrupted runtime transaction is reconciled
+        # (the agent restarted on the previous runtime). A failure never
+        # keeps the daemon down: the next transaction reconciles first.
+        ExecStartPre = "-${
+          lib.escapeShellArgs [
+            (lib.getExe cfg.guest.package)
+            "guest"
+            "recover-runtime"
+            "--state"
+            guestState
+            "--runtime-transaction"
+            runtimeTransaction
+          ]
+        }";
+        # A recovery restarts the agent (100 s) and waits for it to be ready
+        # (195 s), each look at a receipt a transient unit.
+        TimeoutStartSec = 400;
         ExecStart = lib.escapeShellArgs [
           (lib.getExe cfg.guest.package)
           "guest"
@@ -744,10 +790,8 @@ in
           config.macro.box.enrollFrom
           "--state"
           guestState
-          "--runtime-updater"
-          (lib.getExe runtimeUpdate)
-          "--runtime-bundles"
-          runtimeBundles
+          "--runtime-transaction"
+          runtimeTransaction
         ];
         Restart = "always";
         RestartSec = 2;
@@ -758,9 +802,13 @@ in
         ProtectHome = "tmpfs";
         BindPaths = [
           guestState
-          # The runtime updater's selection (`current`), and the lock its
-          # `status` takes.
+          # The runtime transaction's bundles, selection, journal and lock.
           runtimeBundles
+        ];
+        # Its fence and the inspection's git metadata, and the restart lock.
+        ReadWritePaths = [
+          runtimeControl
+          restartState
         ];
         # The hello's Home Manager status.
         BindReadOnlyPaths = [ "-${home}/.local/state/macro-home" ];

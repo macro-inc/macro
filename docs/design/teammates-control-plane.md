@@ -516,6 +516,43 @@ but no agent computer depends on it.
   reason (at most 200 characters), `from_version`, `interrupted` and `deadline_passed`
   are fields.
 
+### As built: the transaction in Rust (step 4c, dark)
+
+- The daemon runs the update transaction itself (`RustTransaction`,
+  `tooling/teammates_admin/src/guest/transaction*`); the script driver and its nom
+  parser in the daemon are gone. It keeps the script's semantics and on-disk formats
+  (the `lock`, `current`, `transaction.json`, `image-system`, the fence and the
+  receipts), so the two exclude each other until the script is deleted.
+- Boundaries are traits with fakes in the tests: `AgentService` (`systemctl show` /
+  `restart`; zbus is not a workspace dependency), `AgentView` (every read of what the
+  agent can write, as the agent in a `systemd-run` unit with the script's inspection
+  properties: no network, no namespaces, git with no checkout configuration or hooks),
+  and `BundleDownload` (reqwest, no redirects, 512 MiB, 100 s). Extraction is in
+  process (zstd, tar): files, directories and symlinks that stay inside, no setuid,
+  2 GiB, sealed read-only.
+- Bundles download only from `RuntimeBundle::valid` against
+  `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
+  deployed-bucket fallback): agent computers are re-enrolled at the cut-over.
+- `guest recover-runtime` is the daemon unit's `ExecStartPre`. Its first run since
+  boot (a marker on `/run`) with the agent stopped is the boot: it resets a selection a
+  changed image retired, restores a journaled transaction's selection and the schedule
+  replay, and prunes. Any later run restarts the agent on the restored runtime. This
+  replaces `macro-agent-runtime-boot`, `-recover` and `unfence`. A recovery that falls
+  short releases the fence, and the next `runtime.*` reconciles first and answers
+  `busy`. Unlike the script's `OnFailure=`, a daemon stopped mid-transaction leaves the
+  fence up until it starts again.
+- `runtime.install` is served and listed: refused unless the agent is stopped (an update's
+  job) or once another bundle is selected; otherwise staged, checked against a brain
+  that survived on the data disk, and selected.
+- Verified by `macro-box-guest` (an applied update, a digest refusal, a rollback, an
+  install refusal, and a daemon killed mid-restart rolled back by its next start,
+  against a fake agent in the agent's sandbox).
+- Still live: the image ships the script and its units, and the harness updates agent
+  computers by fleet exec of it. The cut-over deletes `files/agent-runtime-update`,
+  `agent-runtime-files.py`, the `macro-agent-runtime-{update,recover,boot}` units, the
+  harness's nom parser (`configured_fleet/runtime_update.rs`), and orders the agent
+  after the daemon's `ExecStartPre`.
+
 ## Related
 
 #13393 (release channels), #13418 (the image upgrade pass in every environment, stage-only upgrades),

@@ -60,11 +60,12 @@ impl Drop for Telemetry {
     }
 }
 
-/// Install the process's tracing: stderr, and the intake when the
-/// deployment has one.
-pub(crate) fn install(deployment: &StoredDeployment) -> Telemetry {
-    let computer = deployment.computer_id.to_string();
-    let provider = deployment.telemetry_url.as_ref().and_then(|url| {
+/// Install the process's tracing: stderr, and the intake when there is a
+/// deployment and it has one.
+pub(crate) fn install(deployment: Option<&StoredDeployment>) -> Telemetry {
+    let provider = deployment.and_then(|deployment| {
+        let computer = deployment.computer_id.to_string();
+        let url = deployment.telemetry_url.as_ref()?;
         let exporter = opentelemetry_otlp::SpanExporter::builder()
             .with_http()
             .with_endpoint(format!("{}/v1/traces", url.as_str().trim_end_matches('/')))
