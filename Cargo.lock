@@ -17151,6 +17151,7 @@ dependencies = [
  "gif",
  "js-sys",
  "miniz_oxide",
+ "nom 8.0.0",
  "png",
  "schemars 1.2.1",
  "serde",
