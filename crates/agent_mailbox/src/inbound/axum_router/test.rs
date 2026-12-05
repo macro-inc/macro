@@ -75,6 +75,7 @@ fn html_message() -> MailMessage {
         created_at: None,
         injection_risk: crate::domain::models::InjectionRisk::None,
         headers: std::collections::BTreeMap::new(),
+        attachment_count: 0,
     }
 }
 
@@ -674,6 +675,7 @@ impl crate::domain::ports::OwnMail for OneMessageMailbox {
             injection_risk: crate::domain::models::InjectionRisk::None,
             headers: std::collections::BTreeMap::new(),
             attachment_count: 1,
+            html_body: None,
         })
     }
 }

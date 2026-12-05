@@ -96,6 +96,7 @@ fn message(text_body: &str) -> MailMessage {
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
         attachment_count: 2,
+        html_body: None,
     }
 }
 

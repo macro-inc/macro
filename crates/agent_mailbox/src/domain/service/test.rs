@@ -1715,6 +1715,7 @@ async fn an_html_only_verification_mail_reads_as_text_with_its_code() {
         created_at: Some("2026-12-04T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let read = service
@@ -1751,6 +1752,7 @@ async fn a_mail_with_a_text_part_reads_as_that_text() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let read = service
@@ -1781,6 +1783,7 @@ async fn a_walked_html_only_message_opens_with_its_text() {
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();
