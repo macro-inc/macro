@@ -38,7 +38,10 @@ pub trait FocusStore: Send + Sync + 'static {
     /// last check. Threads whose mail can't put them in Focus are recorded as
     /// checked by the same read; the rest of the stale ones are returned for
     /// the service to check. Each page stands alone: a page that fails leaves
-    /// the pages before it done.
+    /// the pages before it done. A recorded check hides its thread until the
+    /// thread's mail, signal or inbox state changes, the rule version is
+    /// bumped, or the check expires, so a non-mail path into Focus must expire
+    /// the thread's check (`email_thread_focus_checks`).
     fn stale_threads(
         &self,
         query: &StaleQuery,
