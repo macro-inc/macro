@@ -519,12 +519,15 @@ where
         if computer.hibernated_at.is_some() {
             return Ok(Err(NotNow::Skip("it is hibernated".to_owned())));
         }
+        // A missing daemon does not hold the upgrade back: the new system disk
+        // replaces it, which is how a guest protocol bump reaches computers
+        // whose old daemon the harness refuses. The reconnect check after the
+        // boot still verifies the new one.
         let busy = self
             .repo
             .held_for_image(computer.id)
             .await
             .map_err(internal)?
-            || !computer.state.daemon_connected
             || self
                 .relief
                 .in_use

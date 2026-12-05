@@ -23,6 +23,29 @@ use hosted_runtimes_core::spec::ComputerResources;
 use hosted_runtimes_core::telemetry::invite_purchase_phase;
 
 mod agents;
+
+/// What a computer runs, from its row's three columns: a bundle with its
+/// digest, and the release it was when it was one. A release with no bundle
+/// (written before bundles were recorded) is unknown, as is no bundle.
+pub(crate) fn running_runtime(
+    bundle: Option<String>,
+    digest: Option<String>,
+    release: Option<String>,
+) -> Result<Option<hosted_runtimes_core::runtime_update::RunningRuntime>, PgComputerError> {
+    let (Some(commit), Some(digest)) = (bundle, digest) else {
+        return Ok(None);
+    };
+    let release = release
+        .map(|text| {
+            hosted_runtimes_core::runtime_release::parse_version(&text)
+                .map_err(|error| PgComputerError::Corrupt(error.to_string()))
+        })
+        .transpose()?;
+    Ok(Some(hosted_runtimes_core::runtime_update::RunningRuntime {
+        bundle: hosted_runtimes_core::runtime_update::BundleIdentity { commit, digest },
+        release,
+    }))
+}
 pub use agents::PgComputerAgents;
 mod admission;
 mod apply;
@@ -600,6 +623,10 @@ impl ComputerRepo for PgComputerRepo {
             SET image = $2,
                 runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
                                        ELSE runtime_version END,
+                runtime_bundle = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
+                                      ELSE runtime_bundle END,
+                runtime_digest = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
+                                      ELSE runtime_digest END,
                 image_changed_at = CASE WHEN image IS DISTINCT FROM $2 THEN now()
                                         ELSE image_changed_at END
             WHERE id = $1
@@ -615,12 +642,18 @@ impl ComputerRepo for PgComputerRepo {
     async fn record_first_runtime(
         &self,
         computer_id: ComputerId,
-        release: &semver::Version,
+        installed: &hosted_runtimes_core::runtime_update::RunningRuntime,
     ) -> Result<bool, PgComputerError> {
         let recorded = sqlx::query!(
-            "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1 AND runtime_version IS NULL",
+            r#"
+            UPDATE hosted_runtime
+            SET runtime_bundle = $2, runtime_digest = $3, runtime_version = $4
+            WHERE id = $1 AND runtime_bundle IS NULL AND runtime_version IS NULL
+            "#,
             computer_id.as_uuid(),
-            release.to_string(),
+            installed.bundle.commit,
+            installed.bundle.digest,
+            installed.release.as_ref().map(ToString::to_string),
         )
         .execute(&self.pool)
         .await?;

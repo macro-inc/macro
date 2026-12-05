@@ -11,6 +11,7 @@ use crate::release_channel::{
     ReleaseChannelError,
 };
 use crate::release_rollout::ChannelComputer;
+use crate::runtime_update::BundleIdentity;
 
 /// The result of a [`ReleaseChannels`] call.
 pub type ChannelResult<T, Err> = Result<T, ReleaseChannelError<Err>>;
@@ -160,8 +161,9 @@ pub trait ReleaseChannels: Send + Sync {
         hosts: &[HostId],
     ) -> impl Future<Output = ChannelResult<Vec<ChannelComputer>, Self::Err>> + Send;
 
-    /// Whether rolling `version` out on channel `name` could have anything
-    /// to do: a running computer of the channel not on it and not skipped
+    /// Whether rolling `version` (bundle `bundle`) out on channel `name`
+    /// could have anything to do: a running computer of the channel not
+    /// running `bundle` and not skipped
     /// for it (see [`crate::release_rollout::exclusion`]), or an
     /// unsettled update of the rollout, or a computer of the channel held
     /// for operator recovery since `resumed_at`. A running computer counts
@@ -172,6 +174,7 @@ pub trait ReleaseChannels: Send + Sync {
         name: &ChannelName,
         is_default: bool,
         version: &Version,
+        bundle: &BundleIdentity,
         resumed_at: Option<DateTime<Utc>>,
         hosts: &[HostId],
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;

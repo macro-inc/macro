@@ -179,6 +179,14 @@ impl RuntimeRelease {
         &self.digest
     }
 
+    /// Its bundle's identity.
+    pub fn identity(&self) -> crate::runtime_update::BundleIdentity {
+        crate::runtime_update::BundleIdentity {
+            commit: self.source_sha.clone(),
+            digest: self.digest.clone(),
+        }
+    }
+
     /// Its bundle, downloaded from `url`.
     pub fn bundle(&self, url: String) -> crate::runtime_update::RuntimeBundle {
         crate::runtime_update::RuntimeBundle {

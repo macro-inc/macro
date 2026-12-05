@@ -626,16 +626,17 @@ sign-ins and restarting the daemon.
   `_image-runtime.nix`, `image-runtime.json` and the `macro.box.agent.runtime` pin.
 - **No image runtime.** `macro-agent` starts only once a runtime is selected
   (`/home/.macro-agent-runtime/current`). A changed image still resets the
-  selection at boot, now to none, as `record_image` clears `runtime_version`. A
+  selection at boot, now to none, as `record_image` clears what the computer
+  runs (`runtime_bundle`, `runtime_digest`, `runtime_version`). A
   hello that names no runtime is a guest that needs one: the replica holding its
   socket sends `runtime.install` of the environment's desired runtime
   (`runtime_admin::desired_bundle`, the default channel's target) under a lock on
   that socket, and the agent's hand-off waits for it. `runtime.install` answers
   `applied` for the version already selected, and restarts the agent once it
   selects one (`agent.env`'s condition keeps it down until delivered). An
-  applied install records its release as the computer's `runtime_version`
-  (`record_first_runtime`, only while it records none), so the release rollout
-  sends no update to the release it already runs.
+  applied install records its bundle and release as what the computer runs
+  (`record_first_runtime`, only while it records nothing), so the release
+  rollout sends no update to the bundle it already runs.
 - **Presence.** An admitted socket applies `GuestConnected`; its close applies
   `GuestDisconnected` only when the socket was still its computer's (`disconnected`
   says so), so a replaced socket is no miss. They share macrod's transitions:

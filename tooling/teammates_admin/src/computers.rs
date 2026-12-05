@@ -201,7 +201,10 @@ fn lines(outcome: &ComputerOutcome) -> Vec<String> {
                 .host
                 .map_or_else(|| "unknown".to_owned(), |host| host.to_string()),
             computer.image.as_deref().unwrap_or("none"),
-            computer.runtime_version.as_deref().unwrap_or("the image's"),
+            runtime_label(
+                computer.runtime_version.as_deref(),
+                computer.runtime_bundle.as_deref()
+            ),
             computer
                 .enrollment_generation
                 .map_or_else(|| "none".to_owned(), |generation| generation.to_string()),
@@ -252,6 +255,17 @@ fn lines(outcome: &ComputerOutcome) -> Vec<String> {
             )]
         }
         ComputerOutcome::Wake { found } => vec![format!("wake: {found:?}")],
+    }
+}
+
+/// What a computer runs, for a person: the release and its bundle's short
+/// commit, a bundle that is no release, or unknown.
+pub(crate) fn runtime_label(release: Option<&str>, bundle: Option<&str>) -> String {
+    let short = |commit: &str| commit.chars().take(7).collect::<String>();
+    match (release, bundle) {
+        (Some(release), Some(bundle)) => format!("{release} ({})", short(bundle)),
+        (None, Some(bundle)) => format!("bundle {} (no release)", short(bundle)),
+        (_, None) => "unknown".to_owned(),
     }
 }
 

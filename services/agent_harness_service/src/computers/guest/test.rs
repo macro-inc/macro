@@ -734,7 +734,7 @@ impl GuestCommandStore for AnsweredCommands {
 }
 
 /// The desired runtime 4.0.31, recording each install it hears of.
-fn desired_release(installs: Arc<Mutex<Vec<(ComputerId, semver::Version)>>>) -> DesiredRuntime {
+fn desired_release(installs: Arc<Mutex<Vec<(ComputerId, RunningRuntime)>>>) -> DesiredRuntime {
     DesiredRuntime {
         bundle: Arc::new(|| {
             Box::pin(async {
@@ -749,15 +749,16 @@ fn desired_release(installs: Arc<Mutex<Vec<(ComputerId, semver::Version)>>>) -> 
                 }))
             })
         }),
-        installed: Arc::new(move |computer, release| {
-            installs.lock().unwrap().push((computer, release));
+        installed: Arc::new(move |computer, running| {
+            installs.lock().unwrap().push((computer, running));
             Box::pin(async { Ok(true) })
         }),
     }
 }
 
-/// A first install the guest applies is recorded as the computer's release,
-/// so the release rollout doesn't send the same release again; one it
+/// A first install the guest applies is recorded as what the computer runs
+/// (its bundle and release), so the release rollout doesn't send the same
+/// bundle again; one it
 /// refuses is not, and the next hand-off tries again.
 #[tokio::test]
 async fn an_applied_first_install_is_recorded_as_the_computers_release() {
@@ -789,7 +790,16 @@ async fn an_applied_first_install_is_recorded_as_the_computers_release() {
     assert!(ensure_runtime(&applying, COMPUTER, &installed, Some(&desired)).await);
     assert_eq!(
         *installs.lock().unwrap(),
-        vec![(COMPUTER, semver::Version::new(4, 0, 31))]
+        vec![(
+            COMPUTER,
+            RunningRuntime {
+                bundle: BundleIdentity {
+                    commit: "4".repeat(40),
+                    digest: "0b".repeat(32),
+                },
+                release: Some(semver::Version::new(4, 0, 31)),
+            }
+        )]
     );
 
     // Installed: no second install, nothing recorded again.

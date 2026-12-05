@@ -35,12 +35,16 @@ where
         let Some(record) = self.repo.get(computer).await.map_err(internal)? else {
             return Ok(None);
         };
-        let runtime_version = self
+        let running = self
             .repo
-            .runtime_version(computer)
+            .running_runtime(computer)
             .await
-            .map_err(internal)?
-            .map(|version| version.to_string());
+            .map_err(internal)?;
+        let runtime_version = running
+            .as_ref()
+            .and_then(|running| running.release.as_ref())
+            .map(ToString::to_string);
+        let runtime_bundle = running.map(|running| running.bundle.commit);
         Ok(Some(match record {
             ComputerRecord::Healthy(found) => {
                 let counts = self
@@ -61,6 +65,7 @@ where
                     status,
                     image: found.image.as_ref().map(ToString::to_string),
                     runtime_version,
+                    runtime_bundle,
                     enrollment_generation: Some(found.enrollment_generation),
                     hibernated: found.hibernated_at.is_some(),
                     enrolled_at: found.enrolled_at,
@@ -78,6 +83,7 @@ where
                 status: ComputerStatusKind::NeedsAttention,
                 image: None,
                 runtime_version,
+                runtime_bundle,
                 enrollment_generation: None,
                 hibernated: false,
                 enrolled_at: None,

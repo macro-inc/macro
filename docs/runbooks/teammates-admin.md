@@ -165,16 +165,24 @@ forwards these to email_service, which holds the provider key.
 
 ```console
 $ teammates_admin --env dev mail list
- ● upstream: the mail provider failed
+environment: dev
+faa96c66-3ff2-45bb-a59b-b398f76f7108  this-env   macro|<email>  created=2026-12-05T14:43:45.291059+00:00  messages=0  newest=none
+bb43efb7-9f5f-43a3-b60b-526ed026d3f7  other-env  (local)  created=2026-12-03T20:04:34.320189+00:00  messages=7  newest=2026-12-05T13:58:40.507601+00:00
+34f41eac-cb60-4488-a240-8299a17f3170  this-env   macro|<email>  created=2026-12-05T14:43:41.395687+00:00  messages=0  newest=none
+total 3: this-env 2, other-env 1, orphan 0, recording 0, untagged 0
 ```
 
-On 2026-12-05 dev's `mail list` failed: email_service's
-`agent_mailbox.admin.list` span reads "the mail provider failed: provider
-unavailable". A working list shows each mailbox's id, whose it is
-(`this-env`, `other-env`, `orphan`, `recording` or `untagged`), when it was
-made, its message count and its newest mail. `release` deletes a removed
-agent's mailbox, and `delete-orphan` deletes only a mailbox `list` marks
-`orphan`.
+The provider account is shared by every environment, so `list` shows all of
+its mailboxes: whose each is (`this-env` with the agent's user id,
+`other-env` with that environment's name, `orphan`, `recording` or
+`untagged`), when it was made, its message count and its newest mail. Mail
+for another environment's mailbox reaches this environment's webhook too, and
+is dropped as `unknown_mailbox`.
+
+- The agent's user id contains an email, so don't paste the listing where
+  emails don't belong.
+- `release` deletes a removed agent's mailbox.
+- `delete-orphan` deletes only a mailbox that `list` marks `orphan`.
 
 ## Remove or recreate a teammate on someone's behalf
 

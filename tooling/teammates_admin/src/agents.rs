@@ -459,10 +459,10 @@ fn detail(detail: &AgentDetail) -> String {
         ]);
         rows.push(vec![
             "runtime".to_owned(),
-            computer
-                .runtime_version
-                .clone()
-                .unwrap_or_else(|| "the image's".to_owned()),
+            crate::computers::runtime_label(
+                computer.runtime_version.as_deref(),
+                computer.runtime_bundle.as_deref(),
+            ),
         ]);
         rows.push(vec![
             "hibernated".to_owned(),
