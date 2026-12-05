@@ -12,8 +12,8 @@ use super::{documents::save_document, history::delete_history};
 use super::{
     documents::{
         get_document, get_document_key, get_document_permissions, get_document_text,
-        get_full_pdf_modification_data, initialize_starter_docs, list_documents_with_access,
-        location,
+        get_full_pdf_modification_data, get_live_word_blocks, initialize_starter_docs,
+        list_documents_with_access, location,
     },
     user::populate_items,
 };
@@ -89,6 +89,10 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/export",
             get(export_document::handler).layer(ensure_document_exists_middleware.clone()),
+        )
+        .route(
+            "/documents/{document_id}/live-word-blocks",
+            get(get_live_word_blocks::handler).layer(ensure_document_exists_middleware.clone()),
         )
         .route(
             "/documents/{document_id}/text",
