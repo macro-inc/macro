@@ -1763,10 +1763,13 @@ restores the draft only after that confirmation. Once recovery has restored a
 confirmed send, a failed status read still leaves Undo able to confirm the
 cancellation. The open conversation reads the
 thread again, so the cancelled message never stays visible as sent beside the
-restored draft. The restored draft carries the server's advanced generation, so
-it can be edited, sent again, or discarded. Cancellation that cannot be confirmed in time, an expired undo
-window, and failed cancellation each display a notice. Delivered attempts
-remain complete even if the sent message is later deleted from the provider.
+restored draft. If another reply to the same message is already open and edited,
+its editor stays open when the cancelled card disappears. Undo shows a notice
+that it kept the newer reply. The restored draft carries the server's advanced
+generation, so it can be edited, sent again, or discarded. Cancellation that
+cannot be confirmed in time, an expired undo window, and failed cancellation
+each display a notice. Delivered attempts remain complete even if the sent
+message is later deleted from the provider.
 After Undo, delay the accepted cache record's refresh: the newer restored draft
 must still reopen with its body and attachments. A later confirmed send must still
 prevent reopening that older draft.

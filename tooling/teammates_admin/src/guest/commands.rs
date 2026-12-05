@@ -9,7 +9,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use teammate_guest_protocol::command::{
-    Capability, GuestArea, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+    AgentCommand, AgentOutcome, Capability, GuestArea, GuestCommand, GuestOutcome, RuntimeCommand,
+    RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
 use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle};
@@ -19,6 +20,7 @@ use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
+use super::agent::AgentEnvironment;
 use super::runtime::RuntimeTransaction;
 use super::state::StateDirectory;
 use super::telemetry::adopt_remote_parent;
@@ -26,10 +28,14 @@ use super::telemetry::adopt_remote_parent;
 #[cfg(test)]
 pub(super) mod test;
 
-/// The commands this guest serves, as its hello lists them. Not
-/// `RuntimeInstall` yet: a computer's first runtime is still its image's.
-pub(crate) const CAPABILITIES: [Capability; 2] =
-    [Capability::RuntimeUpdate, Capability::RuntimeStatus];
+/// The commands this guest serves, as its hello lists them.
+pub(crate) const CAPABILITIES: [Capability; 5] = [
+    Capability::AgentDeliver,
+    Capability::AgentRemove,
+    Capability::RuntimeInstall,
+    Capability::RuntimeUpdate,
+    Capability::RuntimeStatus,
+];
 
 /// A connection's handle on [`Commands`], from [`Commands::attach`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +43,7 @@ pub(crate) struct Attachment(u64);
 
 pub(crate) struct Commands<Transaction> {
     transaction: Transaction,
+    agent: Arc<AgentEnvironment>,
     state: StateDirectory,
     inner: Mutex<Inner>,
     tracker: TaskTracker,
@@ -72,7 +79,7 @@ impl Inner {
 
 impl<Transaction: RuntimeTransaction> Commands<Transaction> {
     /// Commands over `state`, with the outcomes an earlier run left unacked.
-    pub fn new(transaction: Transaction, state: StateDirectory) -> Self {
+    pub fn new(transaction: Transaction, agent: AgentEnvironment, state: StateDirectory) -> Self {
         let commands = state
             .load_outcomes()
             .inspect_err(|error| tracing::error!(error = %error, "stored outcomes are unreadable"))
@@ -82,6 +89,7 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
             .collect();
         Self {
             transaction,
+            agent: Arc::new(agent),
             state,
             inner: Mutex::new(Inner {
                 commands,
@@ -251,6 +259,27 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 };
                 self.tracker.spawn(run.instrument(span));
             }
+            GuestCommand::Runtime(RuntimeCommand::Install { bundle }) => {
+                let span = tracing::info_span!(
+                    "teammates.guest.runtime.install",
+                    command_id = %id,
+                    deadline_ms = envelope.deadline_ms,
+                    to_version = tracing::field::Empty,
+                    outcome = tracing::field::Empty,
+                    reason = tracing::field::Empty,
+                    deadline_passed = tracing::field::Empty,
+                );
+                adopt_remote_parent(&span, traceparent);
+                let run = async move {
+                    let outcome = if busy {
+                        RuntimeOutcome::Busy {}
+                    } else {
+                        commands.install(&bundle).await
+                    };
+                    commands.finish(id, GuestOutcome::Runtime(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
+            }
             GuestCommand::Runtime(RuntimeCommand::Status {}) => {
                 let span = tracing::info_span!(
                     "teammates.guest.runtime.status",
@@ -268,9 +297,48 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 let outcome = GuestOutcome::Runtime(RuntimeOutcome::Selected { version });
                 commands.finish(id, outcome, received, deadline);
             }
-            GuestCommand::Runtime(RuntimeCommand::Install { .. })
-            | GuestCommand::Agent(_)
-            | GuestCommand::Home(_) => {
+            GuestCommand::Agent(command) => {
+                let span = match &command {
+                    AgentCommand::Deliver {
+                        environment,
+                        browser_network,
+                    } => tracing::info_span!(
+                        "teammates.guest.agent.deliver",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        variables = environment.0.len(),
+                        browser_network_variables = browser_network.0.len(),
+                        environment_change = tracing::field::Empty,
+                        browser_network_change = tracing::field::Empty,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                    AgentCommand::Remove {} => tracing::info_span!(
+                        "teammates.guest.agent.remove",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                };
+                adopt_remote_parent(&span, traceparent);
+                let agent = Arc::clone(&self.agent);
+                let run = async move {
+                    // Files and `systemctl stop` block: off the runtime, in
+                    // the command's span.
+                    let span = tracing::Span::current();
+                    let outcome =
+                        tokio::task::spawn_blocking(move || span.in_scope(|| agent.run(&command)))
+                            .await
+                            .unwrap_or_else(|error| {
+                                tracing::error!(error = %error, "the agent command panicked");
+                                AgentOutcome::Failed {}
+                            });
+                    commands.finish(id, GuestOutcome::Agent(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
+            }
+            GuestCommand::Home(_) => {
                 // Not in CAPABILITIES: answered nothing above.
             }
         }
@@ -278,15 +346,9 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
 
     /// Run an update, forwarding its steps as progress.
     async fn update(&self, id: Uuid, bundle: &RuntimeBundle) -> RuntimeOutcome {
-        let span = tracing::Span::current();
-        if !bundle.well_formed() {
-            span.record("reason", "the bundle request is malformed");
-            return RuntimeOutcome::Finished {
-                result: GuestRuntimeOutcome::Refused,
-                from: None,
-            };
+        if let Err(refused) = checked(bundle) {
+            return refused;
         }
-        span.record("to_version", bundle.version.as_str());
 
         let (steps, mut reported) = unbounded_channel();
         let forward = async {
@@ -296,6 +358,14 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         };
         let (outcome, ()) = tokio::join!(self.transaction.update(bundle, steps), forward);
         outcome
+    }
+
+    /// Install a computer's first runtime.
+    async fn install(&self, bundle: &RuntimeBundle) -> RuntimeOutcome {
+        if let Err(refused) = checked(bundle) {
+            return refused;
+        }
+        self.transaction.install(bundle).await
     }
 
     fn progress(&self, id: Uuid, progress: Progress) {
@@ -323,4 +393,19 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         inner.commands.insert(id, Entry::Finished(outcome.clone()));
         inner.send(GuestFrame::Outcome { id, outcome });
     }
+}
+
+/// A well-formed bundle request, recorded on the command's span, or the
+/// outcome for one that isn't.
+fn checked(bundle: &RuntimeBundle) -> Result<(), RuntimeOutcome> {
+    let span = tracing::Span::current();
+    if !bundle.well_formed() {
+        span.record("reason", "the bundle request is malformed");
+        return Err(RuntimeOutcome::Finished {
+            result: GuestRuntimeOutcome::Refused,
+            from: None,
+        });
+    }
+    span.record("to_version", bundle.version.as_str());
+    Ok(())
 }

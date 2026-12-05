@@ -7897,6 +7897,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12a0bb14ac04a9fcf170d0bbbef949b44cc492f4452bd20c095636956f653642"
 
 [[package]]
+name = "egress_guard"
+version = "0.1.0"
+dependencies = [
+ "workspace-hack",
+]
+
+[[package]]
 name = "either"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -22069,6 +22076,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "serde_repr",
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
@@ -22172,11 +22180,14 @@ dependencies = [
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
+ "rustix 1.1.6",
  "rustls",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "tar",
  "team_agents",
  "teammate_guest_protocol",
  "teammates_control",
@@ -22191,6 +22202,7 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+ "zstd",
 ]
 
 [[package]]
