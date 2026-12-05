@@ -705,18 +705,32 @@ in
     # agent's credentials and runtime, confined by its unit instead
     # (`docs/design/teammates-control-plane.md`, "Privileges"). It serves no
     # local socket.
+    # Its state directory, which its sandbox binds and so must exist before
+    # it starts; an ExecStartPre=+ can't make it (the unit's namespace is set
+    # up first, and fails on the missing bind).
+    systemd.services.teammate-guest-state = lib.mkIf cfg.guest.enable {
+      description = "Make the teammate guest daemon's state directory";
+      unitConfig.RequiresMountsFor = "/home";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.coreutils}/bin/install -d -m 0700 -o root -g root ${guestState}";
+      };
+    };
     systemd.services.teammate-guest = lib.mkIf cfg.guest.enable {
       description = "Teammate guest daemon: this computer's socket to the harness";
       wantedBy = [ "macro-agent.target" ];
       wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
+      requires = [ "teammate-guest-state.service" ];
+      after = [
+        "network-online.target"
+        "teammate-guest-state.service"
+      ];
       unitConfig = {
         RequiresMountsFor = "/home";
         StartLimitIntervalSec = 0;
       };
       serviceConfig = {
-        # Unsandboxed ("+"), so the directory the sandbox binds exists.
-        ExecStartPre = "+${pkgs.coreutils}/bin/install -d -m 0700 -o root -g root ${guestState}";
         ExecStart = "${lib.getExe cfg.guest.package} guest serve --from ${config.macro.box.enrollFrom} --state ${guestState}";
         Restart = "always";
         RestartSec = 2;
