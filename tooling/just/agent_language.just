@@ -23,7 +23,7 @@ agent-language-generated count="500" seed="1":
 agent-language-oracles-generated count="500" table="crates/agent_language/tests/fixtures/tables/sdk.json":
     mkdir -p crates/agent_language/harness/.triage
     cargo run -q -p agent_language --example generate -- --kind sdk --table {{quote(table)}} --count {{count}} > crates/agent_language/harness/.triage/sdk.jsonl
-    "${DENO:-deno}" run -A --config crates/agent_language/harness/deno.json crates/agent_language/harness/oracle-runtime.ts --table {{quote(table)}} --runs 4 crates/agent_language/harness/.triage/sdk.jsonl
+    "${DENO:-deno}" run -A --config crates/agent_language/harness/deno.json crates/agent_language/harness/oracle-runtime.ts --table {{quote(table)}} --runs 4 --timeout-ms 10000 crates/agent_language/harness/.triage/sdk.jsonl
     "${DENO:-deno}" run -A --config crates/agent_language/harness/deno.json crates/agent_language/harness/oracle-checker.ts --table {{quote(table)}} crates/agent_language/harness/.triage/sdk.jsonl
 
 # Fuzzing, mutation testing and coverage: crates/agent_language/TESTING.md.
