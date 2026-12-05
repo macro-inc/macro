@@ -6,6 +6,7 @@
 
 import { ContextMenuContent } from '@core/component/ContextMenu';
 import type { SlideOutline } from '@core/pptx-engine/types';
+import { onElementConnect } from '@core/util/onElementConnect';
 import ChatIcon from '@icon/system/regular/chat.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
@@ -102,22 +103,26 @@ export function SlideRail(props: SlideRailProps) {
   const watchThumbnail = (el: HTMLElement, slideId: number) => {
     if (!props.onThumbnailNear || typeof IntersectionObserver === 'undefined')
       return;
-    observer ??= new IntersectionObserver(
-      (changes) => {
-        for (const change of changes) {
-          const id = Number((change.target as HTMLElement).dataset.slideId);
-          watched.get(id)?.set(change.target, change.isIntersecting);
-          report(id);
-        }
-      },
-      { root: list, rootMargin: NEAR_MARGIN }
-    );
     el.dataset.slideId = String(slideId);
     const els = watched.get(slideId) ?? new Map<Element, boolean>();
     els.set(el, false);
     watched.set(slideId, els);
     report(slideId);
-    observer.observe(el);
+    // Observed once in the document, when the rail's scroller (the root
+    // the margin extends) exists.
+    onElementConnect(el, () => {
+      observer ??= new IntersectionObserver(
+        (changes) => {
+          for (const change of changes) {
+            const id = Number((change.target as HTMLElement).dataset.slideId);
+            watched.get(id)?.set(change.target, change.isIntersecting);
+            report(id);
+          }
+        },
+        { root: list, rootMargin: NEAR_MARGIN }
+      );
+      observer.observe(el);
+    });
     onCleanup(() => {
       observer?.unobserve(el);
       els.delete(el);
