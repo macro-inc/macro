@@ -2462,6 +2462,7 @@ export function PptxEditor() {
         tabs={tabs()}
         active={ribbonTab()}
         keepFocus={!!editor.editing()}
+        tabsOnlyStorage={context.ribbonTabsOnly}
         onTabChange={setRibbonTab}
         controller={(set) => {
           showRibbonTab = set;

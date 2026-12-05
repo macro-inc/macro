@@ -127,6 +127,7 @@ function Combo(props: {
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
+          data-ribbon-menu
           id={`${props.label}-list`}
           class="menu-surface z-action-menu max-h-80 overflow-y-auto p-1 outline-none"
           onOpenAutoFocus={(e) => e.preventDefault()}

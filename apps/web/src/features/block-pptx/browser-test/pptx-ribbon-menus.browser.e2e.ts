@@ -72,7 +72,9 @@ test('every ribbon dropdown is a tidy menu and gives the keyboard back', async (
     const count = await triggers.count();
     for (let i = 0; i < count; i++) {
       const trigger = triggers.nth(i);
-      if (!(await trigger.isEnabled())) continue;
+      // Hidden: the button a group folds into, while it isn't folded.
+      if (!(await trigger.isVisible()) || !(await trigger.isEnabled()))
+        continue;
       const name = (await trigger.getAttribute('aria-label')) ?? `#${i}`;
       await trigger.click();
       await expect(trigger).toHaveAttribute('aria-expanded', 'true');
