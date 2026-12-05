@@ -1,0 +1,19 @@
+nix/cloud-storage.nix
+  s_b463fef64282d1::t_00f2e2578a7f60 100-108,132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5c1f55f2d1e4247ca62a73dcb562de6dbd079eae",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
