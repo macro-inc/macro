@@ -73,6 +73,7 @@ impl AgentDuplicateJudge {
             is_duplicate: false,
             model: Some(self.model.to_string()),
             reason: Some(reason.to_string()),
+            fallback: true,
         }
     }
 }
@@ -123,6 +124,7 @@ impl TaskDuplicateJudge for AgentDuplicateJudge {
                 is_duplicate: parsed.is_duplicate,
                 model: Some(model_name),
                 reason: Some(parsed.reason),
+                fallback: false,
             },
             Err(_) => self.unavailable("judge JSON parse failed; treated as not duplicate"),
         }
@@ -166,6 +168,7 @@ impl TaskDuplicateJudge for LocalDuplicateJudge {
             is_duplicate: token_bag(left) == token_bag(right),
             model: None,
             reason: Some("local token-bag judge".to_string()),
+            fallback: false,
         }
     }
 }

@@ -188,7 +188,7 @@ use std::{sync::Arc, time::Duration};
 use sync_service_client::SyncServiceClient;
 use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
 use task_dedup::{
-    TaskDedupService,
+    TaskDedupRunner, TaskDedupService,
     outbound::{
         cohere::CohereReranker,
         connection_gateway::ConnectionGatewayTaskDedupNotifier,
@@ -1729,6 +1729,14 @@ async fn run_server() -> anyhow::Result<()> {
         )),
         Arc::new(PgTaskMatchRepo::new(db.clone())),
     ));
+    // New tasks enqueue duplicate detection here: a fixed worker pool with a
+    // bounded, per-owner fair queue, stopped with the other background work.
+    let task_dedup_runner = TaskDedupRunner::start(
+        task_dedup_service.clone(),
+        lexical_client.clone(),
+        consumer_cancellation_token.clone(),
+        &consumer_tracker,
+    );
     let channels_repo = PgChannelsRepo::new(db.clone());
     // Built-in agents read the same committed-post stream as hosted and
     // external agents, for channel and document posts alike, so the channel
@@ -3364,6 +3372,7 @@ async fn run_server() -> anyhow::Result<()> {
             authorization_state: authorization_state.clone(),
             pool: db.clone(),
             task_dedup_service,
+            task_dedup_runner,
             lexical_client: lexical_client.clone(),
             creator: document_creator,
             ai_editing: document_ai_editing,

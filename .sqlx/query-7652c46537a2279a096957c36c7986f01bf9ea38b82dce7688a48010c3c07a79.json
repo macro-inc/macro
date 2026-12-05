@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE component(document_id) AS (\n                SELECT unnest($1::text[])\n                UNION\n                SELECT CASE\n                    WHEN m.task_id = component.document_id THEN m.duplicate_task_id\n                    ELSE m.task_id\n                END\n                FROM component\n                JOIN task_duplicate_match m\n                  ON m.status = 'active'\n                 AND (m.task_id = component.document_id\n                      OR m.duplicate_task_id = component.document_id)\n                JOIN \"Document\" left_document\n                  ON left_document.id = m.task_id\n                 AND left_document.\"deletedAt\" IS NULL\n                JOIN \"Document\" right_document\n                  ON right_document.id = m.duplicate_task_id\n                 AND right_document.\"deletedAt\" IS NULL\n            )\n            SELECT document_id AS \"document_id!\"\n            FROM component\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7652c46537a2279a096957c36c7986f01bf9ea38b82dce7688a48010c3c07a79"
+}

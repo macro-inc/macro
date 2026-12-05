@@ -13,8 +13,11 @@ pub mod outbound;
 use embedding::embedding_provider::openai::{DIMS, TextEmbedding3Small};
 
 pub use domain::models::{
-    JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters, TaskSimilarityResult,
+    Detection, DetectionStats, JudgeResult, MatchUpsert, NewTask, TaskDedupError, TaskDuplicate,
+    TaskSearchParameters, TaskSimilarityResult,
 };
+pub use domain::ports::TaskMarkdownSource;
+pub use domain::runner::{JobOutcome, RunnerTally, TaskDedupRunner, TaskDedupRunnerConfig};
 pub use domain::service::{TaskDedupConfig, TaskDedupService};
 /// The embedding-format markdown newtype required by [`NewTask`] and
 /// [`TaskDedupService::similarity_search`], re-exported so consumers get it from

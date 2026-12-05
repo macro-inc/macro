@@ -6,6 +6,7 @@
 //! pipeline can be asserted in isolation.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -18,7 +19,7 @@ use uuid::Uuid;
 use super::{TaskDedupConfig, TaskDedupService};
 use crate::EmbeddingMarkdown;
 use crate::domain::models::{
-    JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters,
+    JudgeResult, MatchUpsert, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters,
 };
 use crate::domain::ports::{TaskDedupNotifier, TaskDuplicateJudge, TaskMatchRepo};
 
@@ -31,14 +32,25 @@ type MockService = TaskDedupService<DIMS, MockEmbedder, MockVectorDb, MockRerank
 // Mocks
 // ---------------------------------------------------------------------------
 
-/// Embedder that emits a zero vector per field exposed by the content.
-struct MockEmbedder;
+/// Embedder that emits a zero vector per field exposed by the content,
+/// counting its calls.
+#[derive(Clone, Default)]
+struct MockEmbedder {
+    calls: Arc<AtomicUsize>,
+}
+
+impl MockEmbedder {
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
 
 impl EmbeddingModel<DIMS> for MockEmbedder {
     async fn embed(
         &self,
         content: &(dyn Embeddable + Sync),
     ) -> anyhow::Result<Vec<LabeledEmbedding<'static, DIMS>>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(content
             .embedding_content()
             .into_iter()
@@ -212,6 +224,7 @@ impl TaskDuplicateJudge for MockJudge {
             is_duplicate: self.duplicates.contains(right),
             model: Some("mock-judge".to_string()),
             reason: Some("mock reason".to_string()),
+            fallback: false,
         }
     }
 }
@@ -242,6 +255,7 @@ struct RecordedMatch {
     task_id: String,
     duplicate_task_id: String,
     judge_model: Option<String>,
+    judge_reason: Option<String>,
 }
 
 /// In-memory match repo: a live match store recording the writes (matches,
@@ -253,6 +267,7 @@ struct MockMatchRepo {
     component_extra: Vec<String>,
     matches: Mutex<Vec<MatchRow>>,
     upserted_matches: Mutex<Vec<RecordedMatch>>,
+    upsert_statements: Mutex<usize>,
     trimmed: Mutex<Vec<(String, i64)>>,
 }
 
@@ -273,33 +288,30 @@ impl MockMatchRepo {
 
 #[async_trait]
 impl TaskMatchRepo for MockMatchRepo {
-    async fn upsert_match(
-        &self,
-        task_id: &str,
-        duplicate_task_id: &str,
-        vector_score: f64,
-        judge_model: Option<&str>,
-        judge_reason: Option<&str>,
-    ) -> Result<(), TaskDedupError> {
-        self.upserted_matches.lock().unwrap().push(RecordedMatch {
-            task_id: task_id.to_string(),
-            duplicate_task_id: duplicate_task_id.to_string(),
-            judge_model: judge_model.map(str::to_string),
-        });
-
-        let mut matches = self.matches.lock().unwrap();
-        let exists = matches
-            .iter()
-            .any(|m| m.task_id == task_id && m.duplicate_task_id == duplicate_task_id);
-        if !exists {
-            matches.push(MatchRow {
-                id: Uuid::new_v4(),
-                task_id: task_id.to_string(),
-                duplicate_task_id: duplicate_task_id.to_string(),
-                status: "active".to_string(),
-                vector_score,
-                judge_reason: judge_reason.map(str::to_string),
+    async fn upsert_matches(&self, upserts: &[MatchUpsert]) -> Result<(), TaskDedupError> {
+        *self.upsert_statements.lock().unwrap() += 1;
+        for upsert in upserts {
+            self.upserted_matches.lock().unwrap().push(RecordedMatch {
+                task_id: upsert.task_id.clone(),
+                duplicate_task_id: upsert.duplicate_task_id.clone(),
+                judge_model: upsert.judge_model.clone(),
+                judge_reason: upsert.judge_reason.clone(),
             });
+
+            let mut matches = self.matches.lock().unwrap();
+            let exists = matches.iter().any(|m| {
+                m.task_id == upsert.task_id && m.duplicate_task_id == upsert.duplicate_task_id
+            });
+            if !exists {
+                matches.push(MatchRow {
+                    id: Uuid::new_v4(),
+                    task_id: upsert.task_id.clone(),
+                    duplicate_task_id: upsert.duplicate_task_id.clone(),
+                    status: "active".to_string(),
+                    vector_score: upsert.vector_score,
+                    judge_reason: upsert.judge_reason.clone(),
+                });
+            }
         }
         Ok(())
     }
@@ -307,10 +319,17 @@ impl TaskMatchRepo for MockMatchRepo {
     async fn active_duplicate_component(
         &self,
         document_ids: &[String],
+        limit: i64,
     ) -> Result<Vec<String>, TaskDedupError> {
-        let mut component: HashSet<String> = document_ids.iter().cloned().collect();
-        component.extend(self.component_extra.iter().cloned());
-        Ok(component.into_iter().collect())
+        // Seeds first, then the rest, truncated like the SQL walk.
+        let mut component: Vec<String> = Vec::new();
+        for id in document_ids.iter().chain(self.component_extra.iter()) {
+            if !component.contains(id) {
+                component.push(id.clone());
+            }
+        }
+        component.truncate(usize::try_from(limit).unwrap());
+        Ok(component)
     }
 
     async fn trim_matches(&self, document_id: &str, limit: i64) -> Result<(), TaskDedupError> {
@@ -424,6 +443,7 @@ fn new_task(document_id: &str) -> NewTask {
 /// Builds a service, returning it alongside the mocks the test asserts on.
 struct Harness {
     service: MockService,
+    embedder: MockEmbedder,
     vector_db: MockVectorDb,
     reranker: MockReranker,
     judge: Arc<MockJudge>,
@@ -439,9 +459,10 @@ fn build(
     notifier: Arc<MockNotifier>,
     matches: Arc<MockMatchRepo>,
 ) -> Harness {
+    let embedder = MockEmbedder::default();
     let service = TaskDedupService::with_config(
         config,
-        MockEmbedder,
+        embedder.clone(),
         vector_db.clone(),
         reranker.clone(),
         judge.clone(),
@@ -450,6 +471,7 @@ fn build(
     );
     Harness {
         service,
+        embedder,
         vector_db,
         reranker,
         judge,
@@ -665,6 +687,7 @@ impl TaskDuplicateJudge for ConcurrencyProbeJudge {
             is_duplicate: false,
             model: None,
             reason: None,
+            fallback: false,
         }
     }
 }
@@ -678,7 +701,7 @@ async fn detect_runs_judge_calls_concurrently_up_to_limit() {
     let probe = Arc::new(ConcurrencyProbeJudge::default());
     let service = TaskDedupService::with_config(
         config,
-        MockEmbedder,
+        MockEmbedder::default(),
         MockVectorDb::with_results(vec![
             ("A", "cand-a", 0.9),
             ("B", "cand-b", 0.9),
@@ -1041,4 +1064,509 @@ async fn active_duplicates_returns_the_other_side() {
     let duplicates = h.service.active_duplicates("D").await.unwrap();
     assert_eq!(duplicates.len(), 1);
     assert_eq!(duplicates[0].task_id, "O");
+}
+
+// ---------------------------------------------------------------------------
+// short-circuits, caches, budgets and the bounded closure
+// ---------------------------------------------------------------------------
+
+fn titled_task(document_id: &str, title: &str) -> NewTask {
+    NewTask {
+        title: title.to_string(),
+        markdown: EmbeddingMarkdown::empty(),
+        ..new_task(document_id)
+    }
+}
+
+#[tokio::test]
+async fn detect_matches_identical_candidates_without_the_judge() {
+    let h = build(
+        TaskDedupConfig::default(),
+        // Same title as the new task up to case and whitespace.
+        MockVectorDb::with_results(vec![("A", "  BURGER ", 0.9), ("B", "fries", 0.8)]),
+        MockReranker::new(&[]),
+        judge(&[]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    let detection = h
+        .service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap();
+
+    // Only the non-identical candidate reached the judge.
+    assert_eq!(judged_right_sides(&h.judge), vec!["fries".to_string()]);
+    assert_eq!(detection.stats.identical_matches, 1);
+    assert_eq!(detection.stats.judge_calls, 1);
+    let upserts = h.matches.upserted_matches.lock().unwrap();
+    assert_eq!(upserts.len(), 1);
+    assert_eq!(
+        (
+            upserts[0].task_id.as_str(),
+            upserts[0].duplicate_task_id.as_str()
+        ),
+        ("A", "NEW")
+    );
+    assert_eq!(upserts[0].judge_model, None);
+    assert_eq!(
+        upserts[0].judge_reason.as_deref(),
+        Some("duplicate graph closure: identical title and body")
+    );
+}
+
+#[tokio::test]
+async fn detect_judges_a_non_identical_duplicate_with_the_judge() {
+    let h = build(
+        TaskDedupConfig::default(),
+        MockVectorDb::with_results(vec![("A", "order a burger", 0.9)]),
+        MockReranker::new(&[]),
+        judge(&["order a burger"]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    let detection = h
+        .service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        judged_right_sides(&h.judge),
+        vec!["order a burger".to_string()]
+    );
+    assert_eq!(detection.stats.identical_matches, 0);
+    let mut active = detection.active_document_ids;
+    active.sort();
+    assert_eq!(active, vec!["A".to_string(), "NEW".to_string()]);
+    let upserts = h.matches.upserted_matches.lock().unwrap();
+    assert_eq!(upserts.len(), 1);
+    assert_eq!(upserts[0].judge_model.as_deref(), Some("mock-judge"));
+    assert_eq!(
+        upserts[0].judge_reason.as_deref(),
+        Some("duplicate graph closure: mock reason")
+    );
+}
+
+#[tokio::test]
+async fn detect_judges_each_distinct_candidate_content_once() {
+    let h = build(
+        TaskDedupConfig::default(),
+        MockVectorDb::with_results(vec![
+            ("A", "order a burger", 0.9),
+            ("B", "Order a  burger", 0.9),
+            ("C", "order a burger", 0.8),
+        ]),
+        MockReranker::new(&[]),
+        judge(&["order a burger"]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    let detection = h
+        .service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap();
+
+    assert_eq!(h.judge.calls.lock().unwrap().len(), 1);
+    // The one verdict applies to all three candidates.
+    let mut active = detection.active_document_ids;
+    active.sort();
+    assert_eq!(active, vec!["A", "B", "C", "NEW"]);
+}
+
+#[tokio::test]
+async fn detect_caches_embeddings_and_verdicts_by_normalized_content() {
+    let h = build(
+        TaskDedupConfig::default(),
+        MockVectorDb::with_results(vec![("A", "order a burger", 0.9)]),
+        MockReranker::new(&[]),
+        judge(&["order a burger"]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    let first = h
+        .service
+        .detect(titled_task("ONE", "burger"))
+        .await
+        .unwrap();
+    let second = h
+        .service
+        .detect(titled_task("TWO", " Burger"))
+        .await
+        .unwrap();
+
+    assert_eq!(h.embedder.calls(), 1);
+    assert_eq!(h.judge.calls.lock().unwrap().len(), 1);
+    assert!(!first.stats.embedding_cached);
+    assert!(second.stats.embedding_cached);
+    assert_eq!(second.stats.judge_cache_hits, 1);
+    assert_eq!(second.stats.judge_calls, 0);
+    // Both tasks stored their own embedding.
+    assert_eq!(
+        *h.vector_db.inner.upserted.lock().unwrap(),
+        vec!["ONE".to_string(), "TWO".to_string()]
+    );
+}
+
+#[tokio::test]
+async fn detect_does_not_cache_fallback_verdicts() {
+    struct FailingJudge(Mutex<usize>);
+
+    #[async_trait]
+    impl TaskDuplicateJudge for FailingJudge {
+        async fn judge(&self, _left: &str, _right: &str) -> JudgeResult {
+            *self.0.lock().unwrap() += 1;
+            JudgeResult {
+                is_duplicate: false,
+                model: Some("mock-judge".to_string()),
+                reason: Some("judge request failed".to_string()),
+                fallback: true,
+            }
+        }
+    }
+
+    let failing = Arc::new(FailingJudge(Mutex::new(0)));
+    let service = TaskDedupService::with_config(
+        TaskDedupConfig::default(),
+        MockEmbedder::default(),
+        MockVectorDb::with_results(vec![("A", "order a burger", 0.9)]),
+        MockReranker::new(&[]),
+        failing.clone(),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    service.detect(titled_task("ONE", "burger")).await.unwrap();
+    service.detect(titled_task("TWO", "burger")).await.unwrap();
+
+    assert_eq!(*failing.0.lock().unwrap(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn detect_stores_the_embedding_when_the_judge_budget_runs_out() {
+    let h = build(
+        TaskDedupConfig {
+            judge_budget_per_owner_per_minute: 1,
+            ..TaskDedupConfig::default()
+        },
+        MockVectorDb::with_results(vec![("A", "order a burger", 0.9), ("B", "buy fries", 0.8)]),
+        MockReranker::new(&[]),
+        judge(&["order a burger", "buy fries"]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    let detection = h
+        .service
+        .detect(titled_task("ONE", "burger"))
+        .await
+        .unwrap();
+
+    assert!(detection.stats.judge_budget_exhausted);
+    assert_eq!(detection.stats.judge_calls, 1);
+    // The embedding is stored even though one candidate went unjudged.
+    assert_eq!(
+        *h.vector_db.inner.upserted.lock().unwrap(),
+        vec!["ONE".to_string()]
+    );
+    // The judged candidate still matched.
+    assert_eq!(detection.active_document_ids, vec!["A", "ONE"]);
+}
+
+#[tokio::test]
+async fn detect_skips_the_reranker_when_identical_candidates_fill_the_judge_list() {
+    let config = TaskDedupConfig::default();
+    let results = (0..config.max_judge_candidates + 2)
+        .map(|index| (format!("D{index:02}"), "burger".to_string(), 0.99))
+        .collect::<Vec<_>>();
+    let h = build(
+        config.clone(),
+        MockVectorDb::with_results(
+            results
+                .iter()
+                .map(|(id, content, score)| (id.as_str(), content.as_str(), *score))
+                .collect(),
+        ),
+        MockReranker::new(&[]),
+        judge(&[]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+
+    let detection = h
+        .service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap();
+
+    assert!(h.reranker.calls().is_empty());
+    assert!(h.judge.calls.lock().unwrap().is_empty());
+    assert_eq!(detection.stats.candidates, config.max_judge_candidates);
+    assert_eq!(
+        detection.stats.identical_matches,
+        config.max_judge_candidates
+    );
+}
+
+#[tokio::test]
+async fn detect_closes_the_component_in_one_statement() {
+    let matches = Arc::new(MockMatchRepo {
+        component_extra: vec!["C".to_string()],
+        ..Default::default()
+    });
+    let h = build(
+        TaskDedupConfig::default(),
+        MockVectorDb::with_results(vec![("A", "cand-a", 0.9), ("B", "cand-b", 0.8)]),
+        MockReranker::new(&[]),
+        judge(&["cand-a", "cand-b"]),
+        Arc::new(MockNotifier::default()),
+        matches,
+    );
+
+    let detection = h.service.detect(new_task("NEW")).await.unwrap();
+
+    // {A, B, C, NEW} closed into all six pairs, written once.
+    assert_eq!(detection.stats.component_size, 4);
+    assert_eq!(detection.stats.pairs_upserted, 6);
+    assert_eq!(*h.matches.upsert_statements.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn detect_links_only_judged_duplicates_when_the_component_is_over_its_cap() {
+    let config = TaskDedupConfig::default();
+    let matches = Arc::new(MockMatchRepo {
+        // An existing component far past the cap.
+        component_extra: (0..config.component_cap() * 3)
+            .map(|index| format!("X{index:03}"))
+            .collect(),
+        ..Default::default()
+    });
+    let h = build(
+        config,
+        MockVectorDb::with_results(vec![("A", "cand-a", 0.9), ("B", "cand-b", 0.8)]),
+        MockReranker::new(&[]),
+        judge(&["cand-a", "cand-b"]),
+        Arc::new(MockNotifier::default()),
+        matches,
+    );
+
+    let detection = h.service.detect(new_task("NEW")).await.unwrap();
+
+    let mut pairs: Vec<(String, String)> = h
+        .matches
+        .upserted_matches
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|m| (m.task_id.clone(), m.duplicate_task_id.clone()))
+        .collect();
+    pairs.sort();
+    assert_eq!(
+        pairs,
+        vec![
+            ("A".to_string(), "NEW".to_string()),
+            ("B".to_string(), "NEW".to_string()),
+        ]
+    );
+    assert_eq!(detection.stats.pairs_upserted, 2);
+    // Only the new task and its direct duplicates were trimmed.
+    let trimmed: HashSet<String> = h
+        .matches
+        .trimmed
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(doc, _)| doc.clone())
+        .collect();
+    assert_eq!(
+        trimmed,
+        HashSet::from(["A".to_string(), "B".to_string(), "NEW".to_string()])
+    );
+}
+
+#[tokio::test]
+async fn closure_pairs_get_the_neutral_reason_not_another_pairs_verdict() {
+    let matches = Arc::new(MockMatchRepo {
+        // An existing duplicate edge pulls C into the component.
+        component_extra: vec!["C".to_string()],
+        ..Default::default()
+    });
+    let h = build(
+        TaskDedupConfig::default(),
+        MockVectorDb::with_results(vec![("A", "burger", 0.9)]),
+        MockReranker::new(&[]),
+        judge(&[]),
+        Arc::new(MockNotifier::default()),
+        matches,
+    );
+
+    h.service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap();
+
+    let upserts = h.matches.upserted_matches.lock().unwrap();
+    let reason = |left: &str, right: &str| {
+        upserts
+            .iter()
+            .find(|m| m.task_id == left && m.duplicate_task_id == right)
+            .map(|m| (m.judge_model.clone(), m.judge_reason.clone()))
+            .unwrap()
+    };
+    // The direct pair carries its own (identical) verdict...
+    assert_eq!(
+        reason("A", "NEW"),
+        (
+            None,
+            Some("duplicate graph closure: identical title and body".to_string())
+        )
+    );
+    // ...while pairs only the closure implies get the bare closure reason.
+    assert_eq!(
+        reason("A", "C"),
+        (None, Some("duplicate graph closure".to_string()))
+    );
+    assert_eq!(
+        reason("C", "NEW"),
+        (None, Some("duplicate graph closure".to_string()))
+    );
+}
+
+/// Judge that never answers in time.
+struct StalledJudge(Mutex<usize>);
+
+#[async_trait]
+impl TaskDuplicateJudge for StalledJudge {
+    async fn judge(&self, _left: &str, _right: &str) -> JudgeResult {
+        *self.0.lock().unwrap() += 1;
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        JudgeResult {
+            is_duplicate: true,
+            model: Some("stalled".to_string()),
+            reason: None,
+            fallback: false,
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_judge_times_out_and_the_embedding_is_stored() {
+    let config = TaskDedupConfig::default();
+    let stalled = Arc::new(StalledJudge(Mutex::new(0)));
+    let vector_db = MockVectorDb::with_results(vec![("A", "order a burger", 0.9)]);
+    let matches = Arc::new(MockMatchRepo::default());
+    let service = TaskDedupService::with_config(
+        config.clone(),
+        MockEmbedder::default(),
+        vector_db.clone(),
+        MockReranker::new(&[]),
+        stalled.clone(),
+        Arc::new(MockNotifier::default()),
+        matches.clone(),
+    );
+    let started = tokio::time::Instant::now();
+
+    let detection = service.detect(titled_task("ONE", "burger")).await.unwrap();
+
+    assert_eq!(started.elapsed(), config.judge_timeout);
+    assert_eq!(detection.stats.judge_timeouts, 1);
+    assert!(detection.active_document_ids.is_empty());
+    assert!(matches.upserted_matches.lock().unwrap().is_empty());
+    assert_eq!(
+        *vector_db.inner.upserted.lock().unwrap(),
+        vec!["ONE".to_string()]
+    );
+
+    // The timeout verdict isn't cached: the next task asks the judge again.
+    service.detect(titled_task("TWO", "burger")).await.unwrap();
+    assert_eq!(*stalled.0.lock().unwrap(), 2);
+}
+
+/// Reranker that never answers in time.
+#[derive(Clone)]
+struct StalledReranker;
+
+impl<const D: usize> RerankModel<D> for StalledReranker {
+    async fn rerank<'a, T: Send>(
+        &self,
+        _query: Content<'a>,
+        _candidates: Vec<SearchResults<T, D>>,
+    ) -> anyhow::Result<Vec<Reranked<T>>> {
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_reranker_falls_back_to_vector_order() {
+    let config = TaskDedupConfig::default();
+    let judge = judge(&["order a burger"]);
+    let service = TaskDedupService::with_config(
+        config.clone(),
+        MockEmbedder::default(),
+        MockVectorDb::with_results(vec![("A", "buy fries", 0.6), ("B", "order a burger", 0.9)]),
+        StalledReranker,
+        judge.clone(),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+    let started = tokio::time::Instant::now();
+
+    let detection = service.detect(titled_task("NEW", "burger")).await.unwrap();
+
+    assert_eq!(started.elapsed(), config.provider_timeout);
+    // Candidates went to the judge in vector-score order.
+    assert_eq!(
+        judged_right_sides(&judge),
+        vec!["order a burger".to_string(), "buy fries".to_string()]
+    );
+    assert_eq!(detection.active_document_ids, vec!["B", "NEW"]);
+
+    // The draft similarity search has no fallback ordering, so it fails.
+    let error = service
+        .similarity_search("owner", None, "burger", &EmbeddingMarkdown::empty())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, TaskDedupError::Dependency(_)));
+}
+
+/// Embedder that never answers in time.
+struct StalledEmbedder;
+
+impl EmbeddingModel<DIMS> for StalledEmbedder {
+    async fn embed(
+        &self,
+        _content: &(dyn Embeddable + Sync),
+    ) -> anyhow::Result<Vec<LabeledEmbedding<'static, DIMS>>> {
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_embedder_fails_the_run_at_the_provider_timeout() {
+    let config = TaskDedupConfig::default();
+    let service = TaskDedupService::with_config(
+        config.clone(),
+        StalledEmbedder,
+        MockVectorDb::default(),
+        MockReranker::new(&[]),
+        judge(&[]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+    let started = tokio::time::Instant::now();
+
+    let error = service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap_err();
+
+    assert_eq!(started.elapsed(), config.provider_timeout);
+    assert!(matches!(error, TaskDedupError::Dependency(_)));
 }

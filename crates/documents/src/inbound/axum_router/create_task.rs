@@ -19,8 +19,6 @@ use crate::domain::ports::DocumentService;
 use crate::domain::ports::create::DocumentCreationService;
 use task_dedup::{EmbeddingMarkdown, NewTask};
 
-use super::task_duplicates::spawn_task_duplicate_detection;
-
 /// Creates a task document with properties and initialized markdown content in
 /// one backend-owned lifecycle.
 #[utoipa::path(
@@ -90,19 +88,17 @@ pub async fn create_task_handler<
         ))
     })?;
     let initial_snapshot = base64::engine::general_purpose::STANDARD.encode(initial_snapshot);
-    spawn_task_duplicate_detection(
-        state.task_dedup_service.clone(),
-        state.lexical_client.clone(),
-        NewTask {
-            document_id: document_id.clone(),
-            owner: principal.owner().principal_id(),
-            team_id: task_metadata.team_id,
-            title: task_name,
-            // Filled from lexical (embedding format) inside the spawn; defaults
-            // to title-only so a failed render never embeds wrong-format text.
-            markdown: EmbeddingMarkdown::empty(),
-        },
-    );
+    // Duplicate detection runs on the bounded runner after this returns; a
+    // full queue drops the job with a logged outcome instead of piling up.
+    state.task_dedup_runner.enqueue(NewTask {
+        document_id: document_id.clone(),
+        owner: principal.owner().principal_id(),
+        team_id: task_metadata.team_id,
+        title: task_name,
+        // Filled from lexical (embedding format) inside the job; defaults to
+        // title-only so a failed render never embeds wrong-format text.
+        markdown: EmbeddingMarkdown::empty(),
+    });
 
     let token = encode_principal_permission_token(
         &principal,
