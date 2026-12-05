@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { useOptionalUserContext } from '@core/context/user';
 import VideoIcon from '@icon/system/regular/video-camera.svg';
 import { For } from 'solid-js';
 import { PhoneMenu } from '../../../components/composer/phone-menu/PhoneMenu';
@@ -6,9 +7,12 @@ import { PhoneMenuChoice } from '../../../components/composer/phone-menu/PhoneMe
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
 import { createComposerConference } from '../../../primitives/create-composer-conference';
+import { useCalendarConferencePreference } from '../../../utils/preferences';
 
 export function MobileComposerConference() {
   const model = useCalendarComposer();
+  const user = useOptionalUserContext();
+  const preference = useCalendarConferencePreference(() => user?.userId());
   const menus = usePhoneComposerMenu();
   const conference = createComposerConference({
     provider: () => model.capabilities()?.conferenceProvider,
@@ -17,7 +21,10 @@ export function MobileComposerConference() {
       model.controller.initialConferenceChoice() === 'existing',
     keepOrRemoveOnly: model.conferenceLocked,
     disabled: () => model.fieldIsDisabled('conference'),
-    onChange: (value) => model.controller.setField('conference', value),
+    onChange: (value) => {
+      model.controller.setField('conference', value);
+      preference.remember(value);
+    },
   });
   return (
     <PhoneMenu

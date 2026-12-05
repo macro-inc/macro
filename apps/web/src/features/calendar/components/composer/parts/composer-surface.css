@@ -11,3 +11,17 @@
     outline-offset: -1px;
   }
 }
+
+[data-calendar-composer-positioner][data-composer-motion='true'] {
+  transition: transform 160ms ease-out, top 160ms ease-out, left 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-calendar-composer-positioner][data-composer-motion='true'] {
+    transition: none;
+  }
+}
+
+.calendar-view .fc .calendar-composer-preview {
+  border-style: dashed;
+}

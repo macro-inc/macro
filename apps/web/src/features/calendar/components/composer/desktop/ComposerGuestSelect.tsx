@@ -12,9 +12,9 @@ import { ComposerGuestPicker } from '../guests/ComposerGuestPicker';
 import { ComposerGuestStack } from './ComposerGuestStack';
 
 /** Full-width guest selector for the desktop composer. */
-export function ComposerGuestSelect() {
+export function ComposerGuestSelect(props: { initiallyOpen?: boolean }) {
   const model = useCalendarComposer();
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(props.initiallyOpen ?? false);
   const {
     current: fixed,
     added,
@@ -42,7 +42,12 @@ export function ComposerGuestSelect() {
         >
           <span class="flex min-w-0 flex-1 items-center gap-2 text-left">
             <ComposerGuestStack guests={model.guests.selected} />
-            <span class="min-w-0 truncate">
+            <span
+              class="min-w-0 truncate"
+              classList={{
+                'text-ink-extra-muted': model.guests.selected.length === 0,
+              }}
+            >
               {model.guests.selected.length
                 ? model.guests.selected.map(composerGuestName).join(', ')
                 : t('calendar.addGuests')}

@@ -12,7 +12,7 @@ export function ComposerHeader(
       data-composer-header=""
       class={
         props.f3
-          ? 'flex h-11 shrink-0 items-center gap-1.5 pt-2 px-2'
+          ? 'flex h-auto shrink-0 items-center gap-1.5 pt-2 px-2'
           : 'flex h-11 shrink-0 items-center gap-1.5 pt-2 pr-2.5 pb-2 pl-4'
       }
       classList={{
