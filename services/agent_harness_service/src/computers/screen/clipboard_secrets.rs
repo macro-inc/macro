@@ -17,7 +17,6 @@ use std::time::Duration;
 
 use hosted_runtimes_core::guest::command::{GuestCommands as _, SharedGuestCommands};
 use hosted_runtimes_core::ids::ComputerId;
-use std::sync::Arc;
 use teammate_guest_protocol::command::{
     ClipboardCommand, ClipboardOutcome, GuestCommand, GuestOutcome,
 };
