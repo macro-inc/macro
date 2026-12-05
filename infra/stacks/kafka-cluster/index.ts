@@ -16,7 +16,10 @@ const kafkaCluster = new KafkaCluster(`${stack}-macro-event-kafka-cluster`, {
   vpc,
   instanceType: 'kafka.m7g.large', // smallest instance size kraft version supports (more expensive but futureproof)
   numberOfBrokerNodes: 3,
-  volumeSize: stack === 'prod' ? 100 : 25,
+  volumeSize: stack === 'prod' ? 200 : 25,
+  // Brokers stop accepting writes at 90% disk; autoscaling grows the volumes
+  // from 60%.
+  maxVolumeSize: stack === 'prod' ? 1000 : 100,
   protect: stack === 'prod',
   kafkaVersion: '3.9.x.kraft',
   topics: getKafkaClusterTopics(),

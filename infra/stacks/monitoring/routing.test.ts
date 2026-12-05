@@ -192,6 +192,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'firecracker-reconcile-drift',
     'firecracker-restore-latency',
     'firecracker-wake-failures',
+    'kafka-broker-disk',
     'kafka-consumer-lag-high',
     'kafka-consumer-not-caught-up',
     'macrodb-blocked-connections',
