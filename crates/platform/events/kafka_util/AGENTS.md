@@ -20,7 +20,7 @@ assignment with automatic commits and stores off.
   consumer ran out of memory), except with `commit_handled` when a replay
   starts work that can't be deduplicated (agent commands and triggers). One
   that finishes out of order marks a partition's next offset (`mark_position`).
-  Read [README](README.md#marks) (drop, order, `take_revoked`) before writing one.
+  Read [README](README.md#marks) before writing one.
 - Statistics observers must keep MSK IAM token refresh working, never block,
   and never log raw statistics. Callbacks run while polling, so health
   reporters must detect stale samples instead of repeating an old zero lag.
