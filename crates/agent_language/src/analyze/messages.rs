@@ -72,7 +72,8 @@ pub(super) fn receivers_noun<'r>(receivers: impl IntoIterator<Item = &'r str>) -
 pub(super) fn describe(kind: &Kind) -> String {
     match kind {
         Kind::Nil => "`null`".to_string(),
-        Kind::Data | Kind::Num | Kind::Empty => "plain data".to_string(),
+        Kind::Num => "a number".to_string(),
+        Kind::Data | Kind::Empty => "plain data".to_string(),
         Kind::Raw => "a value that may be a built-in method".to_string(),
         Kind::Unknown => "a caught value".to_string(),
         Kind::Opaque => "an SDK value that can only be passed back to the SDK".to_string(),

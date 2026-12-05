@@ -480,6 +480,9 @@ impl Analyzer<'_> {
         // κ: the kind of the initial value (`Data` when it is data-like or absent).
         let carried = match initial {
             Some(Argument::Expression(expression)) => match self.value(expression)? {
+                // K-LISTCALL keeps κₐ, so a numeric start counts (`Num`);
+                // K-DATACALL's row reads any data-like start as `Data`.
+                Kind::Num if list.is_some() => Kind::Num,
                 kind if kind.is_data_like() => Kind::Data,
                 kind @ (Kind::Obj(_)
                 | Kind::List(_)

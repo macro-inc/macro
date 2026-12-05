@@ -173,6 +173,20 @@ pub const CASES: &[Case] = &[
         "const names = await Promise.all(tasks.map((t) => t.name())); const open = tasks.filter((t) => t.id !== id); const one = tasks.find((t) => t.id === id); tasks.push(task); const n = tasks.reduce((sum, t) => sum + 1, 0);",
         &["Task.name"],
     ),
+    accept(
+        "K-LISTCALL",
+        "reduce_keeps_a_numeric_start",
+        "",
+        "const count = tasks.reduce((n, t) => n + 1, 0); await tasks[count].delete();",
+        &["Task.delete"],
+    ),
+    refuse(
+        "K-LISTCALL",
+        "reduce_result_must_fit_a_numeric_start",
+        "",
+        "const count = tasks.reduce((n, t) => t.id, 0);",
+        ErrorCode::Arg,
+    ),
     refuse(
         "K-LISTCALL",
         "join_of_tasks",
