@@ -1,0 +1,19 @@
+apps/web/src/features/email-view/AGENTS.md
+  s_0a899b04421f3d::t_3a9d26010f819b 40-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "618df8126d1e5501076a405f56ac7b8d147f8031",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
