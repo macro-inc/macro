@@ -6,7 +6,7 @@ Served at `/team_agents` by authentication_service; browser network and proxy
 pool routes run in agent_harness_service. Computer lifecycle is
 `hosted_runtimes`; seats are `teams`. Design:
 [agent teammates](../../../docs/design/agent-teammates.md); operations:
-[prod runbook](../../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+[prod runbook](../../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`. Layers: core/inbound/outbound.
 
 ## Gotchas
 
@@ -40,5 +40,7 @@ pool routes run in agent_harness_service. Computer lifecycle is
   own identity file ignores later job-description edits until it rewrites it.
 - Admin mail oversight reads `outbound/email_service_mail.rs` and never creates
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
+- People (`core::people`): owner only (programs, internal callers: 404).
+  Records are the agent's pushed files, read live; Macro keeps nothing.
 - `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
   (agent's own key, creator's rollout) over `AgentModelCosts`.

@@ -152,6 +152,10 @@ impl FleetError for FirecrackerFleetError {
             | Self::Image(_) => false,
         }
     }
+
+    fn is_not_running(&self) -> bool {
+        matches!(self, Self::Client(error) if error.code() == Some(ErrorCode::InvalidState))
+    }
 }
 
 /// Which recorded resource does not fit the host API.

@@ -25,6 +25,7 @@ opentelemetry = { workspace = true, features = ["metrics"] }
 rand = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
+serde_repr = { workspace = true }
 sha2 = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
@@ -36,6 +37,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 harness_id = { workspace = true, features = ["test-utils"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }

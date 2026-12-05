@@ -13,6 +13,7 @@ chrono = { workspace = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 team_agents_core = { workspace = true, default-features = false  }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["chrono", "uuid"] }
