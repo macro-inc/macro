@@ -11,6 +11,7 @@ fail() {
 # Prod only from main, by a repository admin or maintainer (`role_name`: the
 # legacy `permission` field reports maintain as write).
 if [[ $ENVIRONMENT == prod ]]; then
+  [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] || fail "a prod rollout is only dispatched by hand"
   [[ $GITHUB_REF == refs/heads/main ]] || fail "a prod rollout is dispatched from main"
   role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
   [[ $role == admin || $role == maintain ]] \
