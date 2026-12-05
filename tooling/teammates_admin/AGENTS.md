@@ -16,8 +16,7 @@ removal under `agents`.
 - A new subcommand's use case lives in the owning domain crate behind its
   ports, tested there (like `agent_mailbox::domain::admin`); this binary has no
   SQL, raw provider calls or policy. Add `src/<area>.rs` and a `main.rs` variant.
-- Every area runs under `agent-harness-service` (no `ENVIRONMENT`; the harness
-  holds the grants, catalog and bucket):
+- Every area but `runtime publish` runs under `agent-harness-service`:
 
   ```bash
   doppler run --project agent-harness-service --config dev -- \
@@ -28,23 +27,23 @@ removal under `agents`.
   marks `orphan` (email_service checks the typed id). `computers redeliver`
   re-hands a running teammate its environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
 - Commands that change what computers run ask for the typed channel name or
-  computer id; the harness refuses an `edit` from stale settings.
-  `runtime set-desired <version|newest>` sends the desired version it read
-  (`--expected`) and is refused if it changed; `runtime update`'s
-  `{version, digest, url}` request file is read and never printed
+  computer id; `runtime set-desired` sends `--expected` and is refused if it
+  changed; `runtime update`'s request file is never printed
   ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
+- `runtime publish` (feature `release`, the only one linking the AWS SDK) is
+  the release workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
 
 ## Checks
 
-`cargo test -p teammates_admin` (and `--no-default-features`; the guest's updater double is `src/guest/test-runtime-update`); use cases are tested in `agent_mailbox`,
-`team_agents` (both `--all-features`) and `hosted_runtimes`.
+`cargo test -p teammates_admin` (also `--no-default-features`, updater double
+`src/guest/test-runtime-update`, and `--features release`); use cases are
+tested in `agent_mailbox`, `team_agents` (`--all-features`), `hosted_runtimes`.
 
 ## Gotchas
 
-- One environment per run, from its own Doppler config; never accept a second
-  environment's credentials. Running against prod needs explicit permission.
-- Print ids, times and counts only: never mail, prompts, secrets, guest frames or content.
+- One environment per run, from its Doppler config; prod needs permission.
+- Print ids, times and counts only: never mail, prompts, secrets, guest frames
+  or content.
 - A destructive command refuses anything this environment doesn't own and
   proceeds only after `confirm::typed` with the exact id.
-- Read only the config an area needs, so one missing secret never blocks
-  another area.
+- Read only the config an area needs: one missing secret never blocks another.
