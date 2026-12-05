@@ -14,12 +14,12 @@ indexing fence, rollout, backfills): read it before changing this.
 ## Gotchas
 
 - Deploys never create OpenSearch indices or aliases; provision them first.
-- Offsets commit on in-memory handoff (a crash can lose events; backfills
-  recover). A handler returns its error, never logs and succeeds, or the
+- Each partition is marked (`mark_position`) up to its first record no worker
+  started, not after the write (a crash can lose events; backfills recover). A handler returns its error, never logs and succeeds, or the
   failure counts as indexed and is never replayed.
-- Workers report each record they start and finish once per delivery; a stop
-  commits back to the first unstarted record. Never rewind to a started one,
-  or a poison record retries on every stop.
+- Workers report each record they start and finish once per delivery, or the
+  marks stall or pass queued records. Never mark back to a started one, or a
+  poison record retries on every stop.
 - Each lane (`email`, `live`) is its own group member; a topic added to
   `DeclaredMacroEvent` joins one lane's `declare_topics!`. A full worker channel
   stalls its lane: never shard thread events by mailbox.

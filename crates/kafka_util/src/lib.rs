@@ -562,6 +562,34 @@ impl<T> KafkaEventConsumer<T> {
     }
 }
 
+/// Logs a mark the client refused, and says whether it was stored. A
+/// partition this member no longer owns is expected after a rebalance, and its
+/// new owner reads the records again.
+fn log_unmarked(stored: KafkaResult<()>, topic: &str, partition: i32, next_offset: i64) -> bool {
+    match stored {
+        Ok(()) => true,
+        Err(KafkaError::StoreOffset(rdkafka::types::RDKafkaErrorCode::State)) => {
+            tracing::debug!(
+                topic,
+                partition,
+                next_offset,
+                "not marking a Kafka partition this member no longer owns"
+            );
+            false
+        }
+        Err(error) => {
+            tracing::warn!(
+                error = ?error,
+                topic,
+                partition,
+                next_offset,
+                "could not mark Kafka records handled"
+            );
+            false
+        }
+    }
+}
+
 impl<T: GroupName> KafkaEventConsumer<T> {
     /// Creates a named-group consumer, selecting plaintext or MSK IAM transport
     /// from the runtime environment.
@@ -590,16 +618,35 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// record of what it marked.
     pub fn mark_handled(&self, message: &BorrowedMessage<'_>) -> bool {
         let stored = either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message));
-        if let Err(error) = &stored {
-            tracing::warn!(
-                error = ?error,
-                topic = message.topic(),
-                partition = message.partition(),
-                offset = message.offset(),
-                "could not mark a Kafka record handled"
-            );
+        log_unmarked(
+            stored,
+            message.topic(),
+            message.partition(),
+            message.offset() + 1,
+        )
+    }
+
+    /// Marks every record of `topic`'s `partition` before `next_offset`
+    /// handled, for a consumer that finishes records out of order and tracks
+    /// which ones itself. The same rules as [`Self::mark_handled`] apply:
+    /// never mark a partition lower than this member marked it since it was
+    /// last assigned it ([`Self::take_revoked`]), nor from records received
+    /// before it was lost. Returns whether the mark was stored.
+    pub fn mark_position(&self, topic: &str, partition: i32, next_offset: i64) -> bool {
+        // `store_offsets` stores the next offset as given, so offset 0 (nothing
+        // handled yet on a new partition) can be marked too; `store_offset`
+        // takes the last handled one and can't.
+        let mut position = TopicPartitionList::with_capacity(1);
+        if let Err(error) =
+            position.add_partition_offset(topic, partition, Offset::Offset(next_offset))
+        {
+            return log_unmarked(Err(error), topic, partition, next_offset);
         }
-        stored.is_ok()
+        let stored = either::for_both!(
+            &self.consumer.0,
+            consumer => consumer.store_offsets(&position)
+        );
+        log_unmarked(stored, topic, partition, next_offset)
     }
 
     /// Commits a message using the caller-selected commit mode.
