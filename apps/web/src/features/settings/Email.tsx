@@ -454,8 +454,8 @@ function BackfillProgressBar(props: { progress: BackfillProgress }) {
     return seconds === undefined ? undefined : formatEta(seconds);
   });
   return (
-    <div class="flex w-60 flex-col gap-2">
-      <span class="flex items-center gap-1.5 text-xs text-ink-muted">
+    <div class="flex w-60 max-w-full flex-col gap-2">
+      <span class="flex min-h-5 items-center gap-1.5 text-xs text-ink-muted">
         <ArrowsClockwiseIcon class="size-3 shrink-0 animate-spin" />
         Backfilling…
       </span>
@@ -490,16 +490,18 @@ function Chip(props: { label: string }) {
 function DisabledPrimaryRow(props: { email: string; onEnable: () => void }) {
   return (
     <SettingsSurface class="flex flex-wrap items-center justify-between gap-3 min-h-14 px-4 py-3">
-      <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div class="min-w-0 flex flex-1 basis-64 items-center gap-3">
         <ProviderIcon provider="GMAIL" />
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="ph-no-capture text-sm truncate text-ink-muted">
-            {props.email}
-          </span>
-          <Chip label="Primary" />
-          <Chip label="Disabled" />
+        <div class="min-w-0 flex flex-col gap-0.5">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            <span class="ph-no-capture max-w-full text-sm font-medium truncate text-ink-muted">
+              {props.email}
+            </span>
+            <Chip label="Primary" />
+            <Chip label="Disabled" />
+          </div>
+          <span class="text-xs text-ink-muted">Sync disabled</span>
         </div>
-        <span class="text-xs text-ink-muted">Sync disabled</span>
       </div>
       <Button variant="secondary" size="md" onClick={props.onEnable}>
         Enable
@@ -540,83 +542,95 @@ function InboxRow(props: {
   return (
     <SettingsSurface class="flex flex-col">
       <div class="flex flex-wrap items-center justify-between gap-3 min-h-14 py-3 px-4">
-        <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div class="min-w-0 flex flex-1 basis-64 items-center gap-3">
           <ProviderIcon provider={props.link.provider} />
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="ph-no-capture text-sm truncate">
-              {props.link.email_address}
-            </span>
-            <Show when={props.isPrimary}>
-              <Chip label="Primary" />
-            </Show>
-            <Show when={!props.isPrimary && !props.isOwn}>
-              <Chip label="Shared" />
-            </Show>
-          </div>
-          <span class="flex items-center gap-2 text-xs text-ink-muted">
-            {match(props.link.provider)
-              .with('GMAIL', () => 'Gmail')
-              .with('OUTLOOK', () => 'Outlook / Microsoft 365')
-              .with('IMAP', () => 'IMAP / SMTP')
-              .exhaustive(() => 'Other email')}
-            <Show when={props.link.provider !== 'GMAIL'}>
-              <BetaBadge />
-            </Show>
-          </span>
-          <Show
-            when={
-              (!props.link.needs_reauth ||
-                props.link.mailbox_issue === 'credentials_unreadable') &&
-              props.link.mailbox_issue
-            }
-          >
-            {(issue) => (
-              <span class="text-xs text-failure">
-                {mailboxIssueText(issue())}
+          <div class="min-w-0 flex flex-col gap-0.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+              <span class="ph-no-capture max-w-full text-sm font-medium truncate">
+                {props.link.email_address}
               </span>
-            )}
-          </Show>
-          <Show when={props.link.unreadable_messages}>
-            {(count) => (
-              <span class="text-xs text-ink-muted">
-                {count() === 1
-                  ? '1 message could not be read'
-                  : `${count()} messages could not be read`}
+              <Show when={props.isPrimary}>
+                <Chip label="Primary" />
+              </Show>
+              <Show when={!props.isPrimary && !props.isOwn}>
+                <Chip label="Shared" />
+              </Show>
+            </div>
+            <div class="flex flex-wrap items-start gap-x-2 gap-y-1">
+              <span class="flex min-h-5 items-center gap-2 text-xs text-ink-muted">
+                {match(props.link.provider)
+                  .with('GMAIL', () => 'Gmail')
+                  .with('OUTLOOK', () => 'Outlook / Microsoft 365')
+                  .with('IMAP', () => 'IMAP / SMTP')
+                  .exhaustive(() => 'Other email')}
+                <Show when={props.link.provider !== 'GMAIL'}>
+                  <BetaBadge />
+                </Show>
               </span>
-            )}
-          </Show>
-          <Show when={ENABLE_INBOX_SYNC_STATUS && !props.link.mailbox_issue}>
-            <div class="min-h-5 min-w-24">
-              <Switch
-                fallback={
-                  <Show when={props.link.sync_status !== SyncStatus.UP_TO_DATE}>
-                    <span
-                      class="flex items-center gap-1 text-xs"
-                      classList={{
-                        'text-failure': isSyncFailure(props.link.sync_status),
-                        'text-ink-muted': !isSyncFailure(
-                          props.link.sync_status
-                        ),
-                      }}
-                    >
-                      <Show
-                        when={props.link.sync_status === SyncStatus.SYNCING}
-                      >
-                        <ArrowsClockwiseIcon class="size-3 animate-spin" />
-                      </Show>
-                      {syncStatusLabel(props.link.sync_status)}
-                    </span>
-                  </Show>
+              <Show
+                when={
+                  (!props.link.needs_reauth ||
+                    props.link.mailbox_issue === 'credentials_unreadable') &&
+                  props.link.mailbox_issue
                 }
               >
-                {/* Live backfill progress (connection gateway) wins over the coarse
+                {(issue) => (
+                  <span class="text-xs/5 text-failure">
+                    {mailboxIssueText(issue())}
+                  </span>
+                )}
+              </Show>
+              <Show when={props.link.unreadable_messages}>
+                {(count) => (
+                  <span class="text-xs/5 text-ink-muted">
+                    {count() === 1
+                      ? '1 message could not be read'
+                      : `${count()} messages could not be read`}
+                  </span>
+                )}
+              </Show>
+              <Show
+                when={ENABLE_INBOX_SYNC_STATUS && !props.link.mailbox_issue}
+              >
+                <div class="min-h-5 empty:hidden">
+                  <Switch
+                    fallback={
+                      <Show
+                        when={props.link.sync_status !== SyncStatus.UP_TO_DATE}
+                      >
+                        <span
+                          class="flex min-h-5 items-center gap-1 text-xs"
+                          classList={{
+                            'text-failure': isSyncFailure(
+                              props.link.sync_status
+                            ),
+                            'text-ink-muted': !isSyncFailure(
+                              props.link.sync_status
+                            ),
+                          }}
+                        >
+                          <Show
+                            when={props.link.sync_status === SyncStatus.SYNCING}
+                          >
+                            <ArrowsClockwiseIcon class="size-3 animate-spin" />
+                          </Show>
+                          {syncStatusLabel(props.link.sync_status)}
+                        </span>
+                      </Show>
+                    }
+                  >
+                    {/* Live backfill progress (connection gateway) wins over the coarse
                   sync_status while a backfill is actively running. */}
-                <Match when={getBackfillProgress(props.link.id)}>
-                  {(progress) => <BackfillProgressBar progress={progress()} />}
-                </Match>
-              </Switch>
+                    <Match when={getBackfillProgress(props.link.id)}>
+                      {(progress) => (
+                        <BackfillProgressBar progress={progress()} />
+                      )}
+                    </Match>
+                  </Switch>
+                </div>
+              </Show>
             </div>
-          </Show>
+          </div>
         </div>
         <div class="flex max-w-full flex-wrap items-center gap-2 shrink-0">
           <Show
