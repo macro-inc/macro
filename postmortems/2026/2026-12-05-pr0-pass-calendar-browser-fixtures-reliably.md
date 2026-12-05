@@ -13,6 +13,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/TeamOooMemberPicker.tsx"
   - "apps/web/src/features/calendar/browser-test/colors.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/menus.browser.e2e.ts"
+  - "apps/web/src/features/calendar/browser-test/menus.tsx"
   - "apps/web/src/features/calendar/browser-test/team-ooo-picker.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/vite.config.ts"
   - "apps/web/src/features/calendar/utils/open-event-outside-press.ts"
@@ -42,7 +43,8 @@ to an action.
 
 The menu test escaped a nested tree three times, which also closed the composer
 host. Another test matched direct text on an item whose Organizer label is in a
-child span. The axis test treated a wider gutter as mandatory even when CI's
+child span. Its fixture overlapped the submenu with the trigger as it opened,
+intercepting the hover. The axis test required a wider gutter even when CI's
 fallback fonts fit within 46 px. The fixture Vite configurations omitted the
 sandboxed-frame plugin, so dependency discovery could invalidate module URLs
 during navigation. The details test could sample placement before Floating UI
@@ -53,7 +55,8 @@ the picker could still be assigning initial focus.
 
 Clear dismissal suppression on the next press and let the desktop teammate
 popover own its initial focus. Scope the menu tests to the correct host and
-accessible item. Test the localized gutter's actual fit and alignment. Register
+accessible item, then overlap the people submenu once open. Test the localized
+gutter's actual fit and alignment. Register
 the fixture bundling plugin and reuse the existing resilient fixture loader.
 Wait for the expanded popover to fit and for color-picker autofocus before
 typing, then verify that the calendar color was saved and painted.

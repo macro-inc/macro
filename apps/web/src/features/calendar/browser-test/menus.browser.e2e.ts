@@ -254,6 +254,11 @@ test.describe('calendar menu portal stacking', () => {
     const child = page
       .locator('[data-calendar-search-filters]')
       .filter({ has: field });
+    // The submenu opens beside its parent. Move it over the parent after
+    // hovering so it cannot cover the trigger while Playwright hovers it.
+    await child.evaluate((element) => {
+      element.style.marginLeft = '-85px';
+    });
     await expectFrontAtOverlap(root, child);
     await field.fill('test@example.invalid');
     await expect(
