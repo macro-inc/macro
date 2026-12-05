@@ -16,7 +16,7 @@ const NIL_ENTITY_ID = '00000000-0000-0000-0000-000000000000';
 // excluded by a filter on the nil id. Initiatives, database rows, CRM
 // contacts, agent sessions and pull requests are opt-in: a filter selects
 // them only by naming them.
-const NO_DEFAULT_KINDS = {
+export const NO_DEFAULT_KINDS = {
   calendarEventFilter: { literal: { id: NIL_ENTITY_ID } },
   documentFilter: { literal: { id: NIL_ENTITY_ID } },
   projectFilter: { literal: { projectIdSelf: NIL_ENTITY_ID } },
@@ -55,8 +55,8 @@ const KIND_FILTER_BY_TYPENAME: Readonly<Record<string, KindFilter>> = {
   GraphqlSoupForeignEntity: 'foreignEntityFilter',
 };
 
-// A filter on the nil id selects nothing, and so does one that requires it.
-function selectsNothing(expr: unknown): boolean {
+/** A filter on the nil id selects nothing, and so does one that requires it. */
+export function selectsNothing(expr: unknown): boolean {
   if (typeof expr !== 'object' || expr === null) return false;
   if ('tree' in expr) return selectsNothing(expr.tree);
   if ('literal' in expr)

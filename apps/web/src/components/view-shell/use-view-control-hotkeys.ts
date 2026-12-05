@@ -1,3 +1,4 @@
+import { listFindEnabled } from '@app/components/list/find/use-list-find-hotkeys';
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import type { HotkeyToken } from '@core/hotkey/tokens';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -27,7 +28,8 @@ export function useViewControlHotkeys(options: UseViewControlHotkeysOptions) {
     hotkey: ValidHotkey,
     hotkeyToken: HotkeyToken,
     action: ViewControlHotkeyAction | undefined,
-    registrationType: 'add' | 'override' = 'override'
+    registrationType: 'add' | 'override' = 'override',
+    available: () => boolean = () => true
   ) => {
     if (!action) return;
 
@@ -36,14 +38,24 @@ export function useViewControlHotkeys(options: UseViewControlHotkeysOptions) {
       hotkeyToken,
       scopeId: options.scopeId,
       description: action.description,
-      condition: () => isEnabled() && (action.condition?.() ?? true),
+      condition: () =>
+        isEnabled() && available() && (action.condition?.() ?? true),
       keyDownHandler: () => action.run() !== false,
       registrationType,
-      runWithInputFocused: hotkey === 'cmd+f',
+      runWithInputFocused: hotkey === 'cmd+f' || hotkey === 'shift+cmd+f',
     }).withGroup(group);
   };
 
   registerAction('cmd+f', TOKENS.soup.openSearch, options.search, 'add');
+  // Where a list mounts its find (`useListFindHotkeys`), Cmd+F finds and the
+  // search box moves here; elsewhere both keys open the search box.
+  registerAction(
+    'shift+cmd+f',
+    TOKENS.soup.searchList,
+    options.search,
+    'add',
+    listFindEnabled
+  );
   registerAction('f', TOKENS.soup.filter, options.filter);
   registerAction('s', TOKENS.soup.sort, options.sort);
 

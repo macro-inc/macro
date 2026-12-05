@@ -5,6 +5,7 @@ import {
   type VirtualizerHandle,
   type VirtualizerProps,
 } from 'virtua/solid';
+import { LIST_FIND_KEY_ATTRIBUTE } from './find/list-find-highlight';
 import { getStickyHeader, getStickyScrollOptions } from './sticky-header';
 
 type VirtualItemProps = {
@@ -18,6 +19,8 @@ type StickyVirtualizerProps<T> = Omit<VirtualizerProps<T>, 'as' | 'item'> & {
   isSticky?: (item: T) => boolean;
   /** Persistent viewport chrome, distinct from the in-flow startMargin. */
   stickyInset?: number;
+  /** A row's Cmd+F key, set as `data-list-find-key` on its element. */
+  findKey?: (item: T) => string | undefined;
 };
 
 /** Retains the real current header, rather than rendering a second overlay. */
@@ -80,6 +83,9 @@ export function StickyVirtualizer<T>(props: StickyVirtualizerProps<T>) {
     return (
       <div
         ref={item.ref}
+        {...{
+          [LIST_FIND_KEY_ATTRIBUTE]: props.findKey?.(props.data[item.index]),
+        }}
         class={item.index === pinned() ? 'bg-panel' : undefined}
         style={{
           ...item.style,

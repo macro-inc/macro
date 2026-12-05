@@ -13,6 +13,8 @@ export default defineConfig({
     headless: true,
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      // The list find suite reads the heap (S4) after a forced collection.
+      args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'],
     },
   },
   webServer: {

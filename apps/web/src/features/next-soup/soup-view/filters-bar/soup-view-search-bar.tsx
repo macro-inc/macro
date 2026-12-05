@@ -1,3 +1,4 @@
+import { listFindEnabled } from '@app/components/list/find/use-list-find-hotkeys';
 import { goToFirstRow } from '@app/components/view-shell/list-search-keys';
 import {
   type SearchOperatorCompletion,
@@ -282,18 +283,31 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     { default: '' }
   );
   let controls: EditorControls | undefined;
+  const focusField = () => {
+    if (!controls) return false;
+    controls.focus();
+    controls.getLexical().update(() => $selectAll());
+    return true;
+  };
+  // With find in lists, Cmd+F finds in the results (`useListFindHotkeys`
+  // runs first) and Cmd+Shift+F takes the query field.
   const hotkey = registerHotkey({
     hotkey: 'cmd+f',
     scopeId: panel.splitHotkeyScope,
     registrationType: 'add',
     description: 'Search',
     runWithInputFocused: true,
-    keyDownHandler: () => {
-      if (!controls) return false;
-      controls.focus();
-      controls.getLexical().update(() => $selectAll());
-      return true;
-    },
+    keyDownHandler: focusField,
+  });
+  const listSearchHotkey = registerHotkey({
+    hotkey: 'shift+cmd+f',
+    hotkeyToken: TOKENS.soup.searchList,
+    scopeId: panel.splitHotkeyScope,
+    registrationType: 'add',
+    description: 'Search',
+    runWithInputFocused: true,
+    condition: listFindEnabled,
+    keyDownHandler: focusField,
   });
   onMount(() => {
     const content = panel.handle.content();
@@ -350,7 +364,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         return true;
       }}
       leaveToResults={() => panel.panelRef()?.focus({ preventScroll: true })}
-      shortcut={hotkey.hotkey()}
+      shortcut={listFindEnabled() ? listSearchHotkey.hotkey() : hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
       }}

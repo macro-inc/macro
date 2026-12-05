@@ -40,6 +40,7 @@ export function Companies() {
                       <CrmListError onRetry={async () => retry()} />
                     )}
                     onOpenEntity={options.onOpenEntity}
+                    searchInList={options.searchInList}
                     rowEntry={{ component: CompanyListEntity, family: 'row' }}
                     listStart={<TutorialRow tutorial="crm" />}
                     listHeader={
@@ -64,6 +65,7 @@ export function Companies() {
                     <CrmListError onRetry={async () => retry()} />
                   )}
                   onOpenEntity={options.onOpenEntity}
+                  searchInList={options.searchInList}
                   rowEntry={{ component: ContactListEntity, family: 'row' }}
                   listHeader={
                     <Show when={!isTouchDevice()}>

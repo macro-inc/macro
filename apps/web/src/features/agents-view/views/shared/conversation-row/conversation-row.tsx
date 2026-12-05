@@ -18,6 +18,14 @@ import type { AgentConversationEntity } from '../../../core/recent-conversations
 import { conversationCodeDetails } from '../../../queries/conversation-code-details';
 import { ConversationCodeLink } from '../conversation-code-link/conversation-code-link';
 
+/** The title a conversation's row shows, a placeholder when it has none. */
+export function conversationRowTitle(conversation: AgentConversationEntity) {
+  if (conversation.name) return conversation.name;
+  return conversation.type === 'agent_session'
+    ? t('agentWork.untitledConversation')
+    : t('agentWork.untitledChat');
+}
+
 export function ConversationRow(props: {
   conversation: AgentConversationEntity;
   mode: AgentsMode;
@@ -41,16 +49,10 @@ export function ConversationRow(props: {
     props.conversation.type === 'agent_session' && props.mode === 'code'
       ? conversationCodeDetails(props.conversation)
       : undefined;
-  const title = () =>
-    props.conversation.name ||
-    (props.conversation.type === 'agent_session'
-      ? t('agentWork.untitledConversation')
-      : t('agentWork.untitledChat'));
-
   return (
     <ConversationRowRoot
       id={props.conversation.id}
-      title={title()}
+      title={conversationRowTitle(props.conversation)}
       kind={props.mode}
       state={state()}
       failed={failed()}

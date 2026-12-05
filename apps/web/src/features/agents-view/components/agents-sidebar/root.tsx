@@ -8,7 +8,8 @@ export function AgentsSidebarRoot(
 ) {
   return (
     <AgentsSidebarContext.Provider value={props}>
-      <ViewSidebar.Root aria-label={t('agentWork.navigation')}>
+      {/* Relative for the list find bar the sidebar shows over its header. */}
+      <ViewSidebar.Root class="relative" aria-label={t('agentWork.navigation')}>
         {props.children}
       </ViewSidebar.Root>
     </AgentsSidebarContext.Provider>

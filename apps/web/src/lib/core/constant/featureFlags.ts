@@ -1186,3 +1186,14 @@ export const enableWholeDayDates = defineFlag({
   env: 'ENABLE_WHOLE_DAY_DATES',
   default: onInDev,
 });
+
+/**
+ * Cmd+F in a list finds within exactly the list on screen (its filters, sort
+ * and grouping): it highlights and scrolls, never changes the list. The list's
+ * own search box moves to Cmd+Shift+F. Off keeps Cmd+F on the search box.
+ */
+export const findInViewLists = defineFlag({
+  key: 'find-in-view-lists',
+  env: 'FIND_IN_VIEW_LISTS',
+  default: onInDev,
+});
