@@ -2848,11 +2848,31 @@ async fn attachment_references_returns_channel_reference_for_participant(
     fixtures(path = "../../../fixtures", scripts("channels_repo"))
 )]
 async fn batch_preview_omits_missing_channels(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = repo(pool);
     let missing = Uuid::from_u128(0x00000000_0000_0000_0000_0000000099ff);
-    let rows = repo(pool)
-        .batch_get_channel_previews(&[CH1.to_string(), missing.to_string()], USER_A, None)
+    let rows = repo
+        .batch_get_channel_previews(
+            &[CH1.to_string(), missing.to_string(), "not-a-uuid".into()],
+            USER_A,
+            None,
+        )
         .await?;
-
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].info.id, CH1);
+    // UUID parsing must not make noncanonical strings resolve differently.
+    assert!(
+        repo.batch_get_channel_previews(&[CH1.simple().to_string()], USER_A, None)
+            .await?
+            .is_empty()
+    );
+    let mut large_request: Vec<_> = (0..501)
+        .map(|i| Uuid::from_u128(0x100 + i).to_string())
+        .collect();
+    large_request.insert(0, CH1.to_string());
+    large_request.push(CH1.to_string());
+    let rows = repo
+        .batch_get_channel_previews(&large_request, USER_A, None)
+        .await?;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].info.id, CH1);
     Ok(())

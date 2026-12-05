@@ -29653,6 +29653,33 @@ export type GetCallParticipantsResponses = {
 
 export type GetCallParticipantsResponse = GetCallParticipantsResponses[keyof GetCallParticipantsResponses];
 
+export type GetCallSharePermissionsData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/permissions';
+};
+
+export type GetCallSharePermissionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallSharePermissionsError = GetCallSharePermissionsErrors[keyof GetCallSharePermissionsErrors];
+
+export type GetCallSharePermissionsResponses = {
+    200: SharePermissionV2;
+};
+
+export type GetCallSharePermissionsResponse = GetCallSharePermissionsResponses[keyof GetCallSharePermissionsResponses];
+
 export type GetCallRecordingData = {
     body?: never;
     path: {
