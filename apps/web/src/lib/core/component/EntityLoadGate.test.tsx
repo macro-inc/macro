@@ -45,7 +45,7 @@ let dispose: (() => void) | undefined;
 
 function renderGate<Data>(
   result: EntityLoadResult<Data>,
-  loadingFallback?: JSX.Element
+  loadingFallback: JSX.Element = 'Loading'
 ): HTMLElement {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -125,6 +125,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback="Loading"
           result={{
             data: () => undefined,
             error: () => undefined,
@@ -268,6 +269,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -301,6 +303,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -333,6 +336,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -363,6 +367,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -394,6 +399,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',

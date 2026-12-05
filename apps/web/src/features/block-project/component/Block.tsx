@@ -12,6 +12,7 @@ import { SoupContextProvider } from '@app/features/next-soup/soup-context';
 import { SoupViewList } from '@app/features/next-soup/soup-view/soup-view';
 import { SoupViewContextProvider } from '@app/features/next-soup/soup-view/soup-view-context';
 import type { SoupViewMembership } from '@app/features/next-soup/soup-view/soup-view-item-filter';
+import { t } from '@app/lib/i18n';
 import { getIsSpecialProject } from '@block-project/isSpecial';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitPanelContext } from '@components/app/split-layout/context';
@@ -30,6 +31,7 @@ import {
   uploadFiles,
 } from '@core/util/upload';
 import { refetchResources } from '@service-storage/util/refetchResources';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Component, createSignal, Show } from 'solid-js';
 import { MobileProjectHeader } from '../views/mobile/project-header';
 import { ProjectHeader } from '../views/project-header';
@@ -96,7 +98,9 @@ const Block: Component = () => {
   });
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={<Skeleton.Pane label={t('common.loading')} />}
+    >
       <div
         class="size-full flex flex-col relative"
         use:fileFolderDrop={{

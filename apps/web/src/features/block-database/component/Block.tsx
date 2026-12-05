@@ -1,6 +1,7 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { toQuerySchema } from '@app/features/database-query/queries/query-source';
+import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
@@ -33,6 +34,7 @@ import { useDatabaseTableChangedSync } from '@queries/storage/databases-sync';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { okAsync } from 'neverthrow';
 import {
   type Component,
@@ -412,7 +414,9 @@ const Block: Component = () => {
   }
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={<Skeleton.Table label={t('common.loading')} />}
+    >
       <DatabasePageShell>
         <DatabaseSidePanelSections
           databaseId={databaseId}
