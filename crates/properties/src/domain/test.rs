@@ -2303,6 +2303,16 @@ async fn test_link_subtasks_error_propagates() {
 #[tokio::test]
 async fn test_get_property_value_returns_value_when_exists() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     let prop_id = Uuid::from_u128(0xdeadbeef_dead_beef_dead_beefdeadbeef);
 
@@ -2329,6 +2339,16 @@ async fn test_get_property_value_returns_value_when_exists() {
 #[tokio::test]
 async fn test_get_property_value_returns_none_when_not_attached() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     repo.expect_get_entity_property_value()
         .returning(|_, _, _| Box::pin(async { Ok(None) }));
@@ -2350,6 +2370,16 @@ async fn test_get_property_value_returns_none_when_not_attached() {
 #[tokio::test]
 async fn test_get_property_value_error_path() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     repo.expect_get_entity_property_value()
         .returning(|_, _, _| Box::pin(async { Err(anyhow!("db error")) }));
@@ -2373,6 +2403,18 @@ async fn requested_property_values_use_the_authorized_storage_entity() {
     let task_id = Uuid::from_u128(0xBEEF);
     let requested = Uuid::from_u128(0xCAFE);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definitions()
+        .withf(move |ids| ids == [requested])
+        .returning(move |_| {
+            Box::pin(async move {
+                Ok(vec![property_definition_for_event(
+                    requested,
+                    "Personal field",
+                    DataType::String,
+                    false,
+                )])
+            })
+        });
     repo.expect_get_document_sub_types()
         .withf(move |ids| ids == [task_id])
         .returning(move |_| {
@@ -2557,6 +2599,16 @@ async fn entity_property_event_delete_permission_failure_publishes_nothing() {
 #[tokio::test]
 async fn entity_property_event_delete_uses_lookup_snapshot_and_requested_id() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     let entity_property_id = Uuid::from_u128(0xC3);
     let property_definition_id = Uuid::from_u128(0xA1);
 
@@ -2603,6 +2655,16 @@ async fn entity_property_event_delete_uses_lookup_snapshot_and_requested_id() {
 async fn entity_property_event_delete_repository_failure_publishes_nothing() {
     let entity_property_id = Uuid::from_u128(0xE720);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_lookup_entity_property().return_once(|_| {
         Box::pin(async {
             Ok(Some(models_properties::EntityPropertyReference {
@@ -3194,6 +3256,16 @@ async fn entity_property_event_remove_option_uses_full_mutation_snapshot() {
         previous_value: None,
     };
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_remove_entity_property_option()
         .withf(move |entity_id, entity_type, prop, opt| {
             entity_id == "doc1"
@@ -3238,6 +3310,16 @@ async fn entity_property_event_remove_option_no_mutation_publishes_nothing() {
     let def_id = Uuid::from_u128(0xE732);
     let option_id = Uuid::from_u128(0xE733);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_remove_entity_property_option()
         .return_once(|_, _, _, _| Box::pin(async { Ok(None) }));
     let event_broker = RecordingEventBroker::default();
@@ -3503,6 +3585,16 @@ async fn canonical_document_task_read_uses_task_storage_type() {
     let task_id = Uuid::from_u128(0xBEEF);
     let property_id = Uuid::from_u128(0xCAFE);
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
 
     repo.expect_get_document_sub_types()
         .withf(move |ids| ids == [task_id])
@@ -3623,17 +3715,11 @@ async fn mixed_document_bulk_read_batches_subtypes_and_returns_canonical_keys() 
 }
 
 #[tokio::test]
-async fn entity_properties_cleared_event_publishes_once_for_authenticated_and_internal_actors() {
-    let cases = [
-        (
-            edit_receipt("doc1", EntityType::Document),
-            serde_json::json!(caller_user_id()),
-        ),
-        (
-            EditReceipt::dangerously_assert_internal_user("doc1", AccessEntityType::Document),
-            serde_json::Value::Null,
-        ),
-    ];
+async fn entity_properties_cleared_event_publishes_once_for_internal_cleanup() {
+    let cases = [(
+        EditReceipt::dangerously_assert_internal_user("doc1", AccessEntityType::Document),
+        serde_json::Value::Null,
+    )];
 
     for (access, expected_actor) in cases {
         let mut repo = MockPropertiesRepo::new();
@@ -3674,7 +3760,10 @@ async fn entity_properties_cleared_event_repository_failure_publishes_nothing() 
     let service = service_with_event_broker(repo, event_broker.clone());
 
     let result = service
-        .delete_entity_properties(&edit_receipt("doc1", EntityType::Document))
+        .delete_entity_properties(&EditReceipt::dangerously_assert_internal_user(
+            "doc1",
+            AccessEntityType::Document,
+        ))
         .await;
 
     assert!(result.is_err());

@@ -151,7 +151,10 @@ not shared across `zfs send`.
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
+  cache bucket, and builds the rollout CLI. Whatever the build job built
+  (also when it failed or timed out) is pushed to the Nix binary cache, so the
+  next build substitutes it; a cold cache can take hours, within the job's
+  five-hour limit. The in-VPC migrator runner verifies
   the CLI's checksum and uses it to record the upgrade.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. The harness's upgrade pass stages the image on each

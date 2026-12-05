@@ -39,6 +39,7 @@ tables here.
   the bundle's presigned URL. The operator runs the fixed guest helper as root (Firecracker
   mTLS, or `docker exec -u 0` locally).
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
+- `computers/guest.rs` (claim, `/computers/guest/ws`): public, dark; renewal closes 4401/4409.
 
 ## Checks
 

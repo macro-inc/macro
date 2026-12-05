@@ -41,17 +41,15 @@ ports = []
 # (`teammates_admin runtime publish`), without the rest of the adapters.
 release-bucket = [
   "dep:aws-sdk-s3",
-  "dep:hex",
   "dep:macro_aws_config",
   "dep:ruzstd",
-  "dep:sha2",
   "dep:tempfile",
   "tokio/fs",
 ]
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
-schema = ["dep:utoipa", "computer_id/schema"]
+schema = ["dep:utoipa", "computer_id/schema", "teammate_guest_protocol/schema"]
 
 [dependencies]
 aws-sdk-s3 = { workspace = true, optional = true }
@@ -65,14 +63,15 @@ entity_access = { path = "../entity_access", optional = true, default-features =
 feature_flags = { path = "../feature_flags" }
 firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
 futures = { workspace = true }
-hex = { workspace = true, optional = true }
 harness_id = { path = "../harness_id" }
+hex = { workspace = true }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 macro_aws_config = { path = "../macro_aws_config", optional = true, features = ["s3"] }
 macro_env = { path = "../macro_env", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
+rand = { workspace = true }
 rootcause = { workspace = true }
 semver = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
@@ -81,10 +80,11 @@ tracing-opentelemetry = { workspace = true }
 serde = { workspace = true }
 ruzstd = { workspace = true, optional = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true, optional = true }
+sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }
 nom = { workspace = true }
 strum = { workspace = true }
+teammate_guest_protocol = { path = "../teammate_guest_protocol" }
 tempfile = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
@@ -98,8 +98,6 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
-hex = { workspace = true }
-sha2 = { workspace = true }
 tokio-tungstenite = { workspace = true }
 firecracker_host_api = { path = "../firecracker_host_api", features = ["client", "test-support"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
