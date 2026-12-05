@@ -178,7 +178,7 @@ export function parseExecutionPermission(
     );
     // Only methods the SDK doesn't know: the ordinary failed call shows the
     // gate's text, which names them.
-    if (known.length === 0) return undefined;
+    if (known.length === 0 && data.methods.length > 0) return undefined;
     return { status: 'blocked', methods: known };
   }
   if (data.status !== 'allowed') return data;
