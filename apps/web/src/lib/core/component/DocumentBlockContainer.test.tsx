@@ -34,7 +34,6 @@ vi.mock('./AccessErrorViews/Unauthorized', () => ({
 vi.mock('./AccessErrorViews/NotFound', () => ({ default: () => null }));
 vi.mock('./AccessErrorViews/Gone', () => ({ default: () => null }));
 vi.mock('./EntityLoadGate', () => ({ LoadErrorPanel: () => null }));
-vi.mock('./LoadingSpinner', () => ({ LoadingPanel: () => null }));
 vi.mock('./PreviewPendingPanel', () => ({
   PreviewPendingPanel: (props: { documentId: string; onRetry: () => void }) => (
     <button onClick={() => props.onRetry()}>
