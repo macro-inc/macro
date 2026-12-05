@@ -1,0 +1,7 @@
+target
+artifacts
+coverage
+Cargo.lock
+# The fuzzer writes new inputs into corpus/<target>/; commit only chosen seeds.
+corpus/*/*
+!corpus/*/seed-*

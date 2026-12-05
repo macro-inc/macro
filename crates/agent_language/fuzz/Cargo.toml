@@ -1,0 +1,47 @@
+# cargo-fuzz targets, outside the workspace (libFuzzer needs nightly flags).
+# From the repository root: `just agent-language-fuzz`; see ../TESTING.md.
+[package]
+edition = "2024"
+name = "agent_language_fuzz"
+publish = false
+version = "0.0.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+agent_language = { path = "..", features = ["generate"] }
+arbitrary = "1.4.2"
+libfuzzer-sys = "0.4"
+
+# Not a member of the root workspace.
+[workspace]
+
+[lib]
+doc = false
+path = "src/lib.rs"
+test = false
+
+[[bin]]
+doc = false
+name = "parse_bytes"
+path = "fuzz_targets/parse_bytes.rs"
+test = false
+
+[[bin]]
+doc = false
+name = "parse_structured"
+path = "fuzz_targets/parse_structured.rs"
+test = false
+
+[[bin]]
+doc = false
+name = "analyze_structured"
+path = "fuzz_targets/analyze_structured.rs"
+test = false
+
+[[bin]]
+doc = false
+name = "roundtrip"
+path = "fuzz_targets/roundtrip.rs"
+test = false

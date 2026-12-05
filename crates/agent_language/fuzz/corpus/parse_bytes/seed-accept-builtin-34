@@ -1,0 +1,3 @@
+export async function main({ macro, session, execution, module }: CodeContext) {
+  const value = Date.UTC(2000, 0, 1); return { data: value };
+}
