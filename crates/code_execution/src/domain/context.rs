@@ -99,7 +99,8 @@ const SDK_EXECUTION: &str = r#"
 /// Every name the SDK kind table says a program may use as a type (SDK
 /// classes, `Macro`, the shapes that aren't plain data), declared ambient:
 /// the SDK language imports nothing, so `item: Task` must resolve without
-/// an import.
+/// an import. Each alias is `@ts-ignore`d: a listed name the SDK's root
+/// doesn't export reads as `any` instead of failing every program's check.
 static SDK_TYPES: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     let names = sdk_catalog::embedded()
         .map(|table| table.data().types.keys().cloned().collect::<Vec<_>>())
@@ -109,7 +110,7 @@ static SDK_TYPES: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         .unwrap_or_default();
     names
         .iter()
-        .map(|name| format!("  type {name} = import('@macro-inc/sdk').{name};\n"))
+        .map(|name| format!("  // @ts-ignore\n  type {name} = import('@macro-inc/sdk').{name};\n"))
         .collect()
 });
 
