@@ -229,30 +229,35 @@ pub(crate) trait GuestPresenceEvents: Send + Sync {
     fn disconnected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()>;
 }
 
+/// The environment's desired release and its bundle; `None` before one is
+/// set.
+pub(crate) type DesiredBundleOf = Arc<
+    dyn Fn()
+            -> futures::future::BoxFuture<'static, Result<Option<DesiredBundle>, rootcause::Report>>
+        + Send
+        + Sync,
+>;
+
+/// Record that a computer's guest installed a release as its first runtime;
+/// whether it was recorded.
+pub(crate) type RecordFirstRuntime = Arc<
+    dyn Fn(
+            ComputerId,
+            semver::Version,
+        ) -> futures::future::BoxFuture<'static, Result<bool, rootcause::Report>>
+        + Send
+        + Sync,
+>;
+
 /// The runtime a guest with none installs, and where its install is
 /// recorded.
 #[derive(Clone)]
 pub(crate) struct DesiredRuntime {
-    /// The environment's desired release and its bundle; `None` before one
-    /// is set.
-    pub bundle: Arc<
-        dyn Fn() -> futures::future::BoxFuture<
-                'static,
-                Result<Option<DesiredBundle>, rootcause::Report>,
-            > + Send
-            + Sync,
-    >,
-    /// Record that a computer's guest installed a release as its first
-    /// runtime, so the release rollout counts the computer on it rather than
-    /// sending it the same release again. Whether it was recorded.
-    pub installed: Arc<
-        dyn Fn(
-                ComputerId,
-                semver::Version,
-            ) -> futures::future::BoxFuture<'static, Result<bool, rootcause::Report>>
-            + Send
-            + Sync,
-    >,
+    /// What a guest with no runtime installs.
+    pub bundle: DesiredBundleOf,
+    /// Records an applied install, so the release rollout counts the
+    /// computer on its release rather than sending it the same release again.
+    pub installed: RecordFirstRuntime,
 }
 
 /// A socket's deadlines: the protocol's, or a test's shorter ones.

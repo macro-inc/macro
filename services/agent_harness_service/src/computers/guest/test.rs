@@ -10,6 +10,7 @@ use hosted_runtimes::domain::guest::command::{
 use hosted_runtimes::domain::guest::{
     ClaimVerdict, GuestClaim, GuestCredentialId, GuestIdentity, GuestStore,
 };
+use hosted_runtimes::domain::runtime_update::RuntimeBundle;
 use teammate_guest_protocol::command::{
     Capability, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };
