@@ -1,0 +1,19 @@
+crates/agent_session/src/domain/service/test.rs
+  s_c8cd1a478013ea::t_5b01b57bb2d984 1778,1824
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95cb4ded849d6398fcc7f3bf44f50be266a930e3",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
