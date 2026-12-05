@@ -1,0 +1,29 @@
+packages/model-engine/AGENTS.md
+  s_c332e0c98236d1::t_1a1052c39813d5 28-30,56-58
+packages/model-engine/README.md
+  s_4b4723c5837477::t_140320007e41d6 118-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32c0f50eab519b2832fc5200b214dd675aaeec83",
+  "prompts": {},
+  "sessions": {
+    "s_4b4723c5837477": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3498d678-35dd-4072-b1a3-946b9aefe0c0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c332e0c98236d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f6c33c-6f60-4398-aa63-46936bb89b64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
