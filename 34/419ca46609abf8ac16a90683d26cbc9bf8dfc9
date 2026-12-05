@@ -1,0 +1,19 @@
+services/agent_harness_service/src/code_mode/permissions/test.rs
+  s_b00a6fa918a5f1::t_921b5ff353f4c7 229-269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "34419ca46609abf8ac16a90683d26cbc9bf8dfc9",
+  "prompts": {},
+  "sessions": {
+    "s_b00a6fa918a5f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e1cafcf-3c12-4464-8ac8-d3546bc25bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
