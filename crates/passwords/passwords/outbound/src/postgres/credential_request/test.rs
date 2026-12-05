@@ -1,17 +1,15 @@
 //! Live-database regressions for credential requests and their answers.
 use super::*;
-use crate::{
-    domain::{
-        agent::{
-            AgentAction, StoredRequestStatus,
-            ports::{
-                AccessTransition, AgentRepository, Expected, NewRequest, RequestLimits,
-                RequestOutcome,
-            },
+use crate::postgres::test::support::folder_fixture;
+use passwords_core::{
+    agent::{
+        AgentAction, StoredRequestStatus,
+        ports::{
+            AccessTransition, AgentRepository, Expected, NewRequest, RequestLimits,
+            RequestOutcome,
         },
-        models::{Grant, GranteeKind, Permission},
     },
-    outbound::postgres::test::support::folder_fixture,
+    models::{Grant, GranteeKind, Permission},
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
