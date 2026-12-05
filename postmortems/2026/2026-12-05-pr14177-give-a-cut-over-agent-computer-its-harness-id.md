@@ -13,7 +13,15 @@ crates:
 paths:
   - "crates/harnesses/src/domain/ports.rs"
   - "crates/harnesses/src/domain/service.rs"
+  - "crates/hosted_runtimes/src/domain/fakes.rs"
   - "crates/hosted_runtimes/src/domain/guest/command.rs"
+  - "crates/hosted_runtimes/src/domain/operator.rs"
+  - "crates/hosted_runtimes/src/domain/ports.rs"
+  - "crates/hosted_runtimes/src/outbound/pg.rs"
+  - "crates/hosted_runtimes/src/outbound/pg/guests.rs"
+  - "crates/hosted_runtimes/src/outbound/pg/test.rs"
+  - "crates/hosted_runtimes/src/outbound/pg/test/guests.rs"
+  - "crates/macro_db_client/migrations/20261206000000_hosted_runtime_harness_backfill.sql"
   - "crates/teammate_guest_protocol/src/command.rs"
   - "crates/teammate_guest_protocol/src/test.rs"
   - "docs/design/agent-teammates-captcha.md"
@@ -41,39 +49,55 @@ source: written
 
 ## Symptom
 
-When an agent teammate on a computer cut over to the guest daemon handed a
-captcha to its owner, the hand-off came without the screen take-over link.
-Nothing failed loudly: the agent just had no `screen` link to give.
+Two symptoms on agent computers cut over to the guest daemon:
+
+- A captcha the agent handed to its owner came without the screen take-over
+  link. Nothing failed loudly: the agent just had no `screen` link to give.
+- The web app's screen view couldn't find the computer behind the screen
+  (`route-views.tsx` matches `computer.harnessId`), so the controls that
+  need the computer, such as Turn on, had nothing to act on.
 
 ## Root cause
 
-The captcha builds the link from `state/harness-id` in the agent's home. The
-harness wrote that file over the fleet's root exec (`record_harness`), but
-only after a harnessd connect. Agent computers on the guest daemon run no
-harnessd, so the write never happened, and #14175 then deleted the writer
-along with the other exec scripts. Nothing gave the agent the id another way.
-The id itself still existed: each enrollment pairs a `harnesses` row for the
-computer, and the screen's routes and the web app's links name that row.
-`hosted_runtime.harness_id` is empty on these computers, but it is only the
-back-pointer harnessd's claim records.
+After the cut-over, `hosted_runtime.harness_id` stayed NULL on agent
+computers. macrod's connect recorded it (`set_harness`), and agent computers
+on the guest daemon run no macrod. The guest's claim never recorded it in
+macrod's place. The `harnesses` row the enrollment pairs for the computer
+still existed, so the id was available.
+
+The captcha lost its link the same way. It builds the link from
+`state/harness-id`, which the harness wrote over the fleet's exec after a
+harnessd connect (`record_harness`). On these computers that write never
+happened, and #14175 then deleted the writer.
 
 ## Fix
 
-A new guest command, `screen.identify { harnessId }` (a uuid), with its own
-capability, so the protocol version stays the same. On every connect of a
-guest that lists the capability, the harness sends the computer's live
-harness, looked up by `computer_id`. The daemon writes the id plus a newline
-to `state/harness-id`, the format the captcha already reads, through the
-agent home's safe replace, and skips the write when the file already holds
-the id.
+- A granted guest claim records the computer's live harness in the claim's
+  transaction, the one its enrollment paired (`harnesses.computer_id`, not
+  released).
+- A migration backfills `hosted_runtime.harness_id` from that row where it
+  is NULL. Rerunning it changes nothing.
+- The Claude sign-in refresh now reads only a person's computers
+  (`awake_person_computers`). Agent computers rejoin the awake list, and
+  they have no harnessd to ask.
+- A new guest command, `screen.identify { harnessId }`, with its own
+  capability so the protocol version stays the same. The harness sends it
+  on every connect, and the daemon writes the id plus a newline to
+  `state/harness-id` through the agent home's safe replace.
 
 ## How it was found
 
-Reading the cut-over code: `record_harness` was deleted and still had a
-reader in the captcha.
+Reading the cut-over code: `record_harness` was deleted and the captcha still
+read its file. A dev database showed `harness_id` NULL on cut-over computers
+whose `harnesses` rows were live.
 
 ## Prevention
 
+- pg tests:
+  - a granted claim records the live harness, and a refused claim records
+    nothing;
+  - the backfill fills only a NULL harness from a live row and is idempotent;
+  - the sign-in refresh leaves agent computers out.
 - A harness socket test: a guest with the capability is sent its harness id
   on connect, and a guest without it is never looked up.
 - Daemon tests for the file's contents, the skipped rewrite and a planted
