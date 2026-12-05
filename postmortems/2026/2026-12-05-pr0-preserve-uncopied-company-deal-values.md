@@ -18,11 +18,15 @@ paths:
   - "apps/docs/concepts/properties.mdx"
   - "apps/docs/product/crm.mdx"
   - "apps/web/src/features/crm/queries/companies.ts"
+  - "apps/web/src/features/crm/queries/company-visibility.test.tsx"
   - "apps/web/src/features/crm/queries/visibility-refresh.test.ts"
   - "apps/web/src/features/crm/queries/visibility-refresh.ts"
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"
   - "apps/web/src/features/property/utils/builtInSuggestion.test.ts"
   - "apps/web/src/features/property/utils/company-deal-fields.ts"
+  - "apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts"
+  - "apps/web/src/lib/service-clients/service-storage/crm-visibility.test.ts"
+  - "apps/web/src/lib/service-clients/service-storage/crm-visibility.ts"
   - "crates/crm/AGENTS.md"
   - "crates/crm/SALES_BACKFILL.md"
   - "crates/crm/src/domain/companies_repo.rs"
@@ -72,8 +76,9 @@ Keep uncopied values readable under existing entity access. Copy an archived
 deal only during transactional restore, and retry visible values in bounded,
 committed batches. Hide only matching ledger snapshots and use recorded
 retirement ids for company catalogs; other entity values remain readable.
-Refresh the restored record's property and pipeline caches; disable edit/remove
-controls for frozen legacy fields.
+Refresh the restored record's property and pipeline caches, draining pre-write
+GraphQL requests before the final read. Disable edit/remove controls for frozen
+legacy fields.
 
 ## How it was found
 
@@ -82,7 +87,7 @@ Full diff review, read-only dev reproduction, and failing data/service regressio
 ## Prevention
 
 Regressions cover uncopied reads, same-name custom selects, restore idempotence,
-late source changes without overwriting pipeline edits, and restore rollback.
+late source changes without overwriting pipeline edits, restore rollback, and pending-read/session races.
 Database review checks narrowed restore plans with stale and fresh statistics.
 
 ## Prior art

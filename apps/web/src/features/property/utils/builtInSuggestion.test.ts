@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { isFrozenCompanyDealField } from './company-deal-fields';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import {
   builtInPropertyNamed,
   builtInPropertySuggestion,
 } from './builtInSuggestion';
+import { isFrozenCompanyDealField } from './company-deal-fields';
 
 it('suggests the built-in property a look-alike name duplicates', () => {
   expect(builtInPropertySuggestion('Contact')?.propertyDefinitionId).toBe(

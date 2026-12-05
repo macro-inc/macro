@@ -521,6 +521,8 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                   ]);
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
+                    !hidden &&
+                      cacheWrite.refreshCompanyDeals(companyId, refresh),
                     // A restore re-reads maintained lists too: restored
                     // records may be missing from the cache.
                     refreshActiveGraphqlSoupQueries({

@@ -9,6 +9,7 @@ import { crmKeys } from './keys';
 
 const cache = vi.hoisted(() => ({
   commit: vi.fn(async () => {}),
+  refreshCompanyDeals: vi.fn(async () => {}),
   isCurrent: () => true,
 }));
 vi.mock('@service-storage/crm-visibility', () => ({

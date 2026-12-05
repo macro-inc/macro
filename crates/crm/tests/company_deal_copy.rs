@@ -1458,25 +1458,51 @@ async fn renamed_mapped_stage_stays_readable_until_its_new_label_is_copied(pool:
     sqlx::query!("INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, 'Deal Stage', 'SELECT_STRING', false, false)", definition, team).execute(&pool).await.unwrap();
     let mapped = macro_uuid::generate_uuid_v7();
     sqlx::query!("INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, 'Lead', 0)", mapped, definition).execute(&pool).await.unwrap();
-    sqlx::query!("UPDATE team_crm_settings SET legacy_stage_ids = $2 WHERE team_id = $1", team,
-        json!({StageOption::Lead.uuid().to_string(): mapped})).execute(&pool).await.unwrap();
+    sqlx::query!(
+        "UPDATE team_crm_settings SET legacy_stage_ids = $2 WHERE team_id = $1",
+        team,
+        json!({StageOption::Lead.uuid().to_string(): mapped})
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let visible = company(&pool, team, false).await;
     stage(&pool, visible, StageOption::Lead).await;
     migrate(&pool).await.unwrap();
     let repo = PropertiesPgRepo::new(pool.clone());
-    assert_eq!(repo.copied_company_deal_properties(&[visible]).await.unwrap(),
-        vec![(visible, SystemPropertyKey::STAGE_UUID)]);
+    assert_eq!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap(),
+        vec![(visible, SystemPropertyKey::STAGE_UUID)]
+    );
     let original = copy(&pool, visible).await.unwrap();
 
-    sqlx::query!("UPDATE property_options SET string_value = 'Qualified' WHERE id = $1", mapped)
-        .execute(&pool).await.unwrap();
-    assert!(repo.copied_company_deal_properties(&[visible]).await.unwrap().is_empty());
+    sqlx::query!(
+        "UPDATE property_options SET string_value = 'Qualified' WHERE id = $1",
+        mapped
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap()
+            .is_empty()
+    );
     sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[visible])
-        .execute(&pool).await.unwrap();
+        .execute(&pool)
+        .await
+        .unwrap();
     let latest = copy(&pool, visible).await.unwrap();
     assert_ne!(original.row, latest.row);
     assert_eq!(cells(&pool, original.row).await["Stage"], json!("Lead"));
     assert_eq!(cells(&pool, latest.row).await["Stage"], json!("Qualified"));
-    assert_eq!(repo.copied_company_deal_properties(&[visible]).await.unwrap(),
-        vec![(visible, SystemPropertyKey::STAGE_UUID)]);
+    assert_eq!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap(),
+        vec![(visible, SystemPropertyKey::STAGE_UUID)]
+    );
 }
