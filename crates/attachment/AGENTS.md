@@ -4,8 +4,8 @@ The shared contract that turns a reference to any entity into AI-consumable
 content (`AttachmentService`, `Attachable`, XML formatting in `src/fmt.rs`), so
 AI tools and attachments behave alike in every domain. It depends on no domain
 crate: each implements `AttachmentService` in its own `inbound/attachment/`
-module, following the local skill
-[`WRITE_ATTACHMENT_SERVICE`](.agents/skills/WRITE_ATTACHMENT_SERVICE/SKILL.md).
+module, following the
+[`pattern-attachment`](../../.agents/skills/pattern-attachment/SKILL.md) skill.
 
 ## Gotchas
 

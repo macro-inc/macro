@@ -1,5 +1,7 @@
 # rate_limit
 
+Role model for `pattern-redis`; keep it exemplary, change the skill when you change the shape.
+
 Generic rate limiting over hashed keys in Redis. Callers build the key
 (`RateLimitKeyBuilder`) and pick the threshold; the crate never interprets it.
 

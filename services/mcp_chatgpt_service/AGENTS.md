@@ -1,5 +1,7 @@
 # mcp-chatgpt-worker
 
+Role model for `pattern-cloudflare-worker`; keep it exemplary, change the skill when you change the shape.
+
 The MCP server ChatGPT connects to: a Cloudflare Worker serving the tools
 `packages/sdk-mcp` generates from the SDK over stateless Streamable HTTP at
 `/mcp`. Each call runs the SDK as the bearer token's user, so the backend's

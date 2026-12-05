@@ -1,5 +1,7 @@
 # agent_mailbox
 
+Role model for `pattern-external-provider`; keep it exemplary, change the skill when you change the shape.
+
 Each agent teammate's own email inbox, made when the agent is created and
 hosted by a provider (DeadSimple) behind the `MailProvider` port. email_service
 hosts it; authentication_service provisions and releases it. Design:

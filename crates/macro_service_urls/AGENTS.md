@@ -1,5 +1,7 @@
 # macro_service_urls
 
+Role model for `pattern-typed-urls`; keep it exemplary, change the skill when you change the shape.
+
 Typed per-environment URLs for every Macro service and gateway
 (`service_url!` in `src/lib.rs`), with an `OVERRIDE_<NAME>` escape hatch. The
 table is hand-copied to TypeScript; follow

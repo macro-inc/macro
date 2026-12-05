@@ -1,5 +1,7 @@
 # agent_harness
 
+Role model for `pattern-notifications`; keep it exemplary, change the skill when you change the shape.
+
 Agent sessions' orchestrator: sandbox containers, coding-agent runtimes, trigger
 routing and ACP relay. Session state → `crates/agent_session`; egress
 credentials → `crates/agent_egress`; ACP wire protocol →

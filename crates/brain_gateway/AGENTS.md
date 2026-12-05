@@ -1,5 +1,7 @@
 # brain_gateway
 
+Role model for `pattern-metered-gateway`; keep it exemplary, change the skill when you change the shape.
+
 Agent teammates' model gateway for providers other than Anthropic, on Macro credits billed
 as the agent creator's AI usage (`BrainCaller::payer`): `/brain/openai/v1/responses` and
 `/brain/google/v1beta/models/{model}:generateContent|streamGenerateContent`.

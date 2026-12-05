@@ -5,7 +5,7 @@ schema generation, per-tool context extraction, and the toolset collection
 `ai_tools` assembles domain tools with. It is deliberately stable and widely
 depended on: read [TOOL_DESIGN.md](TOOL_DESIGN.md) and the worked example in
 the `src/lib.rs` doc comment before changing it or defining a tool (skill
-`create-ai-tool`).
+`pattern-ai-tool`).
 
 ## Gotchas
 

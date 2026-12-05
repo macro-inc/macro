@@ -21,4 +21,4 @@ alwaysApply: false
 - <What to do. Name the existing helper or pattern to reuse.>
 - <What not to do.>
 
-Check: <How to verify compliance, for the audit skill.>
+Check: <How to verify compliance, for the review skill.>

@@ -1,5 +1,7 @@
 # notification_retention_handler
 
+Role model for `pattern-lambda`; keep it exemplary, change the skill when you change the shape.
+
 Scheduled notification cleanup as a Lambda. The notification domain enforces
 30-day retention and bounded transactions; this binary only composes it.
 Infra: `infra/stacks/notification-service/retention.ts`.

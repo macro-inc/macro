@@ -1,5 +1,7 @@
 # channel_labels
 
+Role model for `pattern-http`; keep it exemplary, change the skill when you change the shape.
+
 Shared or private named groups of chat channels in the Chat sidebar. Read the
 `src/lib.rs` module doc for the sharing and visibility rules first.
 

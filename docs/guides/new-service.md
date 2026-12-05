@@ -34,7 +34,7 @@ cautionary example.
   fail without it.
 - The binary is a composition root. Domain logic goes in `crates/<domain>` with
   `inbound/`, `domain/`, and `outbound/` (see the
-  [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md)).
+  [hexagonal architecture skill](../../.agents/skills/pattern-hex/SKILL.md)).
 - If it uses `sqlx::query!`, run `nix develop --command just prepare_db` and commit
   the root `.sqlx/` ([database guide](../development/database.md)).
 

@@ -1,5 +1,7 @@
 # import_attio
 
+Role model for `pattern-importer`; keep it exemplary, change the skill when you change the shape.
+
 Read-only Attio CRM inventory through Attio's REST v2 API on the user's `attio`
 connection, for the reviewed importer in `crates/import`, behind
 `enable-attio-import`. Reads go through `connectors::ApiConnectionsService` and
