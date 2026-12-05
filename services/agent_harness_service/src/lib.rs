@@ -1821,6 +1821,9 @@ pub async fn run() -> anyhow::Result<()> {
             .clone()
             .map(|operator| operator as Arc<dyn computers::guest::GuestPresenceEvents>),
         desired_runtime: guest_desired_runtime.clone(),
+        harness_of: computer_operator
+            .is_some()
+            .then(|| computers::harness_of(&pool)),
     });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();

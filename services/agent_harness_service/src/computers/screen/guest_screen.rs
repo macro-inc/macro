@@ -240,7 +240,10 @@ async fn tell(commands: &SharedGuestCommands, lease: &Lease) -> Told {
         // A person's computer: no guest daemon, and no agent to pause.
         Sent::NotConnected if lease.agent_user_id.is_none() => Told::NoAgent,
         Sent::Answered(
-            ScreenOutcome::Released {} | ScreenOutcome::Superseded {} | ScreenOutcome::Failed {},
+            ScreenOutcome::Released {}
+            | ScreenOutcome::Superseded {}
+            | ScreenOutcome::Identified {}
+            | ScreenOutcome::Failed {},
         )
         | Sent::NotConnected
         | Sent::Failed => Told::Failed,

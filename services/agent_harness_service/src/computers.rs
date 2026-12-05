@@ -104,6 +104,21 @@ pub fn harness_service(pool: &PgPool) -> PgHarnessService {
     )
 }
 
+/// A computer's live harness, from the harness its enrollment pairs (never
+/// `hosted_runtime.harness_id`, which only harnessd's claim records, so an
+/// agent computer's stays empty): what its screen's routes and links name.
+pub(crate) fn harness_of(pool: &PgPool) -> guest::HarnessOf {
+    let harnesses = Arc::new(harness_service(pool));
+    Arc::new(move |computer_id| {
+        let harnesses = Arc::clone(&harnesses);
+        Box::pin(async move {
+            HarnessService::computer_harness(&*harnesses, computer_id)
+                .await
+                .map_err(|error| rootcause::Report::new(error).into_dynamic())
+        })
+    })
+}
+
 /// The notification ingress the operator's setup notices go through.
 pub type SetupNotifications =
     notification::domain::service::SqsNotificationIngress<notification::outbound::queue::SqsQueue>;
