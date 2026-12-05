@@ -19,6 +19,7 @@ export function ActionPhrase(props: {
   propertyDefinition?: PropertyDefinitionDomain;
   capitalize?: boolean;
   propertyValueLabel?: (raw: unknown) => string | undefined;
+  propertyValuesBelow?: boolean;
 }) {
   return (
     <Show
@@ -35,6 +36,7 @@ export function ActionPhrase(props: {
           definition={props.propertyDefinition}
           capitalize={props.capitalize}
           valueLabel={props.propertyValueLabel}
+          valuesBelow={props.propertyValuesBelow}
         />
       )}
     </Show>

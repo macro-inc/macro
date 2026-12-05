@@ -294,6 +294,19 @@ impl InfraEnv {
             ),
         );
         env.insert("KAFKA_BROKERS".into(), self.kafka_brokers.clone());
+        // The harness presigns teammate runtime bundles against LocalStack
+        // path-style, and Docker computers on the services network download
+        // them from there: the bucket's origin is LocalStack in-network, the
+        // one plain-http origin a computer accepts. `TeammateRuntimeBucketUrl`'s
+        // local default is the host port.
+        env.insert(
+            "OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL".into(),
+            format!(
+                "{}/{}",
+                self.local_aws_url,
+                resources::TEAMMATE_RUNTIME_BUCKET
+            ),
+        );
         // In-network services resolve the gateway through the OVERRIDE_ var;
         // without it the resolver's Environment::Local default
         // (http://localhost:8082) points at the calling container itself and
@@ -755,6 +768,12 @@ impl BootStubEnv {
         // The harness's agent repo limits; the deployed values live in Doppler.
         env.insert("MAX_REPO_SIZE_BYTES".into(), "524288000".into());
         env.insert("PUSHES_PER_MINUTE".into(), "30".into());
+        // The teammates control plane's operator key (`POST /internal/admin`);
+        // `teammates_admin` reads the same value from the local Doppler config.
+        env.insert(
+            "TEAMMATES_OPERATOR_KEY".into(),
+            "local-teammates-operator-key".into(),
+        );
         // email_service / connection_gateway open their own Postgres pool.
         env.insert(
             "MACRO_DB_URL".into(),

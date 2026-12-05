@@ -151,6 +151,92 @@ test('the arrows move the highlighted row and leave the cursor where it was', as
   expect(await cursorOffset(field)).toBe(4);
 });
 
+test('ArrowUp with no row highlighted highlights the last row and leaves the cursor', async ({
+  page,
+}) => {
+  const field = await openField(page);
+  const rows = page.getByRole('option');
+  await expect(rows.first()).toBeVisible();
+  const last = await rows.last().textContent();
+  await expect.poll(() => cursorOffset(field)).toBe(5);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  expect(await cursorOffset(field)).toBe(5);
+
+  // As reported: rows closed with Escape, opened again by an edit.
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await expect(rows.first()).toBeVisible();
+  await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  expect(await cursorOffset(field)).toBe(5);
+});
+
+test('in a short split the rows scroll to keep the highlighted one in view', async ({
+  page,
+}) => {
+  await page.goto('/?operator-searchbar&short', { waitUntil: 'networkidle' });
+  const field = page.getByRole('textbox', {
+    name: 'Operator search',
+    exact: true,
+  });
+  await field.click();
+  await page.keyboard.type('type:');
+  const rows = page.getByRole('option');
+  await expect(rows).toHaveCount(8);
+  const highlighted = page.getByRole('option', { selected: true });
+  const split = page.getByTestId('operator-split');
+
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  await expect(highlighted).toHaveText('type:task');
+  for (let press = 0; press < 7; press++) {
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  // Only the rows scroll: the split, and the field at its top, stay put.
+  expect(await split.evaluate((box) => box.scrollTop)).toBe(0);
+  await expect.poll(() => shownWhole(field)).toBe(true);
+
+  // The split gets shorter with the rows open, with no window resize.
+  await split.evaluate(
+    (box) =>
+      new Promise((done) => {
+        box.style.height = '160px';
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      })
+  );
+  for (let press = 0; press < 7; press++) {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  expect(await split.evaluate((box) => box.scrollTop)).toBe(0);
+  await expect.poll(() => shownWhole(field)).toBe(true);
+});
+
+/** Whether the page shows `element` at its top and bottom: nothing clips or
+ * covers it there. */
+const shownWhole = (element: Locator) =>
+  element.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const x = rect.left + Math.min(12, rect.width / 2);
+    return [rect.top + 2, rect.bottom - 2].every((y) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && node.contains(hit);
+    });
+  });
+
 test('a word typed right after a picked value starts a new term', async ({
   page,
 }) => {

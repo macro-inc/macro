@@ -107,6 +107,11 @@ export function MeetingRouteContent(props: {
     }
     return callDiscussionOf(record, callId);
   };
+  /** Present only when the call's discussion is authorized through its channel. */
+  const discussionChannelName = () =>
+    discussion()?.kind === 'channel_thread' && record.isSuccess
+      ? (record.data.channelName ?? undefined)
+      : undefined;
   const discussionAccess = (
     session: { token: string; participantId: string } | undefined
   ): CallDiscussionAccess =>
@@ -233,14 +238,12 @@ export function MeetingRouteContent(props: {
               (authenticated() === false && !!credentials())
             }
             showTeamSharing={canShareWithTeam()}
+            sharingChannelName={discussionChannelName()}
             sharedWithTeam={
               record.isSuccess ? record.data.shareWithTeam : undefined
             }
             discussion={{
-              label: () =>
-                discussion()?.kind === 'channel_thread' && record.isSuccess
-                  ? (record.data.channelName ?? undefined)
-                  : undefined,
+              label: discussionChannelName,
               opensByDefault: () =>
                 !isMobile() && discussion()?.kind === 'channel_thread',
               hasUpdates: () => outsideCount() > 0,

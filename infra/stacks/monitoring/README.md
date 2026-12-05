@@ -131,13 +131,24 @@ The gate is that preview:
 - **1 downtime to create**, muting `[PROD] Notification consumer: no
   telemetry`, which fires by design until the DSS consumer health
   instrumentation ships. Delete it then.
+- **The 2026-12-05 alert cleanup**: adopted `alb-high-response-time` (prod
+  only, without the legacy compare and convert ALBs), `rds-connection-anomaly`
+  (without macro-db-prod) and `dynamodb-read-capacity` (without the on-demand
+  connection-gateway tables) change their `query`; `sqs-work-queue-age` its
+  `query` (no retired AI projection queue) and `sqs-link-maintenance-age` its
+  thresholds (no warning); `graphql-soup-db-connections`, `-dss-cpu`,
+  `-dss-tasks`, `-alb-bytes`, `-alb-connections` and
+  `sqs-email-backfill-backlog-anomaly` are deleted (none adopted, so none
+  `protect`ed); `dss-cpu-at-capacity` and `gateway-alb-rejected-connections`
+  are created; the queue alerts dashboard updates.
 - **Any other update, a replace, or a delete** — the hand-written code in
   `monitors/*.ts` drifted from the live monitor. Reconcile against
   `imported.generated.ts` before deploying.
 
 Only then deploy: `pulumi up` locally, or **Actions → "deploy pulumi service"**
-with `pulumi-service-name: monitoring`, `environment: prod` (that action already
-exports the DD keys from repo secrets).
+with `pulumi-service-name: monitoring`, `environment: prod` (that action
+exports the DD keys from org secrets; see [Credentials](#credentials) for the
+scopes its app key needs).
 
 ## Why nothing here deploys by accident
 
@@ -152,10 +163,21 @@ and no `dev` counterpart. (`deploy-pulumi-stack.yml` names the stack
 
 ## Credentials
 
-None to add. `deploy-cloud-storage-pulumi` already exports `DD_API_KEY`,
-`DD_APP_KEY`, and `DD_HOST=https://api.us5.datadoghq.com/`, which is all the
-Datadog provider reads. Do not set `datadog:validate: "false"` here — a missing
-key should fail the deploy rather than silently no-op.
+`deploy-cloud-storage-pulumi` exports `DD_API_KEY`, `DD_APP_KEY`, and
+`DD_HOST=https://api.us5.datadoghq.com/`, which is all the Datadog provider
+reads. Do not set `datadog:validate: "false"` here — a missing key should fail
+the deploy rather than silently no-op.
+
+The CI `DD_APP_KEY` is a scoped Datadog application key (`DOPPLER_CI`), shared
+by every service deploy. A scope it lacks fails that resource's create, update
+or read with `403 Failed permission authorization checks`. Deploying this stack
+from Actions needs these scopes on it: `monitors_read`, `monitors_write`,
+`monitors_downtime`, `dashboards_read`, `dashboards_write`, `synthetics_read`,
+`synthetics_write`, `apm_read`, `apm_generate_metrics`,
+`apm_retention_filter_read`, `apm_retention_filter_write`, `logs_read_config`,
+`logs_generate_metrics`, `create_webhooks`, `integrations_read` and
+`manage_integrations`. A local `pulumi up` with an unscoped key needs none of
+this.
 
 ## Where transcription is most likely to be wrong
 
@@ -258,11 +280,11 @@ not activate these alerts.
 
 ## GraphQL soup rollout coverage
 
-`monitors/graphql-soup.ts` declares 19 monitors for GraphQL soup, added for
+`monitors/graphql-soup.ts` declares 16 monitors for GraphQL soup, added for
 its rollout: GraphQL latency, errors and volume, per-operation errors and latency,
-unauthenticated mutations, websocket upgrades, cloud-storage-service capacity
-and 5xx, macro-db-prod connections and CPU, the gateway ALB, and web-app cache
-logs.
+unauthenticated mutations, websocket upgrades, cloud-storage-service memory,
+5xx and CPU at its task cap, macro-db-prod CPU, gateway ALB connection
+rejections, and web-app cache logs.
 
 Resolver errors still return HTTP 200, so the endpoint error monitors are
 proxies; the per-operation monitors read the `graphql.execute` span instead.

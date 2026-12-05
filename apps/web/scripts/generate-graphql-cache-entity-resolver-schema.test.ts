@@ -121,6 +121,33 @@ describe('GraphQL cache entity resolver schema generator', () => {
     );
   });
 
+  it('lays out argument paths the way Biome formats them', () => {
+    const output = renderEntityResolverSchema({
+      Root: {
+        flat: {
+          targets: ['Entity'],
+          argumentPaths: [['itemId'], ['vaultId']],
+        },
+        matrix: {
+          targets: ['Entity'],
+          argumentPaths: [
+            ['input', 'id'],
+            ['input', 'parentId'],
+          ],
+        },
+      },
+    });
+    expect(output).toContain("      argumentPaths: [['itemId'], ['vaultId']],\n");
+    expect(output).toContain(
+      [
+        '      argumentPaths: [',
+        "        ['input', 'id'],",
+        "        ['input', 'parentId'],",
+        '      ],',
+      ].join('\n')
+    );
+  });
+
   it('renders deterministically regardless of SDL declaration order', () => {
     const reordered = `
       type Embedded { name: String }

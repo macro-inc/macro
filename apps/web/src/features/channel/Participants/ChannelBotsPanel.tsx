@@ -65,13 +65,10 @@ export function ChannelBotsPanel(props: {
     }
   };
 
-  const removeBot = (botId: string, name: string) => {
+  const removeBot = (botId: string) => {
     removeBotMutation.mutate(
       { channelId: props.channelId, botId },
-      {
-        onSuccess: () => toast.success(`${name} removed from channel`),
-        onError: () => toast.failure('Failed to remove bot'),
-      }
+      { onError: () => toast.failure('Failed to remove bot') }
     );
   };
 
@@ -111,7 +108,7 @@ export function ChannelBotsPanel(props: {
                 removing={removeBotMutation.isPending}
                 onOpen={() => props.onOpenBot(bot.id)}
                 onCopyWebhook={copyWebhook}
-                onRemove={() => removeBot(bot.id, bot.name)}
+                onRemove={() => removeBot(bot.id)}
               />
             )}
           </For>

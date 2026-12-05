@@ -2,6 +2,7 @@ import {
   captureElementScrollAnchor,
   holdScrollAnchor,
   SCROLL_HOLD_MS,
+  type ScrollAnchor,
 } from '../util/scrollAnchor';
 import { getScrollParentElement } from '../util/scrollParent';
 
@@ -95,14 +96,75 @@ function isUncovered(element: HTMLElement) {
   });
 }
 
+/** The nearest ancestor that scrolls `element`, as `visibleArea` finds them. */
+function scrollerOf(element: HTMLElement) {
+  for (
+    let parent = element.parentElement;
+    parent;
+    parent = parent.parentElement
+  ) {
+    if (getComputedStyle(parent).overflowY === 'visible') continue;
+    if (parent.scrollHeight > parent.clientHeight) return parent;
+  }
+  return document.scrollingElement;
+}
+
 /**
  * Jumps to a linked element, centering it, unless the reader can already see
  * all of it. A link opens on what it points at, as a channel's does: a long
- * smooth scroll through the document above it only delays the reader.
+ * smooth scroll through the document above it only delays the reader. One
+ * taller than the view, such as a long comment in a phone's half-height sheet,
+ * opens at its start, where its author and first line are.
+ *
+ * `coveredBelow` is the share of the window's height that a panel about to
+ * open over its bottom will cover, such as a phone's comment thread drawer;
+ * the element lands centered in the part above it.
  */
-export function jumpToLinkedElement(element: HTMLElement) {
-  if (isUncovered(element)) return;
+export function jumpToLinkedElement(element: HTMLElement, coveredBelow = 0) {
+  const area = visibleArea(element);
+  area.bottom = Math.min(area.bottom, window.innerHeight * (1 - coveredBelow));
+  const rect = element.getBoundingClientRect();
+  if (isUncovered(element) && fits(rect, area)) return;
+  if (rect.height > area.bottom - area.top) {
+    element.scrollIntoView({ block: 'start' });
+    return;
+  }
   element.scrollIntoView({ block: 'center' });
+  if (!coveredBelow) return;
+  const scroller = scrollerOf(element);
+  const landed = element.getBoundingClientRect();
+  if (scroller)
+    scroller.scrollTop +=
+      (landed.top + landed.bottom - area.top - area.bottom) / 2;
+}
+
+/**
+ * `anchor` on `element`, raised just enough to keep the element in view when
+ * it grows past the bottom of its view and still fits there, such as a comment
+ * landed last in a phone's Discussion sheet whose task link then fills in
+ * its details on a new line. It rises by at most what the element grew.
+ * Growth within the view, or beyond its height, leaves the anchor as captured.
+ */
+function liftedWhenGrown(
+  element: HTMLElement,
+  scroller: HTMLElement,
+  anchor: ScrollAnchor
+): ScrollAnchor {
+  const landedHeight = element.getBoundingClientRect().height;
+  return {
+    measure: anchor.measure,
+    get top() {
+      const { height } = element.getBoundingClientRect();
+      if (height <= landedHeight) return anchor.top;
+      const area = visibleArea(element);
+      if (height > area.bottom - area.top) return anchor.top;
+      const bottom = area.bottom - scroller.getBoundingClientRect().top;
+      return Math.max(
+        anchor.top - (height - landedHeight),
+        Math.min(anchor.top, bottom - height)
+      );
+    },
+  };
 }
 
 /**
@@ -113,7 +175,11 @@ export function jumpToLinkedElement(element: HTMLElement) {
 export function holdLinkedElement(element: HTMLElement) {
   const captured = captureElementScrollAnchor(element);
   if (!captured) return;
-  const release = holdScrollAnchor(captured.scroller, captured.anchor);
+  const { scroller, anchor } = captured;
+  const release = holdScrollAnchor(
+    scroller,
+    liftedWhenGrown(element, scroller, anchor)
+  );
   const stopWatching = watchReaderTakeover(release);
   setTimeout(stopWatching, SCROLL_HOLD_MS);
 }

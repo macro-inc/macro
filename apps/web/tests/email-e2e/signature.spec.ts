@@ -163,12 +163,12 @@ test.describe('the signature Gmail keeps', () => {
       )
       .click();
     did('AX-026');
-    await expect(notice(page, 'Signature imported from Gmail')).toBeVisible();
+    // No notice: the imported signature showing in its editor is the answer.
+    await expect(page.getByText('Rear Admiral').first()).toBeVisible();
     saw('STX-016');
     await expect.poll(stored).toContain('Grace Hopper');
     await expect.poll(stored).toContain('Rear Admiral');
     confirmed('F-151');
-    await expect(page.getByText('Rear Admiral').first()).toBeVisible();
   });
 
   test('importing says when Gmail has no signature and when Gmail fails', async ({

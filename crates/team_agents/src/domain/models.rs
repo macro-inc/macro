@@ -34,10 +34,6 @@ pub enum TeamAgentManager {
     ManagedBy(MacroUserIdStr<'static>),
 }
 
-/// Domain of the placeholder address an agent account gets. Agents have no
-/// mailbox; `.invalid` never resolves, so nothing is ever delivered.
-pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
-
 /// Where an agent teammate is, from its computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
@@ -201,6 +197,11 @@ pub struct UpdateTeamAgent {
     /// What the agent is now responsible for; may be empty.
     #[serde(default)]
     pub job_description: Option<String>,
+    /// The call voice, `aura-2-<name>-<language>`, checked as at invite; the
+    /// agent's next call speaks with it.
+    #[serde(default)]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
+    pub voice: Option<VoiceModel>,
 }
 
 /// A field that is present, `null` included, as `Some`: with `default`, a
@@ -224,6 +225,8 @@ pub struct TeamAgentProfileChange {
     pub picture: Option<AgentPicture>,
     /// New job description, trimmed; may be empty.
     pub job_description: Option<String>,
+    /// New call voice.
+    pub voice: Option<VoiceModel>,
 }
 
 /// An agent's new profile picture and the look it was drawn from.

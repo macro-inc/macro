@@ -10,6 +10,7 @@ import {
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fetchWithToken } from '@core/util/fetchWithToken';
 import { safeFetch } from '@core/util/safeFetch';
+import type { Language } from '@service-auth/generated/schemas/language';
 
 const host = `${SERVER_HOSTS['calendar-service']}/scheduling`;
 const scope = (teamId?: string) =>
@@ -65,10 +66,15 @@ export const schedulingClient = {
     safeFetch<{ slots: { startsAt: string; endsAt: string }[] }>(
       `${host}/public/${encodeURIComponent(profileId)}/${encodeURIComponent(eventId)}/slots?date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`
     ),
-  book: (profileId: string, eventId: string, request: BookingRequest) =>
+  book: (
+    profileId: string,
+    eventId: string,
+    request: BookingRequest,
+    language: Language
+  ) =>
     safeFetch<BookingReceipt>(
       `${host}/public/${encodeURIComponent(profileId)}/${encodeURIComponent(eventId)}/book`,
-      { method: 'POST', ...json(request) }
+      { method: 'POST', ...json({ ...request, language }) }
     ),
   receipt: (id: string, token: string) =>
     safeFetch<BookingReceipt>(
@@ -85,10 +91,15 @@ export const schedulingClient = {
       `${host}/public/bookings/${encodeURIComponent(id)}/slots?date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`,
       { headers: { Authorization: `Bearer ${token}` } }
     ),
-  reschedule: (id: string, token: string, startsAt: string) =>
+  reschedule: (
+    id: string,
+    token: string,
+    startsAt: string,
+    language: Language
+  ) =>
     safeFetch<BookingReceipt>(
       `${host}/public/bookings/${encodeURIComponent(id)}/reschedule`,
-      { method: 'POST', ...json({ token, startsAt }) }
+      { method: 'POST', ...json({ token, startsAt, language }) }
     ),
   cancelPublic: (id: string, token: string) =>
     safeFetch<{ booking: Booking }>(

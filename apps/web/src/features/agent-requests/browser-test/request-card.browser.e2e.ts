@@ -71,6 +71,19 @@ test('the owner picks a matching vault item and it is shared', async ({
   await expect(
     picker.getByText('GitHub API token', { exact: true })
   ).toHaveCount(0);
+  // Each row says who added it and whether picking it shares it at once.
+  await expect(
+    picker.getByRole('button', { name: /GitHub deploy account/ })
+  ).toContainText('Added by Dana Whitfield');
+  await expect(
+    picker.getByRole('button', { name: /GitHub deploy account/ })
+  ).toContainText('Shares now');
+  await expect(picker.getByRole('button', { name: /Gist bot/ })).toContainText(
+    'Added by Sam Ortiz'
+  );
+  await expect(picker.getByRole('button', { name: /Gist bot/ })).toContainText(
+    'Needs review'
+  );
   await picker.getByRole('button', { name: 'Show other sites' }).click();
   await expect(picker.getByText('GitLab', { exact: true })).toBeVisible();
   await expect(picker.getByText('Company card', { exact: true })).toHaveCount(
@@ -87,6 +100,46 @@ test('the owner picks a matching vault item and it is shared', async ({
   );
   await expect(row(page).getByRole('button')).toHaveCount(0);
   expect(await rowHeight(page)).toBe(height);
+});
+
+test('the picker reads the kind ranked by the site, then by what is typed', async ({
+  page,
+}) => {
+  await open(page, 'scenario=owner');
+  await row(page).getByRole('button', { name: 'Choose from vault' }).click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByText('GitLab', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => window.calls.pickerQueries.at(-1))).toEqual({
+    kind: 'login',
+    agentId: 'macro|research-agent@example.com',
+    search: 'github.com',
+  });
+
+  // A search looks across every site.
+  await picker
+    .getByRole('searchbox', { name: 'Search your vault' })
+    .fill('lab');
+  await expect(picker.getByText('GitLab', { exact: true })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.calls.pickerQueries.at(-1)?.search))
+    .toBe('lab');
+});
+
+test('a full page of the site still offers other sites, listed by name', async ({
+  page,
+}) => {
+  await open(page, 'scenario=owner&crowded');
+  await row(page).getByRole('button', { name: 'Choose from vault' }).click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByText('GitLab', { exact: true })).toHaveCount(0);
+  await expect(
+    picker.getByText('Not every item is listed.', { exact: false })
+  ).toBeVisible();
+  await picker.getByRole('button', { name: 'Show other sites' }).click();
+  await expect(picker.getByText('GitLab', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => window.calls.pickerQueries.at(-1)?.search)
+  ).toBe('');
 });
 
 test('an item the owner cannot manage goes to its reviewers', async ({

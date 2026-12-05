@@ -33,3 +33,50 @@ fn received_mail_is_keyed_by_the_agent_and_keeps_its_outbox_id() {
         })
     );
 }
+
+#[test]
+fn changed_mail_is_keyed_by_the_agent_and_names_only_message_ids() {
+    let recipient = MacroUserIdStr::parse_from_str("macro|ada@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
+    let event = AgentMailMacroEvent::changed(MailChangedMetadata {
+        recipient_user_id: recipient,
+        message_ids: vec!["queued-k1".to_owned(), "msg-2".to_owned()],
+    });
+
+    assert_eq!(event.key(), "macro|ada@agents.macro.invalid");
+    let json = serde_json::to_value(&event.event().event).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "event_type": "mail.changed",
+            "metadata": {
+                "recipientUserId": "macro|ada@agents.macro.invalid",
+                "messageIds": ["queued-k1", "msg-2"],
+            },
+        })
+    );
+    let decoded: AgentMailTopicEvent = serde_json::from_value(json).unwrap();
+    assert_eq!(
+        decoded.message_ids(),
+        vec!["queued-k1".to_owned(), "msg-2".to_owned()]
+    );
+    assert_eq!(
+        decoded.recipient_user_id().as_ref(),
+        "macro|ada@agents.macro.invalid"
+    );
+}
+
+/// Webhooks and the SDK publish the agent's view of the topic, under the
+/// topic event's name: a `mail.changed` hint is not one of its events.
+#[cfg(feature = "schema")]
+#[test]
+fn the_published_schema_has_no_change_hint() {
+    use utoipa::{PartialSchema, ToSchema};
+
+    let schema = serde_json::to_string(&AgentMailWebhookEvent::schema()).unwrap();
+
+    assert_eq!(AgentMailWebhookEvent::name(), "AgentMailTopicEvent");
+    assert!(schema.contains("mail.received"));
+    assert!(!schema.contains("mail.changed"));
+}

@@ -96,6 +96,8 @@ struct FakeFleet {
     runtime_progress: Vec<crate::domain::runtime_update::RuntimeUpdateProgress>,
     /// When set, a runtime update waits for it after its progress.
     runtime_release: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// How guest runtime updates end; applied when unset.
+    runtime_outcome: Option<crate::domain::runtime_update::RuntimeUpdateOutcome>,
 }
 
 impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
@@ -117,7 +119,10 @@ impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
         ));
         let mut from_version = None;
         for step in &self.runtime_progress {
-            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing(version) = step {
+            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing {
+                from: version,
+            } = step
+            {
                 from_version = Some(version.clone());
             }
             progress.send(step.clone()).unwrap();
@@ -127,7 +132,9 @@ impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
             release.await.unwrap();
         }
         Ok(crate::domain::runtime_update::GuestRuntimeUpdateReport {
-            outcome: crate::domain::runtime_update::RuntimeUpdateOutcome::Applied,
+            outcome: self
+                .runtime_outcome
+                .unwrap_or(crate::domain::runtime_update::RuntimeUpdateOutcome::Applied),
             from_version,
         })
     }
@@ -544,6 +551,7 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
                 deployment: crate::domain::fakes::deployment(),
                 traceparent: None,
                 role: crate::domain::enrollment::ComputerRole::Person,
+                guest_secret: None,
             },
             true,
         )]

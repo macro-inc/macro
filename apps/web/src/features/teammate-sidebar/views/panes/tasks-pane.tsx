@@ -33,6 +33,11 @@ export function TasksPane(props: { agent: TeamAgent }) {
               // The pane's own state: no saved Tasks preferences apply.
               collapsedSidebarSectionIds: [],
             }}
+            // The pane is too narrow for the title beside every column:
+            // Assignees would only repeat the teammate (every task here is
+            // its), and a task's project is one click away in the task.
+            hideTaskAssignees
+            hideTaskProject
             scopeKey={`teammate:${agentUserId}:tasks`}
             onOpenTask={(task, options) => {
               layout.openWithSplit(

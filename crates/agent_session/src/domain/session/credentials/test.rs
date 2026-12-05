@@ -32,7 +32,7 @@ fn tool_output_scrubs_full_header_and_bare_bearer_token() {
         redact_inbound_credentials(original, &[http_server(&format!("Bearer {TOKEN}"))]).unwrap();
     assert_eq!(
         serde_json::to_value(redacted).unwrap(),
-        serde_json::to_value(tool_output("value: [REDACTED]; token: [REDACTED]; done")).unwrap()
+        serde_json::to_value(tool_output("value: …[redacted]; token: …[redacted]; done")).unwrap()
     );
 }
 
@@ -65,6 +65,6 @@ fn sse_header_values_are_scrubbed() {
     let redacted = redact_inbound_credentials(tool_output(TOKEN), &[server]).unwrap();
     assert_eq!(
         serde_json::to_value(redacted).unwrap(),
-        serde_json::to_value(tool_output("[REDACTED]")).unwrap()
+        serde_json::to_value(tool_output("…[redacted]")).unwrap()
     );
 }

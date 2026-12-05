@@ -11,15 +11,18 @@ mod orphan_rooms;
 mod reconcile;
 mod recording;
 
+use recording::RecordingChanges;
+
 use connection::domain::ports::ConnectionService;
 use entity_access::domain::models::{
-    EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
-    ViewAccessLevel,
+    CallListReach, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
+    EntityType, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_access::domain::ports::EntityAccessService;
 use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
+use models_permissions::share_permission::SharePermissionV2;
 use models_permissions::share_permission::access_level::AccessLevel;
 use models_permissions::share_permission::team_share::{
     AuthorizedTeamShareCommand, TeamShareLevel, TeamShareRequest, authorize_team_share,
@@ -104,6 +107,7 @@ pub struct CallServiceImpl<
     channel_threads: Option<Arc<dyn crate::domain::ports::ChannelThreads>>,
     start_limiter: Option<Arc<dyn CallStartLimiter>>,
     programmatic_call_gate: Option<Arc<dyn ProgrammaticCallGate>>,
+    recording_changes: RecordingChanges,
 }
 
 impl<
@@ -144,6 +148,7 @@ impl<
             channel_threads: None,
             start_limiter: None,
             programmatic_call_gate: None,
+            recording_changes: RecordingChanges::default(),
         }
     }
 }
@@ -233,6 +238,7 @@ impl<
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
             programmatic_call_gate: self.programmatic_call_gate,
+            recording_changes: self.recording_changes,
         }
     }
 
@@ -259,6 +265,7 @@ impl<
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
             programmatic_call_gate: self.programmatic_call_gate,
+            recording_changes: self.recording_changes,
         }
     }
 
@@ -285,6 +292,7 @@ impl<
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
             programmatic_call_gate: self.programmatic_call_gate,
+            recording_changes: self.recording_changes,
         }
     }
 
@@ -320,10 +328,10 @@ impl<
     async fn call_list_viewers_before_write(
         &self,
         call_id: &Uuid,
-        channel_id: Option<Uuid>,
+        reach: CallListReach,
     ) -> Vec<MacroUserIdStr<'static>> {
         self.entity_access_service
-            .get_call_list_viewers(call_id, channel_id)
+            .get_call_list_viewers(call_id, reach)
             .await
             .inspect_err(|_| {
                 tracing::warn!(%call_id, "could not capture call list viewers before a write");
@@ -505,13 +513,13 @@ impl<
     /// only the call ID, and the record read checks access again.
     fn publish_call_record_change(&self, call: &Call, message_type: &'static str) {
         let call_id = call.id;
-        let channel_id = call.channel_id;
+        let reach = CallListReach::new(call.channel_id.is_some());
         let access = self.entity_access_service.clone();
         let connection = Arc::clone(&self.connection_service);
         let span = tracing::info_span!("call.record.change", call.id = %call_id, message_type);
         tokio::spawn(
             async move {
-                let users = match access.get_call_list_viewers(&call_id, channel_id).await {
+                let users = match access.get_call_list_viewers(&call_id, reach).await {
                     Ok(users) => users,
                     Err(error) => {
                         tracing::warn!(?error, "failed to resolve call record event audience");
@@ -2181,6 +2189,26 @@ impl<
     }
 
     #[tracing::instrument(err, skip(self, receipt), fields(call.id = %receipt.entity().entity_id))]
+    async fn get_call_share_permissions(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> Result<SharePermissionV2, CallError> {
+        let entity = receipt.entity();
+        if entity.entity_type != EntityType::Call {
+            return Err(CallError::Internal(anyhow::anyhow!(
+                "expected Call entity in receipt"
+            )));
+        }
+        let call_id = macro_uuid::string_to_uuid(&entity.entity_id)
+            .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid call entity receipt")))?;
+        self.repo
+            .get_call_share_permissions(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?
+            .ok_or_else(|| CallError::NotFound(call_id.to_string()))
+    }
+
+    #[tracing::instrument(err, skip(self, receipt), fields(call.id = %receipt.entity().entity_id))]
     async fn get_call_recording(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -2232,15 +2260,13 @@ impl<
             .get_call_record_by_call_id(&call_id)
             .await
             .map_err(|e| CallError::Internal(e.into()))?
-            .map(|r| r.channel_id);
+            .map(|r| (r.channel_id, r.list_reach()));
 
         let former_viewers = match channel_id {
-            Some(channel_id) => {
-                self.call_list_viewers_before_write(&call_id, channel_id)
-                    .await
-            }
+            Some((_, reach)) => self.call_list_viewers_before_write(&call_id, reach).await,
             None => Vec::new(),
         };
+        let channel_id = channel_id.map(|(channel_id, _)| channel_id);
 
         let storage_keys = self.repo.delete_call_record(&call_id).await?;
 
@@ -2419,11 +2445,11 @@ impl<
             legacy_enabled: request.share_with_team,
         };
         if let Some(record) = &record
-            && !super::models::permitted_team_memory_intent(record.channel_id, true)
+            && !record.team_shareable()
             && live_share_intent(team_share_request)? == Some(true)
         {
             return Err(CallError::Forbidden(
-                "Calls without a channel cannot be included in team memory".to_string(),
+                "Standalone calls cannot be included in team memory".to_string(),
             ));
         }
         let custom_name = request.custom_name.clone();
@@ -2458,7 +2484,7 @@ impl<
         let previous_viewers = if let Some(record) = &record
             && (team_share.is_some() || share_permission.is_some())
         {
-            self.call_list_viewers_before_write(&call_id, record.channel_id)
+            self.call_list_viewers_before_write(&call_id, record.list_reach())
                 .await
         } else {
             Vec::new()

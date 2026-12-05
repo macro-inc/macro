@@ -86,7 +86,20 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('screenshot'),
     path: z.string(),
-    fullPage: z.boolean().optional(),
+    area: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('page'), fullPage: z.boolean().optional() }),
+        z.object({
+          kind: z.literal('region'),
+          x: z.number(),
+          y: z.number(),
+          width: z.number(),
+          height: z.number(),
+        }),
+        z.object({ kind: z.literal('screen') }),
+      ])
+      .optional(),
+    element: TargetSchema.optional(),
   }),
   z.object({ kind: z.literal('fullscreen') }),
   z.object({ kind: z.literal('page') }),
@@ -156,6 +169,14 @@ const SteppedSchema: z.ZodType<Stepped> = z.object({
     )
     .optional(),
   path: z.string().optional(),
+  shot: z
+    .object({
+      width: z.number(),
+      height: z.number(),
+      bytes: z.number(),
+      masked: z.number(),
+    })
+    .optional(),
   attach: z.object({ endpoint: z.string(), targetId: z.string() }).optional(),
   observed: ObservedSchema.optional(),
 });
