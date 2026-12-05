@@ -1,8 +1,9 @@
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { err, ok } from 'neverthrow';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
+  EmailPolicyOutcome,
   EmailPolicySource,
   EmailPolicyView,
   EmailRuleValidation,
@@ -21,6 +22,15 @@ const INITIAL: EmailPolicyView = {
   rules: RULES,
   revision: 1,
   token: { kind: 'legacy', fingerprint: 'first' },
+};
+const SAVED: EmailPolicyOutcome = {
+  audit_event_id: 'event',
+  effect: '',
+  enabled: true,
+  mode: 'selected',
+  replayed: false,
+  revision: 2,
+  token: { kind: 'legacy', fingerprint: 'second' },
 };
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -41,17 +51,9 @@ function mount(gate = true) {
         broad_rule_indices: [],
       })
     );
-    const change = vi.fn<EmailPolicySource['change']>().mockResolvedValue(
-      ok({
-        audit_event_id: 'event',
-        effect: '',
-        enabled: true,
-        mode: 'selected',
-        replayed: false,
-        revision: 2,
-        token: { kind: 'legacy', fingerprint: 'second' },
-      })
-    );
+    const change = vi
+      .fn<EmailPolicySource['change']>()
+      .mockResolvedValue(ok(SAVED));
     const source: EmailPolicySource = {
       scope,
       createRuleName: () => () => undefined,
@@ -182,6 +184,7 @@ describe('email sharing decisions', () => {
     settings.beginEdit();
     settings.edit('{"schema_version":1,"include":[]}');
     expect(await settings.save()).toBe(true);
+    expect(settings.stale()).toBe(false);
     const saved = settings.state.draft;
     settings.beginEdit();
     expect(settings.state.draft).toBe(saved);
@@ -193,6 +196,134 @@ describe('email sharing decisions', () => {
     settings.beginEdit();
     expect(settings.state.saved).toBe(false);
     expect(settings.stale()).toBe(false);
+  });
+
+  it('does not count its own save as a change made elsewhere', async () => {
+    const { settings, change, setView } = mount();
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    const saving = settings.save();
+    await vi.waitFor(() => expect(change).toHaveBeenCalled());
+    // The refresh that follows the write reads its result first.
+    setView({ ...INITIAL, token: SAVED.token });
+    expect(settings.stale()).toBe(false);
+    respond(ok(SAVED));
+    expect(await saving).toBe(true);
+    expect(settings.stale()).toBe(false);
+  });
+
+  it('does not count its own opt-in as a change made elsewhere', async () => {
+    const { settings, change, setView } = mount();
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    settings.beginEdit();
+    const opting = settings.changeMode('enable_all');
+    setView({ ...INITIAL, mode: 'all', token: SAVED.token });
+    expect(settings.stale()).toBe(false);
+    respond(ok({ ...SAVED, mode: 'all' }));
+    expect(await opting).toBe(true);
+    expect(settings.stale()).toBe(false);
+  });
+
+  it('never reads a finished save as a change made elsewhere', async () => {
+    const { settings, change, setView } = mount();
+    change.mockImplementation(async () => {
+      // The write's refresh reads the saved policy before the response.
+      setView({ ...INITIAL, token: SAVED.token });
+      return ok(SAVED);
+    });
+    const seen: boolean[] = [];
+    createRoot((dispose) => {
+      cleanups.push(dispose);
+      createComputed(() => seen.push(settings.stale()));
+    });
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    expect(seen).not.toContain(true);
+  });
+
+  it('does not count its own stop as a change made elsewhere, and ends the edit', () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    settings.beginStop();
+    setView({ ...INITIAL, enabled: false, token: SAVED.token });
+    expect(settings.stale()).toBe(false);
+    settings.endStop(true);
+    expect(settings.stale()).toBe(false);
+    expect(settings.state.editing).toBe(false);
+    settings.beginEdit();
+    expect(settings.state.token).toEqual(SAVED.token);
+  });
+
+  it('holds every other write while a stop is in flight, and a stop while one is', async () => {
+    const { settings, change } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(settings.beginStop()).toBe(true);
+    expect(settings.canSave()).toBe(false);
+    expect(await settings.save()).toBe(false);
+    expect(await settings.changeMode('enable_all')).toBe(false);
+    expect(change).not.toHaveBeenCalled();
+    settings.endStop(false);
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    const saving = settings.save();
+    await vi.waitFor(() => expect(change).toHaveBeenCalled());
+    expect(settings.beginStop()).toBe(false);
+    respond(ok(SAVED));
+    expect(await saving).toBe(true);
+    expect(settings.beginStop()).toBe(true);
+  });
+
+  it('keeps the edit when its stop fails', () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    const draft = '{"schema_version":1,"include":[]}';
+    settings.edit(draft);
+    settings.beginStop();
+    settings.endStop(false);
+    expect(settings.state.draft).toBe(draft);
+    expect(settings.canSave()).toBe(true);
+    setView({ ...INITIAL, token: SAVED.token });
+    expect(settings.stale()).toBe(true);
+  });
+
+  it('still reports a change made elsewhere while its save was in flight', async () => {
+    const { settings, change, setView } = mount();
+    let respond = (_: Awaited<ReturnType<EmailPolicySource['change']>>) => {};
+    change.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+    );
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    const saving = settings.save();
+    await vi.waitFor(() => expect(change).toHaveBeenCalled());
+    setView({ ...INITIAL, token: { kind: 'legacy', fingerprint: 'third' } });
+    respond(ok(SAVED));
+    expect(await saving).toBe(true);
+    expect(settings.stale()).toBe(true);
   });
 
   it('keeps invalid JSON and never sends it as a policy change', async () => {

@@ -8,7 +8,7 @@ import {
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
-import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
+import { getEmailListRevalidations } from './list-revalidations';
 
 export type MarkThreadAsSeenParams = {
   threadId: string;
@@ -34,7 +34,7 @@ export async function markEmailThreadSeen(
   await markGraphqlEmailThreadSeen(
     getGraphqlSoupClient(),
     params.threadId,
-    getUnmaintainedGraphqlSoupRevalidations(),
+    getEmailListRevalidations(),
     params.unread
   );
 }
@@ -75,7 +75,7 @@ export async function markEmailThreadUnread(
     const disposition = await markGraphqlEmailThreadUnread(
       client,
       threadId,
-      getUnmaintainedGraphqlSoupRevalidations(),
+      getEmailListRevalidations(),
       uuid
     );
     queued = disposition === 'queued';

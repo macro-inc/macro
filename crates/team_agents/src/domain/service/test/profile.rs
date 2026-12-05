@@ -1,4 +1,5 @@
-//! A team admin's edit of an agent's name, picture and job description.
+//! An edit of an agent's name, picture and job description, by a team admin
+//! or by the agent itself.
 
 use super::*;
 
@@ -25,6 +26,7 @@ async fn an_admin_renames_an_agent_repictures_it_and_changes_its_job() {
                 avatar_url: Some(Some("https://static.example.com/ada.png".to_owned())),
                 portrait: None,
                 job_description: Some(" Runs payroll. ".to_owned()),
+                voice: None,
             },
         )
         .await
@@ -262,5 +264,128 @@ async fn a_failed_repository_commit_is_retried_by_saving_again() {
             .filter(|entry| entry.starts_with("repo.set_profile"))
             .count(),
         2
+    );
+}
+
+/// An agent asked to change its own face, name and role does it with its own
+/// credential, with the same effects as an admin's edit: the account and
+/// seed, the live picture event, and its repository.
+#[tokio::test]
+async fn an_agent_changes_its_own_portrait_name_and_role() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    let updated = service
+        .update_own(
+            agent_receipt(&created.user_id),
+            UpdateTeamAgent {
+                name: Some("Ada Lovelace".to_owned()),
+                avatar_url: Some(Some("https://static.example.com/drawn.png".to_owned())),
+                portrait: Some(Some(TEAL_DUNES)),
+                job_description: Some("Runs payroll.".to_owned()),
+                voice: None,
+            },
+        )
+        .await
+        .expect("the agent's edit succeeds");
+
+    assert_eq!(updated.user_id, created.user_id);
+    assert_eq!(updated.name, "Ada Lovelace");
+    assert_eq!(updated.job_description, "Runs payroll.");
+    assert_eq!(updated.portrait, Some(TEAL_DUNES));
+    assert_eq!(
+        journal.entries()[before..],
+        [
+            r#"account.update name=Some("Ada Lovelace") picture=Some(Some("https://static.example.com/drawn.png")) job=Some("Runs payroll.")"#.to_owned(),
+            r#"picture.changed Some("https://static.example.com/drawn.png")"#.to_owned(),
+            r#"repo.set_profile name=Some("Ada Lovelace") job=Some("Runs payroll.")"#.to_owned(),
+        ]
+    );
+}
+
+/// Only an agent of the receipt's team edits itself this way: a person on
+/// the team, or the agent on another team's receipt, is not found, and an
+/// agent whose creator lost the rollout is refused.
+#[tokio::test]
+async fn only_an_agent_of_the_team_edits_itself() {
+    let (service, journal, flags) = service_with_flags(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+    let rename = UpdateTeamAgent {
+        name: Some("Ada Lovelace".to_owned()),
+        ..UpdateTeamAgent::default()
+    };
+    let other_team = EntityAccessReceipt::dangerously_assert_authenticated_user(
+        created.user_id.clone(),
+        "0193a1b2-0000-7000-8000-0000000000bb",
+        EntityType::Team,
+    );
+
+    assert!(matches!(
+        service.update_own(receipt(), rename.clone()).await,
+        Err(TeamAgentError::NotFound)
+    ));
+    assert!(matches!(
+        service.update_own(other_team, rename.clone()).await,
+        Err(TeamAgentError::NotFound)
+    ));
+    flags.set(false);
+    assert!(matches!(
+        service
+            .update_own(agent_receipt(&created.user_id), rename)
+            .await,
+        Err(TeamAgentError::NotEnabled)
+    ));
+    assert_eq!(journal.entries().len(), before);
+}
+
+#[tokio::test]
+async fn an_agents_own_edit_is_checked_as_an_admins_is() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    let error = service
+        .update_own(
+            agent_receipt(&created.user_id),
+            UpdateTeamAgent {
+                avatar_url: Some(Some("http://static.example.com/drawn.png".to_owned())),
+                portrait: Some(Some(TEAL_DUNES)),
+                ..UpdateTeamAgent::default()
+            },
+        )
+        .await
+        .expect_err("an http picture is refused");
+
+    assert_eq!(<&str>::from(&error), "invalid_avatar");
+    assert_eq!(journal.entries().len(), before);
+}
+
+/// A new voice is stored with the seed and committed to the repository's
+/// `config/voice.json`, which the agent's next call reads at join.
+#[tokio::test]
+async fn an_agent_changes_its_own_voice_for_its_next_call() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    service
+        .update_own(
+            agent_receipt(&created.user_id),
+            UpdateTeamAgent {
+                voice: Some(VoiceModel::parse("aura-2-orion-en").unwrap()),
+                ..UpdateTeamAgent::default()
+            },
+        )
+        .await
+        .expect("the voice change succeeds");
+
+    assert_eq!(
+        journal.entries()[before..],
+        [
+            "account.update name=None picture=None job=None voice=aura-2-orion-en".to_owned(),
+            "repo.set_voice aura-2-orion-en".to_owned(),
+        ]
     );
 }

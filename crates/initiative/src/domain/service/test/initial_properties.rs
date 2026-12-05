@@ -427,7 +427,8 @@ fn replay_value_verification_uses_storage_normalization_and_keeps_date_precision
         &PropertyValue::Date(models_properties::shared::DateValue::new(now())),
         &SetPropertyValue::Date {
             value: now(),
-            has_time: true
+            has_time: true,
+            time_zone: None,
         },
     ));
 }

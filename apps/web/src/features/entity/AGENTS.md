@@ -1,14 +1,14 @@
 # Shared entity rows
 
-## Drag payloads
+## ListEntity & drag payloads
 
-`utils/draggable.ts` creates tagged `EntityDragData`; `types/drag.ts` validates
-that boundary for drop targets. Keep newly draggable entity types in its accepted
-list. Native task projects use `initiative`; Drive folders use `project`.
-
-AI composers use `lib/core/component/AI/primitives/create-composer-item-drop.ts`
-to convert these payloads into mention context. Keep source selection intact
-when adding context; movement targets own any selection clearing.
+- Keep `ListEntity` (`composed/ListEntity.tsx`) layout fields as getters, never
+  dynamic spreads, so Solid tracks row updates cleanly.
+- `utils/draggable.ts` creates tagged `EntityDragData`; `types/drag.ts`
+  validates drop boundaries (keep new draggable types listed; task projects are
+  `initiative`, Drive folders are `project`). AI composers convert payloads via
+  `lib/core/component/AI/primitives/create-composer-item-drop.ts` and preserve
+  source selection; move targets own clearing selection.
 
 ## Folder writes
 
@@ -21,9 +21,23 @@ chunks, because database and form moves have no Soup prediction. Copy waits
 in the current tab for the server to assign an ID. Database duplication uses
 the database route.
 
+## Search snippets
+
+A row starts a search hit's text near its first highlight when the highlight
+is further in than the row has room for. Email and call rows do it with
+`HitSnippet` (`windowSearchMatch`); message rows pass `chars` to
+`SearchContent`, which trims the parsed markdown
+(`LexicalMarkdown/utils/search-match-window.ts`) so a mention never shows as
+raw markup. Measure `chars` (`useCharacterCount`) on a container whose width
+does not follow its text, or each trim narrows the row and trims again.
+
 ## Checks
 
 From `apps/web`:
 
 - `bun run test src/features/entity src/lib/core/component/AI/primitives`
 - `bun run type-check`
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`
+  for search rows
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
+  for where a channel row shows a member's address

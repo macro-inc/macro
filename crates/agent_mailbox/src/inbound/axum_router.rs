@@ -26,9 +26,12 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 
+use chrono::{DateTime, Utc};
+
 use crate::domain::models::{
-    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SendCaps, SendOutcome, WakeArrivals,
+    AgentMailboxError, IndexCursor, IndexPage, IndexedMessage, MailMessage, MessageList,
+    MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMessageId, ReplyMessage, SendCaps,
+    SendOutcome, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
@@ -191,6 +194,9 @@ where
 ///   `GET /user/{user_id}/messages/{message_id}` — read only, for
 ///   team_agents alone, which serves them to the agent's team admins after
 ///   its own check. They never make a mailbox.
+/// - `GET /user/{user_id}/index`, `GET /user/{user_id}/index/{message_id}` —
+///   the same views from the mailbox index, with each message's send state
+///   and injection risk, also for team_agents alone.
 pub fn internal_agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -213,6 +219,11 @@ where
         .route(
             "/user/{user_id}/messages/{message_id}",
             get(read_existing_message::<Service, Auth>),
+        )
+        .route("/user/{user_id}/index", get(list_indexed::<Service, Auth>))
+        .route(
+            "/user/{user_id}/index/{message_id}",
+            get(read_indexed::<Service, Auth>),
         )
         .with_state(state)
 }
@@ -574,7 +585,7 @@ pub async fn list_existing_messages<
     operation_id = "read_existing_agent_mailbox_message",
     params(("user_id" = String, Path), ("message_id" = String, Path)),
     responses(
-        (status = 200, body = MailMessage),
+        (status = 200, body = OverseenMailMessage),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
@@ -588,10 +599,86 @@ pub async fn read_existing_message<
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Path((user_id, message_id)): Path<(String, String)>,
-) -> Result<Json<MailMessage>, AgentMailboxHttpError> {
+) -> Result<Json<OverseenMailMessage>, AgentMailboxHttpError> {
     let agent = agent_path(&user_id)?;
     let message_id = message_path(&message_id)?;
     Ok(Json(
         state.service.existing_message(&agent, &message_id).await?,
+    ))
+}
+
+/// Where a page of the mailbox index starts: after the message `afterId`,
+/// received or sent at `afterAt`. Both or neither.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexPageQuery {
+    /// The `next.at` of the previous page.
+    pub after_at: Option<DateTime<Utc>>,
+    /// The `next.messageId` of the previous page.
+    pub after_id: Option<String>,
+}
+
+/// A page of the agent's mailbox index, newest first, without bodies; empty
+/// while it has no mailbox. For team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/index",
+    operation_id = "list_indexed_agent_mailbox_messages",
+    params(("user_id" = String, Path), IndexPageQuery),
+    responses(
+        (status = 200, body = IndexPage),
+        (status = 400, body = AgentMailboxErrorBody),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_indexed<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+    Query(query): Query<IndexPageQuery>,
+) -> Result<Json<IndexPage>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let after = match (query.after_at, query.after_id) {
+        (None, None) => None,
+        (Some(at), Some(id)) => Some(IndexCursor {
+            at,
+            message_id: message_path(&id)?,
+        }),
+        _ => return Err(AgentMailboxHttpError::BadPath("afterAt and afterId")),
+    };
+    Ok(Json(
+        state
+            .service
+            .indexed_messages(&agent, after.as_ref())
+            .await?,
+    ))
+}
+
+/// One message of the agent's mailbox index, with its text body. For
+/// team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/index/{message_id}",
+    operation_id = "read_indexed_agent_mailbox_message",
+    params(("user_id" = String, Path), ("message_id" = String, Path)),
+    responses(
+        (status = 200, body = IndexedMessage),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
+        (status = 502, body = AgentMailboxErrorBody, description = "Its body had to be read from the provider, which refused"),
+        (status = 503, body = AgentMailboxErrorBody, description = "Its body had to be read from the provider, which is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn read_indexed<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path((user_id, message_id)): Path<(String, String)>,
+) -> Result<Json<IndexedMessage>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let message_id = message_path(&message_id)?;
+    Ok(Json(
+        state.service.indexed_message(&agent, &message_id).await?,
     ))
 }

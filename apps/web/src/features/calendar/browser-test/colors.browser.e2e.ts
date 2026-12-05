@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import de from '../../../lib/i18n/locales/de';
 import { answerCalendar, organizedEvent } from './calendar-routes';
+import { expectNoEnglish, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 
 const CAPABILITIES = {
@@ -268,6 +270,40 @@ test.describe('calendar colors in Settings → Calendar', () => {
       })
       .click();
     await expect(event).toHaveCSS('background-color', WINE.rgb);
+  });
+});
+
+test.describe('calendar colors in Settings → Calendar in German', () => {
+  test.use({ locale: 'de-DE' });
+  const words = wordsIn(de).calendar;
+
+  // Class web-cal-interface-language: when this fails, the picker Settings →
+  // Calendar opens shows English beside the page's German.
+  test('the picker speaks German, as the rest of the page does', async ({
+    page,
+  }) => {
+    await openColors(page, '/colors.html?surface=settings');
+    const name = words.calendarColorFor
+      .replace('{{calendar}}', 'Work')
+      .replace('{{email}}', 'viewer@example.com');
+    await page.getByRole('button', { name, exact: true }).click();
+    const picker = page.getByRole('dialog', {
+      name: words.color,
+      exact: true,
+    });
+    await expect(
+      picker.getByRole('textbox', { name: words.colorPickerHex, exact: true })
+    ).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: words.swatchRose, exact: true })
+    ).toBeVisible();
+    await expect(
+      picker.getByRole('button', {
+        name: words.colorPickerResetLabel.replace('{{label}}', name),
+        exact: true,
+      })
+    ).toHaveText(words.colorPickerReset);
+    await expectNoEnglish(picker, de, ['Work', 'viewer@example.com']);
   });
 });
 

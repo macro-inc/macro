@@ -37,6 +37,15 @@ const fakeMacro = (requests: string[]) => {
     const line = `${init?.method ?? request?.method ?? 'GET'} ${url.pathname}`;
     requests.push(line);
     if (line === 'GET /auth/user/me') return json({ user_id: agent });
+    if (line === 'POST /auth/user/get_names_with_email')
+      return json({
+        names: [owner, agent].map((id) => ({
+          id,
+          first_name: null,
+          last_name: null,
+          is_agent: id === agent,
+        })),
+      });
     if (line === `GET /dss/messages/channel/${dm}/items/${asked}`)
       return json({
         id: asked,
@@ -97,6 +106,7 @@ test("the owner's 'call me' in a DM places the call, with real ids in every requ
     },
     {
       ...macroPlaceFacts(api),
+      calledByAgent: async () => undefined,
       owner,
       clock,
       rows: ledger<PlaceRow, NewPlaceRow>({
@@ -147,6 +157,7 @@ test("a message passed as { channelId, messageId } is refused, and Macro isn't a
     },
     {
       ...macroPlaceFacts(api),
+      calledByAgent: async () => undefined,
       owner,
       clock,
       rows: ledger<PlaceRow, NewPlaceRow>({

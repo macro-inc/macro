@@ -73,13 +73,20 @@ export type FallbackNeeds = Pick<
   FallbackPorts & { readonly config: FallbackConfig };
 
 /** The plain outcomes the fallback takes over from. */
-export type Trigger = 'stillChallenged' | 'injected' | 'unsupported';
+export type Trigger =
+  | 'stillChallenged'
+  | 'injected'
+  | 'unsupported'
+  | 'tokenFailed';
 
 /**
  * Whether the plain solve ended where the fallback may help: the token is
- * in but the page didn't react, the check is still shown, or it is a
- * picture or slider puzzle. Never when the owner drives, a budget or a
- * refusal stopped it, the vendor failed, or there's nothing left to clear.
+ * in but the page didn't react, the check is still shown, it is a picture
+ * or slider puzzle, or the solver got no token at all (it gave up, timed
+ * out, or failed in a way that isn't the key's or the balance's), so the
+ * page itself is the way left. Never when the owner drives, a budget or a
+ * refusal stopped it, the key is blocked or out of balance (the fallback's
+ * readings go through the same vendor), or there's nothing left to clear.
  */
 export const fallbackTrigger = (result: RunOutcome): Trigger | undefined =>
   match(result)
@@ -90,13 +97,25 @@ export const fallbackTrigger = (result: RunOutcome): Trigger | undefined =>
       () => 'unsupported' as const
     )
     .with(
+      { outcome: 'unsolvable' },
+      { outcome: 'timeout' },
+      {
+        outcome: 'vendorError',
+        kind: P.union(
+          'unavailable',
+          'invalidTask',
+          'unsupported',
+          'rateLimited'
+        ),
+      },
+      () => 'tokenFailed' as const
+    )
+    .with(
       { outcome: 'unsupported' },
       { outcome: 'solved' },
       { outcome: 'noChallenge' },
       { outcome: 'ownerDriving' },
       { outcome: 'pageChanged' },
-      { outcome: 'unsolvable' },
-      { outcome: 'timeout' },
       { outcome: 'budgetExceeded' },
       { outcome: 'vendorError' },
       { outcome: 'refused' },
@@ -123,6 +142,11 @@ const prompt = (trigger: Trigger): string =>
     .with(
       'unsupported',
       () => 'The check is a picture or slider puzzle. Clear it.'
+    )
+    .with(
+      'tokenFailed',
+      () =>
+        'The solver couldn\'t get a token for this check. Clear it on the page: tick its "I\'m not a robot" box if it has one, then clear the picture grid it shows, if any.'
     )
     .exhaustive();
 
@@ -219,7 +243,10 @@ const whyFailed = (
         ? ('verifyButtonMissing' as const)
         : ('fallbackGaveUp' as const)
     )
-    .with({ trigger: 'stillChallenged' }, () => 'fallbackGaveUp' as const)
+    .with(
+      { trigger: P.union('stillChallenged', 'tokenFailed') },
+      () => 'fallbackGaveUp' as const
+    )
     .exhaustive();
 
 type FallbackRun = {

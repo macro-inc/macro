@@ -88,6 +88,7 @@ const rig = (options: { readonly failSends?: number } = {}) => {
     pool: { ...pool(1), picking: true },
     holds: async () => undefined,
     status: { signal: () => undefined, jobEnded: () => undefined },
+    logCancelled: async () => undefined,
     steer: {
       running: runningWakes({
         disk,
@@ -116,8 +117,11 @@ const rig = (options: { readonly failSends?: number } = {}) => {
       setPriority: async () => {},
       priority: async () => undefined,
       comment: async () => {},
+      startTimer: async () => {},
+      stopTimer: async () => 'none' as const,
     },
     synced: new Map(),
+    timing: new Map(),
     wake: async () => ({ kind: 'done' as const, reply: 'ok' }),
     restores: { count: 0 },
     config: { owner: 'owner-1' },

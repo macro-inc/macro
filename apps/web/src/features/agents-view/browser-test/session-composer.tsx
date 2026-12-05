@@ -1,6 +1,7 @@
 import '@app/index.css';
 import { AgentInput } from '@app/features/block-agent/ui/AgentInput';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { ChannelDirectoryProvider } from '@core/context/channels';
@@ -15,9 +16,11 @@ import { queryClient as client } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
+import { createChatUsage } from '../../usage/chat-usage';
 import { ChatSessionInput } from '../components/ChatComposer';
 import { buildAgentRoster } from '../core/roster';
 import { UnifiedModelSelector } from '../model-selector';
+import { seedAiUsage } from './usage-fixture';
 import '../agents-view.css';
 
 // Mentions are not under test: an empty Quick Access source.
@@ -56,13 +59,17 @@ const AGENT = params.has('agent')
     }).find((agent) => agent.harness === 'cursor')
   : undefined;
 const DRAFT = BUSY ? '' : 'Hello';
+// `?usage=low` or `?usage=out` shows AI usage running low or out; the
+// composers show it beside the model control as a session does.
+const USAGE = params.get('usage');
 const MODEL = 'openrouter/anthropic/claude-opus-5-5-extended-thinking-preview';
 const MODEL_NAME =
   'Claude Opus 5.5 Extended Thinking Preview (OpenRouter, 1M context)';
 
 /** A session composer whose model, effort and speed all show on its trigger. */
 function Fixture() {
-  const control = (
+  const usage = createChatUsage();
+  const selector = (
     <UnifiedModelSelector
       state={{
         model: MODEL,
@@ -90,6 +97,12 @@ function Fixture() {
       }}
     />
   );
+  const control = (
+    <div class="flex min-w-0 items-center gap-1">
+      {usage.meter()}
+      <div class="min-w-0">{selector}</div>
+    </div>
+  );
   const props = {
     busy: BUSY,
     onStop: () => {},
@@ -102,6 +115,7 @@ function Fixture() {
   return (
     <main class="agents-scope flex min-h-screen flex-col justify-end bg-page p-4 text-ink">
       <div data-testid="composer-host" class="mx-auto w-full max-w-2xl">
+        {usage.notice()}
         {BLOCK ? (
           <AgentInput {...props} initialInput={DRAFT} />
         ) : (
@@ -113,9 +127,13 @@ function Fixture() {
 }
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+// `?light` shows the light theme; otherwise the default dark one.
+if (new URLSearchParams(location.search).has('light'))
+  applyTheme('Macro Light');
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 client.setDefaultOptions({ queries: { retry: false } });
+seedAiUsage(client, USAGE);
 render(
   () => (
     <QueryClientProvider client={client}>

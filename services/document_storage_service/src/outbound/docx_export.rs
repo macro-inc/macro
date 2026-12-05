@@ -2,9 +2,10 @@
 
 use std::io::{Cursor, Write};
 
-use documents_hex::domain::docx_export::DocxExportStore;
+use documents_hex::domain::docx_export::{DocxExportStore, UploadWithoutParts};
 use model::document::BomPart;
-use s3_key::document_key_url_path;
+use model_owner::Owner;
+use s3_key::{build_original_docx_key, document_key_url_path};
 use sha2::{Digest, Sha256};
 
 use crate::api::context::ApiContext;
@@ -54,6 +55,37 @@ async fn store_export(
     Ok(key)
 }
 
+/// The key of the document's kept original upload, when there is one.
+#[tracing::instrument(skip_all, fields(document_id = %document_id, kept), err)]
+async fn kept_original_key(
+    s3: &S3,
+    owner: &Owner,
+    document_id: &str,
+) -> anyhow::Result<Option<String>> {
+    let key = build_original_docx_key(owner, document_id);
+    let kept = s3.exists(&key).await?;
+    tracing::Span::current().record("kept", kept);
+    Ok(kept.then_some(key))
+}
+
+fn sign_document_key(ctx: &ApiContext, key: &str) -> anyhow::Result<String> {
+    let signed_options = get_cloudfront_signed_options(
+        &ctx.config
+            .document_storage_service_cloudfront_signer_public_key_id,
+        ctx.config
+            .document_storage_service_cloudfront_signer_private_key
+            .as_ref(),
+        ctx.config
+            .document_storage_service_presigned_url_expiry_seconds,
+    )?;
+    get_presigned_url(
+        &ctx.config
+            .document_storage_service_cloudfront_distribution_url,
+        &document_key_url_path(key),
+        &signed_options,
+    )
+}
+
 impl DocxExportStore for ApiContext {
     type Err = DocxExportError;
 
@@ -69,23 +101,28 @@ impl DocxExportStore for ApiContext {
         parts: Vec<BomPart>,
     ) -> Result<String, Self::Err> {
         let key = store_export(&self.s3_client, document_id, parts).await?;
-        let signed_options = get_cloudfront_signed_options(
-            &self
-                .config
-                .document_storage_service_cloudfront_signer_public_key_id,
-            self.config
-                .document_storage_service_cloudfront_signer_private_key
-                .as_ref(),
-            self.config
-                .document_storage_service_presigned_url_expiry_seconds,
-        )?;
-        Ok(get_presigned_url(
-            &self
-                .config
-                .document_storage_service_cloudfront_distribution_url,
-            &document_key_url_path(&key),
-            &signed_options,
-        )?)
+        Ok(sign_document_key(self, &key)?)
+    }
+
+    async fn without_parts(&self, document_id: &str) -> Result<UploadWithoutParts, Self::Err> {
+        let document = macro_db_client::document::get_basic_document(&self.db, document_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        if let Some(key) = kept_original_key(&self.s3_client, &document.owner, document_id).await? {
+            return Ok(UploadWithoutParts::KeptOriginal(sign_document_key(
+                self, &key,
+            )?));
+        }
+        let created_at = sqlx::query_scalar!(
+            r#"SELECT "createdAt" FROM "Document" WHERE id = $1"#,
+            document_id,
+        )
+        .fetch_one(&self.db)
+        .await
+        .map_err(anyhow::Error::from)?;
+        Ok(UploadWithoutParts::NotKept {
+            created_at: created_at.and_utc(),
+        })
     }
 }
 

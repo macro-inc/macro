@@ -35,24 +35,32 @@ export const BrowserNotificationModal = () => {
   );
 };
 
-function NotificationToastTrigger(props: {
+export function NotificationToastTrigger(props: {
   settings: SupportedNotificationSettings;
 }) {
   onMount(() => {
     const toastId = toast.custom(
       {
-        title: 'Enable notifications',
-        dismissLabel: t('common.notNow'),
+        // Read as the toast renders, so a language that arrives or changes
+        // after the prompt opens reaches its title and buttons too.
+        get title() {
+          return t('notificationsInbox.promptTitle');
+        },
+        get dismissLabel() {
+          return t('notificationsInbox.promptNotNow');
+        },
         icon: Bell,
         color: 'var(--color-accent)',
         content: () => (
           <div class="text-xs text-ink-extra-muted">
-            Get notified about new messages, mentions, comments, and emails.
+            {t('notificationsInbox.promptContent')}
           </div>
         ),
         actions: [
           {
-            label: 'Enable',
+            get label() {
+              return t('notificationsInbox.promptAction');
+            },
             onClick: async () => {
               try {
                 await props.settings.toggle(true);

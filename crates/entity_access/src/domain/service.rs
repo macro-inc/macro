@@ -10,9 +10,9 @@ use std::{
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam, Entity,
-        EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission, EntityType,
-        ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+        CallListReach, ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam,
+        Entity, EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission,
+        EntityType, ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -1398,9 +1398,9 @@ where
     async fn get_call_list_viewers(
         &self,
         call_id: &Uuid,
-        channel_id: Option<Uuid>,
+        reach: CallListReach,
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
-        if channel_id.is_none() {
+        if reach == CallListReach::OwnGrant {
             return self
                 .repo
                 .get_direct_entity_users(call_id, EntityType::Call)
@@ -1646,7 +1646,7 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
                     continue;
                 };
                 let users = self
-                    .get_call_list_viewers(&call_id, call.channel_id)
+                    .get_call_list_viewers(&call_id, call.list_reach())
                     .await?;
                 audiences.push(EntityAudience {
                     entity_ids: vec![entity_id.to_string()],
@@ -1767,6 +1767,39 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
             .into_iter()
             .flat_map(|audience| audience.users)
             .collect())
+    }
+}
+
+impl<R: AccessRepository> crate::domain::ports::OutsideTeamPeopleLookup
+    for EntityAccessServiceImpl<R>
+{
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, receipt), fields(entity_type = %receipt.entity().entity_type))]
+    async fn get_outside_team_people(
+        &self,
+        receipt: &EntityAccessReceipt<crate::domain::models::EditAccessLevel>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        let viewer = receipt.get_authenticated_user()?;
+        let entity = receipt.entity();
+        match entity.entity_type {
+            EntityType::Document | EntityType::Initiative => {}
+            _ => {
+                return Err(AccessError::BadRequest(
+                    "only documents and projects list people outside the team",
+                ));
+            }
+        }
+        // An id that is not a UUID can hold no grant.
+        let Ok(entity_id) = Uuid::parse_str(&entity.entity_id) else {
+            return Ok(Vec::new());
+        };
+        self.repo
+            .get_outside_team_people(
+                &viewer.0,
+                entity_id,
+                entity.entity_type,
+                crate::domain::models::MAX_OUTSIDE_TEAM_PEOPLE,
+            )
+            .await
     }
 }
 

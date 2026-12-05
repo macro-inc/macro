@@ -4,6 +4,7 @@ import type {
   EmailThreadHost,
   EmailThreadSource,
 } from '@app/features/email-thread/context/email-thread-context';
+import type { EmailThreadKeyboardHandlers } from '@app/features/email-thread/core/thread-keyboard';
 import {
   selectThreadMessages,
   selectThreadParticipants,
@@ -18,7 +19,7 @@ import { buildMentionMarkdownString } from '@macro-inc/lexical-core';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
-import type { Accessor, JSX } from 'solid-js';
+import { type Accessor, type JSX, mergeProps } from 'solid-js';
 import { QueuedSendStatus } from '../email-compose/queued-send-status';
 import { EmailSidePanelSections } from './component/sidepanel/EmailSidePanelSections';
 
@@ -94,15 +95,14 @@ export function EmailThreadHostView(props: EmailThreadHostViewProps) {
     createEvent,
     canCreateEvent,
   };
-  const host: EmailThreadHost = {
-    ...props.host,
-    registerKeyboard: (handlers) =>
+  const host: EmailThreadHost = mergeProps(props.host, {
+    registerKeyboard: (handlers: EmailThreadKeyboardHandlers) =>
       props.host.registerKeyboard?.({
         ...handlers,
         createEvent,
         canCreateEvent,
       }),
-  };
+  });
 
   return (
     <EmailThread

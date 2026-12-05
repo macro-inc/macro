@@ -276,6 +276,73 @@ describe('CRM item URLs', () => {
   });
 
   it.each([
+    [`companies/company/${companyId}`, crmRecordFileItemRoute.id],
+    [
+      `companies/pipeline/${pipelineId}/company/${companyId}`,
+      crmPipelineRecordFileItemRoute.id,
+    ],
+  ])('decodes an email opened from the Overview of %s', (source, id) => {
+    const path = `/${source}/email/${itemId}`;
+    expect(leafOf(path.slice(1))).toEqual({
+      id,
+      params: {
+        recordType: 'company',
+        recordId: companyId,
+        itemType: 'email',
+        itemId,
+      },
+    });
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: itemId,
+      block: 'email',
+      params: {},
+    });
+  });
+
+  it.each([
+    [
+      `team/document/${itemId}/md/task`,
+      'team',
+      { itemType: 'document', itemFileType: 'md', itemSubType: 'task' },
+      'task',
+    ],
+    [`team/email/${itemId}`, 'team', { itemType: 'email' }, 'email'],
+    [
+      `emails/document/${itemId}/md/task`,
+      'emails',
+      { itemType: 'document', itemFileType: 'md', itemSubType: 'task' },
+      'task',
+    ],
+    [
+      `tasks/document/${itemId}/md`,
+      'tasks',
+      { itemType: 'document', itemFileType: 'md' },
+      'md',
+    ],
+    [`calls/email/${itemId}`, 'calls', { itemType: 'email' }, 'email'],
+  ])(
+    'decodes a reference opened on another tab with its type: %s',
+    (item, section, typed, block) => {
+      const path = `/companies/company/${companyId}/${item}`;
+      expect(leafOf(path.slice(1))).toEqual({
+        id: crmRecordFileItemRoute.id,
+        params: {
+          recordType: 'company',
+          recordId: companyId,
+          section,
+          itemId,
+          ...typed,
+        },
+      });
+      expect(resolveMention(appUrl(path))).toEqual({
+        id: itemId,
+        block,
+        params: {},
+      });
+    }
+  );
+
+  it.each([
     [`document/${itemId}/md/task`, 'task'],
     [`document/${itemId}/md`, 'md'],
     [`document/${itemId}/pdf`, 'pdf'],

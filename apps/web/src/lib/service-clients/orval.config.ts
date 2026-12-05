@@ -193,6 +193,7 @@ export default defineConfig({
           /^MessageTopicEvent$/,
           /^Message(Posted|Patched|Deleted|Mentioned)Metadata$/,
           /^MessageAttachment(Created|Removed)Metadata$/,
+          /^MessageReaction(Added|Removed)Metadata$/,
           /^MessageEventAttachment$/,
           /^ChannelEventAttachment$/,
           /^ChannelSender$/,

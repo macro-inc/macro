@@ -32,6 +32,7 @@ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use messages::domain::events::{
     MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
     MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
+    MessageReactionAddedMetadata, MessageReactionRemovedMetadata,
 };
 use messages::domain::models::{MessageParent, SimpleMention};
 use model_owner::Owner;
@@ -958,6 +959,43 @@ fn message_event_cases() -> Vec<EventCase> {
             CHANNEL_ENTITY_TYPE,
             channel_id.to_string(),
         ),
+        EventCase::new(
+            TestBrokerEvent::Message(Event::with_schema_version(
+                MessageTopicEvent::ReactionAdded(MessageReactionAddedMetadata {
+                    parent: channel.clone(),
+                    message_id,
+                    thread_id: None,
+                    root_id: message_id,
+                    actor: sender(member),
+                    emoji: "1️⃣".to_string(),
+                    added_at: timestamp(),
+                }),
+                1,
+            )),
+            "message.reaction_added",
+            EntityType::Channel,
+            CHANNEL_ENTITY_TYPE,
+            channel_id.to_string(),
+        ),
+        // A reaction on a document comment resolves access on the document.
+        EventCase::new(
+            TestBrokerEvent::Message(Event::with_schema_version(
+                MessageTopicEvent::ReactionRemoved(MessageReactionRemovedMetadata {
+                    parent: document.clone(),
+                    message_id,
+                    thread_id: None,
+                    root_id: message_id,
+                    actor: sender(member),
+                    emoji: "1️⃣".to_string(),
+                    removed_at: timestamp(),
+                }),
+                1,
+            )),
+            "message.reaction_removed",
+            EntityType::Document,
+            DOCUMENT_ENTITY_TYPE,
+            DOCUMENT_ID.to_string(),
+        ),
         // Like every message event, mentions match and resolve access on the
         // parent; the mentioned entity is payload for consumers to filter on.
         EventCase::new(
@@ -1073,13 +1111,13 @@ fn webhook_event_cases() -> Vec<WebhookEventCase> {
 }
 
 #[tokio::test]
-async fn normalizes_and_matches_all_fifteen_event_variants() {
+async fn normalizes_and_matches_all_eighteen_event_variants() {
     let event_cases = document_event_cases()
         .into_iter()
         .chain(channel_event_cases())
         .chain(message_event_cases())
         .collect::<Vec<_>>();
-    assert_eq!(event_cases.len(), 16);
+    assert_eq!(event_cases.len(), 18);
 
     for event_case in event_cases {
         let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
@@ -3182,4 +3220,30 @@ async fn received_agent_mail_reaches_only_the_addressed_agent() {
             "traceparent": traceparent,
         }),
     );
+}
+
+/// A `mail.changed` hint is for the web app's live mailbox view: it matches
+/// no webhook. (Its stream half, `Internal`, is checked with the event's
+/// access in `agent_mail_events`.)
+#[tokio::test]
+async fn a_mail_change_hint_reaches_no_webhook() {
+    use agent_mail_events::{AgentMailTopicEvent, MailChangedMetadata};
+
+    let agent = "macro|agent@example.com";
+    let event = Event::new(AgentMailTopicEvent::Changed(MailChangedMetadata {
+        recipient_user_id: user_id(agent),
+        message_ids: vec!["msg-1".to_owned()],
+    }));
+    let access = MockAccessService::with_users(vec![]);
+    let repository = MockRepository::new(vec![webhook("wh_agent", agent)]);
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access, repository.clone(), enqueuer.clone());
+
+    service
+        .ingest_public_event(event)
+        .await
+        .expect("the hint is skipped");
+
+    assert!(lock(&repository.state).match_calls.is_empty());
+    assert!(lock(&enqueuer.state).attempted_messages.is_empty());
 }

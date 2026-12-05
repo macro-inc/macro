@@ -15,7 +15,7 @@ never reaches the agent this way.
 solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/captcha/runs)
   up to 2 attempts, plain code (solve.ts):
     detect → relay /brain/captcha/solve → harness → CapSolver → inject + callback → observe
-  then, after injected / stillChallenged / a picture puzzle, the fallback (fallback.ts):
+  then, after injected / stillChallenged / a picture puzzle / no token, the fallback (fallback.ts):
     one capped Pi side run with typed page tools → observe
 ```
 
@@ -35,8 +35,10 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
 - **Code first, a model only as a fallback.** The plain solve is all code: find the widget, have
   the harness solve it, put the token in and run the widget's callback, look again. Only when it
   ends `injected` (on a widget with something to click: never v3 or invisible v2), `stillChallenged`,
-  or `unsupported` for a picture or slider puzzle (`detect.ts`
-  reads a 9- or 16-image grid or a slider inside a captcha-named element) does the fallback run:
+  `unsupported` for a picture or slider puzzle (`detect.ts`
+  reads a 9- or 16-image grid or a slider inside a captcha-named element), or with no token at all
+  (`unsolvable`, `timeout`, or a `vendorError` other than a blocked key or no balance, trigger
+  `tokenFailed`: it ticks the box and clears the grid) does the fallback run:
   one Pi side run (`context/side.ts` `sideRuns`) in the same harness run, under the same lease,
   on the `vision` role's model (`agent/roles.ts`, thinking off), capped at 60 s and 10 turns,
   its cost on the daily ledger. Its session is in memory only, and its only tools are the
@@ -110,7 +112,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   and never changes the answer.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
-  beats both, and each attempt checks it again before it touches the page.
+  beats both, and each attempt checks it again before it touches the page. While the run waits on
+  the solver, it looks for a take-over every `ownerPollMs` (1 s, `watchOwner`): one ends the run
+  at once as `ownerDriving`, stops the harness calls, and tries nothing more, even after the
+  hand-back, since what an attempt would find then is the owner's work, not a check gone by
+  itself (`captcha.owner_took_over` on the span).
 - **Never silent.** The run blocks for a minute or more, so once the harness has started it, `solveCaptcha`
   tells whoever waits on the task under way a line, and one with how it went after, except when the
   check goes to a person: then the agent's one hand-off message says it, so the owner reads the start
@@ -118,7 +124,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
   nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
   refused start says nothing: nobody waited. No task running (a shell): nobody is told.
-- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, and `captcha.fallback` when it ran),
+- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, `captcha.page_kind` (`google_sorry` for Google's unusual-traffic page, else `other`), `browser.exit` (`residential` or `direct`, the network that met the check), `captcha.data_s` for a reCAPTCHA v2, and `captcha.fallback` when it ran),
   `captcha.fallback` (trigger, model, turns, per-tool counts, end, outcome, `cost_usd`, elapsed)
   with a `captcha.fallback.tool` child per tool call, `captcha.solve` per attempt,
   `captcha.harness_solve` and `captcha.apply` (what putting the token in did: fields filled, where

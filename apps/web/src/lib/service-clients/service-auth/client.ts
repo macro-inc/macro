@@ -53,6 +53,7 @@ import type {
   UserQuota,
 } from './generated/schemas';
 import type { AgentApiKey } from './generated/schemas/agentApiKey';
+import type { AgentSetupParams } from './generated/schemas/agentSetupParams';
 import type { AgentSetupResponse } from './generated/schemas/agentSetupResponse';
 import type { AppleLoginRequest } from './generated/schemas/appleLoginRequest';
 import type { BillingInterval } from './generated/schemas/billingInterval';
@@ -178,6 +179,9 @@ async function getAccessToken(): Promise<string | null> {
           accessToken,
           refreshToken,
         });
+        // A sign-out or sign-in replaced the tokens meanwhile: storing these
+        // would bring back the account this refresh started from.
+        if (accessTokenData()?.refreshToken !== refreshToken) return null;
 
         if (result.isOk()) {
           // After successful refresh, get the updated access token from storage
@@ -366,14 +370,12 @@ export const authServiceClient = {
     );
   },
   async logout() {
-    // The server only ends the sign-in it can authenticate, so an expired
-    // access token is refreshed first; otherwise the next native sign-in
-    // would quietly reuse this account's single sign-on session.
-    const result = await fetchWithAuth<EmptyResponse>(`${authHost}/logout`, {
-      method: 'POST',
-    });
+    // A plain request, never refreshed: sign-out suspends refreshes, and the
+    // server ends this account's single sign-on sessions from its access
+    // token cookie even once it has expired. `endServerSession` refreshes
+    // and retries once if an older server answers 401.
     setAccessTokenData(null);
-    return result;
+    return authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' });
   },
   async getUserInfo() {
     return (
@@ -478,9 +480,9 @@ export const authServiceClient = {
       )
     ).map((result) => result);
   },
-  async agentSetup() {
+  async agentSetup(args: AgentSetupParams) {
     return await fetchWithAuth<AgentSetupResponse>(
-      `${authHost}/user/agent_setup`,
+      `${authHost}/user/agent_setup${args.rotate === true ? '?rotate=true' : ''}`,
       { method: 'POST' }
     );
   },

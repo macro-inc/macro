@@ -4,13 +4,14 @@ import {
   useQuickAccessCrmCompaniesQuery,
   useQuickAccessCrmContactsQuery,
 } from './crm-search';
-import { createCrmUserCardAction } from './crm-user-action';
+import { createCrmUserCardActions } from './crm-user-action';
 
 const state = vi.hoisted(() => ({
   allowed: (): boolean => true,
   companyOptions: undefined as (() => { enabled: boolean }) | undefined,
   contactOptions: undefined as (() => { enabled: boolean }) | undefined,
   lookupOptions: undefined as (() => { enabled: boolean }) | undefined,
+  contact: { id: 'contact' } as { id: string; linkedinUrl?: string | null },
 }));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => state.allowed(),
@@ -53,7 +54,7 @@ vi.mock('@tanstack/solid-query', async (importOriginal) => ({
   useMutation: vi.fn(),
   useQuery: (options: typeof state.lookupOptions) => {
     state.lookupOptions = options;
-    return { isSuccess: true, data: { id: 'contact' } };
+    return { isSuccess: true, data: state.contact };
   },
 }));
 vi.mock('@queries/team/teams', () => ({
@@ -73,7 +74,10 @@ vi.mock('@core/context/quickAccess/context', () => ({
 }));
 
 let dispose: (() => void) | undefined;
-afterEach(() => dispose?.());
+afterEach(() => {
+  dispose?.();
+  state.contact = { id: 'contact' };
+});
 
 it('stops company and contact suggestion queries and conceals cached rows for denied members', () => {
   createRoot((cleanup) => {
@@ -100,13 +104,39 @@ it('removes the user-card action and disables its contact lookup on live denial'
     dispose = cleanup;
     const [allowed, setAllowed] = createSignal(true);
     state.allowed = allowed;
-    const action = createCrmUserCardAction(() => 'person@example.com');
-    expect(action()?.id).toBe('open-contact');
+    const actions = createCrmUserCardActions(() => 'person@example.com');
+    const ids = () => actions().map((action) => action.id);
+    expect(ids()).toEqual(['open-contact']);
     expect(state.lookupOptions?.().enabled).toBe(true);
     setAllowed(false);
-    expect(action()).toBeUndefined();
+    expect(ids()).toEqual([]);
     expect(state.lookupOptions?.().enabled).toBe(false);
     setAllowed(true);
-    expect(action()?.id).toBe('open-contact');
+    expect(ids()).toEqual(['open-contact']);
+  });
+});
+
+it('offers Open LinkedIn after Open contact only for a contact with a profile the member can open', () => {
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    const [allowed, setAllowed] = createSignal(true);
+    state.allowed = allowed;
+    state.contact = {
+      id: 'contact',
+      linkedinUrl: 'https://www.linkedin.com/in/example-person',
+    };
+    const actions = createCrmUserCardActions(() => 'person@example.com');
+    const ids = () => actions().map((action) => action.id);
+    expect(ids()).toEqual(['open-contact', 'open-linkedin']);
+    setAllowed(false);
+    expect(ids()).toEqual([]);
+  });
+  dispose?.();
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    state.allowed = () => true;
+    state.contact = { id: 'contact', linkedinUrl: null };
+    const actions = createCrmUserCardActions(() => 'person@example.com');
+    expect(actions().map((action) => action.id)).toEqual(['open-contact']);
   });
 });

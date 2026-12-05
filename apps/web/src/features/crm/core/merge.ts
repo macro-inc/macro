@@ -1,8 +1,45 @@
+import { formatLocale, t } from '@app/lib/i18n';
+import { match } from 'ts-pattern';
+
 /** The kind of record a merge folds together. */
 export type MergeRecordType = 'company' | 'contact';
 
 /** A company or person in a merge, as the review names it. */
-export type MergeRecord = { id: string; name: string };
+export type MergeRecord = {
+  id: string;
+  name: string;
+  /**
+   * What the review calls it when another record in the merge shares its
+   * name: the name and what tells it apart. Absent when the name is enough.
+   */
+  label?: string | null;
+};
+
+/** How a merge names a record: with what tells it apart, when it needs it. */
+export const mergeName = (record: MergeRecord) => record.label ?? record.name;
+
+/** What a finished merge announces: its records as the review named them. */
+export function mergedNotice(
+  recordType: MergeRecordType,
+  survivor: MergeRecord,
+  merged: MergeRecord[]
+) {
+  const names = new Intl.ListFormat(formatLocale(), {
+    style: 'long',
+    type: 'conjunction',
+  }).format(merged.map(mergeName));
+  const detail = { count: merged.length, names, name: mergeName(survivor) };
+  return match(recordType)
+    .with('company', () => ({
+      title: t('crm.mergeDone'),
+      subtext: t('crm.mergeDoneDetail', detail),
+    }))
+    .with('contact', () => ({
+      title: t('crm.mergePeopleDone'),
+      subtext: t('crm.mergePeopleDoneDetail', detail),
+    }))
+    .exhaustive();
+}
 
 /** A record offered for a merge, with what tells duplicates apart. */
 export type MergeCandidate = MergeRecord & {
@@ -52,6 +89,15 @@ export type MergeConflict = {
   dropped: { recordId: string; value: unknown }[];
 };
 
+/**
+ * For a people merge, the LinkedIn profiles that differ: the survivor's, else
+ * the first merged person's, is kept.
+ */
+export type MergeLinkedinConflict = {
+  kept: string;
+  dropped: { recordId: string; url: string }[];
+};
+
 /** The review an admin confirms before merging companies or people. */
 export type MergeReview = {
   revision: string;
@@ -71,6 +117,8 @@ export type MergeReview = {
   /** Pipelines where the record that stays will have several entries. */
   sharedPipelines: { pipelineId: string; name: string; entriesAfter: number }[];
   conflicts: MergeConflict[];
+  /** Older servers omit it. */
+  linkedinConflict?: MergeLinkedinConflict | null;
   emailSync: { survivorSyncs: boolean; keptOut: string[] };
   /** How many teammates' email sharing names a merged record. */
   sharingRules?: { teammates: number; keepFits: boolean } | null;
@@ -114,6 +162,7 @@ export type MergePeopleReview = Pick<
   | 'moves'
   | 'sharedPipelines'
   | 'conflicts'
+  | 'linkedinConflict'
   | 'sharingRules'
 >;
 

@@ -8,6 +8,7 @@ import {
 import type { DraftStorageSession as Session } from './local-draft-store';
 import {
   type EmailSendIntent,
+  emailSendLeased,
   emailSendReservedDraftIds,
   isEmailSendIntent,
 } from './send-intent';
@@ -301,12 +302,16 @@ export function createEmailSendJournal(
         false
       );
     },
-    /** Claim and persist the submission boundary before any HTTP can start. */
+    /**
+     * Claim and persist the submission boundary before any HTTP can start.
+     * A claim whose owner is in `departed` is free before its lease ends.
+     */
     async claimSend(
       session: Session,
       uuid: string,
       worker: string,
-      now: number
+      now: number,
+      departed: ReadonlySet<string> = new Set()
     ): Promise<EmailSendIntent | undefined> {
       return await transaction(
         'readwrite',
@@ -331,7 +336,7 @@ export function createEmailSendJournal(
                   (!row.cancellationRequested &&
                     (row.phase === 'failed' || status === 'FAILED')) ||
                   row.locallyCancelled ||
-                  (row.dispatch?.leaseUntil ?? 0) > now ||
+                  emailSendLeased(row, now, departed) ||
                   (row.dispatch?.nextAttemptAt ?? 0) > now
                 ) {
                   finish(undefined);

@@ -23,6 +23,7 @@ pub(crate) use email_policy::merge_rules::MemberRules;
 mod previews;
 
 use crate::domain::{
+    auth::CrmTeamReceipt,
     companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
     import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest},
     model::{
@@ -30,14 +31,15 @@ use crate::domain::{
         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
         CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole,
         CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
-        DomainMetadata,
+        DomainMetadata, TeamStage,
     },
-    stages::TeamSettingsStore,
+    stages::{DefaultStageStore, TeamSettingsStore},
 };
 use chrono::{DateTime, Utc};
 use company_contacts::VisibleCompany;
 use company_listing::{CompanySoupRow, fold_company_soup_rows};
 use contact_filing::ManualContactCompany;
+use entity_access::domain::models::MemberTeamRole;
 use sqlx::PgPool;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -721,6 +723,7 @@ impl CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -2571,6 +2574,43 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
+    async fn set_contact_linkedin(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
+        include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        // The scope and hidden guard are set_contact_name's.
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE crm_contacts ct
+            SET linkedin_url = $3, manually_created = TRUE
+            WHERE ct.id = $1
+              AND ct.team_id = $2
+              AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (
+                  SELECT 1 FROM crm_companies co
+                  WHERE co.id = ct.company_id AND co.hidden
+              )))
+            RETURNING ct.id
+            "#,
+            contact_id,
+            team_id,
+            linkedin_url,
+            include_hidden,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if updated.is_none() {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
+
+        Ok(())
+    }
+
     async fn update_contact(
         &self,
         team_id: &uuid::Uuid,
@@ -2883,6 +2923,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -2948,6 +2989,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 company_id: row.company_id,
                 email: row.email,
                 name: row.name,
+                linkedin_url: row.linkedin_url,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -2977,6 +3019,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -3025,6 +3068,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 company_id: row.company_id,
                 email: row.email,
                 name: row.name,
+                linkedin_url: row.linkedin_url,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3052,6 +3096,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.company_id,
                 ct.email,
                 ct.name,
+                ct.linkedin_url,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -3100,6 +3145,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             company_id: row.company_id,
             email: row.email,
             name: row.name,
+            linkedin_url: row.linkedin_url,
             hidden: row.hidden,
             first_interaction: row.first_interaction,
             last_interaction: row.last_interaction,
@@ -3248,6 +3294,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                    delete_records_role AS "delete_records_role: CrmPermissionRole",
                    closed_stage_ids,
                    legacy_stage_ids AS "legacy_stage_ids: sqlx::types::Json<BTreeMap<Uuid, Uuid>>",
+                   default_stages AS "default_stages: sqlx::types::Json<Vec<TeamStage>>",
                    team_views,
                    default_team_view_id,
                    exclude_personal_emails
@@ -3267,6 +3314,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 delete_records_role: r.delete_records_role,
                 closed_stage_ids: r.closed_stage_ids,
                 legacy_stage_ids: r.legacy_stage_ids.0,
+                default_stages: r.default_stages.map(|stages| stages.0),
                 team_views: r.team_views,
                 default_team_view_id: r.default_team_view_id,
                 exclude_personal_emails: r.exclude_personal_emails,
@@ -3297,13 +3345,19 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let default_provided = patch.default_team_view_id.is_some();
         let default_value: Option<String> = patch.default_team_view_id.clone().flatten();
         let legacy_value = patch.legacy_stage_ids.as_ref().map(sqlx::types::Json);
+        let stages_provided = patch.default_stages.is_some();
+        let stages_value = patch
+            .default_stages
+            .as_ref()
+            .and_then(Option::as_ref)
+            .map(sqlx::types::Json);
 
         let row = sqlx::query!(
             r#"
             INSERT INTO team_crm_settings (
                 team_id, edit_stages_role, move_closed_deals_role, delete_records_role,
                 closed_stage_ids, team_views, default_team_view_id, legacy_stage_ids,
-                exclude_personal_emails
+                exclude_personal_emails, default_stages
             )
             VALUES (
                 $1,
@@ -3314,7 +3368,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 COALESCE($7, '[]'::jsonb),
                 CASE WHEN $8 THEN $9 END,
                 COALESCE($10, '{}'::jsonb),
-                COALESCE($11, TRUE)
+                COALESCE($11, TRUE),
+                CASE WHEN $12 THEN $13::jsonb END
             )
             ON CONFLICT (team_id) DO UPDATE SET
                 edit_stages_role       = COALESCE($2::text::team_role, team_crm_settings.edit_stages_role),
@@ -3325,6 +3380,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 default_team_view_id   = CASE WHEN $8 THEN $9 ELSE team_crm_settings.default_team_view_id END,
                 legacy_stage_ids       = COALESCE($10, team_crm_settings.legacy_stage_ids),
                 exclude_personal_emails = COALESCE($11, team_crm_settings.exclude_personal_emails),
+                default_stages         = CASE WHEN $12 THEN $13::jsonb ELSE team_crm_settings.default_stages END,
                 updated_at             = now()
             RETURNING
                 edit_stages_role AS "edit_stages_role!: CrmPermissionRole",
@@ -3334,7 +3390,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 team_views AS "team_views!",
                 default_team_view_id,
                 legacy_stage_ids AS "legacy_stage_ids!: sqlx::types::Json<BTreeMap<Uuid, Uuid>>",
-                exclude_personal_emails AS "exclude_personal_emails!"
+                exclude_personal_emails AS "exclude_personal_emails!",
+                default_stages AS "default_stages: sqlx::types::Json<Vec<TeamStage>>"
             "#,
             team_id,
             edit_stages as Option<&str>,
@@ -3347,6 +3404,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             default_value.as_deref(),
             legacy_value as Option<sqlx::types::Json<&BTreeMap<Uuid, Uuid>>>,
             patch.exclude_personal_emails,
+            stages_provided,
+            stages_value as Option<sqlx::types::Json<&Vec<TeamStage>>>,
         )
         .fetch_one(&mut *tx)
         .await
@@ -3366,10 +3425,23 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             delete_records_role: row.delete_records_role,
             closed_stage_ids: row.closed_stage_ids,
             legacy_stage_ids: row.legacy_stage_ids.0,
+            default_stages: row.default_stages.map(|stages| stages.0),
             team_views: row.team_views,
             default_team_view_id: row.default_team_view_id,
             exclude_personal_emails: row.exclude_personal_emails,
         })
+    }
+}
+
+impl DefaultStageStore for CompaniesRepositoryImpl {
+    async fn default_stages(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(self
+            .get_team_settings(&access.team_id())
+            .await?
+            .default_stages)
     }
 }
 

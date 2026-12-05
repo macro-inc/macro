@@ -17,6 +17,7 @@ function failureAttributes(failure: Failure): Attributes {
 function outcomeAttributes(outcome: Outcome): Attributes {
   return match(outcome)
     .with({ kind: 'up_to_date' }, () => ({}))
+    .with({ kind: 'platform_missing' }, () => ({}))
     .with({ kind: 'update_found' }, (found) => ({
       native_update_target_version: found.target_version,
     }))

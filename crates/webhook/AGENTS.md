@@ -1,61 +1,32 @@
 # webhook
 
-## What it is
-
-Part of the integrations feature — lets external systems subscribe to Macro
-events. Outbound webhook management, Kafka event ingestion, FIFO SQS
-fan-out, and tracked HTTP delivery. `README.md` has the full contract (event
-names, filter semantics, delivery retry schedule, queue config) — read it
-before changing ingestion or delivery behavior.
-
-## Start here
-
-- `src/domain/ingestion.rs`: event matching (workspace/filter/id rules).
-- `src/domain/delivery.rs`: the delivery state machine and retry policy.
-- `src/inbound/kafka_consumer.rs`: the ingestion consumer over every topic
-  with public events (`event_stream::topics::DeclaredMacroEvent`).
-- `src/inbound/worker.rs`: the SQS delivery worker.
-- `src/outbound/http_delivery.rs`: signed HTTPS POST to the webhook endpoint.
-- `src/domain/blocked_address.rs`: the one blocked-address classifier, used by
-  create/patch validation and outbound delivery. `src/outbound/address_guard.rs`
-  is the connect-time resolver that enforces it; never add a second
-  classifier or a preflight-only check.
-
-## Scope
-
-- Owns: webhook CRUD/validation, event ingestion matching, and delivery.
-- Not here: the business events themselves — this crate only consumes them.
-  Normalization, filters and their validation, the event catalog and union,
-  webhook lifecycle event types and live streams → `crates/event_stream`.
-
-## Boundaries
-
-- Depends on: `event_stream`, `event_access` (via
-  `macro_event_broker::access`),
-  `channels`, `documents`, `messages`, `agent_session`,
-  `agent_trigger`, `user_events`, `entity_access`, `macro_event_broker`, `kafka_util`,
-  `rdkafka`, `rate_limit`.
-- Used by: `services/document_storage_service`.
-
-## Recipes
-
-- Add a new ingestible event: follow `crates/event_stream/AGENTS.md`
-  ("Make a family public"); ingestion needs no per-event code beyond one
-  `ingest_public_event` arm in `src/inbound/kafka_consumer.rs`. A new
-  `Audience` class needs its workspace mapping in `src/domain/ingestion.rs`.
-- Preview events and wildcard filter matches (`*` included, unlike live
-  streams) need the creator's `public-event-stream` flag: `admitted_webhooks`
-  in `src/domain/ingestion.rs`. Wildcard syntax is validated only for a
-  flagged creator (`WebhookServiceImpl::with_preview_flag`).
-- Change delivery retry behavior: `src/domain/delivery.rs` → README's retry
-  schedule table (keep them in sync).
+Outbound webhooks: management, Kafka event ingestion, FIFO SQS fan-out and
+tracked HTTP delivery. [README.md](README.md) has the contract (event names,
+filters, retry schedule, queue config, tracing fields); read it before changing
+ingestion or delivery. Normalization, filters, the event catalog and union,
+webhook lifecycle event types and the live SSE stream live in
+`crates/event_stream`; who receives each event is its `EventAccess`
+(`crates/event_access/ACCESS_MODEL.md`).
 
 ## Checks
 
 - `cargo test -p webhook` (`SQLX_OFFLINE` unset).
-- `RUST_LOG=info,webhook=trace cargo run ...` for ingestion/delivery tracing
-  (see README's Tracing section for span fields).
 
-## Related
+## Gotchas
 
-- Docs: `crates/webhook/README.md` · Rules: `.agents/rules/rust/architecture.md`
+- A new ingestible family follows `crates/event_stream/AGENTS.md` ("Make a
+  family public"): ingestion needs only its `ingest_public_event` arm in
+  `src/inbound/kafka_consumer.rs` and README's event table. A new `Audience`
+  class needs its workspace mapping in `src/domain/ingestion.rs`.
+- Retry changes in `src/domain/delivery.rs` update README's schedule table.
+- Preview events and wildcard matches (`*` included, unlike live streams) need
+  the creator's `public-event-stream` flag (`admitted_webhooks`); wildcard
+  syntax is validated only for a flagged creator.
+- Team-workspace webhooks match only when the team itself holds access, and
+  only while their creator is a member (and, for CRM records, may see them):
+  `teams_with_access`, `creator_member_gated`, `crm_gated`.
+- `Recipient`, `Owner` and `Snapshot` audiences (private call notifications,
+  password and agent mail events) match only personal workspaces.
+- `src/domain/blocked_address.rs` is the one blocked-address classifier, for
+  validation and delivery; `src/outbound/address_guard.rs` enforces it at
+  connect time. Never add a second classifier or a preflight-only check.

@@ -4,6 +4,7 @@ mod helpers;
 mod options;
 mod start_and_due;
 mod task_properties;
+mod visibility;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -57,9 +58,11 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_property_applicable_to, reject_derived_property,
-    retain_caller_visible_tags,
+    extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
+    is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
+    reject_derived_property, retain_non_deal_properties,
 };
+use visibility::definition_viewer;
 
 // Database cells must commit with their table version and change journal.
 fn require_generic_property_target(entity_type: AccessEntityType) -> Result<(), PropertiesErr> {
@@ -375,6 +378,39 @@ where
             .collect()
     }
 
+    /// Check definition visibility before removing values. Retired company
+    /// deal fields remain frozen, while removals on other entity kinds stay allowed.
+    async fn check_value_removal(
+        &self,
+        auth: &EntityAccessAuth,
+        property_definition_id: Uuid,
+        entity_type: EntityType,
+    ) -> Result<(), PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        if entity_type != EntityType::Company
+            && (matches!(auth, EntityAccessAuth::Internal)
+                || SystemPropertyKey::is_system_uuid(property_definition_id))
+        {
+            return Ok(());
+        }
+        match self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            Some(definition) => {
+                if entity_type == EntityType::Company {
+                    reject_company_deal_field(&definition)?;
+                }
+                self.require_definition_access(auth, &definition).await
+            }
+            None => Err(PropertiesErr::NotFound),
+        }
+    }
+
     /// Resolve one canonical access receipt to its internal storage key.
     async fn resolve_subject<T: RequiredPermission>(
         &self,
@@ -651,7 +687,7 @@ where
             .authenticated_user()
             .map(|user| user.as_ref())
             .unwrap_or_default();
-        Ok(self
+        let mut properties = self
             .repository
             .get_entity_properties(
                 access.entity_id(),
@@ -659,7 +695,27 @@ where
                 tag_viewer_user_id,
             )
             .await
-            .map_err(anyhow::Error::from)?)
+            .map_err(anyhow::Error::from)?;
+        let visible = self
+            .visible_definition_ids(
+                access.auth(),
+                &properties
+                    .iter()
+                    .map(|property| (property.property_definition_id, &property.owner))
+                    .collect::<Vec<_>>(),
+            )
+            .await?;
+        properties.retain(|property| {
+            visible.contains(&property.property_definition_id)
+                && !is_company_deal_definition(
+                    property.property_definition_id,
+                    &property.owner,
+                    &property.display_name,
+                    property.data_type,
+                    property.is_multi_select,
+                )
+        });
+        Ok(properties)
     }
 
     #[tracing::instrument(skip(self, user_id), err)]
@@ -680,6 +736,17 @@ where
         access: &ViewReceipt,
         property_definition_id: Uuid,
     ) -> Result<Option<PropertyValue>, PropertiesErr> {
+        if is_system_company_deal_field(property_definition_id) {
+            return Ok(None);
+        }
+        match self
+            .require_definition_id_access(access.auth(), property_definition_id)
+            .await
+        {
+            Ok(()) => {}
+            Err(PropertiesErr::NotFound) => return Ok(None),
+            Err(error) => return Err(error),
+        }
         let subject = self.resolve_subject(access).await?;
         Ok(self
             .repository
@@ -698,8 +765,34 @@ where
         access: &ViewReceipt,
         property_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
+        let mut property_ids: Vec<Uuid> = property_ids
+            .iter()
+            .copied()
+            .filter(|id| !is_system_company_deal_field(*id))
+            .collect();
         if property_ids.is_empty() {
             return Ok(HashMap::new());
+        }
+
+        if !matches!(access.auth(), EntityAccessAuth::Internal) {
+            let definitions = self
+                .repository
+                .get_property_definitions(&property_ids)
+                .await
+                .map_err(anyhow::Error::from)?;
+            let visible = self
+                .visible_definition_ids(
+                    access.auth(),
+                    &definitions
+                        .iter()
+                        .map(|property| (property.id, &property.owner))
+                        .collect::<Vec<_>>(),
+                )
+                .await?;
+            property_ids.retain(|id| visible.contains(id));
+            if property_ids.is_empty() {
+                return Ok(HashMap::new());
+            }
         }
 
         let subject = self.resolve_subject(access).await?;
@@ -708,7 +801,7 @@ where
             .get_entity_property_values(
                 access.entity_id(),
                 subject.storage_entity_type,
-                property_ids,
+                &property_ids,
             )
             .await
             .map_err(anyhow::Error::from)?)
@@ -770,6 +863,9 @@ where
                     property_definition_id
                 ))
             })?;
+        reject_company_deal_field(&property_definition)?;
+        self.require_definition_access(access.auth(), &property_definition)
+            .await?;
 
         // Determine the value to set (if any) and validate
         let property_value = match &value {
@@ -794,6 +890,11 @@ where
                 tracing::debug!("no value provided, attaching property without value");
                 None
             }
+        };
+
+        let writer_zone = match &value {
+            Some(SetPropertyValue::Date { time_zone, .. }) => *time_zone,
+            _ => None,
         };
 
         // Validate property options at service layer (before upserting)
@@ -884,6 +985,7 @@ where
                 property_definition_id,
                 property_value,
                 source.as_ref(),
+                writer_zone,
             )
             .await?;
 
@@ -1014,6 +1116,9 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
+        self.require_definition_access(access.auth(), &property_definition)
+            .await?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1071,6 +1176,12 @@ where
         reject_derived_property(property_definition_id)?;
         require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
+        self.check_value_removal(
+            access.auth(),
+            property_definition_id,
+            subject.storage_entity_type,
+        )
+        .await?;
         let mutation = self
             .repository
             .remove_entity_property_option(
@@ -1120,6 +1231,7 @@ where
         // Validate every property up front so an invalid option never triggers a
         // partial write: the persistence below is a single transaction and only
         // runs once all properties pass.
+        let mut definitions = Vec::with_capacity(updates.len());
         for update in &updates {
             let property_definition = self
                 .repository
@@ -1132,7 +1244,18 @@ where
                         update.property_definition_id
                     ))
                 })?;
-
+            definitions.push(property_definition);
+        }
+        let owners = definitions
+            .iter()
+            .map(|definition| (definition.id, &definition.owner))
+            .collect::<Vec<_>>();
+        let visible = self.visible_definition_ids(access.auth(), &owners).await?;
+        for (update, property_definition) in updates.iter().zip(&definitions) {
+            reject_company_deal_field(property_definition)?;
+            if !visible.contains(&property_definition.id) {
+                return Err(PropertiesErr::NotFound);
+            }
             if !property_definition.is_multi_select {
                 return Err(PropertiesErr::Validation(
                     "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1183,6 +1306,9 @@ where
         add_option_ids: Vec<Uuid>,
         remove_option_ids: Vec<Uuid>,
     ) -> Result<Vec<EntityOptionUpdateOutcome>, PropertiesErr> {
+        if access.is_empty() {
+            return Ok(Vec::new());
+        }
         reject_derived_property(property_definition_id)?;
         // Validate the shared delta once. A missing property, a single-select
         // property, or an invalid added option is a client error in the request
@@ -1200,6 +1326,31 @@ where
                 ))
             })?;
 
+        let mut definition_access = HashMap::new();
+        for receipt in access {
+            let viewer = definition_viewer(receipt.auth());
+            if let std::collections::hash_map::Entry::Vacant(entry) =
+                definition_access.entry(viewer)
+            {
+                let visible = self
+                    .visible_definition_ids(
+                        receipt.auth(),
+                        &[(property_definition.id, &property_definition.owner)],
+                    )
+                    .await?;
+                entry.insert(visible.contains(&property_definition.id));
+            }
+        }
+        if !definition_access.values().any(|visible| *visible) {
+            return Ok(access
+                .iter()
+                .map(|_| EntityOptionUpdateOutcome::Failed {
+                    message: PropertiesErr::NotFound.to_string(),
+                })
+                .collect());
+        }
+
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1244,6 +1395,12 @@ where
                         PropertiesErr::Validation(message) => message,
                         other => other.to_string(),
                     },
+                });
+                continue;
+            }
+            if definition_access.get(&definition_viewer(access[index].auth())) != Some(&true) {
+                outcomes[index] = Some(EntityOptionUpdateOutcome::Failed {
+                    message: PropertiesErr::NotFound.to_string(),
                 });
                 continue;
             }
@@ -1341,6 +1498,7 @@ where
 
         Ok(definitions
             .into_iter()
+            .filter(|d| !is_company_deal_property(d))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.id, et))
@@ -1369,6 +1527,7 @@ where
 
         Ok(definitions
             .into_iter()
+            .filter(|d| !is_company_deal_property(&d.definition))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.definition.id, et))
@@ -2056,7 +2215,17 @@ where
             .get_entity_properties_with_definitions(access.entity_id(), subject.storage_entity_type)
             .await
             .map_err(anyhow::Error::from)?;
-        retain_caller_visible_tags(&mut properties, access.auth());
+        let visible = self
+            .visible_definition_ids(
+                access.auth(),
+                &properties
+                    .iter()
+                    .map(|property| (property.definition.id, &property.definition.owner))
+                    .collect::<Vec<_>>(),
+            )
+            .await?;
+        properties.retain(|property| visible.contains(&property.definition.id));
+        retain_non_deal_properties(&mut properties);
         Ok(properties)
     }
 
@@ -2134,19 +2303,40 @@ where
                 .map_err(anyhow::Error::from)?
         };
 
+        // Batch definition authorization across the page, once per principal.
+        let definitions = internal_result
+            .values()
+            .flatten()
+            .map(|property| (property.definition.id, &property.definition.owner))
+            .collect::<Vec<_>>();
+        let mut visible_by_viewer = HashMap::new();
+        for receipt in access {
+            let viewer = definition_viewer(receipt.auth());
+            if let std::collections::hash_map::Entry::Vacant(entry) =
+                visible_by_viewer.entry(viewer)
+            {
+                entry.insert(
+                    self.visible_definition_ids(receipt.auth(), &definitions)
+                        .await?,
+                );
+            }
+        }
+
         // Return canonical keys while preserving the internal key only at the
-        // repository boundary. Filter personal tags using the receipt that
-        // granted access to each canonical entity.
+        // repository boundary and the caller's definition scope on every row.
         let mut result = HashMap::with_capacity(subjects.len());
         for (subject, receipt) in subjects.into_iter().zip(access) {
-            if result.contains_key(&subject.canonical_key) {
-                continue;
-            }
-            let mut properties = internal_result
-                .remove(&subject.storage_key())
-                .unwrap_or_default();
-            retain_caller_visible_tags(&mut properties, receipt.auth());
-            result.insert(subject.canonical_key, properties);
+            // One canonical row can serve several receipts. Intersect their
+            // definition scopes instead of letting receipt order choose one.
+            let storage_key = subject.storage_key();
+            let properties = result
+                .entry(subject.canonical_key)
+                .or_insert_with(|| internal_result.remove(&storage_key).unwrap_or_default());
+            let visible = visible_by_viewer.get(&definition_viewer(receipt.auth()));
+            properties.retain(|property| {
+                visible.is_some_and(|ids| ids.contains(&property.definition.id))
+            });
+            retain_non_deal_properties(properties);
         }
 
         Ok(result)
@@ -2155,6 +2345,12 @@ where
     #[tracing::instrument(skip(self, access), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type()), err)]
     async fn delete_entity_properties(&self, access: &EditReceipt) -> Result<(), PropertiesErr> {
         require_generic_property_target(access.entity_type())?;
+        // Only lifecycle cleanup may clear an unknown set of definitions. A
+        // viewer check followed by an unconditional delete could race a private
+        // property being attached by another owner.
+        if !matches!(access.auth(), EntityAccessAuth::Internal) {
+            return Err(PropertiesErr::NotFound);
+        }
         let subject = self.resolve_subject(access).await?;
         let entity_reference =
             EntityReference::new(access.entity_id().to_string(), subject.storage_entity_type);
@@ -2211,7 +2407,6 @@ where
             .map_err(anyhow::Error::from)?
             .ok_or(PropertiesErr::EntityPropertyNotFound)?;
         reject_derived_property(property_info.property_definition_id)?;
-
         let subject = self.resolve_subject(access).await?;
 
         // The receipt must prove access to the canonical entity this property
@@ -2227,6 +2422,13 @@ where
             );
             return Err(PropertiesErr::PermissionDenied);
         }
+
+        self.check_value_removal(
+            access.auth(),
+            property_info.property_definition_id,
+            property_info.entity_type,
+        )
+        .await?;
 
         // Check if this property is required for the entity type (e.g., Task properties)
         if SystemPropertyKey::is_required_for_entity(

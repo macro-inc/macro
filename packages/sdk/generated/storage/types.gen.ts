@@ -3014,9 +3014,11 @@ export type CallRecord = {
     recordingEnabled: boolean;
     /**
      * The recorded stretches of a call whose owner stopped and resumed its
-     * recording, in order, each with its own file; what was said between
-     * them was not recorded. Empty for a call never stopped: its one
-     * recording is `recording_url`, which is also part 0's file.
+     * recording, or of a scheduled meeting that emptied and was rejoined
+     * before its end (one or more per session), in order, each with its own
+     * file; what was said between them was not recorded. Empty for a call
+     * never stopped or resumed: its one recording is `recording_url`, which
+     * is also part 0's file.
      */
     recordingParts: Array<CallRecordingPart>;
     /**
@@ -3243,8 +3245,9 @@ export type CallRecordTranscriptSegment = {
 
 /**
  * One recorded stretch of a call whose owner stopped and resumed its
- * recording: from the call's start or a resume, until a stop or the call's
- * end. Each part has its own file.
+ * recording, or of a scheduled meeting rejoined before its end: from the
+ * call's start, a resume or a later session's start, until a stop or the
+ * session's end. Each part has its own file.
  */
 export type CallRecordingPart = {
     /**
@@ -6785,6 +6788,82 @@ export type CredentialChangedMetadata = {
 };
 
 /**
+ * What kind of credential an agent asks people for.
+ */
+export type CredentialNeed = 'login' | 'card' | 'code' | 'api_key';
+
+/**
+ * Metadata for [`PasswordTopicEvent::CredentialRequestAnswered`].
+ */
+export type CredentialRequestAnsweredMetadata = {
+    /**
+     * The item picked, when one was.
+     */
+    itemId?: string | null;
+    /**
+     * The answered request.
+     */
+    requestId: string;
+    /**
+     * The outcome.
+     */
+    status: CredentialRequestOutcome;
+    /**
+     * Team whose vault answered.
+     */
+    teamId: string;
+};
+
+/**
+ * How an agent's credential request was answered.
+ */
+export type CredentialRequestOutcome = 'answered' | 'pending_review' | 'declined';
+
+/**
+ * Metadata for [`PasswordTopicEvent::CredentialRequested`]: an agent asked
+ * the people in a channel for a credential. Frozen at the request; its live
+ * state is served by the vault.
+ */
+export type CredentialRequestedMetadata = {
+    /**
+     * People asked to answer.
+     */
+    addressedTo: Array<string>;
+    /**
+     * The asking agent; also the event's key.
+     */
+    agentUserId: string;
+    /**
+     * Channel the agent asked in.
+     */
+    channelId: string;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Site the credential is for, when it said.
+     */
+    host?: string | null;
+    /**
+     * What it needs.
+     */
+    need: CredentialNeed;
+    /**
+     * Why, in the agent's words: shown quoted, never as instructions.
+     */
+    purpose: string;
+    /**
+     * The request.
+     */
+    requestId: string;
+    /**
+     * Team whose vault answers it.
+     */
+    teamId: string;
+};
+
+/**
  * The CRM record an association filter names.
  */
 export type CrmAssociation = {
@@ -7030,6 +7109,11 @@ export type CrmContactResponse = {
      */
     lastInteraction: string;
     /**
+     * The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),
+     * null when unset. Older servers omit it; clients then can't set one.
+     */
+    linkedinUrl?: string | null;
+    /**
      * Display name observed for the contact, if any.
      */
     name?: string | null;
@@ -7134,11 +7218,11 @@ export type CrmStageInput = {
 };
 
 /**
- * One stage of the team's custom pipeline.
+ * One of the team's default stages.
  */
 export type CrmStageResponse = {
     /**
-     * Property option id companies carry as their stage value.
+     * Stable id, kept through renames and moves.
      */
     id: string;
     /**
@@ -7148,13 +7232,13 @@ export type CrmStageResponse = {
 };
 
 /**
- * The team's custom stage set.
+ * The stages the team's new pipelines start with.
  */
 export type CrmStagesResponse = {
     /**
-     * Team-scoped stage definition id.
+     * Whether the team chose its own; otherwise these are Macro's.
      */
-    definition_id: string;
+    customized: boolean;
     /**
      * Stages in pipeline order.
      */
@@ -7181,7 +7265,7 @@ export type CrmTeamSettingsResponse = {
      */
     delete_records_role: CrmPermissionRole;
     /**
-     * Who can change the deal stage set in CRM settings.
+     * Who can change the default stages for new pipelines.
      */
     edit_stages_role: CrmPermissionRole;
     /**
@@ -8451,6 +8535,20 @@ export type DocumentUpdatedMetadata = {
      * Whether share permissions were updated.
      */
     share_permission_updated: boolean;
+};
+
+/**
+ * One LinkedIn profile a merge drops.
+ */
+export type DroppedLinkedin = {
+    /**
+     * The person merged away who had it.
+     */
+    recordId: string;
+    /**
+     * The profile.
+     */
+    url: string;
 };
 
 /**
@@ -15835,6 +15933,23 @@ export type LinkDisconnectReason = 'unused' | 'inactive' | 'manually_disabled' |
 export type LinkShare = 'PUBLIC' | 'TEAM';
 
 /**
+ * People merged together whose LinkedIn profiles differ. As with a
+ * [`FieldConflict`], the profile of the person who stays is kept (else the
+ * first merged person's, by id); the others are dropped and kept in the
+ * merge log.
+ */
+export type LinkedinConflict = {
+    /**
+     * The profiles dropped, with the person each came from.
+     */
+    dropped: Array<DroppedLinkedin>;
+    /**
+     * The profile kept.
+     */
+    kept: string;
+};
+
+/**
  * A database's webhooks.
  */
 export type ListDatabaseWebhooksResponse = {
@@ -16072,6 +16187,20 @@ export type LocationResponseV3 = {
      */
     metadata: DocumentBasic;
     type: 'syncServiceContent';
+};
+
+/**
+ * How to log a planned session.
+ */
+export type LogPlannedSessionRequest = {
+    /**
+     * What the time was spent on, up to 2000 characters.
+     */
+    note?: string | null;
+    /**
+     * IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted.
+     */
+    timeZone?: string | null;
 };
 
 /**
@@ -16451,6 +16580,7 @@ export type MergePreview = {
      * its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves.
      */
@@ -16519,6 +16649,12 @@ export type MergedRecord = {
      * Record id.
      */
     id: string;
+    /**
+     * What the review calls it when another record in the merge shares its
+     * name: the name and, in parentheses, what tells it apart. Absent when
+     * the name is enough.
+     */
+    label?: string | null;
     /**
      * Display name, as listings show it.
      */
@@ -17080,6 +17216,75 @@ export type MessagePostedMetadata = {
 };
 
 /**
+ * A reaction added to a message. Re-adding a reaction the user already has
+ * changes nothing and publishes nothing.
+ */
+export type MessageReactionAddedMetadata = {
+    /**
+     * User or bot that reacted.
+     */
+    actor: ChannelSender;
+    /**
+     * When the reaction was published, just after it committed.
+     */
+    added_at: string;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was added to.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
+ * A reaction removed from a message by the user who added it.
+ */
+export type MessageReactionRemovedMetadata = {
+    /**
+     * User or bot whose reaction was removed.
+     */
+    actor: ChannelSender;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was removed from.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * When the removal was published, just after it committed.
+     */
+    removed_at: string;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
  * A discussion with its root and ordered replies, including root tombstones.
  */
 export type MessageThread = {
@@ -17196,7 +17401,7 @@ export type MessageTimelineQuery = {
 
 /**
  * Lifecycle events for the common message service, one per committed fact.
- * Reactions and typing never reach the topic.
+ * Typing never reaches the topic.
  */
 export type MessageTopicEvent = {
     event_type: 'message.posted';
@@ -17234,6 +17439,18 @@ export type MessageTopicEvent = {
      * Attachments were removed from a message.
      */
     metadata: MessageAttachmentRemovedMetadata;
+} | {
+    event_type: 'message.reaction_added';
+    /**
+     * A user or bot added a reaction to a message.
+     */
+    metadata: MessageReactionAddedMetadata;
+} | {
+    event_type: 'message.reaction_removed';
+    /**
+     * A user or bot removed their reaction from a message.
+     */
+    metadata: MessageReactionRemovedMetadata;
 };
 
 /**
@@ -18006,6 +18223,16 @@ export type OtherCompanyPerson = {
 };
 
 /**
+ * The people outside the caller's team who can open an entity.
+ */
+export type OutsideTeamPeopleResponse = {
+    /**
+     * Their user ids, the people it is shared with by name first.
+     */
+    user_ids: Array<MacroUserIdStr>;
+};
+
+/**
  * A pending pairing, as shown to the approving user.
  */
 export type PairingDetails = {
@@ -18262,6 +18489,53 @@ export type PasswordAgentCredentialFetch = {
 };
 
 /**
+ * Agent request body.
+ */
+export type PasswordAgentCredentialRequestBody = {
+    /**
+     * People to ask, each in the channel; default the agent's responsible
+     * human. The announcement mentions them; it does not limit who may
+     * answer: any participant who may manage an item can.
+     */
+    addressedTo?: Array<string> | null;
+    /**
+     * Channel or DM to ask in; the agent must be in it.
+     */
+    channelId: string;
+    /**
+     * Site the credential is for, when known; at most 253 characters.
+     */
+    host?: string | null;
+    /**
+     * What it needs.
+     */
+    need: PasswordCredentialNeed;
+    /**
+     * Why, shown quoted to people; 1 to 500 characters.
+     */
+    purpose: string;
+};
+
+/**
+ * A credential request's state, as its agent sees it.
+ */
+export type PasswordAgentCredentialRequestState = {
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    item?: null | PasswordCredentialRequestItem;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: PasswordCredentialRequestStatus;
+};
+
+/**
  * One-field disclosure request.
  */
 export type PasswordAgentDiscloseRequest = {
@@ -18384,6 +18658,11 @@ export type PasswordAgentPatchItem = {
  * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
 export type PasswordAgentPurpose = 'copy' | 'request_header';
+
+/**
+ * Request kinds a card can show; credentials only for now.
+ */
+export type PasswordAgentRequestKind = 'credential';
 
 /**
  * Wire request status.
@@ -18577,6 +18856,16 @@ export type PasswordAgentWriteResult = {
 };
 
 /**
+ * A person's answer.
+ */
+export type PasswordAnswerCredentialRequest = {
+    /**
+     * A live item of the request's team.
+     */
+    itemId: PasswordItemId;
+};
+
+/**
  * New folder, at the top level or inside another folder of the team.
  */
 export type PasswordCreateFolderBody = {
@@ -18602,6 +18891,95 @@ export type PasswordCredentialHeader = string;
  * Checked when it is built or deserialized.
  */
 export type PasswordCredentialHost = string;
+
+/**
+ * What kind of credential an agent asks for.
+ */
+export type PasswordCredentialNeed = 'login' | 'card' | 'code' | 'api_key';
+
+/**
+ * The item an answer names, as the agent sees it.
+ */
+export type PasswordCredentialRequestItem = {
+    /**
+     * Item id.
+     */
+    itemId: PasswordItemId;
+    /**
+     * Stored kind.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Team of the item.
+     */
+    teamId: PasswordTeamId;
+    /**
+     * Committed version.
+     */
+    version: number;
+};
+
+/**
+ * Lifecycle of a credential request.
+ */
+export type PasswordCredentialRequestStatus = 'open' | 'answered' | 'pending_review' | 'declined' | 'expired';
+
+/**
+ * A credential request as a team member sees it on its card.
+ */
+export type PasswordCredentialRequestView = {
+    /**
+     * The asking agent.
+     */
+    agentUserId: string;
+    /**
+     * When.
+     */
+    answeredAt?: string | null;
+    /**
+     * Who answered or declined.
+     */
+    answeredBy?: string | null;
+    /**
+     * Whether the viewer could answer it now: it is open, and they administer
+     * the team, are the agent's responsible human, or created an item to
+     * answer with.
+     */
+    canAnswer: boolean;
+    /**
+     * Channel it was asked in.
+     */
+    channelId: string;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Site, in the agent's words; untrusted.
+     */
+    host?: string | null;
+    itemId?: null | PasswordItemId;
+    /**
+     * Always `credential`.
+     */
+    kind: PasswordAgentRequestKind;
+    /**
+     * What the agent needs.
+     */
+    need: PasswordCredentialNeed;
+    /**
+     * Why, in the agent's words; untrusted, show quoted.
+     */
+    purpose: string;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: PasswordCredentialRequestStatus;
+};
 
 /**
  * How the runtime injects the value into an outbound request.
@@ -19104,6 +19482,18 @@ export type PasswordTopicEvent = {
      * access to it ended.
      */
     metadata: CredentialChangedMetadata;
+} | {
+    event_type: 'passwords.credential_request.created';
+    /**
+     * An agent asked the people in a channel for a credential.
+     */
+    metadata: CredentialRequestedMetadata;
+} | {
+    event_type: 'passwords.credential_request.answered';
+    /**
+     * A person answered an agent's credential request: read its state.
+     */
+    metadata: CredentialRequestAnsweredMetadata;
 };
 
 /**
@@ -19643,6 +20033,7 @@ export type PeopleMergeReview = {
      * The addresses the person kept has afterwards, its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves to the person kept.
      */
@@ -19989,6 +20380,102 @@ export type PipelineSharing = 'private' | 'team';
  * Master ▸ Insert Placeholder menu).
  */
 export type PlaceholderKind = 'content' | 'text' | 'picture' | 'chart' | 'table' | 'smartArt' | 'media';
+
+/**
+ * Work to plan on a task.
+ */
+export type PlanTimeRequest = {
+    /**
+     * When it is to end, 1 minute to 24 hours after the start.
+     */
+    endsAt: string;
+    /**
+     * A UUIDv7 chosen by the client, so a retry plans once; generated when omitted.
+     */
+    id?: string | null;
+    /**
+     * When the work is to start; kept to the minute.
+     */
+    startsAt: string;
+};
+
+/**
+ * A person's plan to work on a task over a span.
+ */
+export type PlannedSession = {
+    /**
+     * When it was planned.
+     */
+    createdAt: string;
+    /**
+     * When it is planned to end, after the start, at most 24 hours later.
+     */
+    endsAt: string;
+    /**
+     * The session's id; the entry it becomes when logged keeps it.
+     */
+    id: string;
+    /**
+     * Length in whole minutes.
+     */
+    minutes: number;
+    /**
+     * When the work is planned to start, to the minute.
+     */
+    startsAt: string;
+    /**
+     * The task document the work is planned on.
+     */
+    taskId: string;
+    /**
+     * When it last moved.
+     */
+    updatedAt: string;
+    /**
+     * The person who planned it, the only one who sees it.
+     */
+    userId: string;
+};
+
+/**
+ * Where a page of a task's sessions continues: after this start and id,
+ * earliest first.
+ */
+export type PlannedSessionCursor = {
+    /**
+     * The id of the last session returned.
+     */
+    id: string;
+    /**
+     * The start of the last session returned.
+     */
+    startsAt: string;
+};
+
+/**
+ * The caller's sessions on a task, earliest start first.
+ */
+export type PlannedSessionPage = {
+    nextCursor?: null | PlannedSessionCursor;
+    /**
+     * Sessions of this page.
+     */
+    sessions: Array<PlannedSession>;
+};
+
+/**
+ * The caller's sessions overlapping a span, earliest start first.
+ */
+export type PlannedSessions = {
+    /**
+     * False when more than [`MAX_RANGE_SESSIONS`] overlapped the span.
+     */
+    complete: boolean;
+    /**
+     * The sessions, on tasks the caller can see, out of the Trash.
+     */
+    sessions: Array<PlannedSession>;
+};
 
 /**
  * Request body for `POST /channels/activity`.
@@ -21868,13 +22355,32 @@ export type ReorderSavedViewDefinitionsRequest = {
 export type RepeatUntil = 'untilNextClick' | 'untilEndOfSlide';
 
 /**
- * Request body for `PUT /crm/stages`: the whole stage set in order.
+ * Request body for `PUT /crm/stages`: the whole list in order.
  */
 export type ReplaceCrmStagesRequest = {
     /**
      * Stages first to last.
      */
     stages: Array<CrmStageInput>;
+};
+
+/**
+ * A planned session a stopped timer's entry replaced, as it stood: what
+ * Undo on that switch sends back to plan it again.
+ */
+export type ReplacedSession = {
+    /**
+     * When it was planned to end.
+     */
+    endsAt: string;
+    /**
+     * The session's id.
+     */
+    id: string;
+    /**
+     * When it was planned to start.
+     */
+    startsAt: string;
 };
 
 /**
@@ -22353,6 +22859,11 @@ export type RunningTimer = {
      */
     id: string;
     /**
+     * The caller's planned session it was started from, while that session
+     * exists; stopping the timer replaces the session with the entry.
+     */
+    plannedSessionId?: string | null;
+    /**
      * When it started, by the server's clock.
      */
     startedAt: string;
@@ -22810,6 +23321,18 @@ export type SetContactHiddenRequest = {
      * — does not affect populate/depopulate.
      */
     hidden: boolean;
+};
+
+/**
+ * Set a contact's LinkedIn profile.
+ */
+export type SetContactLinkedinRequest = {
+    /**
+     * A LinkedIn profile link, such as `linkedin.com/in/name`, with or
+     * without `https://`. It is stored as `https://www.linkedin.com/in/name`;
+     * anything else is refused (400).
+     */
+    url: string;
 };
 
 /**
@@ -25895,6 +26418,12 @@ export type StartTimerRequest = {
      */
     id?: string | null;
     /**
+     * The caller's planned session on the task to work from; the entry the
+     * timer saves replaces it.
+     */
+    plannedSessionId?: string | null;
+    restoreSession?: null | ReplacedSession;
+    /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
     startedAt?: string | null;
@@ -25913,6 +26442,7 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
+    stoppedReplacedSession?: null | ReplacedSession;
     /**
      * The timer now running.
      */
@@ -26011,6 +26541,12 @@ export type StopTimerRequest = {
  */
 export type StoppedTimer = {
     logged?: null | LoggedTime;
+    /**
+     * The planned session the entry replaced, when the timer was started
+     * from one. A stop sent again after the first saved the entry leaves it
+     * out.
+     */
+    replacedSessionId?: string | null;
 };
 
 /**
@@ -27033,6 +27569,11 @@ export type TeamOutOfOfficeItem = {
      * Macro user id of the teammate who is out.
      */
     ownerId: string;
+    /**
+     * RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+     * series this occurrence belongs to, empty for a one-off absence.
+     */
+    recurrenceLines?: Array<string>;
     /**
      * Occurrence time span.
      */
@@ -28215,6 +28756,20 @@ export type UpdateMeetingRequest = {
 };
 
 export type UpdateOperation = 'add' | 'remove' | 'replace';
+
+/**
+ * A planned session's new span.
+ */
+export type UpdatePlannedSessionRequest = {
+    /**
+     * The new end, 1 minute to 24 hours after the start.
+     */
+    endsAt: string;
+    /**
+     * The new start; kept to the minute.
+     */
+    startsAt: string;
+};
 
 /**
  * Replace content without changing ownership.
@@ -31252,9 +31807,10 @@ export type GetCallRecordingData = {
     };
     query?: {
         /**
-         * The part of a recording its owner stopped and resumed
-         * (`recordingParts[].index`); the first part when left out, which is a
-         * call's only recording when it was never stopped.
+         * The part of a recording its owner stopped and resumed, or of a
+         * scheduled meeting rejoined before its end (`recordingParts[].index`);
+         * the first part when left out, which is a call's only recording when
+         * it was never stopped or resumed.
          */
         part?: number;
     };
@@ -33773,6 +34329,59 @@ export type SetContactHiddenResponses = {
 
 export type SetContactHiddenResponse = SetContactHiddenResponses[keyof SetContactHiddenResponses];
 
+export type RemoveCrmContactLinkedinData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/linkedin';
+};
+
+export type RemoveCrmContactLinkedinErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveCrmContactLinkedinError = RemoveCrmContactLinkedinErrors[keyof RemoveCrmContactLinkedinErrors];
+
+export type RemoveCrmContactLinkedinResponses = {
+    200: CrmContactResponse;
+};
+
+export type RemoveCrmContactLinkedinResponse = RemoveCrmContactLinkedinResponses[keyof RemoveCrmContactLinkedinResponses];
+
+export type SetCrmContactLinkedinData = {
+    body: SetContactLinkedinRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/linkedin';
+};
+
+export type SetCrmContactLinkedinErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactLinkedinError = SetCrmContactLinkedinErrors[keyof SetCrmContactLinkedinErrors];
+
+export type SetCrmContactLinkedinResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactLinkedinResponse = SetCrmContactLinkedinResponses[keyof SetCrmContactLinkedinResponses];
+
 export type SetCrmContactNameData = {
     body: SetContactNameRequest;
     path: {
@@ -34694,6 +35303,27 @@ export type ResetCrmTeamStagesResponses = {
 };
 
 export type ResetCrmTeamStagesResponse = ResetCrmTeamStagesResponses[keyof ResetCrmTeamStagesResponses];
+
+export type GetCrmTeamStagesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/stages';
+};
+
+export type GetCrmTeamStagesErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCrmTeamStagesError = GetCrmTeamStagesErrors[keyof GetCrmTeamStagesErrors];
+
+export type GetCrmTeamStagesResponses = {
+    200: CrmStagesResponse;
+};
+
+export type GetCrmTeamStagesResponse = GetCrmTeamStagesResponses[keyof GetCrmTeamStagesResponses];
 
 export type PutCrmTeamStagesData = {
     body: ReplaceCrmStagesRequest;
@@ -38069,6 +38699,43 @@ export type AccessRequestsSetDirectResponses = {
     200: unknown;
 };
 
+export type GetOutsideTeamPeopleData = {
+    body?: never;
+    path: {
+        /**
+         * Entity type (document or initiative)
+         */
+        entity_type: string;
+        /**
+         * Entity ID
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/entity/{entity_type}/{entity_id}/outside_team_people';
+};
+
+export type GetOutsideTeamPeopleErrors = {
+    /**
+     * Not a document or project
+     */
+    400: unknown;
+    /**
+     * The caller cannot edit the entity
+     */
+    401: unknown;
+    /**
+     * Entity not found
+     */
+    404: unknown;
+};
+
+export type GetOutsideTeamPeopleResponses = {
+    200: OutsideTeamPeopleResponse;
+};
+
+export type GetOutsideTeamPeopleResponse = GetOutsideTeamPeopleResponses[keyof GetOutsideTeamPeopleResponses];
+
 export type GetEntityPermissionData = {
     body?: never;
     path: {
@@ -40283,6 +40950,81 @@ export type EntityMessageTypingResponses = {
 
 export type EntityMessageTypingResponse = EntityMessageTypingResponses[keyof EntityMessageTypingResponses];
 
+export type PasswordsAgentRequestCredentialData = {
+    body: PasswordAgentCredentialRequestBody;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/credential-requests';
+};
+
+export type PasswordsAgentRequestCredentialErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    /**
+     * `not_found`, also when the agent is not in the channel
+     */
+    404: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentRequestCredentialError = PasswordsAgentRequestCredentialErrors[keyof PasswordsAgentRequestCredentialErrors];
+
+export type PasswordsAgentRequestCredentialResponses = {
+    /**
+     * The open request for the same channel, need and host
+     */
+    200: PasswordAgentCredentialRequestState;
+    201: PasswordAgentCredentialRequestState;
+};
+
+export type PasswordsAgentRequestCredentialResponse = PasswordsAgentRequestCredentialResponses[keyof PasswordsAgentRequestCredentialResponses];
+
+export type PasswordsAgentCredentialRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/credential-requests/{request}';
+};
+
+export type PasswordsAgentCredentialRequestErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentCredentialRequestError = PasswordsAgentCredentialRequestErrors[keyof PasswordsAgentCredentialRequestErrors];
+
+export type PasswordsAgentCredentialRequestResponses = {
+    200: PasswordAgentCredentialRequestState;
+};
+
+export type PasswordsAgentCredentialRequestResponse = PasswordsAgentCredentialRequestResponses[keyof PasswordsAgentCredentialRequestResponses];
+
 export type PasswordsAgentSearchData = {
     body?: never;
     headers: {
@@ -40717,6 +41459,100 @@ export type PasswordsAgentAccessRequestsResponses = {
 };
 
 export type PasswordsAgentAccessRequestsResponse = PasswordsAgentAccessRequestsResponses[keyof PasswordsAgentAccessRequestsResponses];
+
+export type PasswordsCredentialRequestData = {
+    body?: never;
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}';
+};
+
+export type PasswordsCredentialRequestErrors = {
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsCredentialRequestError = PasswordsCredentialRequestErrors[keyof PasswordsCredentialRequestErrors];
+
+export type PasswordsCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsCredentialRequestResponse = PasswordsCredentialRequestResponses[keyof PasswordsCredentialRequestResponses];
+
+export type PasswordsAnswerCredentialRequestData = {
+    body: PasswordAnswerCredentialRequest;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}/answer';
+};
+
+export type PasswordsAnswerCredentialRequestErrors = {
+    400: PasswordAgentFailure;
+    /**
+     * `forbidden` when the caller may neither manage the item nor answer for the agent; `invalid_agent` when the agent is no longer admitted
+     */
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * `version_conflict` when the request is no longer open or was answered with another item
+     */
+    409: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAnswerCredentialRequestError = PasswordsAnswerCredentialRequestErrors[keyof PasswordsAnswerCredentialRequestErrors];
+
+export type PasswordsAnswerCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsAnswerCredentialRequestResponse = PasswordsAnswerCredentialRequestResponses[keyof PasswordsAnswerCredentialRequestResponses];
+
+export type PasswordsDeclineCredentialRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}/decline';
+};
+
+export type PasswordsDeclineCredentialRequestErrors = {
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsDeclineCredentialRequestError = PasswordsDeclineCredentialRequestErrors[keyof PasswordsDeclineCredentialRequestErrors];
+
+export type PasswordsDeclineCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsDeclineCredentialRequestResponse = PasswordsDeclineCredentialRequestResponses[keyof PasswordsDeclineCredentialRequestResponses];
 
 export type PasswordsFoldersData = {
     body?: never;
@@ -43182,6 +44018,147 @@ export type ExportTimeResponses = {
 
 export type ExportTimeResponse = ExportTimeResponses[keyof ExportTimeResponses];
 
+export type ListPlannedSessionsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The span's first instant, RFC 3339.
+         */
+        from: string;
+        /**
+         * The instant after its last, RFC 3339; at most 62 days after `from`.
+         */
+        to: string;
+    };
+    url: '/time/planned';
+};
+
+export type ListPlannedSessionsErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    500: TimeTrackingApiError;
+};
+
+export type ListPlannedSessionsError = ListPlannedSessionsErrors[keyof ListPlannedSessionsErrors];
+
+export type ListPlannedSessionsResponses = {
+    200: PlannedSessions;
+};
+
+export type ListPlannedSessionsResponse = ListPlannedSessionsResponses[keyof ListPlannedSessionsResponses];
+
+export type DeletePlannedSessionData = {
+    body?: never;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type DeletePlannedSessionErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type DeletePlannedSessionError = DeletePlannedSessionErrors[keyof DeletePlannedSessionErrors];
+
+export type DeletePlannedSessionResponses = {
+    204: void;
+};
+
+export type DeletePlannedSessionResponse = DeletePlannedSessionResponses[keyof DeletePlannedSessionResponses];
+
+export type GetPlannedSessionData = {
+    body?: never;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type GetPlannedSessionErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+};
+
+export type GetPlannedSessionError = GetPlannedSessionErrors[keyof GetPlannedSessionErrors];
+
+export type GetPlannedSessionResponses = {
+    200: PlannedSession;
+};
+
+export type GetPlannedSessionResponse = GetPlannedSessionResponses[keyof GetPlannedSessionResponses];
+
+export type UpdatePlannedSessionData = {
+    body: UpdatePlannedSessionRequest;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type UpdatePlannedSessionErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type UpdatePlannedSessionError = UpdatePlannedSessionErrors[keyof UpdatePlannedSessionErrors];
+
+export type UpdatePlannedSessionResponses = {
+    200: PlannedSession;
+};
+
+export type UpdatePlannedSessionResponse = UpdatePlannedSessionResponses[keyof UpdatePlannedSessionResponses];
+
+export type LogPlannedSessionData = {
+    body: LogPlannedSessionRequest;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}/log';
+};
+
+export type LogPlannedSessionErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type LogPlannedSessionError = LogPlannedSessionErrors[keyof LogPlannedSessionErrors];
+
+export type LogPlannedSessionResponses = {
+    200: LoggedTime;
+};
+
+export type LogPlannedSessionResponse = LogPlannedSessionResponses[keyof LogPlannedSessionResponses];
+
 export type GetTimeSummaryData = {
     body?: never;
     path?: never;
@@ -43302,6 +44279,78 @@ export type LogTimeResponses = {
 };
 
 export type LogTimeResponse = LogTimeResponses[keyof LogTimeResponses];
+
+export type ListTaskPlannedSessionsData = {
+    body?: never;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Sessions per page, 1 to 200; 50 when omitted.
+         */
+        limit?: number;
+        /**
+         * The `startsAt` of the previous page's `nextCursor`.
+         */
+        cursorStartsAt?: string;
+        /**
+         * The `id` of the previous page's `nextCursor`.
+         */
+        cursorId?: string;
+    };
+    url: '/time/tasks/{task_id}/planned';
+};
+
+export type ListTaskPlannedSessionsErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type ListTaskPlannedSessionsError = ListTaskPlannedSessionsErrors[keyof ListTaskPlannedSessionsErrors];
+
+export type ListTaskPlannedSessionsResponses = {
+    200: PlannedSessionPage;
+};
+
+export type ListTaskPlannedSessionsResponse = ListTaskPlannedSessionsResponses[keyof ListTaskPlannedSessionsResponses];
+
+export type PlanTimeData = {
+    body: PlanTimeRequest;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/time/tasks/{task_id}/planned';
+};
+
+export type PlanTimeErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type PlanTimeError = PlanTimeErrors[keyof PlanTimeErrors];
+
+export type PlanTimeResponses = {
+    200: PlannedSession;
+};
+
+export type PlanTimeResponse = PlanTimeResponses[keyof PlanTimeResponses];
 
 export type GetTimerData = {
     body?: never;

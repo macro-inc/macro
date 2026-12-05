@@ -27,7 +27,7 @@ export PATH
 
 signing_config=$(cygpath -u "$TAURI_SIGNING_CONFIG")
 configs=(--config "$(cygpath -w "$PWD/windows-input/tauri.release.json")" --config "$TAURI_SIGNING_CONFIG")
-# Only the unsigned pull request build opens WebView2's DevTools port (see
+# Only the unsigned smoke build opens WebView2's DevTools port (see
 # build_windows_frontend.sh). Nothing else that is merged may open it, so a
 # build that can be signed or published never does.
 for config in "$app/tauri.conf.json" "$app/tauri.windows.conf.json" windows-input/tauri.release.json "$signing_config"; do
@@ -51,7 +51,22 @@ if [ -f "$devtools" ]; then
 fi
 (
   cd "$app"
-  cargo tauri build --verbose --bundles nsis "${configs[@]}"
+  cargo tauri build --verbose --no-bundle "${configs[@]}"
+  # The bundler downloads NSIS and its Tauri plugin from GitHub releases on a
+  # fresh runner, and a dropped download fails the bundle. Bundling again
+  # reuses the build above, so retry it before failing the job.
+  attempts=3
+  for attempt in $(seq "$attempts"); do
+    if cargo tauri bundle --verbose --bundles nsis "${configs[@]}"; then
+      break
+    fi
+    if [ "$attempt" -eq "$attempts" ]; then
+      echo "Bundling the installer failed $attempts times" >&2
+      exit 1
+    fi
+    echo "Bundling the installer failed (attempt $attempt of $attempts); retrying" >&2
+    sleep $((attempt * 30))
+  done
 )
 
 version=$(cat windows-input/version)

@@ -1,9 +1,12 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
-import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
+import { getDisplayName, getShownEmailFor, tryMacroId } from '@core/user';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
-import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
+import {
+  useAgentTeammatesEnabled,
+  useEnabledTeamAgents,
+} from '@queries/team-agents/current-team-agents';
 import type { TeamMember } from '@service-auth/generated/schemas/teamMember';
 import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import type { Accessor } from 'solid-js';
@@ -29,8 +32,7 @@ export function memberName(member: TeamMember) {
 
 /** The member's email, when their name is something else. */
 export function memberEmail(member: TeamMember) {
-  const id = tryMacroId(member.user_id);
-  const email = id ? macroIdToEmail(id) : undefined;
+  const email = getShownEmailFor(member.user_id);
   return email && email !== memberName(member) ? email : undefined;
 }
 
@@ -53,10 +55,8 @@ export function hasCrmAccess(
  */
 export function useTeamAgents(teamId: Accessor<string>) {
   const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () => !flag().loading && flag().enabled;
-  const query = useTeamAgentsQuery(teamId, enabled);
-  const agents = () =>
-    enabled() && queryReadyGate(query) ? query.data.agents : [];
+  const enabled = useAgentTeammatesEnabled();
+  const { query, agents } = useEnabledTeamAgents(teamId, enabled);
   const refused = () =>
     thrownResultErrorHasCode(query.error, 'FORBIDDEN') ||
     thrownResultErrorHasCode(query.error, 'UNAUTHORIZED');

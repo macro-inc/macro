@@ -168,7 +168,7 @@ async fn quota_refusal_is_a_preparation_error_before_token_or_dispatch() {
             calls: calls.clone(),
         },
         FakeTokenSource::new(calls.clone(), Ok(AccessToken::new("access-token"))),
-        FakeGate::new(calls.clone(), Err(RateLimitRefusal { retry_after: None })),
+        FakeGate::new(calls.clone(), Err(RateLimitRefusal::new(None))),
     );
     let error = service
         .prepare_send(Uuid::nil(), &send_request(), None)

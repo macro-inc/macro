@@ -52,6 +52,7 @@ export default {
   loadingConversation: 'Loading conversation',
   loadingPeople: 'Loading people',
   peopleUnavailable: "Couldn't load people",
+  onlyParticipants: 'Only participants can be mentioned here',
   delete: 'Delete',
   rename: 'Rename',
   search: 'Search',
@@ -69,6 +70,12 @@ export default {
   previousMonth: 'Go to previous month',
   nextMonth: 'Go to next month',
   chooseDateRange: 'Choose date range',
+  chooseDate: 'Choose date',
+  selectDate: 'Select date',
+  chooseMonth: 'Choose month',
+  today: 'Today',
+  goToToday: 'Go To Today',
+  clear: 'Clear',
   startDate: 'Start date',
   endDate: 'End date',
   editStartDate: 'Edit {{subject}} start date',
@@ -79,5 +86,7 @@ export default {
     'This file is password-protected. Remove the password and upload it again.',
   previewFailedDamaged: 'This file is damaged.',
   previewFailedNotWordDocument: 'This file isn’t a Word document.',
+  previewOriginalUnavailable:
+    'The original file is no longer available. Upload it again.',
   tryAgain: 'Try again',
 };

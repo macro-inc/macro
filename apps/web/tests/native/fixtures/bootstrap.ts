@@ -12,6 +12,7 @@ const link: Link = {
   email_address: EMAIL,
   fusionauth_user_id: 'fixture-user',
   is_primary: true,
+  is_own: true,
   provider: 'GMAIL',
   is_sync_active: true,
   sync_status: 'UP_TO_DATE',

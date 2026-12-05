@@ -5,6 +5,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PasswordTopicEventOneOf } from './passwordTopicEventOneOf';
+import type { PasswordTopicEventOneOfFive } from './passwordTopicEventOneOfFive';
+import type { PasswordTopicEventOneOfSeven } from './passwordTopicEventOneOfSeven';
 import type { PasswordTopicEventOneOfThree } from './passwordTopicEventOneOfThree';
 
 /**
@@ -14,4 +16,6 @@ the topic's schema names, which the public API already uses.
  */
 export type PasswordTopicEvent =
   | PasswordTopicEventOneOf
-  | PasswordTopicEventOneOfThree;
+  | PasswordTopicEventOneOfThree
+  | PasswordTopicEventOneOfFive
+  | PasswordTopicEventOneOfSeven;

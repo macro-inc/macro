@@ -17,10 +17,14 @@ const ENTITIES_MAX = 20;
 
 /**
  * Logs what you just did, once per finished piece of work: `summary` in one
- * or two plain sentences, `taskId` the Macro task it was for, and `entities`
- * what you made or changed (`{ entityType: 'document', entityId }`; types
- * are `document`, `channel`, `chat`, `email_thread`, `project`, `call`).
- * Everything you link must be something you can open.
+ * or two plain sentences, `taskId` the Macro task it was for (in a task's
+ * run, its task id stands for that task's Macro task), and `entities` what
+ * you made or changed (`{ entityType: 'document', entityId }`; types are
+ * `document`, `channel`, `chat`, `email_thread`, `project`, `call`).
+ * Everything you link must be something you can open. A refused row comes
+ * back with the harness's `reason`: when it names a link or the task you
+ * can't open, drop or fix that one and write it once more. The log is a
+ * record, not the work: never let a refused row hold up or fail the work.
  */
 export const logWork = async (
   { workLog }: Needs,
@@ -31,24 +35,31 @@ export const logWork = async (
   }
 ): Promise<Written> => {
   const summary = input.summary.trim();
-  const { taskId, entities = [] } = input;
+  const { entities = [] } = input;
   if (summary.length === 0 || summary.length > SUMMARY_MAX)
     throw new Error(`a summary is 1 to ${SUMMARY_MAX} characters`);
-  if (taskId === '') throw new Error('a taskId is not empty');
+  if (input.taskId === '') throw new Error('a taskId is not empty');
   if (entities.length > ENTITIES_MAX)
     throw new Error(`a row links at most ${ENTITIES_MAX} entities`);
   if (entities.some(({ entityId }) => entityId === ''))
     throw new Error('an entityId is not empty');
+  const task =
+    input.taskId === undefined
+      ? undefined
+      : await workLog.macroTask(input.taskId);
   return writeWorkLog(
     workLog,
     {
       id: workLog.id(),
       kind: 'note',
       summary,
-      ...(taskId === undefined ? {} : { taskId }),
+      ...(task !== undefined && 'taskId' in task
+        ? { taskId: task.taskId }
+        : {}),
       entities,
     },
-    workLog.wakeId()
+    workLog.wakeId(),
+    task?.source
   );
 };
 

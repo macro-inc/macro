@@ -2,7 +2,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { EntityRowTags } from '@property/tags';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { cn } from '@ui';
-import { children, type ParentProps, Show } from 'solid-js';
+import { children, Match, type ParentProps, Show, Switch } from 'solid-js';
 import { UnreadIndicator } from '../../components/UnreadIndicator';
 import { Entity } from '../../entity';
 import { TaskPropertyControl } from '../../extractors-property/task-property-control';
@@ -14,6 +14,7 @@ import {
   isTaskEntity,
 } from '../../types/entity';
 import { isSearchEntity } from '../../types/search';
+import { CalendarStamp } from './calendar';
 import {
   ChannelActiveCallBadge,
   ChannelJoinButton,
@@ -101,7 +102,13 @@ export function NarrowLayout(props: ParentProps<LayoutProps>) {
           when={isChannelMessageEntity(props.entity) && props.entity}
           fallback={<Entity.Title entity={props.entity} />}
         >
-          {(entity) => <ChannelMessageSingleLine entity={entity()} />}
+          {(entity) => (
+            <ChannelMessageSingleLine
+              entity={entity()}
+              setContainerRef={props.setSnippetContainerRef}
+              chars={props.chars}
+            />
+          )}
         </Show>
         {props.titleTrailing}
         <Show when={isTaskEntity(props.entity) ? props.entity : undefined}>
@@ -171,9 +178,8 @@ export function NarrowLayout(props: ParentProps<LayoutProps>) {
           {trailingMetadata()}
           <Show when={!props.hasNotifications}>
             <RowEnd actions={props.actions} leadingAction={props.leadingAction}>
-              <Show
-                when={!isTaskEntity(props.entity)}
-                fallback={
+              <Switch fallback={<Entity.Timestamp entity={props.entity} />}>
+                <Match when={isTaskEntity(props.entity)}>
                   <Entity.Properties
                     entity={props.entity}
                     maxUserStackUsers={1}
@@ -182,10 +188,13 @@ export function NarrowLayout(props: ParentProps<LayoutProps>) {
                     hideStatus
                     hidePriority
                   />
-                }
-              >
-                <Entity.Timestamp entity={props.entity} />
-              </Show>
+                </Match>
+                <Match
+                  when={props.entity.type === 'calendar_event' && props.entity}
+                >
+                  {(entity) => <CalendarStamp entity={entity()} />}
+                </Match>
+              </Switch>
             </RowEnd>
           </Show>
         </Entity.Slot>

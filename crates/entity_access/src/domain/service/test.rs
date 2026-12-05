@@ -6,6 +6,7 @@ use super::*;
 mod call_session;
 mod entity_audiences;
 mod one_query;
+mod outside_team_people;
 mod telemetry;
 use crate::domain::models::{
     AdminParticipantRole, AdminTeamRole, AnyEntityPermission, BotAccessScope, BotId,
@@ -92,6 +93,9 @@ struct MockRepo {
     grant_audience_lookups: Arc<AtomicUsize>,
     granted_teams: Arc<Mutex<Vec<Uuid>>>,
     channel_team: Arc<Mutex<Option<Uuid>>>,
+    outside_team_people: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
+    /// Each outside-team lookup's entity id, type and limit.
+    outside_team_people_calls: Arc<Mutex<Vec<(Uuid, EntityType, u8)>>>,
 }
 
 impl MockRepo {
@@ -163,6 +167,8 @@ impl MockRepo {
             grant_audience_lookups: Arc::new(AtomicUsize::new(0)),
             granted_teams: Arc::default(),
             channel_team: Arc::default(),
+            outside_team_people: Arc::default(),
+            outside_team_people_calls: Arc::default(),
         }
     }
 
@@ -409,6 +415,20 @@ impl AccessRepository for MockRepo {
         _entities: &[(Uuid, EntityType)],
     ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
         Ok(Vec::new())
+    }
+
+    async fn get_outside_team_people(
+        &self,
+        _viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.outside_team_people_calls
+            .lock()
+            .await
+            .push((entity_id, entity_type, limit));
+        Ok(self.outside_team_people.lock().await.clone())
     }
 
     async fn get_chat_access(
@@ -3363,6 +3383,7 @@ async fn standalone_call_recipients_use_explicit_entity_grants() {
     *repo.call_channel.lock().await = Some(CallChannelInfo {
         channel_id: None,
         share_permission_id: "share".into(),
+        imported: false,
     });
     *repo.call_users.lock().await = vec![granted.clone()];
     *repo.channel_users.lock().await = vec![
@@ -3387,6 +3408,7 @@ async fn channel_call_recipients_still_use_channel_membership() {
     *repo.call_channel.lock().await = Some(CallChannelInfo {
         channel_id: Some(Uuid::now_v7()),
         share_permission_id: "share".into(),
+        imported: false,
     });
     *repo.channel_users.lock().await = vec![member.clone()];
     let service = EntityAccessServiceImpl::new(repo);
