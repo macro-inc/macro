@@ -121,6 +121,7 @@ export default {
 
   // Search & filters
   searchDrivePlaceholder: 'Search Drive',
+  searchFolders: 'Search folders',
   searchFolderPlaceholder: 'Search in {{name}}',
   searchTrashPlaceholder: 'Search Trash',
   searchStarredPlaceholder: 'Search Starred',

@@ -9,6 +9,7 @@ import {
   type Accessor,
   type ComponentProps,
   createContext,
+  createMemo,
   createSignal,
   For,
   onCleanup,
@@ -39,6 +40,7 @@ export function tooltipClasses(options: TooltipClassOptions = {}): string {
 const TooltipContext = createContext<{
   visible: Accessor<boolean>;
   close: () => void;
+  dismiss: () => void;
 }>();
 
 type TooltipRootProps = ComponentProps<typeof KobalteTooltip> & {
@@ -56,6 +58,13 @@ function TooltipRoot(props: TooltipRootProps) {
     'measureTarget',
   ]);
   const [open, setOpen] = createSignal(local.defaultOpen ?? false);
+  // Kobalte cannot close a tooltip its owner holds open (`open`), yet its layer
+  // still takes every Escape, so a dialog around it never closes. Escape hides
+  // it until the owner lets go or Kobalte opens it again, like any tooltip.
+  const held = createMemo(() => local.open === true);
+  const holds = createMemo((count: number) => (held() ? count + 1 : count), 0);
+  const [dismissedHold, setDismissedHold] = createSignal<number>();
+  const dismissed = () => held() && dismissedHold() === holds();
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
   const allowsOpen = () => {
@@ -71,16 +80,25 @@ function TooltipRoot(props: TooltipRootProps) {
   const visible = () =>
     enabled() &&
     (local.open ?? open()) &&
+    !dismissed() &&
     (!local.measureTarget || (mounted() && allowsOpen()));
   const changeOpen = (value: boolean) => {
     const next = value && enabled() && allowsOpen();
+    if (next) setDismissedHold(undefined);
     setOpen(next);
     local.onOpenChange?.(next);
   };
 
   return (
     <TooltipContext.Provider
-      value={{ visible, close: () => changeOpen(false) }}
+      value={{
+        visible,
+        close: () => changeOpen(false),
+        dismiss: () => {
+          setDismissedHold(holds());
+          changeOpen(false);
+        },
+      }}
     >
       <KobalteTooltip
         placement="bottom"
@@ -115,7 +133,11 @@ function TooltipTrigger<T extends ValidComponent = 'button'>(
 
 function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
   const context = useContext(TooltipContext);
-  const [local, rest] = splitProps(props, ['class', 'children']);
+  const [local, rest] = splitProps(props, [
+    'class',
+    'children',
+    'onEscapeKeyDown',
+  ]);
   return (
     <Show when={context?.visible()}>
       {/* Kobalte wraps the content in a positioner of the same size, which
@@ -123,6 +145,10 @@ function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
       <div class="contents [&>[data-popper-positioner]]:pointer-events-none">
         <KobalteTooltip.Content
           {...rest}
+          onEscapeKeyDown={(event) => {
+            local.onEscapeKeyDown?.(event);
+            if (!event.defaultPrevented) context?.dismiss();
+          }}
           class={cn(
             // Kobalte mutates inline pointer-events as its layer stack changes.
             'pointer-events-none! z-tool-tip max-w-[calc(100vw-32px)]',

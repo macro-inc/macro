@@ -107,7 +107,7 @@ test('Command K keeps the composer for shorter edits, clears back to search, and
   await expect(dialog).not.toBeVisible();
 });
 
-test('Command K promotes a long single-word paste, preserves the insertion point, and reopens with a blank query', async ({
+test('Command K promotes a long single-word paste, preserves the insertion point, and brings the draft back when reopened', async ({
   page,
 }) => {
   const dialog = await openMenu(page);
@@ -128,12 +128,19 @@ test('Command K promotes a long single-word paste, preserves the insertion point
   await page.keyboard.type('X');
   await expect(input).toHaveText(`${'a'.repeat(10)}X${'a'.repeat(50)}`);
   await input.press('Escape');
+  await expect(dialog).not.toBeVisible();
   await page
     .getByRole('button', { name: 'Open Command K', exact: true })
     .click();
-  await expect(
-    dialog.getByPlaceholder('Search...', { exact: true })
-  ).toHaveValue('');
+  const restored = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(restored).toHaveText(`${'a'.repeat(10)}X${'a'.repeat(50)}`);
+  await expect(restored).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.getSelection()?.toString().length))
+    .toBe(61);
 });
 
 test('Command K waits for composition to finish before promotion', async ({

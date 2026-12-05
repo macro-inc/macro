@@ -14,9 +14,18 @@ none of it: its idle pane is the composer alone.
   `context/`.
 - Polling is narrow on purpose. `queries/generation.ts` reads
   `GET /suggestions/generation` once, then every 3 s only while a generation
-  runs. The feed is read again after each write, every 10 s while a
-  run or a generation is under way, and once when a generation ends. Nothing
-  else polls; `queries/polling.test.tsx` holds these numbers.
+  runs. The feed is read each time For you opens (`refetchOnMount:
+  'always'`, as the Routines list does), again after each write, every 10 s
+  while a run or a generation is under way, and once when a generation ends.
+  Mail's draft changes (`@queries/email/draft-lifecycle-events`, from this
+  tab or another) reach it too: a draft a card links that is deleted or sent
+  leaves the card at once, then the feed is read, except for a delete still
+  queued behind an earlier write, which the server doesn't have yet. The
+  server closes a reply's suggestion from the send's event a moment after
+  delivery, so a card still open after that read is read once more 10 s
+  later. An Undo of a send that restores a linked draft reads it again.
+  `draftChangeEffect` in `core/suggestion.ts` decides each of these.
+  Nothing else polls; `queries/polling.test.tsx` holds these numbers.
 - `primitives/refresh.ts` and `components/refresh-suggestions.tsx` are the
   header's Refresh control (`POST /suggestions/regenerate`): running while a
   generation runs, "Available at h:mm" during the hourly cooldown (one timer
@@ -50,8 +59,10 @@ none of it: its idle pane is the composer alone.
   it with and without room for another column. The bar
   links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request
-  typed, unsent. A send time takes the card's footer instead, and a draft
-  whose suggestion has left the feed (done over a day ago) has none.
+  typed, unsent, and first calls the thread's `onRewrite`, so the reply reads
+  its draft again when the session sent from that composer finishes a turn.
+  A send time takes the card's footer instead, and a draft whose suggestion
+  has left the feed (done over a day ago) has none.
 - The first generation starts in onboarding, not here: connecting an inbox
   calls `/suggestions/generate` once when either the person's suggestions or
   routine suggestions are on (`features/onboarding`,
@@ -131,7 +142,9 @@ none of it: its idle pane is the composer alone.
   default) under its name and the date (`views/for-you-view.tsx`,
   `components/for-you-sidebar.tsx`). Every change of list, from the sidebar
   or from history, and choosing the list already shown, opens the list at its top, unless a link names a
-  suggestion to scroll to. `core/lists.ts` says which suggestions
+  suggestion to scroll to. Its row also takes the keyboard (`data-suggestion-press`), as a list opened
+  on an item focuses it, once For you's split is active and the row is shown, unless the person put
+  focus inside the split meanwhile; the split itself holding it doesn't count. `core/lists.ts` says which suggestions
   each list holds: Today all that wait or run, To do entity suggestions,
   Suggestions prompts and routines, Done what the server lists as done. Each
   list's count is the server's (`counts`), so a row that settles here stops

@@ -58,7 +58,7 @@ export function RecurrenceEnds() {
           size="sm"
         />
         <span class="text-xs text-ink-muted">
-          {t('calendar.recurrenceOccurrences')}
+          {t('calendar.recurrenceOccurrences', { count: model.count() })}
         </span>
       </div>
     </RadioGroup>

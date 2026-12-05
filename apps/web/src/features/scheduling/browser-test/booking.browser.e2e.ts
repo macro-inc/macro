@@ -141,7 +141,7 @@ test('a refused booking gives the keyboard back to the details, under its alert'
   await page.getByRole('button', { name: 'Refuse the booking' }).click();
   const email = page.getByLabel('Email address');
   await email.press('Enter');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(/Check your details/);
   await expect(email).toBeFocused();
 
   const book = page.getByRole('button', { name: 'Confirm booking' });
@@ -151,6 +151,48 @@ test('a refused booking gives the keyboard back to the details, under its alert'
   await expect(book).toBeFocused();
   await capture(page, 'refused-focus-desktop');
 });
+
+// The fixture's frame does not scroll, so the phone gets a tall window.
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  { name: 'phone', width: 390, height: 1600 },
+]) {
+  test(`a time taken first goes back to the times, keeping the details (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await details(page);
+    await page
+      .getByRole('button', { name: 'Take the next chosen time' })
+      .click();
+    await page.getByLabel('Email address').press('Enter');
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText(
+      'That time is no longer available. Choose another time.'
+    );
+    await expect(alert).toBeFocused();
+    await expect(alert).toBeInViewport();
+    await expect(
+      page.getByRole('heading', { name: 'Available times' })
+    ).toBeInViewport();
+    await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toHaveCount(
+      0
+    );
+    await capture(page, `time-taken-${viewport.name}`);
+
+    await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper');
+    await expect(page.getByLabel('Email address')).toHaveValue(
+      'grace@example.com'
+    );
+    await confirm(page);
+    await expect(
+      page.getByRole('heading', { name: 'You’re booked' })
+    ).toBeVisible();
+  });
+}
 
 test('the keyboard waits on the finishing status, then on Try again', async ({
   page,
@@ -690,6 +732,45 @@ test('a refused cancel or new time gives the keyboard back to its button', async
   await expect(confirmTime).toBeFocused();
 });
 
+test('a new time taken first is read again for another to be chosen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  await page.getByRole('button', { name: 'Take the next chosen time' }).click();
+
+  await page.getByRole('button', { name: 'Reschedule' }).press('Enter');
+  await page.getByRole('button', { name: 'Date', exact: true }).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const time = page.getByRole('button', { name: /^Time Time/ });
+  await expect(time).toHaveText(/\d:00\sPM/);
+  const taken = (await time.textContent())?.trim() ?? '';
+  const confirmTime = page.getByRole('button', { name: 'Confirm new time' });
+  await confirmTime.press('Enter');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    'That time is no longer available. Choose another time.'
+  );
+  await expect(alert).toBeFocused();
+  await expect(time).toHaveText('');
+  await expect(confirmTime).toBeDisabled();
+  await capture(page, 'reschedule-time-taken');
+  await time.press('Enter');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('option', { name: taken })).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(time).toHaveText(/\d:00\sPM/);
+  await expect(alert).toHaveCount(0);
+
+  await confirmTime.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
 test('a receipt link that names no booking says it is not valid', async ({
   page,
 }) => {
@@ -767,6 +848,76 @@ test('a person without a calendar sees the same prompt on Availability and Booki
   await expect(
     page.getByText('Connect calendar selected (preview only)')
   ).toBeVisible();
+});
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820, touch: false },
+  { name: 'phone', width: 390, height: 844, touch: true },
+]) {
+  test.describe(viewport.name, () => {
+    test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
+
+    test(`a person without a calendar gets no search over the prompt (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${fixture}?calendar=none`);
+      const prompt = page.getByRole('heading', {
+        name: 'Connect your calendar',
+      });
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search booking links')).toHaveCount(0);
+      await capture(page, `connect-calendar-no-search-${viewport.name}`);
+
+      await page
+        .getByRole(viewport.touch ? 'group' : 'navigation', {
+          name: viewport.touch ? 'Scheduling views' : 'Booking tabs',
+        })
+        .getByRole('button', { name: 'Availability' })
+        .click();
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search schedules')).toHaveCount(0);
+      await capture(
+        page,
+        `connect-calendar-availability-no-search-${viewport.name}`
+      );
+    });
+  });
+}
+
+test('a search typed for a team neither hides the personal prompt nor gets the search shortcut', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?calendar=none`);
+  const prompt = page.getByRole('heading', { name: 'Connect your calendar' });
+  await expect(prompt).toBeVisible();
+  const shortcut = page.getByRole('button', { name: 'Search shortcut' });
+  const status = page.getByRole('status');
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  const owners = page.getByRole('navigation', {
+    name: 'Booking calendar owner',
+  });
+  await owners.getByRole('button', { name: 'Design team' }).click();
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut focused the search');
+  await page.keyboard.type('zzz');
+  await expect(page.getByText('No matching event types')).toBeVisible();
+
+  await owners.getByRole('button', { name: 'Personal' }).click();
+  await expect(prompt).toBeVisible();
+  await expect(page.getByText('No matching event types')).toHaveCount(0);
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  await page
+    .getByRole('navigation', { name: 'Booking tabs' })
+    .getByRole('button', { name: 'Bookings' })
+    .click();
+  await shortcut.click();
+  await expect(page.getByLabel('Search bookings')).toBeFocused();
 });
 
 test.describe('a German browser', () => {
@@ -859,7 +1010,8 @@ async function expectTapSize(controls: Locator[], touch: boolean) {
 for (const viewport of [
   { name: 'desktop', width: 1280, height: 820, touch: false },
   // The fixture's frame does not scroll, so the phone gets a tall window.
-  { name: 'phone', width: 390, height: 1600, touch: true },
+  // The narrowest common phone: the days have the least room there.
+  { name: 'phone', width: 360, height: 1600, touch: true },
 ]) {
   test.describe(viewport.name, () => {
     test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
@@ -888,6 +1040,19 @@ for (const viewport of [
         ],
         viewport.touch
       );
+      // On desktop the days are wide already; on a phone they are the month's
+      // columns, so the whole square is checked.
+      if (viewport.touch) {
+        const days = page.locator(
+          '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+        );
+        await expect(days.first()).toBeVisible();
+        for (const day of await days.all()) {
+          const box = await day.boundingBox();
+          expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+          expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+        }
+      }
       await capture(page, `tap-size-times-${viewport.name}`);
 
       await page.getByRole('button', { name: /^2:00\sPM$/ }).click();

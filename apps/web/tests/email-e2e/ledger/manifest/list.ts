@@ -267,6 +267,19 @@ export const list = {
       viewports: ['desktop'],
     },
     {
+      id: 'AL-914',
+      surface: 'SL-18',
+      fn: ['F-050'],
+      action: 'close a search field left open with nothing typed',
+      trigger:
+        'hotkey Escape (list has keyboard, no selection, search field open and empty)',
+      source: ['src/features/email-view/use-email-view-hotkeys.ts'],
+      registered: [
+        'src/features/email-view/use-email-view-hotkeys.ts#commandMenu.closeSearch',
+      ],
+      viewports: ['desktop'],
+    },
+    {
       id: 'AL-009',
       surface: 'SL-01',
       fn: ['F-044'],

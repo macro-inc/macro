@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { previewEntity } from './preview-entity';
+import { messageTarget, previewEntity } from './preview-entity';
 
 describe('previewEntity', () => {
   it('loads a channel message through its channel, at the message', () => {
@@ -32,5 +32,32 @@ describe('previewEntity', () => {
       type: 'email',
       id: 'thread-id',
     });
+  });
+});
+
+describe('messageTarget', () => {
+  it('names a message or a thread with its channel', () => {
+    expect(
+      messageTarget({
+        id: 'message-1',
+        type: 'channel_message',
+        channelId: 'channel-1',
+      })
+    ).toEqual({ channelId: 'channel-1', messageId: 'message-1' });
+    expect(
+      messageTarget({
+        id: 'root-1',
+        type: 'channel_thread',
+        channelId: 'channel-1',
+      })
+    ).toEqual({ channelId: 'channel-1', messageId: 'root-1' });
+  });
+
+  it('names nothing for a message without its channel, or a ref that is no message', () => {
+    expect(
+      messageTarget({ id: 'message-1', type: 'channel_message' })
+    ).toBeUndefined();
+    expect(messageTarget({ id: 'channel-1', type: 'channel' })).toBeUndefined();
+    expect(messageTarget({ id: 'doc-1', type: 'document' })).toBeUndefined();
   });
 });

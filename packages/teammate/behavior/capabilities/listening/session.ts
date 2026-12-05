@@ -97,6 +97,9 @@ export const saysName = (text: string, name: string): boolean => {
   ).test(text);
 };
 
+/** Seconds to a tenth: what a result's times are kept to. */
+const tenths = (seconds: number): number => Math.round(seconds * 10) / 10;
+
 const cut = (text: string): string =>
   text.length > wakeChars ? `${text.slice(0, wakeChars)}… (cut)` : text;
 
@@ -238,7 +241,7 @@ export const listening = (ports: ListeningPorts) => {
     const transcribe = async (opened: Hearing): Promise<void> => {
       for await (const { text, start: at } of opened.heard) {
         if (text.trim() === '') continue;
-        result.transcript.push({ at, text });
+        result.transcript.push({ at: tenths(at), text });
         if (saysName(text, ports.name)) {
           const around = result.transcript
             .slice(-3)
@@ -276,7 +279,7 @@ export const listening = (ports: ListeningPorts) => {
         opened?.send(chunk);
         audioBytes += chunk.byteLength;
         for (const window of cutWindow(chunk))
-          offer(window, seconds() - windows.windowSeconds);
+          offer(window, tenths(seconds() - windows.windowSeconds));
       }
     };
 

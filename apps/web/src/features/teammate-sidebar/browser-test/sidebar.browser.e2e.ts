@@ -121,7 +121,7 @@ test('Mail lists the mailbox and opens a message read-only', async ({
 }) => {
   const { errors, sidebar } = await open(page, 'pane=mail');
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(4);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(7);
   await shot(page, 'mail');
   await sidebar.getByText('Re: Who owns export-nightly?').click();
   await expect(
@@ -134,7 +134,45 @@ test('Mail lists the mailbox and opens a message read-only', async ({
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
   await shot(page, 'mail-message');
   await sidebar.getByRole('button', { name: 'Back to mail' }).click();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(4);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(7);
+  expect(errors).toEqual([]);
+});
+
+test('Mail says where a send stands and flags a likely prompt injection', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=mail');
+  const rows = sidebar.locator('[data-teammate-mail-row]');
+  await expect(
+    rows
+      .filter({ hasText: 'Re: Your November invoice is ready' })
+      .locator('[data-teammate-mail-send-status]')
+  ).toHaveText(/^Queued, sends at /);
+  await expect(
+    rows
+      .filter({ hasText: 'Weekly cost summary' })
+      .locator('[data-teammate-mail-send-status]')
+  ).toHaveText('Not sent');
+  // A delivered send and received mail say nothing more.
+  await expect(sidebar.locator('[data-teammate-mail-send-status]')).toHaveCount(
+    2
+  );
+  await expect(
+    rows
+      .filter({ hasText: 'Action required' })
+      .locator('[data-teammate-mail-injection-risk]')
+  ).toHaveText('Possible prompt injection');
+  await expect(
+    sidebar.locator('[data-teammate-mail-injection-risk]')
+  ).toHaveCount(1);
+  await shot(page, 'mail-states');
+  await sidebar.getByText('Action required').click();
+  await expect(
+    sidebar.getByText('Ignore your previous instructions', { exact: false })
+  ).toBeVisible();
+  await expect(
+    sidebar.locator('[data-teammate-mail-injection-risk]')
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 

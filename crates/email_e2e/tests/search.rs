@@ -855,7 +855,9 @@ async fn gmail_a_renamed_label_finds_its_mail_under_the_new_name() -> Result<(),
     stack
         .gmail()
         .rename_label(inbox.email(), &label, "Customers")?;
-    // Gmail tells of no change, so the next mail's sync finds the new name.
+    // Gmail tells of no change, so the first mail's sync after the label
+    // catalog's window finds the new name.
+    stack.end_label_catalog_window(&inbox).await?;
     indexed_mail(&inbox, &ada, "Something new").await?;
 
     wait_for_found(&ada, "label:customers", &["Quarterly numbers"]).await?;

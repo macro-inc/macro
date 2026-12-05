@@ -14,7 +14,7 @@ export function MobileAvailabilityTimeSettings(
     <div class="flex flex-col">
       <AvailabilityPhoneTime
         edge="start"
-        label={t('calendar.settingsStartTime')}
+        label={t('calendar.copyAvailabilityStartTime')}
         value={props.startTime}
         format={props.format}
         open={active() === 'start'}
@@ -23,7 +23,7 @@ export function MobileAvailabilityTimeSettings(
       />
       <AvailabilityPhoneTime
         edge="end"
-        label={t('calendar.settingsEndTime')}
+        label={t('calendar.copyAvailabilityEndTime')}
         value={props.endTime}
         format={props.format}
         open={active() === 'end'}

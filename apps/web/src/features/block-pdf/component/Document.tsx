@@ -567,9 +567,7 @@ export function Document() {
   return (
     <>
       <Show when={!pdf.isNested()}>
-        <div class="absolute top-4 right-4 z-simple-search">
-          <SimpleSearch />
-        </div>
+        <SimpleSearch />
       </Show>
       <LoadingDocumentSpinnerEffect />
       <ViewerPopupProvider>

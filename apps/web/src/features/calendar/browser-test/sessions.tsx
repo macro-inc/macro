@@ -34,7 +34,7 @@ import {
 import type { CalendarTask } from '../core/calendar-task';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import type { CalendarGridPeriodView } from '../types';
-import { formatEventSchedule } from '../utils/event-schedule';
+import { formatEventScheduleInEnglish } from '../utils/event-schedule';
 
 const params = new URLSearchParams(location.search);
 const light = params.get('theme') !== 'dark';
@@ -293,7 +293,7 @@ function Fixture() {
               >
                 <SessionDetails
                   block={block()}
-                  when={formatEventSchedule(
+                  when={formatEventScheduleInEnglish(
                     {
                       start: block().start.toISOString(),
                       end: block().end.toISOString(),

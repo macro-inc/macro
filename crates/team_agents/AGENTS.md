@@ -284,23 +284,38 @@ the agent's team (anyone else's agent is a 404):
 `GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
 (`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
 mailbox through email_service's internal routes (the `AgentMailboxReader`
-port, implemented next to `AgentMailboxes` in authentication_service's
-`outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. One message carries its HTML body
-sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
-which the web app renders only through its email renderer with remote images
-blocked; the agent's own routes never carry HTML. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+port, implemented by `outbound/email_service_mail.rs`); reading never makes
+a mailbox, so `address` is `null` until the agent first uses email. One
+message carries its HTML body sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
+rendered only through an email renderer with remote images blocked; the
+agent's own routes never carry HTML. The web app's Mail pane reads the same
+oversight through GraphQL (`crates/graphql_team_agent_mail`), not these
+routes. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 priced as billing prices usage: the days and total are everything the agent
 spent (every priced `ai_usage` row; agent session usage is recorded
 uncounted), and `countedCostCents` is the part counted against the AI
 allowance (`count_usage = TRUE`). The computer's cost is not shown until its
-awake time is metered.
+awake time is metered. `GET /team_agents/me/costs` (`domain/own_costs.rs`,
+`inbound/own_costs_router.rs`) is the agent's read of its own, through the
+same `AgentModelCosts` port: today, the last 7 and the last 30 UTC days
+(`TeamAgentSpend`, each with its counted part) and each of those 30 days,
+authorized as `PATCH /team_agents/me` is (its own key, `MemberTeamRole`,
+only its own record, 404 for an account that isn't an agent of the receipt's
+team, its creator's rollout). Span `team_agents.own_costs`.
+
+`mail_index` and `mail_entry` read the agent's mailbox index (email_service's
+`/index` routes: received and sent mail, sends queued past a cap or failed,
+with `sendState`, `sendAt` and the injection risk) instead of the provider.
+DSS serves them, with `mail_message` for a message's HTML, over GraphQL
+(`crates/graphql_team_agent_mail`) behind the same admin receipt.
 
 An agent's live status line (`domain/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
-written only when its line or kind changed, each write `pg_notify`ing
+written only when its line, kind or `listening_until` (the end of the
+listening session the agent runs, which every viewer shows until then)
+changed, each write `pg_notify`ing
 `team_agent_activity_changed` with the change in JSON
 (`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
 `try_recv` and sends `ActivityEvent::Resync` after each reconnect, since
@@ -346,6 +361,8 @@ and outcome.
 - `src/domain/admission.rs`: agent admission for the vault.
 - `src/domain/oversight.rs` + `src/inbound/oversight_router.rs`: team
   admins' read-only mail and costs.
+- `src/domain/own_costs.rs` + `src/inbound/own_costs_router.rs`: an
+  agent's read of its own costs.
 - `src/domain/browser_network.rs`: the browser network the computer runs.
 - `src/domain/browser_proxies.rs`: the proxy pool, its leases and ports;
   `src/outbound/pg_browser_proxies.rs` stores it.

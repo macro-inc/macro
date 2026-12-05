@@ -207,6 +207,9 @@ export const LoadErrors = {
   FAILED: err<never, ResultError<'FAILED'>[]>([
     { code: 'FAILED', message: 'The document can’t be previewed' },
   ]),
+  UNREADABLE: err<never, ResultError<'UNREADABLE'>[]>([
+    { code: 'UNREADABLE', message: 'The file couldn’t be displayed' },
+  ]),
 } as const;
 
 type LoadErrorCodes = keyof typeof LoadErrors;

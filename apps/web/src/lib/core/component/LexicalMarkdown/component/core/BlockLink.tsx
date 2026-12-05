@@ -1,7 +1,11 @@
+import { openProject } from '@app/features/projects/open-project';
+import { markdownCommentRoute } from '@block-md/markdown-route';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { type BlockAlias, type BlockName, useMaybeBlockId } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { Telemetry } from '@macro-inc/observability';
 import { createCallback } from '@solid-primitives/rootless';
@@ -53,12 +57,34 @@ export function openDocument(
   inNewSplit?: boolean
 ) {
   const currentBlockId = useMaybeBlockId();
-  const { openWithSplit } = useSplitLayout();
+  const layout = useSplitLayout();
+  const { openWithSplit } = layout;
 
   const targetBlock = fileTypeToBlockName(blockOrFileType);
   if (!targetBlock) return;
 
+  if (targetBlock === 'initiative') {
+    return openProject(layout, id, {
+      discussionId: params?.[COMMENT_LINK_PARAM],
+      newSplit: inNewSplit,
+    });
+  }
+
   const hasParams = !!params && Object.keys(params).length > 0;
+
+  // A touch page can mount a document twice while it opens and lose its
+  // handle, so a comment link to another page carries its comment in the route.
+  // A link into the page already shown keeps that page's route and handle.
+  const commentRoute =
+    isTouchDevice() && currentBlockId !== id
+      ? markdownCommentRoute({ type: targetBlock, id, params })
+      : undefined;
+  if (commentRoute) {
+    return openWithSplit(
+      { type: targetBlock, id, params },
+      { preferNewSplit: inNewSplit, search: commentRoute }
+    );
+  }
 
   if (
     currentBlockId === id &&

@@ -2614,6 +2614,12 @@ export type TeamAgentActivity = {
      * What the agent is doing, in at most eight words.
      */
     line: string;
+    /**
+     * Until when the agent listens to its computer's sound, while a
+     * listening session runs: every viewer shows it listening until then.
+     * An agent that stops reporting stops showing as listening on its own.
+     */
+    listeningUntil?: string | null;
 };
 
 /**
@@ -2839,6 +2845,52 @@ export type TeamAgentMailboxSetup = {
      */
     retry_at: string;
     state: 'failed';
+};
+
+/**
+ * What the agent cost lately, as it reads it of itself.
+ */
+export type TeamAgentOwnCosts = {
+    /**
+     * Always `usd`.
+     */
+    currency: CostCurrency;
+    /**
+     * Each of the last 30 UTC days, oldest first; a day without usage is
+     * zero.
+     */
+    days: Array<TeamAgentCostDay>;
+    /**
+     * The last 30 UTC days, today included.
+     */
+    last30Days: TeamAgentSpend;
+    /**
+     * The last 7 UTC days, today included.
+     */
+    last7Days: TeamAgentSpend;
+    /**
+     * Today, UTC.
+     */
+    today: TeamAgentSpend;
+};
+
+/**
+ * Model spend over a run of UTC days ending today.
+ */
+export type TeamAgentSpend = {
+    /**
+     * The part of `model_cost_cents` counted against the AI allowance, as
+     * billing counts it (`count_usage`).
+     */
+    countedCostCents: number;
+    /**
+     * Every model call the agent made, in cents at provider cost.
+     */
+    modelCostCents: number;
+    /**
+     * The first UTC day counted; the last is today.
+     */
+    since: string;
 };
 
 /**
@@ -5799,6 +5851,28 @@ export type UpdateOwnTeamAgentResponses = {
 };
 
 export type UpdateOwnTeamAgentResponse = UpdateOwnTeamAgentResponses[keyof UpdateOwnTeamAgentResponses];
+
+export type GetOwnTeamAgentCostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/costs';
+};
+
+export type GetOwnTeamAgentCostsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOwnTeamAgentCostsError = GetOwnTeamAgentCostsErrors[keyof GetOwnTeamAgentCostsErrors];
+
+export type GetOwnTeamAgentCostsResponses = {
+    200: TeamAgentOwnCosts;
+};
+
+export type GetOwnTeamAgentCostsResponse = GetOwnTeamAgentCostsResponses[keyof GetOwnTeamAgentCostsResponses];
 
 export type ReportTeamAgentOnlineData = {
     body?: never;
