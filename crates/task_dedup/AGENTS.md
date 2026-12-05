@@ -11,6 +11,10 @@ the production `TaskDedup` alias is in `src/lib.rs`).
   owner and served round robin, one job per document at a time, and a timeout
   covering the body render and the pipeline. Over-limit jobs are dropped with a
   `JobOutcome` on the `task_dedup.detect` span and the `task_dedup.jobs` metric.
+  A dropped job leaves its task without an embedding, so similarity search
+  can't find it until `backfill_task_embeddings` (`src/bin/`) fills the gap;
+  size the queue caps from production create rates so real bursts aren't
+  dropped (see `TaskDedupRunnerConfig::default`).
 - Tuning is pinned in `TaskDedupConfig` / `TaskDedupRunnerConfig` defaults; no
   env vars or Doppler keys.
 - Keep model calls short-circuited: an identical (case/whitespace-folded) title

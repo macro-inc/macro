@@ -34,18 +34,29 @@ pub struct TaskDedupRunnerConfig {
     pub max_concurrent_jobs: usize,
     /// Jobs waiting to run, across all owners.
     pub max_pending_jobs: usize,
-    /// Jobs waiting to run for one owner.
+    /// Jobs waiting to run for one owner. A dropped job never stores the
+    /// task's embedding, so similarity search can't find the task until
+    /// `backfill_task_embeddings` runs: this cap is a memory backstop, not the
+    /// fairness mechanism (round-robin dispatch is).
     pub max_pending_per_owner: usize,
     /// Time one job may take, from fetching the task body to the last write.
     pub job_timeout: Duration,
 }
 
 impl Default for TaskDedupRunnerConfig {
+    /// Sized from production task-create rates over 14 days: about 1.5 a
+    /// minute on average, 59 in the p99 busy minute, and single-owner bursts of
+    /// 200-250 a minute several times a week. A job whose judge budget is spent
+    /// still embeds, searches and reranks (about 1 s), so four workers drain
+    /// about 240 a minute and such a burst can leave a few hundred jobs of one
+    /// owner waiting. The per-owner cap of 500 holds two minutes of the largest
+    /// burst without dropping real tasks, and the global cap of 2000 holds four
+    /// owners doing that at once; pending jobs are small, so both stay cheap.
     fn default() -> Self {
         Self {
             max_concurrent_jobs: 4,
-            max_pending_jobs: 1000,
-            max_pending_per_owner: 50,
+            max_pending_jobs: 2000,
+            max_pending_per_owner: 500,
             job_timeout: Duration::from_secs(120),
         }
     }

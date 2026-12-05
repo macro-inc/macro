@@ -238,6 +238,22 @@ const DIMS: usize = 4;
 /// providers.
 const EMBED_LATENCY: Duration = Duration::from_millis(50);
 const RERANK_LATENCY: Duration = Duration::from_millis(50);
+
+/// Provider latencies a [`World`]'s fakes simulate.
+#[derive(Clone, Copy)]
+struct Latency {
+    embed: Duration,
+    rerank: Duration,
+}
+
+impl Default for Latency {
+    fn default() -> Self {
+        Self {
+            embed: EMBED_LATENCY,
+            rerank: RERANK_LATENCY,
+        }
+    }
+}
 const JUDGE_LATENCY: Duration = Duration::from_millis(300);
 const DB_LATENCY: Duration = Duration::from_millis(2);
 
@@ -282,12 +298,15 @@ struct Edge {
 /// at its limit, and a per-document trim.
 #[derive(Default)]
 struct World {
+    latency: Latency,
     counters: Counters,
     owners: Mutex<HashMap<String, String>>,
     tasks: Mutex<Vec<StoredTask>>,
     edges: Mutex<BTreeMap<(String, String), Edge>>,
     adjacency: Mutex<HashMap<String, BTreeSet<String>>>,
     sequence: AtomicUsize,
+    /// When each new task's candidate search ran.
+    searched: Mutex<HashMap<String, Instant>>,
 }
 
 impl World {
@@ -308,6 +327,10 @@ impl World {
                 neighbors.remove(to);
             }
         }
+    }
+
+    fn searched_at(&self, document_id: &str) -> Option<Instant> {
+        self.searched.lock().unwrap().get(document_id).copied()
     }
 
     fn active_edges(&self) -> usize {
@@ -390,6 +413,13 @@ impl VectorStore<DIMS> for WorldDb {
         params: TaskSearchParameters,
     ) -> anyhow::Result<Vec<SearchResults<String, DIMS>>> {
         self.0.counters.round_trip().await;
+        if let Some(document_id) = &params.exclude_document_id {
+            self.0
+                .searched
+                .lock()
+                .unwrap()
+                .insert(document_id.clone(), Instant::now());
+        }
         let edges = self.0.edges.lock().unwrap();
         let tasks = self.0.tasks.lock().unwrap();
         let mut scored = tasks
@@ -590,7 +620,7 @@ impl EmbeddingModel<DIMS> for CountingEmbedder {
         content: &(dyn Embeddable + Sync),
     ) -> anyhow::Result<Vec<LabeledEmbedding<'static, DIMS>>> {
         self.0.counters.embed_calls.fetch_add(1, Ordering::SeqCst);
-        tokio::time::sleep(EMBED_LATENCY).await;
+        tokio::time::sleep(self.0.latency.embed).await;
         Ok(content
             .embedding_content()
             .into_iter()
@@ -613,7 +643,7 @@ impl RerankModel<DIMS> for CountingReranker {
         candidates: Vec<SearchResults<T, DIMS>>,
     ) -> anyhow::Result<Vec<Reranked<T>>> {
         self.0.counters.rerank_calls.fetch_add(1, Ordering::SeqCst);
-        tokio::time::sleep(RERANK_LATENCY).await;
+        tokio::time::sleep(self.0.latency.rerank).await;
         Ok(candidates
             .into_iter()
             .map(|result| Reranked {
@@ -663,8 +693,12 @@ impl TaskMarkdownSource for EmptyMarkdown {
 }
 
 fn burst_runner(world: &Arc<World>) -> TaskDedupRunner {
+    burst_runner_with(world, TaskDedupConfig::default())
+}
+
+fn burst_runner_with(world: &Arc<World>, config: TaskDedupConfig) -> TaskDedupRunner {
     let service = Arc::new(TaskDedupService::with_config(
-        TaskDedupConfig::default(),
+        config,
         CountingEmbedder(world.clone()),
         WorldDb(world.clone()),
         CountingReranker(world.clone()),
@@ -816,4 +850,69 @@ async fn another_owners_create_gets_its_duplicates_during_a_burst() {
     assert!(started.elapsed() < Duration::from_secs(2));
     let neighbors = world.adjacency.lock().unwrap()["b-new"].clone();
     assert_eq!(neighbors, BTreeSet::from(["b-existing".to_string()]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_prod_sized_burst_with_a_spent_judge_budget_drops_nothing() {
+    // The largest single-owner bursts production sees: 250 distinct tasks in a
+    // minute. With the judge budget spent each job still embeds, searches and
+    // reranks: about 1 s, taken as 1.5 s here for slow provider calls, so four
+    // workers drain 160 a minute and fall behind the burst.
+    const CREATES: usize = 250;
+    let world = Arc::new(World {
+        latency: Latency {
+            embed: Duration::from_millis(700),
+            rerank: Duration::from_millis(800),
+        },
+        ..World::default()
+    });
+    let runner = burst_runner_with(
+        &world,
+        TaskDedupConfig {
+            judge_budget_per_owner_per_minute: 0,
+            ..TaskDedupConfig::default()
+        },
+    );
+    let interval = Duration::from_secs(60) / CREATES as u32;
+
+    let mut peak_pending = 0;
+    let mut other_owner_started = None;
+    for index in 0..CREATES {
+        let document_id = format!("a-{index:05}");
+        world.create_document(&document_id, "a");
+        let outcome = runner.enqueue(NewTask {
+            title: format!("follow up on order {index}"),
+            ..task(&document_id, "a")
+        });
+        assert_eq!(outcome, JobOutcome::Queued, "{document_id}");
+        if index == CREATES / 2 {
+            // Another owner creates one task mid-burst.
+            world.create_document("b-new", "b");
+            assert_eq!(runner.enqueue(task("b-new", "b")), JobOutcome::Queued);
+            other_owner_started = Some(Instant::now());
+        }
+        peak_pending = peak_pending.max(runner.pending());
+        tokio::time::sleep(interval).await;
+    }
+    let tally = wait_for_total(&runner, CREATES as u64 + 1).await;
+    report("prod-sized burst, judge budget spent", CREATES, &world);
+
+    assert_eq!(tally.count(JobOutcome::DroppedBacklog), 0);
+    assert_eq!(tally.count(JobOutcome::DroppedQueueFull), 0);
+    // Every job past the first had candidates it couldn't judge.
+    assert_eq!(
+        tally.count(JobOutcome::JudgeBudgetExhausted),
+        CREATES as u64 - 1
+    );
+    assert_eq!(Counters::get(&world.counters.judge_calls), 0);
+    // Every task stored its embedding.
+    assert_eq!(world.tasks.lock().unwrap().len(), CREATES + 1);
+    // The backlog outgrew the old per-owner cap of 50 jobs.
+    assert!(peak_pending > 50, "peak pending {peak_pending}");
+    // B's task (no candidates, so it completes) ran within a couple of jobs
+    // of being created, not behind A's backlog.
+    let b_completed_at = world.searched_at("b-new").expect("b's job ran");
+    let waited = b_completed_at - other_owner_started.unwrap();
+    println!("peak_pending={peak_pending} other_owner_waited={waited:?}");
+    assert!(waited < Duration::from_secs(3), "b waited {waited:?}");
 }
