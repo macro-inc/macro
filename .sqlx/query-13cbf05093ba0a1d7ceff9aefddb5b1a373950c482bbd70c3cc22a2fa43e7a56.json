@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH due AS MATERIALIZED (\n                SELECT c.thread_id\n                FROM email_thread_focus_checks c\n                WHERE c.thread_id = ANY(ARRAY(\n                    SELECT DISTINCT m.thread_id\n                    FROM email_contacts ct\n                    CROSS JOIN LATERAL (\n                        SELECT m.thread_id\n                        FROM email_messages m\n                        WHERE m.from_contact_id = ct.id\n                        LIMIT $3\n                    ) m\n                    WHERE ct.link_id = $1\n                      AND LOWER(ct.email_address) = ANY($2::text[])\n                      -- The owner's own mail says nothing about a sender.\n                      AND LOWER(ct.email_address) <> (\n                          SELECT LOWER(el.email_address) FROM email_links el WHERE el.id = $1\n                      )\n                ))\n                  AND c.outcome IN ('ruled_out', 'not_signal')\n                  AND c.checked_latest_at >= $4\n                ORDER BY c.thread_id\n                FOR UPDATE\n            ),\n            rechecked AS (\n                UPDATE email_thread_focus_checks c\n                SET recheck_at = LEAST(c.recheck_at, now()), checked_at = clock_timestamp()\n                WHERE c.thread_id = ANY(ARRAY(SELECT thread_id FROM due))\n                RETURNING c.thread_id, c.checked_latest_at\n            )\n            SELECT thread_id, checked_latest_at\n            FROM rechecked\n            ORDER BY checked_latest_at DESC, thread_id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "thread_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "checked_latest_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "13cbf05093ba0a1d7ceff9aefddb5b1a373950c482bbd70c3cc22a2fa43e7a56"
+}
