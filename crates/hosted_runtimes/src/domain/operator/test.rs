@@ -119,7 +119,10 @@ impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
         ));
         let mut from_version = None;
         for step in &self.runtime_progress {
-            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing(version) = step {
+            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing {
+                from: version,
+            } = step
+            {
                 from_version = Some(version.clone());
             }
             progress.send(step.clone()).unwrap();
@@ -551,6 +554,7 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
                 deployment: crate::domain::fakes::deployment(),
                 traceparent: None,
                 role: crate::domain::enrollment::ComputerRole::Person,
+                guest_secret: None,
             },
             true,
         )]

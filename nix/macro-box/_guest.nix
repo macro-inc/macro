@@ -120,6 +120,16 @@ in
       type = lib.types.package;
       description = "The harnessd package: agent sign-ins.";
     };
+    macrodStateDirectory = lib.mkOption {
+      type = lib.types.path;
+      readOnly = true;
+      default = persistentMacrodState;
+      description = ''
+        Where `/var/lib/macrod` really is (the enrollment marker, the agent's
+        environment): `/home/.system/macrod` on the data disk, which it links
+        to, else `/var/lib/macrod` itself.
+      '';
+    };
     harnessd.stateDirectory = lib.mkOption {
       type = lib.types.path;
       readOnly = true;
@@ -282,30 +292,11 @@ in
       cfg.chromeDevtoolsMcp
       herdr
     ]
+    # The everyday tools, which a teammate's Home Manager also gets by default.
+    ++ import ./_macro-base/tools.nix pkgs
     ++ (with pkgs; [
       chromium
-      nodejs_24
-      python3
-      uv
       git
-      gcc
-      gnumake
-      pkg-config
-      openssl
-      curl
-      wget
-      jq
-      unzip
-      zip
-      xz
-      zstd
-      file
-      tmux
-      rsync
-      htop
-      lsof
-      psmisc
-      vim
       openbox
       tigervnc
       xterm

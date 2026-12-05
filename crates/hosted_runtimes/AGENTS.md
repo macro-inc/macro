@@ -23,7 +23,7 @@ channels, the release rollout and runtime updates.
 - Alerts key on log text: `computer needs an operator`, `agent invite undo
   abandoned`, `rollout.halted = true` (`monitoring/monitors/computers.ts`).
 - Admission fails closed without a fresh memory report. A hibernated computer
-  is `Running` to the lifecycle: guest execs skip it (`awake_computers`).
+  is `Running`: guest execs skip it (`awake_computers`), else `is_not_running`.
 - An open move, image upgrade or runtime-update lease holds a computer against
   reconcile and the others. The operator leases effects only for hosts it
   drives; a rollout pass starts updates only on those hosts too.
@@ -36,8 +36,7 @@ channels, the release rollout and runtime updates.
   (`finish_runtime_update`, same transaction, computer row first) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
-- The desired runtime (`runtime_admin`) is the default channel's target;
-  desired images (`image_admin`) converge via `image_convergence`.
+- The desired runtime (`runtime_admin`) is the default channel's target.
 - Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
   (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
   picks the major's newest release (`followed` span); `max_unavailable` is stored only.
@@ -47,4 +46,5 @@ channels, the release rollout and runtime updates.
   logs. Halting evidence older than `resumed_at` is ignored.
 - A bundle runs only if `valid` against the deployment's
   `TeammateRuntimeBucketUrl` origin, the one enrollment and the updater accept.
-- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`.
+- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`. Guest claims take the
+  enrollment guard; `RevokeHarness` revokes `mgc_`.

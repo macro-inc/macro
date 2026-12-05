@@ -2,11 +2,11 @@
 
 The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
-(release channels), `runtime` (the desired runtime, one computer's update) and
-`images` (publish, `wait-staged`, `set-desired <family>`), the last two via
-`src/control_plane.rs` (`POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
-`GITHUB_RUN_ID` as actor). Add provisioning and removal under `agents`. Feature `mail` (default) links Kafka's C library;
-without it the binary builds musl-static (the runtime rollout workflow's).
+(release channels), `runtime` (the desired runtime, and
+one computer's update) and `images`, both via `src/control_plane.rs`
+(`POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, `GITHUB_RUN_ID`); `guest serve` is the root guest daemon on an agent computer; its runtime commands run the update transaction in Rust (`guest/transaction`, on the script's files and lock until the cut-over) and keep outcomes until acked. Add provisioning and removal under `agents`. Default features: `operator` (all but `guest`) and `mail` (Kafka's C library). The rollout
+workflow builds `--no-default-features --features operator` musl-static; the computer image
+`--no-default-features`, free of sqlx, axum and AWS (so this crate is outside workspace-hack).
 
 ## Recipes
 
@@ -36,14 +36,14 @@ without it the binary builds musl-static (the runtime rollout workflow's).
 
 ## Checks
 
-`cargo test -p teammates_admin`; use cases are tested in `agent_mailbox`,
+`cargo test -p teammates_admin` (and `--no-default-features`; the guest's updater double is `src/guest/test-runtime-update`); use cases are tested in `agent_mailbox`,
 `team_agents` (both `--all-features`) and `hosted_runtimes`.
 
 ## Gotchas
 
 - One environment per run, from its own Doppler config; never accept a second
   environment's credentials. Running against prod needs explicit permission.
-- Print ids, times and counts only: never mail, prompts, secrets or content.
+- Print ids, times and counts only: never mail, prompts, secrets, guest frames or content.
 - A destructive command refuses anything this environment doesn't own and
   proceeds only after `confirm::typed` with the exact id.
 - Read only the config an area needs, so one missing secret never blocks

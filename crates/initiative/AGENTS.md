@@ -11,6 +11,9 @@ descriptions are `crates/initiative_description`.
 
 ## Gotchas
 
+- History requires current property-definition access as well as project access;
+  inject the primary-backed properties port and preserve raw page cursors.
+
 - Reads check a project's tasks together through
   `InitiativeResources::view_documents`, never one task at a time.
 - An update that removes members or changes sharing reads the audience before

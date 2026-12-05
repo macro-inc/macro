@@ -37,6 +37,7 @@ in
     })
     (monitor {
       monitor = "ses-bounce-rate";
+      duplicateDelivery = true;
       noData = "KeepLast";
       datadogId = 1333601;
       name = "[SES] Bounce Rate Increasing";
@@ -48,6 +49,7 @@ in
     })
     (monitor {
       monitor = "ses-high-email-sends";
+      duplicateDelivery = true;
       datadogId = 4757927;
       name = "[SES] HIGH EMAIL SENDS";
       inputs = [ (ses "Send" "Sum") ];

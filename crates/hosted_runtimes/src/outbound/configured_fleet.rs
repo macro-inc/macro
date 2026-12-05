@@ -52,6 +52,10 @@ impl FleetError for ConfiguredFleetError {
     fn is_permanent(&self) -> bool {
         each_backend!(self, error => error.is_permanent())
     }
+
+    fn is_not_running(&self) -> bool {
+        each_backend!(self, error => error.is_not_running())
+    }
 }
 
 impl Fleet for ConfiguredFleet {

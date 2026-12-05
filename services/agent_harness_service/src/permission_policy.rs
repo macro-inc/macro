@@ -37,7 +37,7 @@ impl PermissionPolicySource for PgPermissionPolicySource {
             None => None,
         };
         Ok(PermissionPolicyConfig::Persona {
-            kind: AgentKind::for_session(bot, &agent.harness),
+            kind: AgentKind::for_session(bot, &agent.harness)?,
             harness_allows_bypass,
             auto_accept_permissions: agent.auto_accept_permissions,
         })
