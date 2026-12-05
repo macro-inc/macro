@@ -1,7 +1,7 @@
 use super::*;
-use macro_auth::macro_api_token::encode_macro_api_token;
 use crate::domain::model::{AgentSessionId, McpServerSlug};
 use connectors::Selection;
+use macro_auth::macro_api_token::encode_macro_api_token;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
