@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const tauriPath = 'apps/web/tauri';
-export const cacheWasmManifest = 'crates/clients/cache_wasm/Cargo.toml';
+export const cacheWasmManifest = 'crates/local_cache/cache_wasm/Cargo.toml';
 const previousCacheWasmManifest = cacheWasmManifest.replace(
   'cache_wasm',
   'cache-wasm'

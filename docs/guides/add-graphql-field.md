@@ -213,7 +213,7 @@ new fields needs the regenerated SDL in the same change.
   that domain publishes an event that `crates/search/soup_realtime/inbound/src/kafka_consumer.rs`
   maps to a patch. GitHub PR metadata missed this and needed a follow-up.
 - **Local filtering or search** on a new field also needs a projection in
-  `crates/search/soup_filter_cache_adapter`. That is native code and ships only with a
+  `crates/local_cache/soup_filter_cache_adapter`. That is native code and ships only with a
   native release.
 
 ## 8. Compatibility and rollout
@@ -261,7 +261,7 @@ new fields needs the regenerated SDL in the same change.
   adopts the older build's schema the same way, unless it goes past a storage
   step: a native build older than its cache file's storage version replaces the
   file, queued writes included. Bump `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in
-  `crates/clients/cache_schema/src/lib.rs`, which also drops every refetchable
+  `crates/local_cache/cache_schema/src/lib.rs`, which also drops every refetchable
   record, only for a change the schema cannot show, such as a removed enum
   value cached records may hold; browsers then start a new cache file, losing
   writes still queued. Prefer a new field.

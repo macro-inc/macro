@@ -131,8 +131,8 @@ class CrateLayout(unittest.TestCase):
         self.assertIn("tooling/extra-tools: use underscores in directory names", self.layout())
 
     def test_dashed_package_names_and_nested_data_paths_pass(self) -> None:
-        package(self.root, "crates/clients/cache_wasm", "cache-wasm")
-        write(self.root, "crates/clients/cache_wasm/fixtures/user-data/part-1.json")
+        package(self.root, "crates/local_cache/cache_wasm", "cache-wasm")
+        write(self.root, "crates/local_cache/cache_wasm/fixtures/user-data/part-1.json")
         self.git("add", "crates")
         self.assertEqual(self.layout(), [])
 

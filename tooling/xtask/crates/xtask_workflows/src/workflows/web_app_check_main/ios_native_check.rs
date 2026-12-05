@@ -11,7 +11,7 @@
 //!    name, the desktop updater manifest, editor config, Markdown) — the same
 //!    exclusions as the native tree hash in `scripts/ios_native_tree.sh` —
 //!    or a bump of the client cache wasm package version
-//!    (`crates/clients/cache_wasm/Cargo.toml`): the app compiles the cache
+//!    (`crates/local_cache/cache_wasm/Cargo.toml`): the app compiles the cache
 //!    crates natively, and that version is the team's "this cache change
 //!    must ship" signal, so the bump counts as native while other edits
 //!    to the cache crates don't. The filter needs dorny's `every`

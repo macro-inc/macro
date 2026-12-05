@@ -2,7 +2,7 @@
 
 Domain ports and an axum router shim for `document_storage_service`'s in-process
 document sync. The deployed Cloudflare Durable Object service → `services/sync_service`;
-HTTP calls to it → `crates/clients/sync_service_client`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md).
+HTTP calls to it → `crates/clients/services/sync_service_client`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md).
 
 ## Gotchas
 

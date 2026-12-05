@@ -18,7 +18,7 @@ static file content types and bytes, with attachment and CDN adapters. Layers: [
 - Owns: the port abstraction between "something references a static file" and
   "static file service resolves/serves it."
 - Not here: the static file service's upload/delete HTTP client →
-  `crates/clients/static_file_service_client`; attachment storage/lifecycle →
+  `crates/clients/services/static_file_service_client`; attachment storage/lifecycle →
   `crates/ai/attachment`.
 
 ## Boundaries

@@ -3,7 +3,7 @@
 Wire and DB-row models for email and Gmail sync, shared across the email
 services: `src/email/` splits `api`, `db` and `service`; `src/gmail/` holds
 Gmail API responses. Provider calls and behavior live in `crates/email`,
-`crates/clients/gmail_client` and `services/email_service`; see
+`crates/clients/vendors/gmail_client` and `services/email_service`; see
 [crates/email/AGENTS.md](../../email/AGENTS.md).
 
 ## Checks

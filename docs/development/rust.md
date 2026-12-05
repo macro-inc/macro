@@ -127,7 +127,9 @@ server refuses; the README names the tests that tell.
 
 ## Crate layers
 
-Put reusable packages in `crates/<group>/<name>`. A hexagonal family keeps
+Put reusable packages in `crates/<group>/<name>`, or in one optional subgroup,
+`crates/<group>/<subgroup>/<name>`, when a group has related clusters (a
+subgroup holds only crates and families). A hexagonal family keeps
 the domain models, ports, and services in `core/` (`<name>_core`), transport
 adapters in `inbound/` (`<name>_inbound`), and I/O implementations in
 `outbound/` (`<name>_outbound`). Operational binaries live in `cli/`

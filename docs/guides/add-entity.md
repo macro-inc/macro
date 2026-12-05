@@ -270,8 +270,8 @@ an own write reads every mounted GraphQL list again.
 - **Prefer a listing port** owned by your crate (`crates/search/soup/core/src/models/contact_listing.rs`
   is the pattern) over SQL inside `crates/search/soup` when the kind's data lives in its
   own crate.
-- **Projection:** `crates/search/soup_filter_projection/src/lib.rs` returns `Ok(None)` and
-  `crates/search/item_filter_index/src/lib.rs` returns `Unsupported(..)` unless you build
+- **Projection:** `crates/local_cache/soup_filter_projection/src/lib.rs` returns `Ok(None)` and
+  `crates/local_cache/item_filter_index/src/lib.rs` returns `Unsupported(..)` unless you build
   local-first filtering.
 - **Realtime:** `crates/search/soup_realtime/inbound/src/kafka_consumer.rs`: add the topic
   to `declare_topics!`, write `patches_from_<kind>_event`, map property events in
@@ -293,7 +293,7 @@ literal, so lists that don't name it never get it. Drive names it (section
   `impl_common_interface_edges!`; re-export in `lib.rs`. Add the filter input to
   `crates/graphql/graphql_soup_filter_input`, edges to `crates/graphql/complete_graph/src/edges.rs`,
   and the possible-types assertion (and count) in
-  `crates/clients/cache_schema/src/test.rs`.
+  `crates/local_cache/cache_schema/src/test.rs`.
 - **Kind crate (optional):** `crates/graphql/graphql_<kind>` with `context`, `inputs`,
   `loaders`, `mutation`, `objects`, `query`, copied from `crates/graphql/graphql_initiative`.
   Compose it in `crates/graphql/complete_graph/src/schema.rs`; viewer-scoped reads go under
@@ -368,7 +368,7 @@ Quick Access (section 15) and agents through their list tools. That is the
 minimum.
 
 For full-text search, follow the `AGENTS.md` recipes in
-`crates/clients/opensearch_client` (index shapes), `crates/search/search_types`,
+`crates/clients/vendors/opensearch_client` (index shapes), `crates/search/search_types`,
 `crates/search/search_service` (queries), and `services/search_processing_service`
 (Kafka consumer and backfill). Agent sessions are the newest example.
 `crates/search/name_search` covers name-only search from Postgres. **Deploys never

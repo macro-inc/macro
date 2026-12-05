@@ -17,7 +17,7 @@ by `cargo x deps`; see [Rust development](../docs/development/rust.md#crate-laye
 | [`aws/`](aws/AGENTS.md) | aws | AWS SDK adapters: one thin crate per AWS service the backend calls, plus `macro_aws_config` (shared SDK config) and `sqs_worker` (the SQS polling loop that queue consumers are built on). |
 | [`billing/`](billing/AGENTS.md) | domain | Billing: AI usage metering and quota admission (`ai_usage`, `ai_billing`, which talks to Stripe), the Stripe event inbox, and referrals. |
 | [`calendar/`](calendar/AGENTS.md) | domain | Calendar: events, sync and sharing (`calendar_events`), scheduling links (`calendar_scheduling`), and the cal.com booking webhooks (`calcom_webhooks`). |
-| [`clients/`](clients/AGENTS.md) | clients, client | Clients: outbound HTTP and SDK clients for Macro's own services (`*_service_client`) and vendors (FusionAuth, Gmail, Loops, Anthropic, OpenSearch, Incus, OpenBao), the Redis-backed cache client, and the on-device GraphQL cache (`cache-*`, `turso-opfs`, `predicate_index`) that runs in the browser, Tauri and wasm. |
+| [`clients/`](clients/AGENTS.md) | clients | Outbound HTTP and SDK clients: `services/` for Macro's own services (`*_service_client`, the Firecracker host API, cache and SHA-count clients) and `vendors/` for vendor SDKs (Anthropic, FusionAuth, Gmail, Loops, OpenBao, OpenSearch, Stripe) and Redis. |
 | [`comms/`](comms/AGENTS.md) | domain | Messaging: channels and their messages, labels and bots, AI chat (`ai_chat`), calls, contacts, the connection gateway port, Slack integration and external chats, mention parsing, and their shared store (`comms_db_client`). |
 | [`databases/`](databases/AGENTS.md) | domain | Databases and their neighbours: the database domain, the SQL engine (`database_sql_engine`, also built to wasm for the browser) and its Postgres runner (`database_sql_runner`), webhooks, forms, custom properties and system properties, saved views, and CRM, which is built on databases. |
 | [`documents/`](documents/AGENTS.md) | domain | Documents: the document domain (blocks, uploads, conversions, sharing), collaborative surfaces, the native sync service domain (`document_sync`) and its router, static files, and Lexical mention extraction. |
@@ -26,6 +26,7 @@ by `cargo x deps`; see [Rust development](../docs/development/rust.md#crate-laye
 | [`entities/`](entities/AGENTS.md) | domain | Entities and sharing: entity access checks and their stores, sharing and permission grants, roles, access requests, the entity registry, foreign entities, entity mutations, favorites and frecency. |
 | [`graphql/`](graphql/AGENTS.md) | graphql | GraphQL adapters over the domain crates, and `complete_graph`, which composes them into the schema the document storage service serves. |
 | [`integrations/`](integrations/AGENTS.md) | domain | Integrations with outside tools: GitHub (the app, pull requests, patches), inbound webhooks and their signatures, the Notion, Linear and Jira importers with their tracker, Granola sync, and link unfurling. |
+| [`local_cache/`](local_cache/AGENTS.md) | client | The on-device GraphQL cache that runs in the browser, Tauri and wasm: `cache-*`, `turso-opfs`, the `predicate_index` IR and the Soup filter compilers it evaluates. |
 | [`macro_db/`](macro_db/AGENTS.md) | domain | MacroDB, the main PostgreSQL database: its client (`macro_db_client`, with `migrations/`) and the embedded migrator (`macro_db_migrator`). |
 | [`notifications/`](notifications/AGENTS.md) | domain | Notifications: the notification domain (creation, fan-out, push and email delivery), its storage, the notification inbox, and `model_notifications`, the per-kind notification payloads other domains emit. |
 | [`platform/`](platform/AGENTS.md) | platform | Service plumbing every backend binary shares: configuration and env vars (`macro_config`, `macro_env_var`), queue names, startup and tracing (`macro_entrypoint`, `genai_telemetry`), HTTP middleware and auth extraction, Kafka events and user events, rate limiting, single-flight coalescing and feature flags. |
@@ -39,7 +40,9 @@ by `cargo x deps`; see [Rust development](../docs/development/rust.md#crate-laye
 ## Crate layout
 
 `crates/workspace_hack` holds Hakari's generated `workspace-hack` package.
-Other workspace packages live at `crates/<group>/<name>` or in a hexagonal
+Other workspace packages live at `crates/<group>/<name>` (or
+`crates/<group>/<subgroup>/<name>`, one optional level that holds only crates
+and families) or in a hexagonal
 family's `core/`, `inbound/`, `outbound/` or `cli/` directory. Depend directly
 on each layer package you use. A family root holds its guides and shared
 assets. Put operational binaries at `cli/` and export schemas in the owning

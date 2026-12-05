@@ -922,7 +922,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   after the decisions landed — recover them from history (`jj`/git) if
   re-measurement is ever needed; the results live in Appendix A.
 
-**Phase 1 — cache-core (native, no wasm)** *(done — `crates/clients/cache_core`)*
+**Phase 1 — cache-core (native, no wasm)** *(done — `crates/local_cache/cache_core`)*
 - Schema metadata codegen from `static_assets/schema.graphql`
   (`build.rs`; key policy derived via the presence-of-id convention, build
   fails on malformed shapes).
@@ -2475,10 +2475,10 @@ row, an `incomplete` or `unsupported` answer and a failed read all keep the
 thread out (`quick_access.shared_mail` span). A revoked share is known only
 once the thread's record is rewritten without it or the Shared backfill's full
 scan invalidates it, which `shared_threads` in
-`crates/search/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
+`crates/local_cache/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
 check that each evaluation asks again. That test and the web builder's read one
 fixture of the filters the web sends
-(`crates/search/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
+(`crates/local_cache/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
 so either side changing alone fails a test. Until the links read answers (a cold
 start, or offline), the viewer's links are the ones the cache holds for the
 signed-in account: the `GraphqlUser:<id>` record's `emailLinks`, which the
@@ -2493,7 +2493,7 @@ read; one that fails or finds none is made again by the next query, because
 other buckets never wait on it: the email rows join as a late completion when
 it answers. `viewer_inboxes` in the crate's Mail tests checks that what
 `MailAccounts` writes answers this read, against the fixture
-`crates/search/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
+`crates/local_cache/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
 web test keeps equal to the generated documents. With neither it lists no
 cached thread, and a change of links replays the search.
 This needs no new persistence: the record lives and retires with the cache. The share read never

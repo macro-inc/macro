@@ -252,7 +252,7 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
     let crates = vec![
         Crate {
             name: "cache-core".to_owned(),
-            path: "crates/clients/cache_core".to_owned(),
+            path: "crates/local_cache/cache_core".to_owned(),
         },
         Crate {
             name: "agent_fold".to_owned(),

@@ -219,7 +219,7 @@
         "services/search_processing_service/**",
         "crates/search/search_types/**",
         "crates/types/opensearch_types/**",
-        "crates/clients/opensearch_client/**",
+        "crates/clients/vendors/opensearch_client/**",
         "crates/comms/comms_db_client/**"
       ],
       "stack_path": "infra/stacks/search-processing-service/**",

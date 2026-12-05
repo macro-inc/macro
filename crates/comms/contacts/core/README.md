@@ -32,7 +32,7 @@
 
 - Owns: the contact graph and its use cases.
 - Not here: CRM companies/contacts (external organizations) → `crates/databases/crm`;
-  connection-level presence/relay → `crates/clients/connection_gateway_client`.
+  connection-level presence/relay → `crates/clients/services/connection_gateway_client`.
 
 ## Boundaries
 

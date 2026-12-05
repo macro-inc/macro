@@ -23,7 +23,7 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 | `.agents/{rules,skills,agents,templates}/` | Path-scoped rules, task skills, subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`), and doc templates. |
 | `postmortems/`, `docs/` | Bug-fix postmortems ([format](postmortems/README.md)) and guides/architecture/runbooks ([index](docs/README.md)). |
 
-Hexagonal families live at `crates/<group>/<name>/{core,inbound,outbound,cli}`:
+Hexagonal families live at `crates/<group>[/<subgroup>]/<name>/{core,inbound,outbound,cli}`:
 depend on the layer packages; guidance and shared assets stay at the family
 root. `python3 checks/run.py` verifies placement and boundaries.
 

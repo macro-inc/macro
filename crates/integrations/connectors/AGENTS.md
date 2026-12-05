@@ -17,7 +17,7 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   table in `core/src/resolve.rs`; a new source gets its column there, rule
   tests first.
 - `core/src/policy.rs` alone reads the `macro-connect` flag; the string is
-  in no other Rust file (CI checks). `crates/clients/connect_client` is a pinned copy,
+  in no other Rust file (CI checks). `crates/clients/services/connect_client` is a pinned copy,
   never edited, used only from `outbound/src/macro_connect/`.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the

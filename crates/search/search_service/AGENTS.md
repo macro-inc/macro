@@ -2,7 +2,7 @@
 
 The OpenSearch-backed search API (per-type search and unified search across types),
 mounted into `document_storage_service`, not run standalone. Indexing and backfill →
-`services/search_processing_service`, `crates/clients/opensearch_client`. Chat and channel names
+`services/search_processing_service`, `crates/clients/vendors/opensearch_client`. Chat and channel names
 search Postgres (`name_search`); every other type name-searches OpenSearch. Guide:
 `docs/agent-guide/search.md`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
@@ -16,7 +16,7 @@ search Postgres (`name_search`); every other type name-searches OpenSearch. Guid
 
 - `cargo test -p search_service_core -p search_service_inbound -p search_service_outbound` (live DB, `SQLX_OFFLINE` unset). OpenSearch tests are
   ignored: set `SEARCH_TEST_OPENSEARCH_URL` (set up per
-  `crates/clients/opensearch_client/AGENTS.md`) and pass `--ignored`.
+  `crates/clients/vendors/opensearch_client/AGENTS.md`) and pass `--ignored`.
 
 ## Gotchas
 

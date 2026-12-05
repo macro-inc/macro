@@ -701,8 +701,8 @@ Run from the repository root:
 ```sh
 cargo test -p cache-core -p cache-turso -p turso-opfs
 cargo check --target wasm32-unknown-unknown -p cache-turso -p turso-opfs -p cache-wasm --all-targets
-wasm-pack test --headless --chrome crates/clients/cache_turso
-wasm-pack test --headless --chrome crates/clients/turso_opfs
+wasm-pack test --headless --chrome crates/local_cache/cache_turso
+wasm-pack test --headless --chrome crates/local_cache/turso_opfs
 ```
 
 NixOS note: wasm-pack downloads a dynamically-linked chromedriver that won't
@@ -772,7 +772,7 @@ Search Datadog logs for `service:web-app "graphql_cache.slow_query"`:
   run-time text can be in one; a statement that must embed outside text runs as
   `UnreportedSql` and reports its fingerprint only. The page drops a template
   whose own FNV-1a hash is not the fingerprint beside it, unless it has the
-  engine's excerpt shape (`crates/clients/cache_turso/src/query_telemetry/excerpt.json`
+  engine's excerpt shape (`crates/local_cache/cache_turso/src/query_telemetry/excerpt.json`
   holds one both sides test). The check catches a sender bug, not a hostile
   script: any same-origin script can already send the page's telemetry itself.
 - `cache.outcome`: `success` or `error`; slow failures are reported too.

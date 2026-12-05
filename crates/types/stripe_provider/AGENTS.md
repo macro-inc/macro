@@ -14,7 +14,7 @@ runtime the core layer forbids.
 ## Scope
 
 - Owns: the names and the bounds a core may rely on.
-- Not here: the types themselves. `crates/clients/stripe_sdk_types` binds
+- Not here: the types themselves. `crates/clients/vendors/stripe_sdk_types` binds
   every name to the SDK's own type.
 
 ## Boundaries
