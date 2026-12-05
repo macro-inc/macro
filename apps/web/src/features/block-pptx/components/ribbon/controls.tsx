@@ -722,11 +722,15 @@ export function RibbonPopover(props: {
           <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
             {props.icon}
           </span>
-          {/* The ▾ flows with the words, so a long caption wraps whole
-              ("Insert / Placeholder ▾") instead of being cut. */}
+          {/* The ▾ flows with the words, held to the last one, so a long
+              caption wraps whole ("Insert / Placeholder ▾") instead of
+              being cut or leaving the ▾ alone on a line. */}
           <span class="line-clamp-2 min-w-0 max-w-full">
-            {props.text ?? props.label}{' '}
-            <CaretDown class="inline size-2.5 align-middle opacity-60" />
+            {props.text ?? props.label}
+            <span class="whitespace-nowrap">
+              {'\u00a0'}
+              <CaretDown class="inline size-2.5 align-middle opacity-60" />
+            </span>
           </span>
         </Show>
       </Popover.Trigger>
