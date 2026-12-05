@@ -645,3 +645,17 @@ fn the_openapi_description_names_the_command_outcome_and_error() {
         assert!(description.contains(name), "{name}");
     }
 }
+
+/// Every command with a `dryRun` field reports it to the audit, so no
+/// dry run is logged as a real change.
+#[test]
+fn every_dry_run_field_reaches_the_audit() {
+    let mut dry_runs = 0;
+    for command in examples() {
+        let json = serde_json::to_value(&command).unwrap();
+        let field = json.get("dryRun").and_then(serde_json::Value::as_bool);
+        assert_eq!(command.dry_run(), field.unwrap_or(false), "{json}");
+        dry_runs += usize::from(command.dry_run());
+    }
+    assert!(dry_runs > 0, "no example is a dry run");
+}
