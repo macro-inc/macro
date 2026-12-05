@@ -376,3 +376,5 @@ async fn another_users_execution_cannot_be_revised() {
     assert_eq!(programs.0.lock().unwrap().len(), 1);
     assert!(credentials.0.lock().unwrap().is_empty());
 }
+
+mod permissions;

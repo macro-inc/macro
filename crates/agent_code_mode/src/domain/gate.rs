@@ -523,6 +523,25 @@ pub(super) fn turn_ended(owner: &str, asked: &[GatedMethod]) -> GateStop {
     }
 }
 
+/// The record of a program held in a session that can't ask anyone: no
+/// turn is running there, or its client went away.
+pub(super) fn unheld(asked: &[GatedMethod]) -> GateStop {
+    GateStop {
+        error: format!(
+            "This program did not run: it needs a person's approval for: {}, and nobody can \
+             be asked from here. The person can allow these methods for this agent in Macro \
+             (Settings > Agents), or ask again in a Macro chat. Don't try to do the same thing \
+             another way.",
+            listed(asked)
+        ),
+        permission: Some(ExecutionPermission::Declined {
+            reason: DeclineReason::Cancelled,
+            methods: asked.to_vec(),
+        }),
+        outcome: "declined",
+    }
+}
+
 fn listed(methods: &[GatedMethod]) -> String {
     methods
         .iter()
