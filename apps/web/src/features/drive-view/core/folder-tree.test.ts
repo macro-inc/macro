@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFolderTree,
   filterFolderTree,
+  flatFolderList,
   folderAncestors,
 } from './folder-tree';
 
@@ -51,5 +52,63 @@ describe('Drive folder navigation', () => {
     expect(buildFolderTree(cyclic)).toHaveLength(2);
     expect(folderAncestors(cyclic, 'a')).toHaveLength(2);
     expect(folderAncestors(folders, 'missing')).toEqual([]);
+  });
+});
+
+describe('flat folder list', () => {
+  const tree = [
+    { id: 'product', name: 'Product' },
+    { id: 'specs', name: 'Specs', parentId: 'product' },
+    { id: 'q3', name: 'Q3 Launch', parentId: 'specs' },
+    { id: 'eng', name: 'Engineering' },
+    { id: 'eng-specs', name: 'specs', parentId: 'eng' },
+    { id: 'folder-10', name: 'Folder 10' },
+    { id: 'folder-9', name: 'Folder 9' },
+    { id: 'shared-orphan', name: 'Partner Specs', parentId: 'not-visible' },
+    { id: 'optimistic-folder-1', name: 'Specs draft' },
+  ];
+
+  it('lists every folder, nested or not, by name, leaving out one being created', () => {
+    expect(flatFolderList(tree).map(({ folder }) => folder.id)).toEqual([
+      'eng',
+      'folder-9',
+      'folder-10',
+      'shared-orphan',
+      'product',
+      'q3',
+      'specs',
+      'eng-specs',
+    ]);
+  });
+
+  it('gives each row the folders above it, outermost first', () => {
+    const byId = new Map(
+      flatFolderList(tree).map((row) => [
+        row.folder.id,
+        row.ancestors.map((folder) => folder.id),
+      ])
+    );
+    expect(byId.get('q3')).toEqual(['product', 'specs']);
+    expect(byId.get('product')).toEqual([]);
+    expect(byId.get('shared-orphan')).toEqual([]);
+  });
+
+  it('marks folders that share a name, whatever its case, so their paths show', () => {
+    const sharing = flatFolderList(tree)
+      .filter((row) => row.sharesName)
+      .map((row) => row.folder.id);
+    expect(sharing).toEqual(['specs', 'eng-specs']);
+  });
+
+  it('tolerates a cyclic hierarchy', () => {
+    const cyclic = [
+      { id: 'a', name: 'A', parentId: 'b' },
+      { id: 'b', name: 'B', parentId: 'a' },
+    ];
+    expect(
+      flatFolderList(cyclic).map((row) =>
+        row.ancestors.map((folder) => folder.id)
+      )
+    ).toEqual([['b'], ['a']]);
   });
 });
