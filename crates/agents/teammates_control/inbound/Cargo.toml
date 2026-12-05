@@ -7,15 +7,13 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
-macro_authorization_core = { workspace = true, default-features = false }
-macro_authorization_inbound = { workspace = true, default-features = false }
+constant_time_eq = { workspace = true }
 teammates_control_core = { workspace = true }
 utoipa = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
-model_user = { workspace = true }
-rootcause = { workspace = true }
 semver = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }

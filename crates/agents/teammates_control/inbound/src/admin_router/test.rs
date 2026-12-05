@@ -1,6 +1,6 @@
 //! `POST /internal/admin` over a recording area: every command round-trips
-//! through JSON and reaches its area, only an internal caller is served, and
-//! errors keep their status.
+//! through JSON and reaches its area, only a caller with the operator key is
+//! served, and errors keep their status.
 
 use std::sync::Mutex;
 
@@ -10,52 +10,32 @@ use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
-use macro_authorization_core::models::{
-    InternalIdentityClaims, MacroAuthorizationError, ValidatedCredential,
-};
-use model_user::UserContext;
-use rootcause::Report;
 use semver::Version;
 use strum::IntoEnumIterator;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::*;
-use teammates_control_core::AdminCommandKind;
 use teammates_control_core::areas::agents::{AgentsCommand, AgentsCommandKind};
 use teammates_control_core::areas::computers::{ComputersCommand, ComputersCommandKind};
 use teammates_control_core::areas::hosts::{HostsCommand, HostsCommandKind};
 use teammates_control_core::areas::images::{ImagesCommand, ImagesCommandKind};
 use teammates_control_core::areas::mail::{MailCommand, MailCommandKind};
 use teammates_control_core::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
+use teammates_control_core::{AdminCommandKind, AuditRecord};
 
-const INTERNAL_KEY: &str = "internal-key";
+const OPERATOR_KEY: &str = "operator-key";
 
-/// Admits the internal key only.
-#[derive(Clone, Default)]
-struct FakeAuthorization;
+/// An audit log that keeps every record.
+#[derive(Default)]
+struct RecordingAudit(Mutex<Vec<AuditRecord>>);
 
-impl MacroAuthorizationService for FakeAuthorization {
-    async fn authorize(&self, _jwt: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
-    }
+impl AdminAudit for RecordingAudit {
+    type Err = std::convert::Infallible;
 
-    async fn authorize_identity(
-        &self,
-        jwt: &str,
-    ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
-        self.authorize(jwt).await.map(ValidatedCredential::session)
-    }
-
-    async fn authorize_internal(
-        &self,
-        key: &str,
-        _: InternalIdentityClaims,
-    ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
-        if key == INTERNAL_KEY {
-            return Ok(None);
-        }
-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+    async fn record(&self, record: AuditRecord) -> Result<(), Self::Err> {
+        self.0.lock().unwrap().push(record);
+        Ok(())
     }
 }
 
@@ -82,8 +62,11 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> (Arc<RecordingRuntim
         answer,
     });
     let router = router(AdminRouterState {
-        control_plane: Arc::new(ControlPlane::new(Recorder(Arc::clone(&runtime)))),
-        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+        control_plane: Arc::new(ControlPlane::new(
+            RecordingAudit::default(),
+            Recorder(Arc::clone(&runtime)),
+        )),
+        operator_key: OperatorKey::new(OPERATOR_KEY.to_owned()),
     });
     (runtime, router)
 }
@@ -157,7 +140,7 @@ fn examples() -> Vec<AdminCommand> {
                 .collect(),
             AdminCommandKind::Agents => AgentsCommandKind::iter()
                 .map(|kind| match kind {
-                    AgentsCommandKind::Status => AdminCommand::Agents(AgentsCommand::Status),
+                    AgentsCommandKind::Status => AdminCommand::Agents(AgentsCommand::Status {}),
                 })
                 .collect(),
         })
@@ -166,7 +149,7 @@ fn examples() -> Vec<AdminCommand> {
 
 fn post(body: String, key: &str) -> Request<Body> {
     Request::post(ADMIN_PATH)
-        .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, key)
+        .header(OPERATOR_KEY_HEADER, key)
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body))
         .unwrap()
@@ -196,7 +179,7 @@ async fn every_command_round_trips_and_reaches_its_area() {
             "{json}"
         );
 
-        let (status, body) = send(&router, post(json, INTERNAL_KEY)).await;
+        let (status, body) = send(&router, post(json, OPERATOR_KEY)).await;
 
         match command {
             AdminCommand::Runtime(sent) => {
@@ -234,7 +217,7 @@ async fn a_command_is_flat_json_tagged_by_area_and_command() {
                 "expected": "3.0.147",
             })
             .to_string(),
-            INTERNAL_KEY,
+            OPERATOR_KEY,
         ),
     )
     .await;
@@ -263,7 +246,7 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
         serde_json::json!({ "area": "channels", "command": "list" }),
         serde_json::json!({ "area": "runtime", "command": "status", "id": Uuid::from_u128(7), "ide": "x" }),
     ] {
-        let (status, answer) = send(&router, post(body.to_string(), INTERNAL_KEY)).await;
+        let (status, answer) = send(&router, post(body.to_string(), OPERATOR_KEY)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(answer["error"], "invalid");
     }
@@ -271,19 +254,40 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
 }
 
 #[tokio::test]
-async fn only_an_internal_caller_is_served() {
+async fn only_a_caller_with_the_operator_key_is_served() {
     let (runtime, router) = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let body = serde_json::json!({ "area": "runtime", "command": "desired" }).to_string();
 
-    let (status, _) = send(
-        &router,
-        post(
-            serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
-            "wrong-key",
-        ),
-    )
-    .await;
+    for request in [
+        post(body.clone(), "wrong-key"),
+        post(body.clone(), ""),
+        Request::post(ADMIN_PATH)
+            .header("x-internal-auth-key", OPERATOR_KEY)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.clone()))
+            .unwrap(),
+    ] {
+        let (status, answer) = send(&router, request).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(answer["error"], "unauthorized");
+    }
+    assert!(runtime.received.lock().unwrap().is_empty());
+}
 
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+#[tokio::test]
+async fn a_run_id_that_is_no_number_is_refused() {
+    let (runtime, router) = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let mut request = post(
+        serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
+        OPERATOR_KEY,
+    );
+    request
+        .headers_mut()
+        .insert(GITHUB_RUN_HEADER, "run-7".parse().unwrap());
+
+    let (status, _) = send(&router, request).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(runtime.received.lock().unwrap().is_empty());
 }
 
@@ -297,7 +301,7 @@ async fn an_area_error_keeps_its_kind_and_status() {
         &router,
         post(
             serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
-            INTERNAL_KEY,
+            OPERATOR_KEY,
         ),
     )
     .await;

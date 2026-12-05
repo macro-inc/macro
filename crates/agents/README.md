@@ -138,8 +138,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teammate_work_log/core`](teammate_work_log/core/AGENTS.md) (package `teammate_work_log_core`) | Part of `teammate_work_log`: the domain: models, ports and services. No I/O. |
 | [`teammate_work_log/outbound`](teammate_work_log/outbound/AGENTS.md) (package `teammate_work_log_outbound`) | Part of `teammate_work_log`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`teammates_control`](teammates_control/AGENTS.md) | Part of agent teammates: the control plane, one typed `AdminCommand` served at `POST /internal/admin` and sent by `teammates_admin`. |
-| [`teammates_control/core`](teammates_control/core/) (package `teammates_control_core`) | Part of `teammates_control`: the command, dispatch, error and the `runtime` area over `hosted_runtimes_core`. No I/O. |
+| [`teammates_control/core`](teammates_control/core/) (package `teammates_control_core`) | Part of `teammates_control`: the command, dispatch, audit record, error and the `runtime` area over `hosted_runtimes_core`. No I/O. |
 | [`teammates_control/inbound`](teammates_control/inbound/) (package `teammates_control_inbound`) | Part of `teammates_control`: the `POST /internal/admin` route. |
+| [`teammates_control/outbound`](teammates_control/outbound/) (package `teammates_control_outbound`) | Part of `teammates_control`: the `teammates_admin_audit` log in MacroDB. |
 
 ## Recipes
 

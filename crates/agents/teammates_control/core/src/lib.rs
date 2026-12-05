@@ -7,13 +7,16 @@
 //! span, and the `runtime` area over `hosted_runtimes`' admin service.
 
 pub mod areas;
+mod audit;
 mod command;
 mod control_plane;
 mod error;
 mod ports;
 mod runtime_area;
+pub mod wire;
 
+pub use audit::{Actor, AuditRecord};
 pub use command::{AdminCommand, AdminCommandKind, AdminOutcome};
 pub use control_plane::ControlPlane;
 pub use error::AdminError;
-pub use ports::RuntimeArea;
+pub use ports::{AdminAudit, RuntimeArea};

@@ -150,6 +150,7 @@ sync_service_client = { workspace = true }
 teammate_guest_protocol = { workspace = true }
 teammates_control_core = { workspace = true }
 teammates_control_inbound = { workspace = true }
+teammates_control_outbound = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }

@@ -155,6 +155,7 @@ members = [
   "crates/agents/teammate_work_log/outbound",
   "crates/agents/teammates_control/core",
   "crates/agents/teammates_control/inbound",
+  "crates/agents/teammates_control/outbound",
   "crates/ai/agent_loop",
   "crates/ai/cognition/core",
   "crates/ai/cognition/inbound",
@@ -1501,6 +1502,7 @@ teammate_work_log_core = { path = "crates/agents/teammate_work_log/core", defaul
 teammate_work_log_outbound = { path = "crates/agents/teammate_work_log/outbound", default-features = false }
 teammates_control_core = { path = "crates/agents/teammates_control/core" }
 teammates_control_inbound = { path = "crates/agents/teammates_control/inbound" }
+teammates_control_outbound = { path = "crates/agents/teammates_control/outbound" }
 teams_core = { path = "crates/accounts/teams/core", default-features = false }
 teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }
 teams_outbound = { path = "crates/accounts/teams/outbound", default-features = false }

@@ -21,7 +21,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::confirm;
-use crate::harness::Harness;
+use crate::control_plane::ControlPlane;
 
 #[cfg(test)]
 mod test;
@@ -111,11 +111,11 @@ fn set_desired(choice: Choice, expected: Option<Version>) -> RuntimeCommand {
 
 /// Run one `runtime` subcommand.
 pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
-    let harness = Harness::new(REQUEST_TIMEOUT)?;
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
     match command {
         RuntimeCommandLine::Desired => {
             print_desired(
-                desired(&harness, RuntimeCommand::Desired {})
+                desired(&control_plane, RuntimeCommand::Desired {})
                     .await?
                     .as_ref(),
             );
@@ -127,7 +127,7 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
         } => {
             let expected = match expected {
                 Some(Expected(expected)) => expected,
-                None => desired(&harness, RuntimeCommand::Desired {})
+                None => desired(&control_plane, RuntimeCommand::Desired {})
                     .await?
                     .and_then(|desired| desired.version),
             };
@@ -142,7 +142,7 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
                 confirm::typed(&format!("Move every computer from {from} to {to}"), &to)?;
             }
             print_desired(
-                desired(&harness, set_desired(choice, expected))
+                desired(&control_plane, set_desired(choice, expected))
                     .await?
                     .as_ref(),
             );
@@ -168,7 +168,7 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
                     .map_err(|_| rootcause::report!("not confirmed: nothing changed"))?
             };
             let id = match runtime(
-                &harness,
+                &control_plane,
                 RuntimeCommand::Update {
                     computer,
                     bundle,
@@ -193,10 +193,10 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
             };
             println!("runtime update {id} recorded");
             if wait {
-                return wait_for(&harness, id).await;
+                return wait_for(&control_plane, id).await;
             }
         }
-        RuntimeCommandLine::Status { id } => match status(&harness, id).await? {
+        RuntimeCommandLine::Status { id } => match status(&control_plane, id).await? {
             Some(outcome) => println!("runtime update {id}: {}", outcome.as_ref()),
             None => println!("runtime update {id}: pending"),
         },
@@ -205,39 +205,39 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
 }
 
 async fn runtime(
-    harness: &Harness,
+    control_plane: &ControlPlane,
     command: RuntimeCommand,
 ) -> Result<RuntimeOutcome, rootcause::Report> {
-    match harness.admin(&AdminCommand::Runtime(command)).await? {
+    match control_plane.run(&AdminCommand::Runtime(command)).await? {
         AdminOutcome::Runtime(outcome) => Ok(outcome),
         other => Err(rootcause::report!(
-            "the harness answered another area's outcome: {other:?}"
+            "the control_plane answered another area's outcome: {other:?}"
         )),
     }
 }
 
 async fn desired(
-    harness: &Harness,
+    control_plane: &ControlPlane,
     command: RuntimeCommand,
 ) -> Result<Option<DesiredRuntime>, rootcause::Report> {
-    match runtime(harness, command).await? {
+    match runtime(control_plane, command).await? {
         RuntimeOutcome::Desired { desired } => Ok(desired),
         other => Err(unexpected(&other)),
     }
 }
 
 async fn status(
-    harness: &Harness,
+    control_plane: &ControlPlane,
     id: Uuid,
 ) -> Result<Option<RuntimeUpdateOutcome>, rootcause::Report> {
-    match runtime(harness, RuntimeCommand::Status { id }).await? {
+    match runtime(control_plane, RuntimeCommand::Status { id }).await? {
         RuntimeOutcome::Status { result, .. } => Ok(result),
         other => Err(unexpected(&other)),
     }
 }
 
 fn unexpected(outcome: &RuntimeOutcome) -> rootcause::Report {
-    rootcause::report!("the harness answered another command's outcome: {outcome:?}")
+    rootcause::report!("the control_plane answered another command's outcome: {outcome:?}")
 }
 
 fn print_desired(desired: Option<&DesiredRuntime>) {
@@ -264,10 +264,10 @@ fn print_desired(desired: Option<&DesiredRuntime>) {
 }
 
 /// Ask for `id`'s outcome until it has one.
-async fn wait_for(harness: &Harness, id: Uuid) -> Result<(), rootcause::Report> {
+async fn wait_for(control_plane: &ControlPlane, id: Uuid) -> Result<(), rootcause::Report> {
     let deadline = tokio::time::Instant::now() + WAIT_LIMIT;
     loop {
-        if let Some(outcome) = status(harness, id).await? {
+        if let Some(outcome) = status(control_plane, id).await? {
             println!("runtime update {id}: {}", outcome.as_ref());
             return match outcome {
                 RuntimeUpdateOutcome::Applied => Ok(()),

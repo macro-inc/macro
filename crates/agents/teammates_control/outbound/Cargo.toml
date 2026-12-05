@@ -1,0 +1,14 @@
+[package]
+edition = "2024"
+name = "teammates_control_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+sqlx = { workspace = true }
+teammates_control_core = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

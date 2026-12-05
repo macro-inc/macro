@@ -1371,6 +1371,7 @@ dependencies = [
  "teammate_work_log_outbound",
  "teammates_control_core",
  "teammates_control_inbound",
+ "teammates_control_outbound",
  "teams_core",
  "teams_outbound",
  "tempfile",
@@ -27423,8 +27424,10 @@ dependencies = [
  "serde",
  "strum 0.27.2",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "utoipa",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -27433,11 +27436,8 @@ name = "teammates_control_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "constant_time_eq 0.3.1",
  "hosted_runtimes_core",
- "macro_authorization_core",
- "macro_authorization_inbound",
- "model_user",
- "rootcause",
  "semver",
  "serde_json",
  "strum 0.27.2",
@@ -27445,6 +27445,18 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "teammates_control_outbound"
+version = "0.1.0"
+dependencies = [
+ "macro_db_migrator",
+ "sqlx",
+ "teammates_control_core",
  "uuid",
  "workspace-hack",
 ]
