@@ -19,7 +19,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
   populate a stack during a read.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes,
-  `enable-mcp-events` on MCP Events subscribes and deliveries); a
+  `enable-mcp-events`(`-chatgpt`) on MCP Events subscribes and deliveries); a
   local stack turns time tracking, Passwords and MCP Events on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
