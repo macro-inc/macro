@@ -432,20 +432,46 @@ impl MigrationRecords for PgRepoRepository {
         )
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(IndexedMigration {
-                    number: stored_number(row.migration_id)?,
-                    status: MigrationStatus::from_str(&row.status)
-                        .map_err(|_| PgRepoRepositoryError::MalformedMigration(row.status))?,
-                    decided_at: row.decided_at,
-                    decided_by: row.decided_by,
-                    reason: row.reason,
-                    commit_sha: row.commit_sha,
-                    manifest_blob: row.manifest_blob,
-                })
-            })
-            .collect()
+        // A row this build can't read is left out, not the list; indexing
+        // then re-reads its record from git.
+        let mut migrations = Vec::with_capacity(rows.len());
+        for row in rows {
+            let number = match stored_number(row.migration_id) {
+                Ok(number) => number,
+                Err(error) => {
+                    tracing::warn!(
+                        table = "teammate_repo_migration",
+                        migration_id = row.migration_id,
+                        %error,
+                        "skipping a brain migration row with a malformed number"
+                    );
+                    continue;
+                }
+            };
+            let status = match MigrationStatus::from_str(&row.status) {
+                Ok(status) => status,
+                Err(error) => {
+                    tracing::warn!(
+                        table = "teammate_repo_migration",
+                        migration_id = row.migration_id,
+                        status = %row.status,
+                        %error,
+                        "skipping a brain migration row with an unknown status"
+                    );
+                    continue;
+                }
+            };
+            migrations.push(IndexedMigration {
+                number,
+                status,
+                decided_at: row.decided_at,
+                decided_by: row.decided_by,
+                reason: row.reason,
+                commit_sha: row.commit_sha,
+                manifest_blob: row.manifest_blob,
+            });
+        }
+        Ok(migrations)
     }
 
     #[tracing::instrument(skip_all, fields(rows = rows.len(), removed = removed.len()), err)]
