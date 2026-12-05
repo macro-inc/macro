@@ -2,10 +2,11 @@
 //! (`macro.agent_session_lifecycle`): a turn settling, a question asked, a
 //! command refused, the runtime stopping, the session deleted.
 //!
-//! Records are handled one at a time and committed after. Applying an event
-//! twice moves a run at most once (moves compare and set the state read), so a
-//! redelivered record does nothing new. A record that can't be decoded, or
-//! keeps failing, is logged and committed so it never stalls the partition:
+//! Records are handled one at a time and marked handled after; the client
+//! commits the marks every second. Applying an event twice moves a run at most
+//! once (moves compare and set the state read), so a redelivered record does
+//! nothing new. A record that can't be decoded, or keeps failing, is logged
+//! and marked so it never stalls the partition:
 //! the reconcile sweep reads every unsettled run's session anyway, and covers
 //! what an event missed.
 
@@ -21,7 +22,6 @@ use macro_event_broker::{
     EventConsumer, KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _,
     MacroEventConsumerService, MessageWrapper,
 };
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
 use tracing::Instrument as _;
@@ -48,15 +48,15 @@ const RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 /// The stop reason of a turn that ended as asked.
 const END_TURN: &str = "end_turn";
 
-// Transport-only seam, so tests run the receive/apply/commit loop without a
+// Transport-only seam, so tests run the receive/apply/mark loop without a
 // broker.
-trait CommittingConsumer: EventConsumer<SessionLifecycle> {
-    fn commit(&self, message: &Self::MessageType<'_>) -> Result<(), Report>;
+trait MarkingConsumer: EventConsumer<SessionLifecycle> {
+    fn mark_handled(&self, message: &Self::MessageType<'_>);
 }
 
-impl CommittingConsumer for RunsKafkaAdapter {
-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
-        self.commit_message(message, CommitMode::Sync)
+impl MarkingConsumer for RunsKafkaAdapter {
+    fn mark_handled(&self, message: &BorrowedMessage<'_>) {
+        KafkaConsumerAdapter::mark_handled(self, message);
     }
 }
 
@@ -116,12 +116,12 @@ async fn apply_with_retry(runs: &impl SuggestionRuns, event: SessionEvent, base_
     );
 }
 
-async fn process_message<C: CommittingConsumer>(
+async fn process_message<C: MarkingConsumer>(
     consumer: &C,
     runs: &impl SuggestionRuns,
     message: &MessageWrapper<C::MessageType<'_>, SessionLifecycle>,
     base_delay: Duration,
-) -> Result<(), Report> {
+) {
     match message.decode_payload() {
         Ok(SessionLifecycle::AgentSessionLifecycleMacroEvent(event)) => {
             if let Some(event) = session_event(&event.event().event) {
@@ -133,9 +133,7 @@ async fn process_message<C: CommittingConsumer>(
             tracing::warn!(outcome = "undecodable", "broker record skipped");
         }
     }
-    consumer
-        .commit(message.inner())
-        .map_err(|_| rootcause::report!("suggestion runs offset commit failed"))
+    consumer.mark_handled(message.inner());
 }
 
 async fn consume<C>(
@@ -145,7 +143,7 @@ async fn consume<C>(
     base_delay: Duration,
 ) -> Result<(), Report>
 where
-    C: CommittingConsumer,
+    C: MarkingConsumer,
     for<'a> C::MessageType<'a>: Message,
 {
     let consumer = MacroEventConsumerService::new(consumer);
@@ -161,20 +159,18 @@ where
         let span = kafka_util::consumer_span(message.inner(), SuggestionRunsGroup::GROUP_NAME);
         tokio::select! {
             biased;
-            // Uncommitted: the record is redelivered, and applying it again
+            // Unmarked: the record is redelivered, and applying it again
             // moves nothing twice.
             _ = &mut shutdown => return Ok(()),
-            result = process_message(consumer.inner(), &runs, &message, base_delay)
-                .instrument(span.clone()) => {
-                result.inspect_err(|error| kafka_util::record_span_error(&span, error))?;
-            }
+            () = process_message(consumer.inner(), &runs, &message, base_delay)
+                .instrument(span) => {}
         }
     }
 }
 
 /// Move background runs along from session lifecycle events under their own
-/// consumer group, until `shutdown`. Receive and commit failures end it;
-/// restart it with a fresh consumer.
+/// consumer group, until `shutdown`. A receive failure ends it; restart it
+/// with a fresh consumer.
 pub async fn run_suggestion_runs_consumer(
     brokers: &str,
     runs: impl SuggestionRuns,

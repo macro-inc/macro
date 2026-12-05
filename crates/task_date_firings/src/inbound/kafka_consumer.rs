@@ -2,9 +2,11 @@
 //! of its own: every write to a task's dates counts, whoever made it, so this
 //! can't share routines' event intake, which keeps only people's actions.
 //!
-//! Records are handled one at a time and committed after the schedule took
-//! them. A change the schedule keeps failing on stops the consumer, which the
-//! host restarts from the last commit; applying a change twice is harmless.
+//! Records are handled one at a time and marked handled after the schedule
+//! took them; the client commits the marks every second. A change the
+//! schedule keeps failing on stops the consumer, which the host restarts from
+//! the last committed mark (from the partition's end on one with none yet:
+//! the group starts at `Latest`); applying a change twice is harmless.
 
 use std::future::Future;
 use std::time::Duration;
@@ -17,7 +19,6 @@ use macro_event_broker::{
 use models_properties::EntityType;
 use models_properties::service::property_value::PropertyValue;
 use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
-use rdkafka::consumer::CommitMode;
 use rootcause::Report;
 use tracing::Instrument as _;
 use uuid::Uuid;
@@ -133,8 +134,9 @@ async fn apply_with_retry<R: FiringRepo>(
 }
 
 /// Consume property events into `schedule` until `shutdown`. Returns an error
-/// when receiving, committing or scheduling keeps failing; the caller starts a
-/// fresh consumer, which resumes from the last commit.
+/// when receiving or scheduling keeps failing; the caller starts a fresh
+/// consumer, which resumes from the last committed mark (from the
+/// partition's end on one with none yet).
 pub async fn run_task_date_consumer<R: FiringRepo>(
     brokers: &str,
     schedule: &DateSchedule<R>,
@@ -182,10 +184,8 @@ pub async fn run_task_date_consumer<R: FiringRepo>(
             if let Some(change) = change {
                 apply_with_retry(schedule, change, RETRY_BASE_DELAY).await?;
             }
-            consumer
-                .inner()
-                .commit_message(message.inner(), CommitMode::Sync)
-                .map_err(|_| rootcause::report!("task date consumer commit failed"))
+            consumer.inner().mark_handled(message.inner());
+            Ok::<_, Report>(())
         };
         let result = tokio::select! {
             biased;
