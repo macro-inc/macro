@@ -11,6 +11,8 @@ and draft and thread mutations. Sync, sending and storage are `crates/email`
 
 ## Gotchas
 
+- Project stored `detected_language` as nullable `detectedLanguage`; do not detect
+  language in resolvers.
 - The content loader's cost cap is per batch (`EmailContentLimits`): one
   operation gets 20 threads and 100 messages, a streamed sync page 500 and
   10,000.

@@ -635,6 +635,12 @@ pub(crate) async fn upsert_draft(
     is_draft: bool,
 ) -> Result<bool, sqlx::Error> {
     let now = Utc::now();
+    let detected_language = email_db_client::parse::service_to_db::detected_language(
+        input.headers_json.as_ref(),
+        input.body_text.as_deref(),
+        input.body_html.as_deref(),
+        input.body_macro.as_deref(),
+    );
 
     let result = sqlx::query!(
         r#"
@@ -642,10 +648,10 @@ pub(crate) async fn upsert_draft(
             id, provider_id, link_id, thread_id, provider_thread_id,
             replying_to_id, subject, from_contact_id, sent_at,
             has_attachments, is_read, is_starred, is_sent, is_draft,
-            body_text, body_html_sanitized, body_macro, headers_jsonb,
+            body_text, body_html_sanitized, body_macro, headers_jsonb, detected_language,
             created_at, updated_at, draft_generation, from_name
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
         ON CONFLICT (id) DO UPDATE SET
             provider_id = COALESCE(email_messages.provider_id, EXCLUDED.provider_id),
             thread_id = EXCLUDED.thread_id,
@@ -663,9 +669,10 @@ pub(crate) async fn upsert_draft(
             body_html_sanitized = EXCLUDED.body_html_sanitized,
             body_macro = EXCLUDED.body_macro,
             headers_jsonb = EXCLUDED.headers_jsonb,
+            detected_language = EXCLUDED.detected_language,
             updated_at = NOW()
         WHERE email_messages.link_id = EXCLUDED.link_id
-          AND email_messages.draft_generation = $21
+          AND email_messages.draft_generation = $22
           AND email_messages.is_draft AND NOT email_messages.is_sent
           AND NOT EXISTS (SELECT 1 FROM email_mailbox_drafts d WHERE d.message_id = EXCLUDED.id AND d.delete_requested)
           AND NOT EXISTS (SELECT 1 FROM email_scheduled_messages WHERE message_id = EXCLUDED.id AND link_id = EXCLUDED.link_id)
@@ -689,6 +696,7 @@ pub(crate) async fn upsert_draft(
         input.body_html,
         input.body_macro,
         input.headers_json,
+        detected_language,
         now,
         now,
         input.draft_generation,

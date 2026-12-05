@@ -1,5 +1,30 @@
 # Email
 
+## Translate an email
+
+With `enable-message-translation` enabled, each expanded email item shows a
+**Translate** icon immediately to the left of its Reply and Forward buttons,
+with the same button and icon size. Eligible actions stay visible on desktop and
+touch. Each item translates independently; this is not a whole-thread action.
+The button appears only when the email's stored language is known and differs
+from the viewer's interface language. Ingestion prefers a valid Content-Language
+header; otherwise the backend detects the language, leaving uncertain text unknown.
+Existing email is not backfilled, and the browser never detects a language.
+Calendar invitations offer translation only while **View original email** is open;
+closing that disclosure restores the original body and removes its header action.
+
+Press Translate: a spinner indicates work, and long emails fill in batch by
+batch. Images, links, layout, and quote structure remain intact. The accented
+**Show original** button remains visible until pressed. Translation changes only
+the displayed text; replies, forwards, and stored email still use the original.
+A failed batch restores the original body and shows a toast.
+
+Verify HTML, plain-text, and Macro-authored messages at desktop and 390px touch
+widths. Check an image and a link before and after translating and restoring.
+Expand quoted text, change the interface language, and leave the thread during a
+request: replacement bodies must not receive stale translations. With the flag
+off, ordinary rendering and actions remain unchanged.
+
 Email paints its touch top fade within the email-list pane only. Above 720px on touch, the list stays left of an empty or selected reading pane. Show sidebar opens mailbox navigation in a sheet that slides over the email list.
 
 Fold with a thread open to verify the same thread and its draft stay mounted.

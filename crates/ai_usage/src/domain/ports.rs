@@ -84,6 +84,8 @@ pub enum AiFeature {
     EmailFocus,
     /// Web search and page fetches for agents and the SDK.
     WebSearch,
+    /// In-place translation of message segments.
+    MessageTranslation,
     /// An agent session its opener made non-billable: background work the
     /// user didn't ask for turn by turn. Recorded, never billed.
     NonBillableAgentSession,

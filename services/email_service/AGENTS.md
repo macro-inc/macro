@@ -1,8 +1,7 @@
 # email_service
 
-The service behind the gateway's `/email` prefix: the email API and the SQS
-workers (`pubsub_workers`: sync, backfill, label writes, link management,
-attachments, CRM). Policy lives in `crates/email`; see the
+The gateway's `/email` service and SQS workers for sync, backfill, labels,
+links, attachments and CRM. Policy lives in `crates/email`; see the
 [architecture](../../docs/architecture/email-backend.md).
 
 ## Checks
@@ -40,6 +39,7 @@ attachments, CRM). Policy lives in `crates/email`; see the
   `<Code>`, `link_id`); remote images only via `public_http.rs`.
 - Program runs read sign-in emails redacted (`rewrite_program_json`).
 - `AttachmentDeleted`: a newer draft revision owns the rows; skip it.
+- IMAP preserves MIME headers; shared ingest derives `detected_language`.
 - Local debug workers run on 2 MiB stacks: pass Gmail calls as a `BoxFuture`.
 - `POST /internal/admin/mail` runs the control plane's `mail` (harness only).
 - Without `POSTHOG_API_KEY` Outlook flags read off and agent mailboxes answer

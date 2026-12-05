@@ -395,6 +395,7 @@ export type ApiMessage = {
     cc: Array<ApiContactInfo>;
     created_at: string;
     db_id: string;
+    detected_language?: string | null;
     /**
      * Draft edit generation; changes at send and cancellation boundaries.
      */
@@ -2068,6 +2069,7 @@ export type Message = {
     cc: Array<ContactInfo>;
     created_at: string;
     db_id: string;
+    detected_language?: string | null;
     from?: null | ContactInfo;
     /**
      * The globally unique Message-ID header value created by the sender to uniquely identify this email
@@ -2152,6 +2154,7 @@ export type ParsedMessage = {
     body_parsed?: string | null;
     cc: Array<ContactInfo>;
     db_id: string;
+    detected_language?: string | null;
     /**
      * Draft edit generation captured with this message snapshot.
      */

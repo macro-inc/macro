@@ -43,6 +43,7 @@ pub struct ParsedMessage {
     pub body_parsed: Option<String>,
     /// Plain text body.
     pub body_text: Option<String>,
+    pub detected_language: Option<String>,
     /// Sanitized HTML body.
     pub body_html_sanitized: Option<String>,
     /// Macro-format body.
@@ -98,6 +99,7 @@ impl From<&Message> for ParsedMessage {
                 .collect(),
             body_parsed,
             body_text: message.body_text.clone(),
+            detected_language: message.detected_language.clone(),
             body_html_sanitized: message.body_html_sanitized.clone(),
             body_macro: message.body_macro.clone(),
             body_replyless: message.body_replyless.clone(),

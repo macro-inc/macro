@@ -12,6 +12,7 @@ import type { Label } from './label';
 import type { MessageBodyHtmlSanitized } from './messageBodyHtmlSanitized';
 import type { MessageBodyMacro } from './messageBodyMacro';
 import type { MessageBodyText } from './messageBodyText';
+import type { MessageDetectedLanguage } from './messageDetectedLanguage';
 import type { MessageFrom } from './messageFrom';
 import type { MessageGlobalId } from './messageGlobalId';
 import type { MessageHeadersJson } from './messageHeadersJson';
@@ -39,6 +40,7 @@ export interface Message {
   cc: ContactInfo[];
   created_at: string;
   db_id: string;
+  detected_language?: MessageDetectedLanguage;
   from?: MessageFrom;
   /** The globally unique Message-ID header value created by the sender to uniquely identify this email
 Used for threading across all providers (In-Reply-To header, References header) */

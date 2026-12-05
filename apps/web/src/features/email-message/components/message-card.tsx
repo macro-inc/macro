@@ -42,7 +42,7 @@ export function MessageCard(props: MessageCardProps) {
           ref={motion.setCard}
           as="div"
           class={cn(
-            'relative p-4 outline-none',
+            'group/message relative p-4 outline-none',
             props.isTouch && 'rounded-lg bg-surface-1 border border-edge-muted',
             'mobile:rounded-none mobile:border-0 mobile:border-t mobile:bg-transparent mobile:px-4 mobile:ring-0 mobile:shadow-none mobile:focus-visible:bg-hover',
             props.isTouch

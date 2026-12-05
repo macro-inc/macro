@@ -11,6 +11,8 @@ is `crates/graphql_soup_filter_input`.
 
 ## Gotchas
 
+- Project stored channel `detected_language` as nullable `detectedLanguage`;
+  preserve unknown values without reader-side detection.
 - By-id reads follow the REST rules, not list scope: email threads resolve
   through entity-access view receipts (also in `src/mutation_thread.rs`), and a
   channel by id returns any named channel the viewer can open, joined or not.

@@ -301,6 +301,8 @@ type ElementNodeComponent<T extends ElementNode = ElementNode> = ParentProps &
 
 type StaticRenderOptions = {
   lazy: boolean;
+  /** Display-only text replacement; never changes the parsed editor state. */
+  renderText?: (text: string, key: string) => string;
 };
 
 type TypedRenderableEntity<T extends LexicalNode> = {
@@ -370,10 +372,11 @@ function eraseRenderableElement<T extends ElementNode>(
 const Text: TypedRenderableEntity<TextNode> = {
   guard: (node: LexicalNode): node is TextNode =>
     node.__type === 'text' || node.__type === 'unlinked-text',
-  render: (props) => {
+  render: (props, options) => {
     return (
       <span class={getTextClassName(props.node, props.theme)}>
-        {props.node.__text}
+        {options.renderText?.(props.node.__text, props.node.__key) ??
+          props.node.__text}
       </span>
     );
   },
@@ -1181,7 +1184,7 @@ function Render(
         ...props,
         theme: props.theme,
       },
-      { lazy: props.lazy }
+      { lazy: props.lazy, renderText: props.renderText }
     );
   }
 
@@ -1196,10 +1199,11 @@ function Render(
           children: elemNode.getChildren(),
           theme: props.theme,
           lazy: props.lazy,
+          renderText: props.renderText,
         }),
         theme: props.theme,
       },
-      { lazy: props.lazy }
+      { lazy: props.lazy, renderText: props.renderText }
     );
   }
 
@@ -1214,7 +1218,12 @@ function MapRender(
   } & StaticRenderOptions
 ) {
   return props.children.map((child) => (
-    <Render node={child} theme={props.theme} lazy={props.lazy} />
+    <Render
+      node={child}
+      theme={props.theme}
+      lazy={props.lazy}
+      renderText={props.renderText}
+    />
   ));
 }
 
@@ -1253,6 +1262,7 @@ function Document(
             children={props.rootNode.getChildren()}
             theme={props.theme}
             lazy={props.lazy}
+            renderText={props.renderText}
           />
         </PromptBlocksContext.Provider>
       </div>
@@ -1312,6 +1322,8 @@ export function StaticMarkdown(props: {
   lazy?: boolean;
   /** Disable preview interactions while exposing a plain-text equivalent to assistive technology. */
   inert?: boolean;
+  /** Replace only displayed text runs, retaining all AST structure and decorators. */
+  renderText?: (text: string, key: string) => string;
   /** Render prompt blocks as runnable cards (default); email bodies show them as code. */
   promptBlocks?: boolean;
 }) {
@@ -1431,6 +1443,7 @@ export function StaticMarkdown(props: {
         lazy: lazy(),
         rootRef: props.rootRef,
         inert: props.inert,
+        renderText: props.renderText,
         promptBlocks: props.promptBlocks,
         accessibleText,
       });

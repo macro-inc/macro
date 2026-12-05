@@ -201,6 +201,7 @@ pub async fn fetch_messages_metadata(
             created_at,
             updated_at,
             -- No body attributes
+            detected_language,
             NULL as "body_text?",
             NULL as "body_html_sanitized?",
             NULL as "body_macro?"
@@ -277,6 +278,7 @@ pub async fn fetch_messages_with_labels(
             created_at,
             updated_at,
             -- No body attributes
+            detected_language,
             NULL as "body_text?",
             NULL as "body_html_sanitized?",
             NULL as "body_macro?"
@@ -401,6 +403,7 @@ pub async fn get_message_to_send(
             is_sent,
             is_draft,
             body_text,
+            detected_language,
             body_html_sanitized,
             body_macro,
             headers_jsonb,

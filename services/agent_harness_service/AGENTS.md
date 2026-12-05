@@ -8,6 +8,7 @@ tables here.
 
 ## Gotchas
 
+- Scoped translation: `crates/message_translation/AGENTS.md`.
 - Never add a `mod` to `src/main.rs`: it only installs mimalloc and calls
   `run()`, so tests and the library keep the system allocator.
 - Two managed bots, two runtimes: `@coder` (`HARNESS_BOT_ID`) in a Daytona

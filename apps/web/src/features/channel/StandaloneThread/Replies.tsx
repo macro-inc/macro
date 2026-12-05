@@ -130,20 +130,28 @@ export function Replies(props: RepliesProps) {
                         >
                           <div
                             class={cn(
-                              'flex items-baseline gap-1.5 min-w-0',
+                              'flex items-center gap-1.5 min-w-0',
                               props.onOpenMessage && 'pr-28'
                             )}
                           >
                             <Message.SenderName />
                             <Message.AgentBadge />
                             <Message.Timestamp class="shrink-0" />
+                            <Message.Translation />
                             <Message.EditedIndicator class="shrink-0" />
                           </div>
                           <Message.FromPill />
                         </Message.Slot>
                       </Show>
                       <Message.Slot placement="content">
-                        <Message.Content />
+                        <div class="flex items-start gap-3 min-w-0">
+                          <Message.Content class="min-w-0 flex-1" />
+                          <Show when={meta()?.isGroupedWithPrevious}>
+                            <Message.Translation>
+                              <Message.Timestamp />
+                            </Message.Translation>
+                          </Show>
+                        </div>
                       </Message.Slot>
                       <Message.Slot
                         placement="footer"

@@ -716,7 +716,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                 recorder.clone(),
             ),
         ),
-        ai_admission: admission,
+        ai_admission: admission.clone(),
         ai_billing: Arc::new(
             ai_billing::domain::BillingServiceImpl::new(
                 ai_billing::outbound::RolesTeamsEntitlementSource::new(
@@ -799,6 +799,23 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         ai_stream_registry: crate::cognition::service::ai_stream_registry::AiStreamRegistry::new(
             Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),
         ),
+        translation_service: Arc::new(message_translation::domain::TranslationService::new(
+            message_translation::outbound::RedisTranslationCache(
+                redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"),
+            ),
+            message_translation::outbound::GeminiTranslationModel(recorder.clone()),
+            admission.clone(),
+            Arc::new(
+                crate::cognition::service::translation_source::AuthorizedTranslationSource {
+                    messages: document_tool_context.messages.clone(),
+                    emails: email::domain::message_body::MessageBodyService::new(
+                        email::outbound::EmailPgRepo::new(pool.clone()),
+                        (*entity_access_service).clone(),
+                    ),
+                    access: entity_access_service.clone(),
+                },
+            ),
+        )),
         web_rate_limiter: rate_limit::RateLimitServiceImpl {
             repo: rate_limit::RedisRateLimitAdapter {
                 redis: redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"),

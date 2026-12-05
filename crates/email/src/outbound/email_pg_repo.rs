@@ -38,6 +38,7 @@ mod label;
 mod link;
 pub(super) mod mailbox_action;
 mod message;
+mod message_body;
 #[cfg(feature = "mailbox")]
 mod message_source;
 mod preview;

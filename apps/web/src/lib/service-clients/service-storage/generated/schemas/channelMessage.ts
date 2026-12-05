@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChannelMessageDeletedAt } from './channelMessageDeletedAt';
+import type { ChannelMessageDetectedLanguage } from './channelMessageDetectedLanguage';
 import type { ChannelMessageThreadId } from './channelMessageThreadId';
 
 /**
@@ -17,6 +18,8 @@ export interface ChannelMessage {
   created_at: string;
   /** Deletion timestamp. */
   deleted_at?: ChannelMessageDeletedAt;
+  /** Stored ISO 639-1 language, if known. */
+  detected_language?: ChannelMessageDetectedLanguage;
   /** Message mentions formatted as `{ENTITY_TYPE}:{ENTITY_ID}`. */
   mentions: string[];
   /** Message id. */

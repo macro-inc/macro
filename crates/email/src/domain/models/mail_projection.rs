@@ -46,6 +46,9 @@ pub struct EmailPreview {
     pub subject: Option<String>,
     /// Short text preview, never the full body.
     pub snippet: Option<String>,
+    /// Persisted ISO 639-1 language, if known.
+    #[serde(default)]
+    pub detected_language: Option<String>,
     /// Whether this message is a draft.
     pub is_draft: bool,
     /// Sender address.

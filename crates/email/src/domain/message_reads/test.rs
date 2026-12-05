@@ -145,6 +145,7 @@ fn message(id: Uuid, inbox: Uuid) -> ParsedMessage {
         bcc: vec![],
         labels: vec![],
         body_parsed: Some("body".into()),
+        detected_language: None,
         internal_date_ts: None,
     }
 }

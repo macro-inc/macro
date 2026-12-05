@@ -80,6 +80,7 @@ pub const fn is_billable_feature(feature: AiFeature) -> bool {
         | AiFeature::AgentRepositoryChoice
         | AiFeature::ImageGeneration
         | AiFeature::WebSearch
+        | AiFeature::MessageTranslation
         | AiFeature::RoutineCondition
         | AiFeature::EmailDraftReply => true,
     }

@@ -1,6 +1,6 @@
 import { ScreenLinkChips } from '@app/features/agent-screen/screen-chip';
+import { ScopedTranslationMarkdown } from '@app/features/message-translation/message-translation';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import { isAgentAccount, tryMacroId } from '@core/user';
@@ -95,7 +95,7 @@ export function Content(props: ContentProps) {
 
   const body = () => (
     <>
-      <StaticMarkdown
+      <ScopedTranslationMarkdown
         markdown={content()}
         theme={channelTheme}
         target="internal"

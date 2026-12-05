@@ -58,6 +58,8 @@ pub struct ChannelMessage {
     pub bot_profile: Option<BotSenderProfile>,
     /// Message body.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// When the message was created.
     pub created_at: DateTime<Utc>,
     /// When the message was last updated.
@@ -93,6 +95,8 @@ pub struct RecentChannelMessage {
     pub sender_id: String,
     /// Message body.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Message creation timestamp.
     pub created_at: DateTime<Utc>,
     /// Message update timestamp.
@@ -136,6 +140,8 @@ pub struct ThreadReply {
     pub bot_profile: Option<BotSenderProfile>,
     /// Reply body.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// When the reply was created.
     pub created_at: DateTime<Utc>,
     /// When the reply was last updated.
@@ -355,6 +361,8 @@ pub struct TopLevelMessageRow {
     pub triggered_by: Option<String>,
     /// Message content.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Created timestamp.
     pub created_at: DateTime<Utc>,
     /// Updated timestamp.
@@ -389,6 +397,8 @@ pub struct ThreadReplyRow {
     pub triggered_by: Option<String>,
     /// Reply content.
     pub content: String,
+    /// Stored ISO 639-1 language, if known.
+    pub detected_language: Option<String>,
     /// Created timestamp.
     pub created_at: DateTime<Utc>,
     /// Updated timestamp.

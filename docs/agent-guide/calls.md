@@ -391,6 +391,9 @@ LiveKit speaking state. Background noise can also activate this audio indicator.
 With the `enable-call-channel-thread` server flag on for the caller, a new call in a channel stores
 `channel_thread` as its discussion, and `CallRecord.discussion` says so. Past channel calls, calls
 already running, and calls with no channel keep `call_chat`, and behave as described elsewhere here.
+With `enable-message-translation` on, foreign-language channel discussion messages
+keep Translate beside their timestamp in saved-call Chat and transcript views.
+Translation does not apply to speech transcript segments or standalone call chat.
 
 While a call is active and you have not joined, a compact **Call in progress**
 card stays above the composer with a light success tint, live duration, attendee

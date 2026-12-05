@@ -86,6 +86,7 @@ fragment EmailThreadMessageFields on GraphqlSoupEmailMessage {
 		name
 	}
 	bodyText
+	detectedLanguage
 	bodyHtmlSanitized
 	bodyMacro
 	calendarInvitations

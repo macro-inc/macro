@@ -123,6 +123,8 @@ small counters open; the surrounding page retains the normal family weight.
 Settings navigation and its page controls use this same set, including the
 appearance, keyboard, usage, billing, runtime, integration, and developer icons.
 Inactive settings rows use muted ink; selection and hover supply emphasis.
+Translation controls use `regular/translate.svg`, with two letterforms rather
+than a globe, to distinguish translation from language or locale selection.
 
 ## Menu action icons
 

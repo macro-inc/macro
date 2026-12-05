@@ -37,6 +37,8 @@ method.
   `with_comment_parent_access` withholds them.
 - `EditChannelMessage` / `DeleteChannelMessage` act as the bot only on a message
   that bot posted for the caller (`Message::posted_by_bot_for`).
+- Preserve nullable `detected_language` in message list DTOs; ingestion owns
+  detection, not readers.
 - In an agent DM, a mention notifies only the DM's members.
 - DM invitation emails stay distinct from channel invites; don't merge templates.
 

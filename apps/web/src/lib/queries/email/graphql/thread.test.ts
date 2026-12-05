@@ -191,6 +191,7 @@ function threadMessages(offset: number, count: number) {
     cc: [],
     bcc: [],
     labels: [],
+    detectedLanguage: null,
     bodyText: null,
     bodyHtmlSanitized: null,
     bodyMacro: null,
