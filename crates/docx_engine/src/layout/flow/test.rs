@@ -760,6 +760,37 @@ fn right_to_left_paragraphs_read_from_the_right() {
 }
 
 #[test]
+fn explicit_overrides_reverse_the_text_they_cover() {
+    // a, RLO, b, c, PDF, d in a plain paragraph.
+    let body = format!(
+        "<w:p><w:r><w:t xml:space=\"preserve\">a\u{202E}bc\u{202C}d</w:t></w:r></w:p>{LETTER}"
+    );
+    let l = layout(&body, &arial_10());
+    let pl = lines(&l, &StoryRef::Body)[0];
+    let x = &pl.para.lines.x;
+    let at = |c: char| {
+        let i = pl
+            .para
+            .inline
+            .clusters
+            .iter()
+            .position(|k| k.ch == c)
+            .unwrap();
+        x[i]
+    };
+    assert!(at('a') < at('c') && at('c') < at('b') && at('b') < at('d'));
+    // The formatting characters take no room.
+    let override_start = pl
+        .para
+        .inline
+        .clusters
+        .iter()
+        .find(|k| k.ch == '\u{202E}')
+        .unwrap();
+    assert_eq!(override_start.advance, 0.0);
+}
+
+#[test]
 fn hebrew_and_arabic_take_the_weight_of_their_run() {
     let body = format!(
         "{}{}{LETTER}",
