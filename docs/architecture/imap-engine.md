@@ -776,6 +776,19 @@ reconciliation. Earlier pending hints retain
 their revision and age and are delivered by the independent retry worker with
 its existing backoff, rather than retried early by a quiet walk.
 
+## Protocol lab
+
+`docker/imap-lab` runs real Dovecot IMAP and submission, Mailpit capture and an
+optional Stalwart server for the engine's protocol tests. After preparing the
+CA, `python3 docker/imap-lab/stalwart.py` starts the pinned Stalwart profile and
+configures its local domain, TLS certificate and two disposable mailboxes
+through its JMAP configuration API. IMAPS is on loopback 36993, SMTPS on 36465
+and the configuration API on 36880. Use hostname `maillab.example.net` with the
+generated CA for TLS verification. The test users `stalwart-alice@example.net`
+and `stalwart-bob@example.net` use `lab-mail-pass`; these are synthetic local
+fixtures. No ACME or public DNS changes are requested. Configuration and mail
+persist in task-owned volumes; rerunning setup preserves them.
+
 ## Engine invariants
 
 The rules below were the engine's agent guide; `crates/imap_engine/AGENTS.md`
