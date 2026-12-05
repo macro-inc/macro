@@ -6,20 +6,17 @@ implement it exactly; a change to the language starts there.
 
 ## Invariants
 
-- Pure: no I/O, no environment, no threads in `src/`. `examples/check.rs` is
-  the only front end that reads files or stdin.
+- Pure: no I/O, environment or threads in `src/` (`examples/check.rs` reads).
 - No panic on any input: `lib.rs` denies `unwrap`, `expect`, `panic`,
-  indexing, `unreachable`, `todo` and `unimplemented` outside tests. Slice
-  with `.get(..)`.
+  indexing and `unreachable` outside tests; slice with `.get(..)`.
 - No stack overflow: every recursive production goes through
   `Parser::enter` (nesting limit `MAX_DEPTH`, E-DEPTH), and loops that build
   left-nested trees call `check_chain`. The dev profile builds this crate
   optimized (root `Cargo.toml`) so the limit fits a 2 MB thread stack;
   `tests/productions/limits.rs` checks it on such a thread.
-- Linear time: whether `(` opens arrow parameters is decided by a bracket
-  scan (`parser/brackets.rs`, each byte scanned once) before anything is
-  parsed, so every `(` is parsed once; never add backtracking that re-reads
-  nested input. `limits.rs` times it.
+- Linear time: a bracket scan (`parser/brackets.rs`) decides whether `(` opens
+  arrow parameters, so every `(` is parsed once; never add backtracking that
+  re-reads nested input (`limits.rs` times it).
 - One parser method per grammar production, named after it in snake case;
   list each in `PRODUCTIONS` and mark its test with `// production: <name>`.
   Removed syntax gets a refusal with its own `ErrorCode`, never E-SYNTAX.
@@ -29,9 +26,8 @@ implement it exactly; a change to the language starts there.
 
 ## Checks
 
-- `cargo test -p agent_language` (snapshots: `INSTA_UPDATE=always` then
-  review the `.snap` diff; the coverage test fails if a production or a
-  parser error code has no test).
+- `cargo test -p agent_language` (`INSTA_UPDATE=always`, then review the
+  `.snap` diff; coverage tests fail on an untested production or code).
 - `cargo clippy -p agent_language --all-targets --all-features -- -D warnings`;
   `--example check -- FILE` renders diagnostics (`--batch`: JSON lines).
 - Generated programs, fuzzing (stable, `RUSTC_BOOTSTRAP=1`), mutants, coverage
@@ -44,10 +40,9 @@ implement it exactly; a change to the language starts there.
   comment where it is applied; `analyze::RULES` lists them and
   `tests/rules.rs` checks every rule and every code in `ANALYZER_CODES` has
   an accepted case, a near miss and a snapshot.
-- Soundness first: a rule that cannot give a kind reports a diagnostic; a
-  `None` kind without one fails the whole program (`Analyzer::finish`). Keys
-  are recorded at the site before the site's checks (`Outcome` keeps them for
-  rejected programs too).
+- Soundness first: a rule that cannot give a kind reports a diagnostic (a
+  silent `None` fails the program, `Analyzer::finish`); keys are recorded at
+  the site before its checks.
 - Which key(s) a resolved member reports is decided only in
   `report::reported_keys` (open question Q4 changes it there).
 - The table and its one loader are `sdk_catalog::KindTable` (a new table check

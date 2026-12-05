@@ -174,7 +174,10 @@ fn only_what_the_sdk_takes_goes_where_the_table_says_opaque() {
 "
         )
     };
-    assert_eq!(codes(&knob("{ type: 'channel', entity: triage }")), Vec::<ErrorCode>::new());
+    assert_eq!(
+        codes(&knob("{ type: 'channel', entity: triage }")),
+        Vec::<ErrorCode>::new()
+    );
     assert_eq!(codes(&knob("'text'")), Vec::<ErrorCode>::new());
     assert_eq!(codes(&knob("triage.name()")), vec![ErrorCode::Mixed]);
 }
