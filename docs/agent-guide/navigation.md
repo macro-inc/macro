@@ -2229,11 +2229,14 @@ restart rules still apply.
   of a list).
 - `Ctrl/Cmd+F` in a list, with `find-in-view-lists` on (desktop only), finds
   within exactly the list on screen and never changes it: matches on screen
-  highlight as you type, the count grows as the rest of the list's own query is
-  read in the background ("in loaded rows" when some of it can only be matched
-  in the rows loaded so far), `Enter`/`Shift+Enter` (and `Ctrl/Cmd+G` while
-  the field has focus) scroll to the next or previous match, loading pages below
-  when the match is further down, and `Escape` closes the bar. The bar's
+  highlight as you type and the first page of the list's own query with the
+  term is read ("3 of 50+" while more pages exist; "in loaded rows" when some
+  of the list can only be matched in the rows loaded so far). `Enter`/
+  `Shift+Enter` (and `Ctrl/Cmd+G` while the field has focus) scroll to the
+  next or previous match; a step within five of the end of the known matches
+  reads the next page, and a match below the loaded rows loads the list down
+  to it with its progress in the bar. `Escape` closes the bar and stops what
+  is loading. The bar's
   **Search in <list>** button moves the text to the list's own search box,
   which `Ctrl/Cmd+Shift+F` now opens (what `Ctrl/Cmd+F` did before). In the
   Search view `Ctrl/Cmd+F` finds in the results and `Ctrl/Cmd+Shift+F` takes

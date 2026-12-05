@@ -326,6 +326,41 @@ export function createListFindController<TRow>(
     readMachine.dispatch({ t: 'more' });
   };
 
+  // The list's gap pages toward a far match. A later jump while they load
+  // waits for them rather than starting over: the rows they bring stay, and
+  // only Escape (or a new term) stops them.
+  let through: { promise: Promise<void>; abort: AbortController } | undefined;
+  const loadThrough = async (
+    load: NonNullable<ListFindPaging['loadThrough']>,
+    hit: ListFindHit
+  ) => {
+    if (through) {
+      await through.promise;
+      return;
+    }
+    const abort = new AbortController();
+    const run = {
+      abort,
+      promise: load(hit, abort.signal, (rows) => {
+        if (!abort.signal.aborted) setThroughRows(rows);
+      }),
+    };
+    through = run;
+    try {
+      await run.promise;
+    } finally {
+      if (through === run) {
+        through = undefined;
+        setThroughRows(undefined);
+      }
+    }
+  };
+  const stopLoadingThrough = () => {
+    through?.abort.abort();
+    through = undefined;
+    setThroughRows(undefined);
+  };
+
   const jumpMachine = createSolidMachine<FindJumpState, FindJumpEvent>({
     initial: { t: 'idle' },
     def: FIND_JUMP_MACHINE,
@@ -337,25 +372,18 @@ export function createListFindController<TRow>(
             'find.pages': state.pages,
           },
         });
-        const abort = new AbortController();
         let live = true;
         let loading = false;
         onCleanup(() => {
           live = false;
-          abort.abort();
-          setThroughRows(undefined);
           span.end();
         });
 
         const loadPage = async () => {
           const paging = options.paging;
-          if (paging?.loadThrough) {
-            await paging.loadThrough(state.hit, abort.signal, (rows) => {
-              if (live) setThroughRows(rows);
-            });
-          } else {
-            await paging?.loadMore(state.hit);
-          }
+          if (paging?.loadThrough)
+            await loadThrough(paging.loadThrough, state.hit);
+          else await paging?.loadMore(state.hit);
           if (live) dispatch({ t: 'paged' });
         };
 
@@ -399,7 +427,11 @@ export function createListFindController<TRow>(
         createEffect(() => {
           const found = matches();
           if (found.length > state.from) {
-            untrack(() => jumpTo(state.from));
+            const target = Math.min(
+              state.from + state.steps - 1,
+              found.length - 1
+            );
+            untrack(() => jumpTo(target));
             return;
           }
           const read = readMachine.state();
@@ -481,6 +513,7 @@ export function createListFindController<TRow>(
       setActiveKey(undefined);
     });
     jumpMachine.dispatch({ t: 'cancel' });
+    stopLoadingThrough();
   };
 
   const open = () => {
@@ -508,6 +541,7 @@ export function createListFindController<TRow>(
     });
     readMachine.dispatch({ t: 'close' });
     jumpMachine.dispatch({ t: 'cancel' });
+    stopLoadingThrough();
     focus.giveBack();
   };
 
