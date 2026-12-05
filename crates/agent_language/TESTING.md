@@ -174,7 +174,22 @@ Survivors that are test gaps (sent to the builders):
 ### Coverage
 
 `just agent-language-coverage` over `cargo test -p agent_language`
-(`src/generate` and test modules excluded):
+(`src/generate` and test modules excluded), with the generated-program and
+SDK-program property tests (`tests/generated.rs`) and the parser's bracket
+scan merged:
+
+| Area | Lines | Regions | Branches |
+| --- | --- | --- | --- |
+| `src/parser*` | 98.6% (3,291/3,337) | 96.8% | 93.5% (748/800) |
+| `src/rules*` | 99.3% (1,282/1,291) | 97.1% | 91.2% (239/262) |
+| `src/analyze*` | 84.5% (3,600/4,261) | 84.4% | 80.5% (530/658) |
+| other | 96.1% (1,196/1,244) | 96.5% | 95.8% (115/120) |
+| **total** | **92.5%** | **92.0%** | **88.7%** (1,632/1,840) |
+
+Lowest files (lines): `analyze/methods.rs` 54%, `analyze/expect.rs` 67%,
+`analyze/builtins.rs` 79%, `analyze/stmt.rs` 85%.
+
+Before those tests (base `d0fb58e292` plus the first parser fixes):
 
 | Area | Lines | Regions | Branches | Functions |
 | --- | --- | --- | --- | --- |
