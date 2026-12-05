@@ -19,6 +19,7 @@ pub mod cognition;
 pub mod product_analytics;
 
 mod agent_git;
+mod agent_removals;
 mod agent_runtime_directory;
 mod anthropic_gateway;
 mod api;
@@ -1764,10 +1765,17 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
-    // Agent computers' guest daemons: their credential claim and socket,
-    // dark until the harness sends them commands.
+    // Agent computers' guest daemons: their credential claim, socket and
+    // commands, dark until something sends them commands.
+    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_commands = Arc::new(
+        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+            guest_store.clone(),
+            computers::guest::RedisGuestCommandBus::new(redis.clone()),
+        ),
+    );
     let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
-        hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
+        guest_store,
     ));
     let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
         hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
@@ -1778,8 +1786,20 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    let forward_guest_command: runtime_commands::ForwardGuestCommandTo = {
+        let sockets = Arc::clone(&guest_sockets);
+        let commands = Arc::clone(&guest_commands);
+        Arc::new(move |request| {
+            let sockets = Arc::clone(&sockets);
+            let commands = Arc::clone(&commands);
+            Box::pin(async move {
+                computers::guest::forward_command(&sockets, &commands, request).await;
+            })
+        })
+    };
     let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
         guests: guest_service,
+        commands: guest_commands,
         sockets: guest_sockets,
         claims: Arc::default(),
         dials: Arc::default(),
@@ -2172,7 +2192,8 @@ pub async fn run() -> anyhow::Result<()> {
                     runtime_command_harness.clone(),
                     runtime_commands_ready.clone(),
                     runtime_command_models.clone(),
-                    {
+                    runtime_commands::ComputerBusHandlers {
+                        deliver_agent: {
                         let runtimes = Arc::clone(&runtime_command_runtimes);
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
@@ -2221,6 +2242,8 @@ pub async fn run() -> anyhow::Result<()> {
                                 }
                             })
                         })
+                        },
+                        forward_guest_command: Arc::clone(&forward_guest_command),
                     },
                 )
             },
@@ -2404,6 +2427,7 @@ pub async fn run() -> anyhow::Result<()> {
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let proxy_admin = Arc::clone(&browser_proxies);
     let browser_network = browser_proxies::router(
         browser_proxies,
         entity_access.clone(),
@@ -2413,6 +2437,7 @@ pub async fn run() -> anyhow::Result<()> {
         &config,
         &pool,
         computer_operator.clone(),
+        proxy_admin,
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
     .await?;

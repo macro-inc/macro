@@ -109,7 +109,11 @@ async fn an_area_not_built_yet_is_recorded_as_not_yet() {
     let refused = control_plane
         .run(
             Actor::Operator,
-            AdminCommand::Agents(crate::domain::areas::agents::AgentsCommand::Status {}),
+            AdminCommand::Agents(crate::domain::areas::agents::AgentCommand::List {
+                of: crate::domain::areas::agents::AgentsOf::Team {
+                    team: uuid::Uuid::nil(),
+                },
+            }),
         )
         .await;
 
