@@ -38,8 +38,8 @@ export interface SoupItemsQueryOptions {
   graphqlProjection?: SoupProjection;
   /** Known entity identities for cache-first lookups. */
   graphqlCacheFirstEntities?: readonly SoupEntityRef[];
-  /** Seed mixed lists from indexed non-email members; keep the full server query. */
-  graphqlLocalReconciliation?: 'without-email';
+  /** Seed mixed lists from the members the cache indexes; keep the full server query. */
+  graphqlLocalReconciliation?: 'indexed-only';
   /**
    * Read a later page again when the page before it no longer ends where its
    * cursor starts, so rows pushed across a page boundary stay listed.
