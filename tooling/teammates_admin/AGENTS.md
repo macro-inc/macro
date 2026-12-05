@@ -15,13 +15,9 @@ workspace-hack).
 - A new subcommand's use case lives in the owning domain crate behind its ports, tested there (like
   `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
   `src/<area>.rs` and a `main.rs` variant.
-- Every area but `runtime publish` runs under `agent-harness-service`, through the harness, which
-  holds the grants, catalog and bucket:
-
-  ```bash
-  doppler run --project agent-harness-service --config dev -- \
-    cargo run -p teammates_admin -- --env dev mail list
-  ```
+- Every area but `runtime publish` runs under `agent-harness-service`'s Doppler config, through the
+  harness, which holds the grants, catalog and bucket. How to run and use each area:
+  [operator guide](../../docs/runbooks/teammates-admin.md).
 
 - `mail release` refuses a seated agent; `delete-orphan` only a mailbox `list` marks `orphan`
   (email_service checks the typed id). `agents create` is the owner's Members invite, sent as them;
