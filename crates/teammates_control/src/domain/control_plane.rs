@@ -1,6 +1,10 @@
 //! [`ControlPlane`]: runs an [`AdminCommand`] in its area, in one
 //! `teammates.admin` span, between two audit records.
 
+use hosted_runtimes::domain::runtime_admin::{
+    AbandonedBy, RuntimeAbandonment, RuntimeCommandKind, RuntimeOutcome,
+};
+use hosted_runtimes::domain::runtime_update::{AbandonReason, RuntimeUpdateOutcome};
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -11,8 +15,9 @@ use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
 use crate::domain::areas::proxies::{ProxyCommand, ProxyOutcome};
 use crate::domain::{
-    Actor, AdminAudit, AdminCommand, AdminCommands, AdminError, AdminOutcome, AgentsArea,
-    AuditRecord, ComputersArea, HostsArea, ImagesArea, MailArea, ProxiesArea, RuntimeArea,
+    Actor, AdminAudit, AdminCommand, AdminCommandKind, AdminCommands, AdminError, AdminOutcome,
+    AgentsArea, AuditRecord, ComputersArea, HostsArea, ImagesArea, MailArea, ProxiesArea,
+    RuntimeArea,
 };
 
 #[cfg(test)]
@@ -300,7 +305,10 @@ where
     async fn dispatch(&self, command: AdminCommand) -> Result<AdminOutcome, AdminError> {
         match command {
             AdminCommand::Runtime(command) => {
-                self.runtime.run(command).await.map(AdminOutcome::Runtime)
+                let outcome = self.runtime.run(command).await?;
+                self.with_abandonment(outcome)
+                    .await
+                    .map(AdminOutcome::Runtime)
             }
             AdminCommand::Images(command) => {
                 self.images.run(command).await.map(AdminOutcome::Images)
@@ -319,6 +327,70 @@ where
                 self.agents.run(command).await.map(AdminOutcome::Agents)
             }
         }
+    }
+}
+
+impl<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+    ControlPlane<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+where
+    Audit: AdminAudit,
+{
+    /// An abandoned update's status with who abandoned it, why and when,
+    /// from this log: the runtime area knows only that it was.
+    async fn with_abandonment(
+        &self,
+        outcome: RuntimeOutcome,
+    ) -> Result<RuntimeOutcome, AdminError> {
+        let RuntimeOutcome::Status {
+            id,
+            result: Some(RuntimeUpdateOutcome::Abandoned),
+            refusal,
+            abandonment: None,
+        } = outcome
+        else {
+            return Ok(outcome);
+        };
+        let requested = self
+            .audit
+            .first_done(
+                AdminCommandKind::Runtime.into(),
+                RuntimeCommandKind::Abandon.into(),
+                &id.to_string(),
+            )
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "the audit log could not be read");
+                AdminError::Internal
+            })?;
+        // No record when the abandon's end was not audited.
+        let abandonment = match requested {
+            None => None,
+            Some(requested) => {
+                let reason = requested
+                    .reason
+                    .as_deref()
+                    .and_then(|reason| reason.parse::<AbandonReason>().ok())
+                    .ok_or_else(|| {
+                        tracing::error!("an audited abandon has no abandon reason");
+                        AdminError::Internal
+                    })?;
+                let by = match requested.actor {
+                    Actor::Operator => AbandonedBy::Operator,
+                    Actor::GithubRun { run_id } => AbandonedBy::GithubRun { run_id },
+                };
+                Some(RuntimeAbandonment {
+                    by,
+                    reason,
+                    at: requested.at,
+                })
+            }
+        };
+        Ok(RuntimeOutcome::Status {
+            id,
+            result: Some(RuntimeUpdateOutcome::Abandoned),
+            refusal,
+            abandonment,
+        })
     }
 }
 

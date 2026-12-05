@@ -85,8 +85,8 @@ impl AdminCommand {
     pub fn reason(&self) -> Option<&'static str> {
         match self {
             Self::Agents(command) => command.reason(),
-            Self::Runtime(_)
-            | Self::Images(_)
+            Self::Runtime(command) => command.reason(),
+            Self::Images(_)
             | Self::Hosts(_)
             | Self::Computers(_)
             | Self::Proxies(_)
