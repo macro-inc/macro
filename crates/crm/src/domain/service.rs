@@ -260,6 +260,8 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// consent-aware history. Requires an admin/owner role on
     /// the receipt; returns [`CrmError::AdminRoleRequired`] otherwise. See
     /// [`crate::domain::companies_repo::CompaniesRepository::set_company_hidden`].
+    /// Un-hide also copies uncopied legacy deal values into a shared pipeline
+    /// in that same transaction; a failed copy leaves the company archived.
     fn set_company_hidden(
         &self,
         access: &CrmCompanyReceipt<EditAccessLevel>,

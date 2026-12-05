@@ -503,6 +503,7 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     kind: 'company' as const,
                     id: companyId,
                     hidden,
+                    teamId: company.teamId,
                   };
                   await Promise.all([
                     cacheWrite.commit({

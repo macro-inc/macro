@@ -1357,13 +1357,126 @@ async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
         .expect("restore preserves the deal in a pipeline");
     let copied_cells = cells(&pool, copied.row).await;
     assert_eq!(copied_cells["Stage"], json!("Demo"));
-    assert_eq!(copied_cells["Revenue"], json!(1250.75));
+    assert_eq!(
+        copied_cells["Revenue"],
+        json!({"type": "Number", "value": 1250.75})
+    );
     assert_eq!(
         copied_cells["Owner"],
-        json!([{"entity_id": MEMBER, "entity_type": "USER", "specific_message_id": null}])
+        serde_json::to_value(user(MEMBER)).unwrap()
     );
     repo.set_company_hidden(&team, &archived, false)
         .await
         .unwrap();
     assert_eq!(copy(&pool, archived).await.unwrap().row, copied.row);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_second_pass_copies_changed_values_without_overwriting_the_first_entry(pool: PgPool) {
+    use properties::PropertiesRepo;
+    const SECOND_PASS: i64 = 20261205012340;
+    let team = fixture(&pool, DEAL_COPY).await;
+    let visible = company(&pool, team, false).await;
+    owner(&pool, visible, OWNER).await;
+    migrate_below(&pool, SECOND_PASS).await;
+    let original = copy(&pool, visible).await.unwrap();
+    owner(&pool, visible, MEMBER).await;
+    let archived = company(&pool, team, true).await;
+    owner(&pool, archived, OWNER).await;
+
+    migrate(&pool).await.unwrap();
+    let latest = copy(&pool, visible).await.unwrap();
+    assert_ne!(original.row, latest.row);
+    assert_eq!(
+        cells(&pool, original.row).await["Owner"],
+        serde_json::to_value(user(OWNER)).unwrap()
+    );
+    assert_eq!(
+        cells(&pool, latest.row).await["Owner"],
+        serde_json::to_value(user(MEMBER)).unwrap()
+    );
+    assert!(copy(&pool, archived).await.is_none());
+    let repo = PropertiesPgRepo::new(pool.clone());
+    assert_eq!(
+        repo.copied_company_deal_properties(&[visible, archived])
+            .await
+            .unwrap(),
+        vec![(visible, SystemPropertyKey::COMPANY_OWNER_UUID)]
+    );
+
+    sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[visible])
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(copy(&pool, visible).await.unwrap().row, latest.row);
+    // A value written after even the second pass is readable until it is copied.
+    owner(&pool, visible, OUTSIDER).await;
+    assert!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failed_deal_copy_rolls_back_restore(pool: PgPool) {
+    use crm::domain::companies_repo::CompaniesRepository;
+    use crm::outbound::companies_repo::CompaniesRepositoryImpl;
+    let team = fixture(&pool, DEAL_COPY).await;
+    let archived = company(&pool, team, true).await;
+    revenue(&pool, archived, 1.0).await;
+    corrupt(
+        &pool,
+        archived,
+        SystemPropertyKey::REVENUE_UUID,
+        json!({"type":"Number","value":"invalid"}),
+    )
+    .await;
+    migrate(&pool).await.unwrap();
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    assert!(
+        repo.set_company_hidden(&team, &archived, false)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query_scalar!("SELECT hidden FROM crm_companies WHERE id = $1", archived)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+    assert!(copy(&pool, archived).await.is_none());
+    assert!(deal_pipelines(&pool, team).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn renamed_mapped_stage_stays_readable_until_its_new_label_is_copied(pool: PgPool) {
+    use properties::PropertiesRepo;
+    let team = fixture(&pool, DEAL_COPY).await;
+    let definition = macro_uuid::generate_uuid_v7();
+    sqlx::query!("INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, 'Deal Stage', 'SELECT_STRING', false, false)", definition, team).execute(&pool).await.unwrap();
+    let mapped = macro_uuid::generate_uuid_v7();
+    sqlx::query!("INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, 'Lead', 0)", mapped, definition).execute(&pool).await.unwrap();
+    sqlx::query!("UPDATE team_crm_settings SET legacy_stage_ids = $2 WHERE team_id = $1", team,
+        json!({StageOption::Lead.uuid().to_string(): mapped})).execute(&pool).await.unwrap();
+    let visible = company(&pool, team, false).await;
+    stage(&pool, visible, StageOption::Lead).await;
+    migrate(&pool).await.unwrap();
+    let repo = PropertiesPgRepo::new(pool.clone());
+    assert_eq!(repo.copied_company_deal_properties(&[visible]).await.unwrap(),
+        vec![(visible, SystemPropertyKey::STAGE_UUID)]);
+    let original = copy(&pool, visible).await.unwrap();
+
+    sqlx::query!("UPDATE property_options SET string_value = 'Qualified' WHERE id = $1", mapped)
+        .execute(&pool).await.unwrap();
+    assert!(repo.copied_company_deal_properties(&[visible]).await.unwrap().is_empty());
+    sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[visible])
+        .execute(&pool).await.unwrap();
+    let latest = copy(&pool, visible).await.unwrap();
+    assert_ne!(original.row, latest.row);
+    assert_eq!(cells(&pool, original.row).await["Stage"], json!("Lead"));
+    assert_eq!(cells(&pool, latest.row).await["Stage"], json!("Qualified"));
+    assert_eq!(repo.copied_company_deal_properties(&[visible]).await.unwrap(),
+        vec![(visible, SystemPropertyKey::STAGE_UUID)]);
 }

@@ -611,6 +611,8 @@ pub trait CompaniesRepository:
     ///
     /// [`set_email_sync`]: CompaniesRepository::set_email_sync
     /// [`set_contact_hidden`]: CompaniesRepository::set_contact_hidden
+    /// Un-hide also copies uncopied legacy deal values into a shared pipeline
+    /// in that same transaction; a failed copy leaves the company archived.
     fn set_company_hidden(
         &self,
         team_id: &uuid::Uuid,

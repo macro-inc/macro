@@ -41,9 +41,10 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
 - The Sales migration is forward-only: revert reading code, never data.
   `team_crm_settings.default_stages` is template-only; `crm_company_deal_copies`
   lets cleanup remove only values matching `source_values` / `stage_label`.
+  Restore copies uncopied deals in its visibility/email transaction; archived
+  values remain private until then. Keep the ledger/copy operation for them.
 - Keep duplicated SQL identical: `SoupItem::name` sort keys, the search
   predicate in both company list files, the company-domain contact expression.
 
 ## Related
-
 - `docs/CRM_EMAIL_PRIVACY.md`, `SALES_BACKFILL.md`, `docs/design/crm-*.md`

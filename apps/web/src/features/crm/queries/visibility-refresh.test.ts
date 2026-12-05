@@ -1,3 +1,4 @@
+import { propertiesKeys } from '@queries/properties/keys';
 import { QueryClient } from '@tanstack/solid-query';
 import { expect, it } from 'vitest';
 import { crmKeys } from './keys';
@@ -228,5 +229,39 @@ it("archives a contact detail's company summary with its company", async () => {
     hidden: false,
     company: { hidden: false },
   });
+  client.clear();
+});
+
+it('restore refreshes copied deal values and the team pipeline catalog while leaving other records warm', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  const properties = propertiesKeys.entity({
+    entityType: 'COMPANY',
+    entityId: 'company-1',
+  }).queryKey;
+  const pipelines = crmKeys.pipelines('team-1').queryKey;
+  const unrelated = crmKeys.pipelines('team-2').queryKey;
+  client.setQueryData(properties, ['legacy owner']);
+  client.setQueryData(pipelines, []);
+  client.setQueryData(unrelated, ['existing pipeline']);
+  await updateVisibilityDetails(client, {
+    kind: 'company',
+    id: 'company-1',
+    hidden: false,
+    teamId: 'team-1',
+  });
+  expect(
+    await client.fetchQuery({ queryKey: properties, queryFn: async () => [] })
+  ).toEqual([]);
+  expect(
+    await client.fetchQuery({
+      queryKey: pipelines,
+      queryFn: async () => ['copied deal pipeline'],
+    })
+  ).toEqual(['copied deal pipeline']);
+  expect(
+    await client.fetchQuery({ queryKey: unrelated, queryFn: async () => [] })
+  ).toEqual(['existing pipeline']);
   client.clear();
 });
