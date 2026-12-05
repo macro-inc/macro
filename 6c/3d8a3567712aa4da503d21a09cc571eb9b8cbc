@@ -1,0 +1,26 @@
+packages/model-engine/src/core/scene/index.ts
+  s_8758fe4b5c0d3f::t_6eaaf271b7a5d7 5
+packages/model-engine/tests/gltf.property.test.ts
+  s_8758fe4b5c0d3f::t_800527b7c7769f 12,100-117
+packages/model-engine/src/core/scene/normalize.ts
+  s_8758fe4b5c0d3f::t_386d40681516b9 318-327,329-401,431-507
+  s_8758fe4b5c0d3f::t_b3902b7dc27483 508-511,581-583,594
+packages/model-engine/src/worker/prepare.ts
+  s_8758fe4b5c0d3f::t_6702599b1e530b 17,132-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c3d8a3567712aa4da503d21a09cc571eb9b8cbc",
+  "prompts": {},
+  "sessions": {
+    "s_8758fe4b5c0d3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21e93db7-b2fb-456a-9a8f-e5458594d5de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
