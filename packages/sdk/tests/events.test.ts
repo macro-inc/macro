@@ -520,7 +520,7 @@ describe('MacroEvents', () => {
     await expect(received.promise).resolves.toBe('doc_1');
   });
 
-  test("an agent's credential-change hint reaches its handler; other vault events don't", async () => {
+  test("an agent's credential-change and request-answered hints reach their handlers; other vault events don't", async () => {
     const secret = 'whsec_test';
     const timestamp = '1710000000';
     const macro = new Macro({
@@ -530,6 +530,12 @@ describe('MacroEvents', () => {
     });
     const changed: string[] = [];
     let resolved = 0;
+    const answered: string[] = [];
+    macro.events.on('passwords.credential_request.answered', (event) => {
+      answered.push(
+        `${event.team.id}/${event.metadata.requestId}/${event.metadata.status}`,
+      );
+    });
     macro.events.on('passwords.credential.changed', (event) => {
       changed.push(`${event.team.id}/${event.metadata.itemId}`);
     });
@@ -564,7 +570,18 @@ describe('MacroEvents', () => {
       },
     });
 
+    await deliver({
+      event_type: 'passwords.credential_request.answered',
+      metadata: {
+        teamId: 'team-1',
+        requestId: 'request-2',
+        status: 'declined',
+        itemId: null,
+      },
+    });
+
     expect(changed).toEqual(['team-1/item-1']);
+    expect(answered).toEqual(['team-1/request-2/declined']);
     expect(resolved).toBe(0);
   });
 
