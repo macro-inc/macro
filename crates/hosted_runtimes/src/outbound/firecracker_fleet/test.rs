@@ -19,10 +19,6 @@ const COMPUTER_PATH: &str = "/v1/computers/01900000-0000-7000-8000-000000000001"
 fn config() -> FirecrackerFleetConfig {
     FirecrackerFleetConfig {
         control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
-        images: GuestImages {
-            regular: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
-            agent: GuestImage::try_new("macro-box-agent/2026-11-17").unwrap(),
-        },
         host_name: crate::domain::models::HostName::try_new("microvm-1").unwrap(),
     }
 }
@@ -144,6 +140,7 @@ async fn a_new_computer_is_restored_with_its_shape_and_enrollment() {
             &provisioning(),
             EnrollmentGeneration::new(1),
             &enrollment,
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -182,6 +179,7 @@ async fn an_agent_teammates_computer_is_restored_as_an_agent_from_the_agent_imag
                 agent: true,
                 ..Default::default()
             },
+            &GuestImage::try_new("macro-box-agent/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -218,6 +216,7 @@ async fn a_claimed_guest_completes_creation_without_a_new_enrollment() {
             &provisioning(),
             EnrollmentGeneration::new(1),
             &enrollment,
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -275,6 +274,7 @@ async fn an_unclaimed_guest_gets_a_fresh_enrollment_and_is_started() {
             &provisioning(),
             EnrollmentGeneration::new(1),
             &FixtureEnrollment::default(),
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -300,6 +300,7 @@ async fn a_guest_of_another_generation_or_control_plane_is_never_reused() {
                 &provisioning(),
                 EnrollmentGeneration::new(1),
                 &FixtureEnrollment::default(),
+                &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
                 true,
             )
             .await
@@ -322,6 +323,7 @@ async fn a_missing_guest_of_a_running_computer_is_lost_not_recreated() {
             &computer(crate::domain::lifecycle::Phase::Running),
             EnrollmentGeneration::new(1),
             &FixtureEnrollment::default(),
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await

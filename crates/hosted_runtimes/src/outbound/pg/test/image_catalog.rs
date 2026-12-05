@@ -43,6 +43,59 @@ fn release(image: &str, digit: char) -> NewImageRelease {
     }
 }
 
+/// A finished upgrade of `image` in `state`, last changed `at`.
+async fn upgrade_of(pool: &PgPool, image: &str, state: &str, at: DateTime<Utc>) {
+    sqlx::query!(
+        r#"
+        INSERT INTO image_upgrade (id, image, files, batch_size, idle_deadline_at,
+            reconnect_timeout_seconds, state, created_by, updated_at, finished_at)
+        VALUES ($1, $2, '[]', 1, $3, 600, $4::text::image_upgrade_state, 'test', $3, $3)
+        "#,
+        uuid::Uuid::now_v7(),
+        image,
+        at,
+        state,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_newest_release_no_upgrade_staged_is_staged_next(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let retry_after = now() - chrono::Duration::minutes(30);
+    assert_eq!(repo.unstaged(retry_after).await.unwrap(), None);
+
+    repo.publish(&release(OLD, 'a'), now() - chrono::Duration::hours(1))
+        .await
+        .unwrap()
+        .unwrap();
+    repo.publish(&release(NEW, 'b'), now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        repo.unstaged(retry_after).await.unwrap().unwrap().version,
+        version(NEW)
+    );
+
+    // NEW's staging failed a minute ago: OLD is next, and NEW again later.
+    upgrade_of(&pool, NEW, "failed", now() - chrono::Duration::minutes(1)).await;
+    assert_eq!(
+        repo.unstaged(retry_after).await.unwrap().unwrap().version,
+        version(OLD)
+    );
+    upgrade_of(&pool, OLD, "done", now()).await;
+    assert_eq!(repo.unstaged(retry_after).await.unwrap(), None);
+    assert_eq!(
+        repo.unstaged(now()).await.unwrap().unwrap().version,
+        version(NEW)
+    );
+    assert!(repo.release(&version(OLD)).await.unwrap().unwrap().staged);
+    assert!(!repo.release(&version(NEW)).await.unwrap().unwrap().staged);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_release_is_published_once_and_never_with_other_files(pool: PgPool) {
     let repo = PgComputerRepo::new(pool);
@@ -117,7 +170,7 @@ async fn a_version_an_upgrade_rolled_out_publishes_only_with_those_files(pool: P
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_desired_image_changes_only_from_what_was_read(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool);
+    let repo = PgComputerRepo::new(pool.clone());
     let by = Actor::try_new("operator").unwrap();
 
     assert_eq!(
@@ -134,6 +187,15 @@ async fn the_desired_image_changes_only_from_what_was_read(pool: PgPool) {
         .await
         .unwrap()
         .unwrap();
+    assert_eq!(
+        repo.set_desired(ImageFamily::Agent, None, &version(OLD), &by, now())
+            .await
+            .unwrap(),
+        Err(SetDesiredRefusal::NotStaged)
+    );
+    for image in [OLD, NEW] {
+        upgrade_of(&pool, image, "done", now()).await;
+    }
 
     let set = repo
         .set_desired(ImageFamily::Agent, None, &version(OLD), &by, now())

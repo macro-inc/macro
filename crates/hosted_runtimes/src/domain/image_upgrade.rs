@@ -545,7 +545,8 @@ pub struct NewImageUpgrade {
     pub image: ImageVersion,
     /// Its files and where to fetch them.
     pub sources: Vec<ImageSource>,
-    /// The computers, in the order they move.
+    /// The computers, in the order they move; none only stages the image
+    /// and its goldens on every admitting host.
     pub computers: Vec<ComputerId>,
     /// Computers under way at once, 1..=[`MAX_BATCH_SIZE`].
     pub batch_size: u8,

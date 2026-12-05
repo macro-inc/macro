@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT version, source_sha, files, published_by, published_at\n            FROM image_release WHERE version = $1\n            ",
+  "query": "\n            SELECT version, source_sha, files, published_by, published_at,\n                   EXISTS (\n                       SELECT 1 FROM image_upgrade upgrade\n                       WHERE upgrade.image = release.version\n                         AND upgrade.state IN ('rolling', 'paused', 'done')\n                   ) AS \"staged!\"\n            FROM image_release release WHERE version = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,11 @@
         "ordinal": 4,
         "name": "published_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "staged!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -39,8 +44,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "a99bd2d822d3be4089225a16256f2527b1cc07ec74ea1fa02d4354a10983cc0d"
+  "hash": "bdc4354c375fe798ec456a6afa949b65271cb8f087186840f1b6901d6db3b42d"
 }

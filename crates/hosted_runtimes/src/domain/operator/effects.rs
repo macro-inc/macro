@@ -319,6 +319,7 @@ where
                     Some(_) => crate::domain::enrollment::ComputerRole::Agent,
                     None => crate::domain::enrollment::ComputerRole::Person,
                 };
+                let image = self.images.image_for(role).await.map_err(internal)?;
                 let enrollment = CreateEnrollment {
                     harnesses: &self.harnesses,
                     guests: &self.repo,
@@ -328,7 +329,7 @@ where
                     role,
                 };
                 let result = match fleet()?
-                    .create(&computer, *generation, &enrollment, *start)
+                    .create(&computer, *generation, &enrollment, &image, *start)
                     .await
                 {
                     Ok(image) => {

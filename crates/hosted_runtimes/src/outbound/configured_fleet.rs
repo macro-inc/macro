@@ -67,9 +67,10 @@ impl Fleet for ConfiguredFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> Result<GuestImage, Self::Err> {
-        each_backend!(self, fleet => Ok(fleet.create(computer, generation, enrollment, start).await?))
+        each_backend!(self, fleet => Ok(fleet.create(computer, generation, enrollment, image, start).await?))
     }
 
     async fn start(&self, computer_id: ComputerId) -> Result<(), Self::Err> {

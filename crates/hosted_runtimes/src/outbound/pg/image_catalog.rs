@@ -14,6 +14,7 @@ struct ReleaseRow {
     files: serde_json::Value,
     published_by: String,
     published_at: DateTime<Utc>,
+    staged: bool,
 }
 
 fn corrupt(error: impl std::fmt::Display) -> PgComputerError {
@@ -30,6 +31,7 @@ impl TryFrom<ReleaseRow> for ImageRelease {
             files: serde_json::from_value::<ImageFiles>(row.files)?,
             published_by: Actor::try_new(&row.published_by).map_err(corrupt)?,
             published_at: row.published_at,
+            staged: row.staged,
         })
     }
 }
@@ -122,8 +124,13 @@ impl ImageCatalog for PgComputerRepo {
         sqlx::query_as!(
             ReleaseRow,
             r#"
-            SELECT version, source_sha, files, published_by, published_at
-            FROM image_release WHERE version = $1
+            SELECT version, source_sha, files, published_by, published_at,
+                   EXISTS (
+                       SELECT 1 FROM image_upgrade upgrade
+                       WHERE upgrade.image = release.version
+                         AND upgrade.state IN ('rolling', 'paused', 'done')
+                   ) AS "staged!"
+            FROM image_release release WHERE version = $1
             "#,
             version.as_str(),
         )
@@ -137,8 +144,13 @@ impl ImageCatalog for PgComputerRepo {
         sqlx::query_as!(
             ReleaseRow,
             r#"
-            SELECT version, source_sha, files, published_by, published_at
-            FROM image_release
+            SELECT version, source_sha, files, published_by, published_at,
+                   EXISTS (
+                       SELECT 1 FROM image_upgrade upgrade
+                       WHERE upgrade.image = release.version
+                         AND upgrade.state IN ('rolling', 'paused', 'done')
+                   ) AS "staged!"
+            FROM image_release release
             ORDER BY published_at DESC, version DESC
             LIMIT $1
             "#,
@@ -149,6 +161,33 @@ impl ImageCatalog for PgComputerRepo {
         .into_iter()
         .map(ImageRelease::try_from)
         .collect()
+    }
+
+    async fn unstaged(
+        &self,
+        retry_after: DateTime<Utc>,
+    ) -> Result<Option<ImageRelease>, PgComputerError> {
+        sqlx::query_as!(
+            ReleaseRow,
+            r#"
+            SELECT version, source_sha, files, published_by, published_at,
+                   false AS "staged!"
+            FROM image_release release
+            WHERE NOT EXISTS (
+                SELECT 1 FROM image_upgrade upgrade
+                WHERE upgrade.image = release.version
+                  AND (upgrade.state IN ('rolling', 'paused', 'done')
+                       OR upgrade.updated_at > $1)
+            )
+            ORDER BY published_at DESC, version DESC
+            LIMIT 1
+            "#,
+            retry_after,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(ImageRelease::try_from)
+        .transpose()
     }
 
     async fn desired(&self) -> Result<Vec<DesiredImage>, PgComputerError> {
@@ -176,8 +215,10 @@ impl ImageCatalog for PgComputerRepo {
         by: &Actor,
         now: DateTime<Utc>,
     ) -> Result<Result<DesiredImage, SetDesiredRefusal>, PgComputerError> {
-        if ImageCatalog::release(self, version).await?.is_none() {
-            return Ok(Err(SetDesiredRefusal::NotPublished));
+        match ImageCatalog::release(self, version).await? {
+            None => return Ok(Err(SetDesiredRefusal::NotPublished)),
+            Some(release) if !release.staged => return Ok(Err(SetDesiredRefusal::NotStaged)),
+            Some(_) => {}
         }
         // One statement either way, guarded on what the operator read.
         let row = match expected {
