@@ -268,11 +268,7 @@ impl CodeModeService {
                 // Type-checked after the analyzer and before anyone is asked
                 // or a credential is minted.
                 if let Err(outcome) = executor
-                    .check_program(
-                        &program.request(*timeout_ms),
-                        SESSION_PROGRAM,
-                        cancel.clone(),
-                    )
+                    .check_program(&program.request(*timeout_ms), SDK_PROGRAM, cancel.clone())
                     .await
                 {
                     gate_span.record("outcome", "type_errors");
@@ -957,6 +953,15 @@ pub(super) fn settle(
 const SESSION_PROGRAM: ContextShape = ContextShape {
     session: true,
     execution: true,
+    sdk_language: false,
+};
+
+/// What a permissions program's `main` receives: the same, typed as Macro's
+/// SDK language.
+const SDK_PROGRAM: ContextShape = ContextShape {
+    session: true,
+    execution: true,
+    sdk_language: true,
 };
 
 /// Interpret a program that stopped at its check, before anything ran.

@@ -115,10 +115,12 @@ impl SdkRunner for ExecutorSdkRunner {
         &self,
         program: &SdkProgram,
         timeout_ms: u64,
-        environment: RunEnvironment,
+        mut environment: RunEnvironment,
         cancel: CancellationToken,
         progress: tokio::sync::mpsc::Sender<serde_json::Value>,
     ) -> Outcome {
+        // Checked, should the run check it again, as the SDK language.
+        environment.sdk_language = true;
         self.0
             .execute_program_with_progress(
                 program.request(timeout_ms),

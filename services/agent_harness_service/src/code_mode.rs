@@ -281,6 +281,7 @@ impl ExecutionCredentials for RunCredentials {
                 execution_id: Some(identity.execution.as_uuid()),
                 unattended: None,
                 egress: self.egress.egress(&actor).await,
+                sdk_language: false,
             },
             acting_user: actor,
         })
@@ -354,6 +355,7 @@ impl UserExecutionCredentials for UserRunCredentials {
             execution_id: None,
             unattended: None,
             egress: self.egress.egress(user).await,
+            sdk_language: false,
         })
     }
 }

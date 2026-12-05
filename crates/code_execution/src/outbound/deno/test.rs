@@ -163,6 +163,7 @@ async fn real_sdk_nested_calls_are_authenticated_and_concurrent() {
         },
         unattended: None,
         egress: Egress::Direct,
+        sdk_language: false,
     };
     let source = r#"
 import { Macro } from '@macro-inc/sdk';
@@ -322,6 +323,7 @@ async fn a_program_presents_a_view_through_its_session() {
         },
         unattended: None,
         egress: Egress::Direct,
+        sdk_language: false,
     };
     let source = r#"
 export async function main({execution}) {

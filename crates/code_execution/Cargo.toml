@@ -15,6 +15,7 @@ opentelemetry = { workspace = true, features = ["trace"] }
 tracing-opentelemetry = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 rustix = { workspace = true }
+sdk_catalog = { path = "../sdk_catalog" }
 async-trait = { workspace = true }
 code_mode_assets = { path = "../code_mode_assets" }
 futures = { workspace = true }
