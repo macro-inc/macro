@@ -1091,6 +1091,68 @@ impl AccessRepository for PgAccessRepository {
         .await?)
     }
 
+    #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
+    async fn get_relationship_access(
+        &self,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<Option<AccessLevel>, AccessError> {
+        if !matches!(
+            entity_type,
+            EntityType::Document | EntityType::EmailThread | EntityType::Call
+        ) {
+            return Err(AccessError::BadRequest(
+                "relationship access covers documents, email threads and calls",
+            ));
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        tracing::Span::current().record("source_id_count", source_ids.0.len());
+        let level = match entity_type {
+            EntityType::EmailThread => {
+                queries::thread_access::get_thread_relationship_access(
+                    &self.pool,
+                    entity_id,
+                    &source_ids,
+                    user_id,
+                )
+                .await?
+            }
+            EntityType::Call => {
+                queries::call_access::get_call_relationship_access(
+                    &self.pool,
+                    entity_id,
+                    &source_ids,
+                )
+                .await?
+            }
+            _ => {
+                queries::document_access::get_document_relationship_access(
+                    &self.pool,
+                    entity_id,
+                    &source_ids,
+                    user_id,
+                )
+                .await?
+            }
+        };
+        Ok(level)
+    }
+
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_channel_relationship_role(
+        &self,
+        channel_id: &Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ChannelRoleResult, AccessError> {
+        Ok(queries::channel_role::get_channel_relationship_role(
+            &self.pool,
+            channel_id,
+            user_id.as_ref(),
+        )
+        .await?)
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn get_entity_users(
         &self,
