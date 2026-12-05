@@ -414,7 +414,9 @@ test('an invite’s free months replace the trial and keep its promotion', async
   expect((await fakeWorld(page)).viewer?.licensed).toBe(true);
 });
 
-test('an existing team member just confirms and moves on', async ({ page }) => {
+test('an existing team member just confirms and starts on Free', async ({
+  page,
+}) => {
   await openFixture(page, '/?view=flow', {
     teams: [{ name: 'Acme', ownerId: 'macro|owner@example.com' }],
   });
@@ -427,7 +429,11 @@ test('an existing team member just confirms and moves on', async ({ page }) => {
   await page.reload();
   await expect(page.getByText("You're on Acme")).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
+  // Only the team's owner buys a plan, for the whole team.
+  await expectLanded(page, 'Entered Macro at /home');
+  const world = await fakeWorld(page);
+  expect(world.record.status).toBe('completed');
+  expect(world.viewer?.licensed).toBe(false);
 });
 
 test('a personal address refers friends instead of creating a team', async ({

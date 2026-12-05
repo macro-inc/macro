@@ -415,7 +415,8 @@ jobs:
           fi
         env:
           NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
-      - name: Build agent-fold WASM for tests
+      - id: browser_setup
+        name: Build agent-fold WASM for tests
         run: just build-agent-fold-wasm
         env:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
@@ -425,25 +426,25 @@ jobs:
         run: just test-signup-browser
         working-directory: apps/web
       - name: Interface Language Browser Tests
-        if: needs.path-check.outputs.i18n_changed == 'true'
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.i18n_changed == ''true'''
         run: |-
           bunx playwright install-deps chromium
           just test-i18n-browser
         working-directory: apps/web
       - name: Database Grid Browser Tests
-        if: needs.path-check.outputs.database_grid_changed == 'true'
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.database_grid_changed == ''true'''
         run: |-
           bunx playwright install-deps chromium
           just test-database-browser
         working-directory: apps/web
       - name: Calendar Event Details Browser Tests
-        if: needs.path-check.outputs.calendar_details_changed == 'true'
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.calendar_details_changed == ''true'''
         run: |-
           bunx playwright install-deps chromium
           just test-calendar-details-browser
         working-directory: apps/web
       - name: Agent Screen Browser Tests
-        if: needs.path-check.outputs.agent_screen_changed == 'true'
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.agent_screen_changed == ''true'''
         run: |-
           bunx playwright install-deps chromium
           just test-agent-screen-browser

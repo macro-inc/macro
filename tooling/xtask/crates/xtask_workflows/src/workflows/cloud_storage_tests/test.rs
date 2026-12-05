@@ -168,6 +168,47 @@ fn reports_are_kept_only_after_their_run() {
     }
 }
 
+/// The Deno and content search runs go on after the workspace run fails, so a
+/// failure there doesn't hide theirs from the alert, but not when the setup
+/// before it failed, and each runs only once its own setup succeeded.
+#[test]
+fn later_runs_go_on_after_a_workspace_failure() {
+    let workflow = workflow();
+    let steps = workflow["jobs"]["test"]["steps"]
+        .as_sequence()
+        .expect("steps");
+    let step = |name: &str| {
+        steps
+            .iter()
+            .find(|step| step["name"] == name)
+            .unwrap_or_else(|| panic!("no step {name}"))
+    };
+    for (setup, id, run) in [
+        (
+            "Set up code execution runtime",
+            "deno_setup",
+            "Test Deno sandbox and authenticated SDK execution",
+        ),
+        (
+            "create the search indices",
+            "opensearch_setup",
+            "Test content search against OpenSearch",
+        ),
+    ] {
+        let setup = step(setup);
+        assert_eq!(setup["id"], id);
+        let condition = setup["if"].as_str().expect("condition");
+        assert!(
+            condition.starts_with("!cancelled() && steps.nextest.outcome != 'skipped' && ("),
+            "{id}: {condition}"
+        );
+        assert_eq!(
+            step(run)["if"],
+            format!("!cancelled() && steps.{id}.outcome == 'success'")
+        );
+    }
+}
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .args(args)

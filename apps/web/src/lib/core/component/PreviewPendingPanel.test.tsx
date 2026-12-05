@@ -57,6 +57,17 @@ vi.mock('@macro-inc/observability', () => ({
 import { wordDownloadKeys } from '@queries/storage/keys';
 import { PreviewPendingPanel } from './PreviewPendingPanel';
 
+// The panel asks whether a Word document has anything left to download; these
+// documents carry no upload time, so it never asks.
+function renderPanel(onRetry: () => void) {
+  const client = new QueryClient();
+  return render(() => (
+    <QueryClientProvider client={client}>
+      <PreviewPendingPanel documentId="doc-1" onRetry={onRetry} />
+    </QueryClientProvider>
+  ));
+}
+
 const pending = { type: 'presignedUrl', content: { state: 'pending' } };
 const ready = { type: 'presignedUrl', content: { state: 'ready' } };
 
