@@ -577,5 +577,6 @@ export class NotificationEmailEvents extends pulumi.ComponentResource {
     );
 
     this.configurationSetName = configurationSet.configurationSetName;
+    this.registerOutputs({ configurationSetName: this.configurationSetName });
   }
 }

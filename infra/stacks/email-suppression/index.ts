@@ -70,10 +70,10 @@ if (stack === 'prod') {
   });
 
   // Notification emails go out from their own SES identity. Without these its
-  // bounces and complaints never reach the suppression Lambda. Original
-  // headers stay out: they carry notification subjects, and the Lambda logs
-  // whole messages. The identity's email feedback forwarding is not managed
-  // here and stays as it is.
+  // bounces and complaints never reach the suppression Lambda. Dev sends from
+  // the same identity, so its feedback lands here too. The full original
+  // headers stay out (SES still sends the common ones). The identity's email
+  // feedback forwarding is not managed here and stays as it is.
   const notificationIdentityTopics = {
     Bounce: bouncArn,
     Complaint: complaintArn,
