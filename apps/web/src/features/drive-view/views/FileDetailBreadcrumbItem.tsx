@@ -15,6 +15,7 @@ import { getPermissions } from '@core/component/SharePermissions';
 import type { FileDownloadController } from '@core/util/createFileDownload';
 import { buildEntityData } from '@entity';
 import { useItemIdentity } from '@queries/preview';
+import { useLiveDocumentMetadata } from '@queries/storage/document-metadata';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { Show } from 'solid-js';
@@ -57,14 +58,15 @@ export function FileDetailBreadcrumbItem(props: {
       ? props.documentMetadata.appearance
       : accessible()?.appearance;
   // Built from the metadata, so the menu and the commands know the folder the
-  // file is in even when Quick Access hasn't loaded it.
+  // file is in even when Quick Access hasn't loaded it, and learn of a move.
+  const metadata = useLiveDocumentMetadata(() => props.documentMetadata);
   const entity = () =>
     buildEntityData({
       id: documentId(),
       name: documentName(),
       blockName: props.blockType,
       ownerId: props.documentMetadata.owner,
-      projectId: props.documentMetadata.projectId ?? undefined,
+      projectId: metadata().projectId ?? undefined,
       appearance: appearance(),
     });
 

@@ -92,7 +92,6 @@ import {
 } from '../context';
 import { useSplitLayout } from '../layout';
 import { returnSplitToRecentListView } from '../layoutUtils';
-import { createLastFolderMove } from './last-folder-move';
 
 export type FileOperationName = 'delete' | 'rename' | 'copy' | 'moveToProject';
 
@@ -665,8 +664,6 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
       blockName: props.entityKind,
     });
   });
-  const lastMove = createLastFolderMove(menuEntity);
-
   // Only a session's own menu needs its settings; other blocks never load them.
   const agentSessionSettings = createAgentSessionNotificationSettings({
     active: () => menuEntity()?.type === 'agent_session',
@@ -948,11 +945,8 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
                   setOpen(false);
                   openBulkEditModal({
                     view: 'moveToProject',
-                    entities: [lastMove.apply(entity)],
-                    onMoved: (folder) => {
-                      lastMove.record(entity, folder.id ?? false);
-                      toastMovedToFolder(1, folder.id);
-                    },
+                    entities: [entity],
+                    onMoved: (folder) => toastMovedToFolder(1, folder.id),
                     onError: () =>
                       toast.failure(t('entityActions.toastMoveToFolderFailed')),
                   });

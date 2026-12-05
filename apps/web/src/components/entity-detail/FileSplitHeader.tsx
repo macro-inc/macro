@@ -35,6 +35,7 @@ import { buildEntityData } from '@entity';
 import IconShared from '@icon/share.svg';
 import Download from '@icon/system/regular/download.svg';
 import { useItemRawName } from '@queries/preview';
+import { useLiveDocumentMetadata } from '@queries/storage/document-metadata';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { Show } from 'solid-js';
@@ -97,14 +98,15 @@ export function FileSplitHeader(props: {
   }));
 
   // Built from the metadata, so the menu knows the folder the file is in even
-  // when Quick Access hasn't loaded it.
+  // when Quick Access hasn't loaded it, and learns of a move.
+  const metadata = useLiveDocumentMetadata(() => props.documentMetadata);
   const menuEntity = () =>
     buildEntityData({
       id: documentId(),
       name: name(),
       blockName: props.blockType,
       ownerId: props.documentMetadata.owner,
-      projectId: props.documentMetadata.projectId ?? undefined,
+      projectId: metadata().projectId ?? undefined,
       appearance: props.documentMetadata.appearance,
     });
 
