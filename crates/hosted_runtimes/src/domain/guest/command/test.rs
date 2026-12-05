@@ -241,7 +241,7 @@ fn update_envelope() -> Envelope {
 
 fn applied() -> GuestOutcome {
     GuestOutcome::Runtime(RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::Applied,
+        result: GuestRuntimeOutcome::Applied {},
         from: Some("c".repeat(40)),
     })
 }
@@ -428,7 +428,7 @@ async fn an_outcome_is_recorded_once_and_published_once() {
         .unwrap()
         .insert(COMMAND, pending_row());
     let rolled_back = GuestOutcome::Runtime(RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::RolledBack,
+        result: GuestRuntimeOutcome::RolledBack {},
         from: None,
     });
 

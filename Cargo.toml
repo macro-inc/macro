@@ -96,6 +96,8 @@ members = [
   "crates/email_e2e",
   "crates/email_reply_writer",
   "crates/connectors_e2e",
+  "crates/event_access",
+  "crates/event_stream",
   "crates/entity_mutation",
   "crates/entity_templates",
   "crates/entity_registry/entity_registry",

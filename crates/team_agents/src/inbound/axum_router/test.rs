@@ -43,8 +43,9 @@ const TEAM_ID: uuid::Uuid = uuid::Uuid::from_u128(42);
 
 /// Counts every call, and separately an agent's edit of itself, and answers
 /// each with `NotFound`, so a request the route let through shows as 404.
+/// Keeps each invite's receipt: its team and who it acts for.
 #[derive(Default)]
-struct Reached(AtomicUsize, AtomicUsize);
+struct Reached(AtomicUsize, AtomicUsize, std::sync::Mutex<Vec<String>>);
 
 impl Reached {
     fn reached<T>(&self) -> Result<T, TeamAgentError> {
@@ -56,9 +57,17 @@ impl Reached {
 impl TeamAgentService for Reached {
     async fn create(
         &self,
-        _: EntityAccessReceipt<AdminTeamRole>,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
         _: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
+        let acting = match receipt.auth() {
+            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
+            _ => "not a person",
+        };
+        self.2
+            .lock()
+            .unwrap()
+            .push(format!("{} as {acting}", receipt.entity().entity_id));
         self.reached()
     }
     async fn list(
@@ -192,10 +201,15 @@ impl MacroAuthorizationService for FakeAuthorization {
     async fn authorize_internal(
         &self,
         key: &str,
-        _: InternalIdentityClaims,
+        claims: InternalIdentityClaims,
     ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
         if key == INTERNAL_KEY {
-            return Ok(None);
+            return Ok(claims.user_id.map(|user_id| UserContext {
+                user_id,
+                fusion_user_id: String::new(),
+                organization_id: None,
+                permissions: None,
+            }));
         }
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
@@ -382,6 +396,54 @@ async fn a_person_creates_a_team_agent() {
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }
 
+/// The operator's `agents create` sends the owner's invite with the
+/// internal key acting as the owner: the route invites into the owner's
+/// team, as the owner, exactly as their own session would; without an
+/// acting user, or with another key, it reaches nothing.
+#[tokio::test]
+async fn an_internal_caller_acting_as_the_owner_invites_as_them() {
+    let invite = |key: &str, owner: Option<&str>| {
+        let mut request = Request::post("/")
+            .header(macro_authorization::INTERNAL_API_KEY_HEADER, key)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(owner) = owner {
+            request = request.header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, owner);
+        }
+        request
+            .body(Body::from(
+                r#"{"purchaseKey": "operator-1", "name": "Ada"}"#,
+            ))
+            .unwrap()
+    };
+    let service = Arc::new(Reached::default());
+
+    let as_owner = router(service.clone())
+        .oneshot(invite(INTERNAL_KEY, Some(USER_ID)))
+        .await
+        .unwrap();
+    let as_nobody = router(service.clone())
+        .oneshot(invite(INTERNAL_KEY, None))
+        .await
+        .unwrap();
+    let wrong_key = router(service.clone())
+        .oneshot(invite("another-key", Some(USER_ID)))
+        .await
+        .unwrap();
+    let as_member = router_as(service.clone(), TeamRole::Member)
+        .oneshot(invite(INTERNAL_KEY, Some(USER_ID)))
+        .await
+        .unwrap();
+
+    assert_eq!(as_owner.status(), StatusCode::NOT_FOUND);
+    assert_eq!(as_nobody.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(wrong_key.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(as_member.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        *service.2.lock().unwrap(),
+        vec![format!("{TEAM_ID} as {USER_ID}")]
+    );
+}
+
 /// An agent's computer is the one computer: a request naming a size is
 /// refused before anything is bought.
 #[tokio::test]
@@ -423,6 +485,19 @@ async fn a_repeat_of_an_invite_in_flight_is_coded() {
     let (status, body) = error_body(TeamAgentError::InviteInProgress).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "invite_in_progress");
+}
+
+/// A removal whose computer a runtime update holds is a coded conflict to
+/// retry, for Members and the operator alike, never an internal error.
+#[tokio::test]
+async fn a_removal_held_by_a_runtime_update_is_a_coded_conflict() {
+    let (status, body) = error_body(TeamAgentError::ComputerBusy).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "computer_busy");
+    assert_eq!(
+        body["message"],
+        "a runtime update or recovery is holding the agent's computer; try again shortly"
+    );
 }
 
 /// A bad purchase key reaches the service, which refuses it before creating

@@ -10,6 +10,7 @@ use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
+use hosted_runtimes::domain::runtime_update::AbandonReason;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use semver::Version;
@@ -19,8 +20,8 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::areas::agents::{
-    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, ExpectedAgent,
-    RemovalReason,
+    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, CreationReason,
+    ExpectedAgent, RemovalReason,
 };
 use crate::domain::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
@@ -48,6 +49,15 @@ impl AdminAudit for Arc<RecordingAudit> {
     async fn record(&self, record: AuditRecord) -> Result<(), Self::Err> {
         self.0.lock().unwrap().push(record);
         Ok(())
+    }
+
+    async fn first_done(
+        &self,
+        _area: &'static str,
+        _command: &'static str,
+        _target: &str,
+    ) -> Result<Option<crate::domain::AuditedRequest>, Self::Err> {
+        Ok(None)
     }
 }
 
@@ -222,6 +232,11 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
         RuntimeCommandKind::Status => RuntimeCommand::Status {
             id: Uuid::from_u128(7),
         },
+        RuntimeCommandKind::Abandon => RuntimeCommand::Abandon {
+            id: Uuid::from_u128(7),
+            reason: AbandonReason::Recreate,
+            confirm: Uuid::from_u128(7),
+        },
     }
 }
 
@@ -330,6 +345,16 @@ fn agents_example(kind: AgentCommandKind) -> AgentCommand {
                 },
             },
             reason: RemovalReason::SeatEnded,
+            dry_run: true,
+        },
+        AgentCommandKind::Create => AgentCommand::Create {
+            owner: "macro|owner@example.com".to_owned(),
+            team: Some(Uuid::from_u128(5)),
+            name: "Ada".to_owned(),
+            job_description: String::new(),
+            reason: CreationReason::Recreate,
+            purchase_key: "operator-1".to_owned(),
+            confirm: "macro|owner@example.com".to_owned(),
             dry_run: true,
         },
         AgentCommandKind::Restart => AgentCommand::Restart {
@@ -621,6 +646,28 @@ async fn an_area_error_keeps_its_kind_and_status() {
     );
 }
 
+#[tokio::test]
+async fn a_busy_area_is_a_conflict_of_its_own_kind() {
+    let busy = AdminError::Busy {
+        message: "a runtime update or recovery is holding the agent's computer; try again shortly"
+            .to_owned(),
+    };
+    let Recording { router, .. } = recording(Err(busy.clone()));
+
+    let (status, body) = send(
+        &router,
+        post(
+            serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
+            OPERATOR_KEY,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "busy");
+    assert_eq!(serde_json::from_value::<AdminError>(body).unwrap(), busy);
+}
+
 #[test]
 fn the_openapi_description_names_the_command_outcome_and_error() {
     use utoipa::OpenApi;
@@ -634,4 +681,18 @@ fn the_openapi_description_names_the_command_outcome_and_error() {
     ] {
         assert!(description.contains(name), "{name}");
     }
+}
+
+/// Every command with a `dryRun` field reports it to the audit, so no
+/// dry run is logged as a real change.
+#[test]
+fn every_dry_run_field_reaches_the_audit() {
+    let mut dry_runs = 0;
+    for command in examples() {
+        let json = serde_json::to_value(&command).unwrap();
+        let field = json.get("dryRun").and_then(serde_json::Value::as_bool);
+        assert_eq!(command.dry_run(), field.unwrap_or(false), "{json}");
+        dry_runs += usize::from(command.dry_run());
+    }
+    assert!(dry_runs > 0, "no example is a dry run");
 }

@@ -58,9 +58,10 @@ Team admins and owners can read the repo with their Macro credential.
    fails a purchase: if it fails, what was made is undone and a plain computer
    is bought, which gets today's default coding agent.
 2. **The computer is created** from the agent image, because it has an agent.
-3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
-   it connects; the guest installs it as `agent.env`, the agent service's
-   systemd credential.
+3. **The service hands the guest daemon the agent's environment**
+   (`agent.deliver`) once it connects, after the desired runtime
+   (`runtime.install`) when the guest has none; the daemon installs it as
+   `agent.env`, the agent service's systemd credential.
 4. **The launcher** clones the repo into the workspace, rewrites its
    `.git/config` from what git needs (the agent's git identity, the
    exact-repo credential helper, `origin`), since a sandboxed script could
@@ -93,9 +94,9 @@ default coding agent only on computers without an agent teammate.
 The agent's process is the only one that holds its credentials.
 
 - **Code and image** ship separately: the repository from the template (or
-  the agent's own lands), Muppet and the teammate package from the image (a
-  pinned release, `nix/macro-box/image-runtime.json`) or the runtime bundle
-  its release channel rolls out.
+  the agent's own lands), Muppet and the teammate package from the runtime
+  bundle: the desired runtime a new computer installs first, then what its
+  release channel rolls out. The image carries none.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
@@ -151,7 +152,7 @@ The agent's process is the only one that holds its credentials.
 
 The runtime's contract with the image (variables, exit codes, files) is in
 `packages/starter-agent/README.md`. The harness renders `agent.json` from the
-template it was built with, which can be newer than the image's runtime: the
+template it was built with, which can be newer than the computer's runtime: the
 runtime ignores and reports `agent.json` keys it doesn't know.
 
 ## Self-edits

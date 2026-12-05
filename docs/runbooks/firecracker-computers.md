@@ -314,9 +314,9 @@ doppler run --project agent-harness-service --config dev -- \
 ```
 
 It asks for the typed id unless `--yes`. The harness issues the environment
-afresh for the running guest (the same enrollment generation) and hands it
-down macrod's socket; `macro-agent-apply` rewrites `agent.env`, which restarts
-the agent. The command prints whether it was handed over and fails if not.
+afresh for the running guest (the same enrollment generation) and hands it to
+the guest daemon (`agent.deliver`), which rewrites `agent.env`; that restarts
+the agent. The command prints whether the guest installed it and fails if not.
 
 - The agent's previous API key keeps working until the agent reports online
   with the new one (`team_agents.agent_online`, field `retired_keys`), so a

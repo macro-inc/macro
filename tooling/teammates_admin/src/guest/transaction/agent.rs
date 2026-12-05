@@ -122,7 +122,7 @@ pub(super) struct DrainReceipt {
     pub token: String,
 }
 
-/// A file's contents as the script's `$(…)` read them.
+/// A file's contents without trailing newlines, as a shell's `$(…)` reads them.
 pub(super) fn trimmed(text: &str) -> &str {
     text.trim_end_matches('\n')
 }
