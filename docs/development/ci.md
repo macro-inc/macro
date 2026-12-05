@@ -169,8 +169,11 @@ The last job of each of the three workflows, `Tell Macro Alerts`
 through the webhook the `cargo deny advisories` run uses. It posts for pushes
 to `main` and for the sweep, never for a run by hand, and only when a run's
 result differs from what the channel was last told: a red run posts the
-failure when the channel shows the workflow passing, and a green run posts
-`✅ Resolved` when it shows it failing. Pushes and the sweep are counted
+failure when the channel shows the workflow passing. A green run when it
+shows it failing posts nothing (Macro Alerts is told of failures only, and the
+channel webhook cannot edit or thread): the job summary holds the recovery,
+the job records the workflow passing, and the failure post links the
+workflow's runs for the current status. Pushes and the sweep are counted
 apart, since only the sweep runs the tests kept for known bugs. The job's last
 step records what the channel then shows, and the next run's job reads it; a
 workflow's alert jobs run one at a time. A red run while the channel already
@@ -184,7 +187,7 @@ commit. A run is red when one of its jobs failed or ran out of time; GitHub
 lists a run with a job that ran out of time as cancelled, but its alert job
 runs. A failed post records nothing, so the next run posts it again, as does
 re-running the alert job while no newer run has ended. A re-run of a
-flaky failure that passes posts that it passes again only while no newer run
+flaky failure that passes records the workflow passing only while no newer run
 has ended; otherwise the newer run's result stands.
 
 The alert names the commit and its pull request, the failed jobs with the
