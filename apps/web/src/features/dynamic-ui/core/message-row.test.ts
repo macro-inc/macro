@@ -56,27 +56,31 @@ describe('messageRow', () => {
     expect(row.state === 'ready' && row.message?.threadId).toBe('root-1');
   });
 
-  it('says an attachment was sent when a message has no words', () => {
-    const row = messageRow(
-      channel(
-        message({
-          content: '',
-          attachments: [
-            {
-              id: 'attachment-1',
+  it('says what a message with no words sent', () => {
+    const snippetOf = (...entityTypes: string[]) => {
+      const row = messageRow(
+        channel(
+          message({
+            content: '',
+            attachments: entityTypes.map((entity_type, index) => ({
+              id: `attachment-${index}`,
               created_at: '2026-12-03T15:00:00Z',
-              entity_id: 'doc-1',
-              entity_type: 'document',
-            },
-          ],
-        })
-      ),
-      'message-1',
-      userName
-    );
-    expect(row.state === 'ready' && row.message?.snippet).toBe(
-      'Sent an attachment'
-    );
+              entity_id: `entity-${index}`,
+              entity_type,
+            })),
+          })
+        ),
+        'message-1',
+        userName
+      );
+      return row.state === 'ready' ? row.message?.snippet : undefined;
+    };
+    expect(snippetOf('static/image')).toBe('Sent an image');
+    expect(snippetOf('static/image', 'static/image')).toBe('Sent 2 images');
+    expect(snippetOf('static/video')).toBe('Sent a video');
+    expect(snippetOf('static/audio')).toBe('Sent a voice memo');
+    expect(snippetOf('document')).toBe('Sent a file');
+    expect(snippetOf('static/image', 'document')).toBe('Sent 2 attachments');
   });
 
   it('names the channel before the message itself loads', () => {

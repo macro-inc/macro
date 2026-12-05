@@ -49,6 +49,8 @@ import UserPlusIcon from '@icon/system/regular/user-plus.svg?component-solid';
 import { formatCalendarReminderTime } from '@notifications';
 import { channelPlace } from '@notifications/channel-place';
 import {
+  attachmentsPhrase,
+  messageAttachmentKinds,
   pingedBy,
   pingPlace,
   reactionText,
@@ -90,8 +92,8 @@ import {
   getNotificationTag,
   itemContent,
   notifiedAttachments,
+  onlyAttachmentsSummary,
   replyCardContent,
-  sentOnlyAttachments,
 } from './utils';
 
 export interface InboxCardLayoutProps {
@@ -741,11 +743,11 @@ export function ChannelCardLayout(
     const latestMessage =
       value.type === 'channel' ? value.latestRootMessage : undefined;
 
-    const contentIsAttachmentSummary = sentOnlyAttachments(
+    const attachments = onlyAttachmentsSummary(
       content,
       latestMessage && {
-        content: latestMessage.content,
-        hasAttachments: notifiedAttachments(
+        messageContent: latestMessage.content,
+        ...notifiedAttachments(
           latestMessage.messageId,
           props.item.notification
         ),
@@ -758,8 +760,8 @@ export function ChannelCardLayout(
         action,
         location,
       }),
-      content: contentIsAttachmentSummary ? attachmentSummary(1) : content,
-      contentIsAttachmentSummary,
+      content: attachments ?? content,
+      contentIsAttachmentSummary: !!attachments,
     };
   });
 
@@ -863,7 +865,9 @@ function threadCardText(item: InboxCardDisplayItem): {
   const metadata = item.notification?.notification_metadata;
   const location = channelLocation(item.entity);
 
-  const rootAttachments = item.entity.attachments;
+  const rootAttachments = attachmentsPhrase(
+    messageAttachmentKinds(item.entity.attachments)
+  );
 
   let content: string | undefined;
   let context: string | undefined;
@@ -871,25 +875,28 @@ function threadCardText(item: InboxCardDisplayItem): {
   let contextIsAttachmentSummary = false;
   if (metadata?.tag === 'channel_message_reply') {
     // Current message is the reply; the quoted context is the original (root).
+    const previewed = item.entity.thread.preview.find(
+      (candidate) => candidate.id === metadata.content.messageId
+    );
     const reply = replyCardContent({
       messageContent: metadata.content.messageContent,
       hasAttachments: metadata.content.hasAttachments,
-      previewAttachments: item.entity.thread.preview.find(
-        (candidate) => candidate.id === metadata.content.messageId
-      )?.attachments.length,
+      attachmentKinds: previewed
+        ? messageAttachmentKinds(previewed.attachments)
+        : metadata.content.attachmentKinds,
     });
     content = reply.content;
     contentIsAttachmentSummary = reply.isAttachmentSummary;
     const original = withoutReplyQuotes(item.entity.content).trim();
     context = original.length
       ? original
-      : attachmentSummary(rootAttachments.length);
+      : attachmentSummary(rootAttachments);
     contextIsAttachmentSummary = !original.length && !!context;
   } else {
     // Root message: fall back to an attachment summary when it has no text.
     content = itemContent(item.entity, item.notification);
     if (!content?.trim()) {
-      const summary = attachmentSummary(rootAttachments.length);
+      const summary = attachmentSummary(rootAttachments);
       content = summary ?? content;
       contentIsAttachmentSummary = !!summary;
     }

@@ -3,7 +3,10 @@ import { providerIdentity } from '@app/features/external-chat/providers/identity
 import { t } from '@app/lib/i18n';
 import { isNamedForPeople } from '@channel/group-chat-name';
 import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
-import type { AgentProvider } from '@service-notification/generated/schemas';
+import type {
+  AgentProvider,
+  MessageAttachmentKind,
+} from '@service-notification/generated/schemas';
 import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
 import { isEntityDiscussionEvent } from './entity-discussion';
@@ -24,8 +27,71 @@ export function stoppedAgentsText(
   return `${first} and ${rest.length + 1} others have stopped.`;
 }
 
-/** A message with attachments and no text, as the notification service words it. */
-export const ATTACHMENT_ONLY_PREVIEW = 'Sent an attachment';
+/**
+ * Attachments of `kinds`, as a message without text says it sent them: "an
+ * image", "3 images", "2 attachments" for a mix; undefined for none. The
+ * notification service words pushes and the digest the same way.
+ */
+export function attachmentsPhrase(
+  kinds: readonly MessageAttachmentKind[]
+): string | undefined {
+  const [first, ...rest] = kinds;
+  if (!first) return undefined;
+  const [one, many] = rest.every((kind) => kind === first)
+    ? attachmentKindNames(first)
+    : (['an attachment', 'attachments'] as const);
+  return kinds.length === 1 ? one : `${kinds.length} ${many}`;
+}
+
+/** An attachment kind's name, for one and for several. */
+const attachmentKindNames = (kind: MessageAttachmentKind) =>
+  match(kind)
+    .with('image', () => ['an image', 'images'] as const)
+    .with('video', () => ['a video', 'videos'] as const)
+    .with('voiceMemo', () => ['a voice memo', 'voice memos'] as const)
+    .with('file', () => ['a file', 'files'] as const)
+    .exhaustive(() => ['a file', 'files'] as const);
+
+/**
+ * What a message's attachments are, as a notification about it names them.
+ * The notification service maps a message's attachments the same way.
+ */
+export function messageAttachmentKinds(
+  attachments: readonly { entity_type: string }[]
+): MessageAttachmentKind[] {
+  return attachments.map(({ entity_type }) =>
+    match(entity_type)
+      .with('static/image', () => 'image' as const)
+      .with('static/video', () => 'video' as const)
+      .with('static/audio', () => 'voiceMemo' as const)
+      .otherwise(() => 'file' as const)
+  );
+}
+
+/** A channel message as its notification records it. */
+export type NotifiedMessage = {
+  messageContent?: string;
+  hasAttachments?: boolean;
+  attachmentKinds?: readonly MessageAttachmentKind[] | null;
+};
+
+/**
+ * What a channel message with no words of its own sent ("an image"), or
+ * undefined when it sent nothing, such as a reply of only a quote. A
+ * notification stored before it recorded kinds had attachments if it said so,
+ * or if the message has no text at all, not even a quote, since a message
+ * needs text or an attachment.
+ */
+export function onlyAttachmentsSent(
+  message: NotifiedMessage
+): string | undefined {
+  if (message.attachmentKinds) {
+    return attachmentsPhrase(message.attachmentKinds);
+  }
+  const hadOne =
+    message.hasAttachments || message.messageContent?.trim() === '';
+  return hadOne ? 'an attachment' : undefined;
+}
 
 /**
  * A message's markdown without the quotes it opens with. A reply carries a
@@ -43,16 +109,14 @@ export function withoutReplyQuotes(markdown: string): string {
 
 /**
  * A channel message's preview: its own words, without the quote of the message
- * it answers, which the message shows above them. A message of only
- * attachments is "Sent an attachment".
+ * it answers, which the message shows above them, or what it sent when it has
+ * none ("Sent an image").
  */
-export function channelMessagePreview(content: {
-  messageContent?: string;
-  hasAttachments?: boolean;
-}): string {
+export function channelMessagePreview(content: NotifiedMessage): string {
   const text = withoutReplyQuotes(content.messageContent ?? '').trim();
-  if (!text && content.hasAttachments) return ATTACHMENT_ONLY_PREVIEW;
-  return text;
+  if (text) return text;
+  const sent = onlyAttachmentsSent(content);
+  return sent ? `Sent ${sent}` : '';
 }
 
 /**

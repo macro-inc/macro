@@ -830,26 +830,62 @@ describe('a message preview', () => {
     expect(reactionOf(quoting(quoting('On it')))).toBe('Reacted 👍 to: On it');
   });
 
-  it('says a message of only attachments sent an attachment', () => {
+  it('says what a message of only attachments sent', () => {
     expect(
       bodyOf('channel_message_send', {
         messageContent: '',
         hasAttachments: true,
+        attachmentKinds: ['image'],
       })
-    ).toBe('Sent an attachment');
+    ).toBe('Sent an image');
     expect(
       bodyOf('channel_message_reply', {
         messageContent: quoting(''),
         hasAttachments: true,
+        attachmentKinds: ['image', 'image', 'image'],
       })
-    ).toBe('Sent an attachment');
+    ).toBe('Sent 3 images');
+    expect(
+      bodyOf('channel_mention', {
+        messageContent: '',
+        hasAttachments: true,
+        attachmentKinds: ['video'],
+      })
+    ).toBe('Sent a video');
+    expect(
+      bodyOf('channel_message_send', {
+        messageContent: '',
+        hasAttachments: true,
+        attachmentKinds: ['file', 'image'],
+      })
+    ).toBe('Sent 2 attachments');
     expect(
       bodyOf('channel_message_send', {
         messageContent: 'See this',
         hasAttachments: true,
+        attachmentKinds: ['image'],
       })
     ).toBe('See this');
     expect(reactionOf(quoting(''))).toBe('Reacted 👍 to your message');
+  });
+
+  it('says an attachment was sent for a message stored before kinds were', () => {
+    // Stored before notifications said whether a message had attachments: a
+    // message with no text had one.
+    expect(bodyOf('channel_message_send', { messageContent: '' })).toBe(
+      'Sent an attachment'
+    );
+    expect(
+      bodyOf('channel_message_reply', {
+        messageContent: quoting(''),
+        hasAttachments: true,
+        attachmentKinds: null,
+      })
+    ).toBe('Sent an attachment');
+    // Only a quote, and nothing said it attached anything.
+    expect(
+      bodyOf('channel_message_reply', { messageContent: quoting('') })
+    ).toBeUndefined();
   });
 
   it("names a thread by its root message's own words", () => {

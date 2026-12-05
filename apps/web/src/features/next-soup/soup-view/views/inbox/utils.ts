@@ -1,10 +1,13 @@
-import { plural } from '@core/util/string';
 import type { EntityData, Notification, WithNotification } from '@entity';
 import {
   getSortedKeyProperties,
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
-import { withoutReplyQuotes } from '@notifications/notification-metadata';
+import {
+  type NotifiedMessage,
+  onlyAttachmentsSent,
+  withoutReplyQuotes,
+} from '@notifications/notification-metadata';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { match } from 'ts-pattern';
 
@@ -194,40 +197,34 @@ export function getFirstName(value: string) {
   return name.split(/[\s._-]+/).filter(Boolean)[0] ?? name;
 }
 
-/** Fallback shown in place of message text when a message is just attachments. */
-export const attachmentSummary = (count: number): string | undefined =>
-  count <= 0
-    ? undefined
-    : `sent ${count === 1 ? 'an' : count} ${plural('attachment', count)}`;
+/**
+ * What a card shows in place of the words a message has none of: what it sent
+ * ("sent an image"), from `onlyAttachmentsSent` or `attachmentsPhrase`.
+ */
+export const attachmentSummary = (sent: string | undefined) =>
+  sent && `sent ${sent}`;
 
 /**
  * A reply's line on its thread card: its own words, without the quotes it
- * opens with, or what it sent when it has none. The thread preview gives the
- * exact count when it includes the reply; otherwise the notification says
- * whether it had attachments. One stored before notifications said, and empty
- * before its quotes were dropped, had one, since an empty message needs an
- * attachment. A reply of only quotes has none.
+ * opens with, or what it sent when it has none. The thread preview names its
+ * attachments when it includes the reply; otherwise the notification says
+ * what it attached (`onlyAttachmentsSent`).
  */
-export function replyCardContent(reply: {
+export function replyCardContent(reply: NotifiedMessage & {
   messageContent: string;
-  hasAttachments?: boolean;
-  previewAttachments?: number;
 }): { content: string; isAttachmentSummary: boolean } {
   const content = withoutReplyQuotes(reply.messageContent);
   if (content.trim()) return { content, isAttachmentSummary: false };
-  const count =
-    reply.previewAttachments ??
-    (reply.hasAttachments || !reply.messageContent.trim() ? 1 : 0);
-  const summary = attachmentSummary(count);
+  const summary = attachmentSummary(onlyAttachmentsSent(reply));
   return { content: summary ?? '', isAttachmentSummary: !!summary };
 }
 
-/** Whether the notification says that message `messageId` sent attachments;
- * `undefined` when it is about another message or doesn't say. */
+/** What the notification says that message `messageId` attached;
+ * `undefined` when it is about another message. */
 export function notifiedAttachments(
   messageId: string,
   notification?: Notification
-): boolean | undefined {
+): Omit<NotifiedMessage, 'messageContent'> | undefined {
   const meta = notification?.notification_metadata;
   if (
     meta?.tag !== 'channel_message_send' &&
@@ -238,19 +235,21 @@ export function notifiedAttachments(
     return;
   }
   if (meta.content.messageId !== messageId) return;
-  return meta.content.hasAttachments;
+  return {
+    hasAttachments: meta.content.hasAttachments,
+    attachmentKinds: meta.content.attachmentKinds,
+  };
 }
 
 /**
- * Whether a channel card shows "sent an attachment" in place of the words it
- * has none of. The notification about the message says so; one stored before
- * notifications said reads as none, so a message with no text at all, not
- * even a quote, still had one.
+ * What a channel card shows in place of the words it has none of: what the
+ * message sent ("sent an image"), or undefined when it shows words or the
+ * message sent nothing (`onlyAttachmentsSent`).
  */
-export function sentOnlyAttachments(
+export function onlyAttachmentsSummary(
   shown: string | undefined,
-  message: { content: string; hasAttachments?: boolean } | undefined
-): boolean {
-  if (shown?.trim() || !message) return false;
-  return !!message.hasAttachments || !message.content.trim();
+  message: NotifiedMessage | undefined
+): string | undefined {
+  if (shown?.trim() || !message) return undefined;
+  return attachmentSummary(onlyAttachmentsSent(message));
 }
