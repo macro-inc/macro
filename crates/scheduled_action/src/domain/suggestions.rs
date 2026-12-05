@@ -29,6 +29,7 @@
 //! (retiring, dismissing, saving).
 
 pub mod decode;
+pub mod mine;
 pub mod model;
 pub mod ports;
 pub mod prompt;
