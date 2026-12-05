@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 #[strum(serialize_all = "camelCase")]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 pub enum AdminError {
+    /// The caller did not present the operator key.
+    #[error("not an operator: present the teammates operator key")]
+    Unauthorized,
     /// The command is malformed or unconfirmed.
     #[error("{message}")]
     Invalid {

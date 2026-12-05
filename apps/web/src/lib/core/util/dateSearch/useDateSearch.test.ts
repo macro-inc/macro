@@ -1017,6 +1017,46 @@ describe('useDateSearch with defaultTime', () => {
     });
   });
 
+  it.each([
+    {
+      // In 2 days and End of week are both Sunday.
+      day: 'Friday',
+      now: new Date(2026, 11, 4, 3, 0),
+      shown: ['Today', 'Tomorrow', 'In 2 days', 'In 1 week', 'In 2 weeks'],
+    },
+    {
+      day: 'Saturday',
+      now: new Date(2026, 11, 5, 3, 0),
+      shown: ['Today', 'Tomorrow', 'In 2 days', 'In 1 week', 'In 2 weeks'],
+    },
+    {
+      day: 'Sunday',
+      now: new Date(2026, 11, 6, 3, 0),
+      shown: ['Today', 'Tomorrow', 'In 2 days', 'In 1 week', 'In 2 weeks'],
+    },
+  ])(
+    'offers each moment once on a $day, under its nearest name',
+    ({ now, shown }) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+      try {
+        createRoot((dispose) => {
+          const options = useDateSearch({
+            query: () => '',
+            baseDate: now,
+            defaultTime,
+          })();
+          expect(options.map((option) => option.displayText)).toEqual(shown);
+          const moments = options.map((option) => option.date.getTime());
+          expect(new Set(moments).size).toBe(moments.length);
+          dispose();
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it('should apply defaultTime to searched presets without explicit time', () => {
     createRoot((dispose) => {
       const [query] = createSignal('tomorrow');

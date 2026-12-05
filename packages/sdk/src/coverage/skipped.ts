@@ -44,6 +44,10 @@ export const agentHarnessExcluded = [
   'reportAgentSessionAppConnected',
   'claudeSignOut', // Computer account credentials are managed in the app.
   'createComputerScreenTicket', // Browser-only, person-only ticket for a computer's screen.
+  // A teammate's People pane: its owner's read of the agent's private
+  // opinions of people, refused to every program, so never SDK surface.
+  'getTeammatePerson',
+  'listTeammatePeople',
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
@@ -292,6 +296,13 @@ export const emailExcluded = [
   'getReadReceiptPixel',
   'healthCheckLinks',
   'healthHandler',
+  // Interactive account enrollment accepts passwords only in Macro's connection dialog.
+  'imapConnect',
+  // Mail server setup and folder routing belong to the owner's mailbox settings UI.
+  'getImapMailboxSettings',
+  'updateImapMailboxSettings',
+  'imapDiscover',
+  'imapSuggestion',
   'initUser',
   'listBackfillGmail',
   'patchSettings',
@@ -351,8 +362,14 @@ export const scheduledActionExcluded = [
   'scheduledActionHealth',
 ] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
-export const scheduledActionBacklog =
-  [] as const satisfies readonly (keyof ScheduledActionSdk)[];
+export const scheduledActionBacklog = [
+  // Routine AI usage ships behind the app's routine-usage flag; wrap it on
+  // the routine and its runs when that rolls out. The list form is the
+  // routines page's batch read.
+  'getScheduledActionRunUsage',
+  'getScheduledActionUsage',
+  'listScheduledActionsUsage',
+] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
 export const searchExcluded = [
   'simpleUnifiedSearch',

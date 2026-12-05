@@ -40,3 +40,7 @@ crate's financial usage and never recomputes cost.
   against an allowance (enforcement on, billable feature, not the system user,
   no bot's own key), never what it cost.
 - `message_translation` is metered per model attempt, including batch retries.
+- `UsageContext::with_routine` records the routine, run and step a call was
+  made for. Code's calls are stamped by `for_requests` from the credential, so
+  a handler that records in a spawned task spawns it in
+  `agent_correlation::context::capture`.

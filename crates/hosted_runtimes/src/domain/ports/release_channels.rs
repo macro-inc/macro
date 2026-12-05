@@ -77,9 +77,10 @@ pub trait ReleaseChannels: Send + Sync {
     /// and drop its candidate (a channel's first target, or a rollback that
     /// should not wait for a candidate's batches), only while its target is
     /// still `expected` (what the caller read):
-    /// [`ReleaseChannelError::Changed`] when another write set it since. The
-    /// same refusals as [`Self::set_candidate`], and callers check the
-    /// catalog the same way.
+    /// [`ReleaseChannelError::Changed`] when another write set it since.
+    /// `version` may be of any major: the channel's major moves with it.
+    /// [`ReleaseChannelError::BuildMetadata`] as for [`Self::set_candidate`],
+    /// and callers check the catalog the same way.
     fn set_target(
         &self,
         name: &ChannelName,

@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   failure: vi.fn(),
   custom: vi.fn(),
   dismiss: vi.fn(),
-  openAddInboxDialog: vi.fn(),
+  openAddInboxFlow: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }));
@@ -27,8 +27,8 @@ vi.mock('@core/util/platform', async (importOriginal) => ({
   getNativeMobilePlatform: () => undefined,
 }));
 vi.mock('@queries/auth', () => ({ invalidateGithubLinkStatus: vi.fn() }));
-vi.mock('@app/features/inbox/AddInboxDialog', () => ({
-  openAddInboxDialog: mocks.openAddInboxDialog,
+vi.mock('@app/features/inbox/AddInboxFlow', () => ({
+  openAddInboxFlow: mocks.openAddInboxFlow,
 }));
 vi.mock('@app/features/inbox/AdminConsentRequiredDialog', () => ({
   AdminConsentRequiredDialog: () => null,
@@ -37,7 +37,7 @@ vi.mock('@app/features/inbox/ShareInboxConflictDialog', () => ({
   ShareInboxConflictDialog: () => null,
 }));
 vi.mock('@queries/auth/outlook-link', () => ({
-  fetchEmailConnectionProviders: vi.fn(),
+  useEmailConnectionProviders: () => () => undefined,
 }));
 vi.mock('@core/email-link', () => ({
   useEmailLinks: () => ({
@@ -277,7 +277,7 @@ describe('inbox consent return', () => {
     connectAgain.onClick();
 
     expect(mocks.dismiss).toHaveBeenCalledExactlyOnceWith(7);
-    expect(mocks.openAddInboxDialog).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.openAddInboxFlow).toHaveBeenCalledExactlyOnceWith({
       scopes: 'gmail',
     });
   });

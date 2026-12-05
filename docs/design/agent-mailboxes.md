@@ -182,6 +182,25 @@ provider webhook (message.received, signed)
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
+- **A run woken by mail is held in code** (`agent/guards/mail-wake.ts`, a
+  seatbelt rather than a sandbox: it reads tool calls for known shapes). It
+  may tell the owner and reply in the waking mail's thread; it may not change
+  the charter, identity, code or config, touch secrets or vault credentials,
+  land or push, change schedules, post anywhere else, start calls, new email
+  or other runs, sign up, click to pay or delete, work the desktop, or open
+  the mail's own links (their host and path, hashed, ride on the wake's
+  event). Macro's SDK stays open for reading; its writes (a send, a create,
+  a share, a delete) are refused. A script can still write files, spawn a
+  process or fetch on its own, and a site's front page opens even when the
+  mail named it; the guard stops the plain ways and mistakes. One exception:
+  mail Macro let through for an open expectation of the agent's own (its
+  sign-up or sign-in skill registered `{ fromDomain, until }`; the arrival
+  carries `expected`) may be finished with: the run may open that mail's
+  links on the expected domain (or a subdomain) in its browser, enter its
+  code and press the sign-up or confirm button. Paying, deleting, another
+  domain's link, a raw request, a skill rerun and secrets stay refused.
+  A new teammate capability that writes, posts, contacts someone or spends
+  goes in the guard's `deniedFunctions` too.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted

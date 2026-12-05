@@ -33,6 +33,8 @@ export const AiFeature = {
   web_search: 'web_search',
   message_translation: 'message_translation',
   non_billable_agent_session: 'non_billable_agent_session',
+  routine_condition: 'routine_condition',
+  routine_code_upgrade: 'routine_code_upgrade',
   email_draft_reply: 'email_draft_reply',
   email_draft_reply_free: 'email_draft_reply_free',
 } as const;

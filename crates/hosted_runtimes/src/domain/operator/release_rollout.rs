@@ -14,8 +14,7 @@ use semver::Version;
 use crate::domain::release_rollout::{
     BUNDLE_URL_LIFETIME, MAX_IN_FLIGHT, RolloutPlan, RolloutScope, RolloutStart, plan_rollout,
 };
-use crate::domain::runtime_release::RuntimeRelease;
-use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdates};
+use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::service::{Clock, ComputerError};
 
 /// Rolls each release channel's runtime release out to its computers.
@@ -79,6 +78,7 @@ where
                 excluded = Empty,
                 deferred = Empty,
                 unstarted = Empty,
+                guest_busy = Empty,
                 idle = Empty,
                 locked_elsewhere = Empty,
                 changed = Empty,
@@ -177,7 +177,7 @@ where
                 .map(|start| RolloutStart {
                     computer: start.computer,
                     batch: start.batch,
-                    bundle: bundle(&release, url.clone()),
+                    bundle: release.bundle(url.clone()),
                     after: start.after,
                 })
                 .collect();
@@ -365,6 +365,7 @@ fn record_counts(plan: &RolloutPlan) {
     span.record("excluded", plan.counts.excluded);
     span.record("deferred", plan.counts.deferred);
     span.record("unstarted", plan.counts.unstarted);
+    span.record("guest_busy", plan.counts.guest_busy);
 }
 
 /// Record the channel's target and candidate on its span.
@@ -390,15 +391,6 @@ enum PauseSource {
     /// The pass found it paused (by an operator's CLI, or by a pass that
     /// stopped before paging).
     Found,
-}
-
-/// `release`'s bundle, downloaded from `url`.
-fn bundle(release: &RuntimeRelease, url: String) -> RuntimeBundle {
-    RuntimeBundle {
-        version: release.source_sha().to_owned(),
-        digest: release.digest().to_owned(),
-        url,
-    }
 }
 
 #[cfg(test)]
