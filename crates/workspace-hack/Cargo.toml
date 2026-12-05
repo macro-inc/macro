@@ -19,6 +19,7 @@ aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 ahash = { version = "0.8", features = ["serde"] }
 aho-corasick = { version = "1" }
 anyhow = { version = "1" }
+arbitrary = { version = "1", default-features = false, features = ["derive"] }
 arrayvec = { version = "0.7" }
 async-graphql = { version = "7", features = ["chrono", "dataloader"] }
 async-openai = { version = "0.36", features = ["audio", "byot", "chat-completion", "completions", "embedding"] }
@@ -195,6 +196,7 @@ aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 ahash = { version = "0.8", features = ["serde"] }
 aho-corasick = { version = "1" }
 anyhow = { version = "1" }
+arbitrary = { version = "1", default-features = false, features = ["derive"] }
 arrayvec = { version = "0.7" }
 async-graphql = { version = "7", features = ["chrono", "dataloader"] }
 async-openai = { version = "0.36", features = ["audio", "byot", "chat-completion", "completions", "embedding"] }

@@ -22,6 +22,8 @@
 pub mod analyze;
 pub mod ast;
 pub mod diagnostic;
+#[cfg(feature = "generate")]
+pub mod generate;
 pub mod kinds;
 mod parser;
 mod rules;
@@ -34,7 +36,7 @@ pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 pub use kinds::{Kind, Receiver};
 pub use table::{Hint, KindTable, KindTableError, KindTableWarning, Lookup};
 
-pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
+pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS, scan_parenthesis};
 
 /// Parses a program: the grammar of section 2 and its static rules (G1-G8,
 /// S1-S5). Returns the tree, or the diagnostics that refuse the program

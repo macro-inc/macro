@@ -210,6 +210,22 @@ impl Drop for DepthGuard<'_> {
     }
 }
 
+/// How the bracket scan reads the `(` at byte `open` of `src`: the offset of
+/// its `)` and whether `=>` follows it (`None`: no matching `)` found). For
+/// tests that cross-check the scan against the parser's tree.
+#[doc(hidden)]
+pub fn scan_parenthesis(src: &str, open: usize) -> Option<(usize, bool)> {
+    let parser = Parser::new(src);
+    let arrow = parser.after_matching_paren(open) == brackets::AfterParen::Arrow;
+    let close = parser
+        .paren_matches
+        .borrow()
+        .get(&open)
+        .copied()
+        .flatten()?;
+    Some((close, arrow))
+}
+
 /// Parses `src` into a tree, or returns the first error (all missing
 /// semicolons together). Static rules are not checked here.
 pub(crate) fn parse_tree(src: &str) -> Result<Module, Diagnostic> {

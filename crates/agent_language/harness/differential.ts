@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { checkReference } from "./reference.ts";
 import { explainTreeDifference } from "./explain-tree.ts";
 import { denoEmit } from "./deno-tree.ts";
@@ -60,9 +61,12 @@ export async function differential(
       counts.denoChecked++;
       try {
         const emitted = await denoEmit(program.src);
-        emittedTree = printTree(parseTypescript(emitted).file, {
-          unwrapParentheses: true,
-        });
+        emittedTree = printTree(
+          parseTypescript(emitted, ts.ScriptKind.JS).file,
+          {
+            unwrapParentheses: true,
+          },
+        );
         if (result.tree && emittedTree === unwrapTreeParentheses(result.tree)) {
           counts.denoAgreements++;
         } else {

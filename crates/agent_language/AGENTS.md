@@ -34,9 +34,10 @@ implement it exactly; a change to the language starts there.
 - `cargo test -p agent_language` (snapshots: `INSTA_UPDATE=always` then
   review the `.snap` diff; the coverage test fails if a production or a
   parser error code has no test).
-- `cargo clippy -p agent_language --all-targets -- -D warnings`.
-- `cargo run -q -p agent_language --example check -- FILE` renders a
-  program's diagnostics; `--batch` is the JSON-lines contract.
+- `cargo clippy -p agent_language --all-targets --all-features -- -D warnings`.
+- `--example check -- FILE` renders diagnostics (`--batch`: JSON lines).
+- Generated programs, fuzzing (stable, `RUSTC_BOOTSTRAP=1`), mutants, coverage
+  and `just agent-language-all`: [TESTING.md](TESTING.md).
 
 ## Analyzer
 
