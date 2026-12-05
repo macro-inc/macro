@@ -1,0 +1,19 @@
+crates/task_dedup/tests/eval/cases/empty_task_embedding.rs
+  s_dccfb89489780b::t_215644bb9d6378 11-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4b3178fb257c82ef32b5ab72debf2af097962a55",
+  "prompts": {},
+  "sessions": {
+    "s_dccfb89489780b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053a9cb-4b7b-4bb7-8e71-6053b7330396",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
