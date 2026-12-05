@@ -43,20 +43,24 @@ const addressOf = (id: string): string | undefined =>
 export const bareAddress = (value: string): string =>
   (/<([^<>]+)>/.exec(value)?.[1] ?? value).trim().toLowerCase();
 
-/** The recipients of a new email who are outside the team and never mailed the agent. */
+/**
+ * The recipients of a new email who never mailed the agent and are outside
+ * the team. The agent's own mailbox is read first: mail to people who wrote
+ * never reads the team.
+ */
 export const emailOutsiders = async (
   ports: ContactPorts,
   recipients: readonly string[]
 ): Promise<readonly string[]> => {
+  const mailed = await ports.mailedMe();
+  const unmailed = recipients.filter(
+    (recipient) => !mailed.has(bareAddress(recipient))
+  );
+  if (unmailed.length === 0) return [];
   const team = new Set(
     [...(await ports.team()).ids].flatMap((id) => addressOf(id) ?? [])
   );
-  const outside = recipients.filter(
-    (recipient) => !team.has(bareAddress(recipient))
-  );
-  if (outside.length === 0) return [];
-  const mailed = await ports.mailedMe();
-  return outside.filter((recipient) => !mailed.has(bareAddress(recipient)));
+  return unmailed.filter((recipient) => !team.has(bareAddress(recipient)));
 };
 
 /** The channel's members who are outside the team and never posted in it. */

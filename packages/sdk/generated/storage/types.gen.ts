@@ -16476,6 +16476,11 @@ export type MacroUserIdStr = string;
  */
 export type MailReceivedMetadata = {
     /**
+     * The domain the agent said it expects mail from, when only that let
+     * this automated mail wake it; absent otherwise.
+     */
+    expectedFromDomain?: string | null;
+    /**
      * The provider's prompt-injection verdict.
      */
     injectionRisk: InjectionRisk;

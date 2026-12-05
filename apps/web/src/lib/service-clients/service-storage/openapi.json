@@ -61687,6 +61687,10 @@
         "description": "Public body of `mail.received`.",
         "required": ["messageId", "receivedAt", "injectionRisk"],
         "properties": {
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from, when only that let\nthis automated mail wake it; absent otherwise."
+          },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",
             "description": "The provider's prompt-injection verdict."

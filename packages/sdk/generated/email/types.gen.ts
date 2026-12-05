@@ -120,7 +120,7 @@ export type AgentMailboxErrorBody = {
 /**
  * Why a request was refused, stable for callers to match on.
  */
-export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'not_in_channel' | 'send_queue_full' | 'send_in_progress' | 'invalid' | 'provider_rejected' | 'provider_unavailable' | 'internal';
+export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'not_in_channel' | 'send_queue_full' | 'send_in_progress' | 'too_many_expectations' | 'invalid' | 'provider_rejected' | 'provider_unavailable' | 'internal';
 
 /**
  * The caller's mailbox, with the fake-provider notice when there is one.
@@ -1420,6 +1420,22 @@ export type EventType = 'default' | 'out_of_office' | 'focus_time' | 'working_lo
 export type EventVisibility = 'default' | 'public' | 'private' | 'confidential';
 
 /**
+ * Mail the agent expects: automated mail from `fromDomain` or a subdomain
+ * of it wakes the agent until `until`.
+ */
+export type ExpectMailRequest = {
+    /**
+     * The sender's domain, such as `example.com`; a leading `www.` is dropped.
+     */
+    fromDomain: string;
+    /**
+     * When to stop expecting it; at most an hour from now, and later
+     * times are cut to that.
+     */
+    until: string;
+};
+
+/**
  * Physical folder purpose, resolved by the engine.
  */
 export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'trash' | 'junk' | 'other';
@@ -1955,6 +1971,20 @@ export type Login = {
 };
 
 export type MacroUserIdStr = string;
+
+/**
+ * Mail an agent expects from a domain until a time.
+ */
+export type MailExpectation = {
+    /**
+     * The domain the mail comes from; its subdomains count too.
+     */
+    fromDomain: string;
+    /**
+     * When the expectation closes.
+     */
+    until: string;
+};
 
 /**
  * One message as the provider returned it. Its content is untrusted data:
@@ -2869,6 +2899,11 @@ export type WakeArrival = {
      */
     eventId: string;
     /**
+     * The domain the agent said it expects mail from, when only that let
+     * this automated mail wake it; absent otherwise.
+     */
+    expectedFromDomain?: string | null;
+    /**
      * The provider's verdict.
      */
     injectionRisk: InjectionRisk;
@@ -2973,6 +3008,40 @@ export type GetAgentMailboxSendCapsResponses = {
 };
 
 export type GetAgentMailboxSendCapsResponse = GetAgentMailboxSendCapsResponses[keyof GetAgentMailboxSendCapsResponses];
+
+export type ExpectAgentMailboxMailData = {
+    body: ExpectMailRequest;
+    path?: never;
+    query?: never;
+    url: '/email/agent-mailbox/expectations';
+};
+
+export type ExpectAgentMailboxMailErrors = {
+    /**
+     * Not a domain, or `until` is past
+     */
+    400: AgentMailboxErrorBody;
+    403: AgentMailboxErrorBody;
+    /**
+     * Too many open expectations (`too_many_expectations`)
+     */
+    429: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type ExpectAgentMailboxMailError = ExpectAgentMailboxMailErrors[keyof ExpectAgentMailboxMailErrors];
+
+export type ExpectAgentMailboxMailResponses = {
+    /**
+     * Expected until `until`
+     */
+    200: MailExpectation;
+};
+
+export type ExpectAgentMailboxMailResponse = ExpectAgentMailboxMailResponses[keyof ExpectAgentMailboxMailResponses];
 
 export type CreateAgentMailSnapshotData = {
     body: CreateMailSnapshotRequest;
