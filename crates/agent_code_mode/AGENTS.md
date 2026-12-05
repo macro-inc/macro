@@ -44,8 +44,7 @@ wires this crate in `services/agent_harness_service/src/code_mode/`.
   field before a web build that writes it.
 - Invocation attribution is created in the credential issuer; managed MCP
   session provenance comes only from verified request context.
-- Read the turn's `CodeModeKind`, never the flag; flag off must match the
-  `flag_off_typescript.json` snapshots.
+- Read the turn's `CodeModeKind`, never the flag; flag off matches the snapshots.
 
 Docs: `docs/architecture/agent-sdk-guidance.md`,
 `docs/design/public-mcp-code-mode.md`, `docs/architecture/agent-permissions-gate.md`.

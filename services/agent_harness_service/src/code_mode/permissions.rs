@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use agent_code_mode::domain::permission_settings::PermissionSettings;
 use agent_code_mode::domain::{
-    AGENT_PERMISSIONS_FLAG, AllowScope, Analysis, CodeModeError, DeclineReason, Diagnostic,
-    ExecutorSdkRunner, HoldAnswer, HoldOutcome, OwnerRollout, PermissionGate, PermissionHold,
-    PermissionHolds, SdkAnalyzer,
+    AGENT_PERMISSIONS_FLAG, AllowScope, Analysis, CodeModeError, CodeModeKind, CodeModeKinds,
+    DeclineReason, Diagnostic, ExecutorSdkRunner, HoldAnswer, HoldOutcome, ManagedSessions,
+    OwnerRollout, PermissionGate, PermissionHold, PermissionHolds, SdkAnalyzer,
 };
 use agent_egress::domain::approval::{PermissionApprovals, SdkPermissionHold};
 use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
@@ -65,53 +65,108 @@ impl SdkAnalyzer for AnalyzerUnavailable {
 /// The gate's parts and the permission tools' settings, over the real
 /// crates.
 pub struct PermissionParts {
-    /// The gate; absent without a code runner, when a flag-on program is
-    /// refused.
-    pub gate: Option<Arc<PermissionGate>>,
-    /// What `ShowPermissions` and `ChangePermissions` read and change.
-    pub settings: PermissionSettings,
+    catalog: Arc<dyn agent_code_mode::domain::permissions::MethodCatalog>,
+    policies: Arc<dyn agent_code_mode::domain::permissions::AgentPolicies>,
+    holds: Arc<dyn PermissionHolds>,
 }
 
-/// Build the gate over the SDK kind table, the policy store in `pool`, the
-/// owner holds `approvals` keeps, and `executor`. The analyzer is
-/// [`AnalyzerUnavailable`] until the SDK language analyzer is wired.
+impl PermissionParts {
+    /// The gate, running checked programs on `executor`. The analyzer is
+    /// [`AnalyzerUnavailable`] until the SDK language analyzer is wired.
+    pub fn gate(&self, executor: Arc<dyn ProgramExecutor>) -> Arc<PermissionGate> {
+        Arc::new(PermissionGate {
+            analyzer: Arc::new(AnalyzerUnavailable),
+            catalog: Arc::clone(&self.catalog),
+            policies: Arc::clone(&self.policies),
+            holds: Arc::clone(&self.holds),
+            runner: Arc::new(ExecutorSdkRunner(executor)),
+        })
+    }
+
+    /// What `ShowPermissions` and `ChangePermissions` read and change.
+    pub fn settings(&self) -> PermissionSettings {
+        PermissionSettings::new(Arc::clone(&self.policies), Arc::clone(&self.catalog))
+    }
+}
+
+/// The gate's parts over the SDK kind table, the policy store in `pool` and
+/// the owner holds `approvals` keeps.
 pub fn permission_parts<Sessions>(
     pool: sqlx::PgPool,
     sessions: Sessions,
     approvals: Arc<dyn PermissionApprovals>,
-    executor: Option<Arc<dyn ProgramExecutor>>,
 ) -> anyhow::Result<PermissionParts>
 where
     Sessions: AgentSessionRepo + Clone + Send + Sync + 'static,
 {
     let table = sdk_catalog::embedded()?;
-    let catalog: Arc<dyn agent_code_mode::domain::permissions::MethodCatalog> =
-        Arc::new(catalog::KindTableCatalog(table));
-    let policies: Arc<dyn agent_code_mode::domain::permissions::AgentPolicies> =
-        Arc::new(policies::StorePolicies {
+    Ok(PermissionParts {
+        catalog: Arc::new(catalog::KindTableCatalog(table)),
+        policies: Arc::new(policies::StorePolicies {
             permissions: agent_permissions::domain::service::AgentPermissionsService::new(
                 agent_permissions::outbound::pg::PgPolicyStore::new(pool),
                 agent_permissions::outbound::sdk_catalog::from_table(table)?,
                 policies::SessionAgents,
             ),
             sessions: sessions.clone(),
-        });
-    let gate = executor.map(|executor| {
-        Arc::new(PermissionGate {
-            analyzer: Arc::new(AnalyzerUnavailable),
-            catalog: Arc::clone(&catalog),
-            policies: Arc::clone(&policies),
-            holds: Arc::new(EgressPermissionHolds {
-                sessions,
-                approvals,
-            }),
-            runner: Arc::new(ExecutorSdkRunner(executor)),
-        })
-    });
-    Ok(PermissionParts {
-        gate,
-        settings: PermissionSettings::new(policies, catalog),
+        }),
+        holds: Arc::new(EgressPermissionHolds {
+            sessions,
+            approvals,
+        }),
     })
+}
+
+/// Each turn's code-mode kind, bound once the session code mode that keeps
+/// them exists; before that (only during startup), TypeScript.
+#[derive(Default)]
+pub struct LateCodeModeKinds(std::sync::OnceLock<Arc<dyn CodeModeKinds>>);
+
+impl LateCodeModeKinds {
+    /// Read kinds from `kinds` from now on.
+    pub fn bind(&self, kinds: Arc<dyn CodeModeKinds>) {
+        if self.0.set(kinds).is_err() {
+            tracing::warn!("code-mode kinds were already bound");
+        }
+    }
+}
+
+#[async_trait]
+impl CodeModeKinds for LateCodeModeKinds {
+    async fn code_mode_kind(
+        &self,
+        session: agent_session::domain::model::AgentSessionId,
+        owner: &MacroUserIdStr<'static>,
+    ) -> CodeModeKind {
+        match self.0.get() {
+            Some(kinds) => kinds.code_mode_kind(session, owner).await,
+            None => CodeModeKind::TypeScript,
+        }
+    }
+}
+
+/// The managed sessions public-MCP runs are attributed to, from the
+/// session store.
+pub struct StoredSessions<Sessions>(pub Sessions);
+
+#[async_trait]
+impl<Sessions> ManagedSessions for StoredSessions<Sessions>
+where
+    Sessions: AgentSessionRepo + Send + Sync + 'static,
+{
+    async fn session(
+        &self,
+        id: agent_session::domain::model::AgentSessionId,
+    ) -> Result<Option<agent_session::domain::model::AgentSession>, CodeModeError> {
+        match self.0.get(id).await {
+            Ok(session) => Ok(Some(session)),
+            Err(agent_session::domain::error::AgentSessionError::NotFound(_)) => Ok(None),
+            Err(error) => {
+                tracing::error!(error = ?error, "could not read a managed session");
+                Err(CodeModeError::Unavailable)
+            }
+        }
+    }
 }
 
 /// Holds a program for its session owner through the tool approvals every

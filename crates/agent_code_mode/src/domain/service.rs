@@ -986,7 +986,7 @@ pub(super) fn settle_unrun(
 
 /// Reject a permissions program the runner would refuse, before anything
 /// is recorded: the same limits as a TypeScript module, for each piece.
-fn validate_sdk(program: &SdkProgram, timeout_ms: u64) -> Result<(), CodeModeError> {
+pub(super) fn validate_sdk(program: &SdkProgram, timeout_ms: u64) -> Result<(), CodeModeError> {
     let max = Limits::default().max_source_bytes;
     if program.sdk.trim().is_empty()
         || program.sdk.len() > max

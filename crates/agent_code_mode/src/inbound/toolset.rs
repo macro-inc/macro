@@ -42,6 +42,8 @@ pub fn toolset() -> AsyncToolCollection<CodeModeToolContext> {
 
 pub mod permissions;
 
+pub mod user_permissions;
+
 /// The code-mode tools of a turn of `kind`: [`toolset`] when agent
 /// permissions are off, else an `ExecuteCode` that takes `{sdk, module?}`.
 /// The permission tools are listed beside them by the hosts, for

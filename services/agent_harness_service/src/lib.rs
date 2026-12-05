@@ -847,25 +847,49 @@ pub async fn run() -> anyhow::Result<()> {
             suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo::new(pool.clone()),
         ),
     });
+    // Agent permissions over the SDK kind table, the policy store and the
+    // owner holds; each code runner gets its own gate.
+    let permission_parts = code_mode::permissions::permission_parts(
+        pool.clone(),
+        session_repo.clone(),
+        tool_approvals.clone(),
+    )?;
+    // Each turn's code-mode kind is kept by the session code mode, built
+    // below; public-MCP runs attributed to a managed session read it too.
+    let code_mode_kinds = Arc::new(code_mode::permissions::LateCodeModeKinds::default());
     let public_code_mode = match &code_runner {
         Some((_, public, _, _)) => Some(public_mcp::PublicCodeMode {
-            service: Arc::new(agent_code_mode::domain::UserCodeModeService::new(
-                Arc::new(public.clone()),
-                Arc::new(code_mode::UserRunCredentials {
-                    egress: code_egress.clone(),
-                    correlations: agent_correlation::outbound::PgCorrelationRepository(
-                        pool.clone(),
-                    ),
-                    signer: MacroApiTokenSigner::new(
-                        pool.clone(),
-                        config.macro_api_token_issuer.as_ref(),
-                        config.macro_api_token_private_secret_key.as_ref(),
-                    ),
-                    endpoints: code_mode::sdk_endpoints()?,
-                    scopes: Arc::clone(&session_scopes),
+            service: Arc::new(
+                agent_code_mode::domain::UserCodeModeService::new(
+                    Arc::new(public.clone()),
+                    Arc::new(code_mode::UserRunCredentials {
+                        egress: code_egress.clone(),
+                        correlations: agent_correlation::outbound::PgCorrelationRepository(
+                            pool.clone(),
+                        ),
+                        signer: MacroApiTokenSigner::new(
+                            pool.clone(),
+                            config.macro_api_token_issuer.as_ref(),
+                            config.macro_api_token_private_secret_key.as_ref(),
+                        ),
+                        endpoints: code_mode::sdk_endpoints()?,
+                        scopes: Arc::clone(&session_scopes),
+                    }),
+                    Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
+                )
+                // A run attributed to a managed session (macrod's) follows that
+                // session's turn: flag on, it is gated and held there.
+                .with_permissions(agent_code_mode::domain::UserPermissions {
+                    sessions: Arc::new(code_mode::permissions::StoredSessions(
+                        session_repo.clone(),
+                    )),
+                    turns: Arc::new(agent_code_mode::outbound::turns::SessionTurns(
+                        session_repo.clone(),
+                    )),
+                    kinds: code_mode_kinds.clone(),
+                    gate: Some(permission_parts.gate(Arc::new(public.clone()))),
                 }),
-                Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
-            )),
+            ),
         }),
         None => None,
     };
@@ -971,17 +995,9 @@ pub async fn run() -> anyhow::Result<()> {
         agent_code_mode::domain::ui_commands::NavigableRoutes::generated()
             .context("the generated agent route table does not parse")?,
     );
-    // Agent permissions over the SDK kind table, the policy store, the
-    // owner holds and the code runner.
-    let permission_parts = code_mode::permissions::permission_parts(
-        pool.clone(),
-        session_repo.clone(),
-        tool_approvals.clone(),
-        code_executor.clone(),
-    )?;
     let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> = Arc::new(
         agent_code_mode::domain::CodeModeService::new(
-            code_executor,
+            code_executor.clone(),
             Arc::new(code_mode::RunCredentials {
                 egress: code_egress.clone(),
                 correlations: agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
@@ -1011,9 +1027,12 @@ pub async fn run() -> anyhow::Result<()> {
             Arc::new(code_mode::permissions::PermissionsFlag(
                 feature_flags.clone(),
             )),
-            permission_parts.gate.clone(),
+            code_executor
+                .clone()
+                .map(|executor| permission_parts.gate(executor)),
         ),
     );
+    code_mode_kinds.bind(code_mode.clone());
     let session_metadata_realtime = SessionListRealtime::new(
         ConnectionGatewayAgentSessionRealtime::new(
             connection_gateway.clone(),
@@ -1086,7 +1105,7 @@ pub async fn run() -> anyhow::Result<()> {
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
             app_url: macro_service_urls::AppServiceUrl::new()?.as_str().into(),
-            permissions: Some(permission_parts.settings.clone()),
+            permissions: Some(permission_parts.settings()),
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
