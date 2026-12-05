@@ -827,6 +827,7 @@ test('S16 holding Enter never runs ahead of the pages and windows it waits for',
   await typeTerm(page, 'alpha');
   await expect.poll(() => countText(page), { timeout: 10_000 }).toMatch(/\+$/);
   const samples: { t: number; at: number; pages: number }[] = [];
+  const holdStart = log.length;
   const started = Date.now();
   await page.keyboard.down('Enter');
   while (Date.now() - started < 8000) {
@@ -841,6 +842,7 @@ test('S16 holding Enter never runs ahead of the pages and windows it waits for',
   }
   await page.keyboard.up('Enter');
   const atRelease = Number((await countText(page)).split(' of ')[0]);
+  const windowsWhileHeld = timelines(log, holdStart).length;
   await page.waitForTimeout(3000);
   const afterRelease = Number((await countText(page)).split(' of ')[0]);
   let maxJump = 0;
@@ -856,6 +858,8 @@ test('S16 holding Enter never runs ahead of the pages and windows it waits for',
     repeatsSent: samples.length,
     reached: atRelease,
     pagesRead: searches(log).length,
+    windowsLoadedWhileHeld: windowsWhileHeld,
+    windowsAfterRelease: timelines(log, holdStart).length - windowsWhileHeld,
     maxJumpBetweenRepeats: maxJump,
     maxJumpAtAPageArrival: jumpAtPage,
     movedAfterRelease: afterRelease - atRelease,

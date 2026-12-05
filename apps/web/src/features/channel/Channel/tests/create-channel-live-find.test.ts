@@ -421,24 +421,6 @@ describe('channel find as you type', () => {
     harness.dispose();
   });
 
-  it('drops a held key’s repeats back while the match it moved to loads', async () => {
-    const harness = mount(client, timelineKey, {}, [], {
-      loaded: false,
-      prefetchAround: () => new Promise<void>(() => {}),
-    });
-    const { find } = harness;
-    find.open();
-    find.setQuery('budget');
-    find.next();
-    find.next();
-    expect(find.activeIndex()).toBe(2);
-    find.previous({ repeat: true });
-    expect(find.activeIndex()).toBe(2);
-    find.previous();
-    expect(find.activeIndex()).toBe(1);
-    harness.dispose();
-  });
-
   it('moves nothing after a held key is let go at the end of the known matches', async () => {
     const harness = mount(client, timelineKey, {
       words: { budget: [hit(12, 11), hit(10), hit(9), hit(8)] },
@@ -516,7 +498,8 @@ describe('a step to a match outside the loaded window', () => {
     harness.dispose();
   });
 
-  it('loads only the latest step’s window: a held key waits for it, and a new press drops the old one', async () => {
+  it('loads only the window of the match a held key rests on, stopping the one it moved past', async () => {
+    vi.useFakeTimers();
     const finishes: (() => void)[] = [];
     const prefetchAround = vi.fn(
       (_aroundId: string) =>
@@ -531,25 +514,25 @@ describe('a step to a match outside the loaded window', () => {
     const { find } = harness;
     find.open();
     find.setQuery('budget');
+    // A press loads its match's window at once.
     find.next();
-    // Repeats while its window loads go nowhere.
+    expect(prefetchAround).toHaveBeenCalledWith(id(11));
+    const loadsBefore = prefetchAround.mock.calls.length;
+    // The held key moves on through the matches, loading none of them.
     find.next({ repeat: true });
-    find.next({ repeat: true });
-    expect(find.activeIndex()).toBe(1);
-    // Its own window once (the next match's warms one window ahead).
-    expect(
-      prefetchAround.mock.calls.filter(([aroundId]) => aroundId === id(11))
-    ).toHaveLength(1);
-    // A new press moves on, and the window it moved past stops loading.
-    find.next();
     expect(find.activeIndex()).toBe(2);
     expect(cancelAround).toHaveBeenCalledWith(id(11));
+    expect(prefetchAround).toHaveBeenCalledTimes(loadsBefore);
+    // Let go: the match it rests on loads, and the channel moves there once.
+    await vi.advanceTimersByTimeAsync(200);
+    expect(prefetchAround).toHaveBeenLastCalledWith(id(10));
     for (const finish of finishes) finish();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(harness.goToMessage).toHaveBeenCalledTimes(1);
     expect(harness.goToMessage).toHaveBeenLastCalledWith(id(10));
+    expect(find.activeIndex()).toBe(2);
     harness.dispose();
+    vi.useRealTimers();
   });
 
   it('moves once its window has loaded', async () => {
