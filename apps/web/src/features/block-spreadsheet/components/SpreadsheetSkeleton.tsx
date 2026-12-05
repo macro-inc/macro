@@ -52,7 +52,7 @@ export function SpreadsheetSkeleton(props: { label?: string }) {
           )}
         </For>
       </div>
-      <div class="skeleton-shimmer min-h-0 flex-1" aria-hidden="true">
+      <div class="min-h-0 flex-1" aria-hidden="true">
         <For each={ROWS}>
           {(row) => (
             <div class="flex" style={{ height: `${ROW_HEIGHT}px` }}>
@@ -73,7 +73,7 @@ export function SpreadsheetSkeleton(props: { label?: string }) {
                     >
                       {bar && (
                         <div
-                          class="rounded-full bg-skeleton"
+                          class="skeleton rounded-full"
                           classList={{ 'h-2.5': row === 0, 'h-2': row > 0 }}
                           style={{ width: `${bar.width}%` }}
                         />

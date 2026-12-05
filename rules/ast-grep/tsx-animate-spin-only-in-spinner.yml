@@ -1,0 +1,14 @@
+id: tsx-animate-spin-only-in-spinner
+language: tsx
+severity: warning
+message: Spin only inside `@ui` `Spinner`; use `Spinner` or `Button loading` for actions and `Skeleton` for content.
+note: |-
+  Rule FE-68 in .agents/rules/web/design-system.md. One spinner keeps one
+  size, track, and reduced-motion behavior.
+files:
+  - apps/web/src/**
+ignores:
+  - apps/web/src/components/ui/components/Spinner.tsx
+rule:
+  kind: string_fragment
+  regex: (^|\s)([\w-]+:)*animate-spin(\s|$)

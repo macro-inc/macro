@@ -1,23 +1,17 @@
-import { cn } from '@ui';
-import { createSignal, onCleanup, onMount, type ParentProps } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { cn } from '@ui/utils/classname';
+import type { ParentProps } from 'solid-js';
 
+/** @deprecated Use `Skeleton.Root` from `@ui`. */
 function Root(props: ParentProps<{ label: string; class?: string }>) {
-  const [visible, setVisible] = createSignal(false);
-  onMount(() => {
-    const timeout = window.setTimeout(() => setVisible(true), 150);
-    onCleanup(() => window.clearTimeout(timeout));
-  });
-
   return (
-    <div role="status" aria-label={props.label} class={props.class}>
-      <span class="sr-only">{props.label}</span>
-      <div aria-hidden="true" classList={{ invisible: !visible() }}>
-        {props.children}
-      </div>
-    </div>
+    <Skeleton.Root label={props.label} class={props.class}>
+      {props.children}
+    </Skeleton.Root>
   );
 }
 
+/** @deprecated Use `Skeleton.Row` from `@ui`. */
 function Row(props: ParentProps<{ class?: string }>) {
   return (
     <div
@@ -31,13 +25,18 @@ function Row(props: ParentProps<{ class?: string }>) {
   );
 }
 
+/** @deprecated Use `Skeleton.Line` or `Skeleton.Box` from `@ui`. */
 function Bar(props: { class?: string }) {
   return (
     <div
-      class={cn('skeleton-shimmer h-2.5 rounded-full bg-skeleton', props.class)}
+      aria-hidden="true"
+      class={cn('skeleton h-2.5 rounded-full', props.class)}
     />
   );
 }
 
-/** Decorative list geometry; the caller owns loading and pagination state. */
+/**
+ * Decorative list geometry; the caller owns loading and pagination state.
+ * @deprecated Compatibility shim over `Skeleton` from `@ui`; migrate callers.
+ */
 export const ListSkeleton = { Root, Row, Bar };
