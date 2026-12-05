@@ -11,10 +11,11 @@ use axum::{
 use email_core::mailbox::imap_connection::{
     ImapConnectRequest, ImapConnectionError, ImapConnectionOffer,
 };
-use macro_authorization::{
-    AccountHolderOrInternal, CredentialAttribution, CredentialOrigin, MacroAuthorizationExtractor,
-    is_program_run,
-};
+use macro_authorization_core::models::CredentialAttribution;
+use macro_authorization_core::models::CredentialOrigin;
+use macro_authorization_inbound::AccountHolderOrInternal;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
+use macro_authorization_inbound::is_program_run;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -166,7 +167,7 @@ impl IntoResponse for ConnectionError {
     operation_id = "imap_suggestion",
     responses(
         (status = 200, body = ImapSuggestion),
-        (status = 401, body = model::response::ErrorResponse),
+        (status = 401, body = shared_types::response::ErrorResponse),
         (status = 503, body = ImapConnectionErrorResponse)
     )
 )]
@@ -188,7 +189,7 @@ pub(crate) async fn suggestion(
     operation_id = "imap_discover",
     responses(
         (status = 200, body = imap_engine_core::models::Discovery),
-        (status = 401, body = model::response::ErrorResponse),
+        (status = 401, body = shared_types::response::ErrorResponse),
         (status = 403, body = ImapConnectionErrorResponse),
         (status = 429, body = ImapConnectionErrorResponse,
             headers(("Retry-After" = u32, description = "Minimum retry delay in seconds"))),

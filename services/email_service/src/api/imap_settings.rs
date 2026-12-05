@@ -8,7 +8,8 @@ use axum::{
     extract::{Path, State},
 };
 use email_core::mailbox::imap_settings::{AccountMailSettings, UpdateFolderSettings};
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
+use macro_authorization_inbound::AccountHolderOrInternal;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
 use uuid::Uuid;
 
 #[utoipa::path(

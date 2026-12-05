@@ -4,7 +4,7 @@ use email_core::inbox_entitlement::InboxConnectionFacts;
 use email_core::mailbox::imap_connection::*;
 use email_core::models::UserProvider;
 use imap_engine_core::{
-    inbound::ImapAccounts,
+    inbound_ports::ImapAccounts,
     models::{Binding, ConnectRequest, Discovery, Verification, VerifyRequest},
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -19,7 +19,7 @@ use uuid::Uuid;
 pub struct PgImapConnections(pub PgPool);
 
 pub(super) fn failure(error: sqlx::Error) -> ImapConnectionError {
-    tracing::error!(error=?email_core::mailbox::DatabaseFailure::from(&error),"IMAP connection persistence failed");
+    tracing::error!(error=?email_outbound::mailbox_pg::database_failure(&error),"IMAP connection persistence failed");
     ImapConnectionError::Unavailable
 }
 

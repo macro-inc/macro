@@ -1,18 +1,16 @@
 //! The in-process IMAP engine: one per email process, on its own small pool.
 use crate::config::Config;
-use imap_engine::{
-    domain::{
-        ports::Notifier,
-        service::{Engine, RuntimePorts, VerificationScopeKey},
-    },
-    outbound::{
-        crypto::KmsCipher,
-        discovery::MailDiscovery,
-        network::{Connector, LocalEndpoints},
-        postgres::{PgConfigurationFeed, PgRepository},
-        protocol::ProtocolTransport,
-    },
-};
+use imap_engine_core::ports::Notifier;
+use imap_engine_core::service::Engine;
+use imap_engine_core::service::RuntimePorts;
+use imap_engine_core::service::VerificationScopeKey;
+use imap_engine_outbound::crypto::KmsCipher;
+use imap_engine_outbound::discovery::MailDiscovery;
+use imap_engine_outbound::network::Connector;
+use imap_engine_outbound::network::LocalEndpoints;
+use imap_engine_outbound::postgres::PgConfigurationFeed;
+use imap_engine_outbound::postgres::PgRepository;
+use imap_engine_outbound::protocol::ProtocolTransport;
 use macro_env::Environment;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::{sync::Arc, time::Duration};

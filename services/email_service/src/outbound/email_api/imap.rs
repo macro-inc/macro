@@ -7,7 +7,7 @@ use email_core::mailbox::{
     credentials::{CredentialHealth, MailboxCredentialHealthRepository},
     projection::MailboxAttachmentAccess,
 };
-use imap_engine_core::{inbound::ImapEngine, models};
+use imap_engine_core::{inbound_ports::ImapEngine, models};
 use std::sync::Arc;
 
 mod drafts;

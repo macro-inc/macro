@@ -14,7 +14,6 @@ use email_api_client_core::{
     service::{EmailApiClientServiceImpl, mailbox::MailboxApiService},
 };
 use email_api_client_outbound::GmailApiClientRepository;
-use email_api_client_outbound::GmailApiClientRepository;
 use email_core::mailbox::{MailboxError, MailboxKey};
 use email_core::recent_inbox::{
     RecentInboxMailbox, RecentInboxMailboxes, RecentInboxReadError, RecentInboxReader,
