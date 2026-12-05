@@ -284,6 +284,8 @@ saves the event without a link and offers a separate Retry action.
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
 creation kind, date summary, description, guests, call, location, and calendar summary.
 Date, guest, and calendar groups stay expanded for the current composer session.
+Opening a date or calendar summary transfers keyboard focus to its first enabled
+control. Both date endpoints remain available, including on same-day events.
 The compact title overlays scrolling without shifting
 content. Title Enter saves without inserting a line. Description and Location use
 the same plain-rest/filled-edit states as desktop and have no removal affordance.
@@ -306,7 +308,8 @@ replace the camera. Leading icons align with the first line; actions stay center
 Time pills open hour/minute wheels, with AM/PM when applicable. Settlement applies
 values; arrows step rows. Hours carry across noon/midnight; off-step minutes survive
 until changed. Start changes preserve duration and end changes require a positive
-range. The shared All day switch hides clocks/Time zone and restores times when
+range. Invalid end-wheel values stay visible with a range error and cannot be
+saved; they are not silently clamped. The shared All day switch hides clocks/Time zone and restores times when
 switched off. Only one picker remains open. Recurring phone edits use the same
 Save-button scope menu; eligible forwarding sits to its left in the fixed footer.
 Agent drafts share the all-day control and field surfaces; they create events,

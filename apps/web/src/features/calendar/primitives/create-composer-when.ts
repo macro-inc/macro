@@ -10,16 +10,9 @@ import {
   withLocalTime,
 } from '@app/components/date-time-range/time-options';
 import { moveTimedRange } from '@app/components/date-time-range/time-range';
-import { TIME_WHEEL_MINUTE_STEP } from '@app/components/date-time-range/time-wheel';
 import { beginInteraction } from '@app/observability/flow';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
-import {
-  addMinutes,
-  differenceInCalendarDays,
-  format,
-  isValid,
-  parseISO,
-} from 'date-fns';
+import { differenceInCalendarDays, isValid, parseISO } from 'date-fns';
 import { createStore } from 'solid-js/store';
 import type { PhoneMenuId } from './phone-menu-pattern';
 
@@ -80,11 +73,7 @@ export function createComposerWhen(options: {
   };
   const end = (value: string) => {
     const range = options.range;
-    if (
-      range.endDisabled ||
-      (range.allDay ? value < range.start : value <= range.start)
-    )
-      return;
+    if (range.endDisabled) return;
     setState({ endChosen: true, chosenRevision: options.detailsRevision?.() });
     range.onEndChange(value);
   };
@@ -169,12 +158,7 @@ export function createComposerWhen(options: {
         options.setRange(next.start, next.end);
         return;
       }
-      const value = withLocalTime(range.end, time);
-      const minimum = format(
-        addMinutes(currentStart, TIME_WHEEL_MINUTE_STEP),
-        "yyyy-MM-dd'T'HH:mm"
-      );
-      end(value < minimum ? minimum : value);
+      end(withLocalTime(range.end, time));
     } finally {
       interaction.end();
     }

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { createRoot } from 'solid-js';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { createComposerWhen } from '../../primitives/create-composer-when';
+import { createCalendarEventFormController } from './create-calendar-event-form-controller';
 import {
   buildEventTime,
   calendarSelectionToEditorInitialValues,
@@ -102,6 +105,61 @@ describe('all-day clock restoration', () => {
     ).toMatchObject({ start: '2026-08-25T11:00', end: '2026-08-25T12:00' });
   });
 });
+describe('composer end selection', () => {
+  it('preserves invalid wheel values until the user corrects the range', () => {
+    const { controller, when } = createRoot((dispose) => {
+      onTestFinished(dispose);
+      const controller = createCalendarEventFormController({
+        initialValue: {
+          ...defaultEditorInitialValues(NOW),
+          title: 'Timed event',
+          calendarId: 'calendar-1',
+          start: '2026-08-25T09:00',
+          end: '2026-08-25T10:00',
+        },
+        calendarOptions: () => [
+          { id: 'calendar-1', label: 'Calendar', color: '#000000' },
+        ],
+        guestOptions: () => [],
+      });
+      const when = createComposerWhen({
+        range: {
+          subject: 'event',
+          get start() {
+            return controller.state().start;
+          },
+          get end() {
+            return controller.state().end;
+          },
+          get allDay() {
+            return controller.state().allDay;
+          },
+          onStartChange: controller.setStart,
+          onEndChange: controller.setEnd,
+        },
+        setRange: controller.setRange,
+        setAllDay: controller.setAllDay,
+      });
+      return { controller, when };
+    });
+
+    when.chooseWheelTime('end', '08:00');
+    expect(controller.state().end).toBe('2026-08-25T08:00');
+    expect(controller.dateRangeError()).toBeDefined();
+    expect(controller.canSave()).toBe(false);
+
+    when.chooseWheelTime('end', '09:00');
+    expect(controller.state().end).toBe('2026-08-25T09:00');
+    expect(controller.dateRangeError()).toBeDefined();
+    expect(controller.canSave()).toBe(false);
+
+    when.chooseDate('end', new Date(2026, 7, 26));
+    expect(controller.state().end).toBe('2026-08-26T09:00');
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+  });
+});
+
 describe('eventHasEnded', () => {
   it('treats a finished timed range as past', () => {
     expect(

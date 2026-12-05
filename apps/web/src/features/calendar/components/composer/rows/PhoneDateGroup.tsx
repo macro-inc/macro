@@ -21,6 +21,7 @@ import { whenSummary } from '../../../core/when-summary';
 import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
 import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 import { revealWhenPicker } from '../../../primitives/reveal-when-picker';
+import { focusFirstControl } from '../../../utils/composer-focus';
 import { useCalendarPreferences } from '../../../utils/preferences';
 import { MobileComposerRecurrence } from '../../../views/composer/mobile/MobileComposerRecurrence';
 import { MobileComposerTimeZone } from '../../../views/composer/mobile/MobileComposerTimeZone';
@@ -127,7 +128,12 @@ export function PhoneDateGroup(props: {
                 ]
                   .filter(Boolean)
                   .join(', ')}
-                onOpen={() => setOpen(true)}
+                onOpen={() => {
+                  setOpen(true);
+                  queueMicrotask(() => {
+                    if (group?.isConnected) focusFirstControl(group);
+                  });
+                }}
               />
             </SheetRow>
           }
@@ -139,13 +145,7 @@ export function PhoneDateGroup(props: {
                 <PhoneTimePill endpoint="start" controls={startId} />
               </Show>
               <ArrowIcon class="size-4 shrink-0 text-ink-muted" />
-              <Show
-                when={
-                  model.state().allDay || datePart('start') !== datePart('end')
-                }
-              >
-                <WhenDate endpoint="end" desktop />
-              </Show>
+              <WhenDate endpoint="end" desktop />
               <Show when={!model.state().allDay}>
                 <PhoneTimePill endpoint="end" controls={endId} />
               </Show>
