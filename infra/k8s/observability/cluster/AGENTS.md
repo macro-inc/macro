@@ -27,6 +27,8 @@ contract with `../aws/`; alert rules, SLOs and dashboards live in
 - Applications have no resources finalizer: a deleted module's workloads stay.
 - Backend replicas spread one per zone on zonal gp3 volumes; a drained node's
   replica can move only to the other node in its zone.
+- Loki queries share the ingesters' memory: cap `max_concurrent`,
+  `tsdb_max_query_parallelism` and `max_chunk_batch_size`, not just the limit.
 - Mimir is hand-written (`modules/backends/mimir.nix`). Recording rules go in
   `macro.backends.mimir.ruleNamespaces` (`nix run .#validate`); alert rules go
   in the host stack, never here.

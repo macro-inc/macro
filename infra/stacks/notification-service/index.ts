@@ -14,7 +14,7 @@ import {
 import { get_coparse_api_vpc } from '../../packages/vpc';
 import { PushNotificationEventHandler } from './push';
 import { NotificationRetention } from './retention';
-import { NotificationService } from './service';
+import { NotificationEmailEvents, NotificationService } from './service';
 
 const tags = {
   environment: stack,
@@ -207,3 +207,11 @@ new NotificationService('notification-service', {
 export const notificationServiceUrl = getServiceUrl(
   ServiceUrl.NOTIFICATION_SERVICE_URL
 );
+
+// Set SES_CONFIGURATION_SET in the prd Doppler config to this name once it is
+// deployed; until then notification emails send without a configuration set.
+export const notificationEmailConfigurationSetName =
+  stack === 'prod'
+    ? new NotificationEmailEvents('notification-email-events', { tags })
+        .configurationSetName
+    : undefined;

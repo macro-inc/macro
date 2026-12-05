@@ -13,6 +13,10 @@ method.
 
 ## Gotchas
 
+- Batch channel previews parse canonical UUIDs and query at most 500 IDs per
+  statement under a timeout; keep the UUID column uncast and membership EXISTS
+  fenced so generic plans probe only the requested channel and user keys.
+
 - Every message write goes through this crate's domain service; don't add a
   parallel message path elsewhere.
 - Channel deletion is authorized only in `ChannelServiceImpl::delete_channel`,

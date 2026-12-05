@@ -204,9 +204,10 @@ a conventional iPhone; old native binaries retain the existing bottom dock.
 In the Android app, Back first hides the keyboard, then dismisses the active
 menu/drawer, then offers the press to the active view, then returns through
 mobile pane history. Root Back backgrounds the app. A view that claims Back gets
-it before history: in the mobile email composer, Back on an edited draft opens
-**Draft options** with **Delete Draft** and **Save Draft** rather than leaving,
-exactly as the pane's back button does. Check that a canceled predictive Back
+it before history: in the mobile new-email composer, Back on an edited draft
+opens **Draft options** with **Delete Draft** and **Save Draft** rather than
+leaving, exactly as the pane's back button does; the full-screen reply saves
+its draft and closes, as its back button does. Check that a canceled predictive Back
 gesture leaves the current screen and draft untouched. After changing orientation or window size, focused inputs and
 sheet actions should stay above the keyboard without an extra blank keyboard-sized
 gap. Font-size and display-size changes should retain the active draft and update
@@ -2004,6 +2005,11 @@ earlier ones. Partial local contacts never trigger a remote suggestion search. T
 and many recent tasks containing “task”: the project should appear in the first
 preview rows and stay near the top in **View all**. Select it with Enter or a
 phone tap and confirm a project mention is inserted.
+
+Where list-aware contact reading is enabled, personal mention windows rank
+teammates first, then interacted or invited contacts, then connected Gmail,
+Outlook and IMAP inbox contacts. IMAP shares the inbox group in server search
+and local picker priority.
 
 Document, project and call discussion composers (including replies and edits)
 use the same paged personal directory. Channel people remain participant-scoped,
