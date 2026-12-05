@@ -551,6 +551,7 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
                 deployment: crate::domain::fakes::deployment(),
                 traceparent: None,
                 role: crate::domain::enrollment::ComputerRole::Person,
+                guest_secret: None,
             },
             true,
         )]

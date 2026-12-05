@@ -484,14 +484,15 @@ keys, Home and End move between sections, and Enter or Space opens one.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
 company), and **Emails** says the emails are hidden. Restoring a person loads them
-in place, without a reload, unless their company's email sync is off. A person whose company has email sync off, as a company
-restore leaves it, gets no **Recent emails**, and **Emails** says sync is disabled
+in place, without a reload, unless their company's email sync is off. A person whose company has email sync off gets no **Recent emails**, and **Emails** says sync is disabled
 for their company.
 
 Company archive archives all its people and turns off team email sync. Restoring the
 company requires an explicit confirmation: every person is restored, including those
-archived individually, while email syncing stays off. The app has no control to turn
-it back on; the SDK's `company.setEmailSync` does. A person whose company is archived offers **Open company**
+archived individually. Restore turns email sync back on unless a company domain
+or its parent is explicitly blocked for the team, and queues earlier mail using
+existing personal consent. Verify company **Recent emails**, company **Emails**,
+and person **Emails** load again without a reload. A person whose company is archived offers **Open company**
 so that restoration happens there first. Unfiled people restore directly. Company row
 **Archive / Restore** actions also confirm the cascade. Both information panels, on
 desktop and in the phone **Show details** sheet, list **Record details**, then

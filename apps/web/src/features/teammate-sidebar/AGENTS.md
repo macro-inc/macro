@@ -37,9 +37,9 @@ identity header, status, and lazy panes (Tasks, Computer, Costs, Mail, People, A
   header account-manager controls turn off; the Access pane owns that row.
 - Saving a drawn face sends `portrait` + `avatarUrl`; an image upload sends
   `portrait: null`.
-- People (`views/panes/people-pane.tsx`) is a dev-only read-only mock behind
-  `ENABLE_TEAMMATE_PEOPLE`, backed by `PeopleSource` (`queries/people-fixture.ts`)
-  and visible only to `TeamAgent.createdBy`.
+- People (owner only, `useAgentOwner`; `enable-teammate-people`) reads the harness via
+  `queries/harness-people-source.ts`: unknown acts, channels and reasons fall back,
+  never error; only `unavailable` offers Try again (`docs/agent-guide/channels.md`).
 
 ## Checks
 
@@ -47,3 +47,4 @@ From `apps/web`:
 
 - `bun run test src/features/teammate-sidebar`
 - `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`
+  (`?pane=people&people=empty|asleep|outdated|notyet|notfound|unavailable|failed`, `?viewer=member`)

@@ -843,6 +843,7 @@ dependencies = [
  "task_date_firings",
  "team_agents",
  "teammate_billing",
+ "teammate_guest_protocol",
  "teammate_work_log",
  "teammates_control",
  "teams",
@@ -5386,7 +5387,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -5423,7 +5423,6 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "utoipa",
- "workspace-hack",
 ]
 
 [[package]]
@@ -7898,6 +7897,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12a0bb14ac04a9fcf170d0bbbef949b44cc492f4452bd20c095636956f653642"
 
 [[package]]
+name = "egress_guard"
+version = "0.1.0"
+dependencies = [
+ "workspace-hack",
+]
+
+[[package]]
 name = "either"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9168,7 +9174,6 @@ dependencies = [
  "tokio-tungstenite 0.28.0",
  "tracing",
  "utoipa",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -10065,6 +10070,7 @@ dependencies = [
  "graphql_common",
  "macro_user_id",
  "model-entity",
+ "model_owner",
  "models_pagination",
  "serde",
  "serde_json",
@@ -11132,6 +11138,7 @@ dependencies = [
  "futures",
  "harness_id",
  "harnesses",
+ "hex",
  "macro_authorization",
  "macro_aws_config",
  "macro_db_migrator",
@@ -11145,10 +11152,12 @@ dependencies = [
  "opentelemetry_sdk",
  "pairing_id",
  "proptest",
+ "rand 0.9.4",
  "rootcause",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
  "teammate_guest_protocol",
@@ -12214,6 +12223,7 @@ dependencies = [
  "mockall",
  "model-entity",
  "model-error-response",
+ "model_owner",
  "model_user",
  "models_permissions",
  "models_properties",
@@ -12518,6 +12528,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 name = "jev"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "ai_billing",
  "ai_usage",
  "async-trait",
@@ -16262,7 +16273,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -21979,6 +21989,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "serde_repr",
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
@@ -22032,7 +22043,6 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -22058,26 +22068,50 @@ dependencies = [
 name = "teammates_admin"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "clap",
+ "computer_id",
+ "computer_types",
+ "firecracker_host_api",
+ "futures",
  "hosted_runtimes",
+ "http 1.4.0",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
+ "nom 8.0.0",
+ "opentelemetry",
+ "opentelemetry-http",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
+ "rustix 1.1.6",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "team_agents",
+ "teammate_guest_protocol",
  "teammates_control",
+ "tempfile",
+ "thiserror 2.0.18",
  "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
  "uuid",
- "workspace-hack",
  "zeroize",
+ "zstd",
 ]
 
 [[package]]
