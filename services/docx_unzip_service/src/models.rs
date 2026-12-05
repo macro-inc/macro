@@ -1,12 +1,12 @@
 use std::borrow::Cow;
 
 use anyhow::Context;
-use model::document::SaveBomPart;
 use model_owner::Owner;
 use s3_key::{
     UPGRADED_DOCUMENT_FILE_NAME, build_docx_staging_bucket_document_key,
     build_docx_staging_bucket_upgraded_key,
 };
+use shared_types::document::SaveBomPart;
 
 /// The parts of a DOCX staging bucket key:
 /// `{owner}/{document_id}/{document_bom_id}.docx` for an upload, and

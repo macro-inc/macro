@@ -12,18 +12,15 @@ clippy_sync_service() {
     -A clippy::collapsible_if
 }
 
-# Most of soup's dependents build it without `outbound` (no features, or
-# `ports` alone), where helpers only the service or the Postgres repository
-# call are dead code that --all-features hides.
-clippy_soup_without_outbound() {
-  cargo clippy -p soup --no-default-features
-  cargo clippy -p soup --no-default-features --features ports
+# Lint the Soup core in its minimal configuration as well as with schema and tools.
+clippy_soup_core() {
+  cargo clippy -p soup_core --no-default-features
 }
 
 if [ -z "$packages" ] || [ "$packages" = "all" ]; then
   cargo clippy --workspace --all-features --exclude sync_service
   clippy_sync_service
-  clippy_soup_without_outbound
+  clippy_soup_core
   exit 0
 fi
 
@@ -41,7 +38,7 @@ for p in $packages; do
   else
     pkg_args+=(-p "$p")
   fi
-  if [ "$p" = "soup" ]; then
+  if [ "$p" = "soup_core" ]; then
     soup=true
   fi
 done
@@ -55,5 +52,5 @@ if [ "$sync" = true ]; then
 fi
 
 if [ "$soup" = true ]; then
-  clippy_soup_without_outbound
+  clippy_soup_core
 fi

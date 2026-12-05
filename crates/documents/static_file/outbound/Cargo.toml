@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "static_file_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+mime = { workspace = true }
+reqwest = { workspace = true }
+static_file_core = { workspace = true, default-features = false }

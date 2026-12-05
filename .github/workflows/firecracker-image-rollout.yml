@@ -271,9 +271,8 @@ jobs:
           printf 'sha256=%s\n' "$digest" >>"$GITHUB_OUTPUT"
         shell: bash
         env:
-          CLI_PACKAGE: hosted_runtimes
+          CLI_PACKAGE: hosted_runtimes_cli
           CLI_BIN: image-upgrade
-          CLI_FEATURE: image-upgrade-cli
       - name: Upload firecracker-image-cli artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

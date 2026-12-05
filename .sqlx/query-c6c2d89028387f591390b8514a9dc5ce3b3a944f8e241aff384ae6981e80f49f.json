@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            member.team_id AS \"team_id?\",\n            member.team_role AS \"team_role?: crate::sql_types::TeamRole\",\n            member.crm_allowed AS \"crm_allowed?\",\n            (\n                SELECT max(grant_row.access_level)\n                FROM (\n                    SELECT ea.access_level, ea.source_id, ea.source_type\n                    FROM entity_access ea\n                    WHERE ea.entity_id = $1 AND ea.entity_type = 'crm_pipeline'\n                    OFFSET 0\n                ) grant_row\n                WHERE grant_row.source_id = $2\n                   OR (member.crm_allowed AND grant_row.source_id = member.team_id::text)\n                   OR EXISTS (\n                       SELECT 1 FROM comms_channel_participants cp\n                       WHERE cp.channel_id = CASE WHEN grant_row.source_type = 'channel'\n                                                  THEN grant_row.source_id::uuid END\n                         AND cp.user_id = $2\n                         AND cp.left_at IS NULL\n                   )\n            ) AS \"access_level?: crate::sql_types::AccessLevel\"\n        FROM (SELECT 1) AS one\n        LEFT JOIN LATERAL (\n            SELECT tu.team_id, tu.team_role, (tu.crm_access OR tu.team_role <> 'member') AS crm_allowed\n            FROM team_user tu\n            WHERE tu.user_id = $2\n        ) member ON true\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_role?: crate::sql_types::TeamRole",
+        "type_info": {
+          "Custom": {
+            "name": "team_role",
+            "kind": {
+              "Enum": [
+                "member",
+                "admin",
+                "owner"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "crm_allowed?",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "access_level?: crate::sql_types::AccessLevel",
+        "type_info": {
+          "Custom": {
+            "name": "\"AccessLevel\"",
+            "kind": {
+              "Enum": [
+                "view",
+                "comment",
+                "edit",
+                "owner"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "c6c2d89028387f591390b8514a9dc5ce3b3a944f8e241aff384ae6981e80f49f"
+}

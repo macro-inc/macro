@@ -1,6 +1,6 @@
 /**
  * Each pass's lanes in the order the server's catalog loads them
- * (`crates/soup_sync_stream/src/catalog.rs`), for the sync debug view to list
+ * (`crates/graphql/soup_sync_stream/src/catalog.rs`), for the sync debug view to list
  * every lane from the start. The server owns the order: when the catalog
  * changes, change this list with it; `lane-order.test.ts` fails until it
  * matches the catalog's test fixture (`catalog/test/expected_lanes.json`).

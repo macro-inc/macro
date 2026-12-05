@@ -91,7 +91,7 @@ impl GraphqlWebSocketUpgrade {
     pub(super) fn serve(self, executor: impl Executor, data: Data) -> Response {
         // The socket outlives the upgrade request's task; capture its
         // attribution so mutations sent over the socket stamp their events too.
-        tokio::spawn(agent_correlation::context::capture(async move {
+        tokio::spawn(agent_attribution::context::capture(async move {
             let upgraded = match self.on_upgrade.await {
                 Ok(upgraded) => upgraded,
                 Err(error) => {

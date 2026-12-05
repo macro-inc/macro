@@ -28,7 +28,7 @@ pub fn migrate_cloud_storage_db() -> CompositeAction {
     )
     .add_step(
         ActionsCheckout::new("")
-            .sparse_checkout(".github/\ncrates/macro_db_client\n")
+            .sparse_checkout(".github/\ncrates/macro_db/macro_db_client\n")
             .step()
             .without_name()
             .zizmor_ignore(
@@ -47,7 +47,7 @@ pub fn migrate_cloud_storage_db() -> CompositeAction {
         Step::new("Run database migrations")
             .run(include_str!("migrate_cloud_storage_db/run_migrations.sh"))
             .shell("bash")
-            .working_directory("crates/macro_db_client")
+            .working_directory("crates/macro_db/macro_db_client")
             .add_env(("DATABASE_URL", DATABASE_URL.outputs.database_url.read()))
             .add_env(("MIGRATION_ENVIRONMENT", input::<Str>("environment"))),
     )

@@ -6,9 +6,9 @@ area: "team_agents"
 crates:
   - "team_agents"
 paths:
-  - "crates/team_agents/AGENTS.md"
-  - "crates/team_agents/src/domain/service/enrollment.rs"
-  - "crates/team_agents/src/domain/service/test.rs"
+  - "crates/agents/team_agents/AGENTS.md"
+  - "crates/agents/team_agents/core/src/service/enrollment.rs"
+  - "crates/agents/team_agents/core/src/service/test.rs"
   - "postmortems/2026/2026-12-04-pr13852-delete-never-recreate-the-repository-of-a-computer-released.md"
 severity: user-facing
 source: written

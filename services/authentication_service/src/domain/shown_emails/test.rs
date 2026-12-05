@@ -1,5 +1,5 @@
-use agent_mailbox::domain::models::MailboxAddress;
-use model::user::AccountStatus;
+use agent_mailbox_core::models::MailboxAddress;
+use shared_types::user::AccountStatus;
 
 use super::*;
 

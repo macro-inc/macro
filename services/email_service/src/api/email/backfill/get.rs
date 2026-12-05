@@ -5,15 +5,20 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::backfill_jobs::{BackfillJobAccess, BackfillLookupError};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
-use models_email::email::service::backfill::BackfillJob;
-use models_email::email::service::link::Link;
+use email_types::email::service::backfill::BackfillJob;
+use email_types::email::service::link::Link;
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use sqlx::types::Uuid;
 use strum_macros::AsRefStr;
 use thiserror::Error;
 use utoipa::ToSchema;
+use {
+    email_core::backfill_jobs::BackfillJobAccess, email_core::backfill_jobs::BackfillLookupError,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// The response returned from the get backfill job endpoint
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]

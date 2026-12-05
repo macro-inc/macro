@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "cache-bench"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "cache-bench"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+rootcause = { workspace = true }
+apollo-compiler = { workspace = true }
+predicate-index = { workspace = true }
+serde_json = { workspace = true }
+soup-filter-projection = { workspace = true }
+uuid = { workspace = true }
+cache-core = { workspace = true }
+soup-filter-cache-adapter = { workspace = true }

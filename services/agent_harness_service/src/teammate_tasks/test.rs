@@ -1,17 +1,17 @@
 use std::sync::Arc;
 
-use channels::outbound::pg_channels_repo::PgChannelsRepo;
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use documents::domain::events::{DocumentDeletedMetadata, DocumentUpdatedMetadata};
+use documents_core::events::{DocumentDeletedMetadata, DocumentUpdatedMetadata};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
-use models_properties::shared::EntityReference;
-use properties::domain::events::EntityPropertyUpdatedMetadata;
+use properties_core::events::EntityPropertyUpdatedMetadata;
+use properties_types::shared::EntityReference;
 use serde_json::json;
 use sqlx::PgPool;
-use team_agents::domain::tasks_changed::TaskTeammate;
+use team_agents_core::tasks_changed::TaskTeammate;
 use uuid::Uuid;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};

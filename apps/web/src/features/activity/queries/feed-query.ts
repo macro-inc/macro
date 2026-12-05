@@ -31,7 +31,7 @@ function feedInput(
   return scope === 'team' ? { ...page, scope: 'TEAM' } : page;
 }
 
-/** Actions the subject feed leaves out (`subject_feed` in `crates/activity`). */
+/** Actions the subject feed leaves out (`subject_feed` in `crates/search/activity`). */
 const ACTIONS_OUTSIDE_SUBJECT_FEED = new Set(['appearance_changed']);
 
 /** Whether the viewer's own feed lists a pushed event. */

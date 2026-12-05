@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "referral_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+referral_core = { workspace = true, default-features = false  }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+uuid = { workspace = true }

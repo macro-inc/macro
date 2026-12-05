@@ -10,9 +10,12 @@ use axum::{
     response::ErrorResponse,
     routing::get,
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use model_entity::Entity;
+use entity_kind::Entity;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 pub fn router<S>(state: AppState) -> Router<S>
 where

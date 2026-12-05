@@ -1,0 +1,100 @@
+diff --git a/crates/accounts/account_manager/inbound/Cargo.toml b/crates/accounts/account_manager/inbound/Cargo.toml
+index e2e715ffd06..39ee20340d7 100644
+--- a/crates/accounts/account_manager/inbound/Cargo.toml
++++ b/crates/accounts/account_manager/inbound/Cargo.toml
+@@ -12,6 +12,7 @@ macro_authorization = { workspace = true, features = ["axum"] }
+ macro_user_id = { workspace = true }
+ model_error_response = { workspace = true }
+ serde = { workspace = true }
++thiserror = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+diff --git a/crates/accounts/account_manager/inbound/src/axum_router.rs b/crates/accounts/account_manager/inbound/src/axum_router.rs
+index 070663c7b74..983d6e1b7b3 100644
+--- a/crates/accounts/account_manager/inbound/src/axum_router.rs
++++ b/crates/accounts/account_manager/inbound/src/axum_router.rs
+@@ -179,7 +179,7 @@ pub async fn request_account_manager_handler<S, Auth>(
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+     headers: HeaderMap,
+     Json(body): Json<RequestAccountManagerBody>,
+-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
++) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+ where
+     S: AccountManagerService,
+     Auth: MacroAuthorizationService,
+@@ -213,7 +213,7 @@ where
+ pub async fn list_account_managers_handler<S, Auth>(
+     State(state): State<AccountManagerRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+-) -> Result<Json<AccountManagersList>, AccountManagerError>
++) -> Result<Json<AccountManagersList>, AccountManagerApiError>
+ where
+     S: AccountManagerService,
+     Auth: MacroAuthorizationService,
+@@ -245,7 +245,7 @@ pub async fn get_account_manager_grant_handler<S, Auth>(
+     State(state): State<AccountManagerRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+     Path(params): Path<AccountManagerGrantParams>,
+-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
++) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+ where
+     S: AccountManagerService,
+     Auth: MacroAuthorizationService,
+@@ -281,7 +281,7 @@ pub async fn respond_to_account_manager_request_handler<S, Auth>(
+     headers: HeaderMap,
+     Path(params): Path<AccountManagerGrantParams>,
+     Json(body): Json<RespondToAccountManagerRequestBody>,
+-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
++) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+ where
+     S: AccountManagerService,
+     Auth: MacroAuthorizationService,
+@@ -324,7 +324,7 @@ pub async fn claim_account_manager_token_handler<S, Auth>(
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+     headers: HeaderMap,
+     Path(params): Path<AccountManagerGrantParams>,
+-) -> Result<Json<ClaimedAccountManagerToken>, AccountManagerError>
++) -> Result<Json<ClaimedAccountManagerToken>, AccountManagerApiError>
+ where
+     S: AccountManagerService,
+     Auth: MacroAuthorizationService,
+@@ -361,7 +361,7 @@ pub async fn revoke_account_manager_grant_handler<S, Auth>(
+     State(state): State<AccountManagerRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+     Path(params): Path<AccountManagerGrantParams>,
+-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
++) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+ where
+     S: AccountManagerService,
+     Auth: MacroAuthorizationService,
+@@ -373,9 +373,15 @@ where
+     Ok(Json(grant))
+ }
+ 
+-impl IntoResponse for AccountManagerError {
++/// HTTP response mapping for account manager use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct AccountManagerApiError(#[from] AccountManagerError);
++
++impl IntoResponse for AccountManagerApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let Self(error) = self;
++        let status_code = match &error {
+             AccountManagerError::NotFound => StatusCode::NOT_FOUND,
+             AccountManagerError::Forbidden(_) => StatusCode::FORBIDDEN,
+             AccountManagerError::Conflict(_) => StatusCode::CONFLICT,
+@@ -383,9 +389,9 @@ impl IntoResponse for AccountManagerError {
+             AccountManagerError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             AccountManagerError::Internal(_) => {
+-                tracing::error!(error=?self, "account manager internal server error");
++                tracing::error!(error=?error, "account manager internal server error");
+                 "internal server error".to_string()
+             }
+             error => error.to_string(),

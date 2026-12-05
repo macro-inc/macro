@@ -1,0 +1,222 @@
+diff --git a/crates/agents/suggestion_generation/core/Cargo.toml b/crates/agents/suggestion_generation/core/Cargo.toml
+index 03331ef7639..0695d4977d5 100644
+--- a/crates/agents/suggestion_generation/core/Cargo.toml
++++ b/crates/agents/suggestion_generation/core/Cargo.toml
+@@ -7,7 +7,7 @@ publish = false
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_runtime_protocol = { workspace = true }
+-agent_session = { workspace = true, features = ["admission"] }
++agent_session_core = { workspace = true, features = ["admission"] }
+ async-trait = { workspace = true }
+ bot_id = { workspace = true }
+ chrono = { workspace = true }
+@@ -19,11 +19,11 @@ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ rootcause = { workspace = true }
+ routine_program = { workspace = true }
+-scheduled_action = { workspace = true }
++scheduled_action_core = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ strum = { workspace = true }
+-suggestions = { workspace = true }
++suggestions_core = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true }
+ tokio-util = { workspace = true, features = ["rt"] }
+diff --git a/crates/agents/suggestion_generation/core/src/audience.rs b/crates/agents/suggestion_generation/core/src/audience.rs
+index 225bb43ce0d..b211d5d28d6 100644
+--- a/crates/agents/suggestion_generation/core/src/audience.rs
++++ b/crates/agents/suggestion_generation/core/src/audience.rs
+@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
+ use chrono_tz::Tz;
+ use macro_user_id::cowlike::CowLike as _;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use suggestions::domain::ports::SuggestionAudience;
++use suggestions_core::ports::SuggestionAudience;
+ 
+ use super::night;
+ use super::ports::{GenerationRepo, Plans};
+diff --git a/crates/agents/suggestion_generation/core/src/cadence.rs b/crates/agents/suggestion_generation/core/src/cadence.rs
+index 815b51a5c16..f0e866b058d 100644
+--- a/crates/agents/suggestion_generation/core/src/cadence.rs
++++ b/crates/agents/suggestion_generation/core/src/cadence.rs
+@@ -4,7 +4,7 @@
+ //! or suggested nothing leaves the next generation to try again.
+ 
+ use chrono::{DateTime, TimeDelta, Utc};
+-use suggestions::domain::model::GenerationTrigger;
++use suggestions_core::model::GenerationTrigger;
+ 
+ use super::session::{SessionEnding, Work};
+ 
+diff --git a/crates/agents/suggestion_generation/core/src/generation.rs b/crates/agents/suggestion_generation/core/src/generation.rs
+index a477f0dcde3..1d9dad3a88a 100644
+--- a/crates/agents/suggestion_generation/core/src/generation.rs
++++ b/crates/agents/suggestion_generation/core/src/generation.rs
+@@ -15,7 +15,7 @@
+ use chrono::{DateTime, TimeDelta, Utc};
+ use serde::Serialize;
+ use strum::IntoEnumIterator as _;
+-use suggestions::domain::model::GenerationTrigger;
++use suggestions_core::model::GenerationTrigger;
+ use utoipa::ToSchema;
+ 
+ #[cfg(test)]
+diff --git a/crates/agents/suggestion_generation/core/src/model.rs b/crates/agents/suggestion_generation/core/src/model.rs
+index 4e77317e1e8..9051fbb2bfd 100644
+--- a/crates/agents/suggestion_generation/core/src/model.rs
++++ b/crates/agents/suggestion_generation/core/src/model.rs
+@@ -6,7 +6,7 @@ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use routine_program::Surface;
+ use serde::Serialize;
+-use suggestions::domain::model::GenerationTrigger;
++use suggestions_core::model::GenerationTrigger;
+ use utoipa::ToSchema;
+ 
+ use super::generation::{Admission, PastRun};
+diff --git a/crates/agents/suggestion_generation/core/src/ports.rs b/crates/agents/suggestion_generation/core/src/ports.rs
+index ad238ae2569..26c8d50608d 100644
+--- a/crates/agents/suggestion_generation/core/src/ports.rs
++++ b/crates/agents/suggestion_generation/core/src/ports.rs
+@@ -2,12 +2,12 @@
+ 
+ use std::future::Future;
+ 
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use suggestions::domain::model::{GenerationTrigger, SessionKind};
++use suggestions_core::model::{GenerationTrigger, SessionKind};
+ 
+ use super::generation::{GenerationEvent, OverviewFacts};
+ use super::model::{AdmissionFacts, AudienceMember, LostGeneration, NewGeneration, StaleSession};
+diff --git a/crates/agents/suggestion_generation/core/src/service.rs b/crates/agents/suggestion_generation/core/src/service.rs
+index c83e2897e2d..6a7aebd2140 100644
+--- a/crates/agents/suggestion_generation/core/src/service.rs
++++ b/crates/agents/suggestion_generation/core/src/service.rs
+@@ -23,10 +23,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
+ use std::time::Duration;
+ 
+ use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_session::domain::model::{
+-    AgentSessionId, SessionBilling, SessionSource, SessionVisibility,
+-};
+-use agent_session::domain::routines::{
++use agent_session_core::model::{AgentSessionId, SessionBilling, SessionSource, SessionVisibility};
++use agent_session_core::routines::{
+     PrepareRoutineSession, PromptRoutineSession, RoutineSessionAction, RoutineSessionError,
+     RoutineSessions, ValidateRoutineSession,
+ };
+@@ -36,13 +34,13 @@ use feature_flags::FeatureFlags;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use routine_program::Surface;
+-use scheduled_action::domain::suggestions::model::RoutineGenerationReport;
+-use scheduled_action::domain::suggestions::ports::{BriefPart, RoutineSuggestionApi};
+-use scheduled_action::domain::suggestions::work::WorkList;
+-use scheduled_action::domain::suggestions::{ROUTINE_FIND_WORK_FLAG, ROUTINE_SUGGESTIONS_FLAG};
+-use suggestions::domain::model::{GenerationTrigger, SessionKind};
+-use suggestions::domain::ports::SuggestionApi;
+-use suggestions::domain::service::SUGGESTIONS_FLAG;
++use scheduled_action_core::suggestions::model::RoutineGenerationReport;
++use scheduled_action_core::suggestions::ports::{BriefPart, RoutineSuggestionApi};
++use scheduled_action_core::suggestions::work::WorkList;
++use scheduled_action_core::suggestions::{ROUTINE_FIND_WORK_FLAG, ROUTINE_SUGGESTIONS_FLAG};
++use suggestions_core::model::{GenerationTrigger, SessionKind};
++use suggestions_core::ports::SuggestionApi;
++use suggestions_core::service::SUGGESTIONS_FLAG;
+ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+ use tokio_util::sync::CancellationToken;
+ use tokio_util::task::TaskTracker;
+@@ -746,7 +744,7 @@ where
+     pub async fn routine_suggestions(
+         &self,
+         user: &MacroUserIdStr<'static>,
+-    ) -> Result<scheduled_action::domain::suggestions::model::RoutineSuggestions, GenerationError>
++    ) -> Result<scheduled_action_core::suggestions::model::RoutineSuggestions, GenerationError>
+     {
+         self.runner
+             .routines
+diff --git a/crates/agents/suggestion_generation/core/src/service/test.rs b/crates/agents/suggestion_generation/core/src/service/test.rs
+index 488b3780096..a381675d024 100644
+--- a/crates/agents/suggestion_generation/core/src/service/test.rs
++++ b/crates/agents/suggestion_generation/core/src/service/test.rs
+@@ -2,7 +2,7 @@ use std::collections::HashMap;
+ use std::sync::Mutex;
+ use std::sync::atomic::{AtomicBool, AtomicUsize};
+ 
+-use agent_session::domain::routines::{
++use agent_session_core::routines::{
+     PreparedRoutineSession, RoutineActionStatus, RoutineActivity, RoutineFailureReason,
+     RoutinePendingReason, RoutinePromptAccepted, ValidatedRoutineSession,
+ };
+@@ -10,11 +10,11 @@ use bot_id::BotId;
+ use feature_flags::outbound::fake::FakeFeatureFlags;
+ use feature_flags::{FlagSnapshot, FlagValue};
+ use model_owner::CreationPrincipal;
+-use scheduled_action::domain::suggestions::model::{
++use scheduled_action_core::suggestions::model::{
+     RetireSuggestion, RoutineSuggestions, SuggestOutcome, SuggestRequest, SuggestionReview,
+ };
+-use scheduled_action::domain::suggestions::work::{Does, WorkStream};
+-use suggestions::domain::model::{
++use scheduled_action_core::suggestions::work::{Does, WorkStream};
++use suggestions_core::model::{
+     AttachDraft, NewSuggestion, RetireSuggestionRequest, RewriteSuggestion, SuggestionCaller,
+     SuggestionError, SuggestionFeed, SuggestionWriteOutcome, SuggestionsReview,
+ };
+@@ -309,7 +309,7 @@ impl RoutineSuggestionApi for FakeRoutines {
+         _: &MacroUserIdStr<'static>,
+         _: &[Uuid],
+         _: chrono_tz::Tz,
+-    ) -> anyhow::Result<Vec<(Uuid, suggestions::domain::model::RoutineText)>> {
++    ) -> anyhow::Result<Vec<(Uuid, suggestions_core::model::RoutineText)>> {
+         Ok(Vec::new())
+     }
+ 
+@@ -387,7 +387,7 @@ impl SuggestionApi for FakeSuggestions {
+         _: &MacroUserIdStr<'static>,
+         _: SuggestionCaller,
+         _: Uuid,
+-        _: suggestions::domain::model::Accept,
++        _: suggestions_core::model::Accept,
+     ) -> Result<(), SuggestionError> {
+         unused()
+     }
+@@ -414,7 +414,7 @@ impl SuggestionApi for FakeSuggestions {
+         &self,
+         _: &CreationPrincipal,
+         _: Option<Uuid>,
+-        _: suggestions::domain::model::RunReport,
++        _: suggestions_core::model::RunReport,
+     ) -> Result<SuggestionWriteOutcome, SuggestionError> {
+         unused()
+     }
+@@ -467,7 +467,7 @@ impl SuggestionApi for FakeSuggestions {
+         &self,
+         _: &CreationPrincipal,
+         _: Option<Uuid>,
+-        _: suggestions::domain::topic::NameTopic,
++        _: suggestions_core::topic::NameTopic,
+     ) -> Result<SuggestionWriteOutcome, SuggestionError> {
+         unused()
+     }
+diff --git a/crates/agents/suggestion_generation/core/src/session.rs b/crates/agents/suggestion_generation/core/src/session.rs
+index 6c7205ef307..934a045a341 100644
+--- a/crates/agents/suggestion_generation/core/src/session.rs
++++ b/crates/agents/suggestion_generation/core/src/session.rs
+@@ -12,7 +12,7 @@
+ //! code keeps a generation session's narrow scope. Its ending is stored when
+ //! it leaves `open`, before what it changed is counted.
+ 
+-use agent_session::domain::routines::{
++use agent_session_core::routines::{
+     RoutineActionStatus, RoutineFailureReason, RoutinePendingReason,
+ };
+ use strum::IntoEnumIterator as _;

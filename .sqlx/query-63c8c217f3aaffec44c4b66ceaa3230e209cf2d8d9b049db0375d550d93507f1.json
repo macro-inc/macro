@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH user_source_ids AS (\n    SELECT cp.channel_id::text AS source_id FROM comms_channel_participants cp\n    WHERE cp.user_id = $1 AND cp.left_at IS NULL\n    UNION ALL SELECT team_id::text FROM team_user WHERE user_id = $1\n    UNION ALL SELECT $1\n)\nSELECT de.database_id AS id, de.name, de.user_id AS owner_id,\n    de.appearance AS \"appearance: sqlx::types::Json<entity_kind::EntityAppearance>\",\n    de.project_id, de.created_at, de.updated_at, de.trashed_at,\n    EXISTS (\n        SELECT 1 FROM forms hidden_form\n        WHERE hidden_form.database_id = de.database_id AND hidden_form.is_hidden_in_drive\n    ) AS \"is_hidden_in_drive!\"\nFROM database_entities de\nWHERE de.database_id = ANY($2)\n    AND de.trashed_at IS NULL\n    AND (\n        EXISTS (SELECT 1 FROM entity_access ea\n            WHERE ea.entity_id = de.database_id AND ea.entity_type = 'database'\n            AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))\n            -- Per candidate: without it Postgres hashes the viewer's whole\n            -- accessible set.\n            OFFSET 0)\n        -- Editors of a live form over the database reach it; viewers do\n        -- when the form shares its responses.\n        OR EXISTS (SELECT 1 FROM forms f\n            JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'\n            WHERE f.database_id = de.database_id AND f.trashed_at IS NULL\n            AND (ea.access_level IN ('edit', 'owner')\n                OR (ea.access_level = 'view' AND f.responses_visible))\n            AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))\n            -- Per candidate: without it Postgres hashes the viewer's whole\n            -- accessible set.\n            OFFSET 0)\n    )\nORDER BY de.updated_at DESC, de.database_id DESC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "appearance: sqlx::types::Json<entity_kind::EntityAppearance>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "project_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "trashed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "is_hidden_in_drive!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "63c8c217f3aaffec44c4b66ceaa3230e209cf2d8d9b049db0375d550d93507f1"
+}

@@ -1,5 +1,5 @@
 use clap::Parser;
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
+use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 
 use super::*;
 

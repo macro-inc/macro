@@ -1,5 +1,8 @@
-use harnesses::domain::models::{Harness, HarnessAccess, HarnessOwner};
-use harnesses::domain::ports::MockHarnessRepo;
+use harnesses_core::ports::MockHarnessRepo;
+use {
+    harnesses_core::models::Harness, harnesses_core::models::HarnessAccess,
+    harnesses_core::models::HarnessOwner,
+};
 
 use super::*;
 
@@ -82,7 +85,7 @@ fn one_provider_connection_does_not_enable_another_provider() {
 
 #[test]
 fn codex_requires_both_a_connection_and_an_environment() {
-    let mut status = codex_connection::domain::ConnectionStatus {
+    let mut status = codex_connection_core::ConnectionStatus {
         connected: true,
         account_id: None,
         environment_id: None,

@@ -13,11 +13,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use model::{
+use reqwest::{StatusCode, header::HeaderMap};
+use shared_types::{
     authentication::login::{request::PasswordlessRequest, response::SsoRequiredResponse},
     response::UserTokensResponse,
 };
-use reqwest::{StatusCode, header::HeaderMap};
 use tracing::Instrument;
 use url::Url;
 
@@ -38,7 +38,7 @@ pub struct AuthServiceEmailCodes {
 
 impl AuthServiceEmailCodes {
     /// Creates a provider calling the authentication service at
-    /// `auth_service_url`. `redirect_uri` fills the endpoint's required field;
+    /// `service_urls::AuthServiceUrl`. `redirect_uri` fills the endpoint's required field;
     /// redeeming with redirects disabled never sends a browser there.
     pub fn new(auth_service_url: &str, redirect_uri: String) -> anyhow::Result<Self> {
         let client = reqwest::Client::builder()

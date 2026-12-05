@@ -1,0 +1,56 @@
+[package]
+edition = "2024"
+name = "call_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_loop = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+bot_id = { workspace = true }
+call_core = { workspace = true, default-features = false  }
+chrono = { workspace = true }
+cloudfront_sign = { workspace = true }
+entity_access_db_utils = { workspace = true }
+entity_kind = { workspace = true }
+filter_ast = { workspace = true }
+futures = { workspace = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
+livekit-api = { workspace = true }
+livekit-protocol = { workspace = true }
+macro_aws_config = { workspace = true, features = ["s3"] }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+permissions_types = { workspace = true }
+pgvector = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+share_permission_db_utils = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+uuid = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+messages_core = {workspace = true,  default-features = false}
+notification_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+call_core = { workspace = true, default-features = false, features = ["test-utils"] }
+base64 = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
+connection_core = { workspace = true, default-features = false }
+entity_access_outbound = { workspace = true }
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}

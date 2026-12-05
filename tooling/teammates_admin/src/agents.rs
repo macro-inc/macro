@@ -6,13 +6,13 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
-use teammates_control::domain::areas::agents::{
+use teammates_control_core::areas::agents::{
     AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, CreatedAgent,
     CreationPlan, CreationReason, ExpectedAgent, RemovalPlan, RemovalReason,
 };
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 
 use crate::cli::{Context, Exit, Failure, Outcome};

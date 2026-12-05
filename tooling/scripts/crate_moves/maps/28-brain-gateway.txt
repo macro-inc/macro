@@ -1,0 +1,8 @@
+# Source moves for the brain gateway split.
+# Replay the family with split_hex_crate.py.
+crates/agents/brain_gateway/src/domain crates/agents/brain_gateway/core/src
+crates/agents/brain_gateway/src/domain.rs crates/agents/brain_gateway/core/src/lib.rs
+crates/agents/brain_gateway/src/inbound crates/agents/brain_gateway/inbound/src
+crates/agents/brain_gateway/src/inbound.rs crates/agents/brain_gateway/inbound/src/lib.rs
+crates/agents/brain_gateway/src/outbound crates/agents/brain_gateway/outbound/src
+crates/agents/brain_gateway/src/outbound.rs crates/agents/brain_gateway/outbound/src/lib.rs

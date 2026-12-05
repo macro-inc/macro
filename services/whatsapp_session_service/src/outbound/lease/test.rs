@@ -11,8 +11,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
-use whatsapp_linked::domain::session::SessionService;
-use whatsapp_linked::outbound::pg::PgWhatsAppRepository;
+use whatsapp_linked_core::session::SessionService;
+use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
 
 use super::{PgAccountDirectory, PgAccountLocks};
 use crate::domain::ports::{

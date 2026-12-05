@@ -3,11 +3,11 @@
 //! the socket sends them; what becomes of a command is published on its own
 //! channel for whoever waits on it.
 
-use agent_harness::outbound::forward::COMMAND_CHANNEL;
+use agent_harness_outbound::forward::COMMAND_CHANNEL;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
-use hosted_runtimes::domain::guest::command::{CommandEvent, GuestCommandBus, GuestPresence};
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::guest::command::{CommandEvent, GuestCommandBus, GuestPresence};
+use hosted_runtimes_core::ids::ComputerId;
 use redis::AsyncCommands as _;
 use teammate_guest_protocol::frame::Envelope;
 use uuid::Uuid;

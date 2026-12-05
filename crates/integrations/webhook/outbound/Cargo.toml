@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "webhook_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = {workspace = true}
+reqwest = {workspace = true}
+serde_json = { workspace = true }
+sqlx = {workspace = true}
+sqs_client = {workspace = true}
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+webhook_core = { workspace = true, default-features = false  }
+webhook_signature = {workspace = true}
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

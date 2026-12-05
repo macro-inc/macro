@@ -1,0 +1,1454 @@
+diff --git a/crates/projects/folder/AGENTS.md b/crates/projects/folder/AGENTS.md
+index 4cf350aecc7..b4e7662575a 100644
+--- a/crates/projects/folder/AGENTS.md
++++ b/crates/projects/folder/AGENTS.md
+@@ -37,7 +37,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
+ 
+ ## Boundaries
+ 
+-- Depends on: `entity_access`, `entity_access_management`, `entity_mutation`,
++- Depends on: `entity_access_core`, `entity_access_management_core` (ports), `entity_mutation`,
+   `macro_event_broker`, `model_owner`, `permissions_types`.
+ - Used by: `agent_tools` (project tools), `soup_realtime_inbound`,
+   `services/deleted_item_poller`, `services/search_processing_service`.
+@@ -88,6 +88,9 @@ soft delete/restore/purge, and bulk upload into a project tree.
+ ## Checks
+ 
+ - `cargo test -p folder` (`SQLX_OFFLINE` unset; requires local MacroDB).
++- `cargo test -p folder_core`: domain behavior without database adapters.
++- `cargo test -p folder_outbound --features service`: repository and folder
++  duplication integration tests (`SQLX_OFFLINE` unset; requires local MacroDB).
+ 
+ ## Related
+ 
+diff --git a/crates/projects/folder/Cargo.toml b/crates/projects/folder/Cargo.toml
+index 2c94bebaf59..c4636185e10 100644
+--- a/crates/projects/folder/Cargo.toml
++++ b/crates/projects/folder/Cargo.toml
+@@ -5,14 +5,8 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-ai_tools = [
+-  "ports",
+-  "folder_core/ai_tools",
+-  "dep:folder_inbound",
+-  "folder_inbound/ai_tools",
+-  "folder_outbound?/ai_tools",
+-]
+-axum = ["folder_core/axum", "folder_inbound?/axum", "folder_outbound?/axum"]
++ai_tools = ["ports", "dep:folder_inbound", "folder_inbound/ai_tools"]
++axum = ["folder_inbound?/axum"]
+ default = [
+   "axum",
+   "inbound",
+@@ -23,40 +17,19 @@ default = [
+   "folder_inbound?/default",
+   "folder_outbound?/default",
+ ]
+-inbound = [
+-  "axum",
+-  "ports",
+-  "folder_core/inbound",
+-  "dep:folder_inbound",
+-  "folder_inbound/inbound",
+-  "folder_outbound?/inbound",
+-]
+-outbound = [
+-  "ports",
+-  "folder_core/outbound",
+-  "folder_inbound?/outbound",
+-  "dep:folder_outbound",
+-  "folder_outbound/outbound",
+-]
+-ports = ["dep:tokio", "folder_core/ports"]
+-service = [
+-  "ports",
+-  "folder_core/service",
+-  "folder_inbound?/service",
+-  "folder_outbound?/service",
+-]
++inbound = ["axum", "ports", "dep:folder_inbound", "folder_inbound/inbound"]
++outbound = ["ports", "dep:folder_outbound"]
++ports = ["folder_core/ports"]
++service = ["ports", "folder_core/service", "folder_inbound?/service", "folder_outbound?/service"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+-anyhow = { workspace = true }
+ folder_core = { workspace = true, default-features = false }
+ folder_inbound = { workspace = true, default-features = false, optional = true }
+ folder_outbound = { workspace = true, default-features = false, optional = true }
+-macro_event_broker = { workspace = true }
+-serde_json = { workspace = true }
+-tokio = { workspace = true, optional = true }
+ 
+ [dev-dependencies]
++anyhow = { workspace = true }
+ kafka_util = { workspace = true }
+ macro_env_var = { workspace = true }
+ macro_event_broker = { workspace = true, default-features = true }
+diff --git a/crates/projects/folder/core/AGENTS.md b/crates/projects/folder/core/AGENTS.md
+index ffa7f60d891..96e99ca7ac2 100644
+--- a/crates/projects/folder/core/AGENTS.md
++++ b/crates/projects/folder/core/AGENTS.md
+@@ -6,8 +6,13 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the domain: model
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Broker events and ports come from `macro_event_broker_core`; Kafka adapters
++  stay in composition roots.
++
++- Depends on: `activity_core` and `entity_access_core` models, and
++  `entity_access_management_core` with `ports`; no adapter in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
++- Keep repository integration tests in `../outbound/`; core tests use port fakes.
+ 
+ ## Checks
+ 
+diff --git a/crates/projects/folder/core/Cargo.toml b/crates/projects/folder/core/Cargo.toml
+index 323a5b896b6..ebc3b7dd939 100644
+--- a/crates/projects/folder/core/Cargo.toml
++++ b/crates/projects/folder/core/Cargo.toml
+@@ -5,32 +5,22 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-ai_tools = ["ports"]
+-axum = ["entity_access/axum"]
+-default = [
+-  "axum",
+-  "inbound",
+-  "outbound",
+-  "ports",
+-  "service",
+-]
+-inbound = ["axum", "ports"]
+-outbound = ["ports"]
++default = ["ports", "service"]
+ ports = []
+-service = ["dep:entity_access_management", "dep:shared_entity_registry", "ports"]
++service = ["dep:entity_access_management_core", "dep:shared_entity_registry", "ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
+ bulk_upload_types = { workspace = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, default-features = true }
+-entity_access_management = { workspace = true, features = ["outbound", "ports"], optional = true }
++entity_access_core = { workspace = true, default-features = false }
++entity_access_management_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ entity_kind = { workspace = true }
+ entity_mutation = { workspace = true }
+ futures = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_owner = { workspace = true }
+@@ -48,11 +38,6 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ bot_id = { workspace = true, features = ["test-utils"] }
+-entity_registry = { workspace = true }
+-entity_registry_db_utils = { workspace = true }
+-macro_db_migrator = { workspace = true }
+-macro_event_broker = { workspace = true, default-features = true }
+ mockall = { workspace = true }
+ serde_json = { workspace = true }
+-sqlx = { workspace = true }
+-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
++tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/projects/folder/core/src/activity.rs b/crates/projects/folder/core/src/activity.rs
+index 9b7c01e51db..b90ec2299b9 100644
+--- a/crates/projects/folder/core/src/activity.rs
++++ b/crates/projects/folder/core/src/activity.rs
+@@ -6,7 +6,9 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{Activity, ActivitySource, Actor, CommonAction, EntityType, Ingest, event_time};
++use ::activity_core::{
++    Activity, ActivitySource, Actor, CommonAction, EntityType, Ingest, event_time,
++};
+ use chrono::{DateTime, Utc};
+ use model_owner::Owner;
+ use uuid::Uuid;
+diff --git a/crates/projects/folder/core/src/activity/test.rs b/crates/projects/folder/core/src/activity/test.rs
+index 94077ad311b..acd10329998 100644
+--- a/crates/projects/folder/core/src/activity/test.rs
++++ b/crates/projects/folder/core/src/activity/test.rs
+@@ -1,9 +1,9 @@
+-use ::activity::Action;
++use ::activity_core::Action;
+ use entity_kind::EntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ 
+ use super::*;
+ use crate::events::{ProjectDeletedMetadata, ProjectPermanentlyDeletedMetadata};
+diff --git a/crates/projects/folder/core/src/duplicate.rs b/crates/projects/folder/core/src/duplicate.rs
+index 0c392f8115c..ca2e2c943b2 100644
+--- a/crates/projects/folder/core/src/duplicate.rs
++++ b/crates/projects/folder/core/src/duplicate.rs
+@@ -9,15 +9,12 @@
+ //! folder, not owned by it, so they are left out. A failure part way discards
+ //! the whole copy, so no partial copy survives.
+ 
+-#[cfg(test)]
+-mod test;
+-
+ use project_id::ProjectId;
+ use std::collections::HashMap;
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use entity_kind::{Entity, EntityType};
+ use entity_mutation::{DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode};
+ use futures::stream::{self, StreamExt};
+diff --git a/crates/projects/folder/core/src/entity_mutation.rs b/crates/projects/folder/core/src/entity_mutation.rs
+index 326e975ceb0..0630121b5d0 100644
+--- a/crates/projects/folder/core/src/entity_mutation.rs
++++ b/crates/projects/folder/core/src/entity_mutation.rs
+@@ -2,17 +2,17 @@
+ 
+ use std::collections::HashSet;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel,
+ };
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use entity_kind::{Entity, EntityType};
+ use entity_mutation::{
+     DeleteEntityPermanently, EntityMutationEffect, EntityMutationErrorCode, MoveEntity,
+     RenameEntity, RestoreEntity, TrashEntity, UpdateEntitySharePolicy,
+     capability::MoveEntityRequest, project_refs,
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use permissions_types::share_permission::UpdateSharePermissionRequestV2;
+ use project_id::ProjectId;
+ use shared_types::project::{BasicProject, request::PatchProjectRequestV2};
+diff --git a/crates/projects/folder/core/src/events.rs b/crates/projects/folder/core/src/events.rs
+index 60f1f7776b2..ad8957aaa8e 100644
+--- a/crates/projects/folder/core/src/events.rs
++++ b/crates/projects/folder/core/src/events.rs
+@@ -4,7 +4,7 @@
+ mod test;
+ 
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroProjectsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+diff --git a/crates/projects/folder/core/src/lib.rs b/crates/projects/folder/core/src/lib.rs
+index c72bd7624d1..d855bc761da 100644
+--- a/crates/projects/folder/core/src/lib.rs
++++ b/crates/projects/folder/core/src/lib.rs
+@@ -1,10 +1,4 @@
+ #![deny(missing_docs)]
+-//! Projects hexagonal architecture crate.
+-//!
+-//! Encapsulates project operations using a ports-and-adapters architecture.
+-//! The domain owns business policy, while inbound and outbound modules adapt
+-//! transport and infrastructure concerns.
+-//!
+ //! Domain models, ports, and project service definitions.
+ 
+ /// Event-to-activity mappings for this domain.
+diff --git a/crates/projects/folder/core/src/ports.rs b/crates/projects/folder/core/src/ports.rs
+index 02dc15989c9..749414d0478 100644
+--- a/crates/projects/folder/core/src/ports.rs
++++ b/crates/projects/folder/core/src/ports.rs
+@@ -9,7 +9,7 @@ use bulk_upload_types::{
+     BulkUploadRequest, BulkUploadRequestDocuments, UploadExtractFolderRequest,
+     UploadExtractFolderResponseData, UploadExtractStatusResponseData,
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use entity_kind::Entity;
+diff --git a/crates/projects/folder/core/src/service.rs b/crates/projects/folder/core/src/service.rs
+index 15c72a2b79e..777d03be26a 100644
+--- a/crates/projects/folder/core/src/service.rs
++++ b/crates/projects/folder/core/src/service.rs
+@@ -5,13 +5,13 @@ use std::collections::HashSet;
+ use bulk_upload_types::{
+     UploadExtractFolderRequest, UploadExtractFolderResponseData, UploadExtractStatusResponseData,
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+     OwnerAccessLevel, ViewAccessLevel,
+ };
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use futures::stream::{FuturesUnordered, StreamExt};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::{CreationPrincipal, Owner};
+ use permissions_types::share_permission::SharePermissionV2;
+@@ -1078,7 +1078,7 @@ fn parse_internal_uuid(value: &str, field: &str) -> Result<Uuid, ProjectError> {
+ 
+ fn receipt_access_level<T>(receipt: &EntityAccessReceipt<T>) -> Result<AccessLevel, ProjectError>
+ where
+-    T: entity_access::domain::models::RequiredPermission,
++    T: entity_access_core::models::RequiredPermission,
+ {
+     if matches!(receipt.auth(), EntityAccessAuth::Internal) {
+         return Ok(AccessLevel::Owner);
+diff --git a/crates/projects/folder/core/src/service/purge_owned.rs b/crates/projects/folder/core/src/service/purge_owned.rs
+index 3216539c059..6e3c15f2a5d 100644
+--- a/crates/projects/folder/core/src/service/purge_owned.rs
++++ b/crates/projects/folder/core/src/service/purge_owned.rs
+@@ -4,9 +4,9 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
+-use entity_access_management::domain::ports::EntityAccessManagementService;
+-use macro_event_broker::MacroEventBroker;
++use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
++use entity_access_management_core::ports::EntityAccessManagementService;
++use macro_event_broker_core::MacroEventBroker;
+ use model_owner::Owner;
+ use project_id::ProjectId;
+ use rootcause::{Report, prelude::*};
+diff --git a/crates/projects/folder/core/src/service/tests.rs b/crates/projects/folder/core/src/service/tests.rs
+index 6804eebfa88..7d1c74b37e4 100644
+--- a/crates/projects/folder/core/src/service/tests.rs
++++ b/crates/projects/folder/core/src/service/tests.rs
+@@ -7,14 +7,14 @@ use bulk_upload_types::{
+     UploadExtractFolderRequest, UploadExtractStatusResponseData, UploadFolderProgress,
+     UploadFolderStatus,
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+     OwnerAccessLevel, ViewAccessLevel,
+ };
+-use entity_access_management::domain::models::EntityAccessManagementError;
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_management_core::models::EntityAccessManagementError;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use entity_mutation::{EntityMutationEffect, RestoreEntity};
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::{CreationPrincipal, Owner};
+ use permissions_types::share_permission::access_level::AccessLevel;
+@@ -506,7 +506,7 @@ pub(super) fn basic_project(id: Uuid, parent_id: Option<Uuid>, deleted: bool) ->
+ 
+ fn mutation_receipt<T>(project_id: Uuid, access_level: AccessLevel) -> EntityAccessReceipt<T>
+ where
+-    T: entity_access::domain::models::RequiredPermission,
++    T: entity_access_core::models::RequiredPermission,
+ {
+     mutation_receipt_with_auth(
+         project_id,
+@@ -521,7 +521,7 @@ fn mutation_receipt_with_auth<T>(
+     auth: EntityAccessAuth,
+ ) -> EntityAccessReceipt<T>
+ where
+-    T: entity_access::domain::models::RequiredPermission,
++    T: entity_access_core::models::RequiredPermission,
+ {
+     EntityAccessReceipt::try_new(
+         auth,
+@@ -2358,8 +2358,9 @@ async fn repeated_mark_projects_uploaded_returns_subtree_ids_without_publishing(
+ #[tokio::test]
+ async fn mark_projects_uploaded_missing_root_publishes_no_event() {
+     let mut repo = MockProjectRepo::new();
+-    repo.expect_mark_projects_uploaded()
+-        .return_once(|_| Box::pin(async { Err(anyhow::Error::new(sqlx::Error::RowNotFound)) }));
++    repo.expect_mark_projects_uploaded().return_once(|_| {
++        Box::pin(async { Err(anyhow::anyhow!("project repository did not find the root")) })
++    });
+     let event_broker = TestEventBroker::default();
+     let published = event_broker.published();
+     let service = service_with_event_broker(repo, RecordingBulkUpload::default(), event_broker);
+diff --git a/crates/projects/folder/inbound/Cargo.toml b/crates/projects/folder/inbound/Cargo.toml
+index 48701ce9bd0..2c1486739b5 100644
+--- a/crates/projects/folder/inbound/Cargo.toml
++++ b/crates/projects/folder/inbound/Cargo.toml
+@@ -5,13 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-ai_tools = [
+-  "dep:ai_toolset",
+-  "dep:async-trait",
+-  "dep:schemars",
+-  "folder_core/ports",
+-  "folder_core/ai_tools",
+-]
++ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "folder_core/ports"]
+ axum = [
+   "dep:agent_correlation",
+   "dep:axum",
+@@ -20,19 +14,10 @@ axum = [
+   "dep:utoipa",
+   "entity_access/axum",
+   "entity_registry/axum",
+-  "folder_core/axum",
+-]
+-default = [
+-  "axum",
+-  "inbound",
+-  "outbound",
+-  "folder_core/ports",
+-  "service",
+-  "folder_core/default",
+ ]
+-inbound = ["axum", "folder_core/ports", "folder_core/inbound"]
+-outbound = ["dep:entity_registry", "folder_core/ports", "folder_core/outbound"]
+-service = ["folder_core/ports", "folder_core/service"]
++default = ["inbound", "service", "folder_core/default"]
++inbound = ["axum", "folder_core/ports"]
++service = ["folder_core/service"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -56,7 +41,7 @@ permissions_types = { workspace = true }
+ project_id = { workspace = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+-shared_types = { workspace = true }
++shared_types = { workspace = true, default-features = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
+diff --git a/crates/projects/folder/inbound/src/axum_router.rs b/crates/projects/folder/inbound/src/axum_router.rs
+index b51347d321e..8c440a5f57e 100644
+--- a/crates/projects/folder/inbound/src/axum_router.rs
++++ b/crates/projects/folder/inbound/src/axum_router.rs
+@@ -94,25 +94,29 @@ pub struct Params {
+     id: String,
+ }
+ 
+-impl IntoResponse for ProjectError {
++struct ProjectApiError(ProjectError);
++
++impl IntoResponse for ProjectApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status = match &self {
+-            Self::NotFound(_) => StatusCode::NOT_FOUND,
+-            Self::Unauthorized | Self::UnauthorizedWithMessage(_) => StatusCode::UNAUTHORIZED,
+-            Self::Forbidden(_) => StatusCode::FORBIDDEN,
+-            Self::BadRequest(_)
+-            | Self::NameTooLong { .. }
+-            | Self::CannotModifyDeleted
+-            | Self::RecursiveNesting => StatusCode::BAD_REQUEST,
+-            Self::Conflict(_) => StatusCode::CONFLICT,
+-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
++        let status = match &self.0 {
++            ProjectError::NotFound(_) => StatusCode::NOT_FOUND,
++            ProjectError::Unauthorized | ProjectError::UnauthorizedWithMessage(_) => {
++                StatusCode::UNAUTHORIZED
++            }
++            ProjectError::Forbidden(_) => StatusCode::FORBIDDEN,
++            ProjectError::BadRequest(_)
++            | ProjectError::NameTooLong { .. }
++            | ProjectError::CannotModifyDeleted
++            | ProjectError::RecursiveNesting => StatusCode::BAD_REQUEST,
++            ProjectError::Conflict(_) => StatusCode::CONFLICT,
++            ProjectError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+         if status.is_server_error() {
+-            tracing::error!(error=?self, "project request failed");
++            tracing::error!(error=?self.0, "project request failed");
+         }
+ 
+-        let message = self.to_string();
++        let message = self.0.to_string();
+         (
+             status,
+             Json(GenericErrorResponse {
+@@ -135,61 +139,125 @@ where
+     let project_routes = Router::new()
+         .route(
+             "/{id}",
+-            axum::routing::get(get_project_handler::<T, Svc, Auth>)
+-                .patch(edit_project_handler::<T, Svc, Auth>)
+-                .delete(delete_project_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user, access| async move {
++                get_project_handler::<T, Svc, Auth>(state, user, access)
++                    .await
++                    .map_err(ProjectApiError)
++            })
++            .patch(|state, user, access, project, body| async move {
++                edit_project_handler::<T, Svc, Auth>(state, user, access, project, body)
++                    .await
++                    .map_err(ProjectApiError)
++            })
++            .delete(|state, user, access, project| async move {
++                delete_project_handler::<T, Svc, Auth>(state, user, access, project)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/{id}/content",
+-            axum::routing::get(get_project_content_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user, access| async move {
++                get_project_content_handler::<T, Svc, Auth>(state, user, access)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/{id}/permissions",
+-            axum::routing::get(get_project_permissions_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user, access| async move {
++                get_project_permissions_handler::<T, Svc, Auth>(state, user, access)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/{id}/access_level",
+-            axum::routing::get(get_project_access_level_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user, access| async move {
++                get_project_access_level_handler::<T, Svc, Auth>(state, user, access)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/{id}/revert_delete",
+-            axum::routing::put(revert_delete_project_handler::<T, Svc, Auth>),
++            axum::routing::put(|state, access, project| async move {
++                revert_delete_project_handler::<T, Svc, Auth>(state, access, project)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/{id}/permanent",
+-            axum::routing::delete(permanently_delete_project_handler::<T, Svc, Auth>),
++            axum::routing::delete(|state, user, access, project| async move {
++                permanently_delete_project_handler::<T, Svc, Auth>(state, user, access, project)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .layer(middleware::from_fn_with_state(
+             state.clone(),
+-            ensure_project_exists::<T, Svc, Auth>,
++            |state, params, request, next| async move {
++                ensure_project_exists::<T, Svc, Auth>(state, params, request, next)
++                    .await
++                    .map_err(ProjectApiError)
++            },
+         ));
+ 
+     Router::new()
+         .merge(project_routes)
+         .route(
+             "/",
+-            axum::routing::get(get_projects_handler::<T, Svc, Auth>)
+-                .post(create_project_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user| async move {
++                get_projects_handler::<T, Svc, Auth>(state, user)
++                    .await
++                    .map_err(ProjectApiError)
++            })
++            .post(|state, principal, project| async move {
++                create_project_handler::<T, Svc, Auth>(state, principal, project)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/pending",
+-            axum::routing::get(get_pending_projects_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user| async move {
++                get_pending_projects_handler::<T, Svc, Auth>(state, user)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/preview",
+-            axum::routing::post(get_batch_preview_handler::<T, Svc, Auth>),
++            axum::routing::post(|state, user, request| async move {
++                get_batch_preview_handler::<T, Svc, Auth>(state, user, request)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/upload",
+-            axum::routing::post(upload_folder_handler::<T, Svc, Auth>),
++            axum::routing::post(|state, user, request| async move {
++                upload_folder_handler::<T, Svc, Auth>(state, user, request)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/upload_extract",
+-            axum::routing::post(upload_extract_folder_handler::<T, Svc, Auth>),
++            axum::routing::post(|state, user, request| async move {
++                upload_extract_folder_handler::<T, Svc, Auth>(state, user, request)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .route(
+             "/upload_extract/{request_id}",
+-            axum::routing::get(get_upload_extract_status_handler::<T, Svc, Auth>),
++            axum::routing::get(|state, user, params| async move {
++                get_upload_extract_status_handler::<T, Svc, Auth>(state, user, params)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .with_state(state)
+ }
+@@ -207,12 +275,20 @@ where
+     Router::new()
+         .route(
+             "/upload",
+-            axum::routing::post(upload_folder_handler::<T, Svc, Auth>)
+-                .layer(DefaultBodyLimit::max(UPLOAD_FOLDER_MAX_BODY_BYTES)),
++            axum::routing::post(|state, user, request| async move {
++                upload_folder_handler::<T, Svc, Auth>(state, user, request)
++                    .await
++                    .map_err(ProjectApiError)
++            })
++            .layer(DefaultBodyLimit::max(UPLOAD_FOLDER_MAX_BODY_BYTES)),
+         )
+         .route(
+             "/mark_uploaded",
+-            axum::routing::post(mark_uploaded_handler::<T, Svc, Auth>),
++            axum::routing::post(|state, user, request| async move {
++                mark_uploaded_handler::<T, Svc, Auth>(state, user, request)
++                    .await
++                    .map_err(ProjectApiError)
++            }),
+         )
+         .with_state(state)
+ }
+diff --git a/crates/projects/folder/inbound/src/axum_router/tests.rs b/crates/projects/folder/inbound/src/axum_router/tests.rs
+index c73842cbf7b..c00cb5ae85b 100644
+--- a/crates/projects/folder/inbound/src/axum_router/tests.rs
++++ b/crates/projects/folder/inbound/src/axum_router/tests.rs
+@@ -1351,8 +1351,6 @@ async fn permanent_delete_requires_owner_access() {
+ 
+ #[tokio::test]
+ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
+-    use super::upload_folder::mark_uploaded_handler;
+-
+     let state = ProjectRouterState {
+         service: Arc::new(FakeProjectService::with_project(USER_ID, false)),
+         access_service: Arc::new(FakeEntityAccessService { access_level: None }),
+@@ -1362,13 +1360,15 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
+     let router = Router::new()
+         .route(
+             "/mark_uploaded",
+-            axum::routing::post(
+-                mark_uploaded_handler::<
++            axum::routing::post(|state, user, request| async move {
++                super::upload_folder::mark_uploaded_handler::<
+                     FakeProjectService,
+                     FakeEntityAccessService,
+                     FakeAuthorizationService,
+-                >,
+-            ),
++                >(state, user, request)
++                .await
++                .map_err(super::ProjectApiError)
++            }),
+         )
+         .with_state(state);
+     let response = router
+@@ -1389,6 +1389,6 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
+ 
+ #[test]
+ fn project_error_conflict_maps_to_409() {
+-    let response = ProjectError::Conflict("stale".into()).into_response();
++    let response = super::ProjectApiError(ProjectError::Conflict("stale".into())).into_response();
+     assert_eq!(response.status(), StatusCode::CONFLICT);
+ }
+diff --git a/crates/projects/folder/outbound/AGENTS.md b/crates/projects/folder/outbound/AGENTS.md
+index fd36feb869e..ff8a3cf39c9 100644
+--- a/crates/projects/folder/outbound/AGENTS.md
++++ b/crates/projects/folder/outbound/AGENTS.md
+@@ -9,6 +9,14 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
+ - Depends on: `folder_core`.
+ - Used by: the `folder` facade and composition roots.
+ 
++- `src/pg_project_repo/sql_types.rs` owns private database codecs; public
++  access levels and link sharing remain the domain declarations.
++- Convert decoded rows to domain values before policy, ordering, or public
++  returns; keep SQL type names and query text unchanged.
++
+ ## Checks
+ 
+ - `cargo check -p folder_outbound --all-features --tests`
++- `cargo test -p folder_outbound --features service`: PostgreSQL integration
++  coverage, including duplication through the public core service and ports.
++  Fixtures live in `fixtures/`; SQLX_OFFLINE must be unset and MacroDB available.
+diff --git a/crates/projects/folder/outbound/Cargo.toml b/crates/projects/folder/outbound/Cargo.toml
+index 980343890a7..ccae4be1a3f 100644
+--- a/crates/projects/folder/outbound/Cargo.toml
++++ b/crates/projects/folder/outbound/Cargo.toml
+@@ -5,19 +5,8 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-ai_tools = ["folder_core/ports", "folder_core/ai_tools"]
+-axum = ["entity_registry/axum", "folder_core/axum"]
+-default = [
+-  "axum",
+-  "inbound",
+-  "outbound",
+-  "folder_core/ports",
+-  "service",
+-  "folder_core/default",
+-]
+-inbound = ["axum", "folder_core/ports", "folder_core/inbound"]
+-outbound = ["folder_core/ports", "folder_core/outbound"]
+-service = ["folder_core/ports", "folder_core/service"]
++default = ["service", "folder_core/default"]
++service = ["folder_core/service"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -34,7 +23,7 @@ entity_access_db_utils = { workspace = true }
+ entity_kind = { workspace = true }
+ entity_registry = { workspace = true }
+ entity_registry_db_utils = { workspace = true }
+-folder_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
++folder_core = { workspace = true, default-features = false, features = ["ports"] }
+ futures = { workspace = true }
+ hex = { workspace = true }
+ macro_aws_config = { workspace = true, features = ["s3"] }
+@@ -43,12 +32,11 @@ macro_sha_count_client = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+-project_id = { workspace = true }
+ rootcause = { workspace = true }
+ s3_key = { workspace = true }
+ serde_json = { workspace = true }
+ share_permission_db_utils = { workspace = true }
+-shared_types = { workspace = true }
++shared_types = { workspace = true, default-features = true }
+ sqlx = { workspace = true }
+ sqs_client = { workspace = true, features = ["document"] }
+ system_properties = { workspace = true }
+@@ -56,10 +44,13 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false }
++entity_mutation = { workspace = true }
+ agent_correlation = { workspace = true }
+ aws-sdk-sqs = { workspace = true }
+ bot_id = { workspace = true, features = ["test-utils"] }
+-entity_access_management = { workspace = true, features = ["outbound", "ports"] }
++entity_access_management = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+ macro_db_migrator = { workspace = true }
+ macro_event_broker = { workspace = true, default-features = true }
+ serde_json = { workspace = true }
+diff --git a/crates/projects/folder/core/src/duplicate/test.rs b/crates/projects/folder/outbound/src/duplicate_test.rs
+similarity index 93%
+rename from crates/projects/folder/core/src/duplicate/test.rs
+rename to crates/projects/folder/outbound/src/duplicate_test.rs
+index 5e9c0fab85a..ae8ccb574c6 100644
+--- a/crates/projects/folder/core/src/duplicate/test.rs
++++ b/crates/projects/folder/outbound/src/duplicate_test.rs
+@@ -3,19 +3,26 @@ use std::sync::{Arc, Mutex};
+ 
+ use futures::channel::oneshot;
+ 
+-use entity_access_management::domain::models::EntityAccessManagementError;
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_management_core::models::EntityAccessManagementError;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use entity_registry::{BotFacts, EntityRegistryResult, OwnerGrantPolicy};
+ use entity_registry_db_utils::OwnedEntityRegistrar;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_event_broker::NoopMacroEventBroker;
+ use sqlx::PgPool;
+ 
+-use super::*;
+-use crate::ports::{
++use crate::PgProjectRepo;
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_kind::{Entity, EntityType};
++use entity_mutation::{DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode};
++use folder_core::duplicate::ProjectDuplicator;
++use folder_core::ports::ProjectContentCopier;
++use folder_core::ports::{
+     ProjectSearchIndexer, ShaCounterPort, UnavailableBulkUploadRequestPort,
+     UnavailableProjectUploadUrlPort,
+ };
+-use crate::service::ProjectServiceImpl;
+-use folder_outbound::PgProjectRepo;
++use folder_core::service::ProjectServiceImpl;
++use macro_user_id::user_id::MacroUserIdStr;
++use model_owner::Owner;
++use uuid::Uuid;
+ 
+@@ -93,7 +100,7 @@ type TestProjects = ProjectServiceImpl<
+     AcceptAll,
+     AcceptAll,
+     AcceptAll,
+-    crate::ports::UnavailableFiledItemsUnfiler,
++    folder_core::ports::UnavailableFiledItemsUnfiler,
+     NoopMacroEventBroker,
+ >;
+ 
+@@ -108,7 +115,7 @@ fn projects(pool: PgPool) -> Arc<TestProjects> {
+         AcceptAll,
+         AcceptAll,
+         AcceptAll,
+-        crate::ports::UnavailableFiledItemsUnfiler,
++        folder_core::ports::UnavailableFiledItemsUnfiler,
+         None,
+         NoopMacroEventBroker,
+     ))
+@@ -287,7 +294,7 @@ fn copy_id(effects: &[EntityMutationEffect]) -> String {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn copies_subfolders_documents_and_chats_into_a_new_tree(pool: PgPool) {
+     let contents = FakeContents::new(pool.clone());
+@@ -327,7 +334,7 @@ async fn copies_subfolders_documents_and_chats_into_a_new_tree(pool: PgPool) {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn places_the_copy_beside_the_source_only_when_the_user_can_add_there(pool: PgPool) {
+     let beside = ProjectDuplicator::new(projects(pool.clone()), FakeContents::new(pool.clone()));
+@@ -353,7 +360,7 @@ async fn places_the_copy_beside_the_source_only_when_the_user_can_add_there(pool
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn leaves_email_threads_filed_in_the_source(pool: PgPool) {
+     let link_id = Uuid::now_v7();
+@@ -403,7 +410,7 @@ async fn leaves_email_threads_filed_in_the_source(pool: PgPool) {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn skips_entries_the_user_cannot_view_with_their_contents(pool: PgPool) {
+     let mut contents = FakeContents::new(pool.clone());
+@@ -429,7 +436,7 @@ async fn skips_entries_the_user_cannot_view_with_their_contents(pool: PgPool) {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn refuses_a_tree_over_the_limit_without_creating_anything(pool: PgPool) {
+     // Two subfolders, a document, and a chat are already in the tree.
+@@ -465,7 +472,7 @@ async fn refuses_a_tree_over_the_limit_without_creating_anything(pool: PgPool) {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn duplicates_a_tree_at_the_limit(pool: PgPool) {
+     sqlx::query!(
+@@ -490,7 +497,7 @@ async fn duplicates_a_tree_at_the_limit(pool: PgPool) {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn a_failed_copy_discards_everything_already_copied(pool: PgPool) {
+     let projects_before = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM "Project""#)
+@@ -536,7 +543,7 @@ async fn a_failed_copy_discards_everything_already_copied(pool: PgPool) {
+ 
+ #[sqlx::test(
+     migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../outbound/fixtures", scripts("projects_test_data"))
++    fixtures(path = "../fixtures", scripts("projects_test_data"))
+ )]
+ async fn refuses_a_deleted_project(pool: PgPool) {
+     let contents = FakeContents::new(pool.clone());
+diff --git a/crates/projects/folder/outbound/src/lib.rs b/crates/projects/folder/outbound/src/lib.rs
+index c8e5eebf00e..d51c7816ebc 100644
+--- a/crates/projects/folder/outbound/src/lib.rs
++++ b/crates/projects/folder/outbound/src/lib.rs
+@@ -19,3 +19,6 @@ pub use pg_project_repo::PgProjectRepo;
+ pub use s3_upload_urls::S3ProjectUploadAdapter;
+ pub use sha_counter::ShaCountAdapter;
+ pub use sqs_search_indexer::SqsProjectSearchIndexer;
++
++#[cfg(all(test, feature = "service"))]
++mod duplicate_test;
+diff --git a/crates/projects/folder/outbound/src/pg_project_repo.rs b/crates/projects/folder/outbound/src/pg_project_repo.rs
+index 8ce4742def8..aed3c6fbf4c 100644
+--- a/crates/projects/folder/outbound/src/pg_project_repo.rs
++++ b/crates/projects/folder/outbound/src/pg_project_repo.rs
+@@ -6,6 +6,7 @@ mod delete;
+ mod edit;
+ mod revert_delete;
+ mod share;
++mod sql_types;
+ mod team_share;
+ mod tree;
+ mod upload_folder;
+@@ -15,10 +16,11 @@ mod tests;
+ 
+ use std::collections::HashMap;
+ 
++use self::sql_types::LinkShare;
+ use entity_registry::BotFacts;
+ use entity_registry_db_utils::{NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType};
+ use model_owner::Owner;
+-use permissions_types::share_permission::{LinkShare, TeamLinkShareDefault};
++use permissions_types::share_permission::TeamLinkShareDefault;
+ use shared_types::project::{
+     BasicProject, Project, ProjectPreviewData, ProjectPreviewV2, ProjectWithUploadRequest,
+     WithProjectId,
+@@ -107,7 +109,7 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
+         .fetch_optional(&self.pool)
+         .await?;
+ 
+-        Ok(row.map(|row| TeamLinkShareDefault(row.default_link_share)))
++        Ok(row.map(|row| TeamLinkShareDefault(row.default_link_share.map(Into::into))))
+     }
+ 
+     #[tracing::instrument(err, skip(self))]
+@@ -453,7 +455,11 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
+ 
+     #[tracing::instrument(err, skip(self, args))]
+     async fn edit_project(&self, args: EditProjectArgs) -> Result<Project, ProjectError> {
+-        let mut transaction = self.pool.begin().await?;
++        let mut transaction = self
++            .pool
++            .begin()
++            .await
++            .map_err(team_share::map_sqlx_error)?;
+         // Canonical team sharing first: it takes the shared guard before any
+         // `SharePermission` row lock and refuses an unauthorized team level.
+         team_share::apply_team_share(
+@@ -463,8 +469,13 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
+             args.team_share.as_ref(),
+         )
+         .await?;
+-        let project = edit::edit_project(&mut transaction, &args).await?;
+-        transaction.commit().await?;
++        let project = edit::edit_project(&mut transaction, &args)
++            .await
++            .map_err(team_share::map_sqlx_error)?;
++        transaction
++            .commit()
++            .await
++            .map_err(team_share::map_sqlx_error)?;
+         Ok(project)
+     }
+ 
+diff --git a/crates/projects/folder/outbound/src/pg_project_repo/share.rs b/crates/projects/folder/outbound/src/pg_project_repo/share.rs
+index cbd7a55b68d..ce7ffa1756c 100644
+--- a/crates/projects/folder/outbound/src/pg_project_repo/share.rs
++++ b/crates/projects/folder/outbound/src/pg_project_repo/share.rs
+@@ -1,3 +1,4 @@
++use super::sql_types::AccessLevel;
+ use std::str::FromStr;
+ 
+ use entity_access_db_utils::EntityType;
+@@ -5,23 +6,26 @@ use permissions_types::share_permission::channel_share_permission::{
+     ChannelSharePermission, UpdateOperation,
+ };
+ use permissions_types::share_permission::{
+-    LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2, access_level::AccessLevel,
++    LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2,
++    access_level::AccessLevel as DomainAccessLevel,
+ };
+ use sqlx::{PgPool, Postgres, Transaction};
+ 
+-fn link_share_access_level_or_default(link_share_access_level: Option<AccessLevel>) -> AccessLevel {
++fn link_share_access_level_or_default(
++    link_share_access_level: Option<DomainAccessLevel>,
++) -> DomainAccessLevel {
+     link_share_access_level.unwrap_or_else(|| {
+         tracing::warn!(
+             "link_share was enabled but link share access level was not provided, setting to view"
+         );
+-        AccessLevel::View
++        DomainAccessLevel::View
+     })
+ }
+ 
+ pub(super) fn normalize_link_share_access_level(
+     link_share: Option<LinkShare>,
+-    link_share_access_level: Option<AccessLevel>,
+-) -> Option<AccessLevel> {
++    link_share_access_level: Option<DomainAccessLevel>,
++) -> Option<DomainAccessLevel> {
+     link_share.map(|_| link_share_access_level_or_default(link_share_access_level))
+ }
+ 
+@@ -73,8 +77,8 @@ pub(super) async fn get_project_share_permission(
+     Ok(SharePermissionV2 {
+         id: row.id,
+         link_share,
+-        link_share_access_level: row.link_share_access_level,
+-        team_share_access_level: row.team_share_access_level,
++        link_share_access_level: row.link_share_access_level.map(Into::into),
++        team_share_access_level: row.team_share_access_level.map(Into::into),
+         owner: row.owner,
+         channel_share_permissions,
+     })
+@@ -102,7 +106,7 @@ pub(super) async fn create_project_share_permission(
+         RETURNING id
+         "#,
+         link_share,
+-        link_share_access_level as _,
++        link_share_access_level.map(AccessLevel::from) as _,
+     )
+     .fetch_one(transaction.as_mut())
+     .await?;
+@@ -182,7 +186,7 @@ pub(super) async fn edit_project_share_permission(
+         update_link_share,
+         link_share,
+         update_link_share_access_level,
+-        link_share_access_level as _,
++        link_share_access_level.map(AccessLevel::from) as _,
+     )
+     .execute(transaction.as_mut())
+     .await?;
+@@ -212,7 +216,7 @@ pub(super) async fn edit_project_share_permission(
+                     "#,
+                     share_permission_id,
+                     channel.channel_id,
+-                    channel.access_level.unwrap_or(AccessLevel::View).to_string(),
++                    channel.access_level.unwrap_or(DomainAccessLevel::View).to_string(),
+                 )
+                 .execute(transaction.as_mut())
+                 .await?;
+@@ -240,7 +244,7 @@ pub(super) async fn edit_project_share_permission(
+                     channel.channel_id,
+                     channel
+                         .access_level
+-                        .unwrap_or(AccessLevel::View)
++                        .unwrap_or(DomainAccessLevel::View)
+                         .to_string(),
+                 )
+                 .execute(transaction.as_mut())
+diff --git a/crates/projects/folder/outbound/src/pg_project_repo/sql_types.rs b/crates/projects/folder/outbound/src/pg_project_repo/sql_types.rs
+new file mode 100644
+index 00000000000..e834ef44b42
+--- /dev/null
++++ b/crates/projects/folder/outbound/src/pg_project_repo/sql_types.rs
+@@ -0,0 +1,80 @@
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++use std::str::FromStr;
++
++use permissions_types::share_permission::LinkShare as DomainLinkShare;
++use sqlx::{Decode, Postgres, Type};
++
++#[derive(Debug, Clone, Copy)]
++pub(crate) enum LinkShare {
++    Public,
++    Team,
++}
++
++impl Type<Postgres> for LinkShare {
++    fn type_info() -> sqlx::postgres::PgTypeInfo {
++        <String as Type<Postgres>>::type_info()
++    }
++
++    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
++        <String as Type<Postgres>>::compatible(ty)
++    }
++}
++
++impl<'row> Decode<'row, Postgres> for LinkShare {
++    fn decode(value: sqlx::postgres::PgValueRef<'row>) -> Result<Self, sqlx::error::BoxDynError> {
++        let value = <String as Decode<Postgres>>::decode(value)?;
++        DomainLinkShare::from_str(&value)
++            .map(Self::from)
++            .map_err(Into::into)
++    }
++}
++
++impl From<LinkShare> for DomainLinkShare {
++    fn from(value: LinkShare) -> Self {
++        match value {
++            LinkShare::Public => Self::Public,
++            LinkShare::Team => Self::Team,
++        }
++    }
++}
++
++impl From<DomainLinkShare> for LinkShare {
++    fn from(value: DomainLinkShare) -> Self {
++        match value {
++            DomainLinkShare::Public => Self::Public,
++            DomainLinkShare::Team => Self::Team,
++        }
++    }
++}
+diff --git a/crates/projects/folder/outbound/src/pg_project_repo/team_share.rs b/crates/projects/folder/outbound/src/pg_project_repo/team_share.rs
+index a12d9d92e90..d3f26a465e9 100644
+--- a/crates/projects/folder/outbound/src/pg_project_repo/team_share.rs
++++ b/crates/projects/folder/outbound/src/pg_project_repo/team_share.rs
+@@ -9,10 +9,8 @@ use sqlx::{PgPool, Postgres, Transaction};
+ 
+ use folder_core::models::ProjectError;
+ 
+-impl From<sqlx::Error> for ProjectError {
+-    fn from(error: sqlx::Error) -> Self {
+-        Self::Internal(error.into())
+-    }
++pub(super) fn map_sqlx_error(error: sqlx::Error) -> ProjectError {
++    ProjectError::Internal(error.into())
+ }
+ 
+ pub(super) fn map_team_share_error(error: rootcause::Report<TeamShareError>) -> ProjectError {
+@@ -37,11 +35,11 @@ pub(super) async fn get_team_share_facts(
+     pool: &PgPool,
+     project_id: &str,
+ ) -> Result<TeamShareFacts, ProjectError> {
+-    let mut transaction = pool.begin().await?;
++    let mut transaction = pool.begin().await.map_err(map_sqlx_error)?;
+     let facts = team_share::load_facts(&mut transaction, &project_entity(project_id))
+         .await
+         .map_err(map_team_share_error)?;
+-    transaction.commit().await?;
++    transaction.commit().await.map_err(map_sqlx_error)?;
+     Ok(facts)
+ }
+ 
+diff --git a/crates/projects/folder/outbound/src/pg_project_repo/team_share/test.rs b/crates/projects/folder/outbound/src/pg_project_repo/team_share/test.rs
+index 97dbb6b21a2..ff04bea8809 100644
+--- a/crates/projects/folder/outbound/src/pg_project_repo/team_share/test.rs
++++ b/crates/projects/folder/outbound/src/pg_project_repo/team_share/test.rs
+@@ -1,3 +1,4 @@
++use crate::pg_project_repo::sql_types::AccessLevel;
+ use bot_id::BotId;
+ use entity_access_management::domain::ports::EntityAccessManagementRepository;
+ use entity_access_management::outbound::PgRepository;
+@@ -5,7 +6,7 @@ use entity_kind::EntityType;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+-use permissions_types::share_permission::access_level::AccessLevel;
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
+ use permissions_types::share_permission::team_share::{
+     AuthorizedTeamShareCommand, TeamShareFacts, TeamShareLevel, TeamShareRequest,
+     authorize_team_share,
+@@ -41,7 +42,7 @@ async fn create_project(repo: &TestRepo, name: &str) -> String {
+     .id
+ }
+ 
+-fn team_share_request(level: Option<AccessLevel>) -> UpdateSharePermissionRequestV2 {
++fn team_share_request(level: Option<DomainAccessLevel>) -> UpdateSharePermissionRequestV2 {
+     UpdateSharePermissionRequestV2 {
+         link_share: None,
+         link_share_access_level: None,
+@@ -50,7 +51,7 @@ fn team_share_request(level: Option<AccessLevel>) -> UpdateSharePermissionReques
+     }
+ }
+ 
+-fn command(facts: &TeamShareFacts, level: Option<AccessLevel>) -> AuthorizedTeamShareCommand {
++fn command(facts: &TeamShareFacts, level: Option<DomainAccessLevel>) -> AuthorizedTeamShareCommand {
+     authorize_team_share(
+         facts.owner.as_user(),
+         facts,
+@@ -67,7 +68,7 @@ fn command(facts: &TeamShareFacts, level: Option<AccessLevel>) -> AuthorizedTeam
+ async fn edit_team_share(
+     repo: &TestRepo,
+     project_id: &str,
+-    level: Option<AccessLevel>,
++    level: Option<DomainAccessLevel>,
+ ) -> Result<(), ProjectError> {
+     let facts = repo.get_team_share_facts(project_id).await?;
+     repo.edit_project(EditProjectArgs {
+@@ -115,7 +116,7 @@ async fn stored_team_share(pool: &Pool<Postgres>, project_id: &str) -> StoredTea
+ async fn inherited_team_rows(
+     pool: &Pool<Postgres>,
+     project_id: &str,
+-) -> Vec<(Uuid, String, AccessLevel)> {
++) -> Vec<(Uuid, String, DomainAccessLevel)> {
+     sqlx::query!(
+         r#"
+         SELECT entity_id, entity_type, access_level AS "access_level: AccessLevel"
+@@ -129,7 +130,7 @@ async fn inherited_team_rows(
+     .await
+     .unwrap()
+     .into_iter()
+-    .map(|row| (row.entity_id, row.entity_type, row.access_level))
++    .map(|row| (row.entity_id, row.entity_type, row.access_level.into()))
+     .collect()
+ }
+ 
+@@ -146,7 +147,7 @@ async fn insert_folder_document(pool: &Pool<Postgres>, project_id: &str, documen
+     .unwrap();
+ }
+ 
+-async fn direct_team_rows(pool: &Pool<Postgres>, project_id: &str) -> Vec<AccessLevel> {
++async fn direct_team_rows(pool: &Pool<Postgres>, project_id: &str) -> Vec<DomainAccessLevel> {
+     sqlx::query_scalar!(
+         r#"
+         SELECT access_level AS "access_level: AccessLevel"
+@@ -160,6 +161,9 @@ async fn direct_team_rows(pool: &Pool<Postgres>, project_id: &str) -> Vec<Access
+     .fetch_all(pool)
+     .await
+     .unwrap()
++    .into_iter()
++    .map(Into::into)
++    .collect()
+ }
+ 
+ fn unshared() -> StoredTeamShare {
+@@ -285,7 +289,7 @@ async fn edit_applies_team_share_command_and_inserts_direct_team_entity_access(p
+     let repo = test_repo(pool.clone());
+     let project_id = create_project(&repo, "Shared").await;
+ 
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::Edit))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::Edit))
+         .await
+         .unwrap();
+     assert_eq!(
+@@ -298,10 +302,10 @@ async fn edit_applies_team_share_command_and_inserts_direct_team_entity_access(p
+     );
+     assert_eq!(
+         direct_team_rows(&pool, &project_id).await,
+-        [AccessLevel::Edit]
++        [DomainAccessLevel::Edit]
+     );
+ 
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::View))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::View))
+         .await
+         .unwrap();
+     assert_eq!(
+@@ -314,7 +318,7 @@ async fn edit_applies_team_share_command_and_inserts_direct_team_entity_access(p
+     );
+     assert_eq!(
+         direct_team_rows(&pool, &project_id).await,
+-        [AccessLevel::View]
++        [DomainAccessLevel::View]
+     );
+ 
+     let facts = repo.get_team_share_facts(&project_id).await.unwrap();
+@@ -334,12 +338,12 @@ async fn edit_team_share_copies_and_clears_nested_document_grants(pool: PgPool)
+     let document_id = Uuid::from_u128(0xc3333333_3333_3333_3333_333333333333);
+     insert_folder_document(&pool, &project_id, document_id).await;
+ 
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::Edit))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::Edit))
+         .await
+         .unwrap();
+     assert_eq!(
+         inherited_team_rows(&pool, &project_id).await,
+-        [(document_id, "document".to_string(), AccessLevel::Edit)]
++        [(document_id, "document".to_string(), DomainAccessLevel::Edit)]
+     );
+ 
+     let stale_id = Uuid::from_u128(0xc5555555_5555_5555_5555_555555555555);
+@@ -355,12 +359,12 @@ async fn edit_team_share_copies_and_clears_nested_document_grants(pool: PgPool)
+     .await
+     .unwrap();
+ 
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::View))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::View))
+         .await
+         .unwrap();
+     assert_eq!(
+         inherited_team_rows(&pool, &project_id).await,
+-        [(document_id, "document".to_string(), AccessLevel::View)]
++        [(document_id, "document".to_string(), DomainAccessLevel::View)]
+     );
+ 
+     let later_id = Uuid::from_u128(0xc4444444_4444_4444_4444_444444444444);
+@@ -389,7 +393,7 @@ async fn edit_team_share_copies_and_clears_nested_document_grants(pool: PgPool)
+ async fn edit_clear_command_removes_managed_team_entity_access_and_bumps_revision(pool: PgPool) {
+     let repo = test_repo(pool.clone());
+     let project_id = create_project(&repo, "Cleared").await;
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::Comment))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::Comment))
+         .await
+         .unwrap();
+ 
+@@ -420,7 +424,7 @@ async fn edit_with_team_level_but_no_command_returns_unauthorized(pool: PgPool)
+             name: Some("Renamed".to_string()),
+             update_parent: false,
+             parent_id: None,
+-            share_permission: Some(team_share_request(Some(AccessLevel::Edit))),
++            share_permission: Some(team_share_request(Some(DomainAccessLevel::Edit))),
+             team_share: None,
+         })
+         .await;
+@@ -455,8 +459,8 @@ async fn edit_rejects_command_for_other_project_or_mismatched_level(pool: PgPool
+             name: None,
+             update_parent: false,
+             parent_id: None,
+-            share_permission: Some(team_share_request(Some(AccessLevel::Edit))),
+-            team_share: Some(command(&other_facts, Some(AccessLevel::Edit))),
++            share_permission: Some(team_share_request(Some(DomainAccessLevel::Edit))),
++            team_share: Some(command(&other_facts, Some(DomainAccessLevel::Edit))),
+         })
+         .await;
+     assert!(matches!(wrong_project, Err(ProjectError::BadRequest(_))));
+@@ -467,8 +471,8 @@ async fn edit_rejects_command_for_other_project_or_mismatched_level(pool: PgPool
+             name: None,
+             update_parent: false,
+             parent_id: None,
+-            share_permission: Some(team_share_request(Some(AccessLevel::View))),
+-            team_share: Some(command(&facts, Some(AccessLevel::Edit))),
++            share_permission: Some(team_share_request(Some(DomainAccessLevel::View))),
++            team_share: Some(command(&facts, Some(DomainAccessLevel::Edit))),
+         })
+         .await;
+     assert!(matches!(wrong_level, Err(ProjectError::BadRequest(_))));
+@@ -488,9 +492,9 @@ async fn edit_stale_command_returns_conflict(pool: PgPool) {
+     let repo = test_repo(pool.clone());
+     let project_id = create_project(&repo, "Stale").await;
+     let facts = repo.get_team_share_facts(&project_id).await.unwrap();
+-    let stale = command(&facts, Some(AccessLevel::Edit));
++    let stale = command(&facts, Some(DomainAccessLevel::Edit));
+ 
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::Edit))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::Edit))
+         .await
+         .unwrap();
+ 
+@@ -500,7 +504,7 @@ async fn edit_stale_command_returns_conflict(pool: PgPool) {
+             name: None,
+             update_parent: false,
+             parent_id: None,
+-            share_permission: Some(team_share_request(Some(AccessLevel::Edit))),
++            share_permission: Some(team_share_request(Some(DomainAccessLevel::Edit))),
+             team_share: Some(stale),
+         })
+         .await;
+@@ -525,11 +529,11 @@ async fn edit_team_share_and_link_share_in_one_call_persists_both(pool: PgPool)
+         parent_id: None,
+         share_permission: Some(UpdateSharePermissionRequestV2 {
+             link_share: Some(Some(LinkShare::Team)),
+-            link_share_access_level: Some(Some(AccessLevel::Comment)),
+-            team_share_access_level: Some(Some(AccessLevel::Edit)),
++            link_share_access_level: Some(Some(DomainAccessLevel::Comment)),
++            team_share_access_level: Some(Some(DomainAccessLevel::Edit)),
+             channel_share_permissions: None,
+         }),
+-        team_share: Some(command(&facts, Some(AccessLevel::Edit))),
++        team_share: Some(command(&facts, Some(DomainAccessLevel::Edit))),
+     })
+     .await
+     .unwrap();
+@@ -541,9 +545,12 @@ async fn edit_team_share_and_link_share_in_one_call_persists_both(pool: PgPool)
+     assert_eq!(permission.link_share, Some(LinkShare::Team));
+     assert_eq!(
+         permission.link_share_access_level,
+-        Some(AccessLevel::Comment)
++        Some(DomainAccessLevel::Comment)
++    );
++    assert_eq!(
++        permission.team_share_access_level,
++        Some(DomainAccessLevel::Edit)
+     );
+-    assert_eq!(permission.team_share_access_level, Some(AccessLevel::Edit));
+     assert_eq!(
+         repo.get_project_by_id(&project_id)
+             .await
+@@ -569,7 +576,7 @@ async fn get_project_share_permission_reads_team_share_access_level(pool: PgPool
+         None
+     );
+ 
+-    edit_team_share(&repo, &project_id, Some(AccessLevel::Comment))
++    edit_team_share(&repo, &project_id, Some(DomainAccessLevel::Comment))
+         .await
+         .unwrap();
+ 
+@@ -578,7 +585,7 @@ async fn get_project_share_permission_reads_team_share_access_level(pool: PgPool
+             .await
+             .unwrap()
+             .team_share_access_level,
+-        Some(AccessLevel::Comment)
++        Some(DomainAccessLevel::Comment)
+     );
+ }
+ 
+@@ -589,7 +596,7 @@ async fn get_project_share_permission_reads_team_share_access_level(pool: PgPool
+ async fn bot_owned_child_under_team_shared_parent_inherits_and_keeps_its_own_grants(pool: PgPool) {
+     let repo = test_repo(pool.clone());
+     let parent_id = create_project(&repo, "Parent").await;
+-    edit_team_share(&repo, &parent_id, Some(AccessLevel::Comment))
++    edit_team_share(&repo, &parent_id, Some(DomainAccessLevel::Comment))
+         .await
+         .unwrap();
+ 
+diff --git a/crates/projects/folder/outbound/src/pg_project_repo/upload_folder.rs b/crates/projects/folder/outbound/src/pg_project_repo/upload_folder.rs
+index 46c6fb994a7..847dce3f47a 100644
+--- a/crates/projects/folder/outbound/src/pg_project_repo/upload_folder.rs
++++ b/crates/projects/folder/outbound/src/pg_project_repo/upload_folder.rs
+@@ -296,7 +296,7 @@ async fn create_document_share_permission(
+         RETURNING id
+         "#,
+         link_share,
+-        link_share_access_level as _,
++        link_share_access_level.map(super::sql_types::AccessLevel::from) as _,
+     )
+     .fetch_one(transaction.as_mut())
+     .await?;

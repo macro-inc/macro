@@ -11,7 +11,7 @@ file is attached to belongs to callers (`models_sfs` references).
   presigned PUT doesn't update file state.
 - A presigned URL limits size only when the caller sets `content_length`,
   which signs that exact size into the URL; without it any size uploads.
-- Every route runs behind `agent_correlation::inbound::enforce_signed_scope`:
+- Every route runs behind `agent_correlation_inbound::enforce_signed_scope`:
   a code-mode or routine dry-run credential is refused (403) outside the scope
   it signs. With no database here, it checks the signed claim, not stored
   correlation; keep new routes inside `app`.

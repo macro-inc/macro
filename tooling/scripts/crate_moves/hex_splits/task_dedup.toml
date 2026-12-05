@@ -1,0 +1,3 @@
+# The evaluation corpus schema is plain data the bins and eval tests share.
+[place]
+eval = "core"

@@ -8,8 +8,8 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ClaudeAccount, Request, Response};
-use harnesses::domain::ports::HarnessService;
-use hosted_runtimes::domain::operator::ComputerSetup;
+use harnesses_core::ports::HarnessService;
+use hosted_runtimes_core::operator::ComputerSetup;
 
 use super::Operator;
 use super::harnessd::Harnessd;

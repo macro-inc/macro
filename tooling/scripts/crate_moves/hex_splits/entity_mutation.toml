@@ -1,0 +1,4 @@
+[place]
+capability = "core"
+models = "core"
+ports = "core"

@@ -38,7 +38,7 @@ export type FocusFlag = 'reply' | 'follow-up' | 'none';
  * Has the thread in Focus with this flag, as the worker that reads mail for
  * Focus would leave it: no stack runs its model. `full-stack-home.spec.ts`
  * seeds Focus the same way. The list settles the flag again on the latest
- * message (`focus_for_threads` in `crates/email/src/outbound/focus_pg.rs`):
+ * message (`focus_for_threads` in `crates/email/email/outbound/src/focus_pg.rs`):
  * Reply needed shows only when someone else wrote last, and Follow up only
  * when the owner did and their message has waited three days for an answer
  * or its due day has come. A follow-up thread here is due today.

@@ -1,0 +1,371 @@
+diff --git a/crates/agents/team_agents/core/Cargo.toml b/crates/agents/team_agents/core/Cargo.toml
+index c11f1d0890e..1698c945677 100644
+--- a/crates/agents/team_agents/core/Cargo.toml
++++ b/crates/agents/team_agents/core/Cargo.toml
+@@ -7,9 +7,8 @@ version = "0.1.0"
+ [features]
+ inbound = [
+   "dep:utoipa",
+-  "hosted_runtimes/schema",
+-  "entity_access/axum",
+-  "entity_access/inbound",
++  "hosted_runtimes_core/schema",
++  "entity_access_core/inbound",
+ ]
+ outbound = ["agent_git/client"]
+ 
+@@ -18,10 +17,10 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_credentials = { workspace = true }
+ agent_git = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ feature_flags = { workspace = true }
+ harness_id = { workspace = true }
+-hosted_runtimes = { workspace = true, features = ["ports"] }
++hosted_runtimes_core = { workspace = true, features = ["ports"] }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/agents/team_agents/core/src/admission.rs b/crates/agents/team_agents/core/src/admission.rs
+index 9f68b05c00c..715d771d0a1 100644
+--- a/crates/agents/team_agents/core/src/admission.rs
++++ b/crates/agents/team_agents/core/src/admission.rs
+@@ -11,7 +11,7 @@
+ //! It needs only two reads, both on the database pool, so the storage
+ //! service composes it without the computer service.
+ 
+-use hosted_runtimes::domain::agent::ComputerAgents;
++use hosted_runtimes_core::agent::ComputerAgents;
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+diff --git a/crates/agents/team_agents/core/src/admission/test.rs b/crates/agents/team_agents/core/src/admission/test.rs
+index afa1cd2b169..7ea6ac21f9c 100644
+--- a/crates/agents/team_agents/core/src/admission/test.rs
++++ b/crates/agents/team_agents/core/src/admission/test.rs
+@@ -1,7 +1,7 @@
+ use std::sync::{Arc, Mutex};
+ 
+ use super::*;
+-use hosted_runtimes::domain::ids::ComputerId;
++use hosted_runtimes_core::ids::ComputerId;
+ 
+ const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
+ const OTHER_TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00bb);
+diff --git a/crates/agents/team_agents/core/src/models.rs b/crates/agents/team_agents/core/src/models.rs
+index e86fd6ad999..5951ab464a9 100644
+--- a/crates/agents/team_agents/core/src/models.rs
++++ b/crates/agents/team_agents/core/src/models.rs
+@@ -8,9 +8,9 @@ use uuid::Uuid;
+ pub use agent_credentials::{AgentApiKey, RepoToken};
+ pub use agent_git::domain::voice::VoiceModel;
+ pub use harness_id::HarnessId;
+-pub use hosted_runtimes::domain::ids::ComputerId;
+-pub use hosted_runtimes::domain::models::PurchaseKey;
+-pub use hosted_runtimes::domain::size::ComputerSize;
++pub use hosted_runtimes_core::ids::ComputerId;
++pub use hosted_runtimes_core::models::PurchaseKey;
++pub use hosted_runtimes_core::size::ComputerSize;
+ 
+ /// Longest agent name, in characters.
+ pub const MAX_NAME_CHARS: usize = 64;
+@@ -327,7 +327,7 @@ impl TeamAgentStatus {
+ /// How long an invited agent may have no computer before its invite counts
+ /// as dead. The invite reserves the computer in the request that made the
+ /// account, and the slowest step it waits on, the charge, hands over to a
+-/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
++/// worker after `hosted_runtimes_core::lifecycle::CHARGE_TAKEOVER` (two
+ /// minutes); this leaves ample room past that.
+ pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
+ 
+diff --git a/crates/agents/team_agents/core/src/ports.rs b/crates/agents/team_agents/core/src/ports.rs
+index c44fd698efa..fe6913278c3 100644
+--- a/crates/agents/team_agents/core/src/ports.rs
++++ b/crates/agents/team_agents/core/src/ports.rs
+@@ -2,8 +2,8 @@
+ 
+ use std::future::Future;
+ 
+-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
+-use hosted_runtimes::domain::{
++use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
++use hosted_runtimes_core::{
+     agent::{AgentEnrollment, AgentEnrollmentError},
+     enrollment::EnrollmentGeneration,
+ };
+diff --git a/crates/agents/team_agents/core/src/service.rs b/crates/agents/team_agents/core/src/service.rs
+index 081fd0b5343..de12b734502 100644
+--- a/crates/agents/team_agents/core/src/service.rs
++++ b/crates/agents/team_agents/core/src/service.rs
+@@ -2,11 +2,11 @@
+ 
+ use std::collections::BTreeMap;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AdminTeamRole, EntityAccessReceipt, MemberTeamRole, RequiredPermission,
+ };
+ use feature_flags::FeatureFlags;
+-use hosted_runtimes::domain::{
++use hosted_runtimes_core::{
+     agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
+     enrollment::EnrollmentGeneration,
+ };
+@@ -889,7 +889,7 @@ where
+ /// hosted_runtimes takes back the agent of a computer released after a failed
+ /// first start through here.
+ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+-    hosted_runtimes::domain::ports::AgentInvites
++    hosted_runtimes_core::ports::AgentInvites
+     for TeamAgentServiceImpl<
+         Repository,
+         Membership,
+diff --git a/crates/agents/team_agents/core/src/service/test.rs b/crates/agents/team_agents/core/src/service/test.rs
+index 37351f08f4c..27edff0a6ab 100644
+--- a/crates/agents/team_agents/core/src/service/test.rs
++++ b/crates/agents/team_agents/core/src/service/test.rs
+@@ -3,7 +3,7 @@ use std::sync::{
+     atomic::{AtomicBool, Ordering},
+ };
+ 
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ use feature_flags::{FlagSnapshot, FlagValue};
+ use rootcause::Report;
+ 
+diff --git a/crates/agents/team_agents/core/src/voice.rs b/crates/agents/team_agents/core/src/voice.rs
+index f3ced1c43f1..33d1d974ce2 100644
+--- a/crates/agents/team_agents/core/src/voice.rs
++++ b/crates/agents/team_agents/core/src/voice.rs
+@@ -3,7 +3,7 @@
+ 
+ use std::future::Future;
+ 
+-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
++use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt};
+ use feature_flags::FeatureFlags;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/team_agents/core/src/voice/test.rs b/crates/agents/team_agents/core/src/voice/test.rs
+index e5b51db94f7..558b71c8010 100644
+--- a/crates/agents/team_agents/core/src/voice/test.rs
++++ b/crates/agents/team_agents/core/src/voice/test.rs
+@@ -1,6 +1,6 @@
+ use std::sync::Mutex;
+ 
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ use feature_flags::{FlagSnapshot, FlagValue};
+ use macro_user_id::cowlike::CowLike;
+ use rootcause::Report;
+diff --git a/crates/agents/team_agents/inbound/src/axum_router.rs b/crates/agents/team_agents/inbound/src/axum_router.rs
+index ee1905a05a6..d16ae6d44a6 100644
+--- a/crates/agents/team_agents/inbound/src/axum_router.rs
++++ b/crates/agents/team_agents/inbound/src/axum_router.rs
+@@ -70,48 +70,67 @@ impl<S, Eas, Auth> FromRef<TeamAgentsRouterState<S, Eas, Auth>> for MacroAuthori
+     }
+ }
+ 
+-impl IntoResponse for TeamAgentError {
++/// A [`TeamAgentError`] as the HTTP response the router sends for it.
++#[derive(Debug)]
++pub struct TeamAgentApiError(pub TeamAgentError);
++
++impl std::fmt::Display for TeamAgentApiError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        self.0.fmt(f)
++    }
++}
++
++impl From<TeamAgentError> for TeamAgentApiError {
++    fn from(error: TeamAgentError) -> Self {
++        Self(error)
++    }
++}
++
++impl IntoResponse for TeamAgentApiError {
+     fn into_response(self) -> Response {
+-        let status = match &self {
+-            Self::InvalidName
+-            | Self::InvalidProfile
+-            | Self::InvalidAvatar
+-            | Self::InvalidPurchaseKey
+-            | Self::InvalidAgentId => StatusCode::BAD_REQUEST,
+-            Self::UnknownVoice => StatusCode::BAD_REQUEST,
+-            Self::NotFound | Self::NoVoice => StatusCode::NOT_FOUND,
+-            Self::NotEnabled | Self::Forbidden(_) => StatusCode::FORBIDDEN,
+-            Self::ComputerUnavailable(_)
+-            | Self::NoRoom(_)
+-            | Self::PurchaseConfirming
+-            | Self::InviteInProgress => StatusCode::CONFLICT,
+-            Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
+-            Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) => StatusCode::BAD_GATEWAY,
+-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
++        let Self(team_error) = self;
++        let status = match &team_error {
++            TeamAgentError::InvalidName
++            | TeamAgentError::InvalidProfile
++            | TeamAgentError::InvalidAvatar
++            | TeamAgentError::InvalidPurchaseKey
++            | TeamAgentError::InvalidAgentId => StatusCode::BAD_REQUEST,
++            TeamAgentError::UnknownVoice => StatusCode::BAD_REQUEST,
++            TeamAgentError::NotFound | TeamAgentError::NoVoice => StatusCode::NOT_FOUND,
++            TeamAgentError::NotEnabled | TeamAgentError::Forbidden(_) => StatusCode::FORBIDDEN,
++            TeamAgentError::ComputerUnavailable(_)
++            | TeamAgentError::NoRoom(_)
++            | TeamAgentError::PurchaseConfirming
++            | TeamAgentError::InviteInProgress => StatusCode::CONFLICT,
++            TeamAgentError::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
++            TeamAgentError::RepoUnavailable(_) | TeamAgentError::VoiceUnavailable(_) => {
++                StatusCode::BAD_GATEWAY
++            }
++            TeamAgentError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+-        let message = match &self {
+-            Self::Internal(error) => {
++        let message = match &team_error {
++            TeamAgentError::Internal(error) => {
+                 tracing::error!(error = ?error, "agent teammate request failed");
+                 "internal error".to_owned()
+             }
+-            Self::RepoUnavailable(error) => {
++            TeamAgentError::RepoUnavailable(error) => {
+                 tracing::error!(error = ?error, "the workspace repository service failed");
+-                self.to_string()
++                team_error.to_string()
+             }
+-            Self::VoiceUnavailable(error) => {
++            TeamAgentError::VoiceUnavailable(error) => {
+                 tracing::error!(error = ?error, "a voice request failed");
+-                self.to_string()
++                team_error.to_string()
+             }
+             other => other.to_string(),
+         };
+-        let code = match &self {
+-            Self::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
+-            Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
+-            Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
++        let code = match &team_error {
++            TeamAgentError::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
++            TeamAgentError::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
++            TeamAgentError::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
+             _ => None,
+         };
+-        let size = match &self {
+-            Self::NoRoom(size) => Some(*size),
++        let size = match &team_error {
++            TeamAgentError::NoRoom(size) => Some(*size),
+             _ => None,
+         };
+         (
+@@ -200,7 +219,7 @@ pub async fn create_team_agent_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Json(body): Json<CreateTeamAgent>,
+-) -> Result<(StatusCode, Json<TeamAgent>), TeamAgentError>
++) -> Result<(StatusCode, Json<TeamAgent>), TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -212,9 +231,9 @@ where
+     let attribution = authorization.authorization.user.attribution();
+     if macro_authorization::is_program_run(attribution, &headers) {
+         tracing::warn!(?attribution, "refused creating a team agent to a program");
+-        return Err(TeamAgentError::Forbidden(
++        return Err(TeamAgentApiError(TeamAgentError::Forbidden(
+             "An agent's program cannot add an agent teammate: it adds a team member and buys a computer. Tell the user to add one in Macro, under Settings, Agents.",
+-        ));
++        )));
+     }
+     let agent = state
+         .service
+@@ -240,7 +259,7 @@ where
+ pub async fn list_team_agents_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+-) -> Result<Json<TeamAgents>, TeamAgentError>
++) -> Result<Json<TeamAgents>, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -272,7 +291,7 @@ where
+ pub async fn agent_online_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+-) -> Result<StatusCode, TeamAgentError>
++) -> Result<StatusCode, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -316,7 +335,7 @@ pub async fn delete_team_agent_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Path(path): Path<AgentPath>,
+-) -> Result<StatusCode, TeamAgentError>
++) -> Result<StatusCode, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -355,7 +374,7 @@ pub async fn get_team_agent_voice_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Path(path): Path<AgentPath>,
+-) -> Result<Json<AgentVoice>, TeamAgentError>
++) -> Result<Json<AgentVoice>, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -397,7 +416,7 @@ pub async fn set_team_agent_voice_handler<S, Eas, Auth>(
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Path(path): Path<AgentPath>,
+     Json(voice): Json<AgentVoice>,
+-) -> Result<Json<AgentVoice>, TeamAgentError>
++) -> Result<Json<AgentVoice>, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+diff --git a/crates/agents/team_agents/inbound/src/axum_router/test.rs b/crates/agents/team_agents/inbound/src/axum_router/test.rs
+index 2f984716d16..876324e4d1b 100644
+--- a/crates/agents/team_agents/inbound/src/axum_router/test.rs
++++ b/crates/agents/team_agents/inbound/src/axum_router/test.rs
+@@ -317,7 +317,7 @@ async fn a_person_creates_a_team_agent() {
+ }
+ 
+ async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
+-    let response = error.into_response();
++    let response = TeamAgentApiError(error).into_response();
+     let status = response.status();
+     let body = axum::body::to_bytes(response.into_body(), 4096)
+         .await
+diff --git a/services/agent_harness_service/src/voice_gateway.rs b/services/agent_harness_service/src/voice_gateway.rs
+index 3257a77ee82..58aa3296dc7 100644
+--- a/services/agent_harness_service/src/voice_gateway.rs
++++ b/services/agent_harness_service/src/voice_gateway.rs
+@@ -18,6 +18,7 @@ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+ use model_error_response::ErrorResponse;
+ use team_agents::domain::models::{TeamAgentError, VoiceModel};
+ use team_agents::domain::voice::{Voice, VoiceProvider, Voices};
++use team_agents::inbound::axum_router::TeamAgentApiError;
+ 
+ /// How long a browser may reuse a sample; a voice's sample never changes.
+ const SAMPLE_CACHE_CONTROL: &str = "private, max-age=86400";
+@@ -92,7 +93,7 @@ where
+ pub(crate) async fn catalog<Provider, Flags, Access, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Access, Auth>,
+     State(state): State<VoiceState<Provider, Flags, Access, Auth>>,
+-) -> Result<Json<Vec<Voice>>, TeamAgentError>
++) -> Result<Json<Vec<Voice>>, TeamAgentApiError>
+ where
+     Provider: VoiceProvider,
+     Flags: FeatureFlags + 'static,
+@@ -125,7 +126,7 @@ pub(crate) async fn sample<Provider, Flags, Access, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Access, Auth>,
+     State(state): State<VoiceState<Provider, Flags, Access, Auth>>,
+     Path(model): Path<String>,
+-) -> Result<Response, TeamAgentError>
++) -> Result<Response, TeamAgentApiError>
+ where
+     Provider: VoiceProvider,
+     Flags: FeatureFlags + 'static,

@@ -1,7 +1,7 @@
 //! Gmail attachment access through the composed API gateway.
 use super::{EmailServiceTokenSource, RedisGmailRequestGate};
-use email_api_client::GmailApiClientRepository;
-use email_api_client::domain::service::EmailApiClientServiceImpl;
+use email_api_client_core::service::EmailApiClientServiceImpl;
+use email_api_client_outbound::GmailApiClientRepository;
 
 /// Gmail API service composed with email-service infrastructure adapters.
 pub type GmailApi = EmailApiClientServiceImpl<
@@ -12,20 +12,20 @@ pub type GmailApi = EmailApiClientServiceImpl<
 
 pub struct GmailAttachmentGateway(pub GmailApi);
 
-impl email::domain::mailbox::projection::MailboxAttachmentAccess for GmailAttachmentGateway {
+impl email_core::mailbox::projection::MailboxAttachmentAccess for GmailAttachmentGateway {
     async fn download(
         &self,
-        provider: models_email::service::link::UserProvider,
-        mailbox: email::domain::mailbox::MailboxKey,
+        provider: email_types::service::link::UserProvider,
+        mailbox: email_core::mailbox::MailboxKey,
         message_id: &str,
         attachment_id: &str,
-    ) -> Result<Vec<u8>, email::domain::mailbox::MailboxError> {
-        if provider != models_email::service::link::UserProvider::Gmail {
-            return Err(email::domain::mailbox::MailboxError::Stale);
+    ) -> Result<Vec<u8>, email_core::mailbox::MailboxError> {
+        if provider != email_types::service::link::UserProvider::Gmail {
+            return Err(email_core::mailbox::MailboxError::Stale);
         }
         self.0
             .get_attachment(mailbox.link_id, message_id, attachment_id)
             .await
-            .map_err(email::domain::mailbox::MailboxError::Provider)
+            .map_err(email_core::mailbox::MailboxError::Provider)
     }
 }

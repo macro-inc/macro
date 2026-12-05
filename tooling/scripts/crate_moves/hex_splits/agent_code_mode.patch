@@ -1,0 +1,291 @@
+diff --git a/crates/agents/agent_code_mode/core/Cargo.toml b/crates/agents/agent_code_mode/core/Cargo.toml
+index 032dc19cfca..767ba8bde9b 100644
+--- a/crates/agents/agent_code_mode/core/Cargo.toml
++++ b/crates/agents/agent_code_mode/core/Cargo.toml
+@@ -7,7 +7,7 @@ publish = false
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }
+-agent_session = { workspace = true }
++agent_session_core = { workspace = true }
+ ai_toolset = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+@@ -17,10 +17,10 @@ chrono = { workspace = true }
+ code_execution_core = { workspace = true }
+ code_mode_assets = { workspace = true }
+ cognition = { workspace = true }
+-connectors = { workspace = true }
++connectors_core = { workspace = true }
+ dynamic_ui = { workspace = true }
+ email = { workspace = true, features = ["ai_tools", "inbound"] }
+-entity_access = { workspace = true, features = ["ports", "inbound"] }
++entity_access_core = { workspace = true, features = ["ports", "inbound"] }
+ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+ import = { workspace = true }
+@@ -46,6 +46,5 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ agent_session = { workspace = true, features = ["test-utils", "outbound"] }
+-entity_access = { workspace = true, default-features = true }
+ jev_classifier = { workspace = true, features = ["outbound"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+diff --git a/crates/agents/agent_code_mode/core/src/connected_apps.rs b/crates/agents/agent_code_mode/core/src/connected_apps.rs
+index d06c8e7114b..bf823dab590 100644
+--- a/crates/agents/agent_code_mode/core/src/connected_apps.rs
++++ b/crates/agents/agent_code_mode/core/src/connected_apps.rs
+@@ -6,13 +6,13 @@
+ //! execution was approved for, and only while that execution runs in the
+ //! turn it was started for.
+ 
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use ai_toolset::actor::ToolActor;
+ use async_trait::async_trait;
+-use connectors::inbound::toolset::DiscoverConnectorsResponse;
+-use connectors::inbound::toolset::DiscoveryRequest;
+-use connectors::inbound::toolset::{ConnectMcpServer, ConnectMcpServerResponse};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use connectors_core::tools::DiscoverConnectorsResponse;
++use connectors_core::tools::DiscoveryRequest;
++use connectors_core::tools::{ConnectMcpServer, ConnectMcpServerResponse};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use std::sync::Arc;
+diff --git a/crates/agents/agent_code_mode/core/src/connected_apps/test.rs b/crates/agents/agent_code_mode/core/src/connected_apps/test.rs
+index 7318c0ea33e..006c7c73b57 100644
+--- a/crates/agents/agent_code_mode/core/src/connected_apps/test.rs
++++ b/crates/agents/agent_code_mode/core/src/connected_apps/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::ExecutionRecord;
+ use ai_toolset::actor::ToolActor;
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ use macro_user_id::cowlike::CowLike;
+ use std::sync::Mutex;
+ use std::sync::atomic::{AtomicBool, Ordering};
+diff --git a/crates/agents/agent_code_mode/core/src/models.rs b/crates/agents/agent_code_mode/core/src/models.rs
+index 2f568824217..2c1d3fa636a 100644
+--- a/crates/agents/agent_code_mode/core/src/models.rs
++++ b/crates/agents/agent_code_mode/core/src/models.rs
+@@ -1,4 +1,4 @@
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use schemars::JsonSchema;
+diff --git a/crates/agents/agent_code_mode/core/src/ports.rs b/crates/agents/agent_code_mode/core/src/ports.rs
+index f04400e60c4..c3b13eaf47b 100644
+--- a/crates/agents/agent_code_mode/core/src/ports.rs
++++ b/crates/agents/agent_code_mode/core/src/ports.rs
+@@ -1,7 +1,7 @@
+ use super::{
+     CodeModeError, ExecutionId, ExecutionIdentity, ExecutionRecord, ModelImage, StaticFileId,
+ };
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use async_trait::async_trait;
+ use code_execution_core::RunEnvironment;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/agents/agent_code_mode/core/src/reviews.rs b/crates/agents/agent_code_mode/core/src/reviews.rs
+index bd812616800..340d5d14eb7 100644
+--- a/crates/agents/agent_code_mode/core/src/reviews.rs
++++ b/crates/agents/agent_code_mode/core/src/reviews.rs
+@@ -5,10 +5,10 @@ use agent_runtime_protocol::domain::notification::{
+     DecisionOutcome, DecisionVia, ItemStatus, NotificationEvent, ReviewItemOutcome, ReviewOutcome,
+     ReviewSettlement,
+ };
+-use agent_session::domain::model::{AgentSessionId, TurnPrompter};
+-use agent_session::domain::notifications::{PendingNotification, ProduceNotification};
++use agent_session_core::model::{AgentSessionId, TurnPrompter};
++use agent_session_core::notifications::{PendingNotification, ProduceNotification};
+ use async_trait::async_trait;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -391,7 +391,7 @@ impl ReviewService {
+     /// Present directly from an authenticated agent session, including non-code agents.
+     pub async fn create_for_session(
+         &self,
+-        session: &agent_session::domain::model::AgentSession,
++        session: &agent_session_core::model::AgentSession,
+         actor: &MacroUserIdStr<'static>,
+         input: CreateReview,
+     ) -> Result<ReviewRecord, CodeModeError> {
+@@ -402,7 +402,7 @@ impl ReviewService {
+     /// for the person who prompted the turn it acts for.
+     async fn authorize_session(
+         &self,
+-        session: &agent_session::domain::model::AgentSession,
++        session: &agent_session_core::model::AgentSession,
+         actor: &MacroUserIdStr<'static>,
+     ) -> Result<(), CodeModeError> {
+         let state = self.actions.session(session.id).await?;
+@@ -660,7 +660,7 @@ impl ReviewService {
+         let state = self.actions.session(session).await?;
+         if state.archived
+             || !state.prompter.is_some_and(|prompter| {
+-                prompter.kind == agent_session::domain::model::PrompterKind::User
++                prompter.kind == agent_session_core::model::PrompterKind::User
+                     && prompter.user.as_ref() == Some(actor)
+             })
+         {
+diff --git a/crates/agents/agent_code_mode/core/src/reviews/test.rs b/crates/agents/agent_code_mode/core/src/reviews/test.rs
+index 34e47e7f785..a4b6af3db91 100644
+--- a/crates/agents/agent_code_mode/core/src/reviews/test.rs
++++ b/crates/agents/agent_code_mode/core/src/reviews/test.rs
+@@ -1042,7 +1042,7 @@ async fn a_program_prompted_turn_cannot_decide_but_the_owners_can() {
+     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+         user: Some(f.actions.owner.clone()),
+-        kind: agent_session::domain::model::PrompterKind::Program,
++        kind: agent_session_core::model::PrompterKind::Program,
+         client: None,
+     });
+     let decision = ReviewDecision::Submit {
+@@ -1057,7 +1057,7 @@ async fn a_program_prompted_turn_cannot_decide_but_the_owners_can() {
+     ));
+     assert!(f.actions.calls.lock().unwrap().is_empty());
+     f.actions.prompter.lock().unwrap().as_mut().unwrap().kind =
+-        agent_session::domain::model::PrompterKind::User;
++        agent_session_core::model::PrompterKind::User;
+     f.service
+         .decide_for_session(f.session, &f.actions.owner, row.id, decision)
+         .await
+@@ -1075,7 +1075,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
+     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+         user: Some(f.actions.owner.clone()),
+-        kind: agent_session::domain::model::PrompterKind::System,
++        kind: agent_session_core::model::PrompterKind::System,
+         client: None,
+     });
+     let decision = ReviewDecision::Submit {
+@@ -1090,7 +1090,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
+     ));
+     assert!(f.actions.calls.lock().unwrap().is_empty());
+     f.actions.prompter.lock().unwrap().as_mut().unwrap().kind =
+-        agent_session::domain::model::PrompterKind::User;
++        agent_session_core::model::PrompterKind::User;
+     f.service
+         .decide_for_session(f.session, &f.actions.owner, row.id, decision)
+         .await
+@@ -1265,7 +1265,7 @@ async fn a_chat_submit_waits_until_the_review_is_approvable() {
+     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+         user: Some(f.actions.owner.clone()),
+-        kind: agent_session::domain::model::PrompterKind::User,
++        kind: agent_session_core::model::PrompterKind::User,
+         client: None,
+     });
+     let submit = ReviewDecision::Submit {
+@@ -1674,7 +1674,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
+     };
+ 
+     // "yes" while the plan is still being made.
+-    prompted_by(agent_session::domain::model::PrompterKind::User);
++    prompted_by(agent_session_core::model::PrompterKind::User);
+     f.actions.approvable.store(false, Ordering::SeqCst);
+     let early = f
+         .service
+@@ -1692,7 +1692,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
+     // The plan is ready, announced in a system turn: the early yes did not
+     // carry, and that turn cannot approve it either.
+     f.actions.approvable.store(true, Ordering::SeqCst);
+-    prompted_by(agent_session::domain::model::PrompterKind::System);
++    prompted_by(agent_session_core::model::PrompterKind::System);
+     assert!(matches!(
+         f.service
+             .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
+@@ -1705,7 +1705,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
+     assert!(f.actions.calls.lock().unwrap().is_empty());
+ 
+     // A yes once it is ready starts exactly the ready revision, once.
+-    prompted_by(agent_session::domain::model::PrompterKind::User);
++    prompted_by(agent_session_core::model::PrompterKind::User);
+     f.service
+         .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
+         .await
+diff --git a/crates/agents/agent_code_mode/core/src/reviews/views.rs b/crates/agents/agent_code_mode/core/src/reviews/views.rs
+index 90048f6e481..ee4003032f5 100644
+--- a/crates/agents/agent_code_mode/core/src/reviews/views.rs
++++ b/crates/agents/agent_code_mode/core/src/reviews/views.rs
+@@ -3,9 +3,9 @@
+ //! presented `PresentView` call is the view's only record.
+ use super::{ReviewService, invalid};
+ use crate::{CodeModeError, ExecutionId};
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use dynamic_ui::View;
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/agent_code_mode/core/src/service.rs b/crates/agents/agent_code_mode/core/src/service.rs
+index c13f4d95223..077ffb429b7 100644
+--- a/crates/agents/agent_code_mode/core/src/service.rs
++++ b/crates/agents/agent_code_mode/core/src/service.rs
+@@ -1,9 +1,9 @@
+ use std::sync::Arc;
+ 
+-use agent_session::domain::model::{AgentSession, AgentSessionId};
++use agent_session_core::model::{AgentSession, AgentSessionId};
+ use async_trait::async_trait;
+ use code_execution_core::{ContextShape, ExecuteRequest, Limits, Outcome, ProgramExecutor};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use tokio::sync::Semaphore;
+ use tokio_util::sync::CancellationToken;
+diff --git a/crates/agents/agent_code_mode/core/src/service/test.rs b/crates/agents/agent_code_mode/core/src/service/test.rs
+index 282b81f8a4a..24497cf16aa 100644
+--- a/crates/agents/agent_code_mode/core/src/service/test.rs
++++ b/crates/agents/agent_code_mode/core/src/service/test.rs
+@@ -284,8 +284,8 @@ async fn archived_or_inactive_sessions_never_receive_credentials() {
+     let (service, credentials, _, turns) = service();
+     let mut session =
+         test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+-    session.archived = Some(agent_session::domain::model::SessionArchive {
+-        by: agent_session::domain::model::ArchiveCause::User,
++    session.archived = Some(agent_session_core::model::SessionArchive {
++        by: agent_session_core::model::ArchiveCause::User,
+         at: chrono::Utc::now(),
+     });
+     assert!(
+diff --git a/crates/agents/agent_code_mode/core/src/ui_commands.rs b/crates/agents/agent_code_mode/core/src/ui_commands.rs
+index af47ede1ecf..e262267ff81 100644
+--- a/crates/agents/agent_code_mode/core/src/ui_commands.rs
++++ b/crates/agents/agent_code_mode/core/src/ui_commands.rs
+@@ -15,10 +15,10 @@
+ //! took the frame, not that the pane opened.
+ 
+ use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_session::domain::model::{AgentSessionId, TurnPrompter, UiClientId};
++use agent_session_core::model::{AgentSessionId, TurnPrompter, UiClientId};
+ use ai_toolset::actor::ToolActor;
+ use async_trait::async_trait;
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/agent_code_mode/core/src/ui_commands/test.rs b/crates/agents/agent_code_mode/core/src/ui_commands/test.rs
+index 7a1e88f0aa3..528623a255e 100644
+--- a/crates/agents/agent_code_mode/core/src/ui_commands/test.rs
++++ b/crates/agents/agent_code_mode/core/src/ui_commands/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::ExecutionRecord;
+-use agent_session::domain::model::PrompterKind;
+-use entity_access::domain::models::EntityType;
++use agent_session_core::model::PrompterKind;
++use entity_access_core::models::EntityType;
+ use macro_user_id::cowlike::CowLike;
+ use std::collections::HashMap;
+ use std::sync::Mutex;

@@ -1,10 +1,10 @@
 //! Preserve the policy request contract when assembling the public API schema.
 
-use crm::domain::email_policy_api::{EmailPolicyChange, EmailPolicyToken};
-use crm::domain::email_rules::EmailInclusionRule;
+use crm_core::email_rules::EmailInclusionRule;
 use utoipa::openapi::schema::AdditionalProperties;
 use utoipa::openapi::{OpenApi, RefOr, Schema};
 use utoipa::{Modify, ToSchema};
+use {crm_core::email_policy_api::EmailPolicyChange, crm_core::email_policy_api::EmailPolicyToken};
 
 pub(super) struct EmailPolicySchemas;
 

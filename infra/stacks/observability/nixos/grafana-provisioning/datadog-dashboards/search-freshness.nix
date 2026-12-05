@@ -8,7 +8,7 @@ let
   rustMetrics = {
     data = "local";
     fidelity = "same";
-    note = "Same instrument under its Prometheus name. Only local runs send Rust service metrics to Grafana; prod's go to the Datadog agent alone (crates/macro_entrypoint exports metrics to one endpoint).";
+    note = "Same instrument under its Prometheus name. Only local runs send Rust service metrics to Grafana; prod's go to the Datadog agent alone (crates/platform/macro_entrypoint exports metrics to one endpoint).";
   };
   predicted = rustMetrics // {
     data = "none";

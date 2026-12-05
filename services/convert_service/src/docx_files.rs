@@ -1,8 +1,8 @@
 //! The Word documents the docx backfill converts: every live uploaded DOCX a
 //! page at a time, or the ones a caller names.
 
-use model::document::DocumentMetadata;
 use model_owner::Owner;
+use shared_types::document::DocumentMetadata;
 use sqlx::types::chrono::{DateTime, Utc};
 
 /// The most document ids one by-id read takes.

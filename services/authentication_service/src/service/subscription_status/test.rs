@@ -1,30 +1,36 @@
 use super::*;
-use ai_billing::domain::{Entitlement, PayerScope};
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
-use hosted_runtimes::domain::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
 use macro_user_id::cowlike::CowLike;
 use std::sync::Mutex;
-use teams::domain::model::SeatPlan;
+use teams_core::model::SeatPlan;
+use {ai_billing_core::Entitlement, ai_billing_core::PayerScope, ai_billing_core::PlanTier};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
+use {
+    hosted_runtimes_core::rollout::ComputerRollout,
+    hosted_runtimes_core::rollout::ENABLE_MACRO_COMPUTERS,
+};
 
 struct Entitlements {
     value: Entitlement,
     customer_for: Mutex<Vec<String>>,
 }
 impl EntitlementSource for Entitlements {
-    async fn entitlement(&self, _: &MacroUserIdStr<'_>) -> ai_billing::domain::Result<Entitlement> {
+    async fn entitlement(&self, _: &MacroUserIdStr<'_>) -> ai_billing_core::Result<Entitlement> {
         Ok(self.value.clone())
     }
     async fn stripe_customer_id(
         &self,
         user: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<Option<String>> {
+    ) -> ai_billing_core::Result<Option<String>> {
         self.customer_for.lock().unwrap().push(user.to_string());
         Ok(Some("cus_payer".into()))
     }
     async fn team_payer(
         &self,
         _: macro_uuid::Uuid,
-    ) -> ai_billing::domain::Result<Option<MacroUserIdStr<'static>>> {
+    ) -> ai_billing_core::Result<Option<MacroUserIdStr<'static>>> {
         unreachable!()
     }
 }
@@ -232,10 +238,10 @@ async fn ordinary_team_members_keep_renewal_without_requesting_financial_details
     entitlement.scope = PayerScope::TeamMember { team_id };
     let mut service = service(entitlement, None);
     service.gateway.access =
-        billing_facts::BillingAccess::Team(Some(teams::domain::model::TeamRole::Member));
+        billing_facts::BillingAccess::Team(Some(teams_core::model::TeamRole::Member));
     service.gateway.facts.as_mut().unwrap().billing =
         Some(billing_facts::SubscriptionBillingFacts {
-            access: billing_facts::BillingAccess::Team(Some(teams::domain::model::TeamRole::Owner)),
+            access: billing_facts::BillingAccess::Team(Some(teams_core::model::TeamRole::Owner)),
             currency: "usd".to_owned(),
             interval: crate::service::subscription_status::billing::BillingInterval::Month,
             items: vec![],
@@ -255,7 +261,7 @@ async fn flag_off_billing_admins_keep_renewal_without_reading_the_billing_breakd
     entitlement.scope = PayerScope::TeamMember { team_id };
     let mut service = service_with_rollout(entitlement, None, rollout(false));
     service.gateway.access =
-        billing_facts::BillingAccess::Team(Some(teams::domain::model::TeamRole::Owner));
+        billing_facts::BillingAccess::Team(Some(teams_core::model::TeamRole::Owner));
     let status = service.status(&user()).await.unwrap();
     assert_eq!(status.renewal_date, Some(date("2026-11-01T12:00:00Z")));
     assert!(status.billing.is_none());

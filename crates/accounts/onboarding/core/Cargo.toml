@@ -1,0 +1,19 @@
+[package]
+edition = "2024"
+name = "onboarding_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+connectors_core = { workspace = true, default-features = false }
+generic_email_domains = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }

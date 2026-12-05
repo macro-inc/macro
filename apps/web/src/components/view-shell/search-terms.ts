@@ -1,7 +1,7 @@
 /**
  * How the search service reads the terms of a query, for every field that
  * reads its operators: the Search view's and Mail's
- * (`crates/search_service/src/api/search/terms.rs`).
+ * (`crates/search/search_service/inbound/src/api/search/terms.rs`).
  */
 
 /**

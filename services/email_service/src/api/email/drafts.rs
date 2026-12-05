@@ -11,7 +11,7 @@ pub(crate) mod transfer;
 use crate::api::ApiContext;
 use axum::Router;
 use axum::routing::{delete, post};
-use email::inbound::axum::draft_router::draft_router;
+use email_inbound::axum::draft_router::draft_router;
 
 pub fn router(state: ApiContext) -> Router<ApiContext> {
     Router::new()

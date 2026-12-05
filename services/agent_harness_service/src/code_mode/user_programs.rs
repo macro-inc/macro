@@ -1,6 +1,6 @@
 //! The modules public MCP code runs ran, kept in Redis for a day so a later
 //! call can revise one.
-use agent_code_mode::domain::{CodeModeError, ExecutionId, UserPrograms};
+use agent_code_mode_core::{CodeModeError, ExecutionId, UserPrograms};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use redis::AsyncCommands as _;

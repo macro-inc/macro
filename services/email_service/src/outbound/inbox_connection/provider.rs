@@ -1,6 +1,6 @@
 use super::*;
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use email_api_client::domain::models::{AccessToken, EmailApiError, TokenFreshness};
+use email_api_client_core::models::{AccessToken, EmailApiError, TokenFreshness};
 use std::sync::Arc;
 
 mod token_scopes;
@@ -10,7 +10,7 @@ pub struct GoogleConnectionProvider {
     pub auth: Arc<AuthServiceClient>,
     /// Resolved once at startup, so an override points scope discovery at a
     /// local Gmail emulator.
-    pub token_info_url: macro_service_urls::GoogleOauthTokenInfoUrl,
+    pub token_info_url: service_urls::GoogleOauthTokenInfoUrl,
 }
 
 impl ConnectionProvider for GoogleConnectionProvider {

@@ -1,0 +1,52 @@
+[package]
+edition = "2024"
+name = "call_core"
+publish = false
+version = "0.1.0"
+
+[features]
+
+test-utils = ["dep:mockall"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+activity_core = { workspace = true, default-features = false }
+anyhow = { workspace = true }
+async-trait = {workspace = true}
+bot_id = { workspace = true }
+chrono = { workspace = true }
+connection_core = { workspace = true, default-features = false  }
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+entity_mutation_core = { workspace = true }
+filter_ast = { workspace = true }
+futures = {workspace = true}
+invite_email = { workspace = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+mockall = { workspace = true, optional = true }
+messages_core = {workspace = true, default-features = false}
+notification_core = { workspace = true, default-features = false }
+opentelemetry = { workspace = true, features = ["metrics"] }
+pagination_types = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+soup_types = { workspace = true }
+strum = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = {workspace = true, features = ["macros"]}
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }

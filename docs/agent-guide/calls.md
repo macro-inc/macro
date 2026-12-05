@@ -946,7 +946,7 @@ recorded stretch (the first stop stores the stretch from the call's start as
 part 0 in `call_recording_parts`), so anything after is refused: a recorder
 attached later is stopped, and transcript segments said outside a recorded
 stretch are dropped. It answers once the stop is stored and everyone was told
-(`RecordingChange::stop` in `crates/call/src/domain/service/recording.rs`),
+(`RecordingChange::stop` in `crates/comms/call/core/src/service/recording.rs`),
 while its egress stops and the transcription agent's LiveKit dispatch is
 cancelled and the agent disconnected alongside, on a task of its own. Those
 media steps retry 5 times over about 8 s; a recorder still running after that

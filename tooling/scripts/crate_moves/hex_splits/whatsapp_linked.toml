@@ -1,0 +1,4 @@
+# The NOTIFY channel names are pure constants shared by both services; keep
+# them unconditional, as the original crate root had them.
+[place]
+signals = "core"

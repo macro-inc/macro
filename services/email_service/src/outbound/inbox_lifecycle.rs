@@ -1,5 +1,4 @@
-use email::domain::mailbox::{MailboxError, lifecycle::*};
-use models_email::{
+use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{
         backfill::{BackfillOperation, BackfillPubsubMessage, InitPayload, JobScopedPayload},
@@ -7,15 +6,16 @@ use models_email::{
     },
 };
 use uuid::Uuid;
+use {email_core::mailbox::MailboxError, email_core::mailbox::lifecycle::*};
 
 pub(crate) mod inbox_sync;
 
-use email_api_client::domain::models::{AccessToken, EmailApiError, MailboxAccess, ProviderId};
-use email_api_client::domain::ports::{MailboxWatchClient, ScopedMailboxRepository};
+use email_api_client_core::models::{AccessToken, EmailApiError, MailboxAccess, ProviderId};
+use email_api_client_core::ports::{MailboxWatchClient, ScopedMailboxRepository};
 
 pub struct InboxLifecycleClients {
-    pub imap: std::sync::Arc<dyn imap_engine::domain::inbound::ImapAccounts>,
-    pub outlook: email_api_client::OutlookApiClientRepository,
+    pub imap: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapAccounts>,
+    pub outlook: email_api_client_outbound::OutlookApiClientRepository,
     pub auth: authentication_service_client::AuthServiceClient,
     pub queue: sqs_client::SQS,
     pub gateway: connection_gateway_client::client::ConnectionGatewayClient,
@@ -29,24 +29,24 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
             } => {
                 match self
                     .imap
-                    .disconnect(imap_engine::domain::models::Binding {
+                    .disconnect(imap_engine_core::models::Binding {
                         link_id: link,
-                        sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                        sync_generation: imap_engine_core::models::SyncGeneration::new(
                             *sync_generation,
                         ),
-                        grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                        grant_generation: imap_engine_core::models::GrantGeneration::new(
                             *grant_generation,
                         ),
                     })
                     .await
                 {
-                    Ok(()) | Err(imap_engine::domain::models::Error::NotFound) => Ok(()),
+                    Ok(()) | Err(imap_engine_core::models::Error::NotFound) => Ok(()),
                     Err(error) => Err(super::email_api::imap::error(error).into()),
                 }
             }
             InboxLifecycleEffect::GmailHistory { work } => {
-                use email::domain::mailbox::gmail_history::HistoryWork;
-                use models_email::gmail::inbox_sync::{
+                use email_core::mailbox::gmail_history::HistoryWork;
+                use email_types::gmail::inbox_sync::{
                     DeleteMessagePayload, InboxSyncOperation, InboxSyncPubsubMessage,
                     UpdateLabelsPayload, UpsertMessagePayload,
                 };

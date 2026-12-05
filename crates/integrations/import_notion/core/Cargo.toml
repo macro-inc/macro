@@ -1,0 +1,28 @@
+[package]
+name = "import_notion_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true }
+databases_types = { workspace = true }
+futures = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+nom = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+urlencoding = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+indexmap = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

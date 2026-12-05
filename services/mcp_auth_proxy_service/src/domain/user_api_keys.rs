@@ -1,5 +1,5 @@
 //! Adapt the existing revocable user-key authorizer for MCP composition.
-use macro_authorization::domain::ports::UserApiKeyAuthorizer;
+use macro_authorization_core::ports::UserApiKeyAuthorizer;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{future::Future, pin::Pin};
 

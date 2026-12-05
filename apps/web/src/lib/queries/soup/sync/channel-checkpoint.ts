@@ -32,7 +32,7 @@ import {
 } from '../backfill-checkpoint';
 
 /** The streamed sync's lane that lists every channel the viewer can see
- * (`crates/soup_sync_stream/src/catalog.rs`). */
+ * (`crates/graphql/soup_sync_stream/src/catalog.rs`). */
 export const STREAMED_CHANNEL_LANE = 'channels';
 
 /** How often a running first pass touches the checkpoint: a third of the

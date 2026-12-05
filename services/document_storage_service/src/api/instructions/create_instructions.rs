@@ -3,17 +3,22 @@ use crate::{
     model::response::instructions::CreateInstructionsDocumentResponse,
 };
 use axum::{Json, extract::State};
-use documents_hex::domain::create::{NewDocumentMetadata, NewMarkdownTextDocument};
-use documents_hex::domain::models::DocumentError;
-use documents_hex::domain::ports::create::DocumentCreationService as _;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use dcs_types::constants::INSTRUCTIONS_FILE_NAME;
+use documents_core::models::DocumentError;
+use documents_core::ports::create::DocumentCreationService as _;
 use macro_db_client::instructions::create::{
     CreateInstructionsError, insert_instructions_document,
 };
 use macro_db_client::instructions::get::get_instructions_document;
-use model::response::GenericErrorResponse;
 use model_owner::CreationPrincipal;
-use models_dcs::constants::INSTRUCTIONS_FILE_NAME;
+use shared_types::response::GenericErrorResponse;
+use {
+    documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Creates an instructions document for the current user
 #[utoipa::path(
@@ -30,39 +35,48 @@ use models_dcs::constants::INSTRUCTIONS_FILE_NAME;
 pub async fn create_instructions_handler(
     State(ctx): State<ApiContext>,
     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
-) -> Result<Json<CreateInstructionsDocumentResponse>, DocumentError> {
-    let user_id = user_context.authorization.user.macro_user_id.clone();
+) -> Result<
+    Json<CreateInstructionsDocumentResponse>,
+    documents_inbound::axum_router::DocumentRejection,
+> {
+    let result: Result<_, DocumentError> = async {
+        let user_id = user_context.authorization.user.macro_user_id.clone();
 
-    if get_instructions_document(&ctx.db, user_id.clone())
-        .await
-        .map_err(DocumentError::Internal)?
-        .is_some()
-    {
-        return Err(DocumentError::Conflict(
-            "User already has an instructions document".to_string(),
-        ));
-    }
+        if get_instructions_document(&ctx.db, user_id.clone())
+            .await
+            .map_err(DocumentError::Internal)?
+            .is_some()
+        {
+            return Err(DocumentError::Conflict(
+                "User already has an instructions document".to_string(),
+            ));
+        }
 
-    let created = ctx
-        .documents_state
-        .creator
-        .create_markdown_text(
-            &CreationPrincipal::User(user_id.clone()),
-            NewMarkdownTextDocument::empty_note(NewDocumentMetadata::new(INSTRUCTIONS_FILE_NAME)),
-        )
-        .await?;
-    let document_id = created.document_id().to_string();
+        let created = ctx
+            .documents_state
+            .creator
+            .create_markdown_text(
+                &CreationPrincipal::User(user_id.clone()),
+                NewMarkdownTextDocument::empty_note(NewDocumentMetadata::new(
+                    INSTRUCTIONS_FILE_NAME,
+                )),
+            )
+            .await?;
+        let document_id = created.document_id().to_string();
 
-    match insert_instructions_document_with_stale_cleanup(&ctx, user_id, &document_id).await {
-        Ok(()) => Ok(Json(CreateInstructionsDocumentResponse { document_id })),
-        Err(error) => {
-            ctx.documents_state
-                .service
-                .cleanup_created_document(&document_id)
-                .await;
-            Err(error)
+        match insert_instructions_document_with_stale_cleanup(&ctx, user_id, &document_id).await {
+            Ok(()) => Ok(Json(CreateInstructionsDocumentResponse { document_id })),
+            Err(error) => {
+                ctx.documents_state
+                    .service
+                    .cleanup_created_document(&document_id)
+                    .await;
+                Err(error)
+            }
         }
     }
+    .await;
+    result.map_err(documents_inbound::axum_router::DocumentRejection)
 }
 
 async fn insert_instructions_document_with_stale_cleanup(

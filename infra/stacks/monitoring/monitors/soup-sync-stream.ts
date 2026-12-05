@@ -8,7 +8,7 @@
 // and clients sync by paging).
 //
 // The server's spans and fields are described in
-// services/document_storage_service/AGENTS.md and crates/soup_sync_stream;
+// services/document_storage_service/AGENTS.md and crates/graphql/soup_sync_stream;
 // `soup.sync_stream` and its `.page`, `.budget_admit` and `.budget_charge`
 // children are `_dd.measured`, so they produce `trace.Internal.*` metrics by
 // resource. Span fields are read through span-based metrics, which count

@@ -2,11 +2,13 @@
 
 use std::io::{Cursor, Write};
 
-use documents_hex::domain::docx_export::{DocxExportStore, UploadWithoutParts};
-use model::document::BomPart;
+use documents_core::docx_export::DocxExportStore;
+use documents_core::docx_export::UploadWithoutParts;
 use model_owner::Owner;
-use s3_key::{build_original_docx_key, document_key_url_path};
+use s3_key::build_original_docx_key;
+use s3_key::document_key_url_path;
 use sha2::{Digest, Sha256};
+use shared_types::document::BomPart;
 
 use crate::api::context::ApiContext;
 use crate::service::cloudfront::{get_cloudfront_signed_options, get_presigned_url};

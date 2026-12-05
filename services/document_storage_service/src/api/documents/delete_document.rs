@@ -4,14 +4,17 @@ use axum::Json;
 use axum::extract::State;
 use axum::response::Response;
 use axum::{extract::Path, http::StatusCode, response::IntoResponse};
-use documents_hex::domain::purge::DocumentPurgeService as _;
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{
+use documents_core::purge::DocumentPurgeService as _;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use permissions_types::share_permission::access_level::OwnerAccessLevel;
+use serde::Deserialize;
+use shared_types::response::{
     ErrorResponse, GenericErrorResponse, GenericResponse, GenericSuccessResponse, SuccessResponse,
 };
-use models_permissions::share_permission::access_level::OwnerAccessLevel;
-use serde::Deserialize;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Deserialize)]
 pub struct Params {

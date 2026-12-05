@@ -1,0 +1,26 @@
+# Source moves for residual hexagonal splits, part 2.
+# Use split_hex_crate.py to replay the families. This map records the paths
+# for move_crates.py --rewrite-only when updating downstream callers.
+
+crates/databases/database_syncs/src/domain crates/databases/database_syncs/core/src
+crates/databases/database_syncs/src/domain.rs crates/databases/database_syncs/core/src/lib.rs
+crates/databases/database_syncs/src/inbound crates/databases/database_syncs/inbound/src
+crates/databases/database_syncs/src/inbound.rs crates/databases/database_syncs/inbound/src/lib.rs
+crates/databases/database_syncs/src/outbound crates/databases/database_syncs/outbound/src
+crates/databases/database_syncs/src/outbound.rs crates/databases/database_syncs/outbound/src/lib.rs
+crates/databases/database_syncs/src/trace_context.rs crates/databases/database_syncs/core/src/trace_context.rs
+crates/databases/database_syncs/src/wiring crates/databases/database_syncs/outbound/src/wiring
+crates/databases/database_syncs/src/wiring.rs crates/databases/database_syncs/outbound/src/wiring.rs
+
+crates/projects/task_date_firings/src/domain crates/projects/task_date_firings/core/src
+crates/projects/task_date_firings/src/domain.rs crates/projects/task_date_firings/core/src/lib.rs
+crates/projects/task_date_firings/src/inbound crates/projects/task_date_firings/inbound/src
+crates/projects/task_date_firings/src/inbound.rs crates/projects/task_date_firings/inbound/src/lib.rs
+crates/projects/task_date_firings/src/outbound crates/projects/task_date_firings/outbound/src
+crates/projects/task_date_firings/src/outbound.rs crates/projects/task_date_firings/outbound/src/lib.rs
+
+crates/integrations/import_attio/src/domain.rs crates/integrations/import_attio/core/src/lib.rs
+crates/integrations/import_attio/src/outbound crates/integrations/import_attio/outbound/src
+crates/integrations/import_attio/src/outbound.rs crates/integrations/import_attio/outbound/src/lib.rs
+crates/integrations/import_attio/src/standin crates/integrations/import_attio/outbound/src/standin
+crates/integrations/import_attio/src/standin.rs crates/integrations/import_attio/outbound/src/standin.rs

@@ -1,0 +1,9 @@
+import '../../../tooling/just/database.just'
+
+mod sqlx '../../../tooling/just/sqlx.just'
+
+prepare_db:
+    just sqlx::prepare_db {{ DATABASE_URL }}
+
+check:
+  cargo check -p github_core -p github_inbound -p github_outbound --all-features

@@ -1,0 +1,94 @@
+diff --git a/crates/documents/static_file/AGENTS.md b/crates/documents/static_file/AGENTS.md
+index 6769e264f30..e66e1a0fde4 100644
+--- a/crates/documents/static_file/AGENTS.md
++++ b/crates/documents/static_file/AGENTS.md
+@@ -2,32 +2,33 @@
+ 
+ ## What it is
+ 
+-Shared infrastructure for attachments and uploads — a hex crate for
+-resolving static file (SFS) references into URLs or metadata without callers
+-depending on `attachment` directly.
++Shared infrastructure for attachments and uploads: a pure port for reading
++static file content types and bytes, with attachment and CDN adapters.
+ 
+ ## Start here
+ 
+-- `core/src/ports.rs`: the `StaticFileResolver` port callers depend on.
++- `core/src/ports.rs`: the `StaticFileRepo` port callers depend on.
+ - `inbound/src/attachment.rs` (feature `attachment`): adapts `attachment`
+   entities onto the port.
+-- `outbound/src/sfs_client.rs` (feature `outbound`): resolves via
+-  `static_file_service_client` against the real static file service.
++- `outbound/src/sfs_client.rs` (feature `outbound`): `CdnStaticFileRepo` reads
++  content types with HEAD and bytes with GET through reqwest at the CDN URL.
+ 
+ ## Scope
+ 
+ - Owns: the port abstraction between "something references a static file" and
+   "static file service resolves/serves it."
+-- Not here: the static file service's HTTP client itself →
++- Not here: the static file service's upload/delete HTTP client →
+   `crates/clients/static_file_service_client`; attachment storage/lifecycle →
+   `crates/ai/attachment`.
+ 
+ ## Boundaries
+ 
+-- Depends on: `macro_user_id`, `non_empty`; optional `attachment`,
+-  `entity_kind` (feature `attachment`), `reqwest` (feature `outbound`).
++- `static_file_core` depends only on `anyhow` and `mime`; model/port users
++  can select it directly without the adapters.
++- `static_file_inbound` implements the attachment port (feature `attachment`);
++  `static_file_outbound` owns reqwest (default feature `outbound`).
+ - Used by: `crates/ai/agent_tools`, `crates/agents/agent_trigger`, `services/agent_harness_service`,
+-  `services/agent_trigger_service`, `services/agent_harness_service`.
++  `services/agent_trigger_service`.
+ 
+ ## Recipes
+ 
+@@ -37,7 +38,9 @@ depending on `attachment` directly.
+ 
+ ## Checks
+ 
+-- `cargo test -p static_file` (`SQLX_OFFLINE` unset).
++- Test `static_file_core`, `static_file_inbound`, and `static_file_outbound`
++  separately, then check facade defaults, no defaults, and `attachment` alone.
++- Check the existing attachment consumers individually; there are no DB tests.
+ 
+ ## Related
+ 
+diff --git a/crates/documents/static_file/core/Cargo.toml b/crates/documents/static_file/core/Cargo.toml
+index 2995d53cbee..01dc7c1f173 100644
+--- a/crates/documents/static_file/core/Cargo.toml
++++ b/crates/documents/static_file/core/Cargo.toml
+@@ -7,4 +7,4 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+-mime = "0.3"
++mime = { workspace = true }
+diff --git a/crates/documents/static_file/inbound/Cargo.toml b/crates/documents/static_file/inbound/Cargo.toml
+index 14c72be5678..a073759f7c0 100644
+--- a/crates/documents/static_file/inbound/Cargo.toml
++++ b/crates/documents/static_file/inbound/Cargo.toml
+@@ -11,7 +11,7 @@ attachment = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
+-mime = "0.3"
++mime = { workspace = true }
+ non_empty = { workspace = true }
+ static_file_core = { workspace = true, default-features = false }
+ tracing = { workspace = true }
+diff --git a/crates/documents/static_file/outbound/Cargo.toml b/crates/documents/static_file/outbound/Cargo.toml
+index be94b7e84d9..630f4ba746b 100644
+--- a/crates/documents/static_file/outbound/Cargo.toml
++++ b/crates/documents/static_file/outbound/Cargo.toml
+@@ -7,6 +7,6 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+-mime = "0.3"
++mime = { workspace = true }
+ reqwest = { workspace = true }
+ static_file_core = { workspace = true, default-features = false }

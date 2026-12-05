@@ -2,7 +2,7 @@
 
 Operator CLI (`ai-billing`) whose `grant-credits` adds prepaid AI credit to
 the account that pays for a user, e.g. to refund usage. The use case lives in
-`crates/ai_billing` (`domain/credit_grant.rs`); this binary only parses
+`crates/billing/ai_billing` (`domain/credit_grant.rs`); this binary only parses
 arguments and prints.
 
 ## Gotchas
@@ -19,4 +19,4 @@ arguments and prints.
 
 ## Checks
 
-- `cargo test -p ai_billing credit_grant` (`SQLX_OFFLINE` unset).
+- `cargo test -p ai_billing_core -p ai_billing_inbound -p ai_billing_outbound credit_grant` (`SQLX_OFFLINE` unset).

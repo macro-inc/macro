@@ -1,6 +1,9 @@
-use email::domain::mailbox::{MailboxError, MailboxKey, contacts::ContactPhotoStorage};
-use email_api_client::domain::models::ContactPhoto;
+use email_api_client_core::models::ContactPhoto;
 use static_file_service_client::StaticFileServiceClient;
+use {
+    email_core::mailbox::MailboxError, email_core::mailbox::MailboxKey,
+    email_core::mailbox::contacts::ContactPhotoStorage,
+};
 
 pub struct ContactPhotoStore {
     pub db: sqlx::PgPool,

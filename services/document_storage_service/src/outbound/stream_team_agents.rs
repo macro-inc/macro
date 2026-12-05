@@ -2,8 +2,8 @@
 
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use team_agents::domain::ports::TeamAgentRepository;
-use webhook::domain::ports::WebhookTeamAgentChecker;
+use team_agents_core::ports::TeamAgentRepository;
+use webhook_core::ports::WebhookTeamAgentChecker;
 
 /// Answers with the agent repository's lookup by primary key, once per stream.
 pub struct TeamAgentStreamChecker<R> {

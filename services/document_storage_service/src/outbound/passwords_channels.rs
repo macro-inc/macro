@@ -2,7 +2,7 @@
 //! read fresh from the channel's participant rows on every ask, and the team
 //! a team channel belongs to.
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use passwords::domain::{
+use passwords_core::{
     agent::ports::AgentChannels,
     models::{Error, TeamId},
 };

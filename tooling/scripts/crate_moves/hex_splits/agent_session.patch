@@ -1,0 +1,1109 @@
+diff --git a/crates/agents/AGENTS.md b/crates/agents/AGENTS.md
+index b2f2229978f..2b164066096 100644
+--- a/crates/agents/AGENTS.md
++++ b/crates/agents/AGENTS.md
+@@ -31,3 +31,3 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`agent_session`](agent_session/AGENTS.md) | Part of agent sessions: the coding-agent session entity itself — lifecycle, control, sharing, and the Postgres/HTTP surface every agent-harness consumer talks to. |
+-| [`agent_session/core`](agent_session/core/AGENTS.md) (package `agent_session_core`) | Part of `agent_session`: the domain: models, ports and services. No I/O. |
++| [`agent_session/core`](agent_session/core/AGENTS.md) (package `agent_session_core`) | Part of `agent_session`: models, ports and services. No direct concrete I/O. |
+ | [`agent_session/inbound`](agent_session/inbound/AGENTS.md) (package `agent_session_inbound`) | Part of `agent_session`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+diff --git a/crates/agents/agent_session/AGENTS.md b/crates/agents/agent_session/AGENTS.md
+index 8a25371a8ee..fa91e01d0f7 100644
+--- a/crates/agents/agent_session/AGENTS.md
++++ b/crates/agents/agent_session/AGENTS.md
+@@ -47,2 +47,10 @@ consumer talks to.
+ 
++- `core/` owns the current domain models, ports and services, including the
++  one `search::AgentSessionSearchMetadata` declaration and search allowlist
++  service. `agent_session::domain` reexports `agent_session_core` directly.
++- `inbound/` owns HTTP and tool adapters; `outbound/` owns the database,
++  broker and client implementations. Existing feature names and facade
++  defaults remain the caller API. Concrete adapter activation belongs to
++  these adapters, while domain admission/schema gates stay in Core.
++
+ - Depends on: `agent_runtime_protocol`, `agent_fold`, `jev_classifier`, `teams`,
+diff --git a/crates/agents/agent_session/Cargo.toml b/crates/agents/agent_session/Cargo.toml
+index 5897ac22041..fa24fdc40ff 100644
+--- a/crates/agents/agent_session/Cargo.toml
++++ b/crates/agents/agent_session/Cargo.toml
+@@ -101,2 +101,3 @@ trigger_context = { workspace = true }
+ [dev-dependencies]
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent-client-protocol = { workspace = true }
+diff --git a/crates/agents/agent_session/core/AGENTS.md b/crates/agents/agent_session/core/AGENTS.md
+index eb7d063955d..35be7bd9699 100644
+--- a/crates/agents/agent_session/core/AGENTS.md
++++ b/crates/agents/agent_session/core/AGENTS.md
+@@ -4,3 +4,3 @@
+ 
+-Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): models, ports and services, with no direct concrete I/O.
+ 
+@@ -14 +14,31 @@ Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): the domain
+ - `cargo check -p agent_session_core --all-features --tests`
++
++## Public contracts
++
++`search::AgentSessionSearchMetadata` is the single declaration used by search
++ports and session repositories. The facade reexports this crate as `domain`,
++so `agent_session::domain::search::AgentSessionSearchMetadata` names the same
++type. Keep its fields and the authorized-allowlist service contract together;
++do not define a second transport or Search-owned copy.
++
++The ACP version and managed workspace constants are declared here and
++reexported at the facade root. Public in-memory test support remains gated by
++the existing `test-utils` feature; consuming layer tests select it only as a
++dev dependency.
++
++Entity-access models and authorization ports come directly from
++`entity_access_core` with defaults disabled and `ports` selected. The
++existing session domain services retain authorization and audience policy.
++
++Activity and message contracts are consumed from their actual Core crates
++with defaults disabled; Messages keeps the explicit `ports` and `schema`
++features. Admission uses the same neutral `ai_admission` port and errors,
++while usage models come from `ai_usage_core`. Existing admission gates stay
++in Core; concrete billing/message adapter activation stays at the facade and
++adapters. Transitive purity still requires the dependency/feature checks.
++
++Fold log, model, lifecycle, model_selection and testing contracts use the
++actual agent_fold_core declarations with defaults disabled. The existing
++Core test-utils feature forwards to agent_fold_core/test-utils. Session
++facade and adapter CLI/default/DEV activation stays unchanged. Source-only
++retargeting does not prove graph purity, package gates or actual replay.
+diff --git a/crates/agents/agent_session/core/Cargo.toml b/crates/agents/agent_session/core/Cargo.toml
+index dcd224fdb83..a15abc5be86 100644
+--- a/crates/agents/agent_session/core/Cargo.toml
++++ b/crates/agents/agent_session/core/Cargo.toml
+@@ -7,56 +7,54 @@ publish = false
+ [features]
+ default = ["inbound", "outbound"]
+ admission = [
+-  "dep:ai_billing",
+-  "dep:ai_usage",
++  "dep:ai_admission",
++  "dep:ai_usage_core",
+   "dep:feature_flags",
+-  "dep:jev_classifier",
++  "dep:jev_classifier_core",
+ ]
+ ai_tools = ["inbound", "dep:schemars"]
+ cli = ["outbound"]
+-inbound = ["admission", "entity_access/inbound", "schema"]
++inbound = ["admission", "schema"]
+ outbound = [
+   "admission",
+-  "bots/outbound",
+-  "dep:ai_usage",
+-  "macro_user_id/sqlx",
++  "dep:ai_usage_core",
+ ]
+ schema = [
+-  "activity/schema",
++  "activity_core/schema",
+   "dep:utoipa",
+   "agent_runtime_protocol/utoipa",
+   "macro_user_id/schema",
+   "trigger_context/schema",
+ ]
+-test-utils = ["dep:mockall", "agent_fold/test-utils"]
++test-utils = ["dep:mockall", "agent_fold_core/test-utils"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ agent-client-protocol = { workspace = true }
+-agent_fold = { workspace = true, default-features = true }
++agent_fold_core = { workspace = true, default-features = false }
+ agent_runtime_protocol = { workspace = true, default-features = true }
+ agent_session_id = { workspace = true }
+-ai_billing = { workspace = true, optional = true }
+-ai_usage = { workspace = true, optional = true }
++ai_admission = { workspace = true, default-features = false, optional = true }
++ai_usage_core = { workspace = true, default-features = false, optional = true }
+ anyhow = { workspace = true }
+ bot_id = { workspace = true }
+ bots = { workspace = true }
+ chrono = { workspace = true }
+ dashmap = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ feature_flags = { workspace = true, optional = true }
+ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+ harness_id = { workspace = true }
+-jev_classifier = { workspace = true, optional = true }
++jev_classifier_core = { workspace = true, optional = true }
+ lazy-regex = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ mention_utils = { workspace = true }
+-messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
++messages_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
+ mockall = { workspace = true, optional = true }
+ model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+@@ -76,11 +74,10 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ agent-client-protocol = { workspace = true }
+-agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
++agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+-entity_access = { workspace = true, default-features = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ harness_id = { workspace = true, features = ["test-utils"] }
+-messages = { workspace = true, default-features = true, features = ["outbound"] }
+ non_empty = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
+ opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+diff --git a/crates/agents/agent_session/core/src/action_history.rs b/crates/agents/agent_session/core/src/action_history.rs
+index b5704f5be79..31a9ca1b522 100644
+--- a/crates/agents/agent_session/core/src/action_history.rs
++++ b/crates/agents/agent_session/core/src/action_history.rs
+@@ -2,4 +2,4 @@
+ 
+-use agent_fold::domain::lifecycle::LifecycleFold;
+-use agent_fold::domain::model::{StopReason, TurnId, TurnSignal};
++use agent_fold_core::lifecycle::LifecycleFold;
++use agent_fold_core::model::{StopReason, TurnId, TurnSignal};
+ use agent_runtime_protocol::domain::action::AgentActionId;
+diff --git a/crates/agents/agent_session/core/src/action_history/test.rs b/crates/agents/agent_session/core/src/action_history/test.rs
+index 8a1091726f3..f221b5d14e4 100644
+--- a/crates/agents/agent_session/core/src/action_history/test.rs
++++ b/crates/agents/agent_session/core/src/action_history/test.rs
+@@ -10,3 +10,3 @@ fn an_empty_prompt_still_proves_delivery() {
+     );
+-    let entries = agent_fold::testing::parse_log_as(session, &log)
++    let entries = agent_fold_core::testing::parse_log_as(session, &log)
+         .into_iter()
+@@ -33,6 +33,6 @@ fn an_empty_prompt_recovers_its_completed_answer() {
+     let action = AgentActionId::mint();
+-    let log = agent_fold::testing::TURN
++    let log = agent_fold_core::testing::TURN
+         .replace("prompt-1", &action.to_string())
+         .replace("list the examples and write a file", "");
+-    let entries = agent_fold::testing::parse_log_as(session, &log)
++    let entries = agent_fold_core::testing::parse_log_as(session, &log)
+         .into_iter()
+@@ -68,3 +68,3 @@ fn a_prompt_resent_after_a_disconnect_is_running_again() {
+     let parse = |log: &str| -> Vec<StoredAgentSessionLog> {
+-        agent_fold::testing::parse_log_as(session, log)
++        agent_fold_core::testing::parse_log_as(session, log)
+             .into_iter()
+diff --git a/crates/agents/agent_session/core/src/activity.rs b/crates/agents/agent_session/core/src/activity.rs
+index d0d7bcad8d6..1f06131f771 100644
+--- a/crates/agents/agent_session/core/src/activity.rs
++++ b/crates/agents/agent_session/core/src/activity.rs
+@@ -2,5 +2,5 @@
+ use super::error::AgentSessionError;
+-use activity::domain::ports::AgentActivityReads;
++use activity_core::ports::AgentActivityReads;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use serde::{Deserialize, Serialize};
+@@ -26,3 +26,3 @@ pub struct AgentActivityPage {
+     /// Original activity rows, also retained in the affected entities' histories.
+-    pub activities: Vec<activity::ActivityWireRow>,
++    pub activities: Vec<activity_core::ActivityWireRow>,
+     /// Resume position, present when more raw rows remain.
+@@ -32,3 +32,3 @@ pub struct AgentActivityPage {
+ /// Read using the session capability; CRM rows additionally require current record access.
+-pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::EntityAccessService>(
++pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAccessService>(
+     repository: &R,
+@@ -87,3 +87,3 @@ pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::Entity
+         if allowed {
+-            activities.push(activity::ActivityWireRow::from(record));
++            activities.push(activity_core::ActivityWireRow::from(record));
+         }
+@@ -98,8 +98,8 @@ pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::Entity
+ 
+-fn is_crm(kind: activity::EntityType) -> bool {
++fn is_crm(kind: activity_core::EntityType) -> bool {
+     matches!(
+         kind,
+-        activity::EntityType::CrmCompany
+-            | activity::EntityType::CrmContact
+-            | activity::EntityType::CrmPipeline
++        activity_core::EntityType::CrmCompany
++            | activity_core::EntityType::CrmContact
++            | activity_core::EntityType::CrmPipeline
+     )
+@@ -107,9 +107,9 @@ fn is_crm(kind: activity::EntityType) -> bool {
+ 
+-async fn crm_record_visible<A: entity_access::domain::ports::EntityAccessService>(
++async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(
+     permissions: &A,
+     receipt: &EntityAccessReceipt<ViewAccessLevel>,
+-    kind: activity::EntityType,
++    kind: activity_core::EntityType,
+     id: &str,
+ ) -> Result<bool, AgentSessionError> {
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         AccessError, BotAccessScope, BotReceiptScope, EntityAccessAuth, EntityType,
+diff --git a/crates/agents/agent_session/core/src/activity_summary.rs b/crates/agents/agent_session/core/src/activity_summary.rs
+index 8afcdd83b0f..d3f426cb0a4 100644
+--- a/crates/agents/agent_session/core/src/activity_summary.rs
++++ b/crates/agents/agent_session/core/src/activity_summary.rs
+@@ -14,5 +14,5 @@ use std::time::Duration;
+ 
+-use agent_fold::domain::model::{ProjectedSegment, SegmentKind, TurnId, TurnSignal};
+-use ai_billing::{AiAdmissionService, AiFeature};
+-use ai_usage::UsageContext;
++use agent_fold_core::model::{ProjectedSegment, SegmentKind, TurnId, TurnSignal};
++use ai_admission::AiAdmissionService;
++use ai_usage_core::{AiFeature, UsageContext};
+ use dashmap::DashMap;
+diff --git a/crates/agents/agent_session/core/src/activity_summary/test.rs b/crates/agents/agent_session/core/src/activity_summary/test.rs
+index 3c94bde9bc9..e7f19d74c06 100644
+--- a/crates/agents/agent_session/core/src/activity_summary/test.rs
++++ b/crates/agents/agent_session/core/src/activity_summary/test.rs
+@@ -1,3 +1,3 @@
+ use super::*;
+-use agent_fold::domain::model::{ActivityRow, ActivityStatus, Segment};
++use agent_fold_core::model::{ActivityRow, ActivityStatus, Segment};
+ use tokio::sync::mpsc;
+@@ -225,3 +225,3 @@ async fn the_kill_switch_stops_summaries_before_any_model_call() {
+         CountingSummarizer(calls),
+-        Arc::new(ai_billing::DisabledAiAdmissionService),
++        Arc::new(ai_admission::DisabledAiAdmissionService),
+         Some(flags),
+@@ -236,3 +236,3 @@ async fn the_kill_switch_stops_summaries_before_any_model_call() {
+             action_id: None,
+-            phase: Some(agent_fold::domain::model::TurnPhase::Working),
++            phase: Some(agent_fold_core::model::TurnPhase::Working),
+             segments: vec![ProjectedSegment {
+@@ -283,3 +283,3 @@ async fn summaries_run_while_the_kill_switch_is_off() {
+         CountingSummarizer(calls),
+-        Arc::new(ai_billing::DisabledAiAdmissionService),
++        Arc::new(ai_admission::DisabledAiAdmissionService),
+         Some(flags),
+@@ -294,3 +294,3 @@ async fn summaries_run_while_the_kill_switch_is_off() {
+             action_id: None,
+-            phase: Some(agent_fold::domain::model::TurnPhase::Working),
++            phase: Some(agent_fold_core::model::TurnPhase::Working),
+             segments: vec![ProjectedSegment {
+diff --git a/crates/agents/agent_session/core/src/audience.rs b/crates/agents/agent_session/core/src/audience.rs
+index 82f319f5b52..f0df192e3c8 100644
+--- a/crates/agents/agent_session/core/src/audience.rs
++++ b/crates/agents/agent_session/core/src/audience.rs
+@@ -6,3 +6,3 @@ use super::{
+ };
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{AccessError, EntityType, ViewAccessLevel},
+@@ -11,3 +11,3 @@ use entity_access::domain::{
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::MessageParent;
++use messages_core::models::MessageParent;
+ use std::collections::HashSet;
+diff --git a/crates/agents/agent_session/core/src/auto_archive.rs b/crates/agents/agent_session/core/src/auto_archive.rs
+index 94ffc5e8eaf..a23e5662075 100644
+--- a/crates/agents/agent_session/core/src/auto_archive.rs
++++ b/crates/agents/agent_session/core/src/auto_archive.rs
+@@ -8,3 +8,3 @@
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+diff --git a/crates/agents/agent_session/core/src/control.rs b/crates/agents/agent_session/core/src/control.rs
+index 858a5b6c946..72ffc6e9671 100644
+--- a/crates/agents/agent_session/core/src/control.rs
++++ b/crates/agents/agent_session/core/src/control.rs
+@@ -3,3 +3,3 @@
+ use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/agents/agent_session/core/src/control/test.rs b/crates/agents/agent_session/core/src/control/test.rs
+index 4070f0f9a9b..2b4478410c2 100644
+--- a/crates/agents/agent_session/core/src/control/test.rs
++++ b/crates/agents/agent_session/core/src/control/test.rs
+@@ -2,3 +2,3 @@ use super::*;
+ use crate::model::PrompterKind;
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission, EntityType};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission, EntityType};
+ 
+diff --git a/crates/agents/agent_session/core/src/error.rs b/crates/agents/agent_session/core/src/error.rs
+index 9ba60d4103b..a7fba0b346a 100644
+--- a/crates/agents/agent_session/core/src/error.rs
++++ b/crates/agents/agent_session/core/src/error.rs
+@@ -4,3 +4,3 @@ use agent_runtime_protocol::domain::ports::TransportError;
+ #[cfg(feature = "admission")]
+-pub use ai_billing::AiAdmissionError;
++pub use ai_admission::AiAdmissionError;
+ use model_owner::OwnerType;
+diff --git a/crates/agents/agent_session/core/src/events.rs b/crates/agents/agent_session/core/src/events.rs
+index c7e1af14ff8..c2096abecc3 100644
+--- a/crates/agents/agent_session/core/src/events.rs
++++ b/crates/agents/agent_session/core/src/events.rs
+@@ -17,3 +17,3 @@ use agent_runtime_protocol::domain::action::AgentActionId;
+ use bots::domain::models::BotId;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroAgentSessionLifecycleTopic;
+@@ -21,3 +21,3 @@ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use messages::domain::models::MessageParent;
++use messages_core::models::MessageParent;
+ use serde::{Deserialize, Serialize};
+@@ -221,4 +221,4 @@ pub struct CommandFailure {
+ #[cfg(feature = "admission")]
+-impl From<ai_billing::AiAdmissionError> for CommandFailure {
+-    fn from(error: ai_billing::AiAdmissionError) -> Self {
++impl From<ai_admission::AiAdmissionError> for CommandFailure {
++    fn from(error: ai_admission::AiAdmissionError) -> Self {
+         Self {
+diff --git a/crates/agents/agent_session/core/src/events/test.rs b/crates/agents/agent_session/core/src/events/test.rs
+index fa7664246d0..422eaed6373 100644
+--- a/crates/agents/agent_session/core/src/events/test.rs
++++ b/crates/agents/agent_session/core/src/events/test.rs
+@@ -20,3 +20,3 @@ fn identity() -> SessionIdentity {
+         origin: Some(ThreadOrigin::new(
+-            messages::domain::models::MessageParent::Channel(Uuid::from_u128(1)),
++            messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
+             Uuid::from_u128(2),
+@@ -118,3 +118,3 @@ fn one_of_each() -> Vec<AgentSessionLifecycleEvent> {
+ fn admission_failures_have_only_sanitized_public_fields() {
+-    use ai_billing::{AiAdmissionError, DenyReason};
++    use ai_admission::{AiAdmissionError, DenyReason};
+     for error in [
+diff --git a/crates/agents/agent_session/core/src/lib.rs b/crates/agents/agent_session/core/src/lib.rs
+index bf5d947adbd..a7fdce25aa3 100644
+--- a/crates/agents/agent_session/core/src/lib.rs
++++ b/crates/agents/agent_session/core/src/lib.rs
+@@ -1,2 +1,3 @@
+-//! Part of `agent_session`: the domain: models, ports and services. No I/O.
++#![deny(missing_docs)]
++//! Part of `agent_session`: the domain: models, ports and services. No direct concrete I/O.
+ 
+@@ -72 +73,9 @@ pub mod work_registration;
+ pub mod testing;
++
++use agent_client_protocol::schema::ProtocolVersion;
++
++/// The ACP version spoken by agent sessions.
++pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::V1;
++
++/// Physical directory inside the container where the agent works.
++pub const MANAGED_CONTAINER_WORKSPACE: &str = "/workspace";
+diff --git a/crates/agents/agent_session/core/src/lifecycle_activity.rs b/crates/agents/agent_session/core/src/lifecycle_activity.rs
+index b13f2eb0509..434da03caec 100644
+--- a/crates/agents/agent_session/core/src/lifecycle_activity.rs
++++ b/crates/agents/agent_session/core/src/lifecycle_activity.rs
+@@ -10,3 +10,5 @@ mod test;
+ 
+-use ::activity::{Activity, ActivitySource, Actor, CommonAction, EntityType, Ingest, event_time};
++use ::activity_core::{
++    Activity, ActivitySource, Actor, CommonAction, EntityType, Ingest, event_time,
++};
+ use uuid::Uuid;
+diff --git a/crates/agents/agent_session/core/src/lifecycle_activity/test.rs b/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
+index 4bb07d6323f..eb8e782b0bf 100644
+--- a/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
++++ b/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
+@@ -1,2 +1,2 @@
+-use ::activity::{Activity, Actor, EntityType, Ingest};
++use ::activity_core::{Activity, Actor, EntityType, Ingest};
+ use bots::domain::models::BotId;
+diff --git a/crates/agents/agent_session/core/src/model.rs b/crates/agents/agent_session/core/src/model.rs
+index fb7d6f31122..d5d249dff37 100644
+--- a/crates/agents/agent_session/core/src/model.rs
++++ b/crates/agents/agent_session/core/src/model.rs
+@@ -15,7 +15,7 @@ mod test;
+ // carries - is owned by `agent_fold`, the bottom of the agent session stack,
+-// so that this crate can depend on the fold (see `agent_fold::domain::log`).
++// so that this crate can depend on the fold (see `agent_fold_core::log`).
+ // Re-exported here because this is where callers expect session types.
+ pub use super::sandbox_size::SandboxSize;
+-pub use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
+-pub use agent_fold::domain::model::{
++pub use agent_fold_core::log::{AgentSessionId, AgentSessionLog, Message};
++pub use agent_fold_core::model::{
+     Author, AuthorKind, FoldEvent, MessageId, OwnedFoldEvent, TurnId,
+@@ -440,3 +440,3 @@ pub struct AgentSession {
+     /// The persisted message parent is authoritative for routing and access.
+-    pub thread_parent: Option<messages::domain::models::MessageParent>,
++    pub thread_parent: Option<messages_core::models::MessageParent>,
+     /// The exact message that originally invoked the bot, if any.
+@@ -870,3 +870,3 @@ pub struct LogAppended {
+     /// have not loaded the conversation's history.
+-    pub turn_state: Option<agent_fold::domain::model::TurnState>,
++    pub turn_state: Option<agent_fold_core::model::TurnState>,
+     /// The session the entries belong to. The fold keys its messages on this,
+@@ -923,3 +923,3 @@ pub struct FoldedSessionLog {
+     /// Every message, oldest first.
+-    pub messages: Vec<agent_fold::domain::model::FoldedMessage>,
++    pub messages: Vec<agent_fold_core::model::FoldedMessage>,
+ }
+@@ -993,3 +993,3 @@ pub struct SessionPreviewCandidate {
+     /// Parent of the thread the session was opened from, when it was.
+-    pub thread_parent: Option<messages::domain::models::MessageParent>,
++    pub thread_parent: Option<messages_core::models::MessageParent>,
+ }
+diff --git a/crates/agents/agent_session/core/src/name_generation.rs b/crates/agents/agent_session/core/src/name_generation.rs
+index e40a695579e..7a0943895e1 100644
+--- a/crates/agents/agent_session/core/src/name_generation.rs
++++ b/crates/agents/agent_session/core/src/name_generation.rs
+@@ -2,9 +2,9 @@
+ 
+ use std::sync::Arc;
+ 
+-use ai_billing::{AiAdmissionService, AiFeature};
+-use ai_usage::UsageContext;
+-use jev_classifier::domain::{JevError, YesNoClassifier, YesNoQuestion};
++use ai_admission::AiAdmissionService;
++use ai_usage_core::{AiFeature, UsageContext};
++use jev_classifier_core::{JevError, YesNoClassifier, YesNoQuestion};
+ 
+ use super::{model::AgentSession, ports::AgentSessionNameGenerator, retitle::ConversationDigest};
+ 
+diff --git a/crates/agents/agent_session/core/src/name_generation/test.rs b/crates/agents/agent_session/core/src/name_generation/test.rs
+index 4d7d0d2b2ab..1a05ca2f09e 100644
+--- a/crates/agents/agent_session/core/src/name_generation/test.rs
++++ b/crates/agents/agent_session/core/src/name_generation/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use ai_billing::{AdmissionFuture, AiAdmissionError, DenyReason};
++use ai_admission::{AdmissionFuture, AiAdmissionError, DenyReason};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+ struct Admission(Result<(), AiAdmissionError>);
+@@ -57,14 +57,13 @@ impl YesNoClassifier for Classifier {
+         usage: UsageContext,
+         input: &serde_json::Value,
+         questions: &[YesNoQuestion],
+-    ) -> Result<Vec<jev_classifier::domain::Probability>, JevError> {
++    ) -> Result<Vec<jev_classifier_core::Probability>, JevError> {
+         self.calls.fetch_add(1, Ordering::SeqCst);
+         assert_eq!(usage.feature, AiFeature::ChatRename);
+         assert_eq!(input["current_title"], "Investigate Issue");
+         assert_eq!(questions.len(), 1);
+         Ok(vec![
+-            jev_classifier::domain::Probability::new(self.probability)
+-                .expect("a valid probability"),
++            jev_classifier_core::Probability::new(self.probability).expect("a valid probability"),
+         ])
+     }
+ }
+diff --git a/crates/agents/agent_session/core/src/ports.rs b/crates/agents/agent_session/core/src/ports.rs
+index b6393a4901a..6cd4fee9135 100644
+--- a/crates/agents/agent_session/core/src/ports.rs
++++ b/crates/agents/agent_session/core/src/ports.rs
+@@ -8,3 +8,3 @@ use crate::events::AgentSessionLifecycleEvent;
+ use agent_client_protocol::schema::v1::{McpServer, SessionId};
+-use agent_fold::domain::model::TurnSignal;
++use agent_fold_core::model::TurnSignal;
+ use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
+@@ -281,3 +281,3 @@ pub struct SessionThread {
+     /// Channel or document the mentioning message was posted in.
+-    pub parent: messages::domain::models::MessageParent,
++    pub parent: messages_core::models::MessageParent,
+     /// Thread the session belongs to.
+@@ -825,3 +825,3 @@ pub trait AgentSessionLogRepo: Send + Sync + 'static {
+         boundary: Option<HistoryBoundary>,
+-        turn_state: Option<agent_fold::domain::model::TurnState>,
++        turn_state: Option<agent_fold_core::model::TurnState>,
+     ) -> impl Future<Output = Result<StoredAgentSessionLog>> + Send;
+diff --git a/crates/agents/agent_session/core/src/pull_request_links.rs b/crates/agents/agent_session/core/src/pull_request_links.rs
+index 60897774009..f23ff83ed31 100644
+--- a/crates/agents/agent_session/core/src/pull_request_links.rs
++++ b/crates/agents/agent_session/core/src/pull_request_links.rs
+@@ -7,3 +7,3 @@ use std::sync::Arc;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission,
+@@ -13,3 +13,3 @@ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use messages::domain::models::MessageParent;
++use messages_core::models::MessageParent;
+ 
+diff --git a/crates/agents/agent_session/core/src/read.rs b/crates/agents/agent_session/core/src/read.rs
+index 6475d02af7b..7bd1e253f2f 100644
+--- a/crates/agents/agent_session/core/src/read.rs
++++ b/crates/agents/agent_session/core/src/read.rs
+@@ -2,4 +2,4 @@
+ 
+-use agent_fold::domain::{fold::fold, model::FoldedMessage};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
++use agent_fold_core::{fold::fold, model::FoldedMessage};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+ use serde::Serialize;
+@@ -129,3 +129,3 @@ fn conversation(
+             let (failure, failure_truncated) = match &message.stop {
+-                Some(agent_fold::domain::model::StopReason::Failed { message, .. }) => {
++                Some(agent_fold_core::model::StopReason::Failed { message, .. }) => {
+                     let failure: String = message.chars().take(MAX_MESSAGE_CHARS).collect();
+@@ -139,4 +139,4 @@ fn conversation(
+                 role: match message.author {
+-                    agent_fold::domain::model::Author::User { .. } => SessionMessageRole::User,
+-                    agent_fold::domain::model::Author::Agent => SessionMessageRole::Agent,
++                    agent_fold_core::model::Author::User { .. } => SessionMessageRole::User,
++                    agent_fold_core::model::Author::Agent => SessionMessageRole::Agent,
+                 },
+diff --git a/crates/agents/agent_session/core/src/read/test.rs b/crates/agents/agent_session/core/src/read/test.rs
+index 8c3c1d00160..f77affaf9f6 100644
+--- a/crates/agents/agent_session/core/src/read/test.rs
++++ b/crates/agents/agent_session/core/src/read/test.rs
+@@ -2,4 +2,4 @@ use super::*;
+ use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
+-use agent_fold::testing::{TURN, parse_log_as};
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++use agent_fold_core::testing::{TURN, parse_log_as};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -98,8 +98,7 @@ fn preserves_failures_and_bounds_unicode_text_without_splitting_characters() {
+     let mut messages = fold(parse_log_as(AgentSessionId::TEST_A, TURN));
+-    messages[1].parts =
+-        non_empty::NonEmpty::new(vec![agent_fold::domain::model::MessagePart::Text {
+-            text: "🦀".repeat(4_001),
+-        }])
+-        .expect("one part");
+-    messages[1].stop = Some(agent_fold::domain::model::StopReason::Failed {
++    messages[1].parts = non_empty::NonEmpty::new(vec![agent_fold_core::model::MessagePart::Text {
++        text: "🦀".repeat(4_001),
++    }])
++    .expect("one part");
++    messages[1].stop = Some(agent_fold_core::model::StopReason::Failed {
+         message: "Unknown tool mcp__missing".into(),
+@@ -127,3 +126,3 @@ fn reports_truncated_failures_even_when_search_text_omits_them() {
+     let mut messages = fold(parse_log_as(AgentSessionId::TEST_A, TURN));
+-    messages[1].stop = Some(agent_fold::domain::model::StopReason::Failed {
++    messages[1].stop = Some(agent_fold_core::model::StopReason::Failed {
+         message: " ".repeat(MAX_MESSAGE_CHARS + 1),
+diff --git a/crates/agents/agent_session/core/src/retitle.rs b/crates/agents/agent_session/core/src/retitle.rs
+index 9bc43f9d44e..893ac1e1b56 100644
+--- a/crates/agents/agent_session/core/src/retitle.rs
++++ b/crates/agents/agent_session/core/src/retitle.rs
+@@ -9,3 +9,3 @@
+ 
+-use agent_fold::domain::model::{Author, FoldedMessage, MessagePart};
++use agent_fold_core::model::{Author, FoldedMessage, MessagePart};
+ use serde::Serialize;
+diff --git a/crates/agents/agent_session/core/src/retitle/test.rs b/crates/agents/agent_session/core/src/retitle/test.rs
+index 25343c43d60..24770810aa8 100644
+--- a/crates/agents/agent_session/core/src/retitle/test.rs
++++ b/crates/agents/agent_session/core/src/retitle/test.rs
+@@ -1,3 +1,3 @@
+ use super::*;
+-use agent_fold::domain::model::TurnId;
++use agent_fold_core::model::TurnId;
+ 
+diff --git a/crates/agents/agent_session/core/src/routines/service.rs b/crates/agents/agent_session/core/src/routines/service.rs
+index 59b429ee921..ba9a9d720f7 100644
+--- a/crates/agents/agent_session/core/src/routines/service.rs
++++ b/crates/agents/agent_session/core/src/routines/service.rs
+@@ -1,3 +1,3 @@
+-use agent_fold::domain::lifecycle::LifecycleFold;
+-use agent_fold::domain::model::Author;
++use agent_fold_core::lifecycle::LifecycleFold;
++use agent_fold_core::model::Author;
+ use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+@@ -366,5 +366,3 @@ fn activity(entries: Vec<crate::model::StoredAgentSessionLog>) -> RoutineActivit
+                 .flat_map(|message| message.parts.iter())
+-                .filter(|part| {
+-                    matches!(part, agent_fold::domain::model::MessagePart::ToolUse { .. })
+-                })
++                .filter(|part| matches!(part, agent_fold_core::model::MessagePart::ToolUse { .. }))
+                 .count(),
+diff --git a/crates/agents/agent_session/core/src/routines/service/test.rs b/crates/agents/agent_session/core/src/routines/service/test.rs
+index 8cf2461c1e5..e13921d663b 100644
+--- a/crates/agents/agent_session/core/src/routines/service/test.rs
++++ b/crates/agents/agent_session/core/src/routines/service/test.rs
+@@ -11,3 +11,3 @@ use crate::service::AgentSessionServiceImpl;
+ use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
+-use agent_fold::domain::service::FoldedMessageService;
++use agent_fold_core::service::FoldedMessageService;
+ use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+@@ -22,3 +22,3 @@ use std::sync::{Arc, Mutex};
+ fn definitive_admission_failures_survive_routine_preparation_and_prompt_mapping() {
+-    use ai_billing::{AiAdmissionError, DenyReason};
++    use ai_admission::{AiAdmissionError, DenyReason};
+     for error in [
+@@ -569,3 +569,3 @@ async fn refuses_known_prompt_replays_even_after_completion() {
+     });
+-    fx.repo.extend_log(agent_fold::testing::parse_log_as(
++    fx.repo.extend_log(agent_fold_core::testing::parse_log_as(
+         fx.session.id,
+@@ -842,3 +842,3 @@ fn log_frame(
+         created_at: chrono::Utc::now(),
+-        entry: agent_fold::testing::parse_log(
++        entry: agent_fold_core::testing::parse_log(
+             &serde_json::json!({"direction": direction, "content": content}).to_string(),
+diff --git a/crates/agents/agent_session/core/src/routines/status.rs b/crates/agents/agent_session/core/src/routines/status.rs
+index 84d9b7d37ef..9e6ee5d01f6 100644
+--- a/crates/agents/agent_session/core/src/routines/status.rs
++++ b/crates/agents/agent_session/core/src/routines/status.rs
+@@ -2,4 +2,4 @@
+ 
+-use agent_fold::domain::lifecycle::LifecycleFold;
+-use agent_fold::domain::model::{Author, PendingInteraction, StopReason, TurnSignal};
++use agent_fold_core::lifecycle::LifecycleFold;
++use agent_fold_core::model::{Author, PendingInteraction, StopReason, TurnSignal};
+ use agent_runtime_protocol::domain::action::AgentActionId;
+diff --git a/crates/agents/agent_session/core/src/routines/status/test.rs b/crates/agents/agent_session/core/src/routines/status/test.rs
+index ef1691c012a..b882917bcbe 100644
+--- a/crates/agents/agent_session/core/src/routines/status/test.rs
++++ b/crates/agents/agent_session/core/src/routines/status/test.rs
+@@ -1,3 +1,3 @@
+ use super::*;
+-use agent_fold::testing::parse_log;
++use agent_fold_core::testing::parse_log;
+ use serde_json::{Value, json};
+diff --git a/crates/agents/agent_session/core/src/search/indexing.rs b/crates/agents/agent_session/core/src/search/indexing.rs
+index 3defd3cb23d..38e61d44525 100644
+--- a/crates/agents/agent_session/core/src/search/indexing.rs
++++ b/crates/agents/agent_session/core/src/search/indexing.rs
+@@ -2,3 +2,3 @@
+ 
+-use agent_fold::domain::{model::FoldedMessage, ports::FoldedMessageRepo};
++use agent_fold_core::{model::FoldedMessage, ports::FoldedMessageRepo};
+ use chrono::{DateTime, Utc};
+diff --git a/crates/agents/agent_session/core/src/service.rs b/crates/agents/agent_session/core/src/service.rs
+index 7ddd5e48482..c922940805a 100644
+--- a/crates/agents/agent_session/core/src/service.rs
++++ b/crates/agents/agent_session/core/src/service.rs
+@@ -14,3 +14,3 @@
+ //! `agent_fold` machine and pushes each frame into it - which is what keeps a
+-//! reconnecting session's [`TurnId`](agent_fold::domain::model::TurnId)s
++//! reconnecting session's [`TurnId`](agent_fold_core::model::TurnId)s
+ //! counting from where the session actually is, rather than from zero. The
+@@ -38,8 +38,8 @@ use agent_client_protocol::schema::v1::{
+ };
+-use agent_fold::domain::lifecycle::LifecycleFold;
+-use agent_fold::domain::model::{
++use agent_fold_core::lifecycle::LifecycleFold;
++use agent_fold_core::model::{
+     Author, FoldedMessage, MessagePart, StopReason as TurnStopReason, TurnSignal, TurnState,
+ };
+-use agent_fold::domain::model_selection::model_selection;
+-use agent_fold::domain::ports::FoldedMessageRepo;
++use agent_fold_core::model_selection::model_selection;
++use agent_fold_core::ports::FoldedMessageRepo;
+ use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, AgentSetModelAction};
+@@ -50,3 +50,3 @@ use dashmap::DashMap;
+ use dashmap::mapref::entry::Entry;
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -1854,3 +1854,3 @@ const MAX_PENDING_LOG_FRAMES: usize = 256;
+ /// This is also where a writer's fold lives, and the fold is what makes
+-/// re-attaching correct: [`TurnId`](agent_fold::domain::model::TurnId)s are a
++/// re-attaching correct: [`TurnId`](agent_fold_core::model::TurnId)s are a
+ /// counter over the log, so a connection has to know how far along the session
+@@ -2473,3 +2473,3 @@ where
+     /// This is what makes re-attaching correct.
+-    /// [`TurnId`](agent_fold::domain::model::TurnId)s are a counter over the
++    /// [`TurnId`](agent_fold_core::model::TurnId)s are a counter over the
+     /// log, so a fold starting empty would hand `TurnId(0)` to the next prompt
+diff --git a/crates/agents/agent_session/core/src/service/first_output.rs b/crates/agents/agent_session/core/src/service/first_output.rs
+index 7d6347614cb..879f343ea77 100644
+--- a/crates/agents/agent_session/core/src/service/first_output.rs
++++ b/crates/agents/agent_session/core/src/service/first_output.rs
+@@ -2,3 +2,3 @@
+ 
+-use agent_fold::domain::model::{Author, FoldEvent, MessagePart, OwnedFoldEvent, TurnId};
++use agent_fold_core::model::{Author, FoldEvent, MessagePart, OwnedFoldEvent, TurnId};
+ 
+diff --git a/crates/agents/agent_session/core/src/service/test.rs b/crates/agents/agent_session/core/src/service/test.rs
+index 74256dde865..515808feaab 100644
+--- a/crates/agents/agent_session/core/src/service/test.rs
++++ b/crates/agents/agent_session/core/src/service/test.rs
+@@ -12,5 +12,5 @@ use crate::testing::{
+ };
+-use agent_fold::domain::fold::fold;
+-use agent_fold::domain::service::FoldedMessageService;
+-use agent_fold::testing::{TURN, parse_log_as, test_session};
++use agent_fold_core::fold::fold;
++use agent_fold_core::service::FoldedMessageService;
++use agent_fold_core::testing::{TURN, parse_log_as, test_session};
+ use agent_runtime_protocol::domain::ports::{
+@@ -20,3 +20,3 @@ use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+ use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToServerMessage};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
+ use macro_uuid::Uuid;
+@@ -102,4 +102,4 @@ async fn previews_resolve_discussion_and_link_access_through_the_view_port() {
+     for parent in [
+-        messages::domain::models::MessageParent::parse("document", "doc-1").unwrap(),
+-        messages::domain::models::MessageParent::Initiative(Uuid::from_u128(902)),
++        messages_core::models::MessageParent::parse("document", "doc-1").unwrap(),
++        messages_core::models::MessageParent::Initiative(Uuid::from_u128(902)),
+     ] {
+@@ -109,3 +109,3 @@ async fn previews_resolve_discussion_and_link_access_through_the_view_port() {
+         let mut channel_session = test_agent_session(AgentSessionId::new());
+-        channel_session.thread_parent = Some(messages::domain::models::MessageParent::Channel(
++        channel_session.thread_parent = Some(messages_core::models::MessageParent::Channel(
+             Uuid::from_u128(9),
+@@ -572,3 +572,3 @@ impl FoldedMessageRepo for FixedConversation {
+         let message = |turn, author, text: &str| FoldedMessage {
+-            id: agent_fold::domain::model::TurnId(turn),
++            id: agent_fold_core::model::TurnId(turn),
+             author,
+@@ -594,4 +594,4 @@ impl FoldedMessageRepo for FixedConversation {
+         _session: AgentSessionId,
+-    ) -> std::result::Result<agent_fold::domain::model::TurnId, rootcause::Report> {
+-        Ok(agent_fold::domain::model::TurnId(1))
++    ) -> std::result::Result<agent_fold_core::model::TurnId, rootcause::Report> {
++        Ok(agent_fold_core::model::TurnId(1))
+     }
+@@ -2641,4 +2641,4 @@ mod fold_signals {
+     use crate::ports::AgentSessionLogWriter as _;
+-    use agent_fold::domain::model::{StopReason as FoldStop, TurnSignal};
+-    use agent_fold::testing::parse_log_as;
++    use agent_fold_core::model::{StopReason as FoldStop, TurnSignal};
++    use agent_fold_core::testing::parse_log_as;
+     use agent_runtime_protocol::domain::schema::v0::SystemEvent;
+diff --git a/crates/agents/agent_session/core/src/service/test/presentation.rs b/crates/agents/agent_session/core/src/service/test/presentation.rs
+index 9b69f3936f3..977a9f64938 100644
+--- a/crates/agents/agent_session/core/src/service/test/presentation.rs
++++ b/crates/agents/agent_session/core/src/service/test/presentation.rs
+@@ -183,3 +183,3 @@ async fn presentation_actor_accepts_idle_and_running_turn_without_prompting() {
+ async fn presentation_frames_fold_to_the_shared_mcp_card_for_every_runtime() {
+-    use agent_fold::domain::model::{ToolDetail, ToolName, ToolStatus};
++    use agent_fold_core::model::{ToolDetail, ToolName, ToolStatus};
+     for runtime in ["macro-inmem", "cursor-acp", "codex-acp"] {
+diff --git a/crates/agents/agent_session/core/src/session/actors.rs b/crates/agents/agent_session/core/src/session/actors.rs
+index ddc819b9f89..7a24db9af25 100644
+--- a/crates/agents/agent_session/core/src/session/actors.rs
++++ b/crates/agents/agent_session/core/src/session/actors.rs
+@@ -35,3 +35,3 @@ use crate::ports::{
+ };
+-use agent_fold::domain::model::TurnSignal;
++use agent_fold_core::model::TurnSignal;
+ 
+diff --git a/crates/agents/agent_session/core/src/session/telemetry.rs b/crates/agents/agent_session/core/src/session/telemetry.rs
+index bdc537a7dfc..65d3e62f321 100644
+--- a/crates/agents/agent_session/core/src/session/telemetry.rs
++++ b/crates/agents/agent_session/core/src/session/telemetry.rs
+@@ -48,4 +48,4 @@ use agent_client_protocol::schema::v1::{
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
+-use agent_fold::domain::harness::{ToolFrame, tool_name};
+-use agent_fold::domain::model::{Harness, ToolName, ToolStatus};
++use agent_fold_core::harness::{ToolFrame, tool_name};
++use agent_fold_core::model::{Harness, ToolName, ToolStatus};
+ use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
+diff --git a/crates/agents/agent_session/core/src/session/telemetry/test.rs b/crates/agents/agent_session/core/src/session/telemetry/test.rs
+index 520788cfcef..2065374f946 100644
+--- a/crates/agents/agent_session/core/src/session/telemetry/test.rs
++++ b/crates/agents/agent_session/core/src/session/telemetry/test.rs
+@@ -7,3 +7,3 @@ use crate::ports::SessionToolDefinition;
+ use crate::session::CloseReason;
+-use agent_fold::testing::{fixtures, parse_log};
++use agent_fold_core::testing::{fixtures, parse_log};
+ use opentelemetry::trace::{SpanId, Status, TraceContextExt as _, TracerProvider as _};
+@@ -208,3 +208,3 @@ fn the_harness_announced_by_initialize_names_the_agent() {
+         &mut projector,
+-        include_str!("../../../../../agent_fold/fixtures/real/real_single_turn.jsonl"),
++        include_str!("../../../../../agent_fold/core/fixtures/real/real_single_turn.jsonl"),
+     );
+@@ -233,3 +233,3 @@ fn usage_is_recorded_per_turn_from_the_running_totals() {
+         &mut projector,
+-        include_str!("../../../../../agent_fold/fixtures/real/real_multi_turn.jsonl"),
++        include_str!("../../../../../agent_fold/core/fixtures/real/real_multi_turn.jsonl"),
+     );
+diff --git a/crates/agents/agent_session/core/src/session_task.rs b/crates/agents/agent_session/core/src/session_task.rs
+index 101a424bf37..2171917a3a1 100644
+--- a/crates/agents/agent_session/core/src/session_task.rs
++++ b/crates/agents/agent_session/core/src/session_task.rs
+@@ -9,3 +9,3 @@ use std::pin::Pin;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::MessageParent;
++use messages_core::models::MessageParent;
+ use tracing::Instrument;
+diff --git a/crates/agents/agent_session/core/src/sharing.rs b/crates/agents/agent_session/core/src/sharing.rs
+index 6353f55e266..07dd7b29f40 100644
+--- a/crates/agents/agent_session/core/src/sharing.rs
++++ b/crates/agents/agent_session/core/src/sharing.rs
+@@ -2,3 +2,3 @@
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+diff --git a/crates/agents/agent_session/core/src/sharing/test.rs b/crates/agents/agent_session/core/src/sharing/test.rs
+index e2efcd907cb..d177ec8d761 100644
+--- a/crates/agents/agent_session/core/src/sharing/test.rs
++++ b/crates/agents/agent_session/core/src/sharing/test.rs
+@@ -1,3 +1,3 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission};
++use entity_access_core::models::{Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/agents/agent_session/core/src/testing.rs b/crates/agents/agent_session/core/src/testing.rs
+index fab27a14eb1..c99ac2ad900 100644
+--- a/crates/agents/agent_session/core/src/testing.rs
++++ b/crates/agents/agent_session/core/src/testing.rs
+@@ -75,3 +75,3 @@ pub struct InMemoryAgentSessionRepo {
+     history_boundaries: Arc<Mutex<HashMap<AgentSessionId, macro_uuid::Uuid>>>,
+-    turn_states: Arc<Mutex<HashMap<AgentSessionId, agent_fold::domain::model::TurnState>>>,
++    turn_states: Arc<Mutex<HashMap<AgentSessionId, agent_fold_core::model::TurnState>>>,
+     /// Sessions whose turn was open when they last disconnected.
+@@ -225,6 +225,3 @@ impl InMemoryAgentSessionRepo {
+     #[must_use]
+-    pub fn turn_state(
+-        &self,
+-        session: AgentSessionId,
+-    ) -> Option<agent_fold::domain::model::TurnState> {
++    pub fn turn_state(&self, session: AgentSessionId) -> Option<agent_fold_core::model::TurnState> {
+         self.turn_states.lock().unwrap().get(&session).copied()
+@@ -400,3 +397,3 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
+         Ok(match self.turn_states.lock().unwrap().get(&id) {
+-            Some(agent_fold::domain::model::TurnState::Disconnected) => {
++            Some(agent_fold_core::model::TurnState::Disconnected) => {
+                 self.interrupted_turns.lock().unwrap().contains(&id)
+@@ -1002,3 +999,3 @@ impl crate::turn_state::SessionTurnProjectionRepo for InMemoryAgentSessionRepo {
+         last_log_id: Option<Uuid>,
+-        turn_state: agent_fold::domain::model::TurnState,
++        turn_state: agent_fold_core::model::TurnState,
+     ) -> Result<bool> {
+@@ -1139,3 +1136,3 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
+         boundary: Option<crate::model::HistoryBoundary>,
+-        turn_state: Option<agent_fold::domain::model::TurnState>,
++        turn_state: Option<agent_fold_core::model::TurnState>,
+     ) -> Result<StoredAgentSessionLog> {
+@@ -1186,3 +1183,3 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
+             let mut interrupted = self.interrupted_turns.lock().unwrap();
+-            if turn_state != agent_fold::domain::model::TurnState::Disconnected {
++            if turn_state != agent_fold_core::model::TurnState::Disconnected {
+                 interrupted.remove(&session);
+@@ -1226,3 +1223,3 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
+ 
+-/// The trivial [`agent_fold::domain::ports::LogRepo`] bridge: folding reads
++/// The trivial [`agent_fold_core::ports::LogRepo`] bridge: folding reads
+ /// the log through the fold crate's own port, and this store already speaks
+@@ -1230,3 +1227,3 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
+ /// real Postgres adapter's impl.
+-impl agent_fold::domain::ports::LogRepo for InMemoryAgentSessionRepo {
++impl agent_fold_core::ports::LogRepo for InMemoryAgentSessionRepo {
+     async fn list_by_session(
+diff --git a/crates/agents/agent_session/core/src/turn_state.rs b/crates/agents/agent_session/core/src/turn_state.rs
+index 1a10c0a16d7..b6ae69dea00 100644
+--- a/crates/agents/agent_session/core/src/turn_state.rs
++++ b/crates/agents/agent_session/core/src/turn_state.rs
+@@ -4,4 +4,4 @@ use std::num::NonZeroUsize;
+ 
+-use agent_fold::domain::lifecycle::LifecycleFold;
+-use agent_fold::domain::model::TurnState;
++use agent_fold_core::lifecycle::LifecycleFold;
++use agent_fold_core::model::TurnState;
+ use macro_uuid::Uuid;
+diff --git a/crates/agents/agent_session/core/src/turn_state/test.rs b/crates/agents/agent_session/core/src/turn_state/test.rs
+index b34099e867c..ff6d26f8822 100644
+--- a/crates/agents/agent_session/core/src/turn_state/test.rs
++++ b/crates/agents/agent_session/core/src/turn_state/test.rs
+@@ -3,3 +3,3 @@ use crate::ports::AgentSessionLogRepo;
+ use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
+-use agent_fold::testing::{TURN, parse_log_as, test_session};
++use agent_fold_core::testing::{TURN, parse_log_as, test_session};
+ 
+diff --git a/crates/agents/agent_session/core/src/updates.rs b/crates/agents/agent_session/core/src/updates.rs
+index 6c8a0466713..bd75adaf0e0 100644
+--- a/crates/agents/agent_session/core/src/updates.rs
++++ b/crates/agents/agent_session/core/src/updates.rs
+@@ -2,4 +2,4 @@
+ 
+-use agent_fold::domain::model::FoldedMessage;
+-use agent_fold::domain::{
++use agent_fold_core::model::FoldedMessage;
++use agent_fold_core::{
+     lifecycle::LifecycleFold,
+@@ -25,8 +25,15 @@ const MAX_SESSIONS: usize = 25;
+ pub struct UpdateCandidate {
++    /// The session that may need the owner’s attention.
+     pub id: AgentSessionId,
++    /// The session’s display name.
+     pub name: String,
++    /// The runtime harness recorded for the session.
+     pub harness: String,
++    /// The linked pull request URL, if present.
+     pub pull_request_url: Option<String>,
++    /// The persisted turn state used to decide how to check for updates.
+     pub turn_state: UpdateTurnState,
++    /// Whether this session has been archived.
+     pub archived: bool,
++    /// The later of the session modification time and its newest log entry.
+     pub last_activity: DateTime<Utc>,
+@@ -45,2 +52,3 @@ pub enum UpdateTurnState {
+ pub trait CodingAgentUpdatesRepo: Send + Sync + 'static {
++    /// List update candidates for this owner in descending activity order.
+     fn candidates(
+@@ -49,2 +57,3 @@ pub trait CodingAgentUpdatesRepo: Send + Sync + 'static {
+     ) -> impl Future<Output = Result<Vec<UpdateCandidate>, CodingAgentError>> + Send;
++    /// Read the session’s effective log in replay order for lifecycle folding.
+     fn log(
+@@ -72,2 +81,3 @@ impl CodingAgentUpdatesRepo for () {
+ #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
++#[cfg_attr(feature = "ai_tools", schemars(transform = compact_update_kind_schema))]
+ #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+@@ -75,5 +85,9 @@ impl CodingAgentUpdatesRepo for () {
+ pub enum AgentUpdateKind {
++    /// A tool permission request needs an answer.
+     Permission,
++    /// The agent has asked the owner a question or requested form input.
+     Elicitation,
++    /// A proposed tool action is awaiting the owner’s approval.
+     ToolApproval,
++    /// A running session has gone at least 20 minutes without activity.
+     Stalled,
+@@ -81,2 +95,38 @@ pub enum AgentUpdateKind {
+ 
++// Keep the generated validator a string enum even when variants have Rust docs.
++#[cfg(feature = "ai_tools")]
++fn compact_update_kind_schema(schema: &mut schemars::Schema) {
++    use serde_json::Value;
++
++    let Some(variants) = schema.get("oneOf").and_then(Value::as_array) else {
++        return;
++    };
++    if variants.is_empty() {
++        return;
++    }
++
++    let mut values = Vec::with_capacity(variants.len());
++    for variant in variants {
++        let Some(variant) = variant.as_object() else {
++            return;
++        };
++        let Some(value @ Value::String(_)) = variant.get("const") else {
++            return;
++        };
++        if variant.get("type").and_then(Value::as_str) != Some("string")
++            || variant
++                .keys()
++                .any(|key| !matches!(key.as_str(), "type" | "const" | "description" | "title"))
++            || values.contains(value)
++        {
++            return;
++        }
++        values.push(value.clone());
++    }
++
++    schema.remove("oneOf");
++    schema.insert("type".into(), Value::String("string".into()));
++    schema.insert("enum".into(), Value::Array(values));
++}
++
+ /// One pending interaction, or one stalled session.
+diff --git a/crates/agents/agent_session/core/src/updates/test.rs b/crates/agents/agent_session/core/src/updates/test.rs
+index 490bec81be5..c87921b3e24 100644
+--- a/crates/agents/agent_session/core/src/updates/test.rs
++++ b/crates/agents/agent_session/core/src/updates/test.rs
+@@ -1,3 +1,3 @@
+ use super::*;
+-use agent_fold::domain::model::{
++use agent_fold_core::model::{
+     AgentRequestId, ElicitationRequest, ElicitationRequestId, PendingElicitation,
+@@ -5,3 +5,3 @@ use agent_fold::domain::model::{
+ };
+-use agent_fold::domain::model::{Author, FoldedMessage, MessagePart, ToolName, ToolStatus, TurnId};
++use agent_fold_core::model::{Author, FoldedMessage, MessagePart, ToolName, ToolStatus, TurnId};
+ use non_empty::NonEmpty;
+diff --git a/crates/agents/agent_session/core/src/work_registration.rs b/crates/agents/agent_session/core/src/work_registration.rs
+index f41c6d3ab8a..cfd59d2588a 100644
+--- a/crates/agents/agent_session/core/src/work_registration.rs
++++ b/crates/agents/agent_session/core/src/work_registration.rs
+@@ -12,3 +12,3 @@ use std::time::Duration;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use futures::{StreamExt as _, stream};
+diff --git a/crates/agents/agent_session/core/src/work_registration/test.rs b/crates/agents/agent_session/core/src/work_registration/test.rs
+index 2c7f4d94ea9..fd0f5f3db61 100644
+--- a/crates/agents/agent_session/core/src/work_registration/test.rs
++++ b/crates/agents/agent_session/core/src/work_registration/test.rs
+@@ -2,3 +2,3 @@ use std::sync::Mutex;
+ 
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType};
++use entity_access_core::models::{Entity, EntityPermission, EntityType};
+ use permissions_types::share_permission::access_level::AccessLevel;
+diff --git a/crates/agents/agent_session/inbound/Cargo.toml b/crates/agents/agent_session/inbound/Cargo.toml
+index 29319772c12..a99d9e5c689 100644
+--- a/crates/agents/agent_session/inbound/Cargo.toml
++++ b/crates/agents/agent_session/inbound/Cargo.toml
+@@ -71,2 +71,3 @@ uuid = { workspace = true }
+ [dev-dependencies]
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+diff --git a/crates/agents/agent_session/inbound/src/axum_router/test.rs b/crates/agents/agent_session/inbound/src/axum_router/test.rs
+index e0711b8fa24..eed44dbb3ec 100644
+--- a/crates/agents/agent_session/inbound/src/axum_router/test.rs
++++ b/crates/agents/agent_session/inbound/src/axum_router/test.rs
+@@ -282,3 +282,3 @@ impl SessionOpener for RecordingOpener {
+             repo_url: Some("https://github.com/macro-inc/macro".to_owned()),
+-            workspace: crate::MANAGED_CONTAINER_WORKSPACE.to_owned(),
++            workspace: agent_session_core::MANAGED_CONTAINER_WORKSPACE.to_owned(),
+             sandbox_size: agent_session_core::model::SandboxSize::Default,
+diff --git a/crates/agents/agent_session/inbound/src/lib.rs b/crates/agents/agent_session/inbound/src/lib.rs
+index abe50e08f39..a3b887bb904 100644
+--- a/crates/agents/agent_session/inbound/src/lib.rs
++++ b/crates/agents/agent_session/inbound/src/lib.rs
+@@ -1 +1,2 @@
++#![deny(missing_docs)]
+ //! Part of `agent_session`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+diff --git a/crates/agents/agent_session/outbound/Cargo.toml b/crates/agents/agent_session/outbound/Cargo.toml
+index 47e3430db10..84ed0577dd3 100644
+--- a/crates/agents/agent_session/outbound/Cargo.toml
++++ b/crates/agents/agent_session/outbound/Cargo.toml
+@@ -68,2 +68,3 @@ uuid = { workspace = true }
+ [dev-dependencies]
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent-client-protocol = { workspace = true }
+diff --git a/crates/agents/agent_session/outbound/src/lib.rs b/crates/agents/agent_session/outbound/src/lib.rs
+index 5d18224f8b0..dd37ab8d009 100644
+--- a/crates/agents/agent_session/outbound/src/lib.rs
++++ b/crates/agents/agent_session/outbound/src/lib.rs
+@@ -1 +1,2 @@
++#![deny(missing_docs)]
+ //! Part of `agent_session`: the outbound adapters behind the core's ports: storage, queues and external clients.
+diff --git a/crates/agents/agent_session/src/lib.rs b/crates/agents/agent_session/src/lib.rs
+index 0943ab2131d..68c5286dfd8 100644
+--- a/crates/agents/agent_session/src/lib.rs
++++ b/crates/agents/agent_session/src/lib.rs
+@@ -3,3 +3,3 @@
+ //! needs:
+-//! - `agent_session_core`: the domain: models, ports and services. No I/O.
++//! - `agent_session_core`: the domain: models, ports and services. No direct concrete I/O.
+ //! - `agent_session_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+@@ -7,5 +7,3 @@
+ 
+-use agent_client_protocol::schema::ProtocolVersion;
+-
+-/// The domain: models, ports and services. No I/O (`agent_session_core`).
++/// The domain: models, ports and services. No direct concrete I/O (`agent_session_core`).
+ pub use agent_session_core as domain;
+@@ -20,7 +18,3 @@ pub use agent_session_outbound as outbound;
+ 
+-/// The ACP version spoken by agent sessions.
+-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::V1;
+-
+-/// Physical directory inside the container where the agent works.
+-pub const MANAGED_CONTAINER_WORKSPACE: &str = "/workspace";
++pub use agent_session_core::{MANAGED_CONTAINER_WORKSPACE, PROTOCOL_VERSION};
+ 
+diff --git a/docs/architecture/cursor-agent-transport.md b/docs/architecture/cursor-agent-transport.md
+index dd56050ad2a..baa41168a41 100644
+--- a/docs/architecture/cursor-agent-transport.md
++++ b/docs/architecture/cursor-agent-transport.md
+@@ -36,3 +36,3 @@ pub trait ContainerManager: Send + Sync + 'static {
+ `AgentConnector` is just `Transport<ToRuntimeMessage, ToServerMessage>`
+-(`crates/agents/agent_session/src/domain/ports.rs`). And `SidecarTransport`
++(`crates/agents/agent_session/core/src/ports.rs`). And `SidecarTransport`
+ (`crates/agents/agent_harness/src/outbound/sidecar.rs`) exists purely to wrap a raw ACP
+@@ -47,3 +47,3 @@ end of the pipe.** That is the whole reason this project is small.
+ 
+-From the session actor (`crates/agents/agent_session/src/domain/session/session.rs`):
++From the session actor (`crates/agents/agent_session/core/src/session/session.rs`):
+ 
+@@ -580,3 +580,3 @@ they will not show up in a first happy-path test.
+ **The capability gate.** `begin_opening`
+-(`crates/agents/agent_session/src/domain/session/session.rs:270`) picks the opening
++(`crates/agents/agent_session/core/src/session/session.rs:270`) picks the opening
+ method from what the agent advertised at `initialize`:

@@ -1,0 +1,214 @@
+diff --git a/crates/agents/teammate_work_log/Cargo.toml b/crates/agents/teammate_work_log/Cargo.toml
+index e53de16ef70..c24a0aab080 100644
+--- a/crates/agents/teammate_work_log/Cargo.toml
++++ b/crates/agents/teammate_work_log/Cargo.toml
+@@ -6,7 +6,7 @@ publish = false
+ 
+ [features]
+ default = []
+-outbound = ["teammate_work_log_core/outbound", "dep:teammate_work_log_outbound"]
++outbound = ["dep:teammate_work_log_outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+diff --git a/crates/agents/teammate_work_log/core/Cargo.toml b/crates/agents/teammate_work_log/core/Cargo.toml
+index 538860616ad..c6b766b9c7e 100644
+--- a/crates/agents/teammate_work_log/core/Cargo.toml
++++ b/crates/agents/teammate_work_log/core/Cargo.toml
+@@ -4,9 +4,6 @@ version = "0.1.0"
+ edition = "2024"
+ publish = false
+ 
+-[features]
+-outbound = ["dep:sqlx"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true, features = ["serde"] }
+@@ -15,7 +12,6 @@ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-sqlx = { workspace = true, optional = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+diff --git a/crates/agents/teammate_work_log/core/src/models.rs b/crates/agents/teammate_work_log/core/src/models.rs
+index 5f4e7a7728b..5c097080fa5 100644
+--- a/crates/agents/teammate_work_log/core/src/models.rs
++++ b/crates/agents/teammate_work_log/core/src/models.rs
+@@ -22,11 +22,6 @@ pub const MAX_PAGE: u8 = 100;
+ 
+ /// What kind of row it is.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "teammate_work_log_kind", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "camelCase")]
+ pub enum WorkLogKind {
+     /// What the teammate says it did.
+diff --git a/crates/agents/teammate_work_log/outbound/Cargo.toml b/crates/agents/teammate_work_log/outbound/Cargo.toml
+index 111acee6f77..ae7949a4cd9 100644
+--- a/crates/agents/teammate_work_log/outbound/Cargo.toml
++++ b/crates/agents/teammate_work_log/outbound/Cargo.toml
+@@ -11,7 +11,7 @@ entity_kind = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+-teammate_work_log_core = { workspace = true, default-features = false, features = ["outbound"] }
++teammate_work_log_core = { workspace = true, default-features = false }
+ tracing = { workspace = true }
+ uuid = { workspace = true, features = ["v5", "v7", "serde"] }
+ 
+diff --git a/crates/agents/teammate_work_log/outbound/src/kind.rs b/crates/agents/teammate_work_log/outbound/src/kind.rs
+new file mode 100644
+index 00000000000..6996d3b4301
+--- /dev/null
++++ b/crates/agents/teammate_work_log/outbound/src/kind.rs
+@@ -0,0 +1,57 @@
++//! The Postgres `teammate_work_log_kind` enum, mirroring the domain's
++//! [`teammate_work_log_core::models::WorkLogKind`] so the core carries no
++//! SQLx derive. Queries name it `WorkLogKind`, so it keeps that name.
++
++use teammate_work_log_core::models::WorkLogKind as DomainWorkLogKind;
++
++/// What kind of row it is, as stored.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "teammate_work_log_kind", rename_all = "snake_case")]
++pub(crate) enum WorkLogKind {
++    /// What the teammate says it did.
++    Note,
++    /// A person took over the teammate's computer.
++    TakeOver,
++    /// The person handed the computer back.
++    HandBack,
++    /// The teammate met a CAPTCHA.
++    Captcha,
++    /// The teammate signed in to a site with a vault credential.
++    SignIn,
++    /// The teammate changed its own layer.
++    SelfChange,
++    /// Someone asked to revert one of the teammate's self changes.
++    RevertRequested,
++    /// A landing's tests.
++    Tests,
++}
++
++impl From<WorkLogKind> for DomainWorkLogKind {
++    fn from(kind: WorkLogKind) -> Self {
++        match kind {
++            WorkLogKind::Note => Self::Note,
++            WorkLogKind::TakeOver => Self::TakeOver,
++            WorkLogKind::HandBack => Self::HandBack,
++            WorkLogKind::Captcha => Self::Captcha,
++            WorkLogKind::SignIn => Self::SignIn,
++            WorkLogKind::SelfChange => Self::SelfChange,
++            WorkLogKind::RevertRequested => Self::RevertRequested,
++            WorkLogKind::Tests => Self::Tests,
++        }
++    }
++}
++
++impl From<DomainWorkLogKind> for WorkLogKind {
++    fn from(kind: DomainWorkLogKind) -> Self {
++        match kind {
++            DomainWorkLogKind::Note => Self::Note,
++            DomainWorkLogKind::TakeOver => Self::TakeOver,
++            DomainWorkLogKind::HandBack => Self::HandBack,
++            DomainWorkLogKind::Captcha => Self::Captcha,
++            DomainWorkLogKind::SignIn => Self::SignIn,
++            DomainWorkLogKind::SelfChange => Self::SelfChange,
++            DomainWorkLogKind::RevertRequested => Self::RevertRequested,
++            DomainWorkLogKind::Tests => Self::Tests,
++        }
++    }
++}
+diff --git a/crates/agents/teammate_work_log/outbound/src/lib.rs b/crates/agents/teammate_work_log/outbound/src/lib.rs
+index aacd9033b65..e859a363187 100644
+--- a/crates/agents/teammate_work_log/outbound/src/lib.rs
++++ b/crates/agents/teammate_work_log/outbound/src/lib.rs
+@@ -3,4 +3,5 @@
+ //!
+ //! Outbound adapters.
+ 
++mod kind;
+ pub mod pg_work_log;
+diff --git a/crates/agents/teammate_work_log/outbound/src/pg_work_log.rs b/crates/agents/teammate_work_log/outbound/src/pg_work_log.rs
+index 3643baf9245..1716c57ebb5 100644
+--- a/crates/agents/teammate_work_log/outbound/src/pg_work_log.rs
++++ b/crates/agents/teammate_work_log/outbound/src/pg_work_log.rs
+@@ -13,12 +13,14 @@ use uuid::Uuid;
+ 
+ use teammate_work_log_core::{
+     models::{
+-        EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogEvent, WorkLogKind,
+-        WriteOutcome,
++        EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogEvent,
++        WorkLogKind as DomainWorkLogKind, WriteOutcome,
+     },
+     ports::WorkLogRepo,
+ };
+ 
++use crate::kind::WorkLogKind;
++
+ /// Postgres implementation of [`WorkLogRepo`].
+ #[derive(Clone)]
+ pub struct PgWorkLog {
+@@ -64,7 +66,7 @@ impl WorkLogRepo for PgWorkLog {
+             row.team_id,
+             row.wake_id,
+             row.task_id,
+-            row.event.kind() as WorkLogKind,
++            WorkLogKind::from(row.event.kind()) as WorkLogKind,
+             row.summary,
+             detail,
+             row.occurred_at,
+@@ -172,7 +174,7 @@ impl WorkLogRepo for PgWorkLog {
+                     id: row.id,
+                     wake_id: row.wake_id,
+                     task_id: row.task_id,
+-                    event: WorkLogEvent::from_parts(row.kind, row.detail)
++                    event: WorkLogEvent::from_parts(row.kind.into(), row.detail)
+                         .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
+                     summary: row.summary,
+                     occurred_at: row.occurred_at,
+@@ -221,7 +223,7 @@ impl WorkLogRepo for PgWorkLog {
+                     id: row.id,
+                     wake_id: row.wake_id,
+                     task_id: row.task_id,
+-                    event: WorkLogEvent::from_parts(row.kind, row.detail)
++                    event: WorkLogEvent::from_parts(row.kind.into(), row.detail)
+                         .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
+                     summary: row.summary,
+                     occurred_at: row.occurred_at,
+@@ -234,7 +236,7 @@ impl WorkLogRepo for PgWorkLog {
+         &self,
+         agent: &MacroUserIdStr<'_>,
+         id: Uuid,
+-    ) -> Result<Option<WorkLogKind>, Self::Err> {
++    ) -> Result<Option<DomainWorkLogKind>, Self::Err> {
+         sqlx::query_scalar!(
+             r#"
+             SELECT kind AS "kind: WorkLogKind"
+@@ -246,5 +248,6 @@ impl WorkLogRepo for PgWorkLog {
+         )
+         .fetch_optional(&self.pool)
+         .await
++        .map(|kind| kind.map(Into::into))
+     }
+ }
+diff --git a/crates/agents/teammate_work_log/outbound/src/pg_work_log/test.rs b/crates/agents/teammate_work_log/outbound/src/pg_work_log/test.rs
+index 1eb0655d422..0c7a8e77d8a 100644
+--- a/crates/agents/teammate_work_log/outbound/src/pg_work_log/test.rs
++++ b/crates/agents/teammate_work_log/outbound/src/pg_work_log/test.rs
+@@ -5,7 +5,7 @@ use super::*;
+ use teammate_work_log_core::{
+     models::{
+         ChangedFile, Driver, MAX_DETAIL_BYTES, MAX_LINKS, MAX_PAGE, NoteFacts, RevertRequest,
+-        SelfChange, TestsOutcome, TestsRun, WorkLogError,
++        SelfChange, TestsOutcome, TestsRun, WorkLogError, WorkLogKind,
+     },
+     ports::{EntityVisibility, TeamMembership},
+     service::WorkLogService,

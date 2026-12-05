@@ -1,0 +1,139 @@
+diff --git a/crates/ai/dictation/core/Cargo.toml b/crates/ai/dictation/core/Cargo.toml
+index f00477a6341..c2c0de11194 100644
+--- a/crates/ai/dictation/core/Cargo.toml
++++ b/crates/ai/dictation/core/Cargo.toml
+@@ -6,7 +6,7 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-ai_usage = { workspace = true }
++ai_usage_core = { workspace = true }
+ bytes = { workspace = true }
+ infer = { workspace = true }
+ macro_user_id = { workspace = true }
+diff --git a/crates/ai/dictation/core/src/service.rs b/crates/ai/dictation/core/src/service.rs
+index 94270c5ab61..2a2a0af6fbd 100644
+--- a/crates/ai/dictation/core/src/service.rs
++++ b/crates/ai/dictation/core/src/service.rs
+@@ -4,7 +4,7 @@ use super::{
+     models::{DictationError, LanguageHint, MAX_AUDIO_DURATION, Recording, Transcript},
+     ports::{DictationService, RecordingInspector, TranscriptionProvider},
+ };
+-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
++use ai_usage_core::{AiFeature, UsageContext, UsageRecorder};
+ use bytes::Bytes;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::{sync::Arc, time::Duration};
+diff --git a/crates/ai/dictation/core/src/service/test.rs b/crates/ai/dictation/core/src/service/test.rs
+index 8674794f82c..185496d5ce7 100644
+--- a/crates/ai/dictation/core/src/service/test.rs
++++ b/crates/ai/dictation/core/src/service/test.rs
+@@ -58,7 +58,7 @@ fn service() -> (
+         DictationServiceImpl::new(
+             provider.clone(),
+             FakeInspector(Ok(Duration::from_secs(2))),
+-            Arc::new(ai_usage::NoOpUsageRecorder),
++            Arc::new(ai_usage_core::NoOpUsageRecorder),
+         ),
+         provider,
+     )
+@@ -156,7 +156,7 @@ async fn rejects_invalid_and_long_audio_before_calling_the_provider() {
+         let service = DictationServiceImpl::new(
+             provider.clone(),
+             FakeInspector(duration),
+-            Arc::new(ai_usage::NoOpUsageRecorder),
++            Arc::new(ai_usage_core::NoOpUsageRecorder),
+         );
+         assert_eq!(
+             service
+@@ -174,7 +174,7 @@ async fn accepts_the_exact_duration_limit() {
+     let service = DictationServiceImpl::new(
+         provider.clone(),
+         FakeInspector(Ok(MAX_AUDIO_DURATION)),
+-        Arc::new(ai_usage::NoOpUsageRecorder),
++        Arc::new(ai_usage_core::NoOpUsageRecorder),
+     );
+     assert!(
+         service
+@@ -224,10 +224,10 @@ fn detects_browser_containers_and_names_upload_by_extension() {
+ }
+ 
+ #[derive(Default)]
+-struct FakeRecorder(Mutex<Vec<ai_usage::UsageEvent>>);
++struct FakeRecorder(Mutex<Vec<ai_usage_core::UsageEvent>>);
+ 
+ impl UsageRecorder for FakeRecorder {
+-    fn record(&self, event: ai_usage::UsageEvent) {
++    fn record(&self, event: ai_usage_core::UsageEvent) {
+         self.0.lock().unwrap().push(event);
+     }
+ }
+@@ -263,7 +263,7 @@ async fn records_provider_duration_only_for_successful_transcriptions() {
+     assert_eq!(events[0].model, "whisper-1");
+     assert_eq!(
+         events[0].amount,
+-        ai_usage::UsageAmount::Audio {
++        ai_usage_core::UsageAmount::Audio {
+             duration: Duration::from_secs(2)
+         }
+     );
+diff --git a/crates/ai/dictation/inbound/src/axum_router.rs b/crates/ai/dictation/inbound/src/axum_router.rs
+index dd13d1807bc..3b96a9a21f8 100644
+--- a/crates/ai/dictation/inbound/src/axum_router.rs
++++ b/crates/ai/dictation/inbound/src/axum_router.rs
+@@ -233,7 +233,7 @@ pub async fn transcribe_handler<S, R, Auth>(
+     State(service): State<Arc<S>>,
+     Query(query): Query<TranscribeQuery>,
+     audio: Bytes,
+-) -> Result<Json<TranscribeResponse>, DictationError>
++) -> Result<Json<TranscribeResponse>, DictationHttpError>
+ where
+     S: DictationService,
+     R: RateLimitService + Clone,
+@@ -251,24 +251,36 @@ where
+     Ok(Json(transcript.into()))
+ }
+ 
+-impl IntoResponse for DictationError {
++/// A [`DictationError`] as an HTTP response: the adapter owns the mapping.
++#[derive(Debug)]
++pub struct DictationHttpError(DictationError);
++
++impl From<DictationError> for DictationHttpError {
++    fn from(error: DictationError) -> Self {
++        Self(error)
++    }
++}
++
++impl IntoResponse for DictationHttpError {
+     fn into_response(self) -> Response {
+-        let status = match self {
+-            Self::InvalidSize | Self::InvalidLanguage | Self::InvalidAudio | Self::TooLong => {
+-                StatusCode::BAD_REQUEST
+-            }
+-            Self::UnsupportedAudio => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+-            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+-            Self::Provider => StatusCode::BAD_GATEWAY,
++        let Self(error) = self;
++        let status = match error {
++            DictationError::InvalidSize
++            | DictationError::InvalidLanguage
++            | DictationError::InvalidAudio
++            | DictationError::TooLong => StatusCode::BAD_REQUEST,
++            DictationError::UnsupportedAudio => StatusCode::UNSUPPORTED_MEDIA_TYPE,
++            DictationError::Busy => StatusCode::SERVICE_UNAVAILABLE,
++            DictationError::Provider => StatusCode::BAD_GATEWAY,
+         };
+         let mut response = (
+             status,
+             Json(ErrorResponse {
+-                message: self.to_string().into(),
++                message: error.to_string().into(),
+             }),
+         )
+             .into_response();
+-        if matches!(self, Self::Busy) {
++        if matches!(error, DictationError::Busy) {
+             response
+                 .headers_mut()
+                 .insert(header::RETRY_AFTER, header::HeaderValue::from_static("1"));

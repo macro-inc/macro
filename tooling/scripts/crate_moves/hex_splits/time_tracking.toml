@@ -1,0 +1,7 @@
+# Recorded test fixtures stay at the family root, shared by core and outbound tests.
+[place]
+fixtures = "facade"
+
+# Preserve the original facade activation while core uses the core crates.
+[deps]
+facade = ["activity", "entity_access", "macro_event_broker"]

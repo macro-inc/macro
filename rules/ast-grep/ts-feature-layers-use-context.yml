@@ -24,15 +24,12 @@ files:
   - apps/web/src/features/time-tracking/views/**
   - apps/web/src/features/time-tracking/context/**
   - apps/web/src/features/task-templates/queries/**
-  - apps/web/src/features/task-templates/primitives/**
-  - apps/web/src/features/task-templates/components/**
-  - apps/web/src/features/task-templates/views/**
-  - apps/web/src/features/task-templates/context/**
+  - 'apps/web/src/features/task-templates/{primitives,components}/**'
+  - 'apps/web/src/features/task-templates/{views,context}/**'
   - apps/web/src/features/entity-appearance/queries/**
   - apps/web/src/features/entity-appearance/primitives/**
   - apps/web/src/features/entity-appearance/components/**
-  - apps/web/src/features/entity-appearance/views/**
-  - apps/web/src/features/entity-appearance/context/**
+  - 'apps/web/src/features/entity-appearance/{views,context}/**'
   - apps/web/src/features/passwords/queries/**
   - apps/web/src/features/passwords/primitives/**
   - apps/web/src/features/passwords/components/**
@@ -50,21 +47,15 @@ files:
   - apps/web/src/features/channel-notification-stacks/components/**
   - apps/web/src/features/notifications-inbox/views/**
   - apps/web/src/features/channel-notification-stacks/views/**
-  - apps/web/src/features/command/queries/**
-  - apps/web/src/features/document-composer/queries/**
-  - apps/web/src/features/task-composer/queries/**
-  - apps/web/src/features/command/primitives/**
-  - apps/web/src/features/document-composer/primitives/**
-  - apps/web/src/features/task-composer/primitives/**
+  - 'apps/web/src/features/command/{queries,primitives}/**'
+  - 'apps/web/src/features/document-composer/{primitives,queries}/**'
+  - 'apps/web/src/features/task-composer/{primitives,queries}/**'
   - apps/web/src/features/command/components/**
-  - apps/web/src/features/document-composer/components/**
+  - 'apps/web/src/features/document-composer/{components,context,views}/**'
   - apps/web/src/features/task-composer/components/**
   - apps/web/src/features/command/views/**
-  - apps/web/src/features/document-composer/views/**
-  - apps/web/src/features/task-composer/views/**
+  - 'apps/web/src/features/task-composer/{views,context}/**'
   - apps/web/src/features/command/context/**
-  - apps/web/src/features/document-composer/context/**
-  - apps/web/src/features/task-composer/context/**
   - apps/web/src/features/universal-input/queries/**
   - apps/web/src/features/universal-input/primitives/**
   - apps/web/src/features/universal-input/components/**
@@ -77,33 +68,18 @@ files:
   - apps/web/src/features/saved-views/views/**
   - apps/web/src/features/access-requests/primitives/**
   - apps/web/src/features/access-requests/views/**
-  - apps/web/src/features/agent-activity/queries/**
-  - apps/web/src/features/agent-dms/queries/**
-  - apps/web/src/features/agent-conversations/queries/**
-  - apps/web/src/features/agent-activity/primitives/**
-  - apps/web/src/features/agent-dms/primitives/**
-  - apps/web/src/features/agent-conversations/primitives/**
-  - apps/web/src/features/agent-activity/components/**
-  - apps/web/src/features/agent-dms/components/**
-  - apps/web/src/features/agent-conversations/components/**
-  - apps/web/src/features/agent-activity/views/**
-  - apps/web/src/features/agent-dms/views/**
-  - apps/web/src/features/agent-conversations/views/**
-  - apps/web/src/features/agent-interactions/queries/**
-  - apps/web/src/features/agent-interactions/primitives/**
-  - apps/web/src/features/agent-interactions/components/**
-  - apps/web/src/features/agent-interactions/views/**
-  - apps/web/src/features/billing-lab/context/**
-  - apps/web/src/features/billing-lab/queries/**
-  - apps/web/src/features/billing-lab/primitives/**
-  - apps/web/src/features/billing-lab/components/**
-  - apps/web/src/features/billing-lab/views/**
+  - 'apps/web/src/features/agent-activity/{queries,primitives}/**'
+  - 'apps/web/src/features/agent-conversations/{queries,primitives}/**'
+  - 'apps/web/src/features/agent-activity/{components,views}/**'
+  - 'apps/web/src/features/agent-dms/{components,primitives,queries,views}/**'
+  - 'apps/web/src/features/agent-conversations/{components,views}/**'
+  - 'apps/web/src/features/agent-interactions/{primitives,queries}/**'
+  - 'apps/web/src/features/agent-interactions/{components,views}/**'
+  - 'apps/web/src/features/billing-lab/{queries,context,primitives}/**'
+  - 'apps/web/src/features/billing-lab/{views,components}/**'
   - apps/web/src/features/settings/context/billing-context.ts
   - apps/web/src/features/settings/views/billing-settings*
-  - apps/web/src/features/calendar-team/queries/**
-  - apps/web/src/features/calendar-team/primitives/**
-  - apps/web/src/features/calendar-team/components/**
-  - apps/web/src/features/calendar-team/views/**
+  - 'apps/web/src/features/calendar-team/{components,primitives,queries,views}/**'
   - apps/web/src/features/tasks-view/queries/task-board*
   - apps/web/src/features/tasks-view/primitives/create-task-board*
   - apps/web/src/features/tasks-view/components/task-board*
@@ -141,19 +117,15 @@ files:
   - apps/web/src/features/channels-view/primitives/create-channel-detail*
   - apps/web/src/features/channels-view/context/channel-detail-source*
   - apps/web/src/features/channels-view/components/ChannelDetailView*
-  - apps/web/src/features/channel/queries/channel-invite*
   - apps/web/src/features/channel/primitives/create-channel-invites*
-  - apps/web/src/features/channel/components/channel-invite*
   - apps/web/src/features/channel/views/channel-invite*
   - apps/web/src/features/projects/queries/**
   - apps/web/src/features/projects/primitives/**
   - apps/web/src/features/projects/components/**
   - apps/web/src/features/projects/views/**
   - apps/web/src/features/projects/context/**
-  - apps/web/src/features/channel/Call/chat/queries/**
-  - apps/web/src/features/channel/Call/chat/primitives/**
-  - apps/web/src/features/channel/Call/chat/components/**
-  - apps/web/src/features/channel/Call/chat/views/**
+  - 'apps/web/src/features/channel/Call/chat/{queries,primitives}/**'
+  - 'apps/web/src/features/channel/Call/chat/{components,views}/**'
   - apps/web/src/features/block-agent/queries/**
   - apps/web/src/features/block-agent/primitives/**
   - apps/web/src/features/block-agent/ui/**
@@ -176,10 +148,7 @@ files:
   - apps/web/src/features/block-spreadsheet/primitives/**
   - apps/web/src/features/block-spreadsheet/components/**
   - apps/web/src/features/block-spreadsheet/views/**
-  - apps/web/src/features/property/tags/components/**
-  - apps/web/src/features/property/tags/queries/**
-  - apps/web/src/features/property/tags/primitives/**
-  - apps/web/src/features/property/tags/views/**
+  - 'apps/web/src/features/property/tags/{components,primitives,queries,views}/**'
   - apps/web/src/features/activity/components/**
   - apps/web/src/features/drive-view/components/**
   - apps/web/src/features/activity/queries/**
@@ -207,8 +176,7 @@ files:
   - apps/web/src/features/block-write/queries/**
   - apps/web/src/features/block-write/primitives/**
   - apps/web/src/features/block-write/components/**
-  - apps/web/src/features/block-write/views/**
-  - apps/web/src/features/block-write/context/**
+  - 'apps/web/src/features/block-write/{views,context}/**'
   - apps/web/src/features/onboarding/primitives/**
   - apps/web/src/features/onboarding/components/**
   - apps/web/src/features/onboarding/views/**

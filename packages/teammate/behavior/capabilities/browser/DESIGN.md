@@ -131,7 +131,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (CLICK, TYPE_TEXT, SELECT, SCROLL_UP/DOWN, WAIT, DONE, BLOCKED) and, speculatively, one per
   candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options; a long
   option label is cut so its question stays within Jev's 500 characters), all in
-  one `POST /decisions/batch` (cognition, `jev::domain::batch_decisions`: requests of 32 in
+  one `POST /decisions/batch` (cognition, `jev_classifier_core::batch_decisions`: requests of 32 in
   parallel under one 8 s deadline, admitted and metered per request) through
   `macro.ai.decideInBatches`, as the agent's own account. A head picks its highest probability.
   A pick at 0.6 or more is taken whatever its lead (Jev answers each question on its own, so

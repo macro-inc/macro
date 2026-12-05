@@ -1,0 +1,26 @@
+[package]
+edition = "2024"
+name = "agent_mailbox_fake_vendor"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+axum = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+clap = { workspace = true, features = ["env"] }
+hex = { workspace = true }
+hmac = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
+uuid = { workspace = true, features = ["v4"] }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+service_urls = { workspace = true }
+uuid = { workspace = true }
+agent_mailbox_core = {workspace = true, default-features = false}
+agent_mailbox_outbound = {workspace = true, default-features = false}

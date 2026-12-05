@@ -18,8 +18,8 @@ After the root `bun install` and `bun run build` in `packages/sdk`:
 - Prompt wording lives in Markdown filled by `behavior/prompt/fill.ts`, never in
   TypeScript strings; `behavior/prompt/test/prompts.test.ts` snapshots them.
 - Copies held equal by tests: `behavior/prompt/charter/mention-tags.md` with
-  `crates/prompt/src/mention_tags.md`, and `behavior/redaction`'s shapes with
-  `crates/secret_masking`. Change the crate, then copy.
+  `crates/agents/agent_prompts/src/mention_tags.md`, and `behavior/redaction`'s shapes with
+  `crates/platform/secret_masking`. Change the crate, then copy.
 - A new capability area gets `capabilities/<area>/index.ts` re-exporting
   `behavior/capabilities/<area>` (`test/capability-paths.test.ts`).
 - Scripts run under bwrap without credentials: fetch and push go through
@@ -36,7 +36,7 @@ After the root `bun install` and `bun run build` in `packages/sdk`:
   profile's `setVoice`. Never put it in `BehaviorSettings`. `change_voice`
   rejoins an active call at once.
 - Code asks for a model role (`behavior/agent/roles.ts`), never a model.
-- Read refusals by their typed code (`crates/brain_gateway/contract/refusals.json`).
+- Read refusals by their typed code (`crates/agents/brain_gateway/contract/refusals.json`).
 - Only the agent's process cancels a job; others forward over the relay.
 - Eval stand-ins are type-checked against the real functions
   (`eval/world/mirror.ts`): change them together.

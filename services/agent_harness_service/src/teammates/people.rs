@@ -1,4 +1,4 @@
-//! Who an agent teammate knows, for its owner: `team_agents::domain::people`
+//! Who an agent teammate knows, for its owner: `team_agents_core::people`
 //! over this service's reach into computers. The agent's computer works out
 //! the answer from its own records with `macro-agent-people`, a fixed program
 //! in the agent image run as the guest's `macro` user; Macro passes the
@@ -13,17 +13,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use entity_access::domain::models::TeamRole;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::models::TeamRole;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
-use team_agents::domain::models::{ComputerId, ComputerState};
-use team_agents::domain::people::{
+use team_agents_core::models::{ComputerId, ComputerState};
+use team_agents_core::people::{
     AgentComputers, AgentTeams, PeopleList, PeopleReader, PeopleService, PersonCard, PersonKey,
     ReadFailure,
 };
-use team_agents::domain::ports::Computers as _;
-use team_agents::inbound::people_router::{PeopleRouterState, people_router};
+use team_agents_core::ports::Computers as _;
+use team_agents_inbound::people_router::{PeopleRouterState, people_router};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tracing::Instrument as _;
 use tracing::field::Empty;

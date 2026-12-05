@@ -1,0 +1,844 @@
+{
+  "build_directory": "/fixture/target",
+  "metadata": null,
+  "packages": [
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {
+        "json": [],
+        "net": []
+      },
+      "homepage": null,
+      "id": "path+file:///fixture/vendor/aws-sdk-s3#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/vendor/aws-sdk-s3/Cargo.toml",
+      "metadata": null,
+      "name": "aws-sdk-s3",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "aws_sdk_s3",
+          "src_path": "/fixture/vendor/aws-sdk-s3/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [
+        {
+          "features": [],
+          "kind": null,
+          "name": "unsplit",
+          "optional": false,
+          "path": "/fixture/crates/comms/unsplit",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": null,
+          "name": "workspace-hack",
+          "optional": false,
+          "path": "/fixture/crates/workspace-hack",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": "dev",
+          "name": "reqwest",
+          "optional": false,
+          "path": "/fixture/vendor/reqwest",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": "dev",
+          "name": "sqlx",
+          "optional": false,
+          "path": "/fixture/vendor/sqlx",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        }
+      ],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {},
+      "homepage": null,
+      "id": "path+file:///fixture/crates/accounts/clean/core#clean_core@0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/crates/accounts/clean/core/Cargo.toml",
+      "metadata": null,
+      "name": "clean_core",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "clean_core",
+          "src_path": "/fixture/crates/accounts/clean/core/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [
+        {
+          "features": [],
+          "kind": null,
+          "name": "runtime",
+          "optional": false,
+          "path": "/fixture/crates/platform/runtime",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": null,
+          "name": "sqlx",
+          "optional": true,
+          "path": "/fixture/vendor/sqlx",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": null,
+          "name": "tokio",
+          "optional": true,
+          "path": "/fixture/vendor/tokio",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": null,
+          "name": "unsplit",
+          "optional": false,
+          "path": "/fixture/crates/comms/unsplit",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": null,
+          "name": "workspace-hack",
+          "optional": false,
+          "path": "/fixture/crates/workspace-hack",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": "dev",
+          "name": "reqwest",
+          "optional": false,
+          "path": "/fixture/vendor/reqwest",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        },
+        {
+          "features": [],
+          "kind": "build",
+          "name": "aws-sdk-s3",
+          "optional": false,
+          "path": "/fixture/vendor/aws-sdk-s3",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        }
+      ],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {
+        "network": [
+          "dep:tokio",
+          "tokio/net"
+        ],
+        "store": [
+          "dep:sqlx",
+          "sqlx/json"
+        ]
+      },
+      "homepage": null,
+      "id": "path+file:///fixture/crates/accounts/demo/core#demo_core@0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/crates/accounts/demo/core/Cargo.toml",
+      "metadata": null,
+      "name": "demo_core",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "demo_core",
+          "src_path": "/fixture/crates/accounts/demo/core/src/lib.rs",
+          "test": true
+        },
+        {
+          "crate_types": [
+            "bin"
+          ],
+          "doc": false,
+          "doctest": false,
+          "edition": "2024",
+          "kind": [
+            "custom-build"
+          ],
+          "name": "build-script-build",
+          "src_path": "/fixture/crates/accounts/demo/core/build.rs",
+          "test": false
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {
+        "json": [],
+        "net": []
+      },
+      "homepage": null,
+      "id": "path+file:///fixture/vendor/reqwest#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/vendor/reqwest/Cargo.toml",
+      "metadata": null,
+      "name": "reqwest",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "reqwest",
+          "src_path": "/fixture/vendor/reqwest/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [
+        {
+          "features": [],
+          "kind": null,
+          "name": "sqlx",
+          "optional": false,
+          "path": "/fixture/vendor/sqlx",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        }
+      ],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {},
+      "homepage": null,
+      "id": "path+file:///fixture/crates/platform/runtime#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/crates/platform/runtime/Cargo.toml",
+      "metadata": null,
+      "name": "runtime",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "runtime",
+          "src_path": "/fixture/crates/platform/runtime/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {
+        "json": [],
+        "net": []
+      },
+      "homepage": null,
+      "id": "path+file:///fixture/vendor/sqlx#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/vendor/sqlx/Cargo.toml",
+      "metadata": null,
+      "name": "sqlx",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "sqlx",
+          "src_path": "/fixture/vendor/sqlx/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {
+        "json": [],
+        "net": []
+      },
+      "homepage": null,
+      "id": "path+file:///fixture/vendor/tokio#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/vendor/tokio/Cargo.toml",
+      "metadata": null,
+      "name": "tokio",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "tokio",
+          "src_path": "/fixture/vendor/tokio/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [
+        {
+          "features": [],
+          "kind": null,
+          "name": "sqlx",
+          "optional": false,
+          "path": "/fixture/vendor/sqlx",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        }
+      ],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {},
+      "homepage": null,
+      "id": "path+file:///fixture/crates/comms/unsplit#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/crates/comms/unsplit/Cargo.toml",
+      "metadata": null,
+      "name": "unsplit",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "unsplit",
+          "src_path": "/fixture/crates/comms/unsplit/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "authors": [],
+      "categories": [],
+      "default_run": null,
+      "dependencies": [
+        {
+          "features": [],
+          "kind": null,
+          "name": "reqwest",
+          "optional": false,
+          "path": "/fixture/vendor/reqwest",
+          "registry": null,
+          "rename": null,
+          "req": "*",
+          "source": null,
+          "target": null,
+          "uses_default_features": true
+        }
+      ],
+      "description": null,
+      "documentation": null,
+      "edition": "2024",
+      "features": {},
+      "homepage": null,
+      "id": "path+file:///fixture/crates/workspace-hack#0.1.0",
+      "keywords": [],
+      "license": null,
+      "license_file": null,
+      "links": null,
+      "manifest_path": "/fixture/crates/workspace-hack/Cargo.toml",
+      "metadata": null,
+      "name": "workspace-hack",
+      "publish": null,
+      "readme": null,
+      "repository": null,
+      "rust_version": null,
+      "source": null,
+      "targets": [
+        {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "workspace_hack",
+          "src_path": "/fixture/crates/workspace-hack/src/lib.rs",
+          "test": true
+        }
+      ],
+      "version": "0.1.0"
+    }
+  ],
+  "resolve": {
+    "nodes": [
+      {
+        "dependencies": [],
+        "deps": [],
+        "features": [],
+        "id": "path+file:///fixture/vendor/aws-sdk-s3#0.1.0"
+      },
+      {
+        "dependencies": [
+          "path+file:///fixture/vendor/reqwest#0.1.0",
+          "path+file:///fixture/vendor/sqlx#0.1.0",
+          "path+file:///fixture/crates/comms/unsplit#0.1.0",
+          "path+file:///fixture/crates/workspace-hack#0.1.0"
+        ],
+        "deps": [
+          {
+            "dep_kinds": [
+              {
+                "kind": "dev",
+                "target": null
+              }
+            ],
+            "name": "reqwest",
+            "pkg": "path+file:///fixture/vendor/reqwest#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": "dev",
+                "target": null
+              }
+            ],
+            "name": "sqlx",
+            "pkg": "path+file:///fixture/vendor/sqlx#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "unsplit",
+            "pkg": "path+file:///fixture/crates/comms/unsplit#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "workspace_hack",
+            "pkg": "path+file:///fixture/crates/workspace-hack#0.1.0"
+          }
+        ],
+        "features": [],
+        "id": "path+file:///fixture/crates/accounts/clean/core#clean_core@0.1.0"
+      },
+      {
+        "dependencies": [
+          "path+file:///fixture/vendor/aws-sdk-s3#0.1.0",
+          "path+file:///fixture/vendor/reqwest#0.1.0",
+          "path+file:///fixture/crates/platform/runtime#0.1.0",
+          "path+file:///fixture/vendor/sqlx#0.1.0",
+          "path+file:///fixture/vendor/tokio#0.1.0",
+          "path+file:///fixture/crates/comms/unsplit#0.1.0",
+          "path+file:///fixture/crates/workspace-hack#0.1.0"
+        ],
+        "deps": [
+          {
+            "dep_kinds": [
+              {
+                "kind": "build",
+                "target": null
+              }
+            ],
+            "name": "aws_sdk_s3",
+            "pkg": "path+file:///fixture/vendor/aws-sdk-s3#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": "dev",
+                "target": null
+              }
+            ],
+            "name": "reqwest",
+            "pkg": "path+file:///fixture/vendor/reqwest#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "runtime",
+            "pkg": "path+file:///fixture/crates/platform/runtime#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "sqlx",
+            "pkg": "path+file:///fixture/vendor/sqlx#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "tokio",
+            "pkg": "path+file:///fixture/vendor/tokio#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "unsplit",
+            "pkg": "path+file:///fixture/crates/comms/unsplit#0.1.0"
+          },
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "workspace_hack",
+            "pkg": "path+file:///fixture/crates/workspace-hack#0.1.0"
+          }
+        ],
+        "features": [
+          "network",
+          "store"
+        ],
+        "id": "path+file:///fixture/crates/accounts/demo/core#demo_core@0.1.0"
+      },
+      {
+        "dependencies": [],
+        "deps": [],
+        "features": [],
+        "id": "path+file:///fixture/vendor/reqwest#0.1.0"
+      },
+      {
+        "dependencies": [
+          "path+file:///fixture/vendor/sqlx#0.1.0"
+        ],
+        "deps": [
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "sqlx",
+            "pkg": "path+file:///fixture/vendor/sqlx#0.1.0"
+          }
+        ],
+        "features": [],
+        "id": "path+file:///fixture/crates/platform/runtime#0.1.0"
+      },
+      {
+        "dependencies": [],
+        "deps": [],
+        "features": [
+          "json"
+        ],
+        "id": "path+file:///fixture/vendor/sqlx#0.1.0"
+      },
+      {
+        "dependencies": [],
+        "deps": [],
+        "features": [
+          "net"
+        ],
+        "id": "path+file:///fixture/vendor/tokio#0.1.0"
+      },
+      {
+        "dependencies": [
+          "path+file:///fixture/vendor/sqlx#0.1.0"
+        ],
+        "deps": [
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "sqlx",
+            "pkg": "path+file:///fixture/vendor/sqlx#0.1.0"
+          }
+        ],
+        "features": [],
+        "id": "path+file:///fixture/crates/comms/unsplit#0.1.0"
+      },
+      {
+        "dependencies": [
+          "path+file:///fixture/vendor/reqwest#0.1.0"
+        ],
+        "deps": [
+          {
+            "dep_kinds": [
+              {
+                "kind": null,
+                "target": null
+              }
+            ],
+            "name": "reqwest",
+            "pkg": "path+file:///fixture/vendor/reqwest#0.1.0"
+          }
+        ],
+        "features": [],
+        "id": "path+file:///fixture/crates/workspace-hack#0.1.0"
+      }
+    ],
+    "root": null
+  },
+  "target_directory": "/fixture/target",
+  "version": 1,
+  "workspace_default_members": [
+    "path+file:///fixture/crates/accounts/demo/core#demo_core@0.1.0",
+    "path+file:///fixture/crates/platform/runtime#0.1.0",
+    "path+file:///fixture/crates/comms/unsplit#0.1.0",
+    "path+file:///fixture/crates/workspace-hack#0.1.0",
+    "path+file:///fixture/crates/accounts/clean/core#clean_core@0.1.0"
+  ],
+  "workspace_members": [
+    "path+file:///fixture/crates/accounts/demo/core#demo_core@0.1.0",
+    "path+file:///fixture/crates/platform/runtime#0.1.0",
+    "path+file:///fixture/crates/comms/unsplit#0.1.0",
+    "path+file:///fixture/crates/workspace-hack#0.1.0",
+    "path+file:///fixture/crates/accounts/clean/core#clean_core@0.1.0"
+  ],
+  "workspace_root": "/fixture"
+}

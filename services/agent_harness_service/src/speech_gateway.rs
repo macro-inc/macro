@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
 use axum::{
     Router,
     extract::{
@@ -27,8 +26,8 @@ use axum::{
 use futures::{SinkExt, StreamExt};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::Serialize;
-use team_agents::domain::models::VoiceModel;
-use team_agents::domain::voice::Voice;
+use team_agents_core::models::VoiceModel;
+use team_agents_core::voice::Voice;
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async_with_config,
     tungstenite::{
@@ -36,8 +35,12 @@ use tokio_tungstenite::{
     },
 };
 use tracing::{Instrument, Span, field::Empty};
+use {
+    ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder,
+};
 
-use brain_gateway::domain::rejection::RefusalCode;
+use brain_gateway_core::rejection::RefusalCode;
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainCaller, BrainRefusal};
 use protocol::{ClientEvent, MAX_MESSAGE_BYTES, Operation, STT_BYTES_PER_SECOND, Session};

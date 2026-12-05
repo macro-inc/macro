@@ -487,7 +487,7 @@ fn verified_link_state_converts_to_provider_handler_state() {
 
 #[test]
 fn a_github_outage_while_finishing_a_link_is_service_unavailable() {
-    use ::github::domain::models::GithubError;
+    use ::github_core::models::GithubError;
     use axum::response::IntoResponse;
     use upstream_error::{UpstreamError, UpstreamFailure};
 

@@ -1,0 +1,15 @@
+# Nest flat sibling layer crates under their family directory:
+# crates/<group>/<name>_<layer> becomes crates/<group>/<name>/<layer>.
+crates/comms/contacts_core crates/comms/contacts/core
+crates/comms/contacts_inbound crates/comms/contacts/inbound
+crates/comms/contacts_outbound crates/comms/contacts/outbound
+crates/entities/frecency_core crates/entities/frecency/core
+crates/entities/frecency_inbound crates/entities/frecency/inbound
+crates/entities/frecency_outbound crates/entities/frecency/outbound
+crates/search/soup_realtime_core crates/search/soup_realtime/core
+crates/search/soup_realtime_inbound crates/search/soup_realtime/inbound
+crates/search/soup_realtime_outbound crates/search/soup_realtime/outbound
+crates/email/email_api_client_core crates/email/email_api_client/core
+crates/email/email_api_client_outbound crates/email/email_api_client/outbound
+crates/agents/code_execution_core crates/agents/code_execution/core
+crates/agents/code_execution_outbound crates/agents/code_execution/outbound

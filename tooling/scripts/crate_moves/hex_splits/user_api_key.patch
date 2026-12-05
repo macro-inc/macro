@@ -1,0 +1,120 @@
+diff --git a/crates/accounts/account_manager/core/Cargo.toml b/crates/accounts/account_manager/core/Cargo.toml
+index def17f79ad8..0131e3daf7d 100644
+--- a/crates/accounts/account_manager/core/Cargo.toml
++++ b/crates/accounts/account_manager/core/Cargo.toml
+@@ -16,7 +16,7 @@ serde = { workspace = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+-user_api_key = { workspace = true }
++user_api_key_core = { workspace = true, default-features = false }
+ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+diff --git a/crates/accounts/account_manager/core/src/ports.rs b/crates/accounts/account_manager/core/src/ports.rs
+index 61a71218264..43df203a42f 100644
+--- a/crates/accounts/account_manager/core/src/ports.rs
++++ b/crates/accounts/account_manager/core/src/ports.rs
+@@ -2,7 +2,7 @@
+ 
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+-use user_api_key::domain::models::UserApiKey;
++use user_api_key_core::models::UserApiKey;
+ use uuid::Uuid;
+ 
+ use crate::models::{
+diff --git a/crates/accounts/account_manager/core/src/service.rs b/crates/accounts/account_manager/core/src/service.rs
+index 8cf3574fabb..47ff16b9ab5 100644
+--- a/crates/accounts/account_manager/core/src/service.rs
++++ b/crates/accounts/account_manager/core/src/service.rs
+@@ -5,7 +5,7 @@ mod test;
+ 
+ use chrono::Utc;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use user_api_key::domain::models::UserApiKey;
++use user_api_key_core::models::UserApiKey;
+ use uuid::Uuid;
+ 
+ use crate::models::{
+diff --git a/crates/accounts/user_api_key/inbound/Cargo.toml b/crates/accounts/user_api_key/inbound/Cargo.toml
+index 188d934d34d..35c773a7233 100644
+--- a/crates/accounts/user_api_key/inbound/Cargo.toml
++++ b/crates/accounts/user_api_key/inbound/Cargo.toml
+@@ -15,6 +15,7 @@ axum = { workspace = true }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ model_error_response = { workspace = true }
+ serde = { workspace = true }
++thiserror = { workspace = true }
+ tracing = { workspace = true }
+ user_api_key_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+ utoipa = { workspace = true }
+diff --git a/crates/accounts/user_api_key/inbound/src/axum_router.rs b/crates/accounts/user_api_key/inbound/src/axum_router.rs
+index 0340027bf5b..cf513435ef8 100644
+--- a/crates/accounts/user_api_key/inbound/src/axum_router.rs
++++ b/crates/accounts/user_api_key/inbound/src/axum_router.rs
+@@ -123,7 +123,7 @@ pub async fn create_user_api_key_handler<S, Auth>(
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+     headers: HeaderMap,
+     Json(body): Json<CreateUserApiKeyRequest>,
+-) -> Result<(StatusCode, Json<CreatedUserApiKey>), UserApiKeyError>
++) -> Result<(StatusCode, Json<CreatedUserApiKey>), UserApiKeyApiError>
+ where
+     S: UserApiKeyService,
+     Auth: MacroAuthorizationService,
+@@ -131,7 +131,7 @@ where
+     let attribution = user.authorization.user.attribution();
+     if is_program_run(attribution, &headers) {
+         tracing::warn!(?attribution, "refused an API key from a program");
+-        return Err(UserApiKeyError::Forbidden(PROGRAM_KEY_REFUSAL));
++        return Err(UserApiKeyError::Forbidden(PROGRAM_KEY_REFUSAL).into());
+     }
+     let created = state
+         .service
+@@ -156,7 +156,7 @@ where
+ pub async fn list_user_api_keys_handler<S, Auth>(
+     State(state): State<UserApiKeyRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+-) -> Result<Json<UserApiKeysList>, UserApiKeyError>
++) -> Result<Json<UserApiKeysList>, UserApiKeyApiError>
+ where
+     S: UserApiKeyService,
+     Auth: MacroAuthorizationService,
+@@ -187,7 +187,7 @@ pub async fn delete_user_api_key_handler<S, Auth>(
+     State(state): State<UserApiKeyRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+     Path(params): Path<DeleteUserApiKeyParams>,
+-) -> Result<StatusCode, UserApiKeyError>
++) -> Result<StatusCode, UserApiKeyApiError>
+ where
+     S: UserApiKeyService,
+     Auth: MacroAuthorizationService,
+@@ -199,18 +199,24 @@ where
+     Ok(StatusCode::NO_CONTENT)
+ }
+ 
+-impl IntoResponse for UserApiKeyError {
++/// HTTP response mapping for user API key use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct UserApiKeyApiError(#[from] UserApiKeyError);
++
++impl IntoResponse for UserApiKeyApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let Self(error) = self;
++        let status_code = match &error {
+             UserApiKeyError::NotFound => StatusCode::NOT_FOUND,
+             UserApiKeyError::BadRequest(_) => StatusCode::BAD_REQUEST,
+             UserApiKeyError::Forbidden(_) => StatusCode::FORBIDDEN,
+             UserApiKeyError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             UserApiKeyError::Internal(_) => {
+-                tracing::error!(error=?self, "user api key internal server error");
++                tracing::error!(error=?error, "user api key internal server error");
+                 "internal server error".to_string()
+             }
+             error => error.to_string(),

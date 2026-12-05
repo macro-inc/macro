@@ -1,0 +1,14 @@
+[package]
+name = "import_attio_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-trait = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+strum = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }

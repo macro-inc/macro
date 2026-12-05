@@ -33,7 +33,7 @@ pub const DOCKER_IMAGE: &str = "macro-box:latest";
 /// agent teammates' computers run.
 pub const DOCKER_AGENT_IMAGE: &str = "macro-box-agent:latest";
 pub const DOCKER_HOST_NAME: &str = "local-docker";
-/// Label `hosted_runtimes::outbound::docker_fleet` puts on every computer.
+/// Label `hosted_runtimes_outbound::docker_fleet` puts on every computer.
 pub const COMPUTER_ID_LABEL: &str = "macro.computer_id";
 
 /// The `OVERRIDE_*` service URLs macrod's enrollment needs.

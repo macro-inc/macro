@@ -1,5 +1,5 @@
-use messages::domain::models::Message;
-use messages::domain::ports::MessageError;
+use messages_core::models::Message;
+use messages_core::ports::MessageError;
 use serde_json::json;
 use uuid::Uuid;
 

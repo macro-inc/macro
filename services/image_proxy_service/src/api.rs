@@ -63,7 +63,7 @@ fn app(state: ApiContext) -> Router {
         // the caller puts in it, so no scoped agent credential reaches one.
         .layer(axum::middleware::from_fn_with_state(
             jwt_validation_args,
-            agent_correlation::inbound::refuse_signed_scopes,
+            agent_correlation_inbound::refuse_signed_scopes,
         ))
 }
 

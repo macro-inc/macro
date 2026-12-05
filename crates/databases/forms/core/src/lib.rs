@@ -1,0 +1,26 @@
+#![deny(missing_docs)]
+//! Macro Forms: questionnaires that are views of a database table, behind a
+//! domain service with Axum and Postgres adapters. Answers land as rows of
+//! the table through the databases service; the form keeps presentation and
+//! a ledger of who responded.
+//!
+//! Domain layer: models, ports, events, activity and the service.
+
+pub mod activity;
+pub mod events;
+pub mod models;
+
+pub mod collaboration;
+
+pub mod drafts;
+
+#[cfg(feature = "entity_mutation")]
+pub mod entity_mutation;
+
+pub mod ports;
+
+pub mod service;
+
+pub mod sharing;
+
+pub mod authoring;

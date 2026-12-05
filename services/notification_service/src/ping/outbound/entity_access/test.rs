@@ -1,4 +1,4 @@
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 
 use super::can_view_from;
 
@@ -18,15 +18,15 @@ fn a_failed_access_check_is_an_error() {
 
 mod agent_session_settings {
     use super::super::EntityAccessLinks;
-    use entity_access::domain::service::EntityAccessServiceImpl;
-    use entity_access::outbound::PgAccessRepository;
+    use entity_access_core::service::EntityAccessServiceImpl;
+    use entity_access_outbound::PgAccessRepository;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use macro_user_id::user_id::MacroUserIdStr;
-    use notification::domain::agent_session_settings::{
+    use notification_core::agent_session_settings::{
         AgentSessionNotificationKind, AgentSessionNotificationSettings,
         AgentSessionNotificationSettingsService, AgentSessionSettingsWriteError,
     };
-    use notification::outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository;
+    use notification_outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository;
     use sqlx::PgPool;
     use std::collections::BTreeSet;
     use uuid::Uuid;

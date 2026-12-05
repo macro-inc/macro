@@ -1,0 +1,21 @@
+[package]
+name = "teammate_billing_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_wake = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+sqlx = { workspace = true }
+teammate_billing_core = { workspace = true, default-features = false }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }

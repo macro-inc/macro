@@ -7,10 +7,10 @@ crates:
   - "calendar_events"
   - "gmail_emulator"
 paths:
-  - "crates/calendar_events/src/outbound/google.rs"
-  - "crates/calendar_events/AGENTS.md"
-  - "crates/gmail_emulator/src/test/calendar/write.rs"
-  - "crates/gmail_emulator/tests/calendar_spans.rs"
+  - "crates/calendar/calendar_events/outbound/src/google.rs"
+  - "crates/calendar/calendar_events/AGENTS.md"
+  - "crates/testing/gmail_emulator/src/test/calendar/write.rs"
+  - "crates/testing/gmail_emulator/tests/calendar_spans.rs"
 severity: user-facing
 source: written
 ---

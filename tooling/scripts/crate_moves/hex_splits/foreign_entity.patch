@@ -1,0 +1,239 @@
+diff --git a/crates/entities/foreign_entity/AGENTS.md b/crates/entities/foreign_entity/AGENTS.md
+index a81bb2fa645..e81df3692a4 100644
+--- a/crates/entities/foreign_entity/AGENTS.md
++++ b/crates/entities/foreign_entity/AGENTS.md
+@@ -24,7 +24,13 @@ third-party system, following the hexagonal architecture pattern.
+ 
+ ## Boundaries
+ 
+-- Depends on: `entity_access` (ports), `item_filters`, `pagination_types`.
++- The facade preserves model-only, `ports`, `service`, `outbound`, `inbound`,
++  and default activation. Core imports the owning entity-access core directly;
++  filter AST types stay pure there. Native filter traits remain on the facade
++  `ports` edge and in outbound, and HTTP error mapping stays in inbound.
++
++- Core depends on: `entity_access_core` (ports), `item_filters` (AST only),
++  and `pagination_types`.
+ - Used by: `github_pull_requests`, `github`, `soup`, `documents`, `memory`,
+   `agent_tools`, `document_storage_service`, `document_cognition_service`,
+   `authentication_service`, `mcp_service`.
+@@ -37,7 +43,11 @@ third-party system, following the hexagonal architecture pattern.
+ 
+ ## Checks
+ 
+-- `cargo test -p foreign_entity --all-features` (`SQLX_OFFLINE` unset).
++- `cargo test -p foreign_entity_core --all-features` for lookup policy.
++- `cargo test -p foreign_entity_inbound --all-features` for HTTP contracts.
++- `cargo test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
++  unset against a verified, dedicated MacroDB instance.
++- `cargo test -p foreign_entity --all-features` for the facade.
+ 
+ ## Related
+ 
+diff --git a/crates/entities/foreign_entity/Cargo.toml b/crates/entities/foreign_entity/Cargo.toml
+index 90e4eb9e70f..a448e0e780b 100644
+--- a/crates/entities/foreign_entity/Cargo.toml
++++ b/crates/entities/foreign_entity/Cargo.toml
+@@ -28,7 +28,7 @@ outbound = [
+   "dep:foreign_entity_outbound",
+   "foreign_entity_outbound/outbound",
+ ]
+-ports = ["foreign_entity_core/ports"]
++ports = ["foreign_entity_core/ports", "dep:item_filters", "dep:tokio"]
+ service = [
+   "ports",
+   "foreign_entity_core/service",
+@@ -41,3 +41,5 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ foreign_entity_core = { workspace = true, default-features = false }
+ foreign_entity_inbound = { workspace = true, default-features = false, optional = true }
+ foreign_entity_outbound = { workspace = true, default-features = false, optional = true }
++item_filters = { workspace = true, default-features = true, optional = true }
++tokio = { workspace = true, optional = true }
+diff --git a/crates/entities/foreign_entity/core/AGENTS.md b/crates/entities/foreign_entity/core/AGENTS.md
+index ec392a9a4eb..8107dfebb25 100644
+--- a/crates/entities/foreign_entity/core/AGENTS.md
++++ b/crates/entities/foreign_entity/core/AGENTS.md
+@@ -9,6 +9,13 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the domai
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++## Scope
++
++- Owns foreign-entity models and lookup visibility policy over access ports.
++- `models` is always available; `ports` exposes ports, `service` adds use cases.
++- `inbound` enables schema derives while retaining pure filter/access types.
++
+ ## Checks
+ 
+ - `cargo check -p foreign_entity_core --all-features --tests`
++- `cargo test -p foreign_entity_core --all-features`
+diff --git a/crates/entities/foreign_entity/core/Cargo.toml b/crates/entities/foreign_entity/core/Cargo.toml
+index 138ae82cf17..40f46310834 100644
+--- a/crates/entities/foreign_entity/core/Cargo.toml
++++ b/crates/entities/foreign_entity/core/Cargo.toml
+@@ -8,20 +8,19 @@ version = "0.1.0"
+ default = ["outbound", "ports", "service"]
+ inbound = [
+   "dep:utoipa",
+-  "entity_access/inbound",
+   "ports",
+   "service",
+ ]
+ outbound = ["ports"]
+-ports = ["dep:entity_access", "dep:item_filters", "dep:pagination_types"]
++ports = ["dep:entity_access_core", "dep:item_filters", "dep:pagination_types"]
+ service = ["ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
+-item_filters = { workspace = true, default-features = true, optional = true }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
++item_filters = { workspace = true, default-features = false, optional = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ pagination_types = { workspace = true, optional = true }
+diff --git a/crates/entities/foreign_entity/core/src/lib.rs b/crates/entities/foreign_entity/core/src/lib.rs
+index b4f6d5efe19..edb4e205d17 100644
+--- a/crates/entities/foreign_entity/core/src/lib.rs
++++ b/crates/entities/foreign_entity/core/src/lib.rs
+@@ -6,8 +6,8 @@
+ //!
+ //! # Architecture
+ //!
+-//! - **domain**: Contains domain models, ports, and service implementation.
+-//! - **outbound**: Contains adapters for external persistence systems.
++//! - Models, ports, and service implementation live here.
++//! - `foreign_entity_outbound` owns external persistence adapters.
+ //!
+ //! Domain layer: models, ports, and service implementation.
+ 
+diff --git a/crates/entities/foreign_entity/core/src/ports.rs b/crates/entities/foreign_entity/core/src/ports.rs
+index 5152d0f4980..37b98cb49e3 100644
+--- a/crates/entities/foreign_entity/core/src/ports.rs
++++ b/crates/entities/foreign_entity/core/src/ports.rs
+@@ -4,7 +4,7 @@
+ 
+ use std::future::Future;
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use item_filters::ast::{LiteralTree, foreign_entity::ForeignEntityLiteral};
+ use pagination_types::{Query, SimpleSortMethod};
+ use uuid::Uuid;
+diff --git a/crates/entities/foreign_entity/core/src/service.rs b/crates/entities/foreign_entity/core/src/service.rs
+index 8ca6644773e..f2a9a19c429 100644
+--- a/crates/entities/foreign_entity/core/src/service.rs
++++ b/crates/entities/foreign_entity/core/src/service.rs
+@@ -3,7 +3,7 @@
+ #[cfg(test)]
+ mod tests;
+ 
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel},
+     ports::EntityAccessService,
+ };
+diff --git a/crates/entities/foreign_entity/core/src/service/tests.rs b/crates/entities/foreign_entity/core/src/service/tests.rs
+index 09415b61439..10b913bb26d 100644
+--- a/crates/entities/foreign_entity/core/src/service/tests.rs
++++ b/crates/entities/foreign_entity/core/src/service/tests.rs
+@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
+ use std::sync::{Arc, Mutex};
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
+     EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+ };
+diff --git a/crates/entities/foreign_entity/inbound/AGENTS.md b/crates/entities/foreign_entity/inbound/AGENTS.md
+index 7aaed73c040..d0d04195791 100644
+--- a/crates/entities/foreign_entity/inbound/AGENTS.md
++++ b/crates/entities/foreign_entity/inbound/AGENTS.md
+@@ -9,6 +9,13 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the inbou
+ - Depends on: `foreign_entity_core`.
+ - Used by: the `foreign_entity` facade and composition roots.
+ 
++## Scope
++
++- Owns routes, identity extraction, and `ForeignEntityApiError` HTTP mapping.
++- Preserve wildcard external IDs and indistinguishable inaccessible/missing
++  lookup responses; core owns visibility decisions.
++
+ ## Checks
+ 
+ - `cargo check -p foreign_entity_inbound --all-features --tests`
++- `cargo test -p foreign_entity_inbound --all-features`
+diff --git a/crates/entities/foreign_entity/inbound/src/axum_router.rs b/crates/entities/foreign_entity/inbound/src/axum_router.rs
+index 1a2bbfa90b4..8dff7366e97 100644
+--- a/crates/entities/foreign_entity/inbound/src/axum_router.rs
++++ b/crates/entities/foreign_entity/inbound/src/axum_router.rs
+@@ -128,7 +128,7 @@ where
+ pub async fn get_foreign_entity_handler<S, AccessSvc, Auth>(
+     State(state): State<ForeignEntityRouterState<S, AccessSvc, Auth>>,
+     access: ForeignEntityAccessLevelExtractor<ViewAccessLevel, AccessSvc, Auth>,
+-) -> Result<Json<ForeignEntity>, ForeignEntityError>
++) -> Result<Json<ForeignEntity>, ForeignEntityApiError>
+ where
+     S: ForeignEntityService,
+     AccessSvc: EntityAccessService,
+@@ -178,7 +178,7 @@ pub async fn get_foreign_entity_by_source_handler<S, AccessSvc, Auth>(
+     State(state): State<ForeignEntityRouterState<S, AccessSvc, Auth>>,
+     authorization: OptionalMacroAuthorizationExtractor<Auth, AnyPrincipal>,
+     Path((source, foreign_entity_id)): Path<(String, String)>,
+-) -> Result<Json<ForeignEntity>, ForeignEntityError>
++) -> Result<Json<ForeignEntity>, ForeignEntityApiError>
+ where
+     S: ForeignEntityService,
+     AccessSvc: EntityAccessService,
+@@ -214,9 +214,15 @@ fn lookup_caller(
+     }
+ }
+ 
+-impl IntoResponse for ForeignEntityError {
++/// HTTP response mapping for foreign entity service errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct ForeignEntityApiError(#[from] ForeignEntityError);
++
++impl IntoResponse for ForeignEntityApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let error = self.0;
++        let status_code = match &error {
+             ForeignEntityError::NotFound(_) | ForeignEntityError::NotFoundForSource { .. } => {
+                 StatusCode::NOT_FOUND
+             }
+@@ -226,10 +232,10 @@ impl IntoResponse for ForeignEntityError {
+         };
+ 
+         if status_code.is_server_error() {
+-            tracing::error!(error=?self, "internal server error");
++            tracing::error!(error=?error, "internal server error");
+         }
+ 
+-        let message = match &self {
++        let message = match &error {
+             ForeignEntityError::Internal(_) => "internal server error".to_string(),
+             error => error.to_string(),
+         };
+diff --git a/crates/entities/foreign_entity/outbound/AGENTS.md b/crates/entities/foreign_entity/outbound/AGENTS.md
+index 8caa134b1d6..c51e71e0339 100644
+--- a/crates/entities/foreign_entity/outbound/AGENTS.md
++++ b/crates/entities/foreign_entity/outbound/AGENTS.md
+@@ -9,6 +9,12 @@ Part of `foreign_entity` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
+ - Depends on: `foreign_entity_core`.
+ - Used by: the `foreign_entity` facade and composition roots.
+ 
++## Scope
++
++- Owns SQLx CRUD and query adapters; native filter traits stay here.
++
+ ## Checks
+ 
+ - `cargo check -p foreign_entity_outbound --all-features --tests`
++- `cargo test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
++  unset against a verified, dedicated MacroDB instance.

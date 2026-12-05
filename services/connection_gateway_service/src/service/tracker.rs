@@ -7,16 +7,17 @@ use crate::{
     },
 };
 use anyhow::Result;
-use frecency::domain::{
-    models::{EventRecord, FrecencyAction, FrecencyEntity, FrecencyEvent},
-    ports::EventIngestorService,
-};
+use entity_kind::{Entity, EntityType};
 use futures::StreamExt;
 use futures::TryFutureExt;
 use itertools::Itertools;
-use model_entity::{Entity, EntityType};
 use tokio::sync::mpsc::Sender;
 use tracing::Level;
+use {
+    frecency_core::models::EventRecord, frecency_core::models::FrecencyAction,
+    frecency_core::models::FrecencyEntity, frecency_core::models::FrecencyEvent,
+    frecency_core::ports::EventIngestorService,
+};
 
 use super::sender::send_message_to_entity;
 

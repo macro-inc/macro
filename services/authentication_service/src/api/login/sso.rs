@@ -7,8 +7,8 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use macro_middleware::tracking::ClientIp;
-use model::response::ErrorResponse;
 use serde_utils::urlencode::UrlEncoded;
+use shared_types::response::ErrorResponse;
 use url::Url;
 use utoipa::ToSchema;
 

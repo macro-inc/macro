@@ -40,7 +40,7 @@ explicit unlinks and canvas text.
   menus; editors that opt in offer it themselves.
 - Notion database occurrences are counted per container across recursive
   imports, ignoring code, comments and escaped tags; both parsers read
-  `crates/import_notion/fixtures/database_occurrences.md`. Keep malformed and
+  `crates/integrations/import_notion/fixtures/database_occurrences.md`. Keep malformed and
   external URLs, code and unmapped anchors intact.
 - Creation-time snapshots write explicit root pins as `pending:<definitionId>`;
   omit initial pins to keep the blank golden snapshot.

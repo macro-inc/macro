@@ -1,0 +1,57 @@
+[package]
+edition = "2024"
+name = "calendar_events_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+outlook = ["dep:tokio", "calendar_events_core/outlook"]
+dispatch = ["dep:tokio", "dep:tokio-util", "calendar_events_core/dispatch"]
+dispatch-sqs = ["dep:aws-sdk-sqs", "dispatch", "calendar_events_core/dispatch-sqs"]
+gateway-refresh = [
+  "dep:connection_gateway_client",
+  "dep:tokio-util",
+  "postgres",
+  "calendar_events_core/gateway-refresh",
+]
+google = ["dep:service_urls", "dep:reqwest"]
+mutation-client = ["dep:reqwest"]
+notify = ["dep:macro_user_id", "dep:entity_kind", "dep:model_notifications", "dep:notification_core"]
+postgres = ["dep:sqlx", "dep:tokio", "calendar_events_core/postgres"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+aws-sdk-sqs = { workspace = true, optional = true }
+calendar_events_core = {workspace = true, default-features = false, features = ["schema"]}
+chrono = { workspace = true }
+connection_gateway_client = { workspace = true, optional = true }
+entity_kind = { workspace = true, optional = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true, optional = true }
+model_notifications = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+tracing = { workspace = true }
+urlencoding = {workspace = true}
+uuid = { workspace = true }
+notification_core = {workspace = true, default-features = false, optional = true}
+service_urls = {workspace = true, optional = true}
+
+[dev-dependencies]
+calendar_events_core = {workspace = true, default-features = false, features = ["schema", "test-utils"]}
+axum = { workspace = true }
+calendar_event_id = { workspace = true }
+chrono-tz = { workspace = true }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tokio = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

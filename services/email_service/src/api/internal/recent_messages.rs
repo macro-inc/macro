@@ -7,15 +7,19 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use email::domain::{
-    mailbox::MailboxError,
-    recent_inbox::{DEFAULT_RECENT_MESSAGES, DEFAULT_SNIPPET_CHARS, RecentMailFolder, WindowRead},
-};
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use email_types::email::service::message::RecentInboxMessagesResponse;
 use macro_user_id::user_id::MacroUserIdStr;
-use model::response::ErrorResponse;
-use models_email::email::service::message::RecentInboxMessagesResponse;
 use serde::Deserialize;
+use shared_types::response::ErrorResponse;
+use {
+    email_core::mailbox::MailboxError, email_core::recent_inbox::DEFAULT_RECENT_MESSAGES,
+    email_core::recent_inbox::DEFAULT_SNIPPET_CHARS, email_core::recent_inbox::RecentMailFolder,
+    email_core::recent_inbox::WindowRead,
+};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 

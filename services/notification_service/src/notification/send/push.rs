@@ -1,1 +1,1 @@
-pub use notification::domain::models::apple::PushNotificationData;
+pub use notification_core::models::apple::PushNotificationData;

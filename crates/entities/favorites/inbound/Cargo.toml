@@ -1,0 +1,39 @@
+[package]
+edition = "2024"
+name = "favorites_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "dep:uuid"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_toolset = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
+axum = {workspace = true}
+axum-extra = {workspace = true, features = ["query"]}
+entity_kind = { workspace = true }
+favorites_core = { workspace = true, default-features = false  }
+model_error_response = {workspace = true}
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+thiserror = {workspace = true}
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true, optional = true }
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true, features = ["serde"] }
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }

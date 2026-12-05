@@ -3,14 +3,15 @@ use aws_sdk_s3::error::{ProvideErrorMetadata as _, SdkError};
 use aws_sdk_s3::operation::{
     RequestId as _, get_object::GetObjectError, put_object::PutObjectError,
 };
-use documents::domain::content::{DocumentContent, DocumentContentFailure};
-use documents::domain::ports::DocumentRepo as _;
+use documents_core::content::{DocumentContent, DocumentContentFailure};
+use documents_core::ports::DocumentRepo as _;
 use lambda_runtime::tracing::{self, Level};
-use model::{
+use s3_key::build_docx_to_pdf_converted_document_key;
+use s3_key::build_original_docx_key;
+use shared_types::{
     convert::ConvertQueueMessage,
     document::{FileType, SaveBomPart},
 };
-use s3_key::{build_docx_to_pdf_converted_document_key, build_original_docx_key};
 
 use opentelemetry::trace::TraceContextExt as _;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;

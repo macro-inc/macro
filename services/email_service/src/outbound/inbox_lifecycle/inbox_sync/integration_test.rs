@@ -1,17 +1,19 @@
 use super::*;
 use crate::outbound::backfill_jobs::PgBackfillJobs;
-use email::domain::mailbox::inbox_sync::{
-    ensure_recovery_backfill_job, process_and_insert_message, repair_stale_cursor,
-    upload_claimed_attachments,
-};
-use email_api_client::domain::models::{CalendarPart, RateLimitOrigin};
+use email_api_client_core::models::{CalendarPart, RateLimitOrigin};
 use email_db_client::attachments::provider::upload::new_email_media_atts;
+use email_types::service::attachment::{AttachmentUploadArgs, AttachmentUploadDestination};
+use email_types::service::link::UserProvider;
+use email_types::service::message::Message;
+use email_types::service::pubsub::ProcessingError;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_email::service::attachment::{AttachmentUploadArgs, AttachmentUploadDestination};
-use models_email::service::link::UserProvider;
-use models_email::service::message::Message;
-use models_email::service::pubsub::ProcessingError;
 use std::time::Duration;
+use {
+    email_core::mailbox::inbox_sync::ensure_recovery_backfill_job,
+    email_core::mailbox::inbox_sync::process_and_insert_message,
+    email_core::mailbox::inbox_sync::repair_stale_cursor,
+    email_core::mailbox::inbox_sync::upload_claimed_attachments,
+};
 
 struct Preparation;
 impl InboxSyncPreparation for Preparation {
@@ -22,7 +24,7 @@ impl InboxSyncPreparation for Preparation {
     }
     fn prepare_threads<'a>(
         &'a self,
-        threads: &'a mut Vec<models_email::service::thread::Thread>,
+        threads: &'a mut Vec<email_types::service::thread::Thread>,
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::util::process_pre_insert::process_threads_pre_insert(
             threads,
@@ -130,7 +132,7 @@ async fn inserting_into_a_concurrently_deleted_thread_is_retryable(pool: PgPool)
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -203,7 +205,7 @@ async fn a_refused_attachment_fetch_is_claimed_again_by_the_retry(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]

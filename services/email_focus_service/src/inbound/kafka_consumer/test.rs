@@ -1,9 +1,10 @@
 use chrono::Utc;
-use email::domain::events::{
-    EmailEventOrigin, MessageReceivedMetadata, MessageSentMetadata, ThreadReadMetadata,
-};
-use email::domain::focus::{FocusCategory, FocusVerdict};
+use email_core::focus::{FocusCategory, FocusVerdict};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    email_core::events::EmailEventOrigin, email_core::events::MessageReceivedMetadata,
+    email_core::events::MessageSentMetadata, email_core::events::ThreadReadMetadata,
+};
 
 use super::*;
 

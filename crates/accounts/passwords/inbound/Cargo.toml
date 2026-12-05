@@ -1,0 +1,34 @@
+[package]
+name = "passwords_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_wake = { workspace = true }
+axum = { workspace = true }
+macro_user_id = { workspace = true }
+password_import = { workspace = true }
+passwords_core = { workspace = true, default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+passwords_core = { workspace = true, default-features = false, features = ["test-utils"] }
+async-trait = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+macro_db_migrator = { workspace = true }
+model_user = { workspace = true }
+passwords_outbound = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true }
+feature_flags_core = { workspace = true, features = ["test-utils"] }

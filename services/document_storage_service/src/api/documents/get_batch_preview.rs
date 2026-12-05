@@ -9,12 +9,14 @@ use anyhow::Result;
 use axum::extract::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use macro_authorization::{
-    OptionalMacroAuthorizationExtractor, UserOrInternalService, UserOrInternalServiceAuthorization,
-};
-use model::document::{DocumentPreview, DocumentPreviewV2, WithDocumentId};
-use model::response::{GenericErrorResponse, GenericResponse};
 use reqwest::StatusCode;
+use shared_types::document::{DocumentPreview, DocumentPreviewV2, WithDocumentId};
+use shared_types::response::{GenericErrorResponse, GenericResponse};
+use {
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+    macro_authorization_inbound::UserOrInternalServiceAuthorization,
+};
 
 #[tracing::instrument(
     skip(ctx, user, req),

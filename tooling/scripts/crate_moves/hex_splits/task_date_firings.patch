@@ -1,0 +1,383 @@
+diff --git a/crates/agents/scheduled_action/core/Cargo.toml b/crates/agents/scheduled_action/core/Cargo.toml
+index 3cbe3de50c7..a5b4a931da9 100644
+--- a/crates/agents/scheduled_action/core/Cargo.toml
++++ b/crates/agents/scheduled_action/core/Cargo.toml
+@@ -54,7 +54,7 @@ shown_text = { workspace = true }
+ strum = { workspace = true }
+ suggestions_core = { workspace = true }
+ system_properties_core = { workspace = true }
+-task_date_firings = { workspace = true }
++task_date_firings_core = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true }
+ tokio-util = { workspace = true, features = ["rt"] }
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs b/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs
+index 951df2316ed..d067cdeec46 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs
+@@ -723,7 +723,7 @@ async fn task_date_runs_need_their_own_rollout() {
+         payload: crate::event_trigger::EventPayload::TaskDate(
+             crate::event_trigger::TaskDateArrived {
+                 task_id: generate_uuid_v7(),
+-                kind: task_date_firings::domain::models::TaskDateKind::Due,
++                kind: task_date_firings_core::models::TaskDateKind::Due,
+             },
+         ),
+     }
+diff --git a/crates/agents/scheduled_action/core/src/event_trigger.rs b/crates/agents/scheduled_action/core/src/event_trigger.rs
+index 6a1bf53abfd..7ddd25a2b31 100644
+--- a/crates/agents/scheduled_action/core/src/event_trigger.rs
++++ b/crates/agents/scheduled_action/core/src/event_trigger.rs
+@@ -32,7 +32,7 @@ use properties_types::service::property_change_source::PropertyChangeSource;
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ use system_properties_core::model::SystemPropertyKey;
+-use task_date_firings::domain::models::TaskDateKind;
++use task_date_firings_core::models::TaskDateKind;
+ use utoipa::ToSchema;
+ 
+ use super::models::Schedule;
+diff --git a/crates/agents/scheduled_action/inbound/Cargo.toml b/crates/agents/scheduled_action/inbound/Cargo.toml
+index 81fc812915f..3698241ac6c 100644
+--- a/crates/agents/scheduled_action/inbound/Cargo.toml
++++ b/crates/agents/scheduled_action/inbound/Cargo.toml
+@@ -39,7 +39,7 @@ scheduled_action_core = { workspace = true, default-features = false }
+ serde = { workspace = true }
+ shared_types = { workspace = true, default-features = true }
+ suggestions = { workspace = true }
+-task_date_firings = { workspace = true }
++task_date_firings_core = { workspace = true }
+ tokio = { workspace = true, features = ["signal"] }
+ tokio-util = { workspace = true, features = ["rt"] }
+ tracing = { workspace = true }
+diff --git a/crates/agents/scheduled_action/inbound/src/task_dates.rs b/crates/agents/scheduled_action/inbound/src/task_dates.rs
+index a7462f6aef9..2bf3acccd94 100644
+--- a/crates/agents/scheduled_action/inbound/src/task_dates.rs
++++ b/crates/agents/scheduled_action/inbound/src/task_dates.rs
+@@ -3,8 +3,8 @@
+ //! about its task, so routines match it as they match any other event.
+ 
+ use rootcause::Report;
+-use task_date_firings::domain::models::TaskDateFiring;
+-use task_date_firings::domain::ports::FiringHandler;
++use task_date_firings_core::models::TaskDateFiring;
++use task_date_firings_core::ports::FiringHandler;
+ 
+ use scheduled_action_core::event_runs::{EventIngestion, EventIngestionResult};
+ use scheduled_action_core::event_trigger::{EventPayload, IncomingEvent, TaskDateArrived};
+diff --git a/crates/agents/scheduled_action/inbound/src/task_dates/test.rs b/crates/agents/scheduled_action/inbound/src/task_dates/test.rs
+index 98e5688fee1..c9db408b9e5 100644
+--- a/crates/agents/scheduled_action/inbound/src/task_dates/test.rs
++++ b/crates/agents/scheduled_action/inbound/src/task_dates/test.rs
+@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
+ use macro_uuid::{Uuid, generate_uuid_v7};
+ use model_owner::Owner;
+ use rootcause::Report;
+-use task_date_firings::domain::models::{TaskDateFiring, TaskDateKind};
+-use task_date_firings::domain::ports::FiringHandler;
++use task_date_firings_core::models::{TaskDateFiring, TaskDateKind};
++use task_date_firings_core::ports::FiringHandler;
+ 
+ use super::RoutineTaskDates;
+ use scheduled_action_core::event_runs::{EventIngestion, EventIngestionResult};
+diff --git a/crates/projects/AGENTS.md b/crates/projects/AGENTS.md
+index 1bb5b381aa7..a59094d9407 100644
+--- a/crates/projects/AGENTS.md
++++ b/crates/projects/AGENTS.md
+@@ -30,6 +30,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`task_dedup`](task_dedup/AGENTS.md) | Part of the Projects/Tasks feature — detects duplicate tasks by embedding a task, searching a pgvector corpus, and judging candidate duplicates with an LLM. |
+ | [`task_dedup/core`](task_dedup/core/AGENTS.md) (package `task_dedup_core`) | Part of `task_dedup`: the domain: models, ports and services. No I/O. |
+ | [`task_dedup/outbound`](task_dedup/outbound/AGENTS.md) (package `task_dedup_outbound`) | Part of `task_dedup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
++| [`task_date_firings`](task_date_firings/AGENTS.md) | Schedules due and start date firings for tasks. |
++| [`task_date_firings/core`](task_date_firings/core/AGENTS.md) (package `task_date_firings_core`) | Models, ports and services. |
++| [`task_date_firings/inbound`](task_date_firings/inbound/AGENTS.md) (package `task_date_firings_inbound`) | Adapters that drive the core. |
++| [`task_date_firings/outbound`](task_date_firings/outbound/AGENTS.md) (package `task_date_firings_outbound`) | Adapters that implement the core ports. |
+ 
+ ## Recipes
+ 
+diff --git a/crates/projects/task_date_firings/AGENTS.md b/crates/projects/task_date_firings/AGENTS.md
+index e231d4c9ca9..c2f809272c9 100644
+--- a/crates/projects/task_date_firings/AGENTS.md
++++ b/crates/projects/task_date_firings/AGENTS.md
+@@ -10,16 +10,16 @@ the due-date notification after it.
+ 
+ ## How it works
+ 
+-- `inbound/kafka_consumer.rs` reads `macro.properties` in its own group
++- `inbound/src/kafka_consumer.rs` reads `macro.properties` in its own group
+   (`task-date-firings`, from the latest offset) and turns every write to a
+   task's Due Date or Start Date, whoever made it, into a `DateChange`.
+-- `domain/schedule.rs` writes it to `task_date_firings`: one row per task date,
++- `core/src/schedule.rs` writes it to `task_date_firings`: one row per task date,
+   never replaced by an older write (`set_at`), dropped when cleared or set after
+   its moment, and wakes this process's sweep for a date due within 30 s. A
+   removal whose event carries no time (a deleted property, a task's properties
+   cleared) can't be ordered against a newer set, so it only makes the row due
+   now (`recheck`) and the sweep drops it if the task no longer has the date.
+-- `inbound/sweeper.rs` runs `domain/sweep.rs` on every instance: claim due rows
++- `inbound/src/sweeper.rs` runs `core/src/sweep.rs` on every instance: claim due rows
+   (`FOR UPDATE SKIP LOCKED`, a five-minute lease), read the task again by id
+   (`CurrentTasks`), reschedule what is still ahead, drop what was cleared,
+   closed, trashed, set after its moment or missed by more than 30 minutes, and
+@@ -44,7 +44,7 @@ the due-date notification after it.
+ 
+ ## Checks
+ 
+-- `cargo test -p task_date_firings` (`SQLX_OFFLINE` unset; the repository
++- `cargo test -p task_date_firings -p task_date_firings_core -p task_date_firings_inbound -p task_date_firings_outbound` (`SQLX_OFFLINE` unset; the repository
+   tests need a migrated MacroDB).
+ 
+ ## Gotchas
+diff --git a/crates/projects/task_date_firings/core/Cargo.toml b/crates/projects/task_date_firings/core/Cargo.toml
+index 57bb5a27bcf..4996274326f 100644
+--- a/crates/projects/task_date_firings/core/Cargo.toml
++++ b/crates/projects/task_date_firings/core/Cargo.toml
+@@ -4,6 +4,9 @@ version = "0.1.0"
+ edition = "2024"
+ publish = false
+ 
++[features]
++test-utils = []
++
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true }
+@@ -13,7 +16,7 @@ model_owner = { workspace = true }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+ strum = { workspace = true }
+-system_properties = { workspace = true }
++system_properties_core = { workspace = true }
+ tokio = { workspace = true, features = ["sync", "time"] }
+ tracing = { workspace = true }
+ uuid = { workspace = true, features = ["v5", "v7"] }
+diff --git a/crates/projects/task_date_firings/core/src/lib.rs b/crates/projects/task_date_firings/core/src/lib.rs
+index fa488702aeb..c11e5aae024 100644
+--- a/crates/projects/task_date_firings/core/src/lib.rs
++++ b/crates/projects/task_date_firings/core/src/lib.rs
+@@ -2,9 +2,9 @@
+ //! The timer that fires when a task's due or start date arrives.
+ //!
+ //! Property events keep a table of the task dates still ahead
+-//! ([`domain::schedule`]); a sweep claims each one as it comes due, checks it
+-//! against the task as it stands, and hands it to the [`domain::ports::FiringHandler`]
+-//! the host composes ([`domain::sweep`]): today routines' "Task is due" and
++//! ([`schedule`]); a sweep claims each one as it comes due, checks it
++//! against the task as it stands, and hands it to the [`ports::FiringHandler`]
++//! the host composes ([`sweep`]): today routines' "Task is due" and
+ //! "Task starts" triggers.
+ //!
+ //! What a task date firing is, when it fires, and the services that keep and
+@@ -15,5 +15,6 @@ pub mod ports;
+ pub mod schedule;
+ pub mod sweep;
+ 
+-#[cfg(test)]
+-pub(crate) mod test_support;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test_support;
+diff --git a/crates/projects/task_date_firings/core/src/models.rs b/crates/projects/task_date_firings/core/src/models.rs
+index 53a9ba50bd0..3ca527b5248 100644
+--- a/crates/projects/task_date_firings/core/src/models.rs
++++ b/crates/projects/task_date_firings/core/src/models.rs
+@@ -6,7 +6,7 @@ use chrono::{
+ use chrono_tz::Tz;
+ use model_owner::Owner;
+ use properties_types::shared::DateValue;
+-use system_properties::{StatusOption, SystemPropertyKey};
++use system_properties_core::model::{StatusOption, SystemPropertyKey};
+ use uuid::Uuid;
+ 
+ #[cfg(test)]
+diff --git a/crates/projects/task_date_firings/core/src/models/test.rs b/crates/projects/task_date_firings/core/src/models/test.rs
+index 34f2e87bd13..4d9a6434360 100644
+--- a/crates/projects/task_date_firings/core/src/models/test.rs
++++ b/crates/projects/task_date_firings/core/src/models/test.rs
+@@ -1,7 +1,7 @@
+ use chrono::{DateTime, Duration, Utc};
+ use chrono_tz::Tz;
+ use model_owner::Owner;
+-use system_properties::StatusOption;
++use system_properties_core::model::StatusOption;
+ use uuid::Uuid;
+ 
+ use super::{CurrentTask, TaskDate, TaskDateFiring, TaskDateKind};
+diff --git a/crates/projects/task_date_firings/core/src/sweep/test.rs b/crates/projects/task_date_firings/core/src/sweep/test.rs
+index 647ec3f76ba..ba36fc51b3a 100644
+--- a/crates/projects/task_date_firings/core/src/sweep/test.rs
++++ b/crates/projects/task_date_firings/core/src/sweep/test.rs
+@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, Utc};
+ use macro_user_id::cowlike::CowLike as _;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+-use system_properties::StatusOption;
++use system_properties_core::model::StatusOption;
+ use uuid::Uuid;
+ 
+ use super::{FiringSweep, RETRY_AFTER};
+diff --git a/crates/projects/task_date_firings/core/src/test_support.rs b/crates/projects/task_date_firings/core/src/test_support.rs
+index d8f8e644e3c..d67ec5fcb1d 100644
+--- a/crates/projects/task_date_firings/core/src/test_support.rs
++++ b/crates/projects/task_date_firings/core/src/test_support.rs
+@@ -5,32 +5,39 @@
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ 
++#[cfg(test)]
+ use chrono::{DateTime, Utc};
+ use chrono_tz::Tz;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rootcause::Report;
+ use uuid::Uuid;
+ 
+-use super::models::{
+-    ClaimedFiring, CurrentTask, ScheduledDate, TaskDate, TaskDateFiring, TaskDateKind,
+-};
+-use super::ports::{CurrentTasks, FiringHandler, FiringRepo, OwnerZones};
++#[cfg(test)]
++use super::models::{ClaimedFiring, ScheduledDate, TaskDate};
++use super::models::{CurrentTask, TaskDateFiring, TaskDateKind};
++#[cfg(test)]
++use super::ports::FiringRepo;
++use super::ports::{CurrentTasks, FiringHandler, OwnerZones};
+ 
++#[cfg(test)]
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-pub struct Row {
++pub(crate) struct Row {
+     pub date: TaskDate,
+     pub set_at: DateTime<Utc>,
+     pub wake_at: DateTime<Utc>,
+     pub claim: Option<(Uuid, DateTime<Utc>)>,
+ }
+ 
++#[cfg(test)]
+ type Key = (Uuid, TaskDateKind, u32);
+ 
++#[cfg(test)]
+ #[derive(Clone, Default)]
+-pub struct MemoryRepo {
+-    pub rows: Arc<Mutex<HashMap<Key, Row>>>,
++pub(crate) struct MemoryRepo {
++    rows: Arc<Mutex<HashMap<Key, Row>>>,
+ }
+ 
++#[cfg(test)]
+ impl MemoryRepo {
+     pub fn row(&self, task_id: Uuid, kind: TaskDateKind) -> Option<Row> {
+         self.rows.lock().unwrap().get(&(task_id, kind, 0)).copied()
+@@ -41,6 +48,7 @@ impl MemoryRepo {
+     }
+ }
+ 
++#[cfg(test)]
+ impl FiringRepo for MemoryRepo {
+     async fn upsert(&self, date: &ScheduledDate) -> Result<bool, Report> {
+         let mut rows = self.rows.lock().unwrap();
+@@ -186,12 +194,14 @@ impl FiringRepo for MemoryRepo {
+     }
+ }
+ 
++/// Current task state for a sweep test.
+ #[derive(Clone, Default)]
+ pub struct MemoryTasks {
+-    pub tasks: Arc<Mutex<HashMap<Uuid, CurrentTask>>>,
++    pub(crate) tasks: Arc<Mutex<HashMap<Uuid, CurrentTask>>>,
+ }
+ 
+ impl MemoryTasks {
++    /// Supply the task state seen by the sweep.
+     pub fn set(&self, task_id: Uuid, task: CurrentTask) {
+         self.tasks.lock().unwrap().insert(task_id, task);
+     }
+@@ -212,11 +222,13 @@ impl CurrentTasks for MemoryTasks {
+ pub struct OwnersZone(Arc<Mutex<Option<Tz>>>);
+ 
+ impl OwnersZone {
+-    pub fn new(zone: Option<Tz>) -> Self {
++    #[cfg(test)]
++    pub(crate) fn new(zone: Option<Tz>) -> Self {
+         Self(Arc::new(Mutex::new(zone)))
+     }
+ 
+-    pub fn set(&self, zone: Option<Tz>) {
++    #[cfg(test)]
++    pub(crate) fn set(&self, zone: Option<Tz>) {
+         *self.0.lock().unwrap() = zone;
+     }
+ }
+@@ -227,18 +239,21 @@ impl OwnerZones for OwnersZone {
+     }
+ }
+ 
++/// Records the firings seen by a sweep test.
+ #[derive(Clone, Default)]
+ pub struct RecordingHandler {
+-    pub fired: Arc<Mutex<Vec<TaskDateFiring>>>,
+-    pub failing: Arc<Mutex<bool>>,
++    fired: Arc<Mutex<Vec<TaskDateFiring>>>,
++    failing: Arc<Mutex<bool>>,
+ }
+ 
+ impl RecordingHandler {
++    /// Read the firings accepted so far.
+     pub fn fired(&self) -> Vec<TaskDateFiring> {
+         self.fired.lock().unwrap().clone()
+     }
+ 
+-    pub fn fail(&self, failing: bool) {
++    #[cfg(test)]
++    pub(crate) fn fail(&self, failing: bool) {
+         *self.failing.lock().unwrap() = failing;
+     }
+ }
+diff --git a/crates/projects/task_date_firings/inbound/Cargo.toml b/crates/projects/task_date_firings/inbound/Cargo.toml
+index b1e68740541..b6f0b61b2a9 100644
+--- a/crates/projects/task_date_firings/inbound/Cargo.toml
++++ b/crates/projects/task_date_firings/inbound/Cargo.toml
+@@ -9,7 +9,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true }
+ kafka_util = { workspace = true }
+ macro_event_broker = { workspace = true, features = ["outbound"] }
+-properties = { workspace = true, features = ["outbound"] }
++properties_core = { workspace = true }
+ properties_types = { workspace = true }
+ rdkafka = { workspace = true }
+ rootcause = { workspace = true }
+diff --git a/crates/projects/task_date_firings/inbound/src/kafka_consumer.rs b/crates/projects/task_date_firings/inbound/src/kafka_consumer.rs
+index 83e06f3cc1b..8a2acb5cea3 100644
+--- a/crates/projects/task_date_firings/inbound/src/kafka_consumer.rs
++++ b/crates/projects/task_date_firings/inbound/src/kafka_consumer.rs
+@@ -14,7 +14,7 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
+ use macro_event_broker::{
+     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+ };
+-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
++use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
+ use properties_types::EntityType;
+ use properties_types::service::property_value::PropertyValue;
+ use rdkafka::consumer::CommitMode;
+diff --git a/crates/projects/task_date_firings/inbound/src/kafka_consumer/test.rs b/crates/projects/task_date_firings/inbound/src/kafka_consumer/test.rs
+index e2fadc4d5ac..da853929292 100644
+--- a/crates/projects/task_date_firings/inbound/src/kafka_consumer/test.rs
++++ b/crates/projects/task_date_firings/inbound/src/kafka_consumer/test.rs
+@@ -1,5 +1,5 @@
+ use chrono::{DateTime, Utc};
+-use properties::domain::events::{
++use properties_core::events::{
+     EntityPropertiesClearedMetadata, EntityPropertyDeletedMetadata, EntityPropertyUpdatedMetadata,
+     PropertyTopicEvent,
+ };
+diff --git a/crates/projects/task_date_firings/outbound/Cargo.toml b/crates/projects/task_date_firings/outbound/Cargo.toml
+index 6d703560a11..6a2526946bd 100644
+--- a/crates/projects/task_date_firings/outbound/Cargo.toml
++++ b/crates/projects/task_date_firings/outbound/Cargo.toml
+@@ -14,6 +14,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true, features = ["v5", "v7"] }
+ 
+ [dev-dependencies]
++task_date_firings_core = { workspace = true, features = ["test-utils"] }
+ macro_db_migrator = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_owner = { workspace = true }

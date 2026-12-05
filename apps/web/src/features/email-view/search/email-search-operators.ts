@@ -9,7 +9,7 @@ import { match } from 'ts-pattern';
 /**
  * The operators the search service reads out of an email search
  * (`subject:lunch`, `from:ana`, `is:unread`, `after:2026/06/01`), by the
- * service's own rules (`crates/search_service/src/api/search/email_operators.rs`;
+ * service's own rules (`crates/search/search_service/inbound/src/api/search/email_operators.rs`;
  * both test suites read `typed_operators.json` beside it).
  */
 

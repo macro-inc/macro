@@ -9,9 +9,9 @@ fn set(ids: &[&str]) -> HashSet<String> {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("chat_message_info")
     )
 )]
@@ -35,7 +35,7 @@ async fn a_lookup_returns_the_messages_and_chats_that_still_have_rows(pool: PgPo
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn an_empty_lookup_finds_nothing(pool: PgPool) {
     let rows = PgChatRows::new(pool);
 

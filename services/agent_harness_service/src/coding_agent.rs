@@ -1,9 +1,9 @@
 //! Postgres-backed coding-agent choices for database-backed agents.
 
-use agent_harness::domain::ports::CodingAgentSource;
+use agent_harness_core::ports::CodingAgentSource;
 use bot_id::BotId;
-use bots::domain::ports::BotRepo;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_core::ports::BotRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 
 /// Reads the persona's setting of being a coding agent. Fixed system bots
 /// have no persona and so no setting; the domain lets their runtime decide.

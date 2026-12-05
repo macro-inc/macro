@@ -1,7 +1,7 @@
 //! Adapt the durable draft coordinator to local engine drafts and SMTP admission.
 
 use super::*;
-use email::domain::mailbox::drafts::ports::DraftGateway;
+use email_core::mailbox::drafts::ports::DraftGateway;
 use uuid::Uuid;
 
 fn draft(source: models::Draft) -> Result<ProviderDraft, EmailApiError> {

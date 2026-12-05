@@ -4,10 +4,13 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::message_reads::InternalMessageReadError;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use model::response::ErrorResponse;
+use email_core::message_reads::InternalMessageReadError;
+use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 pub struct PathParams {

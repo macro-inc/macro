@@ -1,0 +1,138 @@
+diff --git a/crates/documents/document_sync_router/AGENTS.md b/crates/documents/document_sync_router/AGENTS.md
+index a830fe2e6f3..1b9aeb8e9ac 100644
+--- a/crates/documents/document_sync_router/AGENTS.md
++++ b/crates/documents/document_sync_router/AGENTS.md
+@@ -19,10 +19,14 @@ service, Redis subscriber, or Pulumi stack.
+ - Owns routing and cancellation, not document state or authorization.
+ - `services/sync-service` validates each document-scoped token and owns CRDT state.
+ - Browser envelopes are generated from `services/sync-service/bebop/schema.bop`.
++- Core owns the frame limit and envelope/router policy; inbound owns socket
++  sessions and composes the downstream adapter. The facade preserves `session`.
+ 
+ ## Checks
+ 
+-- `cargo test -p document_sync_router` (no live external services required).
++- Run `cargo test` for `document_sync_router_core`, `document_sync_router_inbound`,
++  and `document_sync_router_outbound` separately, then check the facade and DSS.
++  No live external services are required.
+ - Session tests exercise real local downstream sockets, isolation, backpressure,
+   cancellation, and byte budgets.
+ - After dependency changes, regenerate and check `cargo x deps`.
+diff --git a/crates/documents/document_sync_router/core/src/lib.rs b/crates/documents/document_sync_router/core/src/lib.rs
+index 21ab28a2d0f..199fec0b002 100644
+--- a/crates/documents/document_sync_router/core/src/lib.rs
++++ b/crates/documents/document_sync_router/core/src/lib.rs
+@@ -1,17 +1,6 @@
+ #![deny(missing_docs)]
+-//! The sync-router: forwards sync-protocol frames between the host's local sockets and a per-document downstream.
+-//!
+-//! Chapter 1: the downstream is the existing Cloudflare Durable Object
+-//! sync-service, dialed per `(connection, document)` so the DO sees each user
+-//! as an ordinary peer. The router parses only the multiplex envelope
+-//! ([`sync_service_bebop_schema`]'s `ToRouter`/`FromRouter`); inner sync
+-//! payloads pass through untouched.
+-//!
+-//! Chapter 2 swaps the [`domain::ports::DownstreamFactory`] implementation for
+-//! one that consistent-hashes document ids across native sync services. The
+-//! router core does not change.
+-//!
+-//! Core routing logic: models, ports, the envelope codec, and the router loop.
++//! Sync multiplex envelopes, routing models, ports, and the router loop.
++//! Inner document frames pass through unchanged; socket I/O lives in adapters.
+ 
+ pub mod envelope;
+ pub mod models;
+diff --git a/crates/documents/document_sync_router/core/src/models.rs b/crates/documents/document_sync_router/core/src/models.rs
+index c2a5025ebcb..6c784fe6e0c 100644
+--- a/crates/documents/document_sync_router/core/src/models.rs
++++ b/crates/documents/document_sync_router/core/src/models.rs
+@@ -1,5 +1,8 @@
+ //! Core types shared across the router.
+ 
++/// Maximum outer message size; inner sync chunks are at most 900,001 bytes.
++pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
++
+ /// A host-generated client connection id. Each socket has its own router.
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+ pub struct ConnectionId(pub String);
+diff --git a/crates/documents/document_sync_router/inbound/Cargo.toml b/crates/documents/document_sync_router/inbound/Cargo.toml
+index 944498160b3..8d08f42c441 100644
+--- a/crates/documents/document_sync_router/inbound/Cargo.toml
++++ b/crates/documents/document_sync_router/inbound/Cargo.toml
+@@ -15,6 +15,7 @@ tracing = { workspace = true }
+ url = { workspace = true }
+ 
+ [dev-dependencies]
++tokio = { workspace = true, features = ["net", "io-util"] }
+ bebop = { workspace = true }
+ futures = { workspace = true }
+ sync_service_bebop_schema = { workspace = true, features = ["bebop-owned-all"] }
+diff --git a/crates/documents/document_sync_router/inbound/src/session.rs b/crates/documents/document_sync_router/inbound/src/session.rs
+index 52283e05c90..ff5e2a68ed7 100644
+--- a/crates/documents/document_sync_router/inbound/src/session.rs
++++ b/crates/documents/document_sync_router/inbound/src/session.rs
+@@ -124,8 +124,7 @@ impl EdgeSink for SocketSink {
+     }
+ }
+ 
+-/// Maximum outer message size; inner sync chunks are at most 900,001 bytes.
+-pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
++pub use document_sync_router_core::models::MAX_FRAME_BYTES;
+ /// The bounded client queue also caps queued response bytes at eight MiB.
+ pub const CLIENT_QUEUE_CAPACITY: usize = 8;
+ 
+diff --git a/crates/documents/document_sync_router/outbound/Cargo.toml b/crates/documents/document_sync_router/outbound/Cargo.toml
+index 0d291cff7fe..83acdea31e8 100644
+--- a/crates/documents/document_sync_router/outbound/Cargo.toml
++++ b/crates/documents/document_sync_router/outbound/Cargo.toml
+@@ -8,7 +8,6 @@ version = "0.1.0"
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ document_sync_router_core = { workspace = true, default-features = false }
+-document_sync_router_inbound = { workspace = true, default-features = false }
+ futures = { workspace = true }
+ opentelemetry = { workspace = true }
+ rustls = { workspace = true }
+diff --git a/crates/documents/document_sync_router/outbound/src/do_downstream.rs b/crates/documents/document_sync_router/outbound/src/do_downstream.rs
+index b47d68dfc63..9a501b18895 100644
+--- a/crates/documents/document_sync_router/outbound/src/do_downstream.rs
++++ b/crates/documents/document_sync_router/outbound/src/do_downstream.rs
+@@ -226,10 +226,10 @@ async fn connect(
+         Some(
+             WebSocketConfig::default()
+                 .max_message_size(Some(
+-                    document_sync_router_inbound::session::MAX_FRAME_BYTES - 1024,
++                    document_sync_router_core::models::MAX_FRAME_BYTES - 1024,
+                 ))
+                 .max_frame_size(Some(
+-                    document_sync_router_inbound::session::MAX_FRAME_BYTES - 1024,
++                    document_sync_router_core::models::MAX_FRAME_BYTES - 1024,
+                 )),
+         ),
+         false,
+diff --git a/crates/documents/document_sync_router/src/lib.rs b/crates/documents/document_sync_router/src/lib.rs
+index 2c1b7f1a959..c0b2d9ee1b9 100644
+--- a/crates/documents/document_sync_router/src/lib.rs
++++ b/crates/documents/document_sync_router/src/lib.rs
+@@ -1,10 +1,15 @@
+ #![deny(missing_docs)]
+-//! Facade over the split `document_sync_router` crates, kept so imports such as
+-//! `document_sync_router::domain::...` keep working. New code should depend on the layer it
+-//! needs:
+-//! - `document_sync_router_core`: the domain: models, ports and services. No I/O.
+-//! - `document_sync_router_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+-//! - `document_sync_router_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
++//! The sync-router: forwards sync-protocol frames between the host's local sockets and a per-document downstream.
++//!
++//! Chapter 1: the downstream is the existing Cloudflare Durable Object
++//! sync-service, dialed per `(connection, document)` so the DO sees each user
++//! as an ordinary peer. The router parses only the multiplex envelope
++//! (`sync_service_bebop_schema`'s `ToRouter`/`FromRouter`); inner sync
++//! payloads pass through untouched.
++//!
++//! Chapter 2 swaps the [`domain::ports::DownstreamFactory`] implementation for
++//! one that consistent-hashes document ids across native sync services. The
++//! router core does not change.
+ 
+ /// The domain: models, ports and services. No I/O (`document_sync_router_core`).
+ pub use document_sync_router_core as domain;

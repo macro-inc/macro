@@ -1,0 +1,3 @@
+[deps]
+core = ["async-stripe"]
+outbound = ["async-stripe"]

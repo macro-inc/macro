@@ -1,0 +1,9 @@
+[deps]
+# Keep legacy direct feature requests at the compatibility facade.
+facade = ["async-stripe", "entity_access", "roles_and_permissions", "macro_event_broker", "notification", "model_user", "tokio"]
+# The SDK alias is used by the existing outbound provider adapter.
+outbound = ["async-stripe"]
+
+[drop]
+# Provider types and database codecs belong outside the pure core.
+core = ["async-stripe", "sqlx"]

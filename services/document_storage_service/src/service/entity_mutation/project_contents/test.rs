@@ -3,18 +3,19 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use entity_access::domain::{
-    models::{
-        AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity as AccessEntity,
-        EntityPermission, OwnerAccessLevel, TeamRole, UserTeamInfo,
-    },
-    ports::NoOpEntityAccessService,
-};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
 };
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope,
+    entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::Entity as AccessEntity,
+    entity_access_core::models::EntityPermission, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo,
+    entity_access_core::ports::NoOpEntityAccessService,
+};
 
 use super::*;
 use crate::service::entity_mutation::LifecycleError;
@@ -247,7 +248,7 @@ impl EntityLifecycleService for FakeLifecycle {
         &self,
         _actor: &EntityMutationActor,
         _entity: &Entity<'static>,
-        _policy: models_permissions::share_permission::UpdateSharePermissionRequestV2,
+        _policy: permissions_types::share_permission::UpdateSharePermissionRequestV2,
     ) -> Result<Vec<Entity<'static>>, LifecycleError> {
         unreachable!("folder duplication never shares threads")
     }

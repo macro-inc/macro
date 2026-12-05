@@ -1,5 +1,5 @@
 use super::*;
-use agent_egress::domain::model::SessionToken;
+use agent_egress_core::model::SessionToken;
 use axum::http::StatusCode;
 
 #[expect(dead_code, reason = "Only refused arguments are read")]
@@ -124,23 +124,25 @@ fn tool_schema_accepts_only_a_url() {
     );
 }
 
-use agent_session::{
-    domain::{
-        model::{AgentSessionId, SessionStatus},
-        ports::{AgentSessionLogRepo, AgentSessionRepo},
-        pull_request::SessionPullRequestService,
-        session_task::{
-            LinkedTask, PullRequestState, SessionTaskError, SessionTasks, TaskPullRequest,
-            TaskPullRequests,
-        },
-    },
-    testing::{InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session},
-};
 use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
 use tower::ServiceExt;
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::model::SessionStatus,
+    agent_session_core::ports::AgentSessionLogRepo, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::pull_request::SessionPullRequestService,
+    agent_session_core::session_task::LinkedTask,
+    agent_session_core::session_task::PullRequestState,
+    agent_session_core::session_task::SessionTaskError,
+    agent_session_core::session_task::SessionTasks,
+    agent_session_core::session_task::TaskPullRequest,
+    agent_session_core::session_task::TaskPullRequests,
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::RecordingRealtime,
+    agent_session_core::testing::test_agent_session,
+};
 
 type BoxFuture<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -282,7 +284,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                 code_mode: None,
                 cognition: None,
                 reviews: Arc::new(OnceLock::new()),
-                gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+                gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
                 app_url: "https://macro.com".into(),
             },
         );
@@ -326,7 +328,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
         let instructions = initialized["result"]["instructions"].as_str().unwrap();
         assert!(instructions.contains("macro_internal.set_pull_request"));
         assert!(instructions.contains("register its URL"));
-        assert!(instructions.contains(prompt::pull_requests::READY_PULL_REQUEST));
+        assert!(instructions.contains(agent_prompts::pull_requests::READY_PULL_REQUEST));
         assert!(instructions.contains("submit it with macro_internal.DecideReview"));
         assert!(instructions.contains("Should I kick it off?"));
         // A plan still being made gets no offer: a yes then approves nothing.

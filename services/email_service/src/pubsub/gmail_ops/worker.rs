@@ -1,7 +1,7 @@
 use crate::outbound::message_labels::gmail_ops::{GmailOpsProvider, GmailOpsQueue, PgGmailOps};
 use crate::pubsub::gmail_ops::process;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
-use email::domain::message_labels::gmail_ops::GmailOpsService;
+use email_core::message_labels::gmail_ops::GmailOpsService;
 use futures::StreamExt;
 use sqlx::PgPool;
 use std::sync::Arc;

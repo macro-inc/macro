@@ -519,7 +519,7 @@ only an SNS topic nobody subscribes to.
   (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
 - **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
   the JWT signing key.
-- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `macro_service_urls` entry.
+- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `service_urls` entry.
 - **Audit retention:** audit logs kept in immutable storage beyond the log
   group's 30 days.
 - **DR drill:** restore a snapshot into a scratch stack in the replica region

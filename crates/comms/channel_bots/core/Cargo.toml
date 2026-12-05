@@ -1,0 +1,28 @@
+[package]
+edition = "2024"
+name = "channel_bots_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_billing_core = { workspace = true, default-features = false }
+ai_usage_core = { workspace = true, default-features = false }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+entity_access_core = { workspace = true, default-features = false  }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+messages_core = { workspace = true, default-features = false  }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+messages_core = { workspace = true, default-features = false, features = ["test-utils"] }
+tokio = { workspace = true, features = ["rt", "sync"] }

@@ -9,11 +9,13 @@ use tokio_tungstenite::{accept_async, connect_async, tungstenite::Message as WsM
 async fn dedicated_endpoint_preserves_large_chunks_heartbeats_and_drains_on_shutdown() {
     let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let factory = SyncSessionFactory::new(
-        format!("http://{}", upstream.local_addr().unwrap())
-            .parse()
-            .unwrap(),
-    )
-    .unwrap();
+        DoDialer::new(
+            format!("http://{}", upstream.local_addr().unwrap())
+                .parse()
+                .unwrap(),
+        )
+        .unwrap(),
+    );
     let downstream = tokio::spawn(async move {
         let (socket, _) = upstream.accept().await.unwrap();
         let mut socket = accept_async(socket).await.unwrap();
@@ -71,7 +73,7 @@ async fn dedicated_endpoint_preserves_large_chunks_heartbeats_and_drains_on_shut
     let response = client.next().await.unwrap().unwrap().into_data();
     assert_eq!(
         response.as_ref(),
-        sync_router::domain::envelope::doc_frame("document", &chunk)
+        document_sync_router_core::envelope::doc_frame("document", &chunk)
     );
     tokio::time::timeout(Duration::from_secs(2), factory.shutdown())
         .await
@@ -86,7 +88,8 @@ async fn dedicated_endpoint_preserves_large_chunks_heartbeats_and_drains_on_shut
 
 #[tokio::test]
 async fn oversized_websocket_message_closes_only_that_session() {
-    let factory = SyncSessionFactory::new("http://127.0.0.1:1".parse().unwrap()).unwrap();
+    let factory =
+        SyncSessionFactory::new(DoDialer::new("http://127.0.0.1:1".parse().unwrap()).unwrap());
     let host = factory.clone();
     let app = Router::new().route(
         "/sync/ws",

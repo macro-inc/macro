@@ -5,11 +5,15 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use email::domain::{models::EmailErr, ports::EmailService};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
+use email_thread_id::EmailThreadId;
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {email_core::models::EmailErr, email_core::ports::EmailService};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug)]
 pub struct ArchiveThreadError(EmailErr);
@@ -66,7 +70,7 @@ pub async fn archived_handler(
         .service()
         .set_thread_archived(
             authorization.authorization.user.macro_user_id.clone(),
-            thread_id,
+            EmailThreadId::from_uuid(thread_id),
             body.value,
         )
         .await

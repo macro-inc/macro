@@ -1,7 +1,7 @@
 # Stripe event inbox
 
 How Macro receives and applies Stripe billing events. Code:
-`crates/stripe_inbox` (inbox, translator, worker, audit) and
+`crates/billing/stripe_inbox` (inbox, translator, worker, audit) and
 `services/authentication_service` (webhook, consumers).
 
 ## Flow
@@ -96,7 +96,7 @@ carry customer, subscription, team and event ids, never emails.
   legacy, an unsupported API version, a bad id, a customer that belongs to
   no account): dead at once, until replayed.
 - Seat prices: the sold Premium and Max prices, plus
-  `LEGACY_PREMIUM_PRICE_IDS` (`crates/teams` `domain/model.rs`), historical
+  `LEGACY_PREMIUM_PRICE_IDS` (`crates/accounts/teams` `domain/model.rs`), historical
   prices that keep Premium entitlements, as the old webhook's fallback gave
   them. A grant on an unknown price dead-letters. Revokes (cancel, past due,
   unpaid, paused, failed payment) never fail: they remove the subscriber role
@@ -142,7 +142,7 @@ Webhook payloads arrive in the endpoint's version (`2019-12-03` on dev,
 `2023-10-16`. The translator reads all of them into the same facts (the
 period lives on the subscription in older versions and on each item in
 newer ones). A webhook payload in any other version dead-letters; adding one
-needs fixtures and tests (`crates/stripe_inbox/fixtures`).
+needs fixtures and tests (`crates/billing/stripe_inbox/core/fixtures`).
 
 ## Known limits
 

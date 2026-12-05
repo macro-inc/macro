@@ -4,16 +4,18 @@ use std::sync::Arc;
 
 use crate::model_providers::{MacrodModels, ModelProbeEvent};
 
-use agent_harness::domain::service::ForwardedCommands;
-use agent_harness::outbound::forward::{
-    COMMAND_CHANNEL, RuntimeCommandRequest, RuntimeCommandTarget,
-};
-use agent_session::domain::model::ReplicaId;
+use agent_harness_core::service::ForwardedCommands;
+use agent_session_core::model::ReplicaId;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
 use redis::{ExistenceCheck, SetExpiry, SetOptions};
 use tracing::Instrument as _;
+use {
+    agent_harness_outbound::forward::COMMAND_CHANNEL,
+    agent_harness_outbound::forward::RuntimeCommandRequest,
+    agent_harness_outbound::forward::RuntimeCommandTarget,
+};
 
 #[cfg(test)]
 mod test;
@@ -25,8 +27,8 @@ mod test;
 /// key, so it keeps what it issued for the socket and re-sends that).
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct DeliverAgent {
-    pub(crate) deliver_agent_computer: hosted_runtimes::domain::ids::ComputerId,
-    pub(crate) generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    pub(crate) deliver_agent_computer: hosted_runtimes_core::ids::ComputerId,
+    pub(crate) generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     /// W3C context of the operator's hand-off, so the delivery joins its trace.
     pub(crate) trace_context: std::collections::HashMap<String, String>,
     /// Set for an operator's redelivery to a running agent: the holder
@@ -42,8 +44,8 @@ pub(crate) struct DeliverAgent {
 /// hand-off (whose issue revokes the agent's key at once).
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RedeliverAgent {
-    pub(crate) redeliver_agent_computer: hosted_runtimes::domain::ids::ComputerId,
-    pub(crate) generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    pub(crate) redeliver_agent_computer: hosted_runtimes_core::ids::ComputerId,
+    pub(crate) generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     pub(crate) trace_context: std::collections::HashMap<String, String>,
     /// The redelivery's id, which its answer is filed under.
     pub(crate) redelivery: uuid::Uuid,
@@ -63,13 +65,13 @@ impl From<RedeliverAgent> for DeliverAgent {
 impl DeliverAgent {
     /// A first-start hand-off under the current span.
     pub(crate) fn new(
-        computer_id: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+        computer_id: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     ) -> Self {
         Self {
             deliver_agent_computer: computer_id,
             generation,
-            trace_context: agent_harness::outbound::forward::current_trace_context(),
+            trace_context: agent_harness_outbound::forward::current_trace_context(),
             redelivery: None,
         }
     }
@@ -84,7 +86,7 @@ impl DeliverAgent {
             redelivery = self.redelivery.is_some(),
             delivered = tracing::field::Empty,
         );
-        agent_harness::outbound::forward::adopt_trace_context(&span, &self.trace_context);
+        agent_harness_outbound::forward::adopt_trace_context(&span, &self.trace_context);
         span
     }
 }
@@ -136,10 +138,10 @@ pub(crate) fn redelivery_answer_key(id: uuid::Uuid) -> String {
 /// sends can't land out of order and leave the agent on a retired key.
 pub(crate) async fn request_redelivery(
     redis: &redis::Client,
-    computer_id: hosted_runtimes::domain::ids::ComputerId,
-    generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, RuntimeBusError> {
-    use hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff;
+    computer_id: hosted_runtimes_core::ids::ComputerId,
+    generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+) -> Result<hosted_runtimes_core::agent_redelivery::RedeliveryHandOff, RuntimeBusError> {
+    use hosted_runtimes_core::agent_redelivery::RedeliveryHandOff;
 
     let id = uuid::Uuid::now_v7();
     let lock = format!("agent-harness.agent-redelivery.lock.{computer_id}");
@@ -166,7 +168,7 @@ pub(crate) async fn request_redelivery(
     let request = RedeliverAgent {
         redeliver_agent_computer: computer_id,
         generation,
-        trace_context: agent_harness::outbound::forward::current_trace_context(),
+        trace_context: agent_harness_outbound::forward::current_trace_context(),
         redelivery: id,
     };
     redis
@@ -221,8 +223,8 @@ pub(crate) async fn answer_redelivery(
 /// whether the guest installed it.
 pub(crate) type SendAgent = Arc<
     dyn Fn(
-            hosted_runtimes::domain::ids::ComputerId,
-            hosted_runtimes::domain::agent::AgentEnrollment,
+            hosted_runtimes_core::ids::ComputerId,
+            hosted_runtimes_core::agent::AgentEnrollment,
         ) -> futures::future::BoxFuture<'static, bool>
         + Send
         + Sync,
@@ -231,8 +233,8 @@ pub(crate) type SendAgent = Arc<
 /// The guest socket this replica holds for a computer, if any.
 pub(crate) type GuestConnectionOf = Arc<
     dyn Fn(
-            hosted_runtimes::domain::ids::ComputerId,
-        ) -> Option<hosted_runtimes::domain::guest::GuestConnectionId>
+            hosted_runtimes_core::ids::ComputerId,
+        ) -> Option<hosted_runtimes_core::guest::GuestConnectionId>
         + Send
         + Sync,
 >;
@@ -243,7 +245,7 @@ pub(crate) type GuestConnectionOf = Arc<
 /// doesn't hold the socket.
 pub(crate) async fn deliver_agent_to_guest(
     request: DeliverAgent,
-    agents: Arc<dyn hosted_runtimes::domain::agent::AgentEnrollmentSource>,
+    agents: Arc<dyn hosted_runtimes_core::agent::AgentEnrollmentSource>,
     issued: Arc<IssuedAgents>,
     connection_of: GuestConnectionOf,
     send: SendAgent,
@@ -290,16 +292,16 @@ pub(crate) struct IssuedAgents(tokio::sync::Mutex<std::collections::HashMap<Enro
 
 /// One creation of a computer's guest.
 type Enrollment = (
-    hosted_runtimes::domain::ids::ComputerId,
-    hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    hosted_runtimes_core::ids::ComputerId,
+    hosted_runtimes_core::enrollment::EnrollmentGeneration,
 );
 
 /// When and on which guest socket an environment was issued, and the
 /// environment.
 type Issued = (
     std::time::Instant,
-    hosted_runtimes::domain::guest::GuestConnectionId,
-    hosted_runtimes::domain::agent::AgentEnrollment,
+    hosted_runtimes_core::guest::GuestConnectionId,
+    hosted_runtimes_core::agent::AgentEnrollment,
 );
 
 impl IssuedAgents {
@@ -309,11 +311,11 @@ impl IssuedAgents {
     /// `issue`, so hand-offs racing for one enrollment issue once.
     async fn get_or_issue(
         &self,
-        computer_id: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-        connection: hosted_runtimes::domain::guest::GuestConnectionId,
-        agents: &dyn hosted_runtimes::domain::agent::AgentEnrollmentSource,
-    ) -> Option<hosted_runtimes::domain::agent::AgentEnrollment> {
+        computer_id: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+        connection: hosted_runtimes_core::guest::GuestConnectionId,
+        agents: &dyn hosted_runtimes_core::agent::AgentEnrollmentSource,
+    ) -> Option<hosted_runtimes_core::agent::AgentEnrollment> {
         let mut issued = self.0.lock().await;
         issued.retain(|_, (at, _, _)| at.elapsed() < ISSUED_AGENT_KEPT_FOR);
         if let Some((_, kept_on, enrollment)) = issued.get(&(computer_id, generation))
@@ -336,11 +338,11 @@ impl IssuedAgents {
     /// this socket never sends superseded credentials.
     async fn reissue(
         &self,
-        computer_id: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-        connection: hosted_runtimes::domain::guest::GuestConnectionId,
-        agents: &dyn hosted_runtimes::domain::agent::AgentEnrollmentSource,
-    ) -> Option<hosted_runtimes::domain::agent::AgentEnrollment> {
+        computer_id: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+        connection: hosted_runtimes_core::guest::GuestConnectionId,
+        agents: &dyn hosted_runtimes_core::agent::AgentEnrollmentSource,
+    ) -> Option<hosted_runtimes_core::agent::AgentEnrollment> {
         let mut issued = self.0.lock().await;
         issued.retain(|_, (at, _, _)| at.elapsed() < ISSUED_AGENT_KEPT_FOR);
         let enrollment = issued_enrollment(agents.redeliver(computer_id, generation).await)?;
@@ -356,10 +358,10 @@ impl IssuedAgents {
 /// over.
 fn issued_enrollment(
     issued: Result<
-        Option<hosted_runtimes::domain::agent::AgentEnrollment>,
-        hosted_runtimes::domain::agent::AgentEnrollmentError,
+        Option<hosted_runtimes_core::agent::AgentEnrollment>,
+        hosted_runtimes_core::agent::AgentEnrollmentError,
     >,
-) -> Option<hosted_runtimes::domain::agent::AgentEnrollment> {
+) -> Option<hosted_runtimes_core::agent::AgentEnrollment> {
     match issued {
         Ok(Some(enrollment)) => Some(enrollment),
         Ok(None) => {

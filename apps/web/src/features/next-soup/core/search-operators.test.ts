@@ -46,7 +46,7 @@ const TYPED_QUERIES: TypedQuery[] = JSON.parse(
   readFileSync(
     resolve(
       repositoryRoot,
-      'crates/search_service/src/api/search/search_operators/typed_operators.json'
+      'crates/search/search_service/inbound/src/api/search/search_operators/typed_operators.json'
     ),
     'utf8'
   )

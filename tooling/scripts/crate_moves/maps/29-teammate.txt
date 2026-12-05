@@ -1,0 +1,14 @@
+# Source moves for the teammate crate splits.
+# Use split_hex_crate.py to replay the families. This map records the paths
+# for move_crates.py --rewrite-only when updating downstream callers.
+
+crates/agents/teammate_work_log/src/domain crates/agents/teammate_work_log/core/src
+crates/agents/teammate_work_log/src/domain.rs crates/agents/teammate_work_log/core/src/lib.rs
+crates/agents/teammate_work_log/src/outbound crates/agents/teammate_work_log/outbound/src
+crates/agents/teammate_work_log/src/outbound.rs crates/agents/teammate_work_log/outbound/src/lib.rs
+crates/agents/teammate_work_log/fixtures crates/agents/teammate_work_log/outbound/fixtures
+crates/billing/teammate_billing/src/domain crates/billing/teammate_billing/core/src
+crates/billing/teammate_billing/src/domain.rs crates/billing/teammate_billing/core/src/lib.rs
+crates/billing/teammate_billing/src/outbound crates/billing/teammate_billing/outbound/src
+crates/billing/teammate_billing/src/outbound.rs crates/billing/teammate_billing/outbound/src/lib.rs
+crates/billing/teammate_billing/fixtures crates/billing/teammate_billing/outbound/fixtures

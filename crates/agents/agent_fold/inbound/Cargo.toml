@@ -1,0 +1,27 @@
+[package]
+edition = "2024"
+name = "agent_fold_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_fold_core = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta-serde = { workspace = true }
+specta-typescript = { workspace = true }
+specta = { workspace = true, features = ["serde_json"] }
+agent_runtime_protocol_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+macro_uuid = { workspace = true }
+non_empty = { workspace = true }
+
+[target."cfg(target_arch = \"wasm32\")".dependencies]
+serde-wasm-bindgen = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+[[bin]]
+name = "agent_fold_types"
+path = "src/bin/export_types.rs"

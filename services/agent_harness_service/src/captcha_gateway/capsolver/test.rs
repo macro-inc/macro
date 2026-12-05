@@ -10,7 +10,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_usage::{UsageEvent, UsageRecorder};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{StatusCode, header};
@@ -19,6 +18,7 @@ use axum::routing::post;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::json;
 use uuid::Uuid;
+use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 
 use super::{Capsolver, MAX_RESPONSE_BYTES};
 use crate::anthropic_gateway::brain::BrainCaller;
@@ -532,7 +532,7 @@ async fn capsolver_live_contract() {
     );
     let key = key.as_ref().trim();
     assert!(!key.is_empty(), "CAPSOLVER_API_KEY is blank");
-    let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
+    let base_url = service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
         Arc::new(Capsolver::new(key, base_url.as_str()).unwrap()),
         Arc::new(NoPool),

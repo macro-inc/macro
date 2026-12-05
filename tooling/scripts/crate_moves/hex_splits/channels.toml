@@ -1,0 +1,5 @@
+[place]
+soup = "core"
+
+[deps]
+facade = ["channel_types", "macro_user_id"]

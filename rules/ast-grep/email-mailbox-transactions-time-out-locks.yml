@@ -11,8 +11,8 @@ note: |-
   The rule sees only `begin()` and `acquire()`: a `FOR UPDATE` or `FOR SHARE`
   statement run on the pool itself still needs review. Tests are exempt.
 files:
-  - crates/email/src/outbound/mailbox_pg.rs
-  - crates/email/src/outbound/mailbox_pg/**
+  - crates/email/email/outbound/src/mailbox_pg.rs
+  - crates/email/email/outbound/src/mailbox_pg/**
 ignores:
   - '**/test.rs'
   - '**/tests.rs'

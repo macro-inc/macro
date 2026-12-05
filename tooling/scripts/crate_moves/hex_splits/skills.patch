@@ -1,0 +1,329 @@
+diff --git a/crates/agents/skills/core/Cargo.toml b/crates/agents/skills/core/Cargo.toml
+index 8d31206168e..cd90ede1721 100644
+--- a/crates/agents/skills/core/Cargo.toml
++++ b/crates/agents/skills/core/Cargo.toml
+@@ -7,6 +7,8 @@ version = "0.1.0"
+ [features]
+ ai_tools = []
+ default = ["ai_tools"]
++# The service test fakes, for the adapters' tests.
++test-utils = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -14,7 +16,7 @@ anyhow = { workspace = true }
+ chrono = { workspace = true }
+ cognition = { workspace = true }
+ document_sub_type = { workspace = true, default-features = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
+ system_skills = { workspace = true }
+@@ -25,7 +27,6 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-ai_toolset = { workspace = true }
+ async-trait = { workspace = true }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/agents/skills/core/src/model.rs b/crates/agents/skills/core/src/model.rs
+index 571520ea869..dda3ff64d10 100644
+--- a/crates/agents/skills/core/src/model.rs
++++ b/crates/agents/skills/core/src/model.rs
+@@ -36,7 +36,7 @@ pub enum SkillError {
+     ReadFailed(#[source] anyhow::Error),
+     /// The caller cannot view the skill document.
+     #[error("skill not found or access denied")]
+-    AccessDenied(#[source] entity_access::domain::models::AccessError),
++    AccessDenied(#[source] entity_access_core::models::AccessError),
+     /// The requested document is not an active markdown skill.
+     #[error("document is not an active skill; use ListSkills to find skills")]
+     NotASkill,
+diff --git a/crates/agents/skills/core/src/ports.rs b/crates/agents/skills/core/src/ports.rs
+index 4a4aecc6f6d..48a1993069d 100644
+--- a/crates/agents/skills/core/src/ports.rs
++++ b/crates/agents/skills/core/src/ports.rs
+@@ -1,6 +1,6 @@
+ //! Ports for skill functionality.
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use crate::model::{SkillContent, SkillDocumentMetadata, SkillError, SkillMatchType, SkillSummary};
+diff --git a/crates/agents/skills/core/src/service.rs b/crates/agents/skills/core/src/service.rs
+index de98593a654..ef5d69c2175 100644
+--- a/crates/agents/skills/core/src/service.rs
++++ b/crates/agents/skills/core/src/service.rs
+@@ -1,7 +1,8 @@
+ //! Domain service implementation for skills.
+ 
+-#[cfg(test)]
+-mod test;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+diff --git a/crates/agents/skills/core/src/service/test.rs b/crates/agents/skills/core/src/service/test.rs
+index fa3000327cc..fbf7ca58054 100644
+--- a/crates/agents/skills/core/src/service/test.rs
++++ b/crates/agents/skills/core/src/service/test.rs
+@@ -1,26 +1,25 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use std::sync::Mutex;
+ 
+ use chrono::{TimeZone, Utc};
+-use entity_access::domain::models::{
+-    AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel,
+-};
++use entity_access_core::models::{AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel};
+ 
+ use crate::model::SkillDocumentMetadata;
+ 
+ use super::*;
+ 
+-struct FakeSearcher {
++pub struct FakeSearcher {
+     results: Mutex<Option<Result<Vec<SkillSummary>, SkillError>>>,
+ }
+ 
+ impl FakeSearcher {
+-    fn returning(results: Vec<SkillSummary>) -> Self {
++    pub fn returning(results: Vec<SkillSummary>) -> Self {
+         Self {
+             results: Mutex::new(Some(Ok(results))),
+         }
+     }
+ 
+-    fn failing() -> Self {
++    pub fn failing() -> Self {
+         Self {
+             results: Mutex::new(Some(Err(SkillError::SearchFailed(anyhow::anyhow!(
+                 "search service unavailable"
+@@ -28,7 +27,7 @@ impl FakeSearcher {
+         }
+     }
+ 
+-    fn unused() -> Self {
++    pub fn unused() -> Self {
+         Self {
+             results: Mutex::new(None),
+         }
+@@ -50,18 +49,18 @@ impl SkillSearcher for FakeSearcher {
+     }
+ }
+ 
+-struct FakeLister {
++pub struct FakeLister {
+     results: Mutex<Option<Result<Vec<SkillSummary>, SkillError>>>,
+ }
+ 
+ impl FakeLister {
+-    fn returning(results: Vec<SkillSummary>) -> Self {
++    pub fn returning(results: Vec<SkillSummary>) -> Self {
+         Self {
+             results: Mutex::new(Some(Ok(results))),
+         }
+     }
+ 
+-    fn failing() -> Self {
++    pub fn failing() -> Self {
+         Self {
+             results: Mutex::new(Some(Err(SkillError::ListFailed(anyhow::anyhow!(
+                 "soup service unavailable"
+@@ -69,7 +68,7 @@ impl FakeLister {
+         }
+     }
+ 
+-    fn unused() -> Self {
++    pub fn unused() -> Self {
+         Self {
+             results: Mutex::new(None),
+         }
+@@ -90,11 +89,11 @@ impl SkillLister for FakeLister {
+     }
+ }
+ 
+-fn user() -> MacroUserIdStr<'static> {
++pub fn user() -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from("macro|user@example.com".to_string()).unwrap()
+ }
+ 
+-fn skill(id: u128, name: &str, updated_at_secs: Option<i64>) -> SkillSummary {
++pub fn skill(id: u128, name: &str, updated_at_secs: Option<i64>) -> SkillSummary {
+     SkillSummary {
+         document_id: uuid::Uuid::from_u128(id),
+         name: name.to_string(),
+@@ -251,7 +250,7 @@ fn discovery_service(
+     SkillServiceImpl::new(searcher, lister, FakeReader::unused())
+ }
+ 
+-struct FakeReader {
++pub struct FakeReader {
+     allowed: bool,
+     document: Option<SkillDocumentMetadata>,
+     content: Mutex<Option<Result<String, SkillError>>>,
+@@ -259,7 +258,7 @@ struct FakeReader {
+ }
+ 
+ impl FakeReader {
+-    fn unused() -> Self {
++    pub fn unused() -> Self {
+         Self {
+             allowed: false,
+             document: None,
+@@ -268,7 +267,7 @@ impl FakeReader {
+         }
+     }
+ 
+-    fn skill() -> Self {
++    pub fn skill() -> Self {
+         Self {
+             allowed: true,
+             document: Some(SkillDocumentMetadata {
+@@ -437,57 +436,6 @@ async fn missing_documents_and_content_failures_are_propagated() {
+     ));
+ }
+ 
+-#[cfg(feature = "ai_tools")]
+-#[tokio::test]
+-async fn discovery_and_reading_work_through_json_tool_dispatch() {
+-    use ai_toolset::{RequestContext, ToolSet};
+-    use skills_inbound::toolset::{SkillToolContext, skill_toolset};
+-
+-    let id = uuid::Uuid::from_u128(1);
+-    let service = SkillServiceImpl::new(
+-        FakeSearcher::unused(),
+-        FakeLister::returning(vec![skill(1, "Review code", Some(100))]),
+-        FakeReader::skill(),
+-    );
+-    let context = SkillToolContext::new(service);
+-    let tools = skill_toolset();
+-    let listed = tools
+-        .try_tool_call(
+-            context.clone(),
+-            RequestContext::new(user()),
+-            "ListSkills",
+-            &serde_json::json!({}),
+-        )
+-        .await
+-        .unwrap()
+-        .unwrap();
+-    assert_eq!(listed["results"][0]["documentId"], id.to_string());
+-    let args = serde_json::json!({"documentId": listed["results"][0]["documentId"]});
+-    let read = tools
+-        .try_tool_call(
+-            context.clone(),
+-            RequestContext::new(user()),
+-            "ReadSkill",
+-            &args,
+-        )
+-        .await
+-        .unwrap()
+-        .unwrap();
+-    assert_eq!(read["name"], "Review code");
+-    assert_eq!(read["content"], "# Review\n\nFollow every step.\n");
+-    assert!(
+-        tools
+-            .try_tool_call(
+-                context,
+-                RequestContext::new(user()),
+-                "ReadSkill",
+-                &serde_json::json!({"documentId":"invalid"})
+-            )
+-            .await
+-            .is_err()
+-    );
+-}
+-
+ #[tokio::test]
+ async fn listings_carry_the_descriptions_skills_have() {
+     let service = || {
+diff --git a/crates/agents/skills/inbound/Cargo.toml b/crates/agents/skills/inbound/Cargo.toml
+index c038a8f3121..e5315a45481 100644
+--- a/crates/agents/skills/inbound/Cargo.toml
++++ b/crates/agents/skills/inbound/Cargo.toml
+@@ -32,6 +32,7 @@ utoipa = { workspace = true, features = ["chrono"], optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++skills_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ async-trait = { workspace = true }
+ axum = { workspace = true }
+ macro_user_id = { workspace = true }
+diff --git a/crates/agents/skills/inbound/src/toolset.rs b/crates/agents/skills/inbound/src/toolset.rs
+index a7182ec4d29..fbc9498cb39 100644
+--- a/crates/agents/skills/inbound/src/toolset.rs
++++ b/crates/agents/skills/inbound/src/toolset.rs
+@@ -3,6 +3,9 @@
+ //! Exposes skill discovery and reading to every agent harness through
+ //! `SearchSkills`, `ListSkills`, and `ReadSkill`.
+ 
++#[cfg(test)]
++mod test;
++
+ mod list_skills;
+ mod read_skill;
+ mod search_skills;
+diff --git a/crates/agents/skills/inbound/src/toolset/test.rs b/crates/agents/skills/inbound/src/toolset/test.rs
+new file mode 100644
+index 00000000000..e18952ac116
+--- /dev/null
++++ b/crates/agents/skills/inbound/src/toolset/test.rs
+@@ -0,0 +1,52 @@
++use ai_toolset::{RequestContext, ToolSet};
++use skills_core::service::SkillServiceImpl;
++use skills_core::service::test::{FakeLister, FakeReader, FakeSearcher, skill, user};
++
++use super::{SkillToolContext, skill_toolset};
++
++#[tokio::test]
++async fn discovery_and_reading_work_through_json_tool_dispatch() {
++    let id = uuid::Uuid::from_u128(1);
++    let service = SkillServiceImpl::new(
++        FakeSearcher::unused(),
++        FakeLister::returning(vec![skill(1, "Review code", Some(100))]),
++        FakeReader::skill(),
++    );
++    let context = SkillToolContext::new(service);
++    let tools = skill_toolset();
++    let listed = tools
++        .try_tool_call(
++            context.clone(),
++            RequestContext::new(user()),
++            "ListSkills",
++            &serde_json::json!({}),
++        )
++        .await
++        .unwrap()
++        .unwrap();
++    assert_eq!(listed["results"][0]["documentId"], id.to_string());
++    let args = serde_json::json!({"documentId": listed["results"][0]["documentId"]});
++    let read = tools
++        .try_tool_call(
++            context.clone(),
++            RequestContext::new(user()),
++            "ReadSkill",
++            &args,
++        )
++        .await
++        .unwrap()
++        .unwrap();
++    assert_eq!(read["name"], "Review code");
++    assert_eq!(read["content"], "# Review\n\nFollow every step.\n");
++    assert!(
++        tools
++            .try_tool_call(
++                context,
++                RequestContext::new(user()),
++                "ReadSkill",
++                &serde_json::json!({"documentId":"invalid"})
++            )
++            .await
++            .is_err()
++    );
++}

@@ -1,0 +1,1071 @@
+diff --git a/crates/agents/agent_inmem/core/Cargo.toml b/crates/agents/agent_inmem/core/Cargo.toml
+index 887fa3c887f..c8eebf21490 100644
+--- a/crates/agents/agent_inmem/core/Cargo.toml
++++ b/crates/agents/agent_inmem/core/Cargo.toml
+@@ -4,23 +4,26 @@ name = "agent_inmem_core"
+ publish = false
+ version = "0.1.0"
+ 
++[features]
++test-utils = []
++
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent-client-protocol = { workspace = true }
+-agent_api_keys = { workspace = true }
+-agent_code_mode = { workspace = true }
++agent_api_keys_core = { workspace = true }
++agent_code_mode_core = { workspace = true }
+ agent_loop = { workspace = true }
+-agent_runtime_protocol = { workspace = true, default-features = true }
+-agent_session = { workspace = true, default-features = true }
++agent_runtime_protocol_core = { workspace = true, default-features = true }
++agent_session_core = { workspace = true, default-features = true }
+ agent_tools = { workspace = true }
+-ai_billing = { workspace = true }
++ai_billing_core = { workspace = true }
+ ai_chat = { workspace = true }
+-ai_usage = { workspace = true }
++ai_usage_core = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+ attachment = { workspace = true }
+ bot_id = { workspace = true }
+-bytes = { workspace = true }
++chrono = { workspace = true }
+ cognition = { workspace = true }
+ dashmap = { workspace = true }
+ entity_kind = { workspace = true }
+@@ -33,11 +36,10 @@ mcp_toolset = { workspace = true }
+ model_owner = { workspace = true }
+ nom = { workspace = true }
+ non_empty = { workspace = true }
+-roles_and_permissions = { workspace = true, features = ["ports"] }
++roles_and_permissions_core = { workspace = true, features = ["ports"] }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ skills = { workspace = true, default-features = true }
+-sqlx = { workspace = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+@@ -47,7 +49,6 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ agent_fold = { workspace = true, default-features = true }
+-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ futures = { workspace = true }
+ jev_classifier = { workspace = true, features = ["outbound"] }
+diff --git a/crates/agents/agent_inmem/core/src/admission.rs b/crates/agents/agent_inmem/core/src/admission.rs
+index ca8b630c83a..8b511e1cc51 100644
+--- a/crates/agents/agent_inmem/core/src/admission.rs
++++ b/crates/agents/agent_inmem/core/src/admission.rs
+@@ -1,8 +1,8 @@
+ //! Admission for provider-backed turns, independent of the ACP transport.
+ 
+-use agent_session::domain::model::SessionBilling;
+-use ai_billing::domain::{AiAdmissionError, AiAdmissionService};
+-use ai_usage::AiFeature;
++use agent_session_core::model::SessionBilling;
++use ai_billing_core::{AiAdmissionError, AiAdmissionService};
++use ai_usage_core::AiFeature;
+ use model_owner::Owner;
+ 
+ #[cfg(test)]
+diff --git a/crates/agents/agent_inmem/core/src/admission/test.rs b/crates/agents/agent_inmem/core/src/admission/test.rs
+index 58960f4df4e..c27a05c58d6 100644
+--- a/crates/agents/agent_inmem/core/src/admission/test.rs
++++ b/crates/agents/agent_inmem/core/src/admission/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::testing::TestAdmission;
+-use ai_billing::domain::{DenyReason, DisabledAiAdmissionService};
++use ai_billing_core::{DenyReason, DisabledAiAdmissionService};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ #[tokio::test]
+diff --git a/crates/agents/agent_inmem/core/src/agent.rs b/crates/agents/agent_inmem/core/src/agent.rs
+index 481387c83d5..038e4e855a4 100644
+--- a/crates/agents/agent_inmem/core/src/agent.rs
++++ b/crates/agents/agent_inmem/core/src/agent.rs
+@@ -6,7 +6,7 @@
+ //! `session/cancel`. Prompts run through the [`TurnEngine`] and stream back
+ //! as `session/update` notifications the existing fold and UI already render.
+ //!
+-//! [`RuntimeAttachment::solo`]: agent_session::domain::connection::RuntimeAttachment::solo
++//! [`RuntimeAttachment::solo`]: agent_session_core::connection::RuntimeAttachment::solo
+ 
+ use std::collections::HashSet;
+ use std::sync::atomic::{AtomicBool, Ordering};
+@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ 
+ use crate::model_access::{InMemModelAccess, ModelAccessError, SessionModels};
+-use agent_api_keys::domain::{AgentKeys, ModelProvider, UsableAgentKey};
++use agent_api_keys_core::{AgentKeys, ModelProvider, UsableAgentKey};
+ use agent_client_protocol::schema::v1::{
+     AgentCapabilities, AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate,
+     BooleanPropertySchema, CancelNotification, ContentBlock, ContentChunk,
+@@ -31,17 +31,17 @@ use agent_client_protocol::schema::v1::{
+ use agent_client_protocol::{
+     Agent, Channel as AcpChannel, Client, ConnectionTo, Error as AcpError,
+ };
+-use agent_code_mode::domain::ExecutionStatus;
++use agent_code_mode_core::ExecutionStatus;
+ use agent_loop::types::{AssistantMessagePart, ChatMessage};
+ use agent_loop::{McpInfo, StreamAccumulator, StreamPart, ToolResponse};
+ use agent_loop::{ModelSpeed, ReasoningEffort};
+-use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
+-use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
+-use agent_session::domain::model::AgentSessionId;
++use agent_runtime_protocol_core::action::{MODEL_CONFIG_ID, withholds_content};
++use agent_runtime_protocol_core::turn::{FailureNotice, FailureNoticeKind};
++use agent_session_core::model::AgentSessionId;
+ use agent_tools::user_tool_review::{
+     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
+ };
+-use ai_billing::domain::AiAdmissionService;
++use ai_billing_core::AiAdmissionService;
+ use ai_chat::domain::models::current_model;
+ use async_trait::async_trait;
+ use model_owner::Owner;
+@@ -80,7 +80,7 @@ const TURN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+ 
+ /// What a failed turn says to the person it answers, wherever its reply is
+ /// read. The failure itself goes to the prompt's error, not to them.
+-pub(crate) const TURN_FAILED_REPLY: &str = "I ran into an error and stopped before finishing.";
++pub const TURN_FAILED_REPLY: &str = "I ran into an error and stopped before finishing.";
+ 
+ /// Why a dropped call's row closes failed (see [`StreamPart::ToolCallDropped`]).
+ pub(crate) const DROPPED_TOOL_CALL: &str =
+@@ -103,7 +103,7 @@ pub const AGENT_NAME: &str = "macro-inmem";
+ 
+ /// The `_meta` namespace this agent writes its own keys under, mirroring
+ /// Claude Code's `claudeCode` layout so the fold reads both the same way.
+-pub const META_NAMESPACE: &str = agent_session::domain::model::META_NAMESPACE;
++pub const META_NAMESPACE: &str = agent_session_core::model::META_NAMESPACE;
+ 
+ /// Slash command that asks the user a question through `elicitation/create`
+ /// instead of running the model: `/ask <question>` for free text, or
+@@ -142,7 +142,7 @@ pub struct AgentState {
+     /// The session's owner; turns run on their behalf.
+     pub owner: Owner,
+     /// What the session's turns are admitted and metered as.
+-    pub feature: ai_usage::AiFeature,
++    pub feature: ai_usage_core::AiFeature,
+     /// How the session's replies reach their reader.
+     pub delivery: ReplyDelivery,
+     /// Runs the actual turns.
+diff --git a/crates/agents/agent_inmem/core/src/agent/compaction.rs b/crates/agents/agent_inmem/core/src/agent/compaction.rs
+index 50c48280ecc..7e8fbc75d49 100644
+--- a/crates/agents/agent_inmem/core/src/agent/compaction.rs
++++ b/crates/agents/agent_inmem/core/src/agent/compaction.rs
+@@ -21,8 +21,8 @@
+ 
+ use std::collections::HashMap;
+ 
+-use agent_runtime_protocol::domain::action::PromptAttachment;
+-use agent_runtime_protocol::domain::context::ContextSummaryNotification;
++use agent_runtime_protocol_core::action::PromptAttachment;
++use agent_runtime_protocol_core::context::ContextSummaryNotification;
+ use futures::StreamExt as _;
+ 
+ use super::*;
+diff --git a/crates/agents/agent_inmem/core/src/agent/test.rs b/crates/agents/agent_inmem/core/src/agent/test.rs
+index a334051e45d..d916a868abe 100644
+--- a/crates/agents/agent_inmem/core/src/agent/test.rs
++++ b/crates/agents/agent_inmem/core/src/agent/test.rs
+@@ -8,7 +8,7 @@ use agent_client_protocol::schema::v1::{
+ };
+ use agent_client_protocol::{Client, ConnectionTo};
+ use agent_loop::StreamPart;
+-use ai_billing::domain::{
++use ai_billing_core::{
+     AiAdmissionError, AiAdmissionService, DenyReason, DisabledAiAdmissionService,
+ };
+ use rig_agent::agent::StreamingError;
+@@ -22,12 +22,12 @@ use macro_user_id::user_id::MacroUserIdStr;
+ struct Harness {
+     notifications: std::sync::Mutex<Vec<SessionNotification>>,
+     summaries:
+-        std::sync::Mutex<Vec<agent_runtime_protocol::domain::context::ContextSummaryNotification>>,
++        std::sync::Mutex<Vec<agent_runtime_protocol_core::context::ContextSummaryNotification>>,
+ }
+ 
+ /// What a scripted client saw while it ran a scenario.
+ struct Recorded<Out> {
+-    summaries: Vec<agent_runtime_protocol::domain::context::ContextSummaryNotification>,
++    summaries: Vec<agent_runtime_protocol_core::context::ContextSummaryNotification>,
+     out: Out,
+ }
+ 
+@@ -133,7 +133,7 @@ async fn with_model_access<Engine: TurnEngine, Out>(
+         engine,
+         admission,
+         model_access,
+-        Arc::new(agent_api_keys::domain::NoAgentKeys),
++        Arc::new(agent_api_keys_core::NoAgentKeys),
+         scenario,
+     )
+     .await;
+@@ -151,7 +151,7 @@ async fn with_summaries<Engine: TurnEngine, Out>(
+         engine,
+         Arc::new(DisabledAiAdmissionService),
+         Arc::new(crate::testing::TestModelAccess::paid()),
+-        Arc::new(agent_api_keys::domain::NoAgentKeys),
++        Arc::new(agent_api_keys_core::NoAgentKeys),
+         scenario,
+     )
+     .await;
+@@ -165,7 +165,7 @@ async fn record<Engine: TurnEngine, Out>(
+     engine: Arc<Engine>,
+     admission: Arc<dyn AiAdmissionService>,
+     model_access: Arc<dyn InMemModelAccess>,
+-    agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
++    agent_keys: Arc<dyn agent_api_keys_core::AgentKeys>,
+     scenario: impl AsyncFnOnce(ConnectionTo<Agent>, SessionId, Arc<AgentState>) -> Out,
+ ) -> (
+     Vec<SessionNotification>,
+@@ -179,7 +179,7 @@ async fn record<Engine: TurnEngine, Out>(
+     );
+     let state = Arc::new(AgentState {
+         gemini_replays: None,
+-        feature: ai_usage::AiFeature::AgentSession,
++        feature: ai_usage_core::AiFeature::AgentSession,
+         delivery: crate::engine::ReplyDelivery::Streamed,
+         session_id,
+         owner: model_owner::Owner::User(
+@@ -223,7 +223,7 @@ async fn record<Engine: TurnEngine, Out>(
+             agent_client_protocol::on_receive_notification!(),
+         )
+         .on_receive_notification(
+-            async move |summary: agent_runtime_protocol::domain::context::ContextSummaryNotification, _connection| {
++            async move |summary: agent_runtime_protocol_core::context::ContextSummaryNotification, _connection| {
+                 summarized
+                     .summaries
+                     .lock()
+@@ -364,7 +364,7 @@ async fn direct_acp_denials_preserve_history_and_allow_retry() {
+                 .unwrap()
+                 .iter()
+                 .all(|(user, feature)| user == "macro|owner@macro.com"
+-                    && *feature == ai_usage::AiFeature::AgentSession)
++                    && *feature == ai_usage_core::AiFeature::AgentSession)
+         );
+     }
+ }
+@@ -480,8 +480,8 @@ impl AiAdmissionService for WaitingAdmission {
+     fn admit<'a>(
+         &'a self,
+         _: &'a MacroUserIdStr<'_>,
+-        _: ai_usage::AiFeature,
+-    ) -> ai_billing::domain::AdmissionFuture<'a> {
++        _: ai_usage_core::AiFeature,
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         Box::pin(async move {
+             self.0.notify_one();
+             std::future::pending().await
+@@ -532,15 +532,15 @@ async fn cancel_during_billing_does_not_start_engine_or_write_history() {
+ }
+ 
+ /// An agent with its own key for `provider`, or none.
+-struct OneAgentKey(Option<agent_api_keys::domain::ModelProvider>);
++struct OneAgentKey(Option<agent_api_keys_core::ModelProvider>);
+ 
+ #[async_trait::async_trait]
+-impl agent_api_keys::domain::AgentKeys for OneAgentKey {
++impl agent_api_keys_core::AgentKeys for OneAgentKey {
+     async fn usable_provider(
+         &self,
+         _bot_id: macro_uuid::Uuid,
+         _user: &MacroUserIdStr<'_>,
+-    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::ModelProvider>> {
++    ) -> agent_api_keys_core::Result<Option<agent_api_keys_core::ModelProvider>> {
+         Ok(self.0)
+     }
+ 
+@@ -548,14 +548,12 @@ impl agent_api_keys::domain::AgentKeys for OneAgentKey {
+         &self,
+         bot_id: macro_uuid::Uuid,
+         _user: &MacroUserIdStr<'_>,
+-    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::UsableAgentKey>> {
+-        Ok(self
+-            .0
+-            .map(|provider| agent_api_keys::domain::UsableAgentKey {
+-                bot_id,
+-                key: agent_api_keys::domain::ProviderApiKey::parse(provider, "sk-ant-api03-abc")
+-                    .expect("valid key"),
+-            }))
++    ) -> agent_api_keys_core::Result<Option<agent_api_keys_core::UsableAgentKey>> {
++        Ok(self.0.map(|provider| agent_api_keys_core::UsableAgentKey {
++            bot_id,
++            key: agent_api_keys_core::ProviderApiKey::parse(provider, "sk-ant-api03-abc")
++                .expect("valid key"),
++        }))
+     }
+ }
+ 
+@@ -585,7 +583,7 @@ async fn an_agent_with_its_own_key_runs_turns_on_it_without_spending_the_allowan
+         admission.clone(),
+         Arc::new(crate::testing::TestModelAccess::paid()),
+         Arc::new(OneAgentKey(Some(
+-            agent_api_keys::domain::ModelProvider::Anthropic,
++            agent_api_keys_core::ModelProvider::Anthropic,
+         ))),
+         async |connection, session, state| {
+             be_agent(&state, bot);
+@@ -617,7 +615,7 @@ async fn an_agent_with_a_key_offers_only_its_providers_models() {
+             crate::model_access::ModelAccess::Free,
+         )),
+         Arc::new(OneAgentKey(Some(
+-            agent_api_keys::domain::ModelProvider::Anthropic,
++            agent_api_keys_core::ModelProvider::Anthropic,
+         ))),
+         async |connection, session, state| {
+             // Attach seeds the agent and its model before `session/new`; this
+@@ -1941,7 +1939,7 @@ async fn serve_with_mcp(
+     );
+     let state = Arc::new(AgentState {
+         gemini_replays: None,
+-        feature: ai_usage::AiFeature::AgentSession,
++        feature: ai_usage_core::AiFeature::AgentSession,
+         delivery: crate::engine::ReplyDelivery::Streamed,
+         session_id,
+         owner: model_owner::Owner::User(
+@@ -1949,7 +1947,7 @@ async fn serve_with_mcp(
+         ),
+         engine,
+         admission: Arc::new(DisabledAiAdmissionService),
+-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
++        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
+         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
+         store,
+         active_cancel: std::sync::Mutex::new(Vec::new()),
+@@ -2002,7 +2000,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
+     );
+     let state = Arc::new(AgentState {
+         gemini_replays: None,
+-        feature: ai_usage::AiFeature::AgentSession,
++        feature: ai_usage_core::AiFeature::AgentSession,
+         delivery: crate::engine::ReplyDelivery::Streamed,
+         session_id,
+         owner: model_owner::Owner::User(
+@@ -2010,7 +2008,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
+         ),
+         engine: Arc::new(ScriptedEngine::new(Vec::new())),
+         admission: Arc::new(DisabledAiAdmissionService),
+-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
++        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
+         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
+         store,
+         active_cancel: std::sync::Mutex::new(Vec::new()),
+@@ -2096,7 +2094,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
+     );
+     let state = Arc::new(AgentState {
+         gemini_replays: None,
+-        feature: ai_usage::AiFeature::AgentSession,
++        feature: ai_usage_core::AiFeature::AgentSession,
+         delivery: crate::engine::ReplyDelivery::Streamed,
+         session_id,
+         owner: model_owner::Owner::User(
+@@ -2104,7 +2102,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
+         ),
+         engine: Arc::clone(&engine) as Arc<dyn TurnEngine>,
+         admission: Arc::new(DisabledAiAdmissionService),
+-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
++        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
+         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
+         store,
+         active_cancel: std::sync::Mutex::new(Vec::new()),
+@@ -2205,7 +2203,7 @@ where
+     );
+     let state = Arc::new(AgentState {
+         gemini_replays: None,
+-        feature: ai_usage::AiFeature::AgentSession,
++        feature: ai_usage_core::AiFeature::AgentSession,
+         delivery: crate::engine::ReplyDelivery::Streamed,
+         session_id,
+         owner: model_owner::Owner::User(
+@@ -2213,7 +2211,7 @@ where
+         ),
+         engine,
+         admission: Arc::new(DisabledAiAdmissionService),
+-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
++        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
+         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
+         store,
+         active_cancel: std::sync::Mutex::new(Vec::new()),
+@@ -2722,7 +2720,7 @@ async fn a_withheld_turn_that_fails_returns_none_of_the_model_text() {
+                 if withheld {
+                     let mut meta = serde_json::Map::new();
+                     meta.insert(
+-                        agent_runtime_protocol::domain::action::WITHHOLD_CONTENT_META.to_owned(),
++                        agent_runtime_protocol_core::action::WITHHOLD_CONTENT_META.to_owned(),
+                         serde_json::Value::Bool(true),
+                     );
+                     prompt = prompt.meta(meta);
+@@ -3384,7 +3382,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
+     );
+     let state = Arc::new(AgentState {
+         gemini_replays: None,
+-        feature: ai_usage::AiFeature::AgentSession,
++        feature: ai_usage_core::AiFeature::AgentSession,
+         delivery: crate::engine::ReplyDelivery::Streamed,
+         session_id,
+         owner: model_owner::Owner::User(
+@@ -3392,7 +3390,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
+         ),
+         engine: Arc::new(ScriptedEngine::new(Vec::new())),
+         admission: Arc::new(DisabledAiAdmissionService),
+-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
++        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
+         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
+         store,
+         active_cancel: std::sync::Mutex::new(Vec::new()),
+diff --git a/crates/agents/agent_inmem/core/src/engine.rs b/crates/agents/agent_inmem/core/src/engine.rs
+index 801b2c7a84f..e5bf06ea838 100644
+--- a/crates/agents/agent_inmem/core/src/engine.rs
++++ b/crates/agents/agent_inmem/core/src/engine.rs
+@@ -3,7 +3,7 @@
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+-use agent_api_keys::domain::UsableAgentKey;
++use agent_api_keys_core::UsableAgentKey;
+ use agent_loop::ReasoningEffort;
+ use agent_loop::types::ChatMessage;
+ use agent_loop::{AgentError, StreamPart};
+@@ -44,7 +44,7 @@ pub struct TurnRequest {
+     /// How the session's reader receives the reply.
+     pub delivery: ReplyDelivery,
+     /// The session the turn belongs to.
+-    pub session_id: agent_session::domain::model::AgentSessionId,
++    pub session_id: agent_session_core::model::AgentSessionId,
+     /// Counts what the turn is waiting on a person for - a question, or a
+     /// tool call held for the owner - so the idle timeout leaves it be.
+     pub awaiting: Arc<AwaitingUser>,
+@@ -54,7 +54,7 @@ pub struct TurnRequest {
+     pub owner: Owner,
+     /// What the turn's model calls, and its tools', are metered as: the
+     /// session's feature.
+-    pub feature: ai_usage::AiFeature,
++    pub feature: ai_usage_core::AiFeature,
+     /// Model id the turn runs on. Unknown ids fall back to the loop's
+     /// default model rather than failing the turn.
+     pub model: String,
+@@ -156,7 +156,7 @@ impl Drop for AwaitingGuard<'_> {
+ ///
+ /// The trait is the testing seam: the ACP surface is exercised against a
+ /// scripted engine, and production plugs in
+-/// [`agent_inmem_inbound::rig_engine::RigTurnEngine`].
++/// `agent_inmem::rig_engine::RigTurnEngine`.
+ pub trait TurnEngine: Send + Sync + 'static {
+     /// Model ids this engine deployment can run and therefore advertises over
+     /// ACP. The order is the picker order.
+diff --git a/crates/agents/agent_inmem/core/src/gemini_replay.rs b/crates/agents/agent_inmem/core/src/gemini_replay.rs
+index 6c565edd3f3..b2719f6f6c2 100644
+--- a/crates/agents/agent_inmem/core/src/gemini_replay.rs
++++ b/crates/agents/agent_inmem/core/src/gemini_replay.rs
+@@ -4,7 +4,7 @@
+ 
+ use agent_client_protocol::schema::v1::RequestId;
+ use agent_loop::GeminiReplay;
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use model_owner::Owner;
+ use std::collections::HashMap;
+ 
+diff --git a/crates/agents/agent_inmem/core/src/lib.rs b/crates/agents/agent_inmem/core/src/lib.rs
+index 26ea23898b7..a3aa680ebec 100644
+--- a/crates/agents/agent_inmem/core/src/lib.rs
++++ b/crates/agents/agent_inmem/core/src/lib.rs
+@@ -51,5 +51,7 @@ pub mod tool_stream;
+ pub mod turn_docs;
+ pub mod user_input;
+ 
+-#[cfg(test)]
+-pub(crate) mod testing;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++#[allow(missing_docs)]
++pub mod testing;
+diff --git a/crates/agents/agent_inmem/core/src/model_access.rs b/crates/agents/agent_inmem/core/src/model_access.rs
+index e5aff424f8e..4d4dd3ec92f 100644
+--- a/crates/agents/agent_inmem/core/src/model_access.rs
++++ b/crates/agents/agent_inmem/core/src/model_access.rs
+@@ -1,10 +1,10 @@
+ //! Plan-based model access for the in-memory runtime only.
+ 
+-use agent_api_keys::domain::ModelProvider;
++use agent_api_keys_core::ModelProvider;
+ use ai_chat::domain::models::{FREE_MODEL, current_model};
+ use async_trait::async_trait;
+ use model_owner::Owner;
+-use roles_and_permissions::domain::{model::PermissionId, port::UserRolesAndPermissionsService};
++use roles_and_permissions_core::{model::PermissionId, port::UserRolesAndPermissionsService};
+ 
+ /// The model entitlement resolved from the trusted session owner.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+diff --git a/crates/agents/agent_inmem/core/src/model_access/test.rs b/crates/agents/agent_inmem/core/src/model_access/test.rs
+index 164a0251d0a..06a70ff8d80 100644
+--- a/crates/agents/agent_inmem/core/src/model_access/test.rs
++++ b/crates/agents/agent_inmem/core/src/model_access/test.rs
+@@ -41,7 +41,7 @@ fn a_retired_default_model_opens_on_its_replacement() {
+ }
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+-use roles_and_permissions::domain::model::{
++use roles_and_permissions_core::model::{
+     ProductTier, RoleId, SubscriptionStatus, UserRolesAndPermissionsError,
+ };
+ use std::collections::HashSet;
+@@ -123,7 +123,7 @@ fn an_agents_key_replaces_the_plan_with_its_providers_models() {
+     ];
+     let keyed = SessionModels::new(
+         ModelAccess::Free,
+-        Some(agent_api_keys::domain::ModelProvider::Anthropic),
++        Some(agent_api_keys_core::ModelProvider::Anthropic),
+     );
+     assert_eq!(keyed.models(&supported), ["anthropic/claude-sonnet-5-5"]);
+     assert!(!keyed.allows(FREE_MODEL));
+diff --git a/crates/agents/agent_inmem/core/src/model_options.rs b/crates/agents/agent_inmem/core/src/model_options.rs
+index f5dbbf5392a..4e17286cf94 100644
+--- a/crates/agents/agent_inmem/core/src/model_options.rs
++++ b/crates/agents/agent_inmem/core/src/model_options.rs
+@@ -5,7 +5,7 @@ use agent_client_protocol::schema::v1::{
+     SessionConfigValueId,
+ };
+ use agent_loop::{ModelSpeed, ReasoningEffort};
+-use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
++use agent_runtime_protocol_core::action::MODEL_CONFIG_ID;
+ 
+ /// Build session configuration from the actual turn engine catalog and state.
+ #[must_use]
+diff --git a/crates/agents/agent_inmem/core/src/replay.rs b/crates/agents/agent_inmem/core/src/replay.rs
+index 3d4c856d650..0b261da0e27 100644
+--- a/crates/agents/agent_inmem/core/src/replay.rs
++++ b/crates/agents/agent_inmem/core/src/replay.rs
+@@ -24,15 +24,15 @@ use agent_client_protocol::schema::v1::{
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
+ use agent_loop::ReasoningEffort;
+ use agent_loop::types::AssistantMessagePart;
+-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
+-use agent_session::domain::model::Message;
++use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
++use agent_session_core::model::Message;
+ use futures::future::BoxFuture;
+ use std::collections::{HashMap, HashSet};
+ 
+ use crate::agent::{META_NAMESPACE, TURN_FAILED_REPLY, close_dangling_tool_calls};
+ use crate::model_options::REASONING_EFFORT_CONFIG_ID;
+ use crate::session::{HistoryEntry, UserPrompt, end_of_turn, splice_summary};
+-use agent_runtime_protocol::domain::context::ContextSummaryNotification;
++use agent_runtime_protocol_core::context::ContextSummaryNotification;
+ 
+ #[cfg(test)]
+ mod test;
+@@ -46,8 +46,8 @@ pub trait FrameSource: Send + Sync + 'static {
+     /// The session's logged frames, oldest first.
+     fn frames(
+         &self,
+-        session: agent_session::domain::model::AgentSessionId,
+-    ) -> BoxFuture<'_, agent_session::domain::error::Result<Vec<Message>>>;
++        session: agent_session_core::model::AgentSessionId,
++    ) -> BoxFuture<'_, agent_session_core::error::Result<Vec<Message>>>;
+ }
+ 
+ /// A turn replay has opened and not yet closed.
+@@ -79,7 +79,8 @@ pub fn replay_history(frames: impl IntoIterator<Item = Message>) -> Vec<HistoryE
+     replay_history_with_gemini(frames, HashMap::new())
+ }
+ 
+-pub(crate) fn replay_history_with_gemini(
++/// [`replay_history`], restoring each Gemini turn's private replay state.
++pub fn replay_history_with_gemini(
+     frames: impl IntoIterator<Item = Message>,
+     mut replays: HashMap<RequestId, agent_loop::GeminiReplay>,
+ ) -> Vec<HistoryEntry> {
+@@ -184,7 +185,7 @@ pub(crate) fn replay_history_with_gemini(
+ }
+ 
+ /// Only pair private state with unambiguous prompt identities from this log.
+-pub(crate) fn replay_request_ids(frames: &[Message]) -> Vec<RequestId> {
++pub fn replay_request_ids(frames: &[Message]) -> Vec<RequestId> {
+     let mut found = HashMap::new();
+     for frame in frames {
+         let (Message::ToRuntime(ToRuntimeMessage::Acp(acp))
+@@ -397,7 +398,7 @@ fn apply_update(
+         }
+         // A card the session presented on the turn's behalf (a code-mode
+         // view) went to the reader, never to the agent.
+-        SessionUpdate::ToolCall(call) if agent_session::domain::model::is_presented(&call) => {}
++        SessionUpdate::ToolCall(call) if agent_session_core::model::is_presented(&call) => {}
+         SessionUpdate::ToolCall(call) => {
+             parts.push(tool_call_part(
+                 logged_tool_name(call.meta.as_ref(), &call.title),
+diff --git a/crates/agents/agent_inmem/core/src/replay/test.rs b/crates/agents/agent_inmem/core/src/replay/test.rs
+index de5458bf5f7..d978c552094 100644
+--- a/crates/agents/agent_inmem/core/src/replay/test.rs
++++ b/crates/agents/agent_inmem/core/src/replay/test.rs
+@@ -2,7 +2,7 @@ use agent_client_protocol::schema::v1::{
+     ContentChunk, ResourceLink, SessionConfigValueId, SessionId, SetSessionConfigOptionRequest,
+     TextContent, ToolCall as AcpToolCall, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields,
+ };
+-use agent_runtime_protocol::domain::schema::v0::AcpMessage;
++use agent_runtime_protocol_core::schema::v0::AcpMessage;
+ 
+ use super::*;
+ 
+diff --git a/crates/agents/agent_inmem/core/src/session.rs b/crates/agents/agent_inmem/core/src/session.rs
+index 310dc6eaa43..468f944f4fa 100644
+--- a/crates/agents/agent_inmem/core/src/session.rs
++++ b/crates/agents/agent_inmem/core/src/session.rs
+@@ -10,8 +10,8 @@ use std::collections::HashMap;
+ use agent_client_protocol::schema::v1::{ContentBlock, PromptRequest, RequestId, SessionId};
+ use agent_loop::ReasoningEffort;
+ use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
+-use agent_runtime_protocol::domain::action::PromptAttachment;
+-use agent_session::domain::model::AgentSessionId;
++use agent_runtime_protocol_core::action::PromptAttachment;
++use agent_session_core::model::AgentSessionId;
+ use attachment::image::ImageData;
+ use attachment::{AttachmentContent, AttachmentPart, Attachments};
+ use dashmap::DashMap;
+diff --git a/crates/agents/agent_inmem/core/src/session/test.rs b/crates/agents/agent_inmem/core/src/session/test.rs
+index 6f849a1d814..a45206d5098 100644
+--- a/crates/agents/agent_inmem/core/src/session/test.rs
++++ b/crates/agents/agent_inmem/core/src/session/test.rs
+@@ -175,8 +175,8 @@ fn a_plain_http_image_is_named_rather_than_handed_over_as_an_image_url() {
+ #[test]
+ fn image_names_and_source_uris_reach_the_model_after_history_replay() {
+     use agent_client_protocol::RawJsonRpcMessage;
+-    use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage};
+-    use agent_session::domain::model::Message;
++    use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage};
++    use agent_session_core::model::Message;
+ 
+     for uri in [
+         "https://local.example.test/static-file/file/00000000-0000-4000-8000-000000000001",
+diff --git a/crates/agents/agent_inmem/core/src/skill_routing.rs b/crates/agents/agent_inmem/core/src/skill_routing.rs
+index 91ac6cc1f8a..f4cc0044ac9 100644
+--- a/crates/agents/agent_inmem/core/src/skill_routing.rs
++++ b/crates/agents/agent_inmem/core/src/skill_routing.rs
+@@ -7,7 +7,7 @@ use std::time::Duration;
+ use std::{future::Future, pin::Pin};
+ 
+ use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use feature_flags::FeatureFlags;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use skills::domain::selection::{LoadedSkill, render_loaded};
+diff --git a/crates/agents/agent_inmem/core/src/testing.rs b/crates/agents/agent_inmem/core/src/testing.rs
+index 4ca81802ecd..07d7114663b 100644
+--- a/crates/agents/agent_inmem/core/src/testing.rs
++++ b/crates/agents/agent_inmem/core/src/testing.rs
+@@ -1,8 +1,8 @@
+ //! Test doubles shared by this crate's tests.
+ 
+ use agent_loop::{AgentError, StreamPart};
+-use ai_billing::domain::{AdmissionFuture, AiAdmissionError, AiAdmissionService};
+-use ai_usage::AiFeature;
++use ai_billing_core::{AdmissionFuture, AiAdmissionError, AiAdmissionService};
++use ai_usage_core::AiFeature;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::sync::Mutex;
+ use tokio::sync::mpsc;
+@@ -10,13 +10,13 @@ use tokio::sync::mpsc;
+ use crate::engine::{AgentIdentity, TurnEngine, TurnRequest};
+ 
+ /// Mutable admission result, recording the trusted identity and feature.
+-pub(crate) struct TestAdmission {
+-    pub(crate) result: Mutex<Result<(), AiAdmissionError>>,
+-    pub(crate) calls: Mutex<Vec<(String, AiFeature)>>,
++pub struct TestAdmission {
++    pub result: Mutex<Result<(), AiAdmissionError>>,
++    pub calls: Mutex<Vec<(String, AiFeature)>>,
+ }
+ 
+ impl TestAdmission {
+-    pub(crate) fn new(result: Result<(), AiAdmissionError>) -> Self {
++    pub fn new(result: Result<(), AiAdmissionError>) -> Self {
+         Self {
+             result: Mutex::new(result),
+             calls: Mutex::new(Vec::new()),
+@@ -37,39 +37,39 @@ impl AiAdmissionService for TestAdmission {
+ }
+ 
+ /// Real disabled policy around unavailable billing: no admission path may touch it.
+-pub(crate) fn disabled_admission() -> std::sync::Arc<dyn AiAdmissionService> {
+-    std::sync::Arc::new(ai_billing::domain::BillingAdmissionService::new(
++pub fn disabled_admission() -> std::sync::Arc<dyn AiAdmissionService> {
++    std::sync::Arc::new(ai_billing_core::BillingAdmissionService::new(
+         std::sync::Arc::new(UnavailableBilling),
+-        ai_usage::AiUsageEnforcement::Disabled,
++        ai_usage_core::AiUsageEnforcement::Disabled,
+     ))
+ }
+ 
+ struct UnavailableBilling;
+ 
+-impl ai_billing::domain::BillingService for UnavailableBilling {
++impl ai_billing_core::BillingService for UnavailableBilling {
+     async fn change_plan(
+         &self,
+         _: &MacroUserIdStr<'_>,
+-        _: ai_billing::domain::plan_change::PlanChange,
+-    ) -> ai_billing::domain::Result<()> {
++        _: ai_billing_core::plan_change::PlanChange,
++    ) -> ai_billing_core::Result<()> {
+         panic!("this use case must not change plans")
+     }
+ 
+     async fn check_allowance(
+         &self,
+         _: &MacroUserIdStr<'_>,
+-    ) -> ai_billing::domain::Result<ai_billing::domain::AllowanceDecision> {
++    ) -> ai_billing_core::Result<ai_billing_core::AllowanceDecision> {
+         panic!("disabled policy must not contact unavailable billing")
+     }
+ 
+     async fn snapshot(
+         &self,
+         _: &MacroUserIdStr<'_>,
+-    ) -> ai_billing::domain::Result<ai_billing::domain::UsageSnapshot> {
++    ) -> ai_billing_core::Result<ai_billing_core::UsageSnapshot> {
+         panic!("admission must not fetch snapshots")
+     }
+ 
+-    async fn settle(&self, _: &MacroUserIdStr<'_>) -> ai_billing::domain::Result<()> {
++    async fn settle(&self, _: &MacroUserIdStr<'_>) -> ai_billing_core::Result<()> {
+         panic!("admission must not settle")
+     }
+ 
+@@ -78,7 +78,7 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
+         _: &MacroUserIdStr<'_>,
+         _: bool,
+         _: i64,
+-    ) -> ai_billing::domain::Result<ai_billing::domain::UsageSnapshot> {
++    ) -> ai_billing_core::Result<ai_billing_core::UsageSnapshot> {
+         panic!("admission must not change settings")
+     }
+ 
+@@ -86,8 +86,8 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
+         &self,
+         _: &MacroUserIdStr<'_>,
+         _: bool,
+-        _: ai_billing::domain::AutoReloadThresholds,
+-    ) -> ai_billing::domain::Result<ai_billing::domain::UsageSnapshot> {
++        _: ai_billing_core::AutoReloadThresholds,
++    ) -> ai_billing_core::Result<ai_billing_core::UsageSnapshot> {
+         panic!("admission must not change settings")
+     }
+ 
+@@ -95,7 +95,7 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
+         &self,
+         _: &MacroUserIdStr<'_>,
+         _: i64,
+-    ) -> ai_billing::domain::Result<ai_billing::domain::CreditPurchase> {
++    ) -> ai_billing_core::Result<ai_billing_core::CreditPurchase> {
+         panic!("admission must not purchase credits")
+     }
+ 
+@@ -105,7 +105,7 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
+         _: i64,
+         _: String,
+         _: String,
+-    ) -> ai_billing::domain::Result<String> {
++    ) -> ai_billing_core::Result<String> {
+         panic!("admission must not purchase credits")
+     }
+ 
+@@ -114,21 +114,21 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
+         _: &MacroUserIdStr<'_>,
+         _: i64,
+         _: &str,
+-    ) -> ai_billing::domain::Result<()> {
++    ) -> ai_billing_core::Result<()> {
+         panic!("admission must not apply credits")
+     }
+ 
+     async fn sync_period(
+         &self,
+         _: &MacroUserIdStr<'_>,
+-        _: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>,
+-        _: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>,
+-        _: Option<ai_billing::domain::period::SubscriptionPeriod>,
+-    ) -> ai_billing::domain::Result<()> {
++        _: chrono::DateTime<chrono::Utc>,
++        _: chrono::DateTime<chrono::Utc>,
++        _: Option<ai_billing_core::period::SubscriptionPeriod>,
++    ) -> ai_billing_core::Result<()> {
+         panic!("admission must not sync periods")
+     }
+ 
+-    async fn mark_overage_invoice(&self, _: &str, _: bool) -> ai_billing::domain::Result<()> {
++    async fn mark_overage_invoice(&self, _: &str, _: bool) -> ai_billing_core::Result<()> {
+         panic!("admission must not handle invoices")
+     }
+ 
+@@ -137,20 +137,20 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
+         _: &str,
+         _: Option<macro_uuid::Uuid>,
+         _: bool,
+-    ) -> ai_billing::domain::Result<()> {
++    ) -> ai_billing_core::Result<()> {
+         panic!("admission must not handle invoices")
+     }
+ }
+ 
+ /// Models advertised by shared test engines.
+-pub(crate) const TEST_MODELS: &[&str] = &[
++pub const TEST_MODELS: &[&str] = &[
+     "anthropic/claude-sonnet-5-5",
+     "other-model",
+     ai_chat::domain::models::FREE_MODEL,
+ ];
+ 
+ /// An engine that plays back a script of parts for every turn.
+-pub(crate) struct ScriptedEngine {
++pub struct ScriptedEngine {
+     script: Vec<StreamPart>,
+     /// One entry per turn the engine has been asked to run.
+     requests: std::sync::Mutex<Vec<RecordedTurn>>,
+@@ -158,39 +158,39 @@ pub(crate) struct ScriptedEngine {
+ 
+ /// What one turn asked of the engine, as far as tests care.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub(crate) struct RecordedTurn {
+-    pub(crate) purpose: crate::engine::TurnPurpose,
++pub struct RecordedTurn {
++    pub purpose: crate::engine::TurnPurpose,
+     /// Model the turn was to run on.
+-    pub(crate) model: String,
++    pub model: String,
+     /// Reasoning effort the turn was to use.
+-    pub(crate) reasoning_effort: agent_loop::ReasoningEffort,
++    pub reasoning_effort: agent_loop::ReasoningEffort,
+     /// Provider speed selected for this turn.
+-    pub(crate) speed: agent_loop::ModelSpeed,
++    pub speed: agent_loop::ModelSpeed,
+     /// The conversation, flattened to text per message.
+-    pub(crate) messages: Vec<String>,
++    pub messages: Vec<String>,
+     /// Every image URL attached across the conversation, in order.
+-    pub(crate) images: Vec<String>,
++    pub images: Vec<String>,
+     /// The session's instructions, as handed to the engine.
+-    pub(crate) instructions: Option<String>,
++    pub instructions: Option<String>,
+     /// Who the agent is, as handed to the engine.
+-    pub(crate) identity: Option<AgentIdentity>,
++    pub identity: Option<AgentIdentity>,
+     /// The agent whose own key the turn ran on, if any.
+-    pub(crate) agent_key: Option<macro_uuid::Uuid>,
++    pub agent_key: Option<macro_uuid::Uuid>,
+     /// What the turn's usage is metered as.
+-    pub(crate) feature: AiFeature,
++    pub feature: AiFeature,
+     /// Whether the turn came with Gemini replay history.
+-    pub(crate) gemini: bool,
++    pub gemini: bool,
+ }
+ 
+ impl ScriptedEngine {
+-    pub(crate) fn new(script: Vec<StreamPart>) -> Self {
++    pub fn new(script: Vec<StreamPart>) -> Self {
+         Self {
+             script,
+             requests: std::sync::Mutex::new(Vec::new()),
+         }
+     }
+ 
+-    pub(crate) fn requests(&self) -> Vec<RecordedTurn> {
++    pub fn requests(&self) -> Vec<RecordedTurn> {
+         self.requests.lock().expect("requests lock").clone()
+     }
+ }
+@@ -248,7 +248,7 @@ impl TurnEngine for ScriptedEngine {
+ }
+ 
+ /// An engine that never produces anything until cancelled.
+-pub(crate) struct HangingEngine;
++pub struct HangingEngine;
+ 
+ impl TurnEngine for HangingEngine {
+     fn supported_models(&self) -> &[&str] {
+@@ -266,21 +266,21 @@ impl TurnEngine for HangingEngine {
+ }
+ 
+ /// Mutable plan lookup used to exercise upgrades, downgrades, and lookup errors.
+-pub(crate) struct TestModelAccess {
+-    pub(crate) result:
++pub struct TestModelAccess {
++    pub result:
+         Mutex<Result<crate::model_access::ModelAccess, crate::model_access::ModelAccessError>>,
+-    pub(crate) owners: Mutex<Vec<model_owner::Owner>>,
++    pub owners: Mutex<Vec<model_owner::Owner>>,
+ }
+ 
+ impl TestModelAccess {
+-    pub(crate) fn new(access: crate::model_access::ModelAccess) -> Self {
++    pub fn new(access: crate::model_access::ModelAccess) -> Self {
+         Self {
+             result: Mutex::new(Ok(access)),
+             owners: Mutex::new(Vec::new()),
+         }
+     }
+ 
+-    pub(crate) fn paid() -> Self {
++    pub fn paid() -> Self {
+         Self::new(crate::model_access::ModelAccess::Paid)
+     }
+ }
+diff --git a/crates/agents/agent_inmem/core/src/tool_gate.rs b/crates/agents/agent_inmem/core/src/tool_gate.rs
+index 220107e1773..11e3720dc5a 100644
+--- a/crates/agents/agent_inmem/core/src/tool_gate.rs
++++ b/crates/agents/agent_inmem/core/src/tool_gate.rs
+@@ -9,7 +9,7 @@
+ 
+ use std::pin::Pin;
+ 
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ 
+ /// What became of the question.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+diff --git a/crates/agents/agent_inmem/core/src/turn_docs.rs b/crates/agents/agent_inmem/core/src/turn_docs.rs
+index 3bb2a85fad7..aa767d850d0 100644
+--- a/crates/agents/agent_inmem/core/src/turn_docs.rs
++++ b/crates/agents/agent_inmem/core/src/turn_docs.rs
+@@ -12,7 +12,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
+ use std::sync::{Mutex, PoisonError};
+ 
+ use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use tokio::time::Instant;
+ 
+ use crate::skill_routing::SESSION_IDLE;
+diff --git a/crates/agents/agent_inmem/core/src/turn_docs/test.rs b/crates/agents/agent_inmem/core/src/turn_docs/test.rs
+index 15468938998..e0994b26306 100644
+--- a/crates/agents/agent_inmem/core/src/turn_docs/test.rs
++++ b/crates/agents/agent_inmem/core/src/turn_docs/test.rs
+@@ -1,5 +1,5 @@
+ use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ 
+ use super::{DOCS_PER_SESSION_BYTES, SessionDocs, inject};
+ 
+diff --git a/crates/agents/agent_inmem/inbound/Cargo.toml b/crates/agents/agent_inmem/inbound/Cargo.toml
+index 616ccc38fcb..e1773f7785c 100644
+--- a/crates/agents/agent_inmem/inbound/Cargo.toml
++++ b/crates/agents/agent_inmem/inbound/Cargo.toml
+@@ -37,6 +37,8 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++bot_id = { workspace = true, features = ["test-utils"] }
++rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
+ agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
+ futures = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+diff --git a/crates/agents/agent_inmem/inbound/src/rig_engine.rs b/crates/agents/agent_inmem/inbound/src/rig_engine.rs
+index 9cb2c0fc6b1..a9864e83f5c 100644
+--- a/crates/agents/agent_inmem/inbound/src/rig_engine.rs
++++ b/crates/agents/agent_inmem/inbound/src/rig_engine.rs
+@@ -44,24 +44,24 @@ use tokio::sync::mpsc;
+ use tokio_util::sync::CancellationToken;
+ use tracing::Instrument as _;
+ 
++use crate::ask_user::{AskUser, AskUserContext};
+ use agent_inmem_core::auto_model::{AutoModelSelector, DefaultAutoModel, JevAutoModel};
+ use agent_inmem_core::engine::{AgentIdentity, ReplyDelivery, TurnEngine, TurnRequest};
+ use agent_inmem_core::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
+ use agent_inmem_core::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
+ use agent_inmem_core::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
+ use agent_inmem_core::turn_docs::SessionDocs;
+-use crate::ask_user::{AskUser, AskUserContext};
+ 
+-#[path = "outbound/rig_engine/opener.rs"]
++#[path = "rig_engine/opener.rs"]
+ mod opener;
+ #[cfg(test)]
+-#[path = "outbound/rig_engine/test.rs"]
++#[path = "rig_engine/test.rs"]
+ mod test;
+-#[path = "outbound/rig_engine/unseen.rs"]
++#[path = "rig_engine/unseen.rs"]
+ mod unseen;
+ 
+ #[cfg(test)]
+-#[path = "outbound/rig_engine/measure_prompt_cache.rs"]
++#[path = "rig_engine/measure_prompt_cache.rs"]
+ mod measure_prompt_cache;
+ 
+ /// How many stream parts may sit unread before the engine pauses; keeps a
+diff --git a/crates/agents/agent_inmem/outbound/src/rig_engine/measure_prompt_cache.rs b/crates/agents/agent_inmem/inbound/src/rig_engine/measure_prompt_cache.rs
+similarity index 100%
+rename from crates/agents/agent_inmem/outbound/src/rig_engine/measure_prompt_cache.rs
+rename to crates/agents/agent_inmem/inbound/src/rig_engine/measure_prompt_cache.rs
+diff --git a/crates/agents/agent_inmem/outbound/src/rig_engine/opener.rs b/crates/agents/agent_inmem/inbound/src/rig_engine/opener.rs
+similarity index 100%
+rename from crates/agents/agent_inmem/outbound/src/rig_engine/opener.rs
+rename to crates/agents/agent_inmem/inbound/src/rig_engine/opener.rs
+diff --git a/crates/agents/agent_inmem/outbound/src/rig_engine/test.rs b/crates/agents/agent_inmem/inbound/src/rig_engine/test.rs
+similarity index 100%
+rename from crates/agents/agent_inmem/outbound/src/rig_engine/test.rs
+rename to crates/agents/agent_inmem/inbound/src/rig_engine/test.rs
+diff --git a/crates/agents/agent_inmem/outbound/src/rig_engine/test/code_tools.rs b/crates/agents/agent_inmem/inbound/src/rig_engine/test/code_tools.rs
+similarity index 100%
+rename from crates/agents/agent_inmem/outbound/src/rig_engine/test/code_tools.rs
+rename to crates/agents/agent_inmem/inbound/src/rig_engine/test/code_tools.rs
+diff --git a/crates/agents/agent_inmem/outbound/src/rig_engine/unseen.md b/crates/agents/agent_inmem/inbound/src/rig_engine/unseen.md
+similarity index 100%
+rename from crates/agents/agent_inmem/outbound/src/rig_engine/unseen.md
+rename to crates/agents/agent_inmem/inbound/src/rig_engine/unseen.md
+diff --git a/crates/agents/agent_inmem/outbound/src/rig_engine/unseen.rs b/crates/agents/agent_inmem/inbound/src/rig_engine/unseen.rs
+similarity index 100%
+rename from crates/agents/agent_inmem/outbound/src/rig_engine/unseen.rs
+rename to crates/agents/agent_inmem/inbound/src/rig_engine/unseen.rs
+diff --git a/crates/agents/agent_inmem/outbound/Cargo.toml b/crates/agents/agent_inmem/outbound/Cargo.toml
+index a51c7c41e85..e4a69df24f9 100644
+--- a/crates/agents/agent_inmem/outbound/Cargo.toml
++++ b/crates/agents/agent_inmem/outbound/Cargo.toml
+@@ -8,7 +8,6 @@ version = "0.1.0"
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent-client-protocol = { workspace = true }
+ agent_api_keys = { workspace = true }
+-agent_code_mode = { workspace = true }
+ agent_egress = { workspace = true }
+ agent_inmem_core = { workspace = true, default-features = false }
+ agent_loop = { workspace = true }
+@@ -42,15 +41,13 @@ tracing = { workspace = true }
+ url = { workspace = true }
+ 
+ [dev-dependencies]
++agent_inmem_core = { workspace = true, features = ["test-utils"] }
+ agent_fold = { workspace = true, default-features = true }
+-agent_prompts = { workspace = true }
+ agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ futures = { workspace = true }
+ macro_db_migrator = { workspace = true }
+ macro_user_id = { workspace = true }
+-schemars = { workspace = true }
+-serde = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+ tokio-util = { workspace = true }
+ trigger_context = { workspace = true }
+diff --git a/crates/agents/agent_inmem/src/lib.rs b/crates/agents/agent_inmem/src/lib.rs
+index 4a7e8c0d106..bac315ef778 100644
+--- a/crates/agents/agent_inmem/src/lib.rs
++++ b/crates/agents/agent_inmem/src/lib.rs
+@@ -19,6 +19,3 @@ pub use agent_inmem_inbound as inbound;
+ pub use agent_inmem_outbound as outbound;
+ 
+ pub use agent_inmem_inbound::rig_engine;
+-
+-#[cfg(test)]
+-pub(crate) use agent_inmem_core::testing;

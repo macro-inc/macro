@@ -1,5 +1,5 @@
 //! `POST /soup/graphql/stream`: the streamed cache sync. Lane planning, the
-//! lane loop and the wire format live in `crates/soup_sync_stream`; this
+//! lane loop and the wire format live in `crates/graphql/soup_sync_stream`; this
 //! adapter authenticates, refuses every stream with 403 while the operator's
 //! kill switch is on ([`switch`]), answers a body of a protocol it does not
 //! speak with 426,
@@ -26,12 +26,9 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use budget::{Admission, ChargedTurn, StreamBudget, SyncStreamBudget};
-use calendar_events::domain::models::OccurrenceRange;
+use calendar_events_core::models::OccurrenceRange;
 use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
 use futures::StreamExt as _;
-use macro_authorization::{
-    OptionalMacroAuthorizationExtractor, UserOrInternalService, UserOrInternalServiceAuthorization,
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use metrics::{METRICS, RefusalReason};
 use open_streams::{OpenStream, OpenStreams, Refusal};
@@ -41,6 +38,11 @@ use soup_sync_stream::{
 };
 use std::{convert::Infallible, sync::LazyLock, time::Duration};
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+    macro_authorization_inbound::UserOrInternalServiceAuthorization,
+};
 
 const NDJSON_CONTENT_TYPE: &str = "application/x-ndjson";
 
@@ -285,4 +287,5 @@ impl PageExecutor for SchemaPageExecutor {
 }
 
 /// The budget store DSS keeps in Redis.
-type DssBudgetStore = rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>;
+type DssBudgetStore =
+    rate_limit_outbound::redis::RedisRateLimitAdapter<redis::aio::ConnectionManager>;

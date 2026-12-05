@@ -10,14 +10,19 @@ use axum::{
 use http_body_util::BodyExt;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 #[allow(deprecated)]
-use macro_authorization::LEGACY_DSS_INTERNAL_API_KEY_HEADER;
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, InternalAuthConfig, InternalOnly, MacroAuthJwtValidator,
-    MacroAuthorizationExtractor, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use macro_authorization_inbound::LEGACY_DSS_INTERNAL_API_KEY_HEADER;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 use super::{connection, entities, message};
 use crate::{
@@ -72,8 +77,8 @@ fn test_state() -> TestState {
             api_key: TEST_INTERNAL_API_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
     );
 
     TestState {

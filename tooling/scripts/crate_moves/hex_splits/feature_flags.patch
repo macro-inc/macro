@@ -1,0 +1,81 @@
+diff --git a/crates/agents/agent_session/core/Cargo.toml b/crates/agents/agent_session/core/Cargo.toml
+index ac817c40fb7..cc73842e2e5 100644
+--- a/crates/agents/agent_session/core/Cargo.toml
++++ b/crates/agents/agent_session/core/Cargo.toml
+@@ -9,7 +9,7 @@ default = ["inbound", "outbound"]
+ admission = [
+   "dep:ai_admission",
+   "dep:ai_usage_core",
+-  "dep:feature_flags",
++  "dep:feature_flags_core",
+   "dep:jev_classifier",
+ ]
+ ai_tools = ["inbound", "dep:schemars"]
+@@ -43,7 +43,7 @@ bots = { workspace = true }
+ chrono = { workspace = true }
+ dashmap = { workspace = true }
+ entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+-feature_flags = { workspace = true, optional = true }
++feature_flags_core = { workspace = true, optional = true }
+ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+ harness_id = { workspace = true }
+@@ -77,6 +77,7 @@ agent-client-protocol = { workspace = true }
+ agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
++feature_flags = { workspace = true }
+ harness_id = { workspace = true, features = ["test-utils"] }
+ non_empty = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
+diff --git a/crates/agents/agent_session/core/src/activity_summary.rs b/crates/agents/agent_session/core/src/activity_summary.rs
+index d3f426cb0a4..ceac2a464ac 100644
+--- a/crates/agents/agent_session/core/src/activity_summary.rs
++++ b/crates/agents/agent_session/core/src/activity_summary.rs
+@@ -16,7 +16,7 @@ use agent_fold_core::model::{ProjectedSegment, SegmentKind, TurnId, TurnSignal};
+ use ai_admission::AiAdmissionService;
+ use ai_usage_core::{AiFeature, UsageContext};
+ use dashmap::DashMap;
+-use feature_flags::FeatureFlags;
++use feature_flags_core::FeatureFlags;
+ use serde::Serialize;
+ use tokio::sync::watch;
+ use tokio_util::sync::CancellationToken;
+diff --git a/crates/platform/feature_flags/Cargo.toml b/crates/platform/feature_flags/Cargo.toml
+index dbd2d3f3c34..334233ff87f 100644
+--- a/crates/platform/feature_flags/Cargo.toml
++++ b/crates/platform/feature_flags/Cargo.toml
+@@ -8,3 +8,13 @@ publish = false
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ feature_flags_core = { workspace = true, default-features = false }
+ feature_flags_outbound = { workspace = true, default-features = false }
++
++# The README examples (the crate doc) use these.
++[dev-dependencies]
++macro_env = { workspace = true }
++macro_user_id = { workspace = true }
++rootcause = { workspace = true }
++
++# The README is the crate doc: its examples use these, which shear cannot see.
++[package.metadata.cargo-shear]
++ignored = ["macro_env", "macro_user_id", "rootcause"]
+diff --git a/crates/platform/feature_flags/core/src/lib.rs b/crates/platform/feature_flags/core/src/lib.rs
+index bcac174e327..2d690110247 100644
+--- a/crates/platform/feature_flags/core/src/lib.rs
++++ b/crates/platform/feature_flags/core/src/lib.rs
+@@ -1,5 +1,4 @@
+ #![deny(missing_docs)]
+-#![doc = include_str!("../README.md")]
+ //! Provider-neutral flag loading and immutable evaluation results.
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/platform/feature_flags/outbound/src/lib.rs b/crates/platform/feature_flags/outbound/src/lib.rs
+index f309b3c344b..6ccf32b906c 100644
+--- a/crates/platform/feature_flags/outbound/src/lib.rs
++++ b/crates/platform/feature_flags/outbound/src/lib.rs
+@@ -1,5 +1,4 @@
+ #![deny(missing_docs)]
+-#![doc = include_str!("../README.md")]
+ //! Part of `feature_flags`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ //!
+ //! Implementations of the feature flag loading capability.

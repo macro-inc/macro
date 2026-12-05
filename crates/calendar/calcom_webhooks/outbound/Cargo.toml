@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "calcom_webhooks_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+analytics_client = { workspace = true }
+calcom_webhooks_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }

@@ -5,11 +5,14 @@ mod test;
 
 use std::time::Duration;
 
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use feature_flags::{FeatureFlags, FlagSnapshot, FlagValue};
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
+use {
+    feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
+    feature_flags_core::FlagValue,
+};
 
 use crate::ping::AGENT_NOTIFICATIONS_FLAG;
 

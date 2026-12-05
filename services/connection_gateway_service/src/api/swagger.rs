@@ -3,17 +3,17 @@ use super::message;
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::tracking::TrackAction;
 use crate::model::websocket::{ToWebsocketMessage, TrackEntityMessage};
+use bulk_upload_types::UploadFolderStatusUpdate;
 use connection_gateway_models::{
     BatchSendMessageBody, MessageReceipt, SendMessageBody, SendMessageResponse,
 };
-use model::response::{GenericErrorResponse, StringIDResponse};
-use model_entity::{Entity, EntityType};
-use models_bulk_upload::UploadFolderStatusUpdate;
-use stream::domain::{StreamEvent, StreamItem};
+use entity_kind::{Entity, EntityType};
+use shared_types::response::{GenericErrorResponse, StringIDResponse};
 use utoipa::{
     Modify, OpenApi,
     openapi::security::{ApiKey, ApiKeyValue, SecurityScheme},
 };
+use {stream_core::StreamEvent, stream_core::StreamItem};
 
 struct SecurityAddon;
 

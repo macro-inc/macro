@@ -21,5 +21,5 @@ esac
 cd "$(git rev-parse --show-toplevel)"
 # The query cache is checked in, so no database is needed to build.
 doppler run --project email-service --config "$doppler_config" -- \
-  env SQLX_OFFLINE=true cargo run --quiet -p agent_mailbox --features register-webhook \
+  env SQLX_OFFLINE=true cargo run --quiet -p agent_mailbox_cli \
   --bin register_deadsimple_webhook -- --environment "$1"

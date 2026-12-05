@@ -1,12 +1,17 @@
 use super::*;
-use agent_code_mode::domain::{
-    CodeModeError, ExecutionId, ExecutionReceipt, ExecutionRecord, ProgramRequest, SessionCodeMode,
-};
-use agent_session::domain::model::AgentSession;
+use agent_code_mode_core::ProgramRequest;
+use agent_session_core::model::AgentSession;
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
 use serde_json::json;
+use {
+    agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionId,
+    agent_code_mode_core::ExecutionReceipt, agent_code_mode_core::ExecutionRecord,
+    agent_code_mode_core::SessionCodeMode,
+};
+use {
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel,
+};
 
 /// Records the role each execution was asked to run as, then refuses to run.
 #[derive(Clone, Default)]
@@ -66,7 +71,7 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
             code_mode: Some(Arc::new(code_mode.clone())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );

@@ -2,27 +2,35 @@
 
 One suffix makes services findable and tells them apart from crates. Only the
 directory follows the rule: package, binary and deployed names may differ.
-Every service follows it, so ALLOWED is empty: rename a new offender rather
-than allowlisting it.
+
+Only directories that hold tracked files count, so a leftover untracked
+directory (such as `node_modules` from a renamed service) never fails it.
 """
 
+import subprocess
 import sys
-from pathlib import Path
 
-ALLOWED: set[str] = set()
+
+def tracked_service_dirs() -> set[str]:
+    """Names of the directories directly under services/ that git tracks."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", "services"],
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+    return {
+        path.split("/")[1]
+        for path in out.split("\0")
+        if path.count("/") >= 2
+    }
 
 
 def main() -> int:
-    services = Path("services")
-    names = {entry.name for entry in services.iterdir() if entry.is_dir()}
     failed = False
-    for name in sorted(names - ALLOWED):
+    for name in sorted(tracked_service_dirs()):
         if not name.endswith("_service"):
             print(f"services/{name}: rename to end in `_service`")
             failed = True
-    for name in sorted(ALLOWED - names):
-        print(f"checks/checks/python/service_dir_names.py: services/{name} no longer exists; remove it from ALLOWED")
-        failed = True
     return 1 if failed else 0
 
 

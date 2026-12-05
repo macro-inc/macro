@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::mailbox::MailboxKey;
+use email_core::mailbox::MailboxKey;
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -84,9 +84,8 @@ async fn mixed_projection_downloads_use_the_links_provider_gateway() {
 
 #[test]
 fn oversized_provider_content_preserves_its_permanent_content_limit() {
-    let provider = crate::outbound::email_api::imap::error(
-        imap_engine::domain::models::Error::MessageTooLarge,
-    );
+    let provider =
+        crate::outbound::email_api::imap::error(imap_engine_core::models::Error::MessageTooLarge);
     assert!(!provider.is_transient());
     assert!(matches!(
         provider_error(provider),

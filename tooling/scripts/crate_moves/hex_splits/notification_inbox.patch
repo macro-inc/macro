@@ -1,0 +1,244 @@
+diff --git a/crates/notifications/AGENTS.md b/crates/notifications/AGENTS.md
+index dfdf14a3fa8..34c90fabb25 100644
+--- a/crates/notifications/AGENTS.md
++++ b/crates/notifications/AGENTS.md
+@@ -18,7 +18,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`notification/core`](notification/core/AGENTS.md) (package `notification_core`) | Part of `notification`: the domain: models, ports and services. No I/O. |
+ | [`notification_db_client`](notification_db_client/AGENTS.md) | Part of the notifications feature. |
+ | [`notification_inbox`](notification_inbox/AGENTS.md) | The unified notifications inbox: the viewer's pending notifications grouped by the entity they are filed under and cut into rows (one per channel thread, channel top … |
+-| [`notification_inbox/core`](notification_inbox/core/AGENTS.md) (package `notification_inbox_core`) | Part of `notification_inbox`: the domain: models, ports and services. No I/O. |
++| [`notification_inbox/core`](notification_inbox/core/AGENTS.md) (package `notification_inbox_core`) | Part of `notification_inbox`: the domain: models, ports and services. No direct adapter I/O. |
+ | [`notification_inbox/outbound`](notification_inbox/outbound/AGENTS.md) (package `notification_inbox_outbound`) | Part of `notification_inbox`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ 
+ ## Recipes
+diff --git a/crates/notifications/notification_inbox/AGENTS.md b/crates/notifications/notification_inbox/AGENTS.md
+index 1f314f0c6e4..826a3c46090 100644
+--- a/crates/notifications/notification_inbox/AGENTS.md
++++ b/crates/notifications/notification_inbox/AGENTS.md
+@@ -17,7 +17,7 @@ agent session, runtime or team-scoped vault access request). Built on the shared
+   stack), clear, seen and undo.
+ - `core/src/service.rs` (`start_clear`, `run_clear`, `undo_clear`,
+   `claim_stalled_clears`): a clear as a stored action applied in chunks. Its
+-  storage is `notification::domain::bulk_action::BulkActionStore`.
++  storage is `notification_core::bulk_action::BulkActionStore`.
+ - `core/src/service/unread.rs`: the unread rows of the whole inbox by
+   kind, for the sidebar's counts, without paging the inbox.
+ - `core/src/ports.rs` and `outbound/src/`: clear updates to the viewer's
+@@ -34,7 +34,7 @@ agent session, runtime or team-scoped vault access request). Built on the shared
+ 
+ ## Boundaries
+ 
+-- Depends on: `attention_feed`, `notification` (the bulk action store port),
++- Depends on: `attention_feed`, `notification_core` (the bulk action store port),
+   `item_filters`, `filter_ast`, `model_notifications`.
+ - Used by: `graphql_notification_inbox`, `document_storage_service`,
+   `notification_service` (`new_notification_listing`, for pings)
+@@ -53,9 +53,10 @@ agent session, runtime or team-scoped vault access request). Built on the shared
+ 
+ ## Checks
+ 
+-- `cargo test -p notification_inbox --all-features`. The store's own
+-  transactions are tested against Postgres in `notification`
+-  (`cargo test -p notification bulk_action`).
++- Run `cargo test -p notification_inbox_core` for row and clear policy,
++  `cargo test -p notification_inbox_outbound` for clear-update payloads, and
++  `cargo check -p notification_inbox --all-features` for the facade. The
++  notification store owns the separate database transaction tests.
+ 
+ ## Gotchas
+ 
+diff --git a/crates/notifications/notification_inbox/core/AGENTS.md b/crates/notifications/notification_inbox/core/AGENTS.md
+index 08d48494f2a..715c9f69015 100644
+--- a/crates/notifications/notification_inbox/core/AGENTS.md
++++ b/crates/notifications/notification_inbox/core/AGENTS.md
+@@ -2,7 +2,7 @@
+ 
+ ## What it is
+ 
+-Part of `notification_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Part of `notification_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No direct adapter I/O.
+ 
+ ## Boundaries
+ 
+diff --git a/crates/notifications/notification_inbox/core/Cargo.toml b/crates/notifications/notification_inbox/core/Cargo.toml
+index 0da9a3d4fdd..cc76cd18440 100644
+--- a/crates/notifications/notification_inbox/core/Cargo.toml
++++ b/crates/notifications/notification_inbox/core/Cargo.toml
+@@ -6,14 +6,14 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-attention_feed = { workspace = true }
++attention_feed_core = { workspace = true }
+ chrono = { workspace = true }
+ entity_kind = { workspace = true }
+ filter_ast = { workspace = true }
+ item_filters = { workspace = true, default-features = true }
+ macro_user_id = { workspace = true }
+ model_notifications = { workspace = true }
+-notification = { workspace = true }
++notification_core = { workspace = true, default-features = false }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+@@ -24,5 +24,5 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-attention_feed = { workspace = true, features = ["test-utils"] }
++attention_feed_core = { workspace = true, features = ["test-utils"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+diff --git a/crates/notifications/notification_inbox/core/src/models.rs b/crates/notifications/notification_inbox/core/src/models.rs
+index d623c388a03..534e0d5a24a 100644
+--- a/crates/notifications/notification_inbox/core/src/models.rs
++++ b/crates/notifications/notification_inbox/core/src/models.rs
+@@ -1,13 +1,13 @@
+ //! Notification inbox domain models: rows, entries and scopes. Keys, tokens,
+ //! viewers and errors are the shared feed layer's (`attention_feed`).
+ 
+-use attention_feed::domain::models::{
++use attention_feed_core::models::{
+     DoneReceipt, FeedKey, FeedNotification, FeedPosition, FeedRevision,
+ };
+ use chrono::{DateTime, Utc};
+ use entity_kind::EntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use notification::domain::bulk_action::BulkActionLease;
++use notification_core::bulk_action::BulkActionLease;
+ use serde::{Deserialize, Serialize};
+ use std::collections::{HashMap, HashSet};
+ use uuid::Uuid;
+@@ -393,7 +393,7 @@ pub struct InboxClearRequest {
+ }
+ 
+ /// Where a clear is in its life.
+-pub use notification::domain::bulk_action::BulkActionStatus as ClearStatus;
++pub use notification_core::bulk_action::BulkActionStatus as ClearStatus;
+ 
+ /// A clear as stored: what it covers, frozen when it started, and how far
+ /// it has got.
+diff --git a/crates/notifications/notification_inbox/core/src/ports.rs b/crates/notifications/notification_inbox/core/src/ports.rs
+index be8aa167404..dd5daee335c 100644
+--- a/crates/notifications/notification_inbox/core/src/ports.rs
++++ b/crates/notifications/notification_inbox/core/src/ports.rs
+@@ -1,6 +1,6 @@
+ //! What the inbox needs beyond the shared feed layer. A clear's storage is
+ //! the notification crate's bulk action store
+-//! (`notification::domain::bulk_action::BulkActionStore`).
++//! (`notification_core::bulk_action::BulkActionStore`).
+ 
+ use std::future::Future;
+ 
+diff --git a/crates/notifications/notification_inbox/core/src/rows/test.rs b/crates/notifications/notification_inbox/core/src/rows/test.rs
+index 2a590947acf..56e98cccbbe 100644
+--- a/crates/notifications/notification_inbox/core/src/rows/test.rs
++++ b/crates/notifications/notification_inbox/core/src/rows/test.rs
+@@ -1,6 +1,6 @@
+-use attention_feed::test_support::*;
++use attention_feed_core::test_support::*;
+ use entity_kind::Entity;
+-use notification::domain::models::NotificationState;
++use notification_core::models::NotificationState;
+ use serde_json::{Value, json};
+ 
+ use super::*;
+diff --git a/crates/notifications/notification_inbox/core/src/service.rs b/crates/notifications/notification_inbox/core/src/service.rs
+index c0b66f4012f..cf5ce676bac 100644
+--- a/crates/notifications/notification_inbox/core/src/service.rs
++++ b/crates/notifications/notification_inbox/core/src/service.rs
+@@ -5,7 +5,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use attention_feed::domain::{
++use attention_feed_core::{
+     acknowledge::Acknowledger,
+     models::{
+         Acknowledgment, CandidateKeying, CandidateRead, CandidateRequest, DoneReceipt, FeedError,
+@@ -16,7 +16,7 @@ use attention_feed::domain::{
+ };
+ use chrono::{DateTime, Utc};
+ use entity_kind::{Entity, EntityType};
+-use notification::domain::bulk_action::{
++use notification_core::bulk_action::{
+     ApplyChunk, BulkAction, BulkActionItem, BulkActionLease, BulkActionStatus, BulkActionStore,
+     ChunkOutcome, CreatedBulkAction, NewBulkAction, UndoRequested,
+ };
+diff --git a/crates/notifications/notification_inbox/core/src/service/test.rs b/crates/notifications/notification_inbox/core/src/service/test.rs
+index 6faa0c53162..8bf93474764 100644
+--- a/crates/notifications/notification_inbox/core/src/service/test.rs
++++ b/crates/notifications/notification_inbox/core/src/service/test.rs
+@@ -1,12 +1,10 @@
+-use attention_feed::{
+-    domain::{
+-        models::{Candidate, FeedNotification, FeedPosition, FeedRevision},
+-        ports::NotificationTransition,
+-    },
++use attention_feed_core::{
++    models::{Candidate, FeedNotification, FeedPosition, FeedRevision},
++    ports::NotificationTransition,
+     test_support::*,
+ };
+ use entity_kind::Entity;
+-use notification::domain::models::NotificationState;
++use notification_core::models::NotificationState;
+ use serde_json::json;
+ 
+ use std::sync::{Arc, Mutex};
+diff --git a/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs b/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs
+index 88e58d0432c..e6369ee45c8 100644
+--- a/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs
++++ b/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs
+@@ -7,10 +7,10 @@ use std::{
+     sync::{Arc, Mutex},
+ };
+ 
+-use attention_feed::test_support::{FakeNotifications, at, with_state};
++use attention_feed_core::test_support::{FakeNotifications, at, with_state};
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+-use notification::domain::{
++use notification_core::{
+     bulk_action::{
+         AppliedChunk, ApplyChunk, BulkAction, BulkActionLease, BulkActionStatus, BulkActionStore,
+         ChunkOutcome, CreatedBulkAction, NewBulkAction, RevertedChunk, UndoRequested,
+diff --git a/crates/notifications/notification_inbox/src/lib.rs b/crates/notifications/notification_inbox/src/lib.rs
+index 27f574d63e6..083396b4962 100644
+--- a/crates/notifications/notification_inbox/src/lib.rs
++++ b/crates/notifications/notification_inbox/src/lib.rs
+@@ -2,10 +2,10 @@
+ //! Facade over the split `notification_inbox` crates, kept so imports such as
+ //! `notification_inbox::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+-//! - `notification_inbox_core`: the domain: models, ports and services. No I/O.
++//! - `notification_inbox_core`: the domain: models, ports and services. No direct adapter I/O.
+ //! - `notification_inbox_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
+-/// The domain: models, ports and services. No I/O (`notification_inbox_core`).
++/// The domain: models, ports and services. No direct adapter I/O (`notification_inbox_core`).
+ pub use notification_inbox_core as domain;
+ 
+ /// The outbound adapters behind the core's ports: storage, queues and external clients (`notification_inbox_outbound`).
+diff --git a/crates/notifications/notification_inbox/core/src/models/test.rs b/crates/notifications/notification_inbox/core/src/models/test.rs
+index 6984caea2c1..a16f7e2aaf7 100644
+--- a/crates/notifications/notification_inbox/core/src/models/test.rs
++++ b/crates/notifications/notification_inbox/core/src/models/test.rs
+@@ -1,4 +1,4 @@
+-use attention_feed::test_support::uuid;
++use attention_feed_core::test_support::uuid;
+ use entity_kind::EntityType;
+ 
+ use super::*;
+diff --git a/crates/notifications/notification_inbox/core/src/rows.rs b/crates/notifications/notification_inbox/core/src/rows.rs
+index 280eceee5f2..6529f178b91 100644
+--- a/crates/notifications/notification_inbox/core/src/rows.rs
++++ b/crates/notifications/notification_inbox/core/src/rows.rs
+@@ -34,7 +34,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use attention_feed::domain::models::{
++use attention_feed_core::models::{
+     FeedKey, FeedNotification, MailFacts, counts_as_unseen, sort_newest_first,
+ };
+ use chrono::{DateTime, Days, Utc};

@@ -1,5 +1,5 @@
 use crate::outbound::backfill_jobs::{PgBackfillJobs, worker::PgBackfillWorker};
-use email::domain::backfill_jobs::worker::BackfillRepository;
+use email_core::backfill_jobs::worker::BackfillRepository;
 use sqlx::PgPool;
 use uuid::Uuid;
 

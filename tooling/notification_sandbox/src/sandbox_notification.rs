@@ -1,11 +1,17 @@
 use email_formatting::EmailDigestNotification;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::apple::APNSPushNotification;
-use notification::domain::models::mobile::NotifCollapseKey;
-use notification::domain::models::queue_message::EmailContent;
-use notification::domain::models::rate_limit::{RateLimitConfig, RateLimitKey};
-use notification::domain::models::{Notification, NotificationExtEmail, NotificationExtIos};
+use notification_core::models::apple::APNSPushNotification;
+use notification_core::models::mobile::NotifCollapseKey;
+use notification_core::models::queue_message::EmailContent;
 use serde::{Deserialize, Serialize};
+use {
+    notification_core::models::Notification, notification_core::models::NotificationExtEmail,
+    notification_core::models::NotificationExtIos,
+};
+use {
+    notification_core::models::rate_limit::RateLimitConfig,
+    notification_core::models::rate_limit::RateLimitKey,
+};
 
 /// A minimal notification type for sandbox testing.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,14 +27,14 @@ impl Notification for SandboxNotification {
 impl NotificationExtIos for SandboxNotification {
     type NotifData = SandboxNotification;
 
-    fn collapse_key(&self, _entity: &model_entity::Entity<'_>) -> NotifCollapseKey {
+    fn collapse_key(&self, _entity: &entity_kind::Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new("sandbox")
     }
 
     fn as_apns<'a>(
         &self,
         _sender_id: Option<MacroUserIdStr<'a>>,
-        _entity: &model_entity::Entity<'_>,
+        _entity: &entity_kind::Entity<'_>,
         _notification_id: uuid::Uuid,
     ) -> Option<APNSPushNotification<Self::NotifData>> {
         Some(APNSPushNotification {

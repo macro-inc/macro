@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "onboarding_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+onboarding_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+connectors_outbound = { workspace = true, features = ["macro_env_var", "providers", "test-fakes"], default-features = true }
+tokio = { workspace = true }
+macro_db_migrator = { workspace = true }

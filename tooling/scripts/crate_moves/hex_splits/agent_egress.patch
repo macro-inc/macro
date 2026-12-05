@@ -1,0 +1,842 @@
+diff --git a/crates/agents/agent_egress/core/Cargo.toml b/crates/agents/agent_egress/core/Cargo.toml
+index 45eebaba5a9..52f0f9bac76 100644
+--- a/crates/agents/agent_egress/core/Cargo.toml
++++ b/crates/agents/agent_egress/core/Cargo.toml
+@@ -6,15 +6,15 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_fold = { workspace = true }
++agent_fold_core = { workspace = true }
+ agent_runtime_protocol = { workspace = true, default-features = true }
+-agent_session = { workspace = true, default-features = true }
++agent_session_core = { workspace = true, default-features = true }
+ ai_toolset = { workspace = true }
+ async-trait = { workspace = true }
+ base64 = { workspace = true }
+ bot_id = { workspace = true }
+ bytes = { workspace = true }
+-connectors = { workspace = true }
++connectors_core = { workspace = true }
+ futures = { workspace = true }
+ http = { workspace = true }
+ http-body = { workspace = true }
+@@ -22,7 +22,6 @@ http-body-util = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ rand = { workspace = true }
+-reqwest = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+@@ -35,7 +34,6 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ bot_id = { workspace = true, features = ["test-utils"] }
+-connectors = { workspace = true, features = ["test-fakes"] }
+ futures = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt"] }
+ tracing-subscriber = { workspace = true }
+diff --git a/crates/agents/agent_egress/core/src/approval.rs b/crates/agents/agent_egress/core/src/approval.rs
+index 08a231d3102..559bc2d07e5 100644
+--- a/crates/agents/agent_egress/core/src/approval.rs
++++ b/crates/agents/agent_egress/core/src/approval.rs
+@@ -36,6 +36,7 @@ use crate::ports::{
+     ToolApprovalAnnouncer, ToolApprovalSignals, ToolApprovalStore, ToolApprovalSubscription,
+ };
+ 
++pub mod memory;
+ mod model;
+ mod stream;
+ #[cfg(test)]
+diff --git a/crates/agents/agent_egress/core/src/approval/memory.rs b/crates/agents/agent_egress/core/src/approval/memory.rs
+new file mode 100644
+index 00000000000..16df558767d
+--- /dev/null
++++ b/crates/agents/agent_egress/core/src/approval/memory.rs
+@@ -0,0 +1,228 @@
++//! Approvals and their signals in one process: tests and single-process
++//! tooling, and the fan-out the Postgres listener shares.
++
++use std::sync::Arc;
++
++use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
++use macro_user_id::user_id::MacroUserIdStr;
++use macro_uuid::Uuid;
++use tokio::sync::broadcast;
++
++use crate::approval::{StandingApproval, ToolApproval, ToolApprovalId};
++use crate::error::EgressError;
++use crate::model::AgentSessionId;
++use crate::ports::{ToolApprovalSignals, ToolApprovalStore, ToolApprovalSubscription};
++
++/// A waiter on one approval id among every resolution the process hears.
++pub struct BroadcastSubscription {
++    id: Uuid,
++    receiver: broadcast::Receiver<Uuid>,
++}
++
++impl BroadcastSubscription {
++    /// Wait on `id` among the resolutions `receiver` hears.
++    #[must_use]
++    pub fn new(id: ToolApprovalId, receiver: broadcast::Receiver<Uuid>) -> Self {
++        Self {
++            id: id.as_uuid(),
++            receiver,
++        }
++    }
++}
++
++impl ToolApprovalSubscription for BroadcastSubscription {
++    async fn changed(&mut self) {
++        loop {
++            match self.receiver.recv().await {
++                Ok(id) if id == self.id => return,
++                Ok(_) => {}
++                // Missed some: this one may be among them.
++                Err(broadcast::error::RecvError::Lagged(_)) => return,
++                // The listener is gone; the hold's keepalive re-reads.
++                Err(broadcast::error::RecvError::Closed) => {
++                    std::future::pending::<()>().await;
++                }
++            }
++        }
++    }
++}
++
++/// Signals within one process, for tests and single-process tooling.
++#[derive(Clone, Default)]
++pub struct InProcessToolApprovalSignals {
++    resolved: Arc<std::sync::OnceLock<broadcast::Sender<Uuid>>>,
++}
++
++impl InProcessToolApprovalSignals {
++    fn sender(&self) -> &broadcast::Sender<Uuid> {
++        self.resolved.get_or_init(|| broadcast::channel(256).0)
++    }
++
++    /// Wake whoever waits on `id`.
++    pub fn notify(&self, id: ToolApprovalId) {
++        let _ = self.sender().send(id.as_uuid());
++    }
++}
++
++impl ToolApprovalSignals for InProcessToolApprovalSignals {
++    type Subscription = BroadcastSubscription;
++
++    fn subscribe(&self, id: ToolApprovalId) -> BroadcastSubscription {
++        BroadcastSubscription {
++            id: id.as_uuid(),
++            receiver: self.sender().subscribe(),
++        }
++    }
++}
++
++/// [`ToolApprovalStore`] in memory, waking its own signals: tests and
++/// single-process tooling. Clones share one store.
++#[derive(Clone, Default)]
++pub struct InMemoryToolApprovalStore {
++    rows: Arc<std::sync::Mutex<std::collections::HashMap<ToolApprovalId, ToolApproval>>>,
++    standing: Arc<std::sync::Mutex<Vec<StandingApproval>>>,
++    signals: InProcessToolApprovalSignals,
++}
++
++impl InMemoryToolApprovalStore {
++    /// An empty store.
++    #[must_use]
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    /// The signals its resolutions wake.
++    #[must_use]
++    pub fn signals(&self) -> InProcessToolApprovalSignals {
++        self.signals.clone()
++    }
++
++    /// Every approval, in no particular order.
++    #[must_use]
++    pub fn all(&self) -> Vec<ToolApproval> {
++        self.rows
++            .lock()
++            .expect("tool approvals poisoned")
++            .values()
++            .cloned()
++            .collect()
++    }
++}
++
++impl ToolApprovalStore for InMemoryToolApprovalStore {
++    async fn insert(&self, approval: &ToolApproval) -> Result<(), EgressError> {
++        self.rows
++            .lock()
++            .expect("tool approvals poisoned")
++            .insert(approval.id, approval.clone());
++        Ok(())
++    }
++
++    async fn resolve(
++        &self,
++        id: ToolApprovalId,
++        status: ToolApprovalStatus,
++        resolved_by: Option<&MacroUserIdStr<'static>>,
++        remembered: bool,
++    ) -> Result<Option<ToolApproval>, EgressError> {
++        let resolved = {
++            let mut rows = self.rows.lock().expect("tool approvals poisoned");
++            let Some(row) = rows.get_mut(&id).filter(|row| row.status.is_pending()) else {
++                return Ok(None);
++            };
++            row.status = status;
++            row.resolved_by = resolved_by.cloned();
++            row.remembered = remembered;
++            row.clone()
++        };
++        self.signals.notify(id);
++        Ok(Some(resolved))
++    }
++
++    async fn get(&self, id: ToolApprovalId) -> Result<Option<ToolApproval>, EgressError> {
++        Ok(self
++            .rows
++            .lock()
++            .expect("tool approvals poisoned")
++            .get(&id)
++            .cloned())
++    }
++
++    async fn pending_for_request(
++        &self,
++        session: AgentSessionId,
++        request_id: &serde_json::Value,
++    ) -> Result<Option<ToolApprovalId>, EgressError> {
++        Ok(self
++            .rows
++            .lock()
++            .expect("tool approvals poisoned")
++            .values()
++            .find(|row| {
++                row.session == session && row.request_id == *request_id && row.status.is_pending()
++            })
++            .map(|row| row.id))
++    }
++
++    async fn pending_for_session(
++        &self,
++        session: AgentSessionId,
++    ) -> Result<Vec<ToolApprovalId>, EgressError> {
++        Ok(self
++            .rows
++            .lock()
++            .expect("tool approvals poisoned")
++            .values()
++            .filter(|row| row.session == session && row.status.is_pending())
++            .map(|row| row.id)
++            .collect())
++    }
++
++    async fn remember(&self, standing: &StandingApproval) -> Result<(), EgressError> {
++        let mut all = self.standing.lock().expect("standing approvals poisoned");
++        let same = |held: &StandingApproval| {
++            held.session == standing.session
++                && held.user == standing.user
++                && held.server_slug == standing.server_slug
++                && held.tool_name == standing.tool_name
++        };
++        if !all.iter().any(same) {
++            all.push(standing.clone());
++        }
++        Ok(())
++    }
++
++    async fn is_standing(
++        &self,
++        session: AgentSessionId,
++        user: &MacroUserIdStr<'static>,
++        server_slug: &str,
++        tool: &str,
++    ) -> Result<bool, EgressError> {
++        Ok(self
++            .standing
++            .lock()
++            .expect("standing approvals poisoned")
++            .iter()
++            .any(|standing| standing.covers(session, user, server_slug, tool)))
++    }
++
++    async fn pending_covered_by(
++        &self,
++        standing: &StandingApproval,
++    ) -> Result<Vec<ToolApprovalId>, EgressError> {
++        Ok(self
++            .rows
++            .lock()
++            .expect("tool approvals poisoned")
++            .values()
++            .filter(|row| {
++                row.status.is_pending()
++                    && row.requested_by.as_ref().is_some_and(|user| {
++                        standing.covers(row.session, user, &row.server_slug, &row.tool_name)
++                    })
++            })
++            .map(|row| row.id)
++            .collect())
++    }
++}
+diff --git a/crates/agents/agent_egress/core/src/approval/test.rs b/crates/agents/agent_egress/core/src/approval/test.rs
+index 343866a375d..9539c9f6538 100644
+--- a/crates/agents/agent_egress/core/src/approval/test.rs
++++ b/crates/agents/agent_egress/core/src/approval/test.rs
+@@ -6,9 +6,7 @@ use http_body_util::{BodyExt, Full};
+ use tokio::sync::oneshot;
+ 
+ use super::*;
+-use agent_egress_outbound::tool_approvals::{
+-    InMemoryToolApprovalStore, InProcessToolApprovalSignals,
+-};
++use crate::approval::memory::{InMemoryToolApprovalStore, InProcessToolApprovalSignals};
+ 
+ type MemoryStore = InMemoryToolApprovalStore;
+ 
+@@ -107,7 +105,7 @@ fn held(
+         session,
+         owner: owner(),
+         prompter: TurnPrompter {
+-            kind: agent_session::domain::model::PrompterKind::User,
++            kind: agent_session_core::model::PrompterKind::User,
+             action_id: AgentActionId::mint(),
+             user: Some(asker()),
+             client: None,
+@@ -423,7 +421,7 @@ fn in_process(session: AgentSessionId) -> InProcessCall {
+         session,
+         owner: owner(),
+         prompter: TurnPrompter {
+-            kind: agent_session::domain::model::PrompterKind::User,
++            kind: agent_session_core::model::PrompterKind::User,
+             action_id: AgentActionId::mint(),
+             user: Some(asker()),
+             client: None,
+@@ -613,7 +611,7 @@ async fn approving_one_macro_tool_for_good_still_asks_about_anything_else() {
+ 
+     let someone_else = InProcessCall {
+         prompter: TurnPrompter {
+-            kind: agent_session::domain::model::PrompterKind::User,
++            kind: agent_session_core::model::PrompterKind::User,
+             action_id: AgentActionId::mint(),
+             user: Some(MacroUserIdStr::try_from_email("someone@macro.com").unwrap()),
+             client: None,
+@@ -735,7 +733,7 @@ async fn only_the_owner_approves_for_good_and_never_for_a_bot() {
+ 
+     let from_a_bot = InProcessCall {
+         prompter: TurnPrompter {
+-            kind: agent_session::domain::model::PrompterKind::User,
++            kind: agent_session_core::model::PrompterKind::User,
+             action_id: AgentActionId::mint(),
+             user: None,
+             client: None,
+diff --git a/crates/agents/agent_egress/core/src/model.rs b/crates/agents/agent_egress/core/src/model.rs
+index 421c64d7e80..fda4ce972bb 100644
+--- a/crates/agents/agent_egress/core/src/model.rs
++++ b/crates/agents/agent_egress/core/src/model.rs
+@@ -26,11 +26,11 @@ use std::fmt;
+ use url::Url;
+ 
+ use crate::error::EgressError;
+-use agent_session::domain::model::AgentMcpServers;
+-use connectors::{ConnectorId, Selection};
++use agent_session_core::model::AgentMcpServers;
++use connectors_core::models::{ConnectorId, Selection};
+ 
+-pub use agent_fold::domain::log::AgentSessionId;
+-pub use agent_session::domain::model::TurnPrompter;
++pub use agent_fold_core::log::AgentSessionId;
++pub use agent_session_core::model::TurnPrompter;
+ 
+ #[cfg(test)]
+ mod test;
+diff --git a/crates/agents/agent_egress/core/src/ports.rs b/crates/agents/agent_egress/core/src/ports.rs
+index c73428811b5..9fced1e813e 100644
+--- a/crates/agents/agent_egress/core/src/ports.rs
++++ b/crates/agents/agent_egress/core/src/ports.rs
+@@ -15,7 +15,7 @@ use crate::model::{
+     AgentSessionId, McpDestination, McpResolution, ProxyRequest, ProxyResponse, RepoSlug,
+     SessionGrant, SessionToken, UpstreamCall,
+ };
+-use connectors::Selection;
++use connectors_core::models::Selection;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ /// Turn a sandbox's session token into what it is allowed to spend.
+diff --git a/crates/agents/agent_egress/core/src/service/actor.rs b/crates/agents/agent_egress/core/src/service/actor.rs
+index 6b10e3b2ed0..d1dde092e41 100644
+--- a/crates/agents/agent_egress/core/src/service/actor.rs
++++ b/crates/agents/agent_egress/core/src/service/actor.rs
+@@ -7,7 +7,7 @@ use crate::model::{
+     connected_since_listing_text, disconnected_text, not_connected_text, out_of_scope_text,
+     tool_error_result, tool_result_response,
+ };
+-use agent_session::domain::model::TurnPrompter;
++use agent_session_core::model::TurnPrompter;
+ use ai_toolset::actor::{ToolActor, add_actor_schema};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::{Value, json};
+diff --git a/crates/agents/agent_egress/core/src/service/test.rs b/crates/agents/agent_egress/core/src/service/test.rs
+index 4a05892880d..23989141dc7 100644
+--- a/crates/agents/agent_egress/core/src/service/test.rs
++++ b/crates/agents/agent_egress/core/src/service/test.rs
+@@ -5,7 +5,7 @@ use crate::model::{
+     UpstreamCall, UpstreamCredential,
+ };
+ use bot_id::BotId;
+-use connectors::{ConnectorId, Selection};
++use connectors_core::models::{ConnectorId, Selection};
+ use http::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
+ use http::{Method, StatusCode};
+ use http_body_util::{BodyExt, Empty, Full};
+@@ -1496,7 +1496,7 @@ fn prompted_by(prompter: Option<MacroUserIdStr<'static>>) -> StubSessions {
+         unreachable!("granting grants");
+     };
+     grant.prompter = Some(crate::model::TurnPrompter {
+-        kind: agent_session::domain::model::PrompterKind::User,
++        kind: agent_session_core::model::PrompterKind::User,
+         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+         user: prompter,
+         client: None,
+@@ -1603,7 +1603,7 @@ async fn a_tool_call_in_a_turn_a_program_prompted_for_the_owner_goes_straight_th
+         unreachable!("granting grants");
+     };
+     if let Some(prompter) = grant.prompter.as_mut() {
+-        prompter.kind = agent_session::domain::model::PrompterKind::Program;
++        prompter.kind = agent_session_core::model::PrompterKind::Program;
+     }
+     let service = gated(StubSessions(Ok(grant)), SpyCredentials::knowing());
+     let response = service
+diff --git a/crates/agents/agent_egress/inbound/Cargo.toml b/crates/agents/agent_egress/inbound/Cargo.toml
+index bf462e53fde..d529c8598d6 100644
+--- a/crates/agents/agent_egress/inbound/Cargo.toml
++++ b/crates/agents/agent_egress/inbound/Cargo.toml
+@@ -10,7 +10,6 @@ agent_egress_core = { workspace = true, default-features = false }
+ axum = { workspace = true }
+ axum-extra = { workspace = true, features = ["typed-header"] }
+ http = { workspace = true }
+-http-body = { workspace = true }
+ http-body-util = { workspace = true }
+ rootcause = { workspace = true }
+ tracing = { workspace = true }
+diff --git a/crates/agents/agent_egress/inbound/src/axum_router.rs b/crates/agents/agent_egress/inbound/src/axum_router.rs
+index 985def277e9..a099aa4311b 100644
+--- a/crates/agents/agent_egress/inbound/src/axum_router.rs
++++ b/crates/agents/agent_egress/inbound/src/axum_router.rs
+@@ -87,7 +87,7 @@ async fn mcp_handler<Service>(
+     State(state): State<EgressRouterState<Service>>,
+     Path(slug): Path<String>,
+     request: Request,
+-) -> Result<Response, EgressError>
++) -> Result<Response, Refusal>
+ where
+     Service: EgressService,
+ {
+@@ -97,7 +97,7 @@ where
+     let slug = McpServerSlug::parse(&slug)
+         .ok_or_else(|| EgressError::Unroutable(format!("{slug} is not a server name")))?;
+ 
+-    mcp_proxy(state, McpDestination::Connected(slug), request).await
++    Ok(mcp_proxy(state, McpDestination::Connected(slug), request).await?)
+ }
+ 
+ /// One of the owner's custom servers, on its own route: a key is not a slug,
+@@ -107,22 +107,22 @@ async fn custom_mcp_handler<Service>(
+     State(state): State<EgressRouterState<Service>>,
+     Path(key): Path<String>,
+     request: Request,
+-) -> Result<Response, EgressError>
++) -> Result<Response, Refusal>
+ where
+     Service: EgressService,
+ {
+     let key = CustomMcpServerKey::parse(&key)
+         .ok_or_else(|| EgressError::Unroutable(format!("{key} is not a server key")))?;
+ 
+-    mcp_proxy(state, McpDestination::Custom(key), request).await
++    Ok(mcp_proxy(state, McpDestination::Custom(key), request).await?)
+ }
+ 
+ #[tracing::instrument(skip_all, err(level = Level::INFO))]
+ async fn preview_mcp_handler<Service: EgressService>(
+     State(state): State<EgressRouterState<Service>>,
+     request: Request,
+-) -> Result<Response, EgressError> {
+-    mcp_proxy(state, McpDestination::Preview, request).await
++) -> Result<Response, Refusal> {
++    Ok(mcp_proxy(state, McpDestination::Preview, request).await?)
+ }
+ 
+ /// Macro's own MCP server, on its own route rather than under `/mcp/{slug}`:
+@@ -132,11 +132,11 @@ async fn preview_mcp_handler<Service: EgressService>(
+ async fn macro_mcp_handler<Service>(
+     State(state): State<EgressRouterState<Service>>,
+     request: Request,
+-) -> Result<Response, EgressError>
++) -> Result<Response, Refusal>
+ where
+     Service: EgressService,
+ {
+-    mcp_proxy(state, McpDestination::Macro, request).await
++    Ok(mcp_proxy(state, McpDestination::Macro, request).await?)
+ }
+ 
+ /// One MCP request through the proxy, whichever destination its route named.
+@@ -203,7 +203,7 @@ struct GitRefusal(EgressError);
+ impl IntoResponse for GitRefusal {
+     fn into_response(self) -> Response {
+         let unauthenticated = matches!(self.0, EgressError::Unauthenticated(_));
+-        let mut response = self.0.into_response();
++        let mut response = Refusal(self.0).into_response();
+         if unauthenticated {
+             response.headers_mut().insert(
+                 http::header::WWW_AUTHENTICATE,
+@@ -268,22 +268,40 @@ fn from_proxy_response(response: ProxyResponse) -> Response {
+     Response::from_parts(parts, Body::new(body))
+ }
+ 
+-impl IntoResponse for EgressError {
++/// An [`EgressError`] as the response the proxy answers with.
++struct Refusal(EgressError);
++
++impl From<EgressError> for Refusal {
++    fn from(error: EgressError) -> Self {
++        Self(error)
++    }
++}
++
++impl std::fmt::Display for Refusal {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        self.0.fmt(formatter)
++    }
++}
++
++impl IntoResponse for Refusal {
+     fn into_response(self) -> Response {
+-        let status = match &self {
+-            Self::Unauthenticated(_) | Self::SessionClosed => StatusCode::UNAUTHORIZED,
+-            Self::UnknownServer(_) | Self::UnknownCustomServer(_) | Self::Unroutable(_) => {
+-                StatusCode::NOT_FOUND
++        let Self(error) = self;
++        let status = match &error {
++            EgressError::Unauthenticated(_) | EgressError::SessionClosed => {
++                StatusCode::UNAUTHORIZED
+             }
+-            Self::RepoUnavailable(_) | Self::OutOfScope => StatusCode::FORBIDDEN,
+-            Self::MethodNotAllowed(_) => StatusCode::METHOD_NOT_ALLOWED,
+-            Self::RequestTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
++            EgressError::UnknownServer(_)
++            | EgressError::UnknownCustomServer(_)
++            | EgressError::Unroutable(_) => StatusCode::NOT_FOUND,
++            EgressError::RepoUnavailable(_) | EgressError::OutOfScope => StatusCode::FORBIDDEN,
++            EgressError::MethodNotAllowed(_) => StatusCode::METHOD_NOT_ALLOWED,
++            EgressError::RequestTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+             // The named upstream is unusable as configured. Someone has to
+             // fix the URL; the agent cannot.
+-            Self::InsecureUpstream(_) => StatusCode::BAD_GATEWAY,
+-            Self::Upstream(_) => StatusCode::BAD_GATEWAY,
+-            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
++            EgressError::InsecureUpstream(_) => StatusCode::BAD_GATEWAY,
++            EgressError::Upstream(_) => StatusCode::BAD_GATEWAY,
++            EgressError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
++            EgressError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+         // Fixed text, never the error's own `Display`. An `EgressError`
+@@ -292,30 +310,34 @@ impl IntoResponse for EgressError {
+         // request we had just stamped the owner's credential onto. Detail goes
+         // to `tracing`, where the person debugging can see it and the model
+         // cannot.
+-        let body = match &self {
+-            Self::Unauthenticated(reason) => {
++        let body = match &error {
++            EgressError::Unauthenticated(reason) => {
+                 return (status, format!("Not authorized: {reason}.")).into_response();
+             }
+-            Self::SessionClosed => "This session is no longer open.",
+-            Self::Unroutable(_) => "Nothing is served at that path.",
+-            Self::UnknownServer(_) | Self::UnknownCustomServer(_) => {
++            EgressError::SessionClosed => "This session is no longer open.",
++            EgressError::Unroutable(_) => "Nothing is served at that path.",
++            EgressError::UnknownServer(_) | EgressError::UnknownCustomServer(_) => {
+                 "No such connected MCP server."
+             }
+-            Self::OutOfScope => "This agent was not given that MCP server.",
+-            Self::RepoUnavailable(_) => {
++            EgressError::OutOfScope => "This agent was not given that MCP server.",
++            EgressError::RepoUnavailable(_) => {
+                 "This session's repository is not reachable with Macro's GitHub App."
+             }
+-            Self::MethodNotAllowed(_) => "That method is not allowed here.",
+-            Self::RequestTooLarge => "That request body is too large.",
+-            Self::InsecureUpstream(_) => "That upstream is misconfigured and cannot be reached.",
+-            Self::Upstream(_) => "The upstream could not be reached.",
+-            Self::RateLimited { .. } => "The upstream is rate limiting this account; retry later.",
+-            Self::Internal(_) => "Egress failed.",
++            EgressError::MethodNotAllowed(_) => "That method is not allowed here.",
++            EgressError::RequestTooLarge => "That request body is too large.",
++            EgressError::InsecureUpstream(_) => {
++                "That upstream is misconfigured and cannot be reached."
++            }
++            EgressError::Upstream(_) => "The upstream could not be reached.",
++            EgressError::RateLimited { .. } => {
++                "The upstream is rate limiting this account; retry later."
++            }
++            EgressError::Internal(_) => "Egress failed.",
+         };
+ 
+-        if let Self::RateLimited {
++        if let EgressError::RateLimited {
+             retry_after: Some(wait),
+-        } = &self
++        } = &error
+         {
+             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+             return (
+diff --git a/crates/agents/agent_egress/outbound/src/tool_approvals.rs b/crates/agents/agent_egress/outbound/src/tool_approvals.rs
+index ec809fa41c3..52dbc5835bf 100644
+--- a/crates/agents/agent_egress/outbound/src/tool_approvals.rs
++++ b/crates/agents/agent_egress/outbound/src/tool_approvals.rs
+@@ -5,8 +5,6 @@
+ //! any replica hears about a resolution made on any other, and re-reads the
+ //! row to learn what it was.
+ 
+-use std::sync::Arc;
+-
+ use agent_runtime_protocol::domain::action::AgentActionId;
+ use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -15,10 +13,13 @@ use sqlx::PgPool;
+ use sqlx::postgres::PgListener;
+ use tokio::sync::broadcast;
+ 
++pub use agent_egress_core::approval::memory::{
++    BroadcastSubscription, InMemoryToolApprovalStore, InProcessToolApprovalSignals,
++};
+ use agent_egress_core::approval::{StandingApproval, ToolApproval, ToolApprovalId};
+ use agent_egress_core::error::EgressError;
+ use agent_egress_core::model::AgentSessionId;
+-use agent_egress_core::ports::{ToolApprovalSignals, ToolApprovalStore, ToolApprovalSubscription};
++use agent_egress_core::ports::{ToolApprovalSignals, ToolApprovalStore};
+ 
+ /// The channel resolutions are announced on; the payload is the approval id.
+ pub const TOOL_APPROVAL_CHANNEL: &str = "agent_session_tool_approval";
+@@ -322,212 +323,6 @@ impl ToolApprovalSignals for PgToolApprovalSignals {
+     type Subscription = BroadcastSubscription;
+ 
+     fn subscribe(&self, id: ToolApprovalId) -> BroadcastSubscription {
+-        BroadcastSubscription {
+-            id: id.as_uuid(),
+-            receiver: self.resolved.subscribe(),
+-        }
+-    }
+-}
+-
+-/// A waiter on one approval id among every resolution the process hears.
+-pub struct BroadcastSubscription {
+-    id: Uuid,
+-    receiver: broadcast::Receiver<Uuid>,
+-}
+-
+-impl ToolApprovalSubscription for BroadcastSubscription {
+-    async fn changed(&mut self) {
+-        loop {
+-            match self.receiver.recv().await {
+-                Ok(id) if id == self.id => return,
+-                Ok(_) => {}
+-                // Missed some: this one may be among them.
+-                Err(broadcast::error::RecvError::Lagged(_)) => return,
+-                // The listener is gone; the hold's keepalive re-reads.
+-                Err(broadcast::error::RecvError::Closed) => {
+-                    std::future::pending::<()>().await;
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-/// Signals within one process, for tests and single-process tooling.
+-#[derive(Clone, Default)]
+-pub struct InProcessToolApprovalSignals {
+-    resolved: Arc<std::sync::OnceLock<broadcast::Sender<Uuid>>>,
+-}
+-
+-impl InProcessToolApprovalSignals {
+-    fn sender(&self) -> &broadcast::Sender<Uuid> {
+-        self.resolved.get_or_init(|| broadcast::channel(256).0)
+-    }
+-
+-    /// Wake whoever waits on `id`.
+-    pub fn notify(&self, id: ToolApprovalId) {
+-        let _ = self.sender().send(id.as_uuid());
+-    }
+-}
+-
+-impl ToolApprovalSignals for InProcessToolApprovalSignals {
+-    type Subscription = BroadcastSubscription;
+-
+-    fn subscribe(&self, id: ToolApprovalId) -> BroadcastSubscription {
+-        BroadcastSubscription {
+-            id: id.as_uuid(),
+-            receiver: self.sender().subscribe(),
+-        }
+-    }
+-}
+-
+-/// [`ToolApprovalStore`] in memory, waking its own signals: tests and
+-/// single-process tooling. Clones share one store.
+-#[derive(Clone, Default)]
+-pub struct InMemoryToolApprovalStore {
+-    rows: Arc<std::sync::Mutex<std::collections::HashMap<ToolApprovalId, ToolApproval>>>,
+-    standing: Arc<std::sync::Mutex<Vec<StandingApproval>>>,
+-    signals: InProcessToolApprovalSignals,
+-}
+-
+-impl InMemoryToolApprovalStore {
+-    /// An empty store.
+-    #[must_use]
+-    pub fn new() -> Self {
+-        Self::default()
+-    }
+-
+-    /// The signals its resolutions wake.
+-    #[must_use]
+-    pub fn signals(&self) -> InProcessToolApprovalSignals {
+-        self.signals.clone()
+-    }
+-
+-    /// Every approval, in no particular order.
+-    #[must_use]
+-    pub fn all(&self) -> Vec<ToolApproval> {
+-        self.rows
+-            .lock()
+-            .expect("tool approvals poisoned")
+-            .values()
+-            .cloned()
+-            .collect()
+-    }
+-}
+-
+-impl ToolApprovalStore for InMemoryToolApprovalStore {
+-    async fn insert(&self, approval: &ToolApproval) -> Result<(), EgressError> {
+-        self.rows
+-            .lock()
+-            .expect("tool approvals poisoned")
+-            .insert(approval.id, approval.clone());
+-        Ok(())
+-    }
+-
+-    async fn resolve(
+-        &self,
+-        id: ToolApprovalId,
+-        status: ToolApprovalStatus,
+-        resolved_by: Option<&MacroUserIdStr<'static>>,
+-        remembered: bool,
+-    ) -> Result<Option<ToolApproval>, EgressError> {
+-        let resolved = {
+-            let mut rows = self.rows.lock().expect("tool approvals poisoned");
+-            let Some(row) = rows.get_mut(&id).filter(|row| row.status.is_pending()) else {
+-                return Ok(None);
+-            };
+-            row.status = status;
+-            row.resolved_by = resolved_by.cloned();
+-            row.remembered = remembered;
+-            row.clone()
+-        };
+-        self.signals.notify(id);
+-        Ok(Some(resolved))
+-    }
+-
+-    async fn get(&self, id: ToolApprovalId) -> Result<Option<ToolApproval>, EgressError> {
+-        Ok(self
+-            .rows
+-            .lock()
+-            .expect("tool approvals poisoned")
+-            .get(&id)
+-            .cloned())
+-    }
+-
+-    async fn pending_for_request(
+-        &self,
+-        session: AgentSessionId,
+-        request_id: &serde_json::Value,
+-    ) -> Result<Option<ToolApprovalId>, EgressError> {
+-        Ok(self
+-            .rows
+-            .lock()
+-            .expect("tool approvals poisoned")
+-            .values()
+-            .find(|row| {
+-                row.session == session && row.request_id == *request_id && row.status.is_pending()
+-            })
+-            .map(|row| row.id))
+-    }
+-
+-    async fn pending_for_session(
+-        &self,
+-        session: AgentSessionId,
+-    ) -> Result<Vec<ToolApprovalId>, EgressError> {
+-        Ok(self
+-            .rows
+-            .lock()
+-            .expect("tool approvals poisoned")
+-            .values()
+-            .filter(|row| row.session == session && row.status.is_pending())
+-            .map(|row| row.id)
+-            .collect())
+-    }
+-
+-    async fn remember(&self, standing: &StandingApproval) -> Result<(), EgressError> {
+-        let mut all = self.standing.lock().expect("standing approvals poisoned");
+-        let same = |held: &StandingApproval| {
+-            held.session == standing.session
+-                && held.user == standing.user
+-                && held.server_slug == standing.server_slug
+-                && held.tool_name == standing.tool_name
+-        };
+-        if !all.iter().any(same) {
+-            all.push(standing.clone());
+-        }
+-        Ok(())
+-    }
+-
+-    async fn is_standing(
+-        &self,
+-        session: AgentSessionId,
+-        user: &MacroUserIdStr<'static>,
+-        server_slug: &str,
+-        tool: &str,
+-    ) -> Result<bool, EgressError> {
+-        Ok(self
+-            .standing
+-            .lock()
+-            .expect("standing approvals poisoned")
+-            .iter()
+-            .any(|standing| standing.covers(session, user, server_slug, tool)))
+-    }
+-
+-    async fn pending_covered_by(
+-        &self,
+-        standing: &StandingApproval,
+-    ) -> Result<Vec<ToolApprovalId>, EgressError> {
+-        Ok(self
+-            .rows
+-            .lock()
+-            .expect("tool approvals poisoned")
+-            .values()
+-            .filter(|row| {
+-                row.status.is_pending()
+-                    && row.requested_by.as_ref().is_some_and(|user| {
+-                        standing.covers(row.session, user, &row.server_slug, &row.tool_name)
+-                    })
+-            })
+-            .map(|row| row.id)
+-            .collect())
++        BroadcastSubscription::new(id, self.resolved.subscribe())
+     }
+ }

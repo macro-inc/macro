@@ -44,14 +44,14 @@ deletion become our job instead of Google's.
 The email stack currently runs two provider architectures side by side:
 
 - **Gmail** uses the older path: numeric history cursors (`SyncCursor::Gmail`,
-  `crates/email_api_client/src/domain/models/changes.rs`), labels as the source
+  `crates/email/email_api_client/core/src/models/changes.rs`), labels as the source
   of mailbox state, and `ScheduledDeliveryAdapter` for sending
   (`services/email_service/src/outbound/scheduled_delivery.rs`).
 - **Outlook** uses the provider-neutral path that #7461 introduced:
   `MailboxGateway`, `MailboxCommandGateway` and `DraftGateway`
-  (`crates/email/src/domain/mailbox.rs`, `mailbox/commands.rs`,
+  (`crates/email/email/core/src/mailbox.rs`, `mailbox/commands.rs`,
   `mailbox/drafts/ports.rs`), normalized `MailboxState`
-  (`crates/email_api_client/src/domain/models/provider.rs`) stored in
+  (`crates/email/email_api_client/core/src/models/provider.rs`) stored in
   `email_messages.mailbox_state`, `email_mailbox_folders` with a `FolderRole`,
   and the durable command and send ledgers.
 
@@ -66,7 +66,7 @@ reconcile:
 | --- | --- |
 | `MailboxGateway` (content, folder changes) | Reads our own S3 object store; there is no change feed to poll. |
 | `MailboxCommandGateway` (read, star, archive, trash, junk, label) | Confirms immediately: the command's local write *is* the mailbox. No `email_pending_mailbox_state` overlay. |
-| `DraftGateway::submit_draft` | Builds MIME with the existing builder (`crates/email/src/domain/mailbox/drafts/content.rs`), sends through SES `SendEmail` (raw), stores the sent copy. Records the attempt in `email_send_attempts`. |
+| `DraftGateway::submit_draft` | Builds MIME with the existing builder (`crates/email/email/core/src/mailbox/drafts/content.rs`), sends through SES `SendEmail` (raw), stores the sent copy. Records the attempt in `email_send_attempts`. |
 | `MailboxIngest` | Called by the inbound pipeline below with a fully parsed message instead of a provider fetch. |
 | Watches, subscriptions, token sources | Not implemented; the gateway reports that it needs none. |
 
@@ -76,15 +76,15 @@ These are the Gmail/Outlook assumptions a third provider trips over. Each is a
 prerequisite PR in phase 0, behaviour-neutral for existing providers:
 
 1. **Provider discriminator.** Add `Macro` to `UserProvider`
-   (`crates/email/src/domain/models/link.rs`), its legacy copies in
-   `models_email`, `DbUserProvider` (two crates plus a private copy in
+   (`crates/email/email/core/src/models/link.rs`), its legacy copies in
+   `email_types`, `DbUserProvider` (two crates plus a private copy in
    `services/email_refresh_service`), the Postgres `email_user_provider_enum`,
    `GraphqlEmailProvider`, and the generated SDK types. Replace the web app's
    hand-written `'GMAIL' | 'OUTLOOK'` unions (`features/email-compose/core/*`,
    `context/compose-capabilities.ts`, `settings/connections/integration-items.tsx`)
    with the generated enum, matched exhaustively, and delete the string parsers
    that match `"OUTLOOK"` (`services/email_service/src/api/middleware/link.rs`,
-   `crates/email/src/outbound/mailbox_pg/lifecycle.rs`) in favour of the typed
+   `crates/email/email/outbound/src/mailbox_pg/lifecycle.rs`) in favour of the typed
    enum.
 2. **One dispatch point.** Provider selection is an ad hoc `match link.provider`
    in about 30 outbound adapters. Replace those with one
@@ -133,7 +133,7 @@ flowchart LR
   Spam `FAIL` or DMARC quarantine → deliver with `in_junk`. Store the verdicts on
   the message so the UI can show why something was junked and so a later
   rspamd pass can be added without reprocessing.
-- **Parsing** uses `mailparse`, already in tree (`crates/email_api_client`), and
+- **Parsing** uses `mailparse`, already in tree (`crates/email/email_api_client/outbound`), and
   feeds the same normalized message the Gmail and Outlook converters produce.
   Attachments are written to the existing `email-attachments-bucket` layout so
   `attachment_access.rs` serves them unchanged.
@@ -156,7 +156,7 @@ headers today. The Macro provider computes it:
    fallback groups unrelated "Invoice" mails, and users notice wrong merges more
    than missed ones.
 
-This lives in a pure function in `crates/email/src/domain` with golden tests
+This lives in a pure function in `crates/email/email/core` with golden tests
 over the `.eml` corpus, and writes `provider_thread_id` as a Macro-minted id so
 the existing thread queries work unchanged. Sent messages join their thread
 through the same headers, which the draft builder already sets.

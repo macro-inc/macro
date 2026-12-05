@@ -1,0 +1,4 @@
+# Prompt templates and the telemetry versions built from them belong to the domain.
+[place]
+prompts = "core"
+telemetry = "core"

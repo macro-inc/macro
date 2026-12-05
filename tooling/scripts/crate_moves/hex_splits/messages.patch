@@ -1,0 +1,1115 @@
+diff --git a/crates/comms/AGENTS.md b/crates/comms/AGENTS.md
+index ab7c5f8ea83..f3067fd7db5 100644
+--- a/crates/comms/AGENTS.md
++++ b/crates/comms/AGENTS.md
+@@ -30,7 +30,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`external_chat`](external_chat/AGENTS.md) | External chats: a chat from another messaging service (WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat` entity. |
+ | [`mention_utils`](mention_utils/AGENTS.md) | Shared infrastructure for the `@mention` feature, used by messages, documents, and notifications. |
+ | [`messages`](messages/AGENTS.md) | The messaging/discussions feature: anchored discussions on channels and documents. |
+-| [`messages/core`](messages/core/AGENTS.md) (package `messages_core`) | Part of `messages`: the domain: models, ports and services. No I/O. |
++| [`messages/core`](messages/core/AGENTS.md) (package `messages_core`) | Part of `messages`: the domain: models, ports and services. No direct adapter I/O. |
+ | [`messages/inbound`](messages/inbound/AGENTS.md) (package `messages_inbound`) | Part of `messages`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`messages/outbound`](messages/outbound/AGENTS.md) (package `messages_outbound`) | Part of `messages`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ | [`slack_integration`](slack_integration/AGENTS.md) | Part of the channels/chat (messaging) feature — lets a team bring its Slack history into Macro. |
+diff --git a/crates/comms/messages/AGENTS.md b/crates/comms/messages/AGENTS.md
+index fcc9e32f3d2..be6f99142b6 100644
+--- a/crates/comms/messages/AGENTS.md
++++ b/crates/comms/messages/AGENTS.md
+@@ -39,9 +39,20 @@ they need.
+ 
+ ## Boundaries
+ 
+-- Depends on (by feature): `entity_access` (ports/inbound), `model` (annotations),
++- Core uses `activity_core` timeline types, `entity_access_core` receipt/service contracts and
++  `macro_event_broker_core` envelopes; transport and database implementations
++  stay in the adapters. The facade preserves the original optional
++  `entity_access` activation for existing ports/inbound callers. That facade
++  edge is optional; Activity activation remains on the facade for compatibility.
++  Selected inbound and outbound adapters require the
++  entity-access ports unconditionally.
++- `messages_core::events::{MessageTopicEvent, MessageMacroEvent}` (feature
++  `broker`) holds the same wire envelopes re-exported at the legacy outbound
++  broker path. Event metadata, keys, serialization and publication order stay
++  unchanged; publication itself stays in outbound.
++- Depends on (by feature): `entity_access` (inbound adapters), `shared_types` (annotations),
+   `properties`/`properties_types`/`model_notifications`/`notification`
+-  (delivery), `initiative` (outbound), `macro_event_broker`/`macro_event_topics`
++  (delivery), `macro_event_broker`/`macro_event_topics`
+   (broker).
+ - Used by: `agent_harness`, `agent_session`, `agent_trigger`, `agent_tools`, `bots`,
+   `channel_bots`, `channels`, `macrod`, `crm`, `documents`,
+@@ -57,7 +68,10 @@ they need.
+ 
+ ## Checks
+ 
+-- `cargo test -p messages --all-features` (`SQLX_OFFLINE` unset).
++- Test `messages_core` and `messages_inbound` individually.
++- Test `messages_outbound` against explicitly selected owned Postgres; retain
++  the original SQLx migrator and fixture inputs.
++- `cargo test -p messages --all-features` checks the compatibility facade.
+ 
+ A finalized bot reply (`NotifyAsPostedMessage` edit by the bot itself) carries
+ `completed_reply` on its patch event so agent triggers evaluate it like a new
+diff --git a/crates/comms/messages/Cargo.toml b/crates/comms/messages/Cargo.toml
+index 5de61742cb7..df02e203bc5 100644
+--- a/crates/comms/messages/Cargo.toml
++++ b/crates/comms/messages/Cargo.toml
+@@ -41,7 +41,7 @@ inbound = [
+   "messages_inbound/inbound",
+   "messages_outbound?/inbound",
+ ]
+-json-schema = ["messages_core/json-schema", "messages_inbound?/json-schema"]
++json-schema = [ "messages_core/json-schema", "messages_inbound?/json-schema"]
+ outbound = [
+   "ports",
+   "messages_core/outbound",
+@@ -56,12 +56,7 @@ ports = [
+   "messages_inbound?/ports",
+   "messages_outbound?/ports",
+ ]
+-schema = [
+-  "activity/schema",
+-  "messages_core/schema",
+-  "messages_inbound?/schema",
+-  "messages_outbound?/schema",
+-]
++schema = ["activity/schema", "messages_core/schema", "messages_inbound?/schema", "messages_outbound?/schema"]
+ test-utils = [
+   "ports",
+   "messages_core/test-utils",
+@@ -70,8 +65,8 @@ test-utils = [
+ ]
+ 
+ [dependencies]
+-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ activity = { workspace = true }
++workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ entity_access = { workspace = true, optional = true }
+ messages_core = { workspace = true, default-features = false }
+ messages_inbound = { workspace = true, default-features = false, optional = true }
+@@ -79,3 +74,8 @@ messages_outbound = { workspace = true, default-features = false, optional = tru
+ 
+ [dev-dependencies]
+ entity_access = { workspace = true }
++
++# Preserve the original Activity and optional entity-access facade activation.
++# Domain code uses the same receipt and service contracts from its core.
++[package.metadata.cargo-shear]
++ignored = ["activity", "entity_access"]
+diff --git a/crates/comms/messages/core/AGENTS.md b/crates/comms/messages/core/AGENTS.md
+index a98484c70d5..a2feef39449 100644
+--- a/crates/comms/messages/core/AGENTS.md
++++ b/crates/comms/messages/core/AGENTS.md
+@@ -2,11 +2,15 @@
+ 
+ ## What it is
+ 
+-Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No direct adapter I/O.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: `entity_access_core` contracts and `macro_event_broker_core`
++  envelopes under `broker`; authorization and notification policy stay here.
++- The local `notification` module is policy, not the external delivery adapter.
++- Timeline selection uses `activity_core` shared types with defaults disabled;
++  it adds no reads or transport feature.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/comms/messages/core/Cargo.toml b/crates/comms/messages/core/Cargo.toml
+index 545ab244b83..4ff69b2486f 100644
+--- a/crates/comms/messages/core/Cargo.toml
++++ b/crates/comms/messages/core/Cargo.toml
+@@ -7,35 +7,37 @@ version = "0.1.0"
+ [features]
+ ai_tools = ["dep:schemars", "ports"]
+ annotations = ["dep:shared_types", "ports"]
+-broker = ["ports"]
++broker = ["dep:macro_event_broker_core", "dep:macro_event_topics", "ports"]
+ delivery = ["outbound"]
+-inbound = ["entity_access/inbound", "ports", "schema"]
++inbound = ["ports", "schema"]
+ json-schema = ["dep:schemars", "message_parent/json-schema"]
+ outbound = ["ports"]
+ ports = [
+   "dep:async-trait",
+-  "dep:entity_access",
++  "dep:entity_access_core",
+   "dep:futures",
+   "dep:rootcause",
+-  "entity_access/ports",
++  "entity_access_core/ports",
+ ]
+ schema = [
+   "channel_sender/schema",
+   "dep:utoipa",
+-  "activity/schema",
++  "activity_core/schema",
+   "message_parent/schema",
+ ]
+ test-utils = ["dep:mockall", "ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ async-trait = { workspace = true, optional = true }
+ bot_id = { workspace = true }
+ channel_sender = { workspace = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true }
++entity_access_core = { workspace = true, default-features = false, optional = true }
+ futures = { workspace = true, optional = true }
++macro_event_broker_core = { workspace = true, default-features = false, optional = true }
++macro_event_topics = { workspace = true, optional = true }
+ macro_user_id = { workspace = true }
+ mention_utils = { workspace = true }
+ message_id = { workspace = true }
+@@ -53,6 +55,6 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-entity_access = { workspace = true }
++entity_access_core = { workspace = true, default-features = false }
+ macro_uuid = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/comms/messages/core/src/annotations.rs b/crates/comms/messages/core/src/annotations.rs
+index d5fea41dabf..5c901a92943 100644
+--- a/crates/comms/messages/core/src/annotations.rs
++++ b/crates/comms/messages/core/src/annotations.rs
+@@ -4,7 +4,7 @@ use super::{
+     ports::{MessageChange, MessageError, MessageEvent, MessageEventPublisher},
+     service::MessageWrite,
+ };
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{EntityAccessAuth, EntityAccessReceipt, EntityType, OwnerAccessLevel},
+     ports::EntityAccessService,
+ };
+@@ -107,8 +107,8 @@ impl<R: AnnotationRepository, A: EntityAccessService, P: MessageEventPublisher>
+             )
+             .await
+             .map_err(|error| match error {
+-                entity_access::domain::models::AccessError::Unavailable(error)
+-                | entity_access::domain::models::AccessError::Internal(error) => {
++                entity_access_core::models::AccessError::Unavailable(error)
++                | entity_access_core::models::AccessError::Internal(error) => {
+                     MessageError::Repository(error)
+                 }
+                 _ => MessageError::Forbidden,
+diff --git a/crates/comms/messages/core/src/annotations/test.rs b/crates/comms/messages/core/src/annotations/test.rs
+index 3c7a759f0db..0365d267548 100644
+--- a/crates/comms/messages/core/src/annotations/test.rs
++++ b/crates/comms/messages/core/src/annotations/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+ 
+ fn access(user: &str, document: &str, level: AccessLevel) -> EntityAccessReceipt<MessageWrite> {
+     EntityAccessReceipt::try_new(
+diff --git a/crates/comms/messages/core/src/api.rs b/crates/comms/messages/core/src/api.rs
+index 15212adc2bb..8d17a140051 100644
+--- a/crates/comms/messages/core/src/api.rs
++++ b/crates/comms/messages/core/src/api.rs
+@@ -1,7 +1,7 @@
+ //! One capability-checked message boundary for every caller and parent.
+ 
+ use super::{models::*, ports::*, service::*};
+-use entity_access::domain::models::EntityAccessReceipt;
++use entity_access_core::models::EntityAccessReceipt;
+ use uuid::Uuid;
+ 
+ /// Conversation reads under a verified parent capability.
+diff --git a/crates/comms/messages/core/src/delivery.rs b/crates/comms/messages/core/src/delivery.rs
+index 2847f945316..01f1926640a 100644
+--- a/crates/comms/messages/core/src/delivery.rs
++++ b/crates/comms/messages/core/src/delivery.rs
+@@ -22,7 +22,7 @@ pub struct DiscussionContext {
+     /// Optional sender avatar used by push notification attachments.
+     pub sender_profile_picture: Option<String>,
+     /// Current PUBLIC or TEAM document link access, if enabled.
+-    pub link_share_access: Option<entity_access::domain::models::AccessLevel>,
++    pub link_share_access: Option<entity_access_core::models::AccessLevel>,
+ }
+ 
+ /// Reads facts without deciding notification or access policy.
+@@ -98,7 +98,7 @@ pub trait DiscussionMentionSharing: Send + Sync + 'static {
+         &self,
+         document: uuid::Uuid,
+         users: Vec<String>,
+-        level: entity_access::domain::models::AccessLevel,
++        level: entity_access_core::models::AccessLevel,
+     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+ }
+ 
+@@ -110,7 +110,7 @@ impl DiscussionMentionSharing for NoDiscussionSharing {
+         &self,
+         _: uuid::Uuid,
+         _: Vec<String>,
+-        _: entity_access::domain::models::AccessLevel,
++        _: entity_access_core::models::AccessLevel,
+     ) -> Result<(), rootcause::Report> {
+         Ok(())
+     }
+diff --git a/crates/comms/messages/core/src/delivery/test.rs b/crates/comms/messages/core/src/delivery/test.rs
+index 70d526115b0..2404cd3aea4 100644
+--- a/crates/comms/messages/core/src/delivery/test.rs
++++ b/crates/comms/messages/core/src/delivery/test.rs
+@@ -63,7 +63,7 @@ impl DiscussionContextReader for Context {
+             participants: vec!["revoked".into(), "viewer".into()],
+             assignees: vec![],
+             sender_profile_picture: None,
+-            link_share_access: Some(entity_access::domain::models::AccessLevel::View),
++            link_share_access: Some(entity_access_core::models::AccessLevel::View),
+         })
+     }
+ }
+@@ -173,7 +173,7 @@ impl DiscussionMentionSharing for Shares {
+         &self,
+         document: Uuid,
+         _: Vec<String>,
+-        _: entity_access::domain::models::AccessLevel,
++        _: entity_access_core::models::AccessLevel,
+     ) -> Result<(), rootcause::Report> {
+         self.0.lock().unwrap().push(document);
+         Ok(())
+diff --git a/crates/comms/messages/core/src/discussions.rs b/crates/comms/messages/core/src/discussions.rs
+index 6bcb234742c..d851396d884 100644
+--- a/crates/comms/messages/core/src/discussions.rs
++++ b/crates/comms/messages/core/src/discussions.rs
+@@ -3,7 +3,7 @@
+ 
+ use std::collections::HashMap;
+ 
+-use entity_access::domain::models::EntityAccessReceipt;
++use entity_access_core::models::EntityAccessReceipt;
+ use futures::{StreamExt, TryStreamExt, stream};
+ use uuid::Uuid;
+ 
+diff --git a/crates/comms/messages/core/src/events.rs b/crates/comms/messages/core/src/events.rs
+index b8efc9f0d9f..5755537a579 100644
+--- a/crates/comms/messages/core/src/events.rs
++++ b/crates/comms/messages/core/src/events.rs
+@@ -5,6 +5,11 @@
+ //! facts without losing fields. Only `channel_type` is absent: it exists for
+ //! channel parents alone and consumers resolve it from the parent.
+ 
++#[cfg(feature = "broker")]
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
++#[cfg(feature = "broker")]
++use macro_event_topics::MacroMessagesTopic;
++
+ use super::models::{Message, MessageParent, SimpleMention};
+ use channel_sender::ChannelSender;
+ use chrono::{DateTime, Utc};
+@@ -203,3 +208,104 @@ pub struct MessageAttachmentRemovedMetadata {
+     /// Attachments removed by this mutation.
+     pub attachments: Vec<MessageEventAttachment>,
+ }
++
++/// Lifecycle events for the common message service, one per committed fact.
++/// Reactions and typing never reach the topic.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
++#[serde(tag = "event_type", content = "metadata")]
++#[cfg(feature = "broker")]
++pub enum MessageTopicEvent {
++    /// A user or bot posted a root or reply.
++    #[serde(rename = "message.posted")]
++    Posted(MessagePostedMetadata),
++    /// A message's content was patched.
++    #[serde(rename = "message.patched")]
++    Patched(MessagePatchedMetadata),
++    /// A message was tombstoned.
++    #[serde(rename = "message.deleted")]
++    Deleted(MessageDeletedMetadata),
++    /// An entity (user, bot, document, …) was mentioned in a posted message.
++    #[serde(rename = "message.mentioned")]
++    Mentioned(MessageMentionedMetadata),
++    /// Attachments were added to a message.
++    #[serde(rename = "message.attachment_created")]
++    AttachmentCreated(MessageAttachmentCreatedMetadata),
++    /// Attachments were removed from a message.
++    #[serde(rename = "message.attachment_removed")]
++    AttachmentRemoved(MessageAttachmentRemovedMetadata),
++}
++
++#[cfg(feature = "broker")]
++impl TopicEvent for MessageTopicEvent {
++    type Topic = MacroMessagesTopic;
++    const SCHEMA_VERSION: u8 = 1;
++}
++
++/// Message facts keyed by thread root to preserve conversation ordering.
++#[derive(Debug, Clone)]
++#[cfg(feature = "broker")]
++pub struct MessageMacroEvent {
++    key: String,
++    event: Event<MessageTopicEvent>,
++}
++
++#[cfg(feature = "broker")]
++impl MessageMacroEvent {
++    fn new(root_id: Uuid, event: MessageTopicEvent) -> Self {
++        Self {
++            key: root_id.to_string(),
++            event: Event::new(event),
++        }
++    }
++
++    /// Wrap a persisted post for publication.
++    pub fn posted(metadata: MessagePostedMetadata) -> Self {
++        Self::new(metadata.root_id, MessageTopicEvent::Posted(metadata))
++    }
++
++    /// Wrap a persisted content edit for publication.
++    pub fn patched(metadata: MessagePatchedMetadata) -> Self {
++        Self::new(metadata.root_id, MessageTopicEvent::Patched(metadata))
++    }
++
++    /// Wrap a persisted tombstone for publication.
++    pub fn deleted(metadata: MessageDeletedMetadata) -> Self {
++        Self::new(metadata.root_id, MessageTopicEvent::Deleted(metadata))
++    }
++
++    /// Wrap one mentioned entity for publication.
++    pub fn mentioned(metadata: MessageMentionedMetadata) -> Self {
++        Self::new(metadata.root_id, MessageTopicEvent::Mentioned(metadata))
++    }
++
++    /// Wrap added attachments for publication.
++    pub fn attachment_created(metadata: MessageAttachmentCreatedMetadata) -> Self {
++        Self::new(
++            metadata.root_id,
++            MessageTopicEvent::AttachmentCreated(metadata),
++        )
++    }
++
++    /// Wrap removed attachments for publication.
++    pub fn attachment_removed(metadata: MessageAttachmentRemovedMetadata) -> Self {
++        Self::new(
++            metadata.root_id,
++            MessageTopicEvent::AttachmentRemoved(metadata),
++        )
++    }
++}
++
++#[cfg(feature = "broker")]
++impl MacroEvent for MessageMacroEvent {
++    type EventPayload = MessageTopicEvent;
++    fn key(&self) -> &str {
++        &self.key
++    }
++    fn event(&self) -> &Event<Self::EventPayload> {
++        &self.event
++    }
++    fn from_event(key: String, event: Event<Self::EventPayload>) -> Self {
++        Self { key, event }
++    }
++}
+diff --git a/crates/comms/messages/core/src/ports.rs b/crates/comms/messages/core/src/ports.rs
+index 9eb017854dc..fd4e378aad7 100644
+--- a/crates/comms/messages/core/src/ports.rs
++++ b/crates/comms/messages/core/src/ports.rs
+@@ -1,5 +1,5 @@
+ use super::models::*;
+-use activity::{ActionTag, domain::timeline::TimelineSelection};
++use activity_core::{ActionTag, timeline::TimelineSelection};
+ use channel_sender::ChannelSender;
+ use chrono::{DateTime, Utc};
+ use message_id::MessageId;
+@@ -106,7 +106,7 @@ pub enum MessageTimelineEntry {
+     /// A recorded fact about the parent, such as a rename or a finished call.
+     Activity {
+         /// The recorded activity.
+-        activity: activity::domain::timeline::TimelineActivity,
++        activity: activity_core::timeline::TimelineActivity,
+     },
+     /// A channel call and its thread. The root message's id is the call id.
+     Call {
+@@ -578,8 +578,8 @@ pub trait MessageReferenceAccess: Send + Sync + 'static {
+     /// Whether this principal can view the referenced entity now.
+     fn can_view<'a>(
+         &'a self,
+-        auth: &'a entity_access::domain::models::EntityAccessAuth,
+-        entity_type: entity_access::domain::models::EntityType,
++        auth: &'a entity_access_core::models::EntityAccessAuth,
++        entity_type: entity_access_core::models::EntityType,
+         entity_id: &'a str,
+     ) -> std::pin::Pin<Box<dyn Future<Output = Result<bool, MessageError>> + Send + 'a>>;
+ }
+@@ -589,8 +589,8 @@ pub struct DenyMessageReferences;
+ impl MessageReferenceAccess for DenyMessageReferences {
+     fn can_view<'a>(
+         &'a self,
+-        _: &'a entity_access::domain::models::EntityAccessAuth,
+-        _: entity_access::domain::models::EntityType,
++        _: &'a entity_access_core::models::EntityAccessAuth,
++        _: entity_access_core::models::EntityType,
+         _: &'a str,
+     ) -> std::pin::Pin<Box<dyn Future<Output = Result<bool, MessageError>> + Send + 'a>> {
+         Box::pin(async { Ok(false) })
+@@ -666,7 +666,7 @@ pub const CHANNEL_TIMELINE: TimelineSelection = TimelineSelection::new(
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct TimelineActivitySource {
+     /// Activity entity type that records facts about the parent.
+-    pub entity_type: activity::EntityType,
++    pub entity_type: activity_core::EntityType,
+     /// What is shown inline; anything else stays in the activity feed.
+     pub selection: TimelineSelection,
+ }
+@@ -676,7 +676,7 @@ pub struct TimelineActivitySource {
+ pub fn timeline_activity(parent: &MessageParent) -> Option<TimelineActivitySource> {
+     match parent {
+         MessageParent::Channel(_) => Some(TimelineActivitySource {
+-            entity_type: activity::EntityType::Channel,
++            entity_type: activity_core::EntityType::Channel,
+             selection: CHANNEL_TIMELINE,
+         }),
+         MessageParent::Document(_)
+@@ -689,9 +689,11 @@ pub fn timeline_activity(parent: &MessageParent) -> Option<TimelineActivitySourc
+ 
+ /// The timeline, if any, that shows this activity: the same declaration as
+ /// [`timeline_activity`], so live delivery and reads never disagree.
+-pub fn timeline_parent(activity: &activity::Activity) -> Option<MessageParent> {
++pub fn timeline_parent(activity: &activity_core::Activity) -> Option<MessageParent> {
+     let parent = match activity.entity_type {
+-        activity::EntityType::Channel => MessageParent::Channel(activity.entity_id.parse().ok()?),
++        activity_core::EntityType::Channel => {
++            MessageParent::Channel(activity.entity_id.parse().ok()?)
++        }
+         _ => return None,
+     };
+     let source = timeline_activity(&parent)?;
+diff --git a/crates/comms/messages/core/src/ports/test.rs b/crates/comms/messages/core/src/ports/test.rs
+index de778166caf..41326495742 100644
+--- a/crates/comms/messages/core/src/ports/test.rs
++++ b/crates/comms/messages/core/src/ports/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+-use activity::domain::models::NameChange;
+-use activity::{Action, Activity, Actor, CommonAction, DomainActivity, EntityType};
++use activity_core::models::NameChange;
++use activity_core::{Action, Activity, Actor, CommonAction, DomainActivity, EntityType};
+ 
+ const CHANNEL: Uuid = Uuid::from_u128(10);
+ 
+diff --git a/crates/comms/messages/core/src/service.rs b/crates/comms/messages/core/src/service.rs
+index 2f8260e41a8..abaa654051b 100644
+--- a/crates/comms/messages/core/src/service.rs
++++ b/crates/comms/messages/core/src/service.rs
+@@ -1,6 +1,6 @@
+ use super::{mentions::MessageReferenceKind, models::*, ports::*};
+ use channel_sender::ChannelSender;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AdminParticipantRole, CommentAccessLevel, EditAccessLevel, EntityAccessAuth,
+     EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole, OwnerAccessLevel,
+     RequiredPermission, ViewAccessLevel, ViewOnly,
+@@ -39,7 +39,7 @@ impl RequiredPermission for MessageWrite {
+ /// Shared message use cases. Parent management and delivery are separate capabilities.
+ #[derive(Clone)]
+ pub struct MessageService<R, E> {
+-    activity: Option<std::sync::Arc<dyn activity::domain::timeline::ActivityTimeline>>,
++    activity: Option<std::sync::Arc<dyn activity_core::timeline::ActivityTimeline>>,
+     repo: R,
+     events: E,
+     references: std::sync::Arc<dyn MessageReferenceAccess>,
+@@ -63,7 +63,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
+     /// Supply the activity owner's read boundary for mixed parent timelines.
+     pub fn with_activity(
+         mut self,
+-        activity: impl activity::domain::timeline::ActivityTimeline,
++        activity: impl activity_core::timeline::ActivityTimeline,
+     ) -> Self {
+         self.activity = Some(std::sync::Arc::new(activity));
+         self
+diff --git a/crates/comms/messages/core/src/service/test.rs b/crates/comms/messages/core/src/service/test.rs
+index 7960833c171..e688d80917e 100644
+--- a/crates/comms/messages/core/src/service/test.rs
++++ b/crates/comms/messages/core/src/service/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use chrono::Utc;
+-use entity_access::domain::models::{AccessLevel, EntityAccessAuth};
++use entity_access_core::models::{AccessLevel, EntityAccessAuth};
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ 
+@@ -357,7 +357,7 @@ fn reply_from(root: &Message, id: u128, sender: &str) -> Message {
+ fn access(user: &str, document: &str, level: AccessLevel) -> EntityAccessReceipt<MessageWrite> {
+     EntityAccessReceipt::try_new(
+         EntityAccessAuth::Authenticated(user.to_owned().try_into().unwrap()),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_id: document.into(),
+             entity_type: EntityType::Document,
+         },
+@@ -648,7 +648,7 @@ async fn receipt_for_another_parent_cannot_authorize_a_message() {
+ fn email_access_cannot_authorize_message_operations() {
+     let receipt = EntityAccessReceipt::<MessageWrite>::try_new(
+         EntityAccessAuth::Authenticated("macro|author@example.com".to_owned().try_into().unwrap()),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_id: Uuid::from_u128(1).to_string(),
+             entity_type: EntityType::EmailThread,
+         },
+@@ -816,12 +816,12 @@ fn post_input() -> PostMessage {
+ fn channel_access() -> EntityAccessReceipt<MessageWrite> {
+     EntityAccessReceipt::try_new_authenticated_user(
+         "macro|author@example.com".to_string().try_into().unwrap(),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_type: EntityType::Channel,
+             entity_id: Uuid::from_u128(20).to_string(),
+         },
+         EntityPermission::ChannelRole {
+-            role: entity_access::domain::models::ParticipantRole::Member,
++            role: entity_access_core::models::ParticipantRole::Member,
+         },
+     )
+     .unwrap()
+@@ -1086,7 +1086,7 @@ async fn partial_attachment_changes_preserve_unreplaced_body_mentions_and_attach
+ 
+ #[tokio::test]
+ async fn human_can_post_canonical_agent_mentions_on_documents_and_channels() {
+-    use entity_access::domain::models::{Entity, ParticipantRole};
++    use entity_access_core::models::{Entity, ParticipantRole};
+     for parent in [
+         MessageParent::parse("document", "doc").unwrap(),
+         MessageParent::Channel(Uuid::from_u128(20)),
+@@ -1178,7 +1178,7 @@ impl MessageMentionExtractor for RawBotMentions {
+ 
+ #[tokio::test]
+ async fn bot_posts_and_edits_extract_mentions_and_preserve_trusted_attribution_and_policy() {
+-    use entity_access::domain::models::{BotReceiptScope, Entity};
++    use entity_access_core::models::{BotReceiptScope, Entity};
+     for parent in [
+         MessageParent::parse("document", "doc").unwrap(),
+         MessageParent::Call(Uuid::from_u128(1)),
+@@ -1284,7 +1284,7 @@ async fn reconciling_an_unchanged_bot_reply_does_not_publish_a_second_completion
+     repo.message.sender_id = ChannelSender::new_from_bot(bot);
+     let receipt = EntityAccessReceipt::try_new_bot(
+         bot.into_storage_id(),
+-        entity_access::domain::models::BotReceiptScope::User {
++        entity_access_core::models::BotReceiptScope::User {
+             acting_user: "macro|author@example.com".to_string().try_into().unwrap(),
+         },
+         access("macro|author@example.com", "doc", AccessLevel::Comment)
+@@ -1317,7 +1317,7 @@ async fn reconciling_an_unchanged_bot_reply_does_not_publish_a_second_completion
+ fn bot_receipt() -> EntityAccessReceipt<MessageWrite> {
+     EntityAccessReceipt::try_new_bot(
+         bot_id::MACRO_AI_BOT_ID.into_storage_id(),
+-        entity_access::domain::models::BotReceiptScope::User {
++        entity_access_core::models::BotReceiptScope::User {
+             acting_user: "macro|author@example.com".to_string().try_into().unwrap(),
+         },
+         access("macro|author@example.com", "doc", AccessLevel::Comment)
+@@ -1704,24 +1704,24 @@ async fn display_only_mention_kinds_are_stored_without_authorization() {
+ }
+ 
+ #[derive(Clone)]
+-struct TimelineFacts(Vec<activity::domain::timeline::TimelineActivity>);
+-impl activity::domain::timeline::ActivityTimeline for TimelineFacts {
++struct TimelineFacts(Vec<activity_core::timeline::TimelineActivity>);
++impl activity_core::timeline::ActivityTimeline for TimelineFacts {
+     fn read<'a>(
+         &'a self,
+-        query: activity::domain::timeline::ActivityTimelineQuery,
++        query: activity_core::timeline::ActivityTimelineQuery,
+     ) -> std::pin::Pin<
+         Box<
+             dyn Future<
+                     Output = Result<
+-                        Vec<activity::domain::timeline::TimelineActivity>,
+-                        activity::domain::timeline::TimelineReadError,
++                        Vec<activity_core::timeline::TimelineActivity>,
++                        activity_core::timeline::TimelineReadError,
+                     >,
+                 > + Send
+                 + 'a,
+         >,
+     > {
+         Box::pin(async move {
+-            assert_eq!(query.entity_type, activity::EntityType::Channel);
++            assert_eq!(query.entity_type, activity_core::EntityType::Channel);
+             assert_eq!(query.entity_id, Uuid::from_u128(20).to_string());
+             assert_eq!(query.selection, CHANNEL_TIMELINE);
+             let mut rows: Vec<_> = self
+@@ -1752,16 +1752,16 @@ impl activity::domain::timeline::ActivityTimeline for TimelineFacts {
+ /// Records each activity read's limit, to show how much a window reads.
+ #[derive(Clone)]
+ struct CountedFacts(TimelineFacts, Arc<Mutex<Vec<u16>>>);
+-impl activity::domain::timeline::ActivityTimeline for CountedFacts {
++impl activity_core::timeline::ActivityTimeline for CountedFacts {
+     fn read<'a>(
+         &'a self,
+-        query: activity::domain::timeline::ActivityTimelineQuery,
++        query: activity_core::timeline::ActivityTimelineQuery,
+     ) -> std::pin::Pin<
+         Box<
+             dyn Future<
+                     Output = Result<
+-                        Vec<activity::domain::timeline::TimelineActivity>,
+-                        activity::domain::timeline::TimelineReadError,
++                        Vec<activity_core::timeline::TimelineActivity>,
++                        activity_core::timeline::TimelineReadError,
+                     >,
+                 > + Send
+                 + 'a,
+@@ -1775,29 +1775,27 @@ impl activity::domain::timeline::ActivityTimeline for CountedFacts {
+ /// A channel message with system activity at the given second offsets.
+ fn centered_channel(
+     offsets: impl IntoIterator<Item = i64>,
+-) -> (Repo, Vec<activity::domain::timeline::TimelineActivity>) {
++) -> (Repo, Vec<activity_core::timeline::TimelineActivity>) {
+     let mut repo = fixture();
+     repo.message.parent = MessageParent::Channel(Uuid::from_u128(20));
+     repo.state.anchor = None;
+     let facts = offsets
+         .into_iter()
+         .enumerate()
+-        .map(
+-            |(id, seconds)| activity::domain::timeline::TimelineActivity {
+-                id: Uuid::from_u128(1_000 + id as u128),
+-                actor_id: "macro|author@example.com".into(),
+-                occurred_at: repo.message.created_at + chrono::Duration::seconds(seconds),
+-                action: "picture_changed".into(),
+-                payload: None,
+-            },
+-        )
++        .map(|(id, seconds)| activity_core::timeline::TimelineActivity {
++            id: Uuid::from_u128(1_000 + id as u128),
++            actor_id: "macro|author@example.com".into(),
++            occurred_at: repo.message.created_at + chrono::Duration::seconds(seconds),
++            action: "picture_changed".into(),
++            payload: None,
++        })
+         .collect();
+     (repo, facts)
+ }
+ 
+ async fn around(
+     repo: &Repo,
+-    facts: Vec<activity::domain::timeline::TimelineActivity>,
++    facts: Vec<activity_core::timeline::TimelineActivity>,
+     limit: u16,
+ ) -> (MessageTimelinePage, Vec<u16>) {
+     let reads = Arc::new(Mutex::new(Vec::new()));
+@@ -1871,15 +1869,13 @@ async fn centered_mixed_timeline_preserves_anchor_and_pages_to_both_ends() {
+     let facts: Vec<_> = [-2, -1, 1, 2]
+         .into_iter()
+         .enumerate()
+-        .map(
+-            |(id, seconds)| activity::domain::timeline::TimelineActivity {
+-                id: Uuid::from_u128(100 + id as u128),
+-                actor_id: "macro|author@example.com".into(),
+-                occurred_at: repo.message.created_at + chrono::Duration::seconds(seconds),
+-                action: "picture_changed".into(),
+-                payload: None,
+-            },
+-        )
++        .map(|(id, seconds)| activity_core::timeline::TimelineActivity {
++            id: Uuid::from_u128(100 + id as u128),
++            actor_id: "macro|author@example.com".into(),
++            occurred_at: repo.message.created_at + chrono::Duration::seconds(seconds),
++            action: "picture_changed".into(),
++            payload: None,
++        })
+         .collect();
+     let service = MessageService::new(repo.clone(), Events::default())
+         .with_activity(TimelineFacts(facts.clone()));
+@@ -2238,10 +2234,10 @@ fn call_receipt<P: RequiredPermission>(
+     user: &str,
+     call_id: Uuid,
+     level: AccessLevel,
+-) -> Result<EntityAccessReceipt<P>, entity_access::domain::models::AccessError> {
++) -> Result<EntityAccessReceipt<P>, entity_access_core::models::AccessError> {
+     EntityAccessReceipt::try_new_authenticated_user(
+         user.to_owned().try_into().unwrap(),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_id: call_id.to_string(),
+             entity_type: EntityType::Call,
+         },
+diff --git a/crates/comms/messages/core/src/service/test/call_roots.rs b/crates/comms/messages/core/src/service/test/call_roots.rs
+index e951353dedc..9f2c75f318e 100644
+--- a/crates/comms/messages/core/src/service/test/call_roots.rs
++++ b/crates/comms/messages/core/src/service/test/call_roots.rs
+@@ -6,7 +6,7 @@ const CALLER: &str = "macro|caller@example.com";
+ fn channel_access(user: &str) -> EntityAccessReceipt<MessageWrite> {
+     EntityAccessReceipt::try_new(
+         EntityAccessAuth::Authenticated(user.to_owned().try_into().unwrap()),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_id: CHANNEL.to_string(),
+             entity_type: EntityType::Channel,
+         },
+diff --git a/crates/comms/messages/core/src/service/test/initiative.rs b/crates/comms/messages/core/src/service/test/initiative.rs
+index 7455aab0819..efc6626f495 100644
+--- a/crates/comms/messages/core/src/service/test/initiative.rs
++++ b/crates/comms/messages/core/src/service/test/initiative.rs
+@@ -7,7 +7,7 @@ fn project_access<P: RequiredPermission>(
+ ) -> EntityAccessReceipt<P> {
+     EntityAccessReceipt::try_new_authenticated_user(
+         user.to_owned().try_into().unwrap(),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_type: EntityType::Initiative,
+             entity_id: id.to_string(),
+         },
+diff --git a/crates/comms/messages/core/src/service/timeline.rs b/crates/comms/messages/core/src/service/timeline.rs
+index b82c182de42..344dabf0e13 100644
+--- a/crates/comms/messages/core/src/service/timeline.rs
++++ b/crates/comms/messages/core/src/service/timeline.rs
+@@ -1,6 +1,6 @@
+ //! Merge independently owned, bounded sources under one chronological cursor.
+ use super::*;
+-use activity::domain::timeline::{ActivityTimelineQuery, TimelineActivity};
++use activity_core::timeline::{ActivityTimelineQuery, TimelineActivity};
+ 
+ #[cfg(test)]
+ mod test;
+diff --git a/crates/comms/messages/outbound/AGENTS.md b/crates/comms/messages/outbound/AGENTS.md
+index 8fdc73a20cb..1258f604cd6 100644
+--- a/crates/comms/messages/outbound/AGENTS.md
++++ b/crates/comms/messages/outbound/AGENTS.md
+@@ -7,6 +7,8 @@ Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ad
+ ## Boundaries
+ 
+ - Depends on: `messages_core`.
++- SQLx AccessLevel codecs are private to the discussion-context adapter; public
++  signatures retain the canonical entity-access type through exhaustive conversions.
+ - Used by: the `messages` facade and composition roots.
+ 
+ ## Checks
+diff --git a/crates/comms/messages/outbound/Cargo.toml b/crates/comms/messages/outbound/Cargo.toml
+index 30b015eaa18..f73c056e14a 100644
+--- a/crates/comms/messages/outbound/Cargo.toml
++++ b/crates/comms/messages/outbound/Cargo.toml
+@@ -9,7 +9,6 @@ ai_tools = ["ports", "messages_core/ai_tools"]
+ annotations = ["dep:shared_types", "ports", "messages_core/annotations"]
+ broker = [
+   "dep:macro_event_broker",
+-  "dep:macro_event_topics",
+   "ports",
+   "messages_core/broker",
+ ]
+@@ -38,7 +37,7 @@ outbound = [
+   "messages_core/outbound",
+ ]
+ ports = ["entity_access/ports", "messages_core/ports"]
+-schema = ["channel_sender/schema", "dep:utoipa", "messages_core/schema"]
++schema = ["channel_sender/schema", "messages_core/schema"]
+ test-utils = ["ports", "messages_core/test-utils"]
+ 
+ [dependencies]
+@@ -50,7 +49,6 @@ connection_gateway_client = { workspace = true, optional = true }
+ entity_access = { workspace = true, features = ["ports"] }
+ entity_kind = { workspace = true, optional = true }
+ macro_event_broker = { workspace = true, optional = true }
+-macro_event_topics = { workspace = true, optional = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true, optional = true }
+ message_id = { workspace = true }
+@@ -67,7 +65,6 @@ shared_types = { workspace = true, optional = true }
+ sqlx = { workspace = true, optional = true }
+ system_properties = { workspace = true, optional = true }
+ tracing = { workspace = true }
+-utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+diff --git a/crates/comms/messages/outbound/src/broker.rs b/crates/comms/messages/outbound/src/broker.rs
+index 4b65c32950a..d615edfcf80 100644
+--- a/crates/comms/messages/outbound/src/broker.rs
++++ b/crates/comms/messages/outbound/src/broker.rs
+@@ -1,112 +1,17 @@
+ //! Broker envelopes and publication for committed message facts.
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
+-use macro_event_topics::MacroMessagesTopic;
++use macro_event_broker::MacroEvent;
+ use messages_core::events::{
+     MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
+     MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
+ };
+-use serde::{Deserialize, Serialize};
++#[cfg(test)]
+ use uuid::Uuid;
+ 
+ #[cfg(test)]
+ mod test;
+ 
+-/// Lifecycle events for the common message service, one per committed fact.
+-/// Reactions and typing never reach the topic.
+-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+-#[serde(tag = "event_type", content = "metadata")]
+-pub enum MessageTopicEvent {
+-    /// A user or bot posted a root or reply.
+-    #[serde(rename = "message.posted")]
+-    Posted(MessagePostedMetadata),
+-    /// A message's content was patched.
+-    #[serde(rename = "message.patched")]
+-    Patched(MessagePatchedMetadata),
+-    /// A message was tombstoned.
+-    #[serde(rename = "message.deleted")]
+-    Deleted(MessageDeletedMetadata),
+-    /// An entity (user, bot, document, …) was mentioned in a posted message.
+-    #[serde(rename = "message.mentioned")]
+-    Mentioned(MessageMentionedMetadata),
+-    /// Attachments were added to a message.
+-    #[serde(rename = "message.attachment_created")]
+-    AttachmentCreated(MessageAttachmentCreatedMetadata),
+-    /// Attachments were removed from a message.
+-    #[serde(rename = "message.attachment_removed")]
+-    AttachmentRemoved(MessageAttachmentRemovedMetadata),
+-}
+-
+-impl TopicEvent for MessageTopicEvent {
+-    type Topic = MacroMessagesTopic;
+-    const SCHEMA_VERSION: u8 = 1;
+-}
+-
+-/// Message facts keyed by thread root to preserve conversation ordering.
+-#[derive(Debug, Clone)]
+-pub struct MessageMacroEvent {
+-    key: String,
+-    event: Event<MessageTopicEvent>,
+-}
+-
+-impl MessageMacroEvent {
+-    fn new(root_id: Uuid, event: MessageTopicEvent) -> Self {
+-        Self {
+-            key: root_id.to_string(),
+-            event: Event::new(event),
+-        }
+-    }
+-
+-    /// Wrap a persisted post for publication.
+-    pub fn posted(metadata: MessagePostedMetadata) -> Self {
+-        Self::new(metadata.root_id, MessageTopicEvent::Posted(metadata))
+-    }
+-
+-    /// Wrap a persisted content edit for publication.
+-    pub fn patched(metadata: MessagePatchedMetadata) -> Self {
+-        Self::new(metadata.root_id, MessageTopicEvent::Patched(metadata))
+-    }
+-
+-    /// Wrap a persisted tombstone for publication.
+-    pub fn deleted(metadata: MessageDeletedMetadata) -> Self {
+-        Self::new(metadata.root_id, MessageTopicEvent::Deleted(metadata))
+-    }
+-
+-    /// Wrap one mentioned entity for publication.
+-    pub fn mentioned(metadata: MessageMentionedMetadata) -> Self {
+-        Self::new(metadata.root_id, MessageTopicEvent::Mentioned(metadata))
+-    }
+-
+-    /// Wrap added attachments for publication.
+-    pub fn attachment_created(metadata: MessageAttachmentCreatedMetadata) -> Self {
+-        Self::new(
+-            metadata.root_id,
+-            MessageTopicEvent::AttachmentCreated(metadata),
+-        )
+-    }
+-
+-    /// Wrap removed attachments for publication.
+-    pub fn attachment_removed(metadata: MessageAttachmentRemovedMetadata) -> Self {
+-        Self::new(
+-            metadata.root_id,
+-            MessageTopicEvent::AttachmentRemoved(metadata),
+-        )
+-    }
+-}
+-
+-impl MacroEvent for MessageMacroEvent {
+-    type EventPayload = MessageTopicEvent;
+-    fn key(&self) -> &str {
+-        &self.key
+-    }
+-    fn event(&self) -> &Event<Self::EventPayload> {
+-        &self.event
+-    }
+-    fn from_event(key: String, event: Event<Self::EventPayload>) -> Self {
+-        Self { key, event }
+-    }
+-}
++pub use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+ 
+ /// Publishes committed message facts to the common event stream.
+ #[derive(Clone)]
+diff --git a/crates/comms/messages/outbound/src/pg_discussion_context.rs b/crates/comms/messages/outbound/src/pg_discussion_context.rs
+index 157698c1ff6..8af19589062 100644
+--- a/crates/comms/messages/outbound/src/pg_discussion_context.rs
++++ b/crates/comms/messages/outbound/src/pg_discussion_context.rs
+@@ -1,3 +1,4 @@
++use self::sql_types::AccessLevel;
+ use messages_core::{
+     delivery::{DiscussionContext, DiscussionContextReader},
+     models::MessageParent,
+@@ -6,6 +7,8 @@ use messages_core::{
+ use sqlx::PgPool;
+ use uuid::Uuid;
+ 
++mod sql_types;
++
+ /// Parent metadata and discussion audience facts from MacroDB.
+ #[derive(Clone)]
+ pub struct PgDiscussionContext(pub PgPool);
+@@ -220,7 +223,7 @@ impl DiscussionContextReader for PgDiscussionContext {
+                 let row = sqlx::query!(r#"SELECT d.name, d.owner, d."fileType" AS file_type,
+                     (SELECT sp."linkShareAccessLevel"::"AccessLevel" FROM "DocumentPermission" dp
+                         JOIN "SharePermission" sp ON sp.id = dp."sharePermissionId"
+-                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: entity_access::domain::models::AccessLevel",
++                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: AccessLevel",
+                     EXISTS (SELECT 1 FROM document_sub_type s WHERE s.document_id = d.id AND s.sub_type = 'task') AS "is_task!"
+                     FROM "Document" d WHERE d.id = $1 AND d."deletedAt" IS NULL"#, parent.entity_id())
+                     .fetch_one(&self.0).await?;
+@@ -232,7 +235,7 @@ impl DiscussionContextReader for PgDiscussionContext {
+                     participants: vec![],
+                     assignees: vec![],
+                     sender_profile_picture: None,
+-                    link_share_access: row.link_share_access,
++                    link_share_access: row.link_share_access.map(Into::into),
+                 }
+             }
+             MessageParent::Channel(_) | MessageParent::Call(_) => {
+@@ -275,7 +278,7 @@ impl messages_core::delivery::DiscussionMentionSharing for PgDiscussionContext {
+                 WHERE dp."documentId" = $1::uuid::text AND sp."linkShare" IN ('PUBLIC', 'TEAM')
+                     AND sp."linkShareAccessLevel"::"AccessLevel" = $3 AND d."deletedAt" IS NULL)
+             ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL DO NOTHING"#,
+-            document, &users, level as _).execute(&self.0).await?;
++            document, &users, AccessLevel::from(level) as _).execute(&self.0).await?;
+         Ok(())
+     }
+ }
+diff --git a/crates/comms/messages/outbound/src/pg_discussion_context/sql_types.rs b/crates/comms/messages/outbound/src/pg_discussion_context/sql_types.rs
+new file mode 100644
+index 00000000000..b881f8892e7
+--- /dev/null
++++ b/crates/comms/messages/outbound/src/pg_discussion_context/sql_types.rs
+@@ -0,0 +1,32 @@
++use entity_access::domain::models::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
+diff --git a/crates/comms/messages/src/lib.rs b/crates/comms/messages/src/lib.rs
+index 1de8c45344b..25517c02247 100644
+--- a/crates/comms/messages/src/lib.rs
++++ b/crates/comms/messages/src/lib.rs
+@@ -2,7 +2,7 @@
+ //! Facade over the split `messages` crates, kept so imports such as
+ //! `messages::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+-//! - `messages_core`: the domain: models, ports and services. No I/O.
++//! - `messages_core`: the domain: models, ports and services. No direct adapter I/O.
+ //! - `messages_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //! - `messages_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
+diff --git a/docs/design/crm-references-scope.md b/docs/design/crm-references-scope.md
+index 2a06707b727..2fbf684ff6f 100644
+--- a/docs/design/crm-references-scope.md
++++ b/docs/design/crm-references-scope.md
+@@ -41,7 +41,7 @@ for the task's property/reference union.
+ | Tasks | `features/crm/record-tasks-adapter.tsx` passes a single `TaskReferenceScope`. `features/tasks-view/queries/use-tasks-query.ts` filters fetched, local-search, continuation, and optimistic rows through property-only membership. A server-only fix would still lose mention-only tasks. `task-query.ts` and `task-search.ts` also encode the single property constraint. |
+ | References UI | `lib/core/component/References.tsx` reads an unpaginated attachment-reference endpoint. Its generic-reference navigation only opens documents. It cannot represent the complete associated-item contract as-is. |
+ | Existing reference reads | `crates/comms/channels/outbound/src/pg_channels_repo.rs::get_attachment_references` reads `comms_attachments` and `comms_entity_mentions`. Channel rows check active membership and deleted messages; comment rows (messages on documents, initiatives, CRM records, and calls) are authorized per parent in the domain service through `CommentParentAccess`. The generic-source SQL has no viewer/source ACL predicate; the service forwards those results. Do not expose that raw result as an authorized CRM feed. |
+-| CRM mention vocabulary | `packages/lexical-core/utils/mentions.ts`, the editor mention plugin, and `crates/comms/messages/src/domain/mentions.rs` already recognize `crm_company` and `crm_contact`. The reference lookup passes unknown type strings through, so a blanket claim that the backend cannot accept CRM targets is inaccurate. |
++| CRM mention vocabulary | `packages/lexical-core/utils/mentions.ts`, the editor mention plugin, and `crates/comms/messages/core/src/mentions.rs` already recognize `crm_company` and `crm_contact`. The reference lookup passes unknown type strings through, so a blanket claim that the backend cannot accept CRM targets is inaccurate. |
+ | Document mention recording | In `MentionsMenu/utils/mentionHandlers.ts`, CRM contacts return after inserting a chip without calling `trackMention`; company selection falls through to tracking the target as `document`. These are concrete gaps in this insertion path. The backend document-creation tracker can separately extract canonical CRM types, so audit creation, editing, paste, and removal instead of assuming every path fails identically. |
+ | Soup architecture | `crates/search/item_filters/src/ast.rs` has property filters but no cross-entity incoming-reference/CRM-association selector. Soup fans out to other domain services; its SQL is not the only candidate source. Property-based pruning can skip sources that have references but no matching property rows. |
+ | Transport and cache | Additions must reach REST `ApiEntityFilterAst`, `graphql_soup_filter_input`, the shared frontend GraphQL AST compiler, grouped queries, cursors, and generated schemas. `useSoupAstItemsQuery` can choose either transport. |
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index 84d8796bd76..2c93ff70a4c 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -309,11 +309,12 @@ appear in Home or Recent; say so in the PR.
+ 
+ ## 10. Discussions and notifications (optional)
+ 
+-- **Parent:** a `MessageParent` variant in `crates/comms/messages/src/domain/models.rs`
++- **Parent:** a `MessageParent` variant in `crates/types/message_parent/src/lib.rs`
++  (re-exported by `messages_core::models`)
+   and a migration widening the parent-type CHECK (two-step, section 2). The
+   compiler then walks you through `crates/comms/messages`, `agent_trigger`,
+   `agent_harness`, `agent_session`, `channel_bots`, and `macrod`.
+-  The discussion-parent authorization in `crates/comms/messages/src/domain/service.rs`
++  The discussion-parent authorization in `crates/comms/messages/core/src/service.rs`
+   ends in a `Forbidden` arm.
+ - **Not caught by the compiler:** the zod enum in
+   `services/lexical-service/src/endpoints/agent-context.ts` and
+@@ -322,7 +323,7 @@ appear in Home or Recent; say so in the PR.
+ - **Notifications:** a metadata module in `crates/notifications/model_notifications/src/metadata/`
+   with its `define_notif_event!` variant, a GraphQL event in
+   `crates/graphql/graphql_notification/src/notification_event/`, the sender in
+-  `crates/comms/messages/src/outbound/notification_sender.rs`, and
++  `crates/comms/messages/outbound/src/notification_sender.rs`, and
+   `BLOCKABLE_NOTIFICATIONS` in `services/notification_service/src/api/user_notification.rs`.
+   The web list in `apps/web/src/features/notifications/notification-event-catalog.ts`
+   must match it by hand.
+@@ -336,8 +337,8 @@ Four vocabularies must agree:
+ 1. `packages/lexical-core/utils/mentions.ts` (block name to reference type). Its
+    match ends in `P._ => 'document'`, so a missing kind becomes a document.
+ 2. `packages/lexical-core/utils/message-references.ts` (allowed reference kinds).
+-3. `crates/comms/messages/src/domain/mentions.rs` `MessageReferenceKind` and the
+-   reference authorization in `crates/comms/messages/src/domain/service.rs`. Unknown
++3. `crates/comms/messages/core/src/mentions.rs` `MessageReferenceKind` and the
++   reference authorization in `crates/comms/messages/core/src/service.rs`. Unknown
+    kinds are stored without an access check.
+ 4. `crates/comms/channels/core/src/models.rs` `ReferencedShareItemType` and
+    `reference_sharing.rs`. **`grant_level` defaults any kind to View**, so
+diff --git a/docs/guides/add-kafka-event.md b/docs/guides/add-kafka-event.md
+index 458af6dede7..07bb9f4ce99 100644
+--- a/docs/guides/add-kafka-event.md
++++ b/docs/guides/add-kafka-event.md
+@@ -15,7 +15,7 @@ section below is one place, in order; past misses are called out inline.
+ | Adding | Copy | Why |
+ | --- | --- | --- |
+ | A topic | The `macro.messages` registration: `crates/platform/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
+-| Events on a topic | `crates/integrations/github_pull_requests/src/broker.rs` (one variant), `crates/comms/messages/src/outbound/broker.rs` (several) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
++| Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` (one variant), `crates/comms/messages/core/src/events.rs` (several envelopes), `crates/comms/messages/outbound/src/broker.rs` (publication) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
+ | A durable consumer | `crates/databases/crm/src/inbound/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
+ | An at-least-once consumer that must not skip | `crates/integrations/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
+ | A per-process fan-out (GraphQL subscription, SSE) | `crates/agents/agent_session_realtime/src/outbound/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
+@@ -79,7 +79,7 @@ Put the types next to the domain that owns the fact
+   There is no outbox; delivery is at most once relative to the write.
+ - Tests: a recording `MacroEventBroker` that captures topic, key, and
+   `serde_json::to_value(event.event())`, asserting the full JSON literal
+-  (`crates/comms/messages/src/outbound/broker/test.rs`). That literal is the wire
++  (`crates/comms/messages/outbound/src/broker/test.rs`). That literal is the wire
+   contract.
+ 
+ ## 4. Wire a real broker into every composition root

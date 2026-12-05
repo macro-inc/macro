@@ -1,0 +1,24 @@
+[package]
+name = "import_clickup"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-trait = { workspace = true }
+chrono = { workspace = true }
+http = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+import_tracker_core = {workspace = true, default-features = false}
+import_tracker_outbound = {workspace = true, default-features = false}
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+
+[dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
+tokio = { workspace = true, features = ["test-util"] }

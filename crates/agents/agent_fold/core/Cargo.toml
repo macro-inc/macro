@@ -1,0 +1,34 @@
+[package]
+edition = "2024"
+name = "agent_fold_core"
+publish = false
+version = "0.1.0"
+
+[features]
+test-utils = ["agent_session_id/test-utils"]
+
+[dependencies]
+agent-client-protocol = { workspace = true }
+agent_runtime_protocol_core = { workspace = true }
+agent_session_id = { workspace = true }
+chrono = { workspace = true }
+dynamic_ui = { workspace = true }
+html-escape = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+nom = { workspace = true }
+non_empty = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = {workspace = true, features = ["derive", "serde_json"]}
+specta-typescript = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+agent_session_id = { workspace = true, features = ["test-utils"] }
+insta = { version = "1.48.0", features = ["glob"] }
+tokio = { workspace = true }

@@ -1,0 +1,342 @@
+diff --git a/crates/ai/universal_input/AGENTS.md b/crates/ai/universal_input/AGENTS.md
+index 22362b2dfe7..fd251c08558 100644
+--- a/crates/ai/universal_input/AGENTS.md
++++ b/crates/ai/universal_input/AGENTS.md
+@@ -10,13 +10,13 @@ the due date read from an email thread for Focus.
+   `domain/search.rs` selects search type before extracting its supported facets.
+   Extraction schemas and field names derive from the typed search response models;
+   every model field requires guidance, enforced by tests. Providers share the
+-  per-type query prompts (`prompts/extract_search_query_prompt.txt`, the
++  per-type query prompts (`core/prompts/extract_search_query_prompt.txt`, the
+   unfiltered one, and the document one) so filter-only searches have no query.
+   Person fields return first-person words as the draft writes them (me, my, I),
+   because the Clairic extractor only returns words the draft contains; the web
+   reads them as the viewer.
+-- `prompts/` holds classification questions and all extraction instructions, including typed field guidance
+-  and temporal task/output instructions; see `prompts/README.md` for the file map.
++- `core/prompts/` holds classification questions and all extraction instructions, including typed field guidance
++  and temporal task/output instructions; see `core/prompts/README.md` for the file map.
+ - `outbound/src/lib.rs` implements the field-extraction port through the shared
+   model router; `outbound/clairic.rs` implements Cloudflare typed content extraction,
+   rejects search field claims that reuse source occurrences, and
+diff --git a/crates/ai/universal_input/Cargo.toml b/crates/ai/universal_input/Cargo.toml
+index 1c98594dc5f..c72774735c6 100644
+--- a/crates/ai/universal_input/Cargo.toml
++++ b/crates/ai/universal_input/Cargo.toml
+@@ -6,19 +6,16 @@ publish = false
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
++universal_input_core = { workspace = true, default-features = false }
++universal_input_inbound = { workspace = true, default-features = false }
++universal_input_outbound = { workspace = true, default-features = false }
++
++[dev-dependencies]
+ ai_billing = { workspace = true }
+ ai_usage = { workspace = true }
+ chrono = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true, features = ["preserve_order"] }
+-universal_input_core = { workspace = true, default-features = false }
+-universal_input_inbound = { workspace = true, default-features = false }
+-universal_input_outbound = { workspace = true, default-features = false }
+ uuid = { workspace = true }
+-
+-[dev-dependencies]
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+-
+-[build-dependencies]
+-sha2 = { workspace = true }
+diff --git a/crates/ai/universal_input/README.md b/crates/ai/universal_input/README.md
+index 1d0bfe7c957..ea9b1381e4a 100644
+--- a/crates/ai/universal_input/README.md
++++ b/crates/ai/universal_input/README.md
+@@ -19,7 +19,7 @@ submission uses the existing destination services and their permission
+ checks. The domain service validates input and checks AI admission before calling
+ either provider. Usage is recorded through the shared recorder.
+ 
+-All extraction instructions live in [prompts/](prompts/README.md): shared and
++All extraction instructions live in [core/prompts/](core/prompts/README.md): shared and
+ intent-specific guidance, individual Clairic fields, and temporal instructions.
+ Rust embeds these files and assembles them with schemas and task-property data.
+ 
+diff --git a/crates/ai/universal_input/core/Cargo.toml b/crates/ai/universal_input/core/Cargo.toml
+index 5a9e3c5a1db..2ae1c7d3060 100644
+--- a/crates/ai/universal_input/core/Cargo.toml
++++ b/crates/ai/universal_input/core/Cargo.toml
+@@ -6,12 +6,12 @@ publish = false
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-ai_billing = { workspace = true }
+-ai_usage = { workspace = true }
++ai_billing_core = { workspace = true }
++ai_usage_core = { workspace = true }
+ chrono = { workspace = true }
+ chrono-tz = { workspace = true }
+ futures = { workspace = true }
+-jev_classifier = { workspace = true }
++jev_classifier_core = { workspace = true }
+ macro_user_id = { workspace = true }
+ schemars = { workspace = true }
+ serde = { workspace = true }
+@@ -23,3 +23,6 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
++
++[build-dependencies]
++sha2 = { workspace = true }
+diff --git a/crates/ai/universal_input/build.rs b/crates/ai/universal_input/core/build.rs
+similarity index 79%
+rename from crates/ai/universal_input/build.rs
+rename to crates/ai/universal_input/core/build.rs
+index 550544b6f2f..15f605c8352 100644
+--- a/crates/ai/universal_input/build.rs
++++ b/crates/ai/universal_input/core/build.rs
+@@ -23,8 +23,14 @@ fn sources(directory: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
+ 
+ fn main() -> io::Result<()> {
+     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
++    // The recipe covers the whole family: this core and its adapter crates.
++    let family = root
++        .parent()
++        .ok_or_else(|| io::Error::other("core has no family directory"))?;
+     println!("cargo:rerun-if-changed=prompts");
+     println!("cargo:rerun-if-changed=src");
++    println!("cargo:rerun-if-changed=../inbound/src");
++    println!("cargo:rerun-if-changed=../outbound/src");
+     let mut files = fs::read_dir(root.join("prompts"))?
+         .map(|entry| entry.map(|entry| entry.path()))
+         .collect::<io::Result<Vec<_>>>()?;
+@@ -43,12 +49,14 @@ fn main() -> io::Result<()> {
+     let prompt_version = format!("{:x}", hash.finalize());
+     println!("cargo:rustc-env=UNIVERSAL_INPUT_PROMPT_VERSION={prompt_version}");
+     let mut files = vec![root.join("build.rs")];
+-    sources(&root.join("src"), &mut files)?;
++    for part in ["core", "inbound", "outbound"] {
++        sources(&family.join(part).join("src"), &mut files)?;
++    }
+     files.sort();
+     let mut hash = Sha256::new();
+     hash.update(prompt_version);
+     for file in files {
+-        let relative = file.strip_prefix(root).map_err(io::Error::other)?;
++        let relative = file.strip_prefix(family).map_err(io::Error::other)?;
+         hash.update(relative.as_os_str().as_encoded_bytes());
+         hash.update([0]);
+         hash.update(fs::read(file)?);
+diff --git a/crates/ai/universal_input/core/src/fallback.rs b/crates/ai/universal_input/core/src/fallback.rs
+index a00ea6e7775..d0b0bf55795 100644
+--- a/crates/ai/universal_input/core/src/fallback.rs
++++ b/crates/ai/universal_input/core/src/fallback.rs
+@@ -1,6 +1,6 @@
+ //! Extraction failover policy, independent of provider implementations.
+ use super::{ExtractInputRequest, FieldExtractor, InputError, InputIntent, InputSuggestions};
+-use ai_usage::UsageContext;
++use ai_usage_core::UsageContext;
+ use std::future::Future;
+ 
+ #[cfg(test)]
+diff --git a/crates/ai/universal_input/core/src/fallback/test.rs b/crates/ai/universal_input/core/src/fallback/test.rs
+index 5eaf36cf61a..88216062ce3 100644
+--- a/crates/ai/universal_input/core/src/fallback/test.rs
++++ b/crates/ai/universal_input/core/src/fallback/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use ai_usage::AiFeature;
++use ai_usage_core::AiFeature;
+ use std::sync::{Arc, Mutex};
+ 
+ struct Extractor {
+@@ -148,9 +148,11 @@ async fn does_not_bypass_admission_denial_with_a_fallback() {
+         Some(Extractor {
+             calls: calls.clone(),
+             result: || {
+-                Err(InputError::Admission(ai_billing::AiAdmissionError::Denied(
+-                    ai_billing::DenyReason::AllowanceExhausted,
+-                )))
++                Err(InputError::Admission(
++                    ai_billing_core::AiAdmissionError::Denied(
++                        ai_billing_core::DenyReason::AllowanceExhausted,
++                    ),
++                ))
+             },
+         }),
+         Extractor {
+diff --git a/crates/ai/universal_input/core/src/lib.rs b/crates/ai/universal_input/core/src/lib.rs
+index d70d86f3395..1aae08f5e8d 100644
+--- a/crates/ai/universal_input/core/src/lib.rs
++++ b/crates/ai/universal_input/core/src/lib.rs
+@@ -5,10 +5,10 @@
+ 
+ use std::{future::Future, sync::Arc};
+ 
+-use ai_billing::{AiAdmissionError, AiAdmissionService};
+-use ai_usage::{AiFeature, UsageContext};
++use ai_billing_core::{AiAdmissionError, AiAdmissionService};
++use ai_usage_core::{AiFeature, UsageContext};
+ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
+-use jev_classifier::domain::{YesNoClassifier, YesNoQuestion};
++use jev_classifier_core::{YesNoClassifier, YesNoQuestion};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+@@ -49,7 +49,8 @@ pub enum InputIntent {
+ }
+ 
+ impl InputIntent {
+-    pub(crate) fn telemetry_name(self) -> &'static str {
++    /// The intent's label on spans.
++    pub fn telemetry_name(self) -> &'static str {
+         match self {
+             Self::Ai => "ai",
+             Self::Search => "search",
+@@ -231,7 +232,8 @@ pub enum InputError {
+ }
+ 
+ impl InputError {
+-    pub(crate) fn telemetry_kind(&self) -> &'static str {
++    /// The error's bounded label on spans.
++    pub fn telemetry_kind(&self) -> &'static str {
+         match self {
+             Self::InvalidText => "invalid_text",
+             Self::InvalidTimeZone => "invalid_timezone",
+@@ -430,4 +432,5 @@ fn validate_text(text: &str) -> Result<(), InputError> {
+     Ok(())
+ }
+ 
+-mod telemetry;
++/// Build-time prompt and recipe versions and extraction-failure telemetry shared with the adapters.
++pub mod telemetry;
+diff --git a/crates/ai/universal_input/core/src/search.rs b/crates/ai/universal_input/core/src/search.rs
+index 63de1ded036..eb099cbce1f 100644
+--- a/crates/ai/universal_input/core/src/search.rs
++++ b/crates/ai/universal_input/core/src/search.rs
+@@ -1,6 +1,6 @@
+ //! Select a search type before extracting only the filters supported by that type.
+ use super::{ExtractInputRequest, FieldExtractor, InputError, InputIntent, InputSuggestions};
+-use ai_usage::UsageContext;
++use ai_usage_core::UsageContext;
+ use schemars::{JsonSchema, generate::SchemaSettings};
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+diff --git a/crates/ai/universal_input/core/src/search/test.rs b/crates/ai/universal_input/core/src/search/test.rs
+index 4db01fc20f7..6af99ff4e02 100644
+--- a/crates/ai/universal_input/core/src/search/test.rs
++++ b/crates/ai/universal_input/core/src/search/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use ai_usage::AiFeature;
++use ai_usage_core::AiFeature;
+ use std::sync::Mutex;
+ 
+ struct Extractor {
+diff --git a/crates/ai/universal_input/core/src/telemetry.rs b/crates/ai/universal_input/core/src/telemetry.rs
+index ff36913dd76..63a98498239 100644
+--- a/crates/ai/universal_input/core/src/telemetry.rs
++++ b/crates/ai/universal_input/core/src/telemetry.rs
+@@ -1,10 +1,14 @@
+ use crate::InputError;
+ 
+ // Build-generated content hash, not runtime configuration or a caller-supplied label.
+-pub(crate) const PROMPT_VERSION: &str = env!("UNIVERSAL_INPUT_PROMPT_VERSION");
+-pub(crate) const RECIPE_VERSION: &str = env!("UNIVERSAL_INPUT_RECIPE_VERSION");
++/// Hash of the prompt templates.
++pub const PROMPT_VERSION: &str = env!("UNIVERSAL_INPUT_PROMPT_VERSION");
++/// Hash of the prompts and the family's sources.
++pub const RECIPE_VERSION: &str = env!("UNIVERSAL_INPUT_RECIPE_VERSION");
+ 
+-pub(crate) enum ExtractionFailure {
++/// Why an extraction failed, recorded on the span.
++#[allow(missing_docs)]
++pub enum ExtractionFailure {
+     Timeout,
+     Transport,
+     HttpStatus,
+@@ -38,7 +42,8 @@ impl ExtractionFailure {
+     }
+ }
+ 
+-pub(crate) fn extraction_failure(reason: ExtractionFailure) -> InputError {
++/// Records `reason` on the current span and returns the extraction error.
++pub fn extraction_failure(reason: ExtractionFailure) -> InputError {
+     tracing::Span::current().record("input.failure", reason.label());
+     InputError::Extraction
+ }
+diff --git a/crates/ai/universal_input/core/src/temporal.rs b/crates/ai/universal_input/core/src/temporal.rs
+index 24f99dba818..34bc7efc39d 100644
+--- a/crates/ai/universal_input/core/src/temporal.rs
++++ b/crates/ai/universal_input/core/src/temporal.rs
+@@ -5,7 +5,7 @@ pub mod thread_due_date;
+ pub use models::*;
+ 
+ use super::{ExtractInputRequest, FieldExtractor, InputError, InputIntent, InputSuggestions};
+-use ai_usage::UsageContext;
++use ai_usage_core::UsageContext;
+ use std::future::Future;
+ 
+ /// Extract scheduling facts without calculating dates, defaults or end timestamps.
+diff --git a/crates/ai/universal_input/core/src/temporal/test.rs b/crates/ai/universal_input/core/src/temporal/test.rs
+index a0b4dfe2df2..dab620894e1 100644
+--- a/crates/ai/universal_input/core/src/temporal/test.rs
++++ b/crates/ai/universal_input/core/src/temporal/test.rs
+@@ -53,7 +53,7 @@ async fn field_and_temporal_ports_run_concurrently_before_domain_resolution() {
+         std::time::Duration::from_secs(1),
+         extractor.extract(
+             &input,
+-            UsageContext::system(ai_usage::AiFeature::DynamicCompletionsApi),
++            UsageContext::system(ai_usage_core::AiFeature::DynamicCompletionsApi),
+         ),
+     )
+     .await
+diff --git a/crates/ai/universal_input/core/src/temporal/thread_due_date.rs b/crates/ai/universal_input/core/src/temporal/thread_due_date.rs
+index 26ac26c2b43..b124c188257 100644
+--- a/crates/ai/universal_input/core/src/temporal/thread_due_date.rs
++++ b/crates/ai/universal_input/core/src/temporal/thread_due_date.rs
+@@ -4,8 +4,8 @@
+ //! dates cost more than missing ones, so anything uncertain resolves to no date.
+ use super::{DateExpression, WeekRelation, resolve};
+ use crate::InputError;
+-use ai_billing::AiAdmissionService;
+-use ai_usage::{AiFeature, UsageContext};
++use ai_billing_core::AiAdmissionService;
++use ai_usage_core::{AiFeature, UsageContext};
+ use chrono::NaiveDate;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use schemars::JsonSchema;
+diff --git a/crates/ai/universal_input/core/src/temporal/thread_due_date/test.rs b/crates/ai/universal_input/core/src/temporal/thread_due_date/test.rs
+index 744ed7d162a..90b469ef882 100644
+--- a/crates/ai/universal_input/core/src/temporal/thread_due_date/test.rs
++++ b/crates/ai/universal_input/core/src/temporal/thread_due_date/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::temporal::Weekday;
+-use ai_billing::DisabledAiAdmissionService;
++use ai_billing_core::DisabledAiAdmissionService;
+ use serde_json::json;
+ use std::sync::Mutex;
+ 
+diff --git a/crates/ai/universal_input/core/src/test.rs b/crates/ai/universal_input/core/src/test.rs
+index 14fb50b7b01..696019d7e19 100644
+--- a/crates/ai/universal_input/core/src/test.rs
++++ b/crates/ai/universal_input/core/src/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+-use ai_billing::{DenyReason, DisabledAiAdmissionService};
+-use jev_classifier::domain::{JevError, Probability};
++use ai_billing_core::{DenyReason, DisabledAiAdmissionService};
++use jev_classifier_core::{JevError, Probability};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+ struct Classifier(Arc<AtomicUsize>);
+@@ -100,7 +100,7 @@ impl AiAdmissionService for Denied {
+         &'a self,
+         _: &'a MacroUserIdStr<'_>,
+         _: AiFeature,
+-    ) -> ai_billing::AdmissionFuture<'a> {
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         Box::pin(async { Err(AiAdmissionError::Denied(DenyReason::AllowanceExhausted)) })
+     }
+ }

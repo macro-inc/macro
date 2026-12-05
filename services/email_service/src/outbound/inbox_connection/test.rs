@@ -40,7 +40,7 @@ async fn held_inbox(db: &PgPool, owner: &str) -> Link {
     email_db_client::links::get::fetch_link_by_email(
         db,
         "team@example.com",
-        models_email::service::link::UserProvider::Gmail,
+        email_types::service::link::UserProvider::Gmail,
     )
     .await
     .unwrap()
@@ -51,7 +51,10 @@ async fn held_inbox(db: &PgPool, owner: &str) -> Link {
 async fn a_link_departs_when_its_removal_starts_or_its_owner_account_is_gone(db: PgPool) {
     let links = PgConnectionLinks {
         db: db.clone(),
-        lookup: email::outbound::EmailPgRepo::new(db.clone()),
+        lookup: email_outbound::EmailPgRepo::new(
+            db.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+        ),
     };
     let owner = account(&db, "owner@example.com").await;
     let inbox = held_inbox(&db, &owner).await;
@@ -117,7 +120,7 @@ async fn promotion_refuses_a_departing_inbox_and_writes_nothing(db: PgPool) {
             matches!(
                 promoted,
                 Err(ConnectionError::MailboxInitialization(
-                    email::domain::mailbox::initialization::InitializationError::InboxBeingRemoved
+                    email_core::mailbox::initialization::InitializationError::InboxBeingRemoved
                 ))
             ),
             "{removal}"
@@ -162,7 +165,7 @@ fn is_busy<T>(result: &Result<T, ConnectionError>) -> bool {
     matches!(
         result,
         Err(ConnectionError::MailboxInitialization(
-            email::domain::mailbox::initialization::InitializationError::Contended
+            email_core::mailbox::initialization::InitializationError::Contended
         ))
     )
 }
@@ -248,8 +251,8 @@ async fn completed_google_consent_resumes_parked_work_after_clearing_reauth(db: 
     ).execute(&db).await.unwrap();
     let grants = GoogleConnectionGrants {
         db: db.clone(),
-        calendar: std::sync::Arc::new(calendar_events::domain::service::CalendarService::new(
-            calendar_events::outbound::pg::PgCalendarRepository::new(db.clone()),
+        calendar: std::sync::Arc::new(calendar_events_core::service::CalendarService::new(
+            calendar_events_outbound::pg::PgCalendarRepository::new(db.clone()),
         )),
     };
     grants.clear_reauth(inbox.id).await;

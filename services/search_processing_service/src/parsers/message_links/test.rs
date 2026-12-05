@@ -81,7 +81,7 @@ fn the_punctuation_around_a_url_is_not_part_of_it() {
 
 /// A link keeps its underscores, and never holds the fullwidth low line the
 /// channels index writes in their place (`opensearch_client`'s
-/// `channels::link_for_index`), so a snippet can turn that back into `_`.
+/// `channels_core::link_for_index`), so a snippet can turn that back into `_`.
 #[test]
 fn a_link_keeps_its_underscores_and_ends_at_a_fullwidth_low_line() {
     for (text, link) in [

@@ -3,7 +3,7 @@ import * as pulumi from '@pulumi/pulumi';
 import { stack } from '../../packages/shared';
 
 const CREDENTIAL_KMS_ACTIONS = ['kms:Encrypt', 'kms:Decrypt'];
-// Matches the purpose in crates/imap_engine/src/outbound/crypto.rs. The key
+// Matches the purpose in crates/email/imap_engine/outbound/src/crypto.rs. The key
 // refuses any call that does not carry it, so even its own role cannot use it
 // as a general-purpose encryption oracle.
 const CREDENTIAL_KMS_PURPOSE = 'imap-credentials-v1';

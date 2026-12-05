@@ -6,6 +6,43 @@ async function chooseTomorrowAtNine(page: Page) {
   await page.getByRole('option').first().click();
 }
 
+test.describe('Saturday send-time presets', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  for (const label of ['Tomorrow', 'End of week']) {
+    test(`keeps ${label} selectable after clearing the search`, async ({
+      page,
+    }) => {
+      await page.clock.setFixedTime(new Date('2026-11-28T12:00:00Z'));
+      await page.goto('/?width=420');
+      await page.getByRole('button', { name: 'Choose send time' }).click();
+      const search = page.getByRole('combobox');
+      await search.fill('qqqq');
+      await expect(page.getByText('No dates match "qqqq"')).toBeVisible();
+      await search.fill('');
+
+      const tomorrow = page.getByRole('option', { name: /^Tomorrow\b/ });
+      const endOfWeek = page.getByRole('option', { name: /^End of week\b/ });
+      await expect(tomorrow).toHaveCount(1);
+      await expect(endOfWeek).toHaveCount(1);
+      await expect(tomorrow).toBeVisible();
+      await expect(endOfWeek).toBeVisible();
+
+      await (label === 'Tomorrow' ? tomorrow : endOfWeek).click();
+      await expect(
+        page
+          .getByTestId('schedule-summary')
+          .getByTestId('schedule-summary-label')
+      ).toContainText('Nov 29');
+      await expect(
+        page.getByRole('button', {
+          name: /Send time set to Nov 29, 2026\s+8:00 AM/,
+        })
+      ).toBeVisible();
+    });
+  }
+});
+
 async function expectNoOverlap(toolbar: Locator) {
   const toolbarBox = await toolbar.boundingBox();
   const controls = await toolbar.getByRole('button').all();

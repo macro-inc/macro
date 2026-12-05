@@ -9,8 +9,11 @@ use crate::domain::microsoft::{
     MicrosoftAuthService, MockMicrosoftGrantRepository, MockMicrosoftIdentityProvider,
     OUTLOOK_FLAG, token::MockMicrosoftTokenCipher,
 };
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use std::sync::Arc;
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
 
 #[tokio::test]
 async fn domain_errors_map_to_safe_statuses() {
@@ -143,7 +146,7 @@ async fn an_imap_offer_is_independent_of_microsoft_consent() {
     flags.set(
         user.clone(),
         Ok(FlagSnapshot::new([(
-            models_email::service::link::IMAP_CONNECTIONS_FLAG.into(),
+            email_types::service::link::IMAP_CONNECTIONS_FLAG.into(),
             FlagValue::Boolean(true),
         )])),
     );
@@ -164,7 +167,7 @@ async fn flagged_off_user_gets_404_for_a_new_link_but_can_reconnect() {
     let reconnect = uuid::Uuid::now_v7();
     let mut repo = MockMicrosoftGrantRepository::new();
     repo.expect_connection_facts().times(2).returning(|_, id| {
-        Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+        Ok(email_core::inbox_entitlement::InboxConnectionFacts {
             professional: true,
             accessible_inboxes: 1,
             reconnecting: id.is_some(),

@@ -1,5 +1,5 @@
 //! `Firecracker image rollout` — rolls a new guest image onto chosen running
-//! Firecracker computers (`hosted_runtimes::domain::image_upgrade`), by hand
+//! Firecracker computers (`hosted_runtimes_core::image_upgrade`), by hand
 //! (`workflow_dispatch`). Development only: `environment` accepts only `dev`,
 //! checked before anything else runs.
 //!
@@ -254,9 +254,8 @@ fn build() -> Job {
             Step::new("Build the rollout CLI")
                 .run(include_str!("scripts/build_rollout_cli.sh"))
                 .id(BUILD_CLI.id())
-                .add_env(("CLI_PACKAGE", "hosted_runtimes"))
+                .add_env(("CLI_PACKAGE", "hosted_runtimes_cli"))
                 .add_env(("CLI_BIN", "image-upgrade"))
-                .add_env(("CLI_FEATURE", "image-upgrade-cli"))
                 .shell("bash"),
         )
         .add_step(steps::upload_artifact(CLI_ARTIFACT, CLI_PATH))

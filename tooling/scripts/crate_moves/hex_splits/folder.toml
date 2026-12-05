@@ -1,0 +1,4 @@
+# Regenerate after the event-broker consumer wrapper change: its example
+# update is upstream input and must not be saved in the folder fixup.
+[place]
+fixtures = "outbound"

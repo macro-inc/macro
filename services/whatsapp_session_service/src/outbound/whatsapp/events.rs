@@ -5,19 +5,10 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use external_chat::domain::rich::SystemLine;
-use external_chat::domain::{
-    models::{ExternalChatKind, MediaPresentation},
-    rich::RichContent,
-};
+use external_chat_core::rich::SystemLine;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use whatsapp_linked::domain::events::{
-    ChatUpdate, HistoryPage, InboundEvent, InboundKind, LookupAnswer, Media, Message,
-    MessageAnchor, MessageKind, Receipt, ReceiptState, Target,
-};
-use whatsapp_linked::domain::jid::PhoneNumber;
-use whatsapp_linked::domain::models::{GroupInfo as Roster, Identity};
+use whatsapp_linked_core::jid::PhoneNumber;
 use whatsmeow::Event;
 use whatsmeow::download::{DownloadableMessage, MediaType};
 use whatsmeow::proto::wa_common::MessageKey;
@@ -32,6 +23,19 @@ use whatsmeow::types::{
     ContactInfo, DEFAULT_USER_SERVER, GROUP_SERVER, HIDDEN_USER_SERVER, IsOnWhatsAppResponse, Jid,
     MessageSource,
 };
+use {
+    external_chat_core::models::ExternalChatKind, external_chat_core::models::MediaPresentation,
+    external_chat_core::rich::RichContent,
+};
+use {
+    whatsapp_linked_core::events::ChatUpdate, whatsapp_linked_core::events::HistoryPage,
+    whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind,
+    whatsapp_linked_core::events::LookupAnswer, whatsapp_linked_core::events::Media,
+    whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageAnchor,
+    whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::Receipt,
+    whatsapp_linked_core::events::ReceiptState, whatsapp_linked_core::events::Target,
+};
+use {whatsapp_linked_core::models::GroupInfo as Roster, whatsapp_linked_core::models::Identity};
 
 use crate::domain::ports::SessionEvent;
 

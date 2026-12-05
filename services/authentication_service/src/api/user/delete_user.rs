@@ -4,8 +4,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
 use tower_cookies::Cookies;
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::api::{
     context::{ApiContext, AuthorizationService},
@@ -13,7 +16,7 @@ use crate::api::{
     utils::{create_access_token_cookie, create_refresh_token_cookie},
 };
 
-use model::response::{ErrorResponse, GenericSuccessResponse};
+use shared_types::response::{ErrorResponse, GenericSuccessResponse};
 
 /// Deletes the user who calls this endpoint
 #[utoipa::path(

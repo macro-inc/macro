@@ -63,7 +63,7 @@ pub(crate) fn app(state: ApiContext) -> Router {
         )
         .layer(axum::middleware::from_fn_with_state(
             correlation,
-            agent_correlation::inbound::propagate,
+            agent_correlation_inbound::propagate,
         )),
     );
     let health = health::router();
@@ -74,14 +74,16 @@ pub(crate) fn app(state: ApiContext) -> Router {
 /// the code could sign in as the user. A person's responses pass unchanged.
 fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
     router: Router<S>,
-    authorization: macro_authorization::MacroAuthorizationState<context::AuthorizationService>,
+    authorization: macro_authorization_inbound::MacroAuthorizationState<
+        context::AuthorizationService,
+    >,
 ) -> Router<S> {
     router.layer(axum::middleware::from_fn(move |request, next| {
-        macro_authorization::rewrite_program_json(
+        macro_authorization_inbound::rewrite_program_json(
             authorization.clone(),
             request,
             next,
-            models_email::sign_in_email::hide_sign_in_emails,
+            email_types::sign_in_email::hide_sign_in_emails,
         )
     }))
 }
@@ -164,12 +166,12 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                 )
                 .nest(
                 "/agent-mailboxes",
-                agent_mailbox::inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
+                agent_mailbox_inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
             ),
         )
         // `POST /internal/admin/mail`: the teammates control plane's `mail`
         // area, forwarded by agent_harness_service.
-        .merge(agent_mailbox::inbound::admin_router::mail_admin_router(
+        .merge(agent_mailbox_inbound::admin_router::mail_admin_router(
             mail_admin,
         ))
 }

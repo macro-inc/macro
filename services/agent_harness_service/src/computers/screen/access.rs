@@ -5,19 +5,22 @@
 
 use std::sync::Arc;
 
-use computer_screen::domain::models::{Access, Mode, Person};
-use computer_screen::domain::ports::{People, ScreenAccess};
 use harness_id::HarnessId;
-use harnesses::domain::models::HarnessPermission;
-use harnesses::domain::ports::{HarnessError, HarnessService};
-use harnesses::domain::service::HarnessServiceImpl;
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
-use hosted_runtimes::domain::agent::ComputerAgents as _;
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::rollout::ComputerRollout;
-use hosted_runtimes::outbound::pg::PgComputerAgents;
+use harnesses_core::models::HarnessPermission;
+use harnesses_core::service::HarnessServiceImpl;
+use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
+use hosted_runtimes_core::agent::ComputerAgents as _;
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::rollout::ComputerRollout;
+use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use {
+    computer_screen_core::models::Access, computer_screen_core::models::Mode,
+    computer_screen_core::models::Person,
+};
+use {computer_screen_core::ports::People, computer_screen_core::ports::ScreenAccess};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 
 /// A lookup behind a screen port failed, and which one.
 #[derive(Debug, thiserror::Error)]

@@ -1,6 +1,9 @@
-use documents::domain::events::{DocumentSyncContentUpdatedMetadata, DocumentTopicEvent};
-use macro_event_broker::MacroEvent as _;
-use model::document::FileType;
+use macro_event_broker_core::MacroEvent as _;
+use shared_types::document::FileType;
+use {
+    documents_core::events::DocumentSyncContentUpdatedMetadata,
+    documents_core::events::DocumentTopicEvent,
+};
 
 use super::{SyncDocument, documents_to_events};
 

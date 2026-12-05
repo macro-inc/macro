@@ -1,4 +1,4 @@
-use model::document::BomPart;
+use shared_types::document::BomPart;
 use sqlx::{Pool, Postgres};
 
 use super::*;

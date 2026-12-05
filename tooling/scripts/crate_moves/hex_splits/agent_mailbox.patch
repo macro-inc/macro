@@ -1,0 +1,174 @@
+diff --git a/crates/agents/agent_mailbox/Cargo.toml b/crates/agents/agent_mailbox/Cargo.toml
+index 01d0b7cd739..b0cbed5b299 100644
+--- a/crates/agents/agent_mailbox/Cargo.toml
++++ b/crates/agents/agent_mailbox/Cargo.toml
+@@ -6,15 +6,9 @@ version = "0.1.0"
+ 
+ [features]
+ default = []
+-inbound = [
+-  "wire",
+-  "agent_mailbox_core/inbound",
+-  "dep:agent_mailbox_inbound",
+-  "agent_mailbox_inbound/inbound",
+-  "agent_mailbox_outbound?/inbound",
+-]
+-wire = ["agent_mailbox_core/wire", "agent_mailbox_inbound?/wire", "agent_mailbox_outbound?/wire"]
+-outbound = ["agent_mailbox_core/outbound", "agent_mailbox_inbound?/outbound", "dep:agent_mailbox_outbound"]
++inbound = ["wire", "dep:agent_mailbox_inbound"]
++wire = ["agent_mailbox_core/wire"]
++outbound = ["dep:agent_mailbox_outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+@@ -26,7 +20,6 @@ agent_mailbox_outbound = { workspace = true, default-features = false, optional
+ agent_mailbox = { workspace = true, features = ["inbound", "outbound"] }
+ agent_mailbox_fake_vendor = { workspace = true }
+ axum = { workspace = true }
+-http = { workspace = true }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ macro_db_migrator = { workspace = true }
+ macro_user_id = { workspace = true }
+diff --git a/crates/agents/agent_mailbox/inbound/Cargo.toml b/crates/agents/agent_mailbox/inbound/Cargo.toml
+index 6bcbee12ba4..406115ce42e 100644
+--- a/crates/agents/agent_mailbox/inbound/Cargo.toml
++++ b/crates/agents/agent_mailbox/inbound/Cargo.toml
+@@ -4,17 +4,11 @@ name = "agent_mailbox_inbound"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-inbound = ["macro_user_id/schema", "wire", "agent_mailbox_core/inbound"]
+-wire = ["uuid/serde", "agent_mailbox_core/wire"]
+-outbound = ["dep:http", "agent_mailbox_core/outbound"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_mailbox_core = { workspace = true, default-features = false, features = ["inbound", "wire"] }
+ axum = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-http = { workspace = true, optional = true }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ macro_user_id = { workspace = true, features = ["schema"] }
+ serde = { workspace = true }
+diff --git a/crates/agents/agent_mailbox/inbound/src/lib.rs b/crates/agents/agent_mailbox/inbound/src/lib.rs
+index 2def372ec68..5af6f304674 100644
+--- a/crates/agents/agent_mailbox/inbound/src/lib.rs
++++ b/crates/agents/agent_mailbox/inbound/src/lib.rs
+@@ -5,5 +5,4 @@
+ 
+ pub mod axum_router;
+ 
+-#[cfg(feature = "wire")]
+ pub mod wire;
+diff --git a/crates/agents/agent_mailbox/inbound/src/wire.rs b/crates/agents/agent_mailbox/inbound/src/wire.rs
+index fd725a6c74e..564c1db98b5 100644
+--- a/crates/agents/agent_mailbox/inbound/src/wire.rs
++++ b/crates/agents/agent_mailbox/inbound/src/wire.rs
+@@ -11,8 +11,9 @@ use agent_mailbox_core::service::MailboxAddress;
+ pub const FAKE_VENDOR_NOTICE: &str = "fake vendor, not live";
+ 
+ /// Why a request was refused, stable for callers to match on.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[derive(
++    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::Display, utoipa::ToSchema,
++)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum AgentMailboxErrorCode {
+@@ -49,8 +50,7 @@ impl AgentMailboxErrorCode {
+ }
+ 
+ /// An error answer.
+-#[derive(Clone, Debug, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+ #[serde(rename_all = "camelCase")]
+ pub struct AgentMailboxErrorBody {
+     /// Why.
+@@ -63,8 +63,7 @@ pub struct AgentMailboxErrorBody {
+ }
+ 
+ /// The caller's mailbox, with the fake-provider notice when there is one.
+-#[derive(Clone, Debug, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+ #[serde(rename_all = "camelCase")]
+ pub struct AgentMailboxResponse {
+     /// The mailbox's email address.
+@@ -91,8 +90,7 @@ impl From<MailboxAddress> for AgentMailboxResponse {
+ }
+ 
+ /// A new message from the agent's mailbox.
+-#[derive(Clone, Debug, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+ #[serde(rename_all = "camelCase")]
+ pub struct SendAgentMessageRequest {
+     /// Retry-stable: repeating a send with the same key sends once.
+@@ -109,8 +107,7 @@ pub struct SendAgentMessageRequest {
+ }
+ 
+ /// A reply from the agent's mailbox.
+-#[derive(Clone, Debug, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+ #[serde(rename_all = "camelCase")]
+ pub struct ReplyAgentMessageRequest {
+     /// Retry-stable: repeating a reply with the same key sends once.
+diff --git a/crates/agents/agent_mailbox/outbound/Cargo.toml b/crates/agents/agent_mailbox/outbound/Cargo.toml
+index baa2dc4cf49..0e1df8a86b4 100644
+--- a/crates/agents/agent_mailbox/outbound/Cargo.toml
++++ b/crates/agents/agent_mailbox/outbound/Cargo.toml
+@@ -4,10 +4,6 @@ name = "agent_mailbox_outbound"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-inbound = ["macro_user_id/schema", "wire", "agent_mailbox_core/inbound"]
+-wire = ["uuid/serde", "agent_mailbox_core/wire"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_credentials = { workspace = true }
+diff --git a/crates/agents/agent_mailbox/src/lib.rs b/crates/agents/agent_mailbox/src/lib.rs
+index 5d90eb7bc34..f3879a475c1 100644
+--- a/crates/agents/agent_mailbox/src/lib.rs
++++ b/crates/agents/agent_mailbox/src/lib.rs
+@@ -17,5 +17,6 @@ pub use agent_mailbox_inbound as inbound;
+ #[cfg(feature = "outbound")]
+ pub use agent_mailbox_outbound as outbound;
+ 
+-#[cfg(all(feature = "wire", any(feature = "inbound")))]
++/// Request and response bodies of the agent mailbox routes.
++#[cfg(feature = "inbound")]
+ pub use agent_mailbox_inbound::wire;
+diff --git a/crates/testing/agent_mailbox_fake_vendor/AGENTS.md b/crates/testing/agent_mailbox_fake_vendor/AGENTS.md
+index 9151d298b73..ee56705e946 100644
+--- a/crates/testing/agent_mailbox_fake_vendor/AGENTS.md
++++ b/crates/testing/agent_mailbox_fake_vendor/AGENTS.md
+@@ -24,5 +24,5 @@ mailbox's `max_sends_per_hour` guardrail with a `429`.
+ 
+ ## Gotchas
+ 
+-- Keep its shapes in step with `agent_mailbox/src/outbound/deadsimple.rs`; the
++- Keep its shapes in step with `agent_mailbox/outbound/src/deadsimple.rs`; the
+   tests run that adapter against it.
+diff --git a/docs/design/agent-mailboxes.md b/docs/design/agent-mailboxes.md
+index efeea6ecfe0..3b2f998f59d 100644
+--- a/docs/design/agent-mailboxes.md
++++ b/docs/design/agent-mailboxes.md
+@@ -26,9 +26,9 @@ flowchart LR
+ 
+ | Piece | Where |
+ | --- | --- |
+-| Domain service, port, models | `crates/agents/agent_mailbox/src/domain` |
+-| Provider adapter, Postgres | `crates/agents/agent_mailbox/src/outbound` |
+-| Routes and wire bodies | `crates/agents/agent_mailbox/src/inbound`, `src/wire.rs` |
++| Domain service, port, models | `crates/agents/agent_mailbox/core` |
++| Provider adapter, Postgres | `crates/agents/agent_mailbox/outbound` |
++| Routes and wire bodies | `crates/agents/agent_mailbox/inbound` (`src/wire.rs`) |
+ | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
+ | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
+ | Fake provider | `crates/testing/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |

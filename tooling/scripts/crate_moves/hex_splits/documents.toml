@@ -1,0 +1,8 @@
+# Adapter-owned transparent HTTP errors and outbound-local test mocks.
+[deps]
+inbound = ["thiserror"]
+outbound = ["mockall"]
+
+# Keep shared test resources at their original family paths.
+[place]
+fixtures = "facade"

@@ -6,7 +6,7 @@ let
   predicted = {
     data = "none";
     fidelity = "same";
-    note = "Name predicted from the instrument: hosted runtime placement exports its OpenTelemetry metrics to the Datadog agent alone (crates/macro_entrypoint), so Grafana has no series yet, even locally.";
+    note = "Name predicted from the instrument: hosted runtime placement exports its OpenTelemetry metrics to the Datadog agent alone (crates/platform/macro_entrypoint), so Grafana has no series yet, even locally.";
   };
 in
 {

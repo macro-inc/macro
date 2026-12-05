@@ -4,24 +4,33 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
-use agent_mailbox::domain::admin::MailboxAdmin;
-use agent_mailbox::domain::arrivals::MailArrivals;
-use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
-use agent_mailbox::domain::service::AgentMailboxService;
-use agent_mailbox::inbound::webhook::webhook_url;
-use agent_mailbox::outbound::broker::BrokerMailEvents;
-use agent_mailbox::outbound::computer_wake::ComputerWakes;
-use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
-use agent_mailbox::outbound::rollout::CreatorRollout;
+use agent_mailbox_core::admin::MailboxAdmin;
+use agent_mailbox_core::arrivals::MailArrivals;
+use agent_mailbox_core::service::AgentMailboxService;
+use agent_mailbox_inbound::webhook::webhook_url;
+use agent_mailbox_outbound::broker::BrokerMailEvents;
+use agent_mailbox_outbound::computer_wake::ComputerWakes;
+use agent_mailbox_outbound::rollout::CreatorRollout;
 use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
-use macro_service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
+use service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use {agent_mailbox_core::models::WalkOutcome, agent_mailbox_core::models::WalkRound};
+use {
+    agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple,
+    agent_mailbox_outbound::deadsimple::MailboxOwner,
+};
+use {
+    agent_mailbox_outbound::deadsimple::webhooks::EnsureWebhookError,
+    agent_mailbox_outbound::deadsimple::webhooks::EnsuredWebhook,
+};
+use {
+    agent_mailbox_outbound::pg::PgAgentDirectory,
+    agent_mailbox_outbound::pg::PgAgentMailboxRepository,
+};
 
 use crate::api::context::EmailEventBroker;
 use crate::config::Config;

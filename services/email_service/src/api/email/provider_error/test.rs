@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use email_api_client::domain::models::RateLimitOrigin;
+use email_api_client_core::models::RateLimitOrigin;
 
 use super::*;
 
@@ -24,7 +24,7 @@ fn maps_provider_errors_to_api_statuses() {
         (EmailApiError::Conflict, StatusCode::CONFLICT),
         (
             EmailApiError::SendRejected {
-                reason: email_api_client::domain::models::SendRejectionReason::ProviderRejected,
+                reason: email_api_client_core::models::SendRejectionReason::ProviderRejected,
                 refusal: None,
                 message: "message exceeds provider size limit".to_string(),
             },

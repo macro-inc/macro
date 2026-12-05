@@ -1,6 +1,6 @@
 use super::fake::FakeImapEngine;
 use super::*;
-use email::domain::models::UserProvider;
+use email_core::models::UserProvider;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
@@ -9,15 +9,15 @@ fn gateway(engine: Arc<FakeImapEngine>, db: PgPool) -> ImapMailboxGateway {
     ImapMailboxGateway {
         engine,
         class: models::OperationClass::Interactive,
-        health: email::outbound::mailbox_pg::PgMailboxSync::new(db, UserProvider::Imap),
+        health: email_outbound::mailbox_pg::PgMailboxSync::new(db, UserProvider::Imap),
     }
 }
 
 fn engine_binding(link_id: Uuid, sync_generation: i64, grant_generation: i64) -> models::Binding {
     models::Binding {
         link_id,
-        sync_generation: imap_engine::domain::models::SyncGeneration::new(sync_generation),
-        grant_generation: imap_engine::domain::models::GrantGeneration::new(grant_generation),
+        sync_generation: imap_engine_core::models::SyncGeneration::new(sync_generation),
+        grant_generation: imap_engine_core::models::GrantGeneration::new(grant_generation),
     }
 }
 
@@ -129,7 +129,7 @@ async fn typed_busy_and_size_failures_reach_the_adapter_without_health_writes() 
 
 #[tokio::test]
 async fn conditional_command_reads_live_organization_instead_of_the_catalog_cache() {
-    use email::domain::mailbox::commands::MailboxCommandGateway;
+    use email_core::mailbox::commands::MailboxCommandGateway;
 
     let engine = FakeImapEngine::new();
     engine.reply("live_organization", Err(models::Error::NotFound));
@@ -166,9 +166,9 @@ async fn a_corrupt_imap_source_does_not_hide_the_other_recent_messages() {
     let mime = b"From: sender@example.net\r\nTo: reader@example.net\r\n\
         Message-ID: <synthetic-recent@example.net>\r\nSubject: Still readable\r\n\r\nFixture";
     let good = models::Message {
-        id: imap_engine::domain::models::MessageId::new("good").unwrap(),
-        thread_id: imap_engine::domain::models::ThreadId::new("thread").unwrap(),
-        folder_id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
+        id: imap_engine_core::models::MessageId::new("good").unwrap(),
+        thread_id: imap_engine_core::models::ThreadId::new("thread").unwrap(),
+        folder_id: imap_engine_core::models::FolderId::new("inbox").unwrap(),
         flags: Vec::new(),
         tags: Vec::new(),
         version: "1".into(),
@@ -181,7 +181,7 @@ async fn a_corrupt_imap_source_does_not_hide_the_other_recent_messages() {
         draft_correlation: None,
     };
     let corrupt = models::Message {
-        id: imap_engine::domain::models::MessageId::new("corrupt").unwrap(),
+        id: imap_engine_core::models::MessageId::new("corrupt").unwrap(),
         mime_base64: "!invalid".into(),
         ..good.clone()
     };

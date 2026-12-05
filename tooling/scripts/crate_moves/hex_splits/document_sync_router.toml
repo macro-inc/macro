@@ -1,0 +1,4 @@
+# The socket session owns inbound delivery and composes the downstream adapter.
+# Preserve the facade's existing `session` module alias after extracting it.
+[place]
+session = "inbound"

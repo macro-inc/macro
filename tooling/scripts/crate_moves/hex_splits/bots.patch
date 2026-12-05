@@ -1,0 +1,528 @@
+diff --git a/crates/agents/agent_session/core/Cargo.toml b/crates/agents/agent_session/core/Cargo.toml
+index 5491f06c9da..ddb0053e8ab 100644
+--- a/crates/agents/agent_session/core/Cargo.toml
++++ b/crates/agents/agent_session/core/Cargo.toml
+@@ -39,7 +39,7 @@ ai_admission = { workspace = true, default-features = false, optional = true }
+ ai_usage_core = { workspace = true, default-features = false, optional = true }
+ anyhow = { workspace = true }
+ bot_id = { workspace = true }
+-bots = { workspace = true }
++bots_core = { workspace = true }
+ chrono = { workspace = true }
+ dashmap = { workspace = true }
+ entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+diff --git a/crates/agents/agent_session/core/src/events.rs b/crates/agents/agent_session/core/src/events.rs
+index 2b9f044d820..89a93dc029f 100644
+--- a/crates/agents/agent_session/core/src/events.rs
++++ b/crates/agents/agent_session/core/src/events.rs
+@@ -14,7 +14,7 @@
+ mod test;
+ 
+ use agent_runtime_protocol_core::action::AgentActionId;
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroAgentSessionLifecycleTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/agents/agent_session/core/src/events/test.rs b/crates/agents/agent_session/core/src/events/test.rs
+index 4bfa807f43a..ae6e91f55a8 100644
+--- a/crates/agents/agent_session/core/src/events/test.rs
++++ b/crates/agents/agent_session/core/src/events/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ 
+ use macro_user_id::cowlike::CowLike;
+ use serde_json::json;
+diff --git a/crates/agents/agent_session/core/src/lifecycle_activity/test.rs b/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
+index d8042adba56..355ad096728 100644
+--- a/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
++++ b/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
+@@ -1,5 +1,5 @@
+ use ::activity_core::{Activity, Actor, EntityType, Ingest};
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use uuid::Uuid;
+ 
+diff --git a/crates/agents/agent_session/core/src/model.rs b/crates/agents/agent_session/core/src/model.rs
+index 38155b201e9..d221747f483 100644
+--- a/crates/agents/agent_session/core/src/model.rs
++++ b/crates/agents/agent_session/core/src/model.rs
+@@ -1,6 +1,6 @@
+ use agent_client_protocol::schema::v1::SessionId;
+ use agent_runtime_protocol_core::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+@@ -173,7 +173,7 @@ pub enum SessionStatus {
+ /// it resolves to are re-listed before each prompt, so an app the owner
+ /// connects mid-session reaches a live agent that can `session/resume`;
+ /// editing the agent's selection applies to its next session.
+-pub use bots::domain::models::{AgentMcpServer, AgentMcpServers};
++pub use bots_core::models::{AgentMcpServer, AgentMcpServers};
+ 
+ /// Why a session is created, which decides where it is shown.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+diff --git a/crates/agents/agent_session/core/src/ports.rs b/crates/agents/agent_session/core/src/ports.rs
+index 9140cff4621..97d389cb14b 100644
+--- a/crates/agents/agent_session/core/src/ports.rs
++++ b/crates/agents/agent_session/core/src/ports.rs
+@@ -10,7 +10,7 @@ use agent_fold_core::model::TurnSignal;
+ use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, PromptAttachment};
+ use agent_runtime_protocol_core::ports::Transport;
+ use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use model_owner::{Owner, OwnerType};
+diff --git a/crates/agents/agent_session/core/src/ports/test.rs b/crates/agents/agent_session/core/src/ports/test.rs
+index 59380c5b178..c4fce8f49fc 100644
+--- a/crates/agents/agent_session/core/src/ports/test.rs
++++ b/crates/agents/agent_session/core/src/ports/test.rs
+@@ -1,5 +1,5 @@
+ use super::{BotDirectory, BotFacts, ManagedPersonaError, SelectedPersona, persona_for_owner};
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use model_owner::Owner;
+diff --git a/crates/agents/agent_session/core/src/routines/models.rs b/crates/agents/agent_session/core/src/routines/models.rs
+index fc4c4ca20b1..6a0d48224e0 100644
+--- a/crates/agents/agent_session/core/src/routines/models.rs
++++ b/crates/agents/agent_session/core/src/routines/models.rs
+@@ -1,7 +1,7 @@
+ //! Transport-independent routine commands and sanitized results.
+ 
+ use agent_runtime_protocol_core::action::AgentActionId;
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/crates/agents/agent_session/core/src/routines/service/test.rs b/crates/agents/agent_session/core/src/routines/service/test.rs
+index a7fc6ac7687..d4b9e1822f0 100644
+--- a/crates/agents/agent_session/core/src/routines/service/test.rs
++++ b/crates/agents/agent_session/core/src/routines/service/test.rs
+@@ -11,7 +11,7 @@ use crate::service::AgentSessionServiceImpl;
+ use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
+ use agent_fold_core::service::FoldedMessageService;
+ use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use shared_entity_registry::OwnedPurgeOutcome;
+diff --git a/crates/agents/agent_session/core/src/service.rs b/crates/agents/agent_session/core/src/service.rs
+index 8bab3a27707..981421cdf01 100644
+--- a/crates/agents/agent_session/core/src/service.rs
++++ b/crates/agents/agent_session/core/src/service.rs
+@@ -56,7 +56,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
+ use tracing::Instrument as _;
+ use tracing::instrument::WithSubscriber as _;
+ 
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ 
+ use super::coding_preferences::CodingPreferences;
+ use super::connection::{RuntimeAttachment, RuntimeConnectionId};
+@@ -2286,10 +2286,7 @@ where
+         self.repo.find_by_egress_token_hash(egress_token_hash).await
+     }
+ 
+-    async fn session_bot(
+-        &self,
+-        id: bots::domain::models::BotId,
+-    ) -> Result<super::model::SessionBot> {
++    async fn session_bot(&self, id: bots_core::models::BotId) -> Result<super::model::SessionBot> {
+         self.repo.session_bot(id).await
+     }
+ 
+@@ -2304,7 +2301,7 @@ where
+     async fn find_for_thread(
+         &self,
+         thread_id: Option<Uuid>,
+-        bot_id: Option<bots::domain::models::BotId>,
++        bot_id: Option<bots_core::models::BotId>,
+     ) -> Result<super::model::ThreadSession> {
+         self.repo.find_for_thread(thread_id, bot_id).await
+     }
+diff --git a/crates/agents/agent_session/core/src/testing.rs b/crates/agents/agent_session/core/src/testing.rs
+index 3d20abd4363..9cb61d26068 100644
+--- a/crates/agents/agent_session/core/src/testing.rs
++++ b/crates/agents/agent_session/core/src/testing.rs
+@@ -21,7 +21,7 @@ use crate::ports::{
+ };
+ use agent_client_protocol::schema::v1::SessionId;
+ use agent_runtime_protocol_core::schema::v0::ToServerMessage;
+-use bots::domain::models::BotId;
++use bots_core::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use std::collections::HashMap;
+diff --git a/crates/agents/agent_trigger/core/Cargo.toml b/crates/agents/agent_trigger/core/Cargo.toml
+index 33fbb4a6fc9..4ab49ec240f 100644
+--- a/crates/agents/agent_trigger/core/Cargo.toml
++++ b/crates/agents/agent_trigger/core/Cargo.toml
+@@ -16,7 +16,7 @@ ai_usage_core = { workspace = true, optional = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+ bot_id = { workspace = true }
+-bots = { workspace = true, features = ["ports"] }
++bots_core = { workspace = true, features = ["ports"] }
+ channel_sender = { workspace = true }
+ channels_core = { workspace = true, default-features = true, features = ["ports"] }
+ chrono = { workspace = true }
+diff --git a/crates/agents/agent_trigger/core/src/conversations.rs b/crates/agents/agent_trigger/core/src/conversations.rs
+index 1c3c38cc835..ad412ced1a4 100644
+--- a/crates/agents/agent_trigger/core/src/conversations.rs
++++ b/crates/agents/agent_trigger/core/src/conversations.rs
+@@ -5,7 +5,7 @@ use agent_session_core::{
+     agent_conversation::{AgentConversation, AgentConversationRepo},
+     error::{AgentSessionError, Result},
+ };
+-use bots::domain::ports::{AgentDmEligibility, BotError};
++use bots_core::ports::{AgentDmEligibility, BotError};
+ use channels_core::channel_agents::{ChannelAgentKind, ChannelAgentRepo};
+ use messages_core::{events::MessagePostedMetadata, models::MessageParent};
+ 
+diff --git a/crates/agents/agent_trigger/core/src/service.rs b/crates/agents/agent_trigger/core/src/service.rs
+index d7a176c83b6..09f71863b97 100644
+--- a/crates/agents/agent_trigger/core/src/service.rs
++++ b/crates/agents/agent_trigger/core/src/service.rs
+@@ -16,7 +16,7 @@ use agent_session_core::error::Result;
+ use agent_session_core::model::{AgentSession, AgentSessionId, ThreadSession};
+ use agent_session_core::ports::AgentSessionRepo;
+ use bot_id::BotId;
+-use bots::domain::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
++use bots_core::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
+ use entity_access_core::models::EntityAccessReceipt;
+ use messages_core::mentions::bot_mention_ids;
+ use messages_core::service::MessageWrite;
+diff --git a/crates/agents/agent_trigger/core/src/service/test.rs b/crates/agents/agent_trigger/core/src/service/test.rs
+index 53a7f765f84..ca38d953399 100644
+--- a/crates/agents/agent_trigger/core/src/service/test.rs
++++ b/crates/agents/agent_trigger/core/src/service/test.rs
+@@ -9,7 +9,7 @@ mod task_assignment;
+ use agent_session_core::error::AgentSessionError;
+ use agent_session_core::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
+ use agent_session_core::ports::MockAgentSessionRepo;
+-use bots::domain::models::{Agent, AgentChannelScope, AgentMcpServers, Bot, BotKind, BotOwner};
++use bots_core::models::{Agent, AgentChannelScope, AgentMcpServers, Bot, BotKind, BotOwner};
+ use channel_sender::ChannelSender;
+ use chrono::Utc;
+ use macro_user_id::cowlike::CowLike;
+diff --git a/crates/agents/agent_trigger/core/src/task_assignment/test.rs b/crates/agents/agent_trigger/core/src/task_assignment/test.rs
+index 9bedecc7903..488ba5b2529 100644
+--- a/crates/agents/agent_trigger/core/src/task_assignment/test.rs
++++ b/crates/agents/agent_trigger/core/src/task_assignment/test.rs
+@@ -352,7 +352,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes()
+         .returning(|_| Box::pin(async { Ok(None) }));
+     bots.expect_get_bot().once().returning(|id| {
+         Box::pin(async move {
+-            Ok(Some(bots::domain::models::Bot::system(
++            Ok(Some(bots_core::models::Bot::system(
+                 bot_id::system_bot(id).unwrap(),
+             )))
+         })
+diff --git a/crates/agents/bots/core/Cargo.toml b/crates/agents/bots/core/Cargo.toml
+index eadd407e7cb..0cfd340872f 100644
+--- a/crates/agents/bots/core/Cargo.toml
++++ b/crates/agents/bots/core/Cargo.toml
+@@ -5,25 +5,25 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-ai_tools = ["dep:entity_access", "entity_access/ports", "ports"]
++ai_tools = ["dep:entity_access_core", "entity_access_core/ports", "ports"]
+ default = ["inbound", "outbound", "ports"]
+ inbound = [
+-  "dep:channels",
+-  "dep:entity_access",
+-  "entity_access/inbound",
+-  "entity_access/ports",
++  "dep:channels_core",
++  "dep:entity_access_core",
++  "entity_access_core/inbound",
++  "entity_access_core/ports",
+   "dep:utoipa",
+-  "messages/schema",
++  "messages_core/schema",
+   "ports",
+ ]
+ outbound = ["dep:rootcause", "ports"]
+-realtime = ["inbound", "macro_event_broker/outbound", "outbound"]
++realtime = ["inbound", "outbound"]
+ ports = [
+-  "dep:channels",
+-  "dep:entity_access",
+-  "entity_access/ports",
++  "dep:channels_core",
++  "dep:entity_access_core",
++  "entity_access_core/ports",
+   "dep:rootcause",
+-  "messages/ports",
++  "messages_core/ports",
+ ]
+ test-utils = ["dep:mockall", "ports"]
+ 
+@@ -32,16 +32,16 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ bearer_token = { workspace = true }
+ bot_id = { workspace = true, features = ["schema"] }
+-channels = { workspace = true, default-features = true, optional = true, features = ["ports"] }
++channels_core = { workspace = true, default-features = true, optional = true, features = ["ports"] }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true }
+-harness_id = { workspace = true, features = ["schema", "sqlx"] }
++entity_access_core = { workspace = true, optional = true }
++harness_id = { workspace = true, features = ["schema"] }
+ harnesses = { workspace = true, features = ["ports"] }
+ hex = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+-messages = { workspace = true, default-features = true }
++messages_core = { workspace = true, default-features = true }
+ mockall = { workspace = true, optional = true }
+ rand = { workspace = true }
+ rootcause = { workspace = true, optional = true }
+@@ -53,7 +53,6 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-entity_access = { workspace = true, features = ["ports"] }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/agents/bots/core/src/events.rs b/crates/agents/bots/core/src/events.rs
+index 6cc3f479687..96e89d2b955 100644
+--- a/crates/agents/bots/core/src/events.rs
++++ b/crates/agents/bots/core/src/events.rs
+@@ -7,7 +7,7 @@
+ mod test;
+ 
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroBotsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/bots/core/src/events/test.rs b/crates/agents/bots/core/src/events/test.rs
+index 4cdec1cdfbc..7d6e2fa926a 100644
+--- a/crates/agents/bots/core/src/events/test.rs
++++ b/crates/agents/bots/core/src/events/test.rs
+@@ -1,5 +1,5 @@
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent};
++use macro_event_broker_core::{Event, MacroEvent};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::{Value, json};
+ use uuid::Uuid;
+diff --git a/crates/agents/bots/core/src/lib.rs b/crates/agents/bots/core/src/lib.rs
+index 9070b5c65bd..57d2db22346 100644
+--- a/crates/agents/bots/core/src/lib.rs
++++ b/crates/agents/bots/core/src/lib.rs
+@@ -17,4 +17,7 @@ pub mod profile_fanout;
+ /// Bot service.
+ pub mod service;
+ /// Token utilities.
++#[cfg(all(feature = "ports", any(test, feature = "test-utils")))]
++#[doc(hidden)]
++pub mod testing;
+ pub mod tokens;
+diff --git a/crates/agents/bots/core/src/models.rs b/crates/agents/bots/core/src/models.rs
+index 691429db1b8..21986c5891d 100644
+--- a/crates/agents/bots/core/src/models.rs
++++ b/crates/agents/bots/core/src/models.rs
+@@ -735,7 +735,7 @@ pub struct ChannelWebhookRequest {
+     pub content: String,
+     /// Who hears about the message; `Silent` notifies no one.
+     #[serde(default)]
+-    pub notification_policy: messages::domain::models::PostMessageNotificationPolicy,
++    pub notification_policy: messages_core::models::PostMessageNotificationPolicy,
+ }
+ 
+ /// Response returned after posting a channel webhook message.
+diff --git a/crates/agents/bots/core/src/ports.rs b/crates/agents/bots/core/src/ports.rs
+index 1fcbb8cb0a4..27a5b208089 100644
+--- a/crates/agents/bots/core/src/ports.rs
++++ b/crates/agents/bots/core/src/ports.rs
+@@ -8,7 +8,7 @@ use super::models::{
+     PatchAgentRequest, PatchBotRequest, ReplacedAgent, UpdateAgentRequest,
+ };
+ use bearer_token::HashedBotToken;
+-use entity_access::domain::models::{EntityAccessReceipt, MemberParticipantRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberParticipantRole};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rootcause::Report;
+ use std::{collections::HashMap, future::Future};
+@@ -455,7 +455,7 @@ pub trait BotService: Send + Sync + 'static {
+         bot_id: BotId,
+         channel_id: Uuid,
+     ) -> impl Future<
+-        Output = Result<EntityAccessReceipt<messages::domain::service::MessageWrite>, BotError>,
++        Output = Result<EntityAccessReceipt<messages_core::service::MessageWrite>, BotError>,
+     > + Send;
+ 
+     /// Authenticate a raw bearer token.
+diff --git a/crates/agents/bots/core/src/service.rs b/crates/agents/bots/core/src/service.rs
+index a0a0fa7101f..7d430d31246 100644
+--- a/crates/agents/bots/core/src/service.rs
++++ b/crates/agents/bots/core/src/service.rs
+@@ -17,14 +17,14 @@ use super::{
+     tokens,
+ };
+ use bearer_token::HashedBotToken;
+-use channels::domain::broker_events::{ChannelMacroEvent, ChannelUpdatedMetadata};
++use channels_core::broker_events::{ChannelMacroEvent, ChannelUpdatedMetadata};
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+     MemberParticipantRole, ParticipantRole,
+ };
+ use harnesses::domain::ports::HarnessTeamAgents;
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+@@ -1032,7 +1032,7 @@ where
+         &self,
+         bot_id: BotId,
+         channel_id: Uuid,
+-    ) -> Result<EntityAccessReceipt<messages::domain::service::MessageWrite>, BotError> {
++    ) -> Result<EntityAccessReceipt<messages_core::service::MessageWrite>, BotError> {
+         self.ensure_bot_in_channel(bot_id, channel_id).await?;
+         EntityAccessReceipt::try_new_bot(
+             bot_id.into_storage_id(),
+diff --git a/crates/agents/bots/core/src/service/test.rs b/crates/agents/bots/core/src/service/test.rs
+index f18f4ffc435..3ec11e2d306 100644
+--- a/crates/agents/bots/core/src/service/test.rs
++++ b/crates/agents/bots/core/src/service/test.rs
+@@ -1,23 +1,6 @@
+ use super::*;
+ use crate::models::{AgentMcpServer, AgentMcpServers};
+ use crate::ports::{BotError, McpAppCatalog};
+-use harnesses::domain::ports::HarnessError;
+-
+-/// The harnesses that are agent teammates' computers, all run by Ada.
+-#[derive(Debug, Clone, Default)]
+-pub(crate) struct TeamAgentHarnesses(pub(crate) Vec<HarnessId>);
+-
+-impl HarnessTeamAgents for TeamAgentHarnesses {
+-    async fn harness_team_agent(
+-        &self,
+-        harness_id: HarnessId,
+-    ) -> Result<Option<MacroUserIdStr<'static>>, HarnessError> {
+-        Ok(self
+-            .0
+-            .contains(&harness_id)
+-            .then(|| MacroUserIdStr::try_from("macro|agent@example.com".to_owned()).unwrap()))
+-    }
+-}
+ 
+ struct KnownApps(&'static [&'static str]);
+ 
+diff --git a/crates/agents/bots/core/src/testing.rs b/crates/agents/bots/core/src/testing.rs
+new file mode 100644
+index 00000000000..f493d2c45b2
+--- /dev/null
++++ b/crates/agents/bots/core/src/testing.rs
+@@ -0,0 +1,21 @@
++//! Test doubles the adapters' tests share.
++
++use harness_id::HarnessId;
++use harnesses::domain::ports::{HarnessError, HarnessTeamAgents};
++use macro_user_id::user_id::MacroUserIdStr;
++
++/// The harnesses that are agent teammates' computers, all run by Ada.
++#[derive(Debug, Clone, Default)]
++pub struct TeamAgentHarnesses(pub Vec<HarnessId>);
++
++impl HarnessTeamAgents for TeamAgentHarnesses {
++    async fn harness_team_agent(
++        &self,
++        harness_id: HarnessId,
++    ) -> Result<Option<MacroUserIdStr<'static>>, HarnessError> {
++        Ok(self
++            .0
++            .contains(&harness_id)
++            .then(|| MacroUserIdStr::try_from("macro|agent@example.com".to_owned()).unwrap()))
++    }
++}
+diff --git a/crates/agents/bots/inbound/Cargo.toml b/crates/agents/bots/inbound/Cargo.toml
+index 102af1ac157..2d4a45361e0 100644
+--- a/crates/agents/bots/inbound/Cargo.toml
++++ b/crates/agents/bots/inbound/Cargo.toml
+@@ -75,6 +75,7 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++bots_core = { workspace = true, features = ["test-utils"] }
+ async-trait = { workspace = true }
+ bot_id = { workspace = true, features = ["schema"] }
+ bots_outbound = { workspace = true, default-features = false }
+diff --git a/crates/agents/bots/inbound/src/axum_router/tests.rs b/crates/agents/bots/inbound/src/axum_router/tests.rs
+index 96538e12229..16fd8313204 100644
+--- a/crates/agents/bots/inbound/src/axum_router/tests.rs
++++ b/crates/agents/bots/inbound/src/axum_router/tests.rs
+@@ -553,7 +553,7 @@ fn real_router(pool: PgPool, user_id: &str) -> Router {
+     let bot_service = BotServiceImpl::new(
+         PgBotsRepo::new(pool.clone()),
+         NoopMacroEventBroker,
+-        bots_core::service::test::TeamAgentHarnesses::default(),
++        bots_core::testing::TeamAgentHarnesses::default(),
+     );
+     let access_service = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
+     let bearer_token = user_id.to_string();
+@@ -1001,7 +1001,7 @@ async fn bot_owner_can_list_and_remove_bot_channels_via_bot_routes(
+     let bot_service = BotServiceImpl::new(
+         PgBotsRepo::new(pool.clone()),
+         NoopMacroEventBroker,
+-        bots_core::service::test::TeamAgentHarnesses::default(),
++        bots_core::testing::TeamAgentHarnesses::default(),
+     );
+     let bot = bot_service
+         .create_bot(
+@@ -1105,7 +1105,7 @@ async fn channel_admin_can_add_and_remove_owned_bot_via_http(pool: PgPool) -> an
+     let bot_service = BotServiceImpl::new(
+         PgBotsRepo::new(pool.clone()),
+         NoopMacroEventBroker,
+-        bots_core::service::test::TeamAgentHarnesses::default(),
++        bots_core::testing::TeamAgentHarnesses::default(),
+     );
+     let bot = bot_service
+         .create_bot(
+diff --git a/crates/agents/bots/outbound/Cargo.toml b/crates/agents/bots/outbound/Cargo.toml
+index b91260ee77e..ef6af1f9515 100644
+--- a/crates/agents/bots/outbound/Cargo.toml
++++ b/crates/agents/bots/outbound/Cargo.toml
+@@ -45,6 +45,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++bots_core = { workspace = true, features = ["test-utils"] }
+ entity_access = { workspace = true, features = ["ports"] }
+ macro_db_migrator = { workspace = true }
+ macro_event_broker = { workspace = true }
+diff --git a/crates/agents/bots/outbound/src/pg_bots_repo/tests.rs b/crates/agents/bots/outbound/src/pg_bots_repo/tests.rs
+index d63bc8ae67f..7d97063f529 100644
+--- a/crates/agents/bots/outbound/src/pg_bots_repo/tests.rs
++++ b/crates/agents/bots/outbound/src/pg_bots_repo/tests.rs
+@@ -7,7 +7,8 @@ use bots_core::{
+         UpdateAgentRequest,
+     },
+     ports::{BotError, BotService, McpAppCatalog},
+-    service::{BotServiceImpl, test::TeamAgentHarnesses},
++    service::BotServiceImpl,
++    testing::TeamAgentHarnesses,
+ };
+ use entity_access::domain::models::{
+     Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole,

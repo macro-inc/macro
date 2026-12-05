@@ -1,12 +1,14 @@
 //! Persistence and queue adapters for scheduled delivery recovery.
 
-use email::domain::scheduled_delivery::recovery::{
-    PendingDelivery, ScheduledRecoveryQueue, ScheduledRecoveryRepo,
-};
+use email_types::service::pubsub::ScheduledPubsubMessage;
 use futures::{Stream, TryStreamExt};
-use models_email::service::pubsub::ScheduledPubsubMessage;
 use sqlx::PgPool;
 use std::sync::Arc;
+use {
+    email_core::scheduled_delivery::recovery::PendingDelivery,
+    email_core::scheduled_delivery::recovery::ScheduledRecoveryQueue,
+    email_core::scheduled_delivery::recovery::ScheduledRecoveryRepo,
+};
 
 #[derive(Clone)]
 pub struct RecoveryRepository(pub PgPool);
@@ -74,8 +76,8 @@ fn stream_pending_scheduled_messages(
                  AND NOT a.cancelled AND NOT a.sent
            )
         "#,
-        f64::from(email::domain::scheduled_delivery::DELIVERY_LEASE_SECONDS),
-        f64::from(email::domain::scheduled_delivery::RECONCILIATION_WINDOW_SECONDS),
+        f64::from(email_core::scheduled_delivery::DELIVERY_LEASE_SECONDS),
+        f64::from(email_core::scheduled_delivery::RECONCILIATION_WINDOW_SECONDS),
     )
     .fetch(pool)
     .map_err(anyhow::Error::from)

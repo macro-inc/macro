@@ -4,15 +4,20 @@
 //! facts that gate opening sessions, and this answers them from the bots
 //! repo without either domain crate growing a dependency on `bots`.
 
-use agent_harness::domain::model::AgentKind;
-use agent_session::domain::error::{AgentSessionError, Result};
-use agent_session::domain::ports::{BotDirectory, BotFacts, ManagedAgentProfile};
+use agent_harness_core::model::AgentKind;
 use bot_id::BotId;
-use bots::domain::models::{AgentChannelScope, BotKind, BotOwner};
-use bots::domain::ports::BotRepo;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
-use harnesses::domain::ports::HarnessTeamAgents;
+use bots_core::ports::BotRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use harnesses_core::ports::HarnessTeamAgents;
 use macro_user_id::user_id::MacroUserIdStr;
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
+use {
+    agent_session_core::ports::BotDirectory, agent_session_core::ports::BotFacts,
+    agent_session_core::ports::ManagedAgentProfile,
+};
+use {
+    bots_core::models::AgentChannelScope, bots_core::models::BotKind, bots_core::models::BotOwner,
+};
 
 use crate::computers::PgHarnessService;
 

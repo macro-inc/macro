@@ -4,7 +4,7 @@ use crate::outbound::crm_cleanup::{
 };
 use crate::pubsub::crm_cleanup::process;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
-use email::domain::crm_cleanup::CrmCleanupService;
+use email_core::crm_cleanup::CrmCleanupService;
 use futures::StreamExt;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;

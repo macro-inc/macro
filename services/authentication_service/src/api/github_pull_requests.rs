@@ -5,21 +5,28 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use github::domain::{
-    models::{
-        EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse, GithubError,
-        GithubPullRequestMergeOptions, GithubPullRequestMergeabilityRequest,
-        GithubPullRequestMergeabilityResponse, GithubPullRequestNumber,
-        MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
-        ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
-        SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
-        SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
-    },
-    ports::GithubLinkService,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use shared_types::response::ErrorResponse;
 use upstream_error::UpstreamErrorResponse;
+use {
+    github_core::models::EnrichGithubPullRequestsProxyRequest,
+    github_core::models::EnrichGithubPullRequestsResponse, github_core::models::GithubError,
+    github_core::models::GithubPullRequestMergeOptions,
+    github_core::models::GithubPullRequestMergeabilityRequest,
+    github_core::models::GithubPullRequestMergeabilityResponse,
+    github_core::models::GithubPullRequestNumber,
+    github_core::models::MergeGithubPullRequestRequest,
+    github_core::models::MergeGithubPullRequestResponse,
+    github_core::models::ReadGithubPullRequestMergeStatus,
+    github_core::models::SetGithubPullRequestAutoMergeRequest,
+    github_core::models::SetGithubPullRequestDraftRequest,
+    github_core::models::SetGithubPullRequestDraftResponse,
+    github_core::models::SetGithubPullRequestStateRequest,
+    github_core::models::SetGithubPullRequestStateResponse, github_core::ports::GithubLinkService,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
@@ -75,7 +82,7 @@ impl IntoResponse for MergeGithubPullRequestError {
             // GitHub's own message names what blocks the merge; the status
             // says which kind of refusal it is.
             Self::Github(GithubError::PullRequestMergeRejected { rejection, message }) => {
-                (github::inbound::merge_rejection_status(rejection), message)
+                (github_inbound::merge_rejection_status(rejection), message)
             }
             Self::Github(GithubError::Upstream(error)) => return error.into_response(),
             Self::Github(error) => {
@@ -115,7 +122,7 @@ impl IntoResponse for UpdateGithubPullRequestError {
             ),
             // GitHub's own message says why the change was declined.
             Self::Github(GithubError::PullRequestUpdateRejected { rejection, message }) => {
-                (github::inbound::update_rejection_status(rejection), message)
+                (github_inbound::update_rejection_status(rejection), message)
             }
             Self::Github(GithubError::TooManyPullRequests) => (
                 StatusCode::UNPROCESSABLE_ENTITY,

@@ -8,7 +8,7 @@ crates:
   - "xtask_local"
   - "ai_billing"
 paths:
-  - "crates/ai_billing/src/composition.rs"
+  - "crates/billing/ai_billing/src/composition.rs"
   - "infra/stacks/fusionauth-instance/templates/reconcile_microsoft_signin.js"
   - "tooling/xtask/crates/xtask_local/src/local/kickstart/test.rs"
 severity: user-facing

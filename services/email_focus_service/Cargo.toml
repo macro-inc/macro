@@ -13,31 +13,21 @@ name = "email_focus_worker_doppler_config"
 path = "src/doppler_config.rs"
 
 [dependencies]
-activity = { path = "../../crates/activity", default-features = false, features = ["outbound"] }
-ai_usage = { path = "../../crates/ai_usage" }
 aws-sdk-cloudwatch = { workspace = true }
-calendar_events = { path = "../../crates/calendar_events", features = ["postgres"] }
 chrono = { workspace = true }
-connection_gateway_client = { path = "../../crates/connection_gateway_client" }
+connection_gateway_client = { workspace = true }
 doppler-config = { workspace = true }
-email = { path = "../../crates/email", default-features = false, features = ["outbound", "ports"] }
-feature_flags = { path = "../../crates/feature_flags" }
 futures = { workspace = true }
-jev = { path = "../../crates/jev", features = ["outbound"] }
-kafka_util = { path = "../../crates/kafka_util" }
-macro_auth = { path = "../../crates/macro_auth" }
-macro_aws_config = { path = "../../crates/macro_aws_config" }
-macro_authorization = { path = "../../crates/macro_authorization", default-features = false, features = ["axum"] }
-macro_config = { path = "../../crates/macro_config" }
-macro_entrypoint = { path = "../../crates/macro_entrypoint" }
-macro_env = { path = "../../crates/macro_env" }
-macro_env_var = { path = "../../crates/macro_env_var" }
-macro_event_broker = { path = "../../crates/macro_event_broker", features = ["outbound"] }
-macro_service_urls = { path = "../../crates/macro_service_urls" }
-macro_tower_layers = { path = "../../crates/macro_tower_layers" }
-macro_user_id = { path = "../../crates/macro_user_id" }
-memory = { path = "../../crates/memory" }
-models_email = { path = "../../crates/models_email" }
+kafka_util = { workspace = true }
+macro_auth = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+email_types = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 rdkafka = { workspace = true }
 reqwest = { workspace = true }
@@ -49,10 +39,29 @@ tokio = { workspace = true, features = ["signal", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
-universal_input = { path = "../../crates/universal_input" }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+activity_core = {workspace = true,  default-features = false}
+activity_outbound = {workspace = true,  default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, features = ["postgres"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+email_outbound = {workspace = true,  default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+jev_classifier_core = {workspace = true,  default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_inbound = { workspace = true }
+memory_core = {workspace = true, default-features = false}
+memory_outbound = {workspace = true, default-features = false}
+universal_input_core = {workspace = true, default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
-macro_db_migrator = { path = "../../crates/macro_db_migrator" }
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
 wiremock = { workspace = true }

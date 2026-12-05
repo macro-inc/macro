@@ -1,0 +1,1113 @@
+diff --git a/crates/integrations/github/AGENTS.md b/crates/integrations/github/AGENTS.md
+index 19987cb881f..53a502df5d2 100644
+--- a/crates/integrations/github/AGENTS.md
++++ b/crates/integrations/github/AGENTS.md
+@@ -39,8 +39,12 @@ link flow, following the hexagonal architecture pattern.
+ ## Boundaries
+ 
+ - Depends on: `github_pull_requests` (ports/schema), `foreign_entity`,
+-  `documents`, `fusionauth`, `connection_gateway_client`, `app_service_url`,
+-  `notification`/`model_notifications`.
++  `documents_core` (sync models/ports), `fusionauth`, `connection_gateway_client`, `app_service_url`,
++  `notification_core` and `github_pr_notification_types`.
++- The composition facade retains the existing normal `documents[ports]`
++  request under `sync`; moving the core edge must not silently remove its
++  facade dependency activation. Core defaults are disabled on the new edge;
++  this source change does not prove transitive purity or a resolved graph.
+ - Used by: `agent_harness_service`, `agent_harness`, `agent_egress`,
+   `document_storage_service`, `authentication_service`, `scheduled_action`.
+ 
+@@ -56,6 +60,10 @@ link flow, following the hexagonal architecture pattern.
+ ## Checks
+ 
+ - `cargo test -p github --all-features` (`SQLX_OFFLINE` unset).
++- `cargo test -p github_core --all-features` for domain policy.
++- `cargo test -p github_inbound --all-features` for HTTP and webhook contracts.
++- `cargo test -p github_outbound --all-features` for database/provider adapters
++  using the isolated test services below.
+ - Start local PostgreSQL and Redis first (`docs/development/database.md`);
+   `REDIS_URL` overrides the Redis test endpoint. Keep the token-cache race test
+   enabled in CI, which provisions Redis.
+diff --git a/crates/integrations/github/Cargo.toml b/crates/integrations/github/Cargo.toml
+index 0753854991a..0262e059052 100644
+--- a/crates/integrations/github/Cargo.toml
++++ b/crates/integrations/github/Cargo.toml
+@@ -4,8 +4,13 @@ name = "github"
+ publish = false
+ version = "0.1.0"
+ 
++# Preserve the original sync-time Documents facade request outside the core.
++# Its normal dependency activation is part of the existing composition contract.
++[package.metadata.cargo-shear]
++ignored = ["documents"]
++
+ [features]
+-axum = ["github_core/axum", "github_inbound?/axum", "github_outbound?/axum"]
++axum = ["github_core/schema", "github_inbound?/axum", "github_outbound?/axum"]
+ default = [
+   "axum",
+   "inbound",
+@@ -20,7 +25,6 @@ default = [
+ inbound = [
+   "axum",
+   "ports",
+-  "github_core/inbound",
+   "dep:github_inbound",
+   "github_inbound/inbound",
+   "github_outbound?/inbound",
+@@ -40,7 +44,6 @@ link = [
+ ]
+ outbound = [
+   "ports",
+-  "github_core/outbound",
+   "github_inbound?/outbound",
+   "dep:github_outbound",
+   "github_outbound/outbound",
+@@ -48,6 +51,7 @@ outbound = [
+ ports = ["github_core/ports"]
+ sync = [
+   "ports",
++  "dep:documents",
+   "github_core/sync",
+   "github_inbound?/sync",
+   "dep:github_outbound",
+@@ -55,6 +59,7 @@ sync = [
+ ]
+ 
+ [dependencies]
++documents = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ github_core = { workspace = true, default-features = false }
+ github_inbound = { workspace = true, default-features = false, optional = true }
+diff --git a/crates/integrations/github/core/AGENTS.md b/crates/integrations/github/core/AGENTS.md
+index c7bf89a6329..4384868c552 100644
+--- a/crates/integrations/github/core/AGENTS.md
++++ b/crates/integrations/github/core/AGENTS.md
+@@ -7,6 +7,16 @@ Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the domain: model
+ ## Boundaries
+ 
+ - Depends on: nothing in the family.
++- Uses the owning PR, foreign-entity, access, and broker core contracts.
++- The sync client port resolves task-comment URL bases per link; the core
++  formats Markdown without reading deployment environment variables.
++- Sync uses `notification_core` models and ingress directly with defaults
++  disabled; those declarations are ungated and need no `ports` feature.
++  PR payloads come from `github_pr_notification_types`.
++- Sync uses the physically present `documents_core` models and DocumentService
++  port with defaults disabled and only `ports`; old facade paths name the same
++  declarations. The composition facade retains the original sync-time
++  Documents facade request outside the core.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/integrations/github/core/Cargo.toml b/crates/integrations/github/core/Cargo.toml
+index 8dab65d5c5f..5d25186f7c6 100644
+--- a/crates/integrations/github/core/Cargo.toml
++++ b/crates/integrations/github/core/Cargo.toml
+@@ -5,28 +5,19 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-axum = ["dep:entity_access", "github_pull_requests/schema", "upstream_error/axum"]
+-default = [
+-  "axum",
+-  "inbound",
+-  "link",
+-  "outbound",
+-  "ports",
+-  "sync",
+-]
+-inbound = ["axum", "ports"]
++default = ["link", "ports", "sync"]
+ installation_claims = ["ports"]
+-link = ["dep:entity_access", "github_pull_requests/ports", "ports"]
+-outbound = ["ports", "upstream_error/reqwest"]
++link = ["dep:entity_access_core", "github_pull_requests_core/ports", "ports"]
+ ports = []
++schema = ["github_pull_requests_core/schema"]
+ sync = [
+-  "dep:documents",
+-  "dep:entity_access",
+-  "dep:foreign_entity",
++  "dep:documents_core",
++  "dep:entity_access_core",
++  "dep:foreign_entity_core",
+   "dep:entity_kind",
+-  "dep:model_notifications",
+-  "dep:notification",
+-  "github_pull_requests/ports",
++  "dep:github_pr_notification_types",
++  "dep:notification_core",
++  "github_pull_requests_core/ports",
+   "ports",
+ ]
+ 
+@@ -36,23 +27,21 @@ anyhow = { workspace = true }
+ base64 = { workspace = true }
+ chrono = { workspace = true }
+ cowlike = { workspace = true }
+-documents = { workspace = true, features = ["ports"], optional = true }
+-entity_access = { workspace = true, features = ["inbound", "ports"], optional = true }
++documents_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ entity_kind = { workspace = true, optional = true }
+-foreign_entity = { workspace = true, features = ["ports"], optional = true }
+-github_pull_requests = { workspace = true }
++foreign_entity_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
++github_pr_notification_types = { workspace = true, optional = true }
++github_pull_requests_core = { workspace = true, default-features = false }
+ hex = { workspace = true }
+ hmac = { workspace = true }
+ jsonwebtoken = { workspace = true }
+ lru = { workspace = true }
+-macro_env = { workspace = true }
+-macro_env_var = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+-model_notifications = { workspace = true, optional = true }
+-notification = { workspace = true, default-features = true, optional = true }
++notification_core = { workspace = true, default-features = false, optional = true }
+ properties_types = { workspace = true }
+ regex = { workspace = true }
+ serde = { workspace = true }
+@@ -61,14 +50,14 @@ sha2 = { workspace = true }
+ subtle = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+-upstream_error = { workspace = true }
++upstream_error = { workspace = true, default-features = false }
+ url = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ document_sub_type = { workspace = true, default-features = true }
+-foreign_entity = { workspace = true, features = ["ports"] }
+-github_pull_requests = { workspace = true, features = ["service"] }
++foreign_entity_core = { workspace = true, default-features = false, features = ["ports"] }
++github_pull_requests_core = { workspace = true, default-features = false, features = ["service"] }
+ mockall = { workspace = true }
+ model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+diff --git a/crates/integrations/github/core/src/broker.rs b/crates/integrations/github/core/src/broker.rs
+index c151d9e20a4..75f665798e4 100644
+--- a/crates/integrations/github/core/src/broker.rs
++++ b/crates/integrations/github/core/src/broker.rs
+@@ -1,7 +1,7 @@
+ //! Broker envelope and publication for verified GitHub App deliveries.
+ 
+ use crate::models::GithubWebhookReceived;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroGithubWebhooksTopic;
+ use serde::{Deserialize, Serialize};
+ 
+@@ -55,7 +55,7 @@ impl MacroEvent for GithubWebhookMacroEvent {
+ pub struct BrokerGithubWebhookPublisher<B>(pub B);
+ 
+ #[cfg(feature = "sync")]
+-impl<B: macro_event_broker::MacroEventBroker> crate::ports::GithubWebhookPublisher
++impl<B: macro_event_broker_core::MacroEventBroker> crate::ports::GithubWebhookPublisher
+     for BrokerGithubWebhookPublisher<B>
+ {
+     fn publish_received(
+diff --git a/crates/integrations/github/core/src/lib.rs b/crates/integrations/github/core/src/lib.rs
+index ec45ade8d71..25604a0be26 100644
+--- a/crates/integrations/github/core/src/lib.rs
++++ b/crates/integrations/github/core/src/lib.rs
+@@ -1,13 +1,13 @@
+ #![deny(missing_docs)]
+-//! Documents hexagonal architecture crate.
++//! GitHub account-linking and installation-sync policy.
+ //!
+-//! Encapsulates document CRUD operations using a ports-and-adapters pattern.
++//! Owns link, installation, and verified-delivery contracts behind ports.
+ //!
+ //! # Architecture
+ //!
+-//! - **domain**: Contains domain models, ports (traits), and the service implementation
+-//! - **outbound**: Contains adapters for external dependencies (PostgreSQL, GitHub)
+-//! - **inbound**: Contains adapters for incoming requests (Axum handlers)
++//! - Models, ports, and service orchestration live here.
++//! - `github_outbound` owns persistence and provider clients.
++//! - `github_inbound` owns HTTP extraction and response mapping.
+ //!
+ //! Domain layer: models, ports (trait interfaces), and service implementation.
+ 
+diff --git a/crates/integrations/github/core/src/models.rs b/crates/integrations/github/core/src/models.rs
+index 42d454ae063..59e57f78060 100644
+--- a/crates/integrations/github/core/src/models.rs
++++ b/crates/integrations/github/core/src/models.rs
+@@ -15,7 +15,7 @@ mod webhook_delivery;
+ pub use app_jwt::AppJwt;
+ #[cfg(feature = "sync")]
+ pub(crate) use app_jwt::app_jwt;
+-pub use github_pull_requests::domain::models::{
++pub use github_pull_requests_core::models::{
+     EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse,
+     EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GitRef,
+     GithubDraftOutcome, GithubKey, GithubMergeMethod, GithubMergeOutcome, GithubMergeRejection,
+diff --git a/crates/integrations/github/core/src/ports/sync.rs b/crates/integrations/github/core/src/ports/sync.rs
+index 0cdd547d905..112f25a3a90 100644
+--- a/crates/integrations/github/core/src/ports/sync.rs
++++ b/crates/integrations/github/core/src/ports/sync.rs
+@@ -151,6 +151,11 @@ pub trait GithubSyncRepo: Send + Sync + 'static {
+ /// Abstracts HTTP communication with GitHub's API so the service
+ /// layer does not need to manage its own HTTP client.
+ pub trait GithubSyncClient: Send + Sync + 'static {
++    /// Resolve the current deployment's Macro task URL base for a task comment.
++    ///
++    /// Called for each link so the adapter owns environment-dependent resolution.
++    fn task_comment_url(&self) -> String;
++
+     /// Exchanges a GitHub App setup callback code for a user access token.
+     fn exchange_setup_code(
+         &self,
+@@ -307,7 +312,7 @@ pub trait GithubSyncRealtime: Send + Sync + 'static {
+     fn publish_pull_request(
+         &self,
+         recipients: &[MacroUserIdStr<'static>],
+-        entity: &foreign_entity::domain::models::ForeignEntity,
++        entity: &foreign_entity_core::models::ForeignEntity,
+     ) -> impl Future<Output = Result<(), GithubError>> + Send;
+ }
+ 
+diff --git a/crates/integrations/github/core/src/service/installation_tokens/test.rs b/crates/integrations/github/core/src/service/installation_tokens/test.rs
+index 323a1cf4bf6..618f77c3804 100644
+--- a/crates/integrations/github/core/src/service/installation_tokens/test.rs
++++ b/crates/integrations/github/core/src/service/installation_tokens/test.rs
+@@ -170,6 +170,10 @@ impl FakeClient {
+ }
+ 
+ impl GithubSyncClient for FakeClient {
++    fn task_comment_url(&self) -> String {
++        "https://macro.com/app/task".to_string()
++    }
++
+     async fn get_repository_installation(
+         &self,
+         _jwt: &AppJwt,
+diff --git a/crates/integrations/github/core/src/service/link.rs b/crates/integrations/github/core/src/service/link.rs
+index 3e9626ed91e..52637f07c5a 100644
+--- a/crates/integrations/github/core/src/service/link.rs
++++ b/crates/integrations/github/core/src/service/link.rs
+@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
+ use std::time::{Duration, Instant};
+ 
+ use chrono::Utc;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
++use github_pull_requests_core::ports::GithubPullRequestService;
+ use lru::LruCache;
+ use macro_user_id::{
+     lowercased::Lowercase,
+diff --git a/crates/integrations/github/core/src/service/link_test.rs b/crates/integrations/github/core/src/service/link_test.rs
+index 13a4205e17d..aef9cc2cb90 100644
+--- a/crates/integrations/github/core/src/service/link_test.rs
++++ b/crates/integrations/github/core/src/service/link_test.rs
+@@ -4,14 +4,14 @@ mod recovery;
+ use std::sync::{Arc, Mutex};
+ 
+ use chrono::Utc;
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+-use foreign_entity::domain::{
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
++use foreign_entity_core::{
+     models::{
+         CreateForeignEntity, ForeignEntity, ForeignEntityError, PatchForeignEntity, SourceId,
+     },
+     ports::{ForeignEntityListQuery, ForeignEntityService},
+ };
+-use github_pull_requests::domain::{
++use github_pull_requests_core::{
+     models::{GithubPullRequestRow, GithubPullRequestWrite},
+     ports::GithubPullRequestRepository,
+     service::GithubPullRequestServiceImpl,
+diff --git a/crates/integrations/github/core/src/service/pull_request_index.rs b/crates/integrations/github/core/src/service/pull_request_index.rs
+index 7b398a338b4..129a160f0fb 100644
+--- a/crates/integrations/github/core/src/service/pull_request_index.rs
++++ b/crates/integrations/github/core/src/service/pull_request_index.rs
+@@ -4,7 +4,7 @@
+ //! source records. Installation repository IDs never supply absent source identity. Existing
+ //! rows remain untouched on retries; malformed records, conflicts, and failures are reported.
+ 
+-use github_pull_requests::domain::{
++use github_pull_requests_core::{
+     models::GithubRepositoryIdentity, ports::GithubPullRequestIndexer,
+ };
+ 
+diff --git a/crates/integrations/github/core/src/service/pull_request_index/test.rs b/crates/integrations/github/core/src/service/pull_request_index/test.rs
+index b148386db32..1cbbe3d437e 100644
+--- a/crates/integrations/github/core/src/service/pull_request_index/test.rs
++++ b/crates/integrations/github/core/src/service/pull_request_index/test.rs
+@@ -1,7 +1,7 @@
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ 
+-use github_pull_requests::domain::models::{GithubPullRequestError, PullRequestIndexSummary};
++use github_pull_requests_core::models::{GithubPullRequestError, PullRequestIndexSummary};
+ 
+ use super::*;
+ use crate::models::GithubRepository;
+diff --git a/crates/integrations/github/core/src/service/sync.rs b/crates/integrations/github/core/src/service/sync.rs
+index e63e64c3941..48f0657edf7 100644
+--- a/crates/integrations/github/core/src/service/sync.rs
++++ b/crates/integrations/github/core/src/service/sync.rs
+@@ -26,15 +26,12 @@ use crate::{
+         GithubWebhookPublisher,
+     },
+ };
+-use documents::domain::{models::DocumentError, ports::DocumentService};
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
+-use foreign_entity::domain::models::SourceId;
+-use github_pull_requests::domain::{
+-    models::UpsertGithubPullRequest, ports::GithubPullRequestService,
+-};
++use documents_core::{models::DocumentError, ports::DocumentService};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
++use foreign_entity_core::models::SourceId;
++use github_pull_requests_core::{models::UpsertGithubPullRequest, ports::GithubPullRequestService};
+ use hmac::{Hmac, Mac};
+-use macro_env_var::maybe_env_vars;
+-use notification::domain::service::NotificationIngress;
++use notification_core::service::NotificationIngress;
+ use sha2::Sha256;
+ use std::{
+     collections::{HashMap, HashSet},
+@@ -44,10 +41,6 @@ use subtle::ConstantTimeEq;
+ 
+ type HmacSha256 = Hmac<Sha256>;
+ 
+-maybe_env_vars! {
+-    struct FrontendPort;
+-}
+-
+ /// Github sync config
+ #[derive(Debug)]
+ pub struct GithubSyncConfig {
+@@ -780,11 +773,11 @@ impl<
+ 
+             // SAFETY: This is ok as we are only using the preview information of the
+             // document
+-            let entity_access = entity_access::domain::models::EntityAccessReceipt::<
++            let entity_access = entity_access_core::models::EntityAccessReceipt::<
+                 ViewAccessLevel,
+             >::dangerously_assert_internal_user(
+                 &uuid.to_string(),
+-                entity_access::domain::models::EntityType::Document,
++                entity_access_core::models::EntityType::Document,
+             );
+ 
+             match self.document_service.get_document(entity_access).await {
+@@ -797,7 +790,11 @@ impl<
+                         tracing::trace!(task_id=%uuid, doc_id, doc_name, "resolved task document");
+ 
+                         doc_ids.push(doc_id.clone());
+-                        task_links.push(create_macro_task_comment_link(doc_name, doc_id));
++                        task_links.push(create_macro_task_comment_link(
++                            &self.client.task_comment_url(),
++                            doc_name,
++                            doc_id,
++                        ));
+                         validated_task_ids.push(task_id.clone());
+                     } else {
+                         tracing::trace!(task_id=%uuid, "document found but is not a task, skipping");
+@@ -882,11 +879,11 @@ impl<
+         for doc_id in doc_ids {
+             tracing::trace!(doc_id, status, "updating task status");
+ 
+-            let entity_access = entity_access::domain::models::EntityAccessReceipt::<
++            let entity_access = entity_access_core::models::EntityAccessReceipt::<
+                 EditAccessLevel,
+             >::dangerously_assert_internal_user(
+                 doc_id,
+-                entity_access::domain::models::EntityType::Document,
++                entity_access_core::models::EntityType::Document,
+             );
+ 
+             self.document_service
+@@ -1213,17 +1210,6 @@ fn dedupe_task_ids(task_ids: Vec<MacroTaskId>) -> Vec<MacroTaskId> {
+ }
+ 
+ /// Creates a macro task comment given the document name and id
+-fn create_macro_task_comment_link(name: &str, id: &str) -> String {
+-    let url = match macro_env::Environment::new_or_prod() {
+-        macro_env::Environment::Production => "https://macro.com/app/task",
+-        macro_env::Environment::Develop => "https://dev.macro.com/app/task",
+-        macro_env::Environment::Local => {
+-            let port = FrontendPort::new()
+-                .map(|port| port.to_string())
+-                .unwrap_or_else(|| "3000".to_string());
+-            return format!("[{name}](http://localhost:{port}/app/task/{id})");
+-        }
+-    };
+-
+-    format!("[{name}]({url}/{id})")
++fn create_macro_task_comment_link(base: &str, name: &str, id: &str) -> String {
++    format!("[{name}]({base}/{id})")
+ }
+diff --git a/crates/integrations/github/core/src/service/sync/handle_comment.rs b/crates/integrations/github/core/src/service/sync/handle_comment.rs
+index 4006e1d0ed1..76fffe26d52 100644
+--- a/crates/integrations/github/core/src/service/sync/handle_comment.rs
++++ b/crates/integrations/github/core/src/service/sync/handle_comment.rs
+@@ -4,9 +4,9 @@ use crate::{
+     models::{GithubError, MacroTaskId, ValidatedGithubWebhookEvent},
+     ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo},
+ };
+-use documents::domain::ports::DocumentService;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use notification::domain::service::NotificationIngress;
++use documents_core::ports::DocumentService;
++use github_pull_requests_core::ports::GithubPullRequestService;
++use notification_core::service::NotificationIngress;
+ 
+ use super::GithubSyncServiceImpl;
+ 
+diff --git a/crates/integrations/github/core/src/service/sync/handle_installation.rs b/crates/integrations/github/core/src/service/sync/handle_installation.rs
+index 4e9815ec14c..6b7b9c0aa76 100644
+--- a/crates/integrations/github/core/src/service/sync/handle_installation.rs
++++ b/crates/integrations/github/core/src/service/sync/handle_installation.rs
+@@ -4,9 +4,9 @@ use crate::{
+     models::{GithubAppInstallationSource, GithubError, ValidatedGithubWebhookEvent},
+     ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo},
+ };
+-use documents::domain::ports::DocumentService;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use notification::domain::service::NotificationIngress;
++use documents_core::ports::DocumentService;
++use github_pull_requests_core::ports::GithubPullRequestService;
++use notification_core::service::NotificationIngress;
+ 
+ use super::GithubSyncServiceImpl;
+ 
+diff --git a/crates/integrations/github/core/src/service/sync/handle_pr.rs b/crates/integrations/github/core/src/service/sync/handle_pr.rs
+index 02de34af6d8..fd69f3b473e 100644
+--- a/crates/integrations/github/core/src/service/sync/handle_pr.rs
++++ b/crates/integrations/github/core/src/service/sync/handle_pr.rs
+@@ -4,9 +4,9 @@ use crate::{
+     models::{GithubError, MacroTaskId, ValidatedGithubWebhookEvent},
+     ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo},
+ };
+-use documents::domain::ports::DocumentService;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use notification::domain::service::NotificationIngress;
++use documents_core::ports::DocumentService;
++use github_pull_requests_core::ports::GithubPullRequestService;
++use notification_core::service::NotificationIngress;
+ use std::collections::HashSet;
+ 
+ use super::GithubSyncServiceImpl;
+diff --git a/crates/integrations/github/core/src/service/sync/notify_pr.rs b/crates/integrations/github/core/src/service/sync/notify_pr.rs
+index 8d4b01dfd05..98eb453e91a 100644
+--- a/crates/integrations/github/core/src/service/sync/notify_pr.rs
++++ b/crates/integrations/github/core/src/service/sync/notify_pr.rs
+@@ -3,14 +3,14 @@
+ use std::collections::HashSet;
+ 
+ use chrono::{DateTime, Utc};
+-use documents::domain::ports::DocumentService;
++use documents_core::ports::DocumentService;
+ use entity_kind::EntityType;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use macro_user_id::user_id::MacroUserIdStr;
+-use model_notifications::{
++use github_pr_notification_types::{
+     GithubPrEventAction, GithubPrEventStatus, GithubPrNotificationCommon, GithubPrStatusChanged,
+ };
+-use notification::domain::{
++use github_pull_requests_core::ports::GithubPullRequestService;
++use macro_user_id::user_id::MacroUserIdStr;
++use notification_core::{
+     models::{Notification, SendNotificationRequestBuilder},
+     service::NotificationIngress,
+ };
+diff --git a/crates/integrations/github/core/src/service/sync/notify_pr_activity.rs b/crates/integrations/github/core/src/service/sync/notify_pr_activity.rs
+index 3d931a4880f..dfa69a4e7a1 100644
+--- a/crates/integrations/github/core/src/service/sync/notify_pr_activity.rs
++++ b/crates/integrations/github/core/src/service/sync/notify_pr_activity.rs
+@@ -10,14 +10,14 @@
+ 
+ use std::collections::HashSet;
+ 
+-use documents::domain::ports::DocumentService;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use macro_user_id::user_id::MacroUserIdStr;
+-use model_notifications::{
++use documents_core::ports::DocumentService;
++use github_pr_notification_types::{
+     GithubPrComment, GithubPrCommentKind, GithubPrMention, GithubPrMentionLocation,
+     GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState, GithubReviewRequested,
+ };
+-use notification::domain::service::NotificationIngress;
++use github_pull_requests_core::ports::GithubPullRequestService;
++use macro_user_id::user_id::MacroUserIdStr;
++use notification_core::service::NotificationIngress;
+ 
+ use crate::{
+     models::{
+diff --git a/crates/integrations/github/core/src/service/sync/notify_pr_checks.rs b/crates/integrations/github/core/src/service/sync/notify_pr_checks.rs
+index 8628fd92a3c..78414550e4b 100644
+--- a/crates/integrations/github/core/src/service/sync/notify_pr_checks.rs
++++ b/crates/integrations/github/core/src/service/sync/notify_pr_checks.rs
+@@ -1,10 +1,10 @@
+ //! GitHub pull request check-run notification helpers.
+ 
+ use chrono::{DateTime, Utc};
+-use documents::domain::ports::DocumentService;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use model_notifications::{GithubPrCheckRun, GithubPrCheckRunState};
+-use notification::domain::service::NotificationIngress;
++use documents_core::ports::DocumentService;
++use github_pr_notification_types::{GithubPrCheckRun, GithubPrCheckRunState};
++use github_pull_requests_core::ports::GithubPullRequestService;
++use notification_core::service::NotificationIngress;
+ 
+ use crate::{
+     models::{EnrichedGithubPullRequest, ValidatedGithubWebhookEvent},
+diff --git a/crates/integrations/github/core/src/service/sync/realtime.rs b/crates/integrations/github/core/src/service/sync/realtime.rs
+index 7d83210438f..aa2a713fd6f 100644
+--- a/crates/integrations/github/core/src/service/sync/realtime.rs
++++ b/crates/integrations/github/core/src/service/sync/realtime.rs
+@@ -1,9 +1,9 @@
+ //! Live updates after a PR mapping has been persisted.
+ 
+-use documents::domain::ports::DocumentService;
+-use foreign_entity::domain::models::ForeignEntity;
+-use github_pull_requests::domain::ports::GithubPullRequestService;
+-use notification::domain::service::NotificationIngress;
++use documents_core::ports::DocumentService;
++use foreign_entity_core::models::ForeignEntity;
++use github_pull_requests_core::ports::GithubPullRequestService;
++use notification_core::service::NotificationIngress;
+ 
+ use super::GithubSyncServiceImpl;
+ use crate::{
+diff --git a/crates/integrations/github/core/src/service/sync/test.rs b/crates/integrations/github/core/src/service/sync/test.rs
+index db54da545f1..874cfd45618 100644
+--- a/crates/integrations/github/core/src/service/sync/test.rs
++++ b/crates/integrations/github/core/src/service/sync/test.rs
+@@ -13,8 +13,8 @@ use crate::{
+     ports::{GithubSyncClient, GithubSyncRepo, GithubSyncService},
+ };
+ use document_sub_type::DocumentSubType;
+-use documents::domain::models::EditDocumentServiceArgs;
+-use documents::domain::{
++use documents_core::models::EditDocumentServiceArgs;
++use documents_core::{
+     content::{DocumentContent, DocumentContentLocation},
+     models::{DocumentError, ImportEmailAttachmentRepoArgs, LocationQueryParams, NewDocument},
+     ports::DocumentService,
+@@ -23,25 +23,25 @@ use documents::domain::{
+         GetDocumentResponseData, LocationResponseV3,
+     },
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole, OwnerAccessLevel,
+     ViewAccessLevel,
+ };
+ use entity_kind::Entity;
+-use foreign_entity::domain::{
++use foreign_entity_core::{
+     models::{
+         CreateForeignEntity, ForeignEntity, ForeignEntityError, PatchForeignEntity, SourceId,
+     },
+     ports::{ForeignEntityListQuery, ForeignEntityService},
+ };
+-use github_pull_requests::domain::{
++use github_pull_requests_core::{
+     models::{GithubPullRequestRow, GithubPullRequestWrite},
+     ports::GithubPullRequestRepository,
+     service::GithubPullRequestServiceImpl,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::CreationPrincipal;
+-use notification::domain::{
++use notification_core::{
+     models::{Notification, NotificationResult, SendNotificationRequest},
+     service::{NotificationIngress, SendNotificationError},
+ };
+@@ -139,7 +139,7 @@ impl StubDocumentService {
+ impl DocumentService for StubDocumentService {
+     async fn set_appearance(
+         &self,
+-        _receipt: entity_access::domain::models::EntityAccessReceipt<
++        _receipt: entity_access_core::models::EntityAccessReceipt<
+             permissions_types::share_permission::access_level::EditAccessLevel,
+         >,
+         appearance: entity_kind::EntityAppearance,
+@@ -177,28 +177,28 @@ impl DocumentService for StubDocumentService {
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+         _document_name: String,
+-    ) -> Result<documents::domain::models::TaskBranchName, DocumentError> {
++    ) -> Result<documents_core::models::TaskBranchName, DocumentError> {
+         unimplemented!()
+     }
+     async fn get_task_identity(
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+         _document_context: &DocumentBasic,
+-    ) -> Result<documents::domain::models::TaskIdentity, DocumentError> {
++    ) -> Result<documents_core::models::TaskIdentity, DocumentError> {
+         unimplemented!()
+     }
+     async fn get_task_github_pull_requests(
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+         _document_context: &DocumentBasic,
+-    ) -> Result<documents::domain::models::GithubPullRequestsResponse, DocumentError> {
++    ) -> Result<documents_core::models::GithubPullRequestsResponse, DocumentError> {
+         unimplemented!()
+     }
+     async fn get_github_pull_request_tasks(
+         &self,
+         _user_id: &str,
+         _github_keys: Vec<String>,
+-    ) -> Result<documents::domain::models::GithubPullRequestTasksResponse, DocumentError> {
++    ) -> Result<documents_core::models::GithubPullRequestTasksResponse, DocumentError> {
+         unimplemented!()
+     }
+     async fn get_project_children(
+@@ -290,7 +290,7 @@ impl DocumentService for StubDocumentService {
+     async fn get_team_share(
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+-    ) -> Result<documents::domain::models::DocumentTeamShareResponse, DocumentError> {
++    ) -> Result<documents_core::models::DocumentTeamShareResponse, DocumentError> {
+         unimplemented!()
+     }
+ 
+@@ -298,7 +298,7 @@ impl DocumentService for StubDocumentService {
+         &self,
+         _receipt: EntityAccessReceipt<EditAccessLevel>,
+         _share: bool,
+-    ) -> Result<documents::domain::models::DocumentTeamShareResponse, DocumentError> {
++    ) -> Result<documents_core::models::DocumentTeamShareResponse, DocumentError> {
+         unimplemented!()
+     }
+ 
+@@ -327,7 +327,7 @@ impl DocumentService for StubDocumentService {
+         &self,
+         _principal: &CreationPrincipal,
+         _document_id: &str,
+-        _request: &documents::domain::models::CreateTaskRequest,
++        _request: &documents_core::models::CreateTaskRequest,
+     ) -> Result<(), DocumentError> {
+         unimplemented!()
+     }
+@@ -343,26 +343,26 @@ impl DocumentService for StubDocumentService {
+     async fn record_interaction(
+         &self,
+         _document_id: &str,
+-        _reason: documents::domain::events::InteractionReason,
++        _reason: documents_core::events::InteractionReason,
+     ) -> anyhow::Result<()> {
+         unimplemented!()
+     }
+ 
+     async fn set_skill_description(
+         &self,
+-        _entity_access_receipt: entity_access::domain::models::EntityAccessReceipt<
++        _entity_access_receipt: entity_access_core::models::EntityAccessReceipt<
+             permissions_types::share_permission::access_level::EditAccessLevel,
+         >,
+-        _description: documents::domain::skill_description::SkillDescription,
+-    ) -> Result<(), documents::domain::models::DocumentError> {
++        _description: documents_core::skill_description::SkillDescription,
++    ) -> Result<(), documents_core::models::DocumentError> {
+         panic!("unexpected set_skill_description call")
+     }
+ 
+     async fn describe_new_skill(
+         &self,
+         _document_id: &str,
+-        _description: documents::domain::skill_description::SkillDescription,
+-    ) -> Result<(), documents::domain::models::DocumentError> {
++        _description: documents_core::skill_description::SkillDescription,
++    ) -> Result<(), documents_core::models::DocumentError> {
+         Ok(())
+     }
+ 
+@@ -370,8 +370,8 @@ impl DocumentService for StubDocumentService {
+         &self,
+         _document_ids: &[String],
+     ) -> Result<
+-        std::collections::HashMap<String, documents::domain::skill_description::SkillDescription>,
+-        documents::domain::models::DocumentError,
++        std::collections::HashMap<String, documents_core::skill_description::SkillDescription>,
++        documents_core::models::DocumentError,
+     > {
+         Ok(std::collections::HashMap::new())
+     }
+@@ -877,6 +877,10 @@ impl StubSyncClient {
+ }
+ 
+ impl GithubSyncClient for StubSyncClient {
++    fn task_comment_url(&self) -> String {
++        "https://macro.com/app/task".to_string()
++    }
++
+     async fn exchange_setup_code(
+         &self,
+         client_id: &str,
+diff --git a/crates/integrations/github/inbound/AGENTS.md b/crates/integrations/github/inbound/AGENTS.md
+index 1a8c21d1e14..6b6c4eae5d1 100644
+--- a/crates/integrations/github/inbound/AGENTS.md
++++ b/crates/integrations/github/inbound/AGENTS.md
+@@ -7,8 +7,12 @@ Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapt
+ ## Boundaries
+ 
+ - Depends on: `github_core`.
++- `GithubApiError` owns the domain-error HTTP mapping. Keep handlers returning
++  core errors and adapt them at route registration; core must not depend on Axum.
+ - Used by: the `github` facade and composition roots.
+ 
+ ## Checks
+ 
+ - `cargo check -p github_inbound --all-features --tests`
++- `cargo test -p github_inbound --all-features` covers callback/webhook routes
++  and the indistinguishable installation-refusal response bytes.
+diff --git a/crates/integrations/github/inbound/Cargo.toml b/crates/integrations/github/inbound/Cargo.toml
+index 929bd177676..4f6b219d45d 100644
+--- a/crates/integrations/github/inbound/Cargo.toml
++++ b/crates/integrations/github/inbound/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-axum = ["github_core/axum"]
++axum = ["github_core/schema"]
+ default = [
+   "axum",
+   "inbound",
+@@ -15,19 +15,20 @@ default = [
+   "sync",
+   "github_core/default",
+ ]
+-inbound = ["axum", "github_core/ports", "github_core/inbound"]
++inbound = ["axum", "github_core/ports"]
+ installation_claims = ["github_core/ports", "github_core/installation_claims"]
+ link = ["github_core/ports", "github_core/link"]
+-outbound = ["dep:reqwest", "github_core/ports", "github_core/outbound"]
++outbound = ["dep:reqwest", "github_core/ports"]
+ sync = ["dep:reqwest", "github_core/ports", "github_core/sync"]
+ 
+ [dependencies]
++upstream_error = { workspace = true, default-features = false, features = ["axum"] }
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ app_service_url = { workspace = true }
+ axum = { workspace = true }
+ base64 = { workspace = true }
+ entity_access = { workspace = true, features = ["inbound", "ports"] }
+-github_core = { workspace = true, default-features = false, features = ["axum", "inbound", "ports"] }
++github_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ model_error_response = { workspace = true }
+ reqwest = { workspace = true, optional = true }
+diff --git a/crates/integrations/github/inbound/src/github_sync_router.rs b/crates/integrations/github/inbound/src/github_sync_router.rs
+index a59f5e6d84d..24313a4dee1 100644
+--- a/crates/integrations/github/inbound/src/github_sync_router.rs
++++ b/crates/integrations/github/inbound/src/github_sync_router.rs
+@@ -32,6 +32,8 @@ use github_core::{
+     ports::GithubSyncService,
+ };
+ 
++use crate::GithubApiError;
++
+ /// Router state containing the GitHub sync, entity access, and authorization services.
+ pub struct GithubSyncRouterState<T, Eas, Auth> {
+     /// The GitHub sync service implementation.
+@@ -76,7 +78,7 @@ where
+     Router::new()
+         .route(
+             "/install-sync",
+-            axum::routing::get(install_sync_handler::<T, Eas, Auth>),
++            axum::routing::get(install_sync_route::<T, Eas, Auth>),
+         )
+         .route(
+             "/sync-redirect",
+@@ -84,11 +86,40 @@ where
+         )
+         .route(
+             "/webhook",
+-            axum::routing::post(github_webhook_event_handler::<T, Eas, Auth>),
++            axum::routing::post(github_webhook_event_route::<T, Eas, Auth>),
+         )
+         .with_state(state)
+ }
+ 
++async fn install_sync_route<T, Eas, Auth>(
++    state: State<GithubSyncRouterState<T, Eas, Auth>>,
++    authorization: MacroAuthorizationExtractor<Auth, UserOnly>,
++    team: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
++) -> Result<Redirect, GithubApiError>
++where
++    T: GithubSyncService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    install_sync_handler(state, authorization, team)
++        .await
++        .map_err(GithubApiError::from)
++}
++
++async fn github_webhook_event_route<T, Eas, Auth>(
++    state: State<GithubSyncRouterState<T, Eas, Auth>>,
++    event: GithubWebhookEventExtractor,
++) -> Result<StatusCode, GithubApiError>
++where
++    T: GithubSyncService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    github_webhook_event_handler(state, event)
++        .await
++        .map_err(GithubApiError::from)
++}
++
+ /// Redirects an authenticated user to the github sync app installation page.
+ #[utoipa::path(
+     get,
+@@ -219,7 +250,7 @@ where
+     Eas: EntityAccessService,
+     Auth: MacroAuthorizationService,
+ {
+-    type Rejection = GithubError;
++    type Rejection = GithubApiError;
+ 
+     async fn from_request(
+         req: Request,
+diff --git a/crates/integrations/github/inbound/src/lib.rs b/crates/integrations/github/inbound/src/lib.rs
+index 30b9a3c90a4..a33cd82f9ad 100644
+--- a/crates/integrations/github/inbound/src/lib.rs
++++ b/crates/integrations/github/inbound/src/lib.rs
+@@ -9,11 +9,37 @@ pub mod github_sync_router;
+ pub mod pull_request_index_router;
+ 
+ #[cfg(feature = "axum")]
+-impl axum::response::IntoResponse for github_core::models::GithubError {
++/// Maps a domain failure to the GitHub HTTP contract without coupling core to Axum.
++#[derive(Debug)]
++pub struct GithubApiError(pub github_core::models::GithubError);
++
++#[cfg(feature = "axum")]
++impl From<github_core::models::GithubError> for GithubApiError {
++    fn from(error: github_core::models::GithubError) -> Self {
++        Self(error)
++    }
++}
++
++#[cfg(feature = "axum")]
++impl std::fmt::Display for GithubApiError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        std::fmt::Display::fmt(&self.0, f)
++    }
++}
++
++#[cfg(feature = "axum")]
++impl std::error::Error for GithubApiError {
++    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
++        Some(&self.0)
++    }
++}
++
++#[cfg(feature = "axum")]
++impl axum::response::IntoResponse for GithubApiError {
+     fn into_response(self) -> axum::response::Response {
+-        use axum::http::StatusCode;
++        use axum::{http::StatusCode, response::IntoResponse};
+         use std::borrow::Cow;
+-        let (status_code, message): (StatusCode, Cow<'static, str>) = match self {
++        let (status_code, message): (StatusCode, Cow<'static, str>) = match self.0 {
+             github_core::models::GithubError::Internal(_) => (
+                 StatusCode::INTERNAL_SERVER_ERROR,
+                 "internal server error occurred".into(),
+@@ -65,7 +91,9 @@ impl axum::response::IntoResponse for github_core::models::GithubError {
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "too many pull requests requested".into(),
+             ),
+-            github_core::models::GithubError::Upstream(error) => return error.into_response(),
++            github_core::models::GithubError::Upstream(error) => {
++                return <upstream_error::UpstreamError as IntoResponse>::into_response(error);
++            }
+         };
+ 
+         (
+@@ -76,6 +104,9 @@ impl axum::response::IntoResponse for github_core::models::GithubError {
+     }
+ }
+ 
++#[cfg(all(test, feature = "axum"))]
++mod test;
++
+ /// The status a declined merge is reported with. GitHub's own 405 for "not
+ /// mergeable" is misleading on our route (the method is fine), so it becomes
+ /// a 409: the pull request's state conflicts with the request.
+diff --git a/crates/integrations/github/inbound/src/pull_request_index_router.rs b/crates/integrations/github/inbound/src/pull_request_index_router.rs
+index 98916fd0df0..b37785d6201 100644
+--- a/crates/integrations/github/inbound/src/pull_request_index_router.rs
++++ b/crates/integrations/github/inbound/src/pull_request_index_router.rs
+@@ -33,6 +33,8 @@ use github_core::{
+     ports::GithubPullRequestIndex,
+ };
+ 
++use crate::GithubApiError;
++
+ /// State for the pull request index route.
+ pub struct PullRequestIndexRouterState<S, Auth> {
+     /// The index service.
+@@ -68,11 +70,25 @@ where
+     Router::new()
+         .route(
+             "/index-pull-requests",
+-            post(index_pull_requests_handler::<S, Auth>),
++            post(index_pull_requests_route::<S, Auth>),
+         )
+         .with_state(state)
+ }
+ 
++async fn index_pull_requests_route<S, Auth>(
++    state: State<PullRequestIndexRouterState<S, Auth>>,
++    internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
++    request: Json<PullRequestIndexRequest>,
++) -> Result<Json<PullRequestIndexPage>, GithubApiError>
++where
++    S: GithubPullRequestIndex,
++    Auth: MacroAuthorizationService,
++{
++    index_pull_requests_handler(state, internal, request)
++        .await
++        .map_err(GithubApiError::from)
++}
++
+ /// Process the next page of installations.
+ #[tracing::instrument(skip_all, err)]
+ pub async fn index_pull_requests_handler<S, Auth>(
+diff --git a/crates/integrations/github/inbound/src/test.rs b/crates/integrations/github/inbound/src/test.rs
+new file mode 100644
+index 00000000000..3273e0ef0a7
+--- /dev/null
++++ b/crates/integrations/github/inbound/src/test.rs
+@@ -0,0 +1,26 @@
++use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
++use github_core::models::GithubError;
++
++use super::GithubApiError;
++
++#[tokio::test]
++async fn installation_refusals_do_not_reveal_link_or_installation_state() {
++    for error in [
++        GithubError::Forbidden,
++        GithubError::SetupUserNotLinked,
++        GithubError::RepositoryUnavailable,
++    ] {
++        let response = GithubApiError::from(error).into_response();
++        assert_eq!(response.status(), StatusCode::FORBIDDEN);
++        let body = to_bytes(response.into_body(), 1024).await.unwrap();
++        assert_eq!(body.as_ref(), br#"{"message":"forbidden"}"#);
++    }
++}
++
++#[tokio::test]
++async fn invalid_webhook_signatures_keep_the_unauthenticated_response() {
++    let response = GithubApiError::from(GithubError::InvalidWebhookSignature).into_response();
++    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
++    let body = to_bytes(response.into_body(), 1024).await.unwrap();
++    assert_eq!(body.as_ref(), br#"{"message":"unauthenticated"}"#);
++}
+diff --git a/crates/integrations/github/outbound/AGENTS.md b/crates/integrations/github/outbound/AGENTS.md
+index 05ef55b73b8..a7dd6a03f88 100644
+--- a/crates/integrations/github/outbound/AGENTS.md
++++ b/crates/integrations/github/outbound/AGENTS.md
+@@ -12,3 +12,7 @@ Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
+ ## Checks
+ 
+ - `cargo check -p github_outbound --all-features --tests`
++
++The sync client resolves task-comment URLs from the deployment environment and
++frontend port on each request; keep the production, development, and local URL
++behavior unchanged.
+diff --git a/crates/integrations/github/outbound/Cargo.toml b/crates/integrations/github/outbound/Cargo.toml
+index 13836f6e064..e23e3df7176 100644
+--- a/crates/integrations/github/outbound/Cargo.toml
++++ b/crates/integrations/github/outbound/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-axum = ["github_pull_requests/schema", "upstream_error/axum", "github_core/axum"]
++axum = ["github_pull_requests/schema", "upstream_error/axum", "github_core/schema"]
+ default = [
+   "axum",
+   "inbound",
+@@ -15,7 +15,7 @@ default = [
+   "sync",
+   "github_core/default",
+ ]
+-inbound = ["axum", "github_core/ports", "github_core/inbound"]
++inbound = ["axum", "github_core/ports"]
+ installation_claims = ["dep:sqlx", "github_core/ports", "github_core/installation_claims"]
+ link = ["github_pull_requests/ports", "github_core/ports", "github_core/link"]
+ outbound = [
+@@ -27,7 +27,6 @@ outbound = [
+   "dep:urlencoding",
+   "github_core/ports",
+   "upstream_error/reqwest",
+-  "github_core/outbound",
+ ]
+ sync = [
+   "dep:foreign_entity",
+@@ -43,12 +42,13 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true }
+ connection_gateway_client = { workspace = true, optional = true }
+-cowlike = { workspace = true }
+ entity_kind = { workspace = true, optional = true }
+ foreign_entity = { workspace = true, features = ["ports"], optional = true }
+ fusionauth = { workspace = true, optional = true }
+ github_core = { workspace = true, default-features = false, features = ["ports"] }
+ github_pull_requests = { workspace = true }
++macro_env = { workspace = true }
++macro_env_var = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ redis = { workspace = true, features = ["aio", "tokio-comp"], optional = true }
+diff --git a/crates/integrations/github/outbound/src/github_sync_client.rs b/crates/integrations/github/outbound/src/github_sync_client.rs
+index 131fc51f1af..ff2f78f0dd4 100644
+--- a/crates/integrations/github/outbound/src/github_sync_client.rs
++++ b/crates/integrations/github/outbound/src/github_sync_client.rs
+@@ -2,6 +2,12 @@
+ 
+ use std::time::Duration;
+ 
++use macro_env_var::maybe_env_vars;
++
++maybe_env_vars! {
++    struct FrontendPort;
++}
++
+ use super::pull_request_metadata::{
+     fetch_installation_repositories, fetch_open_pull_requests_for_installation,
+     fetch_pull_request_metadata,
+@@ -136,6 +142,19 @@ impl GithubSyncClientImpl {
+ }
+ 
+ impl GithubSyncClient for GithubSyncClientImpl {
++    fn task_comment_url(&self) -> String {
++        match macro_env::Environment::new_or_prod() {
++            macro_env::Environment::Production => "https://macro.com/app/task".to_string(),
++            macro_env::Environment::Develop => "https://dev.macro.com/app/task".to_string(),
++            macro_env::Environment::Local => {
++                let port = FrontendPort::new()
++                    .map(|port| port.to_string())
++                    .unwrap_or_else(|| "3000".to_string());
++                format!("http://localhost:{port}/app/task")
++            }
++        }
++    }
++
+     #[tracing::instrument(skip(self, client_secret, code), err)]
+     async fn exchange_setup_code(
+         &self,

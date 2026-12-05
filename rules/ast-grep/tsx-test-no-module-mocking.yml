@@ -8,8 +8,7 @@ note: |-
   controls. Mocking contexts, hooks, routers, or sibling components in jsdom tests
   synthetic wiring instead of real user behavior.
 files:
-  - apps/web/**/*.test.tsx
-  - packages/**/*.test.tsx
+  - '{apps/web,packages}/**/*.test.tsx'
 rule:
   any:
     - pattern: vi.mock($$$)

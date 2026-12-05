@@ -1,0 +1,16 @@
+diff --git a/docs/architecture/whatsapp-linked-devices.md b/docs/architecture/whatsapp-linked-devices.md
+index 54cbcb63572..257ad6df102 100644
+--- a/docs/architecture/whatsapp-linked-devices.md
++++ b/docs/architecture/whatsapp-linked-devices.md
+@@ -17,9 +17,9 @@ Web app ──REST──▶ DSS ──── MacroDB ◀──── whatsapp_se
+ ```
+ 
+ - **DSS** serves `/whatsapp/*` (account, pairing, chat list;
+-  `crates/whatsapp/whatsapp_linked/src/inbound`) and `/external-chats/*`
++  `crates/whatsapp/whatsapp_linked/inbound`) and `/external-chats/*`
+   (`crates/comms/external_chat/src/inbound`, with `WhatsAppProvider` from
+-  `crates/whatsapp/whatsapp_linked/src/domain/provider.rs` as its `ChatProvider`),
++  `crates/whatsapp/whatsapp_linked/core/src/provider.rs` as its `ChatProvider`),
+   authorizes people, writes chats and send intents, and publishes
+   notifications.
+ - **Session service** holds each account's advisory lock, runs the WhatsApp

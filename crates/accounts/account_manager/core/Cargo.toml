@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "account_manager_core"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+user_api_key_core = { workspace = true, default-features = false }
+utoipa = {workspace = true}
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

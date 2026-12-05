@@ -13,17 +13,22 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ErrorKind, Request};
-use harnesses::domain::account_logins::HarnessAccountLogin;
-use harnesses::domain::models::{ClaudeMode, HarnessPermission};
-use harnesses::domain::ports::{HarnessError, HarnessService};
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::models::{FleetAttachment, FleetUnavailable};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use harnesses_core::account_logins::HarnessAccountLogin;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
+use {harnesses_core::models::ClaudeMode, harnesses_core::models::HarnessPermission};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
+use {
+    hosted_runtimes_core::models::FleetAttachment, hosted_runtimes_core::models::FleetUnavailable,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[cfg(test)]
 mod test;
@@ -34,7 +39,7 @@ use super::harnessd::{Harnessd, HarnessdError};
 pub struct ClaudeAccessState<Harnesses, Auth> {
     harnesses: Arc<Harnesses>,
     harnessd: Harnessd<Harnesses>,
-    rollout: hosted_runtimes::domain::rollout::ComputerRollout,
+    rollout: hosted_runtimes_core::rollout::ComputerRollout,
     fleet_attachment: FleetAttachment,
     cleanup: TaskTracker,
     authorization_state: MacroAuthorizationState<Auth>,
@@ -66,7 +71,7 @@ pub fn router<Harnesses, Auth>(
     harnessd: Harnessd<Harnesses>,
     harnesses: Arc<Harnesses>,
     authorization_state: MacroAuthorizationState<Auth>,
-    rollout: hosted_runtimes::domain::rollout::ComputerRollout,
+    rollout: hosted_runtimes_core::rollout::ComputerRollout,
     fleet_attachment: FleetAttachment,
     tasks: &TaskTracker,
 ) -> Router

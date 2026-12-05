@@ -1,0 +1,230 @@
+diff --git a/crates/accounts/gtm_invite/core/Cargo.toml b/crates/accounts/gtm_invite/core/Cargo.toml
+index bde320d2417..c5749b0af61 100644
+--- a/crates/accounts/gtm_invite/core/Cargo.toml
++++ b/crates/accounts/gtm_invite/core/Cargo.toml
+@@ -17,12 +17,11 @@ chrono = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ rand = { workspace = true }
+-rate_limit = { workspace = true, features = ["axum"] }
++rate_limit_core = { workspace = true, default-features = false }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ mockall = { workspace = true }
+-rate_limit = { workspace = true, features = ["axum", "testing"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/accounts/gtm_invite/core/src/models.rs b/crates/accounts/gtm_invite/core/src/models.rs
+index 26c76c02aa4..ebfb94ecaca 100644
+--- a/crates/accounts/gtm_invite/core/src/models.rs
++++ b/crates/accounts/gtm_invite/core/src/models.rs
+@@ -5,7 +5,7 @@ use std::{fmt, str::FromStr};
+ use chrono::{DateTime, Duration, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rand::{Rng, distr::Alphanumeric};
+-use rate_limit::RateLimitExceeded;
++use rate_limit_core::models::RateLimitExceeded;
+ use uuid::Uuid;
+ 
+ /// Number of characters in a generated invite token.
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router.rs b/crates/accounts/gtm_invite/inbound/src/axum_router.rs
+index 12e556a3d36..a5a6bf65669 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router.rs
+@@ -43,9 +43,15 @@ use rate_limit::{RateLimitService, inbound::rate_limit_middleware};
+ use gtm_invite_core::{models::GtmInviteError, ports::GtmInviteService};
+ pub use resolve_link::PerIpResolveRateLimit;
+ 
+-impl IntoResponse for GtmInviteError {
++/// HTTP response mapping for GTM invite use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct GtmInviteApiError(#[from] GtmInviteError);
++
++impl IntoResponse for GtmInviteApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let Self(error) = self;
++        let status_code = match &error {
+             GtmInviteError::RateLimitExceeded(_) => StatusCode::TOO_MANY_REQUESTS,
+             GtmInviteError::NotFound => StatusCode::NOT_FOUND,
+             GtmInviteError::Forbidden => StatusCode::FORBIDDEN,
+@@ -55,9 +61,9 @@ impl IntoResponse for GtmInviteError {
+             GtmInviteError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let mut message = self.to_string();
++        let mut message = error.to_string();
+         if status_code.is_server_error() {
+-            tracing::error!(error=?self, "internal server error");
++            tracing::error!(error=?error, "internal server error");
+             // override internal server error to hide errors
+             message = "internal server error".to_string();
+         }
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/create_link.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/create_link.rs
+index 3820b1a2224..f700031fc29 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/create_link.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/create_link.rs
+@@ -7,7 +7,7 @@ use macro_authorization::MacroAuthorizationService;
+ use super::GtmInviteRouterState;
+ use super::dto::{CreateGtmInviteLinkRequest, GtmInviteLink};
+ use super::gtm_macro_staff::GtmMacroStaffExtractor;
+-use gtm_invite_core::models::GtmInviteError;
++use crate::axum_router::GtmInviteApiError;
+ use gtm_invite_core::ports::GtmInviteService;
+ 
+ /// Creates an invite link. Macro staff only.
+@@ -30,7 +30,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+     State(state): State<GtmInviteRouterState<T, R, Auth>>,
+     staff: GtmMacroStaffExtractor<Auth>,
+     Json(request): Json<CreateGtmInviteLinkRequest>,
+-) -> Result<Json<GtmInviteLink>, GtmInviteError> {
++) -> Result<Json<GtmInviteLink>, GtmInviteApiError> {
+     let creator = &staff.macro_user_id;
+     let link = state.service.create_link(creator, request.into()).await?;
+     let free_months = state.service.config().free_months;
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/get_offer.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/get_offer.rs
+index edc7a8d7376..dc45cf81ba7 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/get_offer.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/get_offer.rs
+@@ -5,7 +5,7 @@ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService
+ 
+ use super::GtmInviteRouterState;
+ use super::dto::{GtmInviteOffer, GtmInviteOfferStatus};
+-use gtm_invite_core::models::GtmInviteError;
++use crate::axum_router::GtmInviteApiError;
+ use gtm_invite_core::ports::GtmInviteService;
+ 
+ /// The promotion the signed-in user's account holds from an invite link, if
+@@ -25,7 +25,7 @@ use gtm_invite_core::ports::GtmInviteService;
+ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+     State(state): State<GtmInviteRouterState<T, R, Auth>>,
+     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<GtmInviteOfferStatus>, GtmInviteError> {
++) -> Result<Json<GtmInviteOfferStatus>, GtmInviteApiError> {
+     let user = &authorization.authorization.user.macro_user_id;
+     let link = state.service.active_offer_for_user(user).await?;
+     let free_months = state.service.config().free_months;
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/gtm_macro_staff.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/gtm_macro_staff.rs
+index e3b7edefe50..53d72172b59 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/gtm_macro_staff.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/gtm_macro_staff.rs
+@@ -13,6 +13,7 @@ use macro_authorization::{
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
++use crate::axum_router::GtmInviteApiError;
+ use gtm_invite_core::models::GtmInviteError;
+ 
+ /// Authenticated Macro staff principal for GTM invite staff endpoints.
+@@ -37,7 +38,7 @@ impl IntoResponse for GtmMacroStaffRejection {
+     fn into_response(self) -> Response {
+         match self {
+             Self::Authorization(rejection) => rejection.into_response(),
+-            Self::NotStaff => GtmInviteError::Forbidden.into_response(),
++            Self::NotStaff => GtmInviteApiError::from(GtmInviteError::Forbidden).into_response(),
+         }
+     }
+ }
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/list_links.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/list_links.rs
+index 37d5ff927fe..1b99ede7b56 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/list_links.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/list_links.rs
+@@ -10,7 +10,7 @@ use macro_authorization::MacroAuthorizationService;
+ use super::GtmInviteRouterState;
+ use super::dto::{GtmInviteLink, GtmInviteLinkList, ListGtmInviteLinksQuery};
+ use super::gtm_macro_staff::GtmMacroStaffExtractor;
+-use gtm_invite_core::models::GtmInviteError;
++use crate::axum_router::GtmInviteApiError;
+ use gtm_invite_core::ports::GtmInviteService;
+ 
+ /// Lists invite links, newest first. Macro staff only.
+@@ -32,7 +32,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+     State(state): State<GtmInviteRouterState<T, R, Auth>>,
+     staff: GtmMacroStaffExtractor<Auth>,
+     Query(query): Query<ListGtmInviteLinksQuery>,
+-) -> Result<Json<GtmInviteLinkList>, GtmInviteError> {
++) -> Result<Json<GtmInviteLinkList>, GtmInviteApiError> {
+     let caller = &staff.macro_user_id;
+     let links = state.service.list_links(caller, query.mine).await?;
+     let free_months = state.service.config().free_months;
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/redeem_link.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/redeem_link.rs
+index f688bf5dcb3..aa17b2b929c 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/redeem_link.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/redeem_link.rs
+@@ -5,7 +5,9 @@ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService
+ 
+ use super::GtmInviteRouterState;
+ use super::dto::{GtmInviteOffer, RedeemGtmInviteLinkRequest};
+-use gtm_invite_core::models::{GtmInviteError, InviteToken};
++use crate::axum_router::GtmInviteApiError;
++use gtm_invite_core::models::GtmInviteError;
++use gtm_invite_core::models::InviteToken;
+ use gtm_invite_core::ports::GtmInviteService;
+ 
+ /// Attributes the signed-in user's account to the invite link they opened and
+@@ -31,7 +33,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+     State(state): State<GtmInviteRouterState<T, R, Auth>>,
+     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(request): Json<RedeemGtmInviteLinkRequest>,
+-) -> Result<Json<GtmInviteOffer>, GtmInviteError> {
++) -> Result<Json<GtmInviteOffer>, GtmInviteApiError> {
+     let token: InviteToken = request.token.parse()?;
+     let user = &authorization.authorization.user.macro_user_id;
+     let link = state.service.redeem_link(&token, user).await?;
+@@ -39,5 +41,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+ 
+     GtmInviteOffer::from_link(link, free_months)
+         .map(Json)
+-        .ok_or_else(|| GtmInviteError::Internal(anyhow::anyhow!("redeemed link has no redemption")))
++        .ok_or_else(|| {
++            GtmInviteError::Internal(anyhow::anyhow!("redeemed link has no redemption")).into()
++        })
+ }
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/resolve_link.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/resolve_link.rs
+index 754980b6a77..41c76451ee1 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/resolve_link.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/resolve_link.rs
+@@ -13,7 +13,8 @@ use rate_limit::{RateLimitConfig, RateLimitKey, inbound::RateLimitExtractable};
+ 
+ use super::GtmInviteRouterState;
+ use super::dto::PublicGtmInviteLink;
+-use gtm_invite_core::models::{GtmInviteError, InviteToken};
++use crate::axum_router::GtmInviteApiError;
++use gtm_invite_core::models::InviteToken;
+ use gtm_invite_core::ports::GtmInviteService;
+ 
+ /// Resolves an invite link for the public welcome page and counts the open.
+@@ -38,7 +39,7 @@ use gtm_invite_core::ports::GtmInviteService;
+ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+     State(state): State<GtmInviteRouterState<T, R, Auth>>,
+     Path(token): Path<String>,
+-) -> Result<Json<PublicGtmInviteLink>, GtmInviteError> {
++) -> Result<Json<PublicGtmInviteLink>, GtmInviteApiError> {
+     let token: InviteToken = token.parse()?;
+     let link = state.service.resolve_link(&token).await?;
+ 
+diff --git a/crates/accounts/gtm_invite/inbound/src/axum_router/revoke_link.rs b/crates/accounts/gtm_invite/inbound/src/axum_router/revoke_link.rs
+index ae52b0f83cf..4b5eb477d69 100644
+--- a/crates/accounts/gtm_invite/inbound/src/axum_router/revoke_link.rs
++++ b/crates/accounts/gtm_invite/inbound/src/axum_router/revoke_link.rs
+@@ -11,7 +11,7 @@ use uuid::Uuid;
+ use super::GtmInviteRouterState;
+ use super::dto::GtmInviteLink;
+ use super::gtm_macro_staff::GtmMacroStaffExtractor;
+-use gtm_invite_core::models::GtmInviteError;
++use crate::axum_router::GtmInviteApiError;
+ use gtm_invite_core::ports::GtmInviteService;
+ 
+ /// Revokes an invite link nobody has signed up through. Macro staff only.
+@@ -35,7 +35,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
+     State(state): State<GtmInviteRouterState<T, R, Auth>>,
+     staff: GtmMacroStaffExtractor<Auth>,
+     Path(id): Path<Uuid>,
+-) -> Result<Json<GtmInviteLink>, GtmInviteError> {
++) -> Result<Json<GtmInviteLink>, GtmInviteApiError> {
+     let caller = &staff.macro_user_id;
+     let link = state.service.revoke_link(caller, id).await?;
+     let free_months = state.service.config().free_months;

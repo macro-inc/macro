@@ -68,7 +68,7 @@ export type FocusSeed = {
 /**
  * Has the thread in Focus as the worker would leave it (no stack runs its
  * model), classified on its latest message as the list orders mail
- * (`focus_for_threads` in `crates/email/src/outbound/focus_pg.rs`), with the
+ * (`focus_for_threads` in `crates/email/email/outbound/src/focus_pg.rs`), with the
  * due day's start in this machine's zone as the instant it comes due. The
  * dates count because they are stored with the verdict they belong to.
  */

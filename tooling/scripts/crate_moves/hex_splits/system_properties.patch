@@ -1,0 +1,455 @@
+diff --git a/crates/databases/system_properties/core/AGENTS.md b/crates/databases/system_properties/core/AGENTS.md
+index a4227d96fd4..0fc666f25bc 100644
+--- a/crates/databases/system_properties/core/AGENTS.md
++++ b/crates/databases/system_properties/core/AGENTS.md
+@@ -6,7 +6,7 @@ Part of `system_properties` (see [the family's AGENTS.md](../AGENTS.md)): the do
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Owns models, validation, and service ports for system-managed properties.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/databases/system_properties/core/src/lib.rs b/crates/databases/system_properties/core/src/lib.rs
+index 4f464e48dda..c9c745a1867 100644
+--- a/crates/databases/system_properties/core/src/lib.rs
++++ b/crates/databases/system_properties/core/src/lib.rs
+@@ -1,3 +1,4 @@
++#![deny(missing_docs)]
+ //! System properties crate.
+ //!
+ //! Provides types and database operations for system-managed properties.
+@@ -7,10 +8,10 @@
+ //! # Architecture
+ //!
+ //! This crate follows hexagonal architecture:
+-//! - `domain::model` - Domain models (entities, value objects, errors)
+-//! - `domain::port` - Port definitions (traits/interfaces)
+-//! - `domain::service` - Service trait and implementation
+-//! - `outbound` - Outbound adapters (e.g., PostgreSQL implementation)
++//! - `model` - Domain models (entities, value objects, errors)
++//! - `port` - Port definitions (traits/interfaces)
++//! - `service` - Service trait and implementation
++//! - `system_properties_outbound` provides the separate PostgreSQL adapter.
+ //!
+ //! # Example
+ //!
+@@ -45,3 +46,6 @@
+ pub mod model;
+ pub mod port;
+ pub mod service;
++
++/// Name of a team's CRM stage definition. Written by the CRM crate, read by the property loaders.
++pub const CRM_TEAM_STAGE_DEFINITION_NAME: &str = "Deal Stage";
+diff --git a/crates/databases/system_properties/core/src/model/constants/options/effort.rs b/crates/databases/system_properties/core/src/model/constants/options/effort.rs
+index 990e89ba328..f4f64c46f5e 100644
+--- a/crates/databases/system_properties/core/src/model/constants/options/effort.rs
++++ b/crates/databases/system_properties/core/src/model/constants/options/effort.rs
+@@ -7,14 +7,20 @@ use uuid::Uuid;
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+ #[serde(rename_all = "snake_case")]
+ pub enum EffortOption {
++    /// Small effort.
+     Small,
++    /// Medium effort.
+     Medium,
++    /// Large effort.
+     Large,
+ }
+ 
+ impl EffortOption {
++    /// Stable identifier for [`Self::Small`].
+     pub const SMALL_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0008_000000000001);
++    /// Stable identifier for [`Self::Medium`].
+     pub const MEDIUM_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0008_000000000002);
++    /// Stable identifier for [`Self::Large`].
+     pub const LARGE_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0008_000000000003);
+ 
+     /// Get the UUID for this option.
+diff --git a/crates/databases/system_properties/core/src/model/constants/options/priority.rs b/crates/databases/system_properties/core/src/model/constants/options/priority.rs
+index 7bb6e57c7b8..1230ffa975d 100644
+--- a/crates/databases/system_properties/core/src/model/constants/options/priority.rs
++++ b/crates/databases/system_properties/core/src/model/constants/options/priority.rs
+@@ -7,16 +7,24 @@ use uuid::Uuid;
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+ #[serde(rename_all = "snake_case")]
+ pub enum PriorityOption {
++    /// Low priority.
+     Low,
++    /// Medium priority.
+     Medium,
++    /// High priority.
+     High,
++    /// Urgent priority.
+     Urgent,
+ }
+ 
+ impl PriorityOption {
++    /// Stable identifier for [`Self::Low`].
+     pub const LOW_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0003_000000000001);
++    /// Stable identifier for [`Self::Medium`].
+     pub const MEDIUM_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0003_000000000002);
++    /// Stable identifier for [`Self::High`].
+     pub const HIGH_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0003_000000000003);
++    /// Stable identifier for [`Self::Urgent`].
+     pub const URGENT_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0003_000000000004);
+ 
+     /// Get the UUID for this option.
+diff --git a/crates/databases/system_properties/core/src/model/constants/options/stage.rs b/crates/databases/system_properties/core/src/model/constants/options/stage.rs
+index 9ada87a7aec..9170593f39b 100644
+--- a/crates/databases/system_properties/core/src/model/constants/options/stage.rs
++++ b/crates/databases/system_properties/core/src/model/constants/options/stage.rs
+@@ -7,12 +7,19 @@ use uuid::Uuid;
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+ #[serde(rename_all = "snake_case")]
+ pub enum StageOption {
++    /// Lead stage.
+     Lead,
++    /// Qualified stage.
+     Qualified,
++    /// Demo stage.
+     Demo,
++    /// Trial stage.
+     Trial,
++    /// Negotiation stage.
+     Negotiation,
++    /// Customer stage.
+     Customer,
++    /// Churned stage.
+     Churned,
+ }
+ 
+@@ -34,12 +41,19 @@ impl TryFrom<&str> for StageOption {
+ }
+ 
+ impl StageOption {
++    /// Stable identifier for [`Self::Lead`].
+     pub const LEAD_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000001);
++    /// Stable identifier for [`Self::Qualified`].
+     pub const QUALIFIED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000002);
++    /// Stable identifier for [`Self::Demo`].
+     pub const DEMO_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000003);
++    /// Stable identifier for [`Self::Trial`].
+     pub const TRIAL_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000004);
++    /// Stable identifier for [`Self::Negotiation`].
+     pub const NEGOTIATION_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000005);
++    /// Stable identifier for [`Self::Customer`].
+     pub const CUSTOMER_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000006);
++    /// Stable identifier for [`Self::Churned`].
+     pub const CHURNED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0010_000000000007);
+ 
+     /// Get the UUID for this option.
+diff --git a/crates/databases/system_properties/core/src/model/constants/options/status.rs b/crates/databases/system_properties/core/src/model/constants/options/status.rs
+index 1a1dc952306..9ce8ec3221c 100644
+--- a/crates/databases/system_properties/core/src/model/constants/options/status.rs
++++ b/crates/databases/system_properties/core/src/model/constants/options/status.rs
+@@ -7,10 +7,15 @@ use uuid::Uuid;
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+ #[serde(rename_all = "snake_case")]
+ pub enum StatusOption {
++    /// Not started.
+     NotStarted,
++    /// In progress.
+     InProgress,
++    /// In review.
+     InReview,
++    /// Completed.
+     Completed,
++    /// Canceled.
+     Canceled,
+ }
+ 
+@@ -30,10 +35,15 @@ impl TryFrom<&str> for StatusOption {
+ }
+ 
+ impl StatusOption {
++    /// Stable identifier for [`Self::NotStarted`].
+     pub const NOT_STARTED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000001);
++    /// Stable identifier for [`Self::InProgress`].
+     pub const IN_PROGRESS_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000002);
++    /// Stable identifier for [`Self::InReview`].
+     pub const IN_REVIEW_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000003);
++    /// Stable identifier for [`Self::Completed`].
+     pub const COMPLETED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000004);
++    /// Stable identifier for [`Self::Canceled`].
+     pub const CANCELED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000005);
+ 
+     /// Get the UUID for this option.
+diff --git a/crates/databases/system_properties/core/src/model/constants/system_property_key.rs b/crates/databases/system_properties/core/src/model/constants/system_property_key.rs
+index 4f60cbeed6f..26391439bde 100644
+--- a/crates/databases/system_properties/core/src/model/constants/system_property_key.rs
++++ b/crates/databases/system_properties/core/src/model/constants/system_property_key.rs
+@@ -27,6 +27,7 @@ macro_rules! define_system_properties {
+         pub enum SystemPropertyKey {
+             $(
+                 $(#[$meta])*
++                #[doc = concat!($display, " system property.")]
+                 $variant
+             ),*
+         }
+diff --git a/crates/databases/system_properties/outbound/AGENTS.md b/crates/databases/system_properties/outbound/AGENTS.md
+index 95228d53be5..434132e71c1 100644
+--- a/crates/databases/system_properties/outbound/AGENTS.md
++++ b/crates/databases/system_properties/outbound/AGENTS.md
+@@ -6,7 +6,8 @@ Part of `system_properties` (see [the family's AGENTS.md](../AGENTS.md)): the ou
+ 
+ ## Boundaries
+ 
+-- Depends on: `system_properties_core`.
++- Owns PostgreSQL query and error mapping for system properties.
++- Time logged is written under the caller's task lock, in the caller's transaction.
+ - Used by: the `system_properties` facade and composition roots.
+ 
+ ## Checks
+diff --git a/crates/databases/system_properties/outbound/Cargo.toml b/crates/databases/system_properties/outbound/Cargo.toml
+index 8130df2c3ed..50623c9c285 100644
+--- a/crates/databases/system_properties/outbound/Cargo.toml
++++ b/crates/databases/system_properties/outbound/Cargo.toml
+@@ -16,6 +16,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++properties_outbound = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
+ macro_db_migrator = { workspace = true }
+ tokio = { workspace = true, features = ["time"] }
+diff --git a/crates/databases/system_properties/outbound/src/lib.rs b/crates/databases/system_properties/outbound/src/lib.rs
+index bbeed2259c2..c080a73b6a9 100644
+--- a/crates/databases/system_properties/outbound/src/lib.rs
++++ b/crates/databases/system_properties/outbound/src/lib.rs
+@@ -1,3 +1,4 @@
++#![deny(missing_docs)]
+ //! Part of `system_properties`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ //!
+ //! Outbound adapters for system properties.
+@@ -8,3 +9,10 @@ pub mod pgpool;
+ 
+ /// The Time logged total on a task, written inside the time tracking repository's transactions.
+ pub mod time_logged;
++
++// Retain SQLx diagnostics in the adapter error reported to the core.
++fn map_sqlx_error(e: sqlx::Error) -> system_properties_core::model::SystemPropertyError {
++    system_properties_core::model::SystemPropertyError::Database(
++        rootcause::report!(e).into_dynamic(),
++    )
++}
+diff --git a/crates/databases/system_properties/outbound/src/pgpool.rs b/crates/databases/system_properties/outbound/src/pgpool.rs
+index 271fe92bc0e..fda7baf0c83 100644
+--- a/crates/databases/system_properties/outbound/src/pgpool.rs
++++ b/crates/databases/system_properties/outbound/src/pgpool.rs
+@@ -7,6 +7,7 @@ use properties_types::api::PropertyValue;
+ use sqlx::{Pool, Postgres};
+ use uuid::Uuid;
+ 
++use crate::map_sqlx_error;
+ use macro_uuid::generate_uuid_v7;
+ use system_properties_core::model::StatusOption;
+ use system_properties_core::{
+@@ -79,7 +80,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             &values,
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await.map_err(map_sqlx_error)?;
+ 
+         Ok(())
+     }
+@@ -133,7 +134,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             &values,
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await.map_err(map_sqlx_error)?;
+ 
+         Ok(())
+     }
+@@ -172,7 +173,8 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             SystemPropertyKey::TIME_LOGGED_UUID
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         // Step 2: Copy all properties to destination task (with v7 UUIDs)
+         if !source_properties.is_empty() {
+@@ -216,7 +218,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+                 &values,
+             )
+             .execute(&self.pool)
+-            .await?;
++            .await.map_err(map_sqlx_error)?;
+         }
+ 
+         // Step 3: Ensure all system task properties exist (insert with null if missing)
+@@ -251,7 +253,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             &system_task_property_ids,
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await.map_err(map_sqlx_error)?;
+ 
+         Ok(())
+     }
+@@ -278,7 +280,8 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             SystemPropertyKey::Status.uuid(),
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(())
+     }
+@@ -309,16 +312,20 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             limit.map(i64::from),
+         );
+         if limit.is_none() {
+-            return Ok(query.fetch_all(&self.pool).await?);
++            return query.fetch_all(&self.pool).await.map_err(map_sqlx_error);
+         }
+         // A bounded read serves reports, which answer within their own
+         // statement timeout; this read keeps to the same bound.
+-        let mut transaction = self.pool.begin().await?;
++        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
+         sqlx::query!("SET LOCAL statement_timeout = '5s'")
+             .execute(&mut *transaction)
+-            .await?;
+-        let rows = query.fetch_all(&mut *transaction).await?;
+-        transaction.commit().await?;
++            .await
++            .map_err(map_sqlx_error)?;
++        let rows = query
++            .fetch_all(&mut *transaction)
++            .await
++            .map_err(map_sqlx_error)?;
++        transaction.commit().await.map_err(map_sqlx_error)?;
+         Ok(rows)
+     }
+ 
+@@ -339,19 +346,11 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
+             task_ids,
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(rows
+             .into_iter()
+             .map(|row| (row.entity_id, row.project_id))
+             .collect())
+     }
+ }
+-
+-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
+-// works on sqlx results throughout the crate's outbound code. The raw sqlx
+-// error travels inside the report.
+-impl From<sqlx::Error> for system_properties_core::model::SystemPropertyError {
+-    fn from(e: sqlx::Error) -> Self {
+-        Self::Database(rootcause::report!(e).into_dynamic())
+-    }
+-}
+diff --git a/crates/databases/system_properties/outbound/src/pgpool/test.rs b/crates/databases/system_properties/outbound/src/pgpool/test.rs
+index 6899a88a509..14674b4a5b9 100644
+--- a/crates/databases/system_properties/outbound/src/pgpool/test.rs
++++ b/crates/databases/system_properties/outbound/src/pgpool/test.rs
+@@ -43,20 +43,23 @@ async fn initiative_initialization_preserves_values_and_folder_namespace(
+         .attach_initiative_properties(vec![entity_id.into()])
+         .await?;
+ 
+-    let rows = sqlx::query!(
+-        r#"
++    let rows = {
++        use properties_outbound::pg_codec::PgEntityType as EntityType;
++        sqlx::query!(
++            r#"
+         SELECT entity_type AS "entity_type: EntityType", property_definition_id, values
+         FROM entity_properties
+         WHERE entity_id = $1
+         "#,
+-        entity_id,
+-    )
+-    .fetch_all(&pool)
+-    .await?;
++            entity_id,
++        )
++        .fetch_all(&pool)
++        .await?
++    };
+     assert_eq!(rows.len(), 5);
+     let initiatives: Vec<_> = rows
+         .iter()
+-        .filter(|row| row.entity_type == EntityType::Initiative)
++        .filter(|row| EntityType::from(row.entity_type) == EntityType::Initiative)
+         .collect();
+     assert_eq!(initiatives.len(), 4);
+     for row in initiatives {
+@@ -71,7 +74,7 @@ async fn initiative_initialization_preserves_values_and_folder_namespace(
+     }
+     let folder = rows
+         .iter()
+-        .find(|row| row.entity_type == EntityType::Project)
++        .find(|row| EntityType::from(row.entity_type) == EntityType::Project)
+         .unwrap();
+     assert_eq!(
+         folder.values.as_ref().unwrap()["value"][0]["entity_id"],
+diff --git a/crates/databases/system_properties/outbound/src/pgpool/test/start_date_migration.rs b/crates/databases/system_properties/outbound/src/pgpool/test/start_date_migration.rs
+index b1d92e5f828..ba8447c779d 100644
+--- a/crates/databases/system_properties/outbound/src/pgpool/test/start_date_migration.rs
++++ b/crates/databases/system_properties/outbound/src/pgpool/test/start_date_migration.rs
+@@ -8,7 +8,7 @@ use uuid::Uuid;
+ use system_properties_core::model::SystemPropertyKey;
+ 
+ const UP: &str = include_str!(
+-    "../../../../../macro_db_client/migrations/20261120200342_task_start_date_property.up.sql"
++    "../../../../../../macro_db_client/migrations/20261120200342_task_start_date_property.up.sql"
+ );
+ 
+ const TEAM_START: Uuid = Uuid::from_u128(0x5d01);
+diff --git a/crates/databases/system_properties/outbound/src/time_logged.rs b/crates/databases/system_properties/outbound/src/time_logged.rs
+index 5967392cb3f..660291e96cb 100644
+--- a/crates/databases/system_properties/outbound/src/time_logged.rs
++++ b/crates/databases/system_properties/outbound/src/time_logged.rs
+@@ -9,6 +9,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use crate::map_sqlx_error;
+ use macro_uuid::generate_uuid_v7;
+ use properties_types::api::PropertyValue;
+ use sqlx::{PgExecutor, Postgres, Transaction};
+@@ -38,7 +39,8 @@ pub async fn write_task_time_logged(
+         values,
+     )
+     .execute(&mut **tx)
+-    .await?;
++    .await
++    .map_err(map_sqlx_error)?;
+ 
+     Ok(())
+ }
+@@ -61,7 +63,8 @@ pub async fn read_task_time_logged<'e, E: PgExecutor<'e>>(
+         SystemPropertyKey::TIME_LOGGED_UUID,
+     )
+     .fetch_optional(executor)
+-    .await?
++    .await
++    .map_err(map_sqlx_error)?
+     .flatten()
+     .unwrap_or(0);
+ 
+diff --git a/crates/databases/system_properties/src/lib.rs b/crates/databases/system_properties/src/lib.rs
+index fb5b5b18379..bc50ac13cca 100644
+--- a/crates/databases/system_properties/src/lib.rs
++++ b/crates/databases/system_properties/src/lib.rs
+@@ -23,8 +23,7 @@ pub use domain::model::{
+ 
+ pub use domain::port::SystemPropertiesRepository;
+ 
+-/// Name of a team's CRM stage definition. Written by the CRM crate, read by the property loaders.
+-pub const CRM_TEAM_STAGE_DEFINITION_NAME: &str = "Deal Stage";
++pub use system_properties_core::CRM_TEAM_STAGE_DEFINITION_NAME;
+ 
+ pub use domain::service::{SystemPropertiesService, SystemPropertiesServiceImpl};
+ 

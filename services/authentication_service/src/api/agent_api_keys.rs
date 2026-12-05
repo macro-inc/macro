@@ -4,22 +4,26 @@
 //! member of its team (the agents' own rule, from `BotService`). Like the
 //! Cursor key, a saved key is never readable again through this API.
 
-use agent_api_keys::domain::{
-    AgentKeyError, AgentKeyStatus, AgentKeyView, AgentOwner, KeyedAgent, ModelProvider,
-};
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::get,
 };
 use bot_id::BotId;
-use bots::domain::{
-    models::{Agent, BotOwner},
-    ports::{BotError, BotService},
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use utoipa::ToSchema;
+use {
+    agent_api_keys_core::AgentKeyError, agent_api_keys_core::AgentKeyStatus,
+    agent_api_keys_core::AgentKeyView, agent_api_keys_core::AgentOwner,
+    agent_api_keys_core::KeyedAgent, agent_api_keys_core::ModelProvider,
+};
+use {
+    bots_core::models::Agent, bots_core::models::BotOwner, bots_core::ports::BotError,
+    bots_core::ports::BotService,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOnly,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
@@ -161,7 +165,7 @@ impl axum::response::IntoResponse for AgentApiKeyError {
         };
         (
             status,
-            Json(model::response::ErrorResponse {
+            Json(shared_types::response::ErrorResponse {
                 message: self.to_string().into(),
             }),
         )
@@ -203,8 +207,8 @@ async fn keyed_agent(
     responses(
         (status = 200, body = AgentApiKey),
         (status = 401, body = String),
-        (status = 403, body = model::response::ErrorResponse),
-        (status = 404, body = model::response::ErrorResponse),
+        (status = 403, body = shared_types::response::ErrorResponse),
+        (status = 404, body = shared_types::response::ErrorResponse),
     )
 )]
 #[tracing::instrument(skip_all, err, fields(agent_id = %agent_id))]
@@ -227,10 +231,10 @@ pub async fn get_handler(
     request_body = PutAgentApiKeyRequest,
     responses(
         (status = 200, body = AgentApiKey),
-        (status = 400, body = model::response::ErrorResponse),
+        (status = 400, body = shared_types::response::ErrorResponse),
         (status = 401, body = String),
-        (status = 403, body = model::response::ErrorResponse),
-        (status = 404, body = model::response::ErrorResponse),
+        (status = 403, body = shared_types::response::ErrorResponse),
+        (status = 404, body = shared_types::response::ErrorResponse),
     )
 )]
 // The body is skipped: it is the key itself.
@@ -257,8 +261,8 @@ pub async fn put_handler(
     responses(
         (status = 200, body = AgentApiKey),
         (status = 401, body = String),
-        (status = 403, body = model::response::ErrorResponse),
-        (status = 404, body = model::response::ErrorResponse),
+        (status = 403, body = shared_types::response::ErrorResponse),
+        (status = 404, body = shared_types::response::ErrorResponse),
     )
 )]
 #[tracing::instrument(skip_all, err, fields(agent_id = %agent_id))]

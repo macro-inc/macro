@@ -86,6 +86,7 @@ import os from "node:os";
 import path from "node:path";
 import { exit } from "node:process";
 import { fileURLToPath } from "node:url";
+import { cacheWasmVersion } from "./android-native.mjs";
 import { prepareSigning } from "./ios-signing.mjs";
 
 const API_BASE = "https://api.appstoreconnect.apple.com";
@@ -170,7 +171,6 @@ const BOOLEAN_FLAGS = new Set(["require-approved", "require-unused-build"]);
 /// tooling/xtask/.../workflows/scripts/ios_native_tree.sh and the iOS Native
 /// Check's change detection.
 const NATIVE_TREE_PATH = "apps/web/tauri";
-const CACHE_WASM_MANIFEST = "crates/client/cache-wasm/Cargo.toml";
 const NATIVE_TREE_EXCLUDE =
   /(^|\/)(android|macos|linux|windows)([_./-]|$)|(^|\/)desktop([./-]|$)|\.(android|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix\//;
 const STAMP_RE = /native tree ([0-9a-f]{40})/;
@@ -237,14 +237,7 @@ function nativeTreeHash() {
       .filter((line) => line && !NATIVE_TREE_EXCLUDE.test(line.split("\t")[1]))
       .map((line) => `${line}\n`)
       .join("");
-    let cacheWasmVersion = "none";
-    try {
-      cacheWasmVersion =
-        git(["show", `HEAD:${CACHE_WASM_MANIFEST}`]).match(/^version *= *"([^"]*)"/m)?.[1] ?? "none";
-    } catch {
-      // The package did not exist at this commit.
-    }
-    return git(["hash-object", "--stdin"], `${listing}cache-wasm-version ${cacheWasmVersion}\n`).trim();
+    return git(["hash-object", "--stdin"], `${listing}cache-wasm-version ${cacheWasmVersion(git, "HEAD")}\n`).trim();
   } catch {
     return null;
   }

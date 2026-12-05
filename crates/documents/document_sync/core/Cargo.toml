@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "document_sync_core"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+serde = { workspace = true }
+utoipa = {workspace = true}

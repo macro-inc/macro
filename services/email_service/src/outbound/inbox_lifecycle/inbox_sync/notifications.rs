@@ -1,8 +1,11 @@
 use super::*;
-use model_entity::EntityType;
+use entity_kind::EntityType;
 use model_notifications::NewEmailMetadata;
-use notification::domain::models::{SendNotificationRequest, SendNotificationRequestBuilder};
-use notification::domain::service::NotificationIngress;
+use notification_core::service::NotificationIngress;
+use {
+    notification_core::models::SendNotificationRequest,
+    notification_core::models::SendNotificationRequestBuilder,
+};
 
 impl InboxSyncNotifications for InboxSyncEffects {
     fn notify(&self, value: InboxSyncNotification) -> BoxFuture<'_, ()> {

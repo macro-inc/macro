@@ -1,0 +1,486 @@
+diff --git a/crates/platform/macro_authorization/core/src/lib.rs b/crates/platform/macro_authorization/core/src/lib.rs
+index a3b0be7180e..18a9cccc9a9 100644
+--- a/crates/platform/macro_authorization/core/src/lib.rs
++++ b/crates/platform/macro_authorization/core/src/lib.rs
+@@ -1,57 +1,8 @@
+ #![deny(missing_docs)]
+-//! Transport-independent authorization services and optional transport adapters.
++//! Authorization domain models, ports, and credential policy services.
+ //!
+-//! The domain layer validates user, bot, internal service, and user API key
+-//! credentials and returns a typed principal with any authenticated or
+-//! verified acting user. [`MacroAuthorizationServiceImpl::new`] requires bot
+-//! and user API key authorization to be configured explicitly, just like
+-//! internal authorization. Services backed by MacroDB should use
+-//! `PgBotAuthorizer` and, when they accept user API keys,
+-//! `PgUserApiKeyAuthorizer`. Services that intentionally reject bot
+-//! credentials must pass [`NoBotAuthorizer`]. User API key authorization is
+-//! wired with [`PgUserApiKeyAuthorizer`] in every service that already has a
+-//! MacroDB pool. Services without MacroDB (`image_proxy_service`,
+-//! `static_file_service`), tests, and schema-only composition roots keep
+-//! [`NoUserApiKeyAuthorizer`].
+-//!
+-//! # Choosing an Axum extractor
+-//!
+-//! The `axum` feature provides a required [`MacroAuthorizationExtractor`] and
+-//! an [`OptionalMacroAuthorizationExtractor`] for endpoints that permit
+-//! anonymous requests. Both require an explicit [`AuthorizationPolicy`] type:
+-//!
+-//! | Policy | Admitted principals | Narrowed output |
+-//! |---|---|---|
+-//! | [`UserOrInternal`] | User or internal service acting for a user | [`UserOrInternalAuthorization`] |
+-//! | [`AccountHolderOrInternal`] | Same as [`UserOrInternal`], refusing an account manager's credential and a scoped agent run's | [`UserOrInternalAuthorization`] |
+-//! | [`UserOrInternalService`] | User or internal service, with optional acting user | [`UserOrInternalServiceAuthorization`] |
+-//! | [`ActingUser`] | Any principal with an acting user | [`ActingUserAuthorization`] |
+-//! | [`UserOnly`] | Directly authenticated user | [`MacroUserAuthentication`] |
+-//! | [`UserOrBot`] | Directly authenticated user or bot | [`UserOrBotAuthorization`] |
+-//! | [`BotOnly`] | Bot, with optional acting user | [`BotAuthentication`] |
+-//! | [`UserBotOrHarness`] | Directly authenticated user, bot, or harness | [`UserBotOrHarnessAuthorization`] |
+-//! | [`HarnessOnly`] | Harness, acting for its verified user | [`HarnessAuthentication`] |
+-//! | [`InternalOnly`] | Internal service, with optional acting user | [`InternalAuthorization`] |
+-//! | [`AnyPrincipal`] | Any authenticated principal | [`MacroAuthorization`] |
+-//!
+-//! Bot requests must include `x-macro-bot-scope` with the value `user` or
+-//! `team`; a missing or invalid scope is rejected with `400 Bad Request`, and
+-//! only a team-owned bot may request team scope. Successful bot authorization
+-//! includes the owning team ID when the bot is team-owned.
+-//! Both extractors reject requests that combine explicit credential types
+-//! (internal key, bot token, user API key, or user query/bearer) with
+-//! `400 Bad Request` rather than choosing a principal. Query and bearer
+-//! credentials are one user type, while access-token cookies are ambient; an
+-//! explicit credential wins over a cookie. Local-auth fallback and cookies are
+-//! considered only when no explicit credential is present. A valid principal
+-//! not admitted by the selected policy is rejected with `403 Forbidden`.
+-//!
+-//! These extractors authenticate the caller; they do not decide whether that
+-//! caller may act on a particular entity. Entity authorization and business
+-//! policy belong in the domain layer, typically using a typed entity-access
+-//! receipt.
+-//!
+-//! Authorization domain models, ports, and service implementation.
++//! Credential verification adapters and Axum extractors live in sibling crates;
++//! see the `macro_authorization` facade for the extractor and policy table.
+ 
+ /// Bot credential authorization policy.
+ pub mod bot_authorizer;
+diff --git a/crates/platform/macro_authorization/core/src/models/test.rs b/crates/platform/macro_authorization/core/src/models/test.rs
+index 5014d842ecc..4ae250993be 100644
+--- a/crates/platform/macro_authorization/core/src/models/test.rs
++++ b/crates/platform/macro_authorization/core/src/models/test.rs
+@@ -14,7 +14,7 @@ const TEAM_ID: Uuid = Uuid::from_u128(3);
+ 
+ fn user_authentication() -> MacroUserAuthentication {
+     MacroUserAuthentication {
+-        origin: crate::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin::Session,
++        origin: crate::models::CredentialOrigin::Session,
+         agent_id: None,
+         agent_via: None,
+         routine_id: None,
+diff --git a/crates/platform/macro_authorization/core/src/service/test.rs b/crates/platform/macro_authorization/core/src/service/test.rs
+index 279d78a5caf..c5feac15257 100644
+--- a/crates/platform/macro_authorization/core/src/service/test.rs
++++ b/crates/platform/macro_authorization/core/src/service/test.rs
+@@ -135,7 +135,7 @@ impl MacroAuthorizationService for DefaultRejectingAuthorizationService {
+     ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
+         self.authorize(jwt)
+             .await
+-            .map(crate::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedCredential::session)
++            .map(crate::models::ValidatedCredential::session)
+     }
+ 
+     async fn authorize_internal(
+@@ -179,7 +179,7 @@ fn bot_authentication() -> BotAuthentication {
+         bot_scope: BotScope::Team,
+         team_id: Some(TEAM_ID),
+         acting_user: Some(MacroUserAuthentication {
+-            origin: crate::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin::Bot,
++            origin: crate::models::CredentialOrigin::Bot,
+             agent_id: None,
+             agent_via: None,
+             routine_id: None,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum.rs b/crates/platform/macro_authorization/inbound/src/axum.rs
+index 1f9d42c9b01..fc17d6f315d 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum.rs
+@@ -26,10 +26,10 @@ use model_error_response::ErrorResponse;
+ use model_user::UserContext;
+ use rootcause::Report;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorization;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroUserAuthentication;
++use macro_authorization_core::models::CredentialOrigin;
++use macro_authorization_core::models::MacroAuthorization;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::models::MacroUserAuthentication;
+ 
+ pub use bot::{
+     BOT_FOR_FUSIONAUTH_USER_ID_HEADER, BOT_FOR_MACRO_USER_ID_HEADER,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/bot.rs b/crates/platform/macro_authorization/inbound/src/axum/bot.rs
+index 710c9d774cf..8895163cf9f 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/bot.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/bot.rs
+@@ -4,11 +4,11 @@ use ::axum::{
+ };
+ use rootcause::Report;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotActingUserClaims;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotAuthentication;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotScope;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
++use macro_authorization_core::models::BotActingUserClaims;
++use macro_authorization_core::models::BotAuthentication;
++use macro_authorization_core::models::BotScope;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     MacroAuthorizationRejection, MacroAuthorizationState, log_authorization_failure, rejection,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/harness.rs b/crates/platform/macro_authorization/inbound/src/axum/harness.rs
+index 8d0af23eabc..5269284a0ee 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/harness.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/harness.rs
+@@ -4,9 +4,9 @@ use ::axum::{
+ };
+ use rootcause::Report;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::HarnessAuthentication;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
++use macro_authorization_core::models::HarnessAuthentication;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     MacroAuthorizationRejection, MacroAuthorizationState, log_authorization_failure, rejection,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/internal.rs b/crates/platform/macro_authorization/inbound/src/axum/internal.rs
+index f88af716113..9fa12d10f5b 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/internal.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/internal.rs
+@@ -4,11 +4,11 @@ use ::axum::{
+ };
+ use rootcause::Report;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::InternalIdentityClaims;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorization;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
++use macro_authorization_core::models::CredentialOrigin;
++use macro_authorization_core::models::InternalIdentityClaims;
++use macro_authorization_core::models::MacroAuthorization;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     MacroAuthorizationRejection, MacroAuthorizationState, authenticated_user,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/macro_authorization.rs b/crates/platform/macro_authorization/inbound/src/axum/macro_authorization.rs
+index da82a5f073f..93f5a8b35fa 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/macro_authorization.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/macro_authorization.rs
+@@ -7,8 +7,8 @@ use ::axum::{
+ 
+ use macro_auth::credential::{CredentialKind, TokenSource};
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorization;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
++use macro_authorization_core::models::MacroAuthorization;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     AuthorizationPolicy, MacroAuthorizationRejection, MacroAuthorizationState,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/optional.rs b/crates/platform/macro_authorization/inbound/src/axum/optional.rs
+index e40863ee602..bf1cc74416d 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/optional.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/optional.rs
+@@ -5,7 +5,7 @@ use ::axum::{
+     http::request::Parts,
+ };
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     AuthorizationPolicy, MacroAuthorizationRejection, MacroAuthorizationState,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/policy.rs b/crates/platform/macro_authorization/inbound/src/axum/policy.rs
+index a0c62569356..93ff594fc0b 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/policy.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/policy.rs
+@@ -4,11 +4,11 @@ use ::axum::http::StatusCode;
+ use bot_id::BotId;
+ use harness_id::HarnessId;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotAuthentication;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::HarnessAuthentication;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorization;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroUserAuthentication;
++use macro_authorization_core::models::BotAuthentication;
++use macro_authorization_core::models::CredentialOrigin;
++use macro_authorization_core::models::HarnessAuthentication;
++use macro_authorization_core::models::MacroAuthorization;
++use macro_authorization_core::models::MacroUserAuthentication;
+ 
+ use super::{ActingEntity, MacroAuthorizationRejection, rejection, status_rejection};
+ 
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/program_json.rs b/crates/platform/macro_authorization/inbound/src/axum/program_json.rs
+index 7cc9e1b959a..ef5f97df182 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/program_json.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/program_json.rs
+@@ -6,9 +6,9 @@ use super::MacroAuthorizationState;
+ 
+ #[cfg(test)]
+ mod test;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
+ #[cfg(doc)]
+ use crate::is_program_run;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ /// Whether a request is a program's ([`is_program_run`]): the code-mode
+ /// runtime's header, or a Macro API JWT signed for an agent or a routine
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/program_json/test.rs b/crates/platform/macro_authorization/inbound/src/axum/program_json/test.rs
+index fa1966cb9d8..bab6f327508 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/program_json/test.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/program_json/test.rs
+@@ -1,9 +1,9 @@
+ use super::*;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::AuthorizedUserApiKey;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::InternalIdentityClaims;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedCredential;
+ use ::axum::http::header;
++use macro_authorization_core::models::AuthorizedUserApiKey;
++use macro_authorization_core::models::InternalIdentityClaims;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::models::ValidatedCredential;
+ use model_user::UserContext;
+ use rootcause::Report;
+ use std::sync::{
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/test.rs b/crates/platform/macro_authorization/inbound/src/axum/test.rs
+index 241f6c59374..a63c6b5bd56 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/test.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/test.rs
+@@ -19,16 +19,16 @@ use tower::ServiceExt;
+ use uuid::Uuid;
+ 
+ use super::*;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::AccountManagerCredential;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::AuthorizedUserApiKey;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotActingUserClaims;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotAuthentication;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::BotScope;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::InternalIdentityClaims;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorization;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroUserAuthentication;
++use macro_authorization_core::models::AccountManagerCredential;
++use macro_authorization_core::models::AuthorizedUserApiKey;
++use macro_authorization_core::models::BotActingUserClaims;
++use macro_authorization_core::models::BotAuthentication;
++use macro_authorization_core::models::BotScope;
++use macro_authorization_core::models::InternalIdentityClaims;
++use macro_authorization_core::models::MacroAuthorization;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::models::MacroUserAuthentication;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ const VALID_USER_ID: &str = "macro|valid@example.com";
+ const COOKIE_USER_ID: &str = "macro|cookie@example.com";
+@@ -99,16 +99,21 @@ impl MacroAuthorizationService for FakeAuthorizationService {
+     async fn authorize_identity(
+         &self,
+         jwt: &str,
+-    ) -> Result<macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedCredential, Report<MacroAuthorizationError>> {
++    ) -> Result<
++        macro_authorization_core::models::ValidatedCredential,
++        Report<MacroAuthorizationError>,
++    > {
+         if jwt == SCOPED_JWT {
+-            let mut credential =
+-                macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedCredential::session(user_context(VALID_USER_ID, None));
+-            credential.origin = macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin::ScopedMacroApiJwt;
++            let mut credential = macro_authorization_core::models::ValidatedCredential::session(
++                user_context(VALID_USER_ID, None),
++            );
++            credential.origin =
++                macro_authorization_core::models::CredentialOrigin::ScopedMacroApiJwt;
+             return Ok(credential);
+         }
+         self.authorize(jwt)
+             .await
+-            .map(macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedCredential::session)
++            .map(macro_authorization_core::models::ValidatedCredential::session)
+     }
+ 
+     async fn authorize_user_api_key(
+@@ -215,7 +220,7 @@ fn bot_authentication(bot_scope: BotScope, acting_user_id: Option<&str>) -> BotA
+         bot_scope,
+         team_id: (bot_scope == BotScope::Team).then_some(BOT_TEAM_ID),
+         acting_user: acting_user_id.map(|user_id| MacroUserAuthentication {
+-            origin: macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin::Bot,
++            origin: macro_authorization_core::models::CredentialOrigin::Bot,
+             agent_id: None,
+             agent_via: None,
+             routine_id: None,
+@@ -2071,7 +2076,7 @@ fn policies_report_typed_acting_entity_variants_with_display_parity() {
+ 
+ fn macro_user_authentication(user_id: &str) -> MacroUserAuthentication {
+     MacroUserAuthentication {
+-        origin: macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin::Session,
++        origin: macro_authorization_core::models::CredentialOrigin::Session,
+         agent_id: None,
+         agent_via: None,
+         routine_id: None,
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/user.rs b/crates/platform/macro_authorization/inbound/src/axum/user.rs
+index 2347a6620ac..83a9d236d7f 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/user.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/user.rs
+@@ -8,9 +8,9 @@ use macro_env_var::maybe_env_vars;
+ use model_user::UserContext;
+ use rootcause::Report;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroUserAuthentication;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::models::MacroUserAuthentication;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     MacroAuthorizationRejection, MacroAuthorizationState, authenticated_user,
+@@ -52,7 +52,11 @@ where
+ 
+     #[cfg(feature = "local_auth")]
+     if let Some(user_context) = local_user_context() {
+-        return authenticated_user(user_context, macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin::Session).map(Some);
++        return authenticated_user(
++            user_context,
++            macro_authorization_core::models::CredentialOrigin::Session,
++        )
++        .map(Some);
+     }
+ 
+     match token {
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/user/test.rs b/crates/platform/macro_authorization/inbound/src/axum/user/test.rs
+index 7682d0ff4bb..4402ffebffc 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/user/test.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/user/test.rs
+@@ -1,21 +1,21 @@
+ use super::*;
+ use crate::AccountHolderOrInternal;
+ use crate::BotOnly;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialAttribution;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::InternalAuthConfig;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::JwtValidator;
+ use crate::MacroAuthorizationExtractor;
+-use crate::MacroAuthorizationServiceImpl;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::NoBotAuthorizer;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::NoUserApiKeyAuthorizer;
+ use crate::UserOnly;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedCredential;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::ValidatedIdentity;
+ use crate::is_agent_run;
+ use crate::is_program_run;
+ use ::axum::extract::FromRequestParts;
+ use ::axum::http::{HeaderMap, header};
++use macro_authorization_core::models::CredentialAttribution;
++use macro_authorization_core::models::CredentialOrigin;
++use macro_authorization_core::models::InternalAuthConfig;
++use macro_authorization_core::models::ValidatedCredential;
++use macro_authorization_core::models::ValidatedIdentity;
++use macro_authorization_core::ports::JwtValidator;
++use macro_authorization_core::ports::NoBotAuthorizer;
++use macro_authorization_core::ports::NoUserApiKeyAuthorizer;
++use macro_authorization_core::service::MacroAuthorizationServiceImpl;
+ use std::sync::Arc;
+ 
+ #[derive(Clone)]
+diff --git a/crates/platform/macro_authorization/inbound/src/axum/user_api_key.rs b/crates/platform/macro_authorization/inbound/src/axum/user_api_key.rs
+index 5bc34af6772..ed25e2cc24a 100644
+--- a/crates/platform/macro_authorization/inbound/src/axum/user_api_key.rs
++++ b/crates/platform/macro_authorization/inbound/src/axum/user_api_key.rs
+@@ -4,10 +4,10 @@ use ::axum::{
+ };
+ use rootcause::Report;
+ 
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::CredentialOrigin;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationError;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroAuthorizationService;
+-use macro_authorization_core::{ bot_authorizer::BotAuthorizerService, harness_authorizer::HarnessAuthorizerService, models::MacroUserAuthentication;
++use macro_authorization_core::models::CredentialOrigin;
++use macro_authorization_core::models::MacroAuthorizationError;
++use macro_authorization_core::models::MacroUserAuthentication;
++use macro_authorization_core::ports::MacroAuthorizationService;
+ 
+ use super::{
+     MacroAuthorizationRejection, MacroAuthorizationState, authenticated_user,
+diff --git a/crates/platform/macro_authorization/src/lib.rs b/crates/platform/macro_authorization/src/lib.rs
+index 11d78040efd..9dd757452d5 100644
+--- a/crates/platform/macro_authorization/src/lib.rs
++++ b/crates/platform/macro_authorization/src/lib.rs
+@@ -1,10 +1,55 @@
+ #![deny(missing_docs)]
+-//! Facade over the split `macro_authorization` crates, kept so imports such as
+-//! `macro_authorization::domain::...` keep working. New code should depend on the layer it
+-//! needs:
+-//! - `macro_authorization_core`: the domain: models, ports and services. No I/O.
+-//! - `macro_authorization_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+-//! - `macro_authorization_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
++//! Transport-independent authorization services and optional transport adapters.
++//!
++//! The domain layer validates user, bot, internal service, and user API key
++//! credentials and returns a typed principal with any authenticated or
++//! verified acting user. [`MacroAuthorizationServiceImpl::new`] requires bot
++//! and user API key authorization to be configured explicitly, just like
++//! internal authorization. Services backed by MacroDB should use
++//! `PgBotAuthorizer` and, when they accept user API keys,
++//! `PgUserApiKeyAuthorizer`. Services that intentionally reject bot
++//! credentials must pass [`NoBotAuthorizer`]. User API key authorization is
++//! wired with [`PgUserApiKeyAuthorizer`] in every service that already has a
++//! MacroDB pool. Services without MacroDB (`image_proxy_service`,
++//! `static_file_service`), tests, and schema-only composition roots keep
++//! [`NoUserApiKeyAuthorizer`].
++//!
++//! # Choosing an Axum extractor
++//!
++//! The `axum` feature provides a required [`MacroAuthorizationExtractor`] and
++//! an [`OptionalMacroAuthorizationExtractor`] for endpoints that permit
++//! anonymous requests. Both require an explicit [`AuthorizationPolicy`] type:
++//!
++//! | Policy | Admitted principals | Narrowed output |
++//! |---|---|---|
++//! | [`UserOrInternal`] | User or internal service acting for a user | [`UserOrInternalAuthorization`] |
++//! | [`AccountHolderOrInternal`] | Same as [`UserOrInternal`], refusing an account manager's credential and a scoped agent run's | [`UserOrInternalAuthorization`] |
++//! | [`UserOrInternalService`] | User or internal service, with optional acting user | [`UserOrInternalServiceAuthorization`] |
++//! | [`ActingUser`] | Any principal with an acting user | [`ActingUserAuthorization`] |
++//! | [`UserOnly`] | Directly authenticated user | [`MacroUserAuthentication`] |
++//! | [`UserOrBot`] | Directly authenticated user or bot | [`UserOrBotAuthorization`] |
++//! | [`BotOnly`] | Bot, with optional acting user | [`BotAuthentication`] |
++//! | [`UserBotOrHarness`] | Directly authenticated user, bot, or harness | [`UserBotOrHarnessAuthorization`] |
++//! | [`HarnessOnly`] | Harness, acting for its verified user | [`HarnessAuthentication`] |
++//! | [`InternalOnly`] | Internal service, with optional acting user | [`InternalAuthorization`] |
++//! | [`AnyPrincipal`] | Any authenticated principal | [`MacroAuthorization`] |
++//!
++//! Bot requests must include `x-macro-bot-scope` with the value `user` or
++//! `team`; a missing or invalid scope is rejected with `400 Bad Request`, and
++//! only a team-owned bot may request team scope. Successful bot authorization
++//! includes the owning team ID when the bot is team-owned.
++//! Both extractors reject requests that combine explicit credential types
++//! (internal key, bot token, user API key, or user query/bearer) with
++//! `400 Bad Request` rather than choosing a principal. Query and bearer
++//! credentials are one user type, while access-token cookies are ambient; an
++//! explicit credential wins over a cookie. Local-auth fallback and cookies are
++//! considered only when no explicit credential is present. A valid principal
++//! not admitted by the selected policy is rejected with `403 Forbidden`.
++//!
++//! These extractors authenticate the caller; they do not decide whether that
++//! caller may act on a particular entity. Entity authorization and business
++//! policy belong in the domain layer, typically using a typed entity-access
++//! receipt.
+ 
+ /// The domain: models, ports and services. No I/O (`macro_authorization_core`).
+ pub use macro_authorization_core as domain;

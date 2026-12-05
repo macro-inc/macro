@@ -1,6 +1,6 @@
 use super::*;
-use imap_engine::domain::models::Error;
-use macro_authorization::CODE_EXECUTION_HEADER;
+use imap_engine_core::models::Error;
+use macro_authorization_inbound::CODE_EXECUTION_HEADER;
 use utoipa::OpenApi;
 
 #[test]

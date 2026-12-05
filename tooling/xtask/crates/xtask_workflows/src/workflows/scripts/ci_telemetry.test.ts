@@ -121,7 +121,7 @@ describe('classifyFiles', () => {
   });
 
   test('nested crates count separately', () => {
-    const paths = Array.from({ length: 4 }, (_, i) => `crates/client/c${i}/src/lib.rs`);
+    const paths = Array.from({ length: 4 }, (_, i) => `crates/clients/c${i}/src/lib.rs`);
     assert.deepEqual(classifyFiles(paths), ['rust-medium', 4]);
   });
 

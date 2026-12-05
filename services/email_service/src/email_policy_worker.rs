@@ -1,5 +1,5 @@
 //! Bounded live-record reconciliation, independent of mailbox import workers.
-use crm::domain::email_policy_work::EmailPolicyWorkService;
+use crm_core::email_policy_work::EmailPolicyWorkService;
 
 /// Process at most one reverse-reference page per poll; idle polls create no span.
 pub async fn run<C: EmailPolicyWorkService>(
@@ -22,7 +22,7 @@ pub async fn run<C: EmailPolicyWorkService>(
 
 /// Preview work has its own loop so a bounded count never delays live-source
 /// reconciliation. Cancellation leaves the durable lease for a later retry.
-pub async fn run_previews<C: crm::domain::email_policy_preview::EmailPreviewWorkService>(
+pub async fn run_previews<C: crm_core::email_policy_preview::EmailPreviewWorkService>(
     service: C,
     cancellation: tokio_util::sync::CancellationToken,
 ) {

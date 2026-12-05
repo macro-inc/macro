@@ -1,17 +1,22 @@
 use axum::{Json, extract::State};
-use entity_access::domain::{
-    models::{AdminTeamRole, Entity, EntityAccessReceipt, EntityPermission, EntityType},
-    ports::EntityAccessService,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use macro_user_id::cowlike::CowLike;
 use serde::{Deserialize, Serialize};
-use teams::domain::{model::SetTeamMemberPlanError, team_repo::TeamService};
+use team_id::TeamId;
 use utoipa::ToSchema;
+use {
+    entity_access_core::models::AdminTeamRole, entity_access_core::models::Entity,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {teams_core::model::SetTeamMemberPlanError, teams_core::team_repo::TeamService};
 
 use super::{PaidPlan, StripeOperationError, refuse_team_member_purchase};
 use crate::api::context::{ApiContext, AuthorizationService};
-use model::response::ErrorResponse;
+use shared_types::response::ErrorResponse;
 
 /// Request body for switching plans
 #[derive(Debug, Deserialize, ToSchema)]
@@ -66,7 +71,11 @@ pub async fn change_plan(
         .await
         .map_err(|e| StripeOperationError::TeamsErr(e.into()))?
     {
-        if ctx.teams_service.team_bills_per_seat(&team.team_id).await? {
+        if ctx
+            .teams_service
+            .team_bills_per_seat(&TeamId::from_uuid(team.team_id))
+            .await?
+        {
             let receipt = EntityAccessReceipt::<AdminTeamRole>::try_new_authenticated_user(
                 user_id.clone().into_owned(),
                 Entity {

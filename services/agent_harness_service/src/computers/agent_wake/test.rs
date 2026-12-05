@@ -2,15 +2,18 @@ use std::sync::{Arc, Mutex};
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
-use hosted_runtimes::domain::operator::AgentWake;
-use hosted_runtimes::domain::service::ComputerError;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-    NoUserApiKeyAuthorizer,
-};
+use hosted_runtimes_core::operator::AgentWake;
+use hosted_runtimes_core::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::sync::Notify;
 use tower::ServiceExt as _;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::{AgentWaker, CoalescedWaker, WakeCause, router};
 
@@ -20,16 +23,16 @@ const ADA: &str = "macro|ada@example.com";
 #[derive(Clone)]
 struct NoSessions;
 
-impl macro_authorization::JwtValidator for NoSessions {
+impl macro_authorization_core::ports::JwtValidator for NoSessions {
     fn validate_credential(
         &self,
         _: &str,
     ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         Err(rootcause::Report::new(
-            macro_authorization::MacroAuthorizationError::InvalidCredentials,
+            macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
         ))
     }
 }

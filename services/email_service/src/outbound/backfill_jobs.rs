@@ -3,8 +3,7 @@
 pub(crate) mod outbox;
 pub(crate) mod worker;
 
-use email::domain::backfill_jobs::{BackfillJobQueue, BackfillJobRepository};
-use models_email::service::{
+use email_types::service::{
     backfill::{
         BackfillJob, BackfillJobStatus, BackfillOperation, BackfillPubsubMessage, InitPayload,
         JobScopedPayload,
@@ -12,6 +11,9 @@ use models_email::service::{
     link::Link,
 };
 use uuid::Uuid;
+use {
+    email_core::backfill_jobs::BackfillJobQueue, email_core::backfill_jobs::BackfillJobRepository,
+};
 
 use super::persistence_error::InboxPersistenceError;
 

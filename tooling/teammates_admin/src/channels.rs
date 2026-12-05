@@ -10,8 +10,8 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::inbound::operator_router::{
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_inbound::operator_router::{
     ChangedView, ChannelView, CreateRequest, EditRequest, PauseRequest, PinRequest, PinView,
     SettingsView, VersionRequest,
 };
@@ -98,7 +98,7 @@ pub enum ChannelCommand {
 /// Run one `channels` subcommand.
 pub async fn run(
     command: ChannelCommand,
-    env: macro_service_urls::macro_env::Environment,
+    env: service_urls::macro_env::Environment,
 ) -> Result<(), rootcause::Report> {
     let harness = Harness::new(REQUEST_TIMEOUT, env)?;
     match command {

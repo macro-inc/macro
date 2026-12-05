@@ -12,9 +12,12 @@ use axum::{
 use connection_gateway_models::{
     BatchSendMessageBody, BatchSendUniqueMessagesBody, SendMessageBody, SendMessageResponse,
 };
+use entity_kind::{Entity, EntityType};
 use futures::future::try_join_all;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use model_entity::{Entity, EntityType};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 pub fn router<S>(state: AppState) -> Router<S>
 where

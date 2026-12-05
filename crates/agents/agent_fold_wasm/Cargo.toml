@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "agent_fold"
+publish = false
+version = "0.1.0"
+
+# Wasm-pack builds this crate. Native fold callers link the layer packages.
+[lib]
+name = "agent_fold_wasm"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+agent_fold_inbound = { workspace = true }

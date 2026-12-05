@@ -1,0 +1,10 @@
+mod ci '../../../tooling/just/ci.just'
+
+deploy-dev:
+  just ci::deploy-dev search-service
+
+check:
+  SQLX_OFFLINE=true cargo check -p search_service_core -p search_service_inbound -p search_service_outbound
+
+run-local:  
+  cargo run -p document_storage_service --bin document_storage_service --features local_auth

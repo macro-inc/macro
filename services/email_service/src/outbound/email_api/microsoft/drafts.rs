@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::mailbox::drafts::ports::DraftGateway;
+use email_core::mailbox::drafts::ports::DraftGateway;
 
 impl<
     R: MailboxDraftClient + MailboxActionWriter + ScopedMailboxRepository,

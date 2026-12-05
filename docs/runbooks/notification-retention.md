@@ -35,8 +35,8 @@ stack settings still default to disabled/dry-run, and manual invocations with
 ## Execution and safety limits
 
 The notification domain owns policy and batching in
-`crates/notification/src/domain/retention.rs`. Its outbound adapter owns checked
-SQL and transactions in `crates/notification/src/outbound/retention.rs`. The
+`crates/notifications/notification/core/src/retention.rs`. Its outbound adapter owns checked
+SQL and transactions in `crates/notifications/notification/outbound/src/retention.rs`. The
 Lambda only parses an internal event, computes remaining invocation time, and
 calls the domain service. There is no HTTP route or user-callable cleanup API.
 IAM controls invocation; do not grant end users permission to invoke this Lambda.
@@ -256,7 +256,7 @@ within 30 days; pagination of currently unbounded consumers remains separate wor
 Run from the repository root with local PostgreSQL and `SQLX_OFFLINE` unset:
 
 ```bash
-cargo test -p kafka_util -p macro_entrypoint -p notification -p notification_retention_handler -- --test-threads=8
+cargo test -p kafka_util -p macro_entrypoint -p notification_retention_handler -- --test-threads=8
 # Only if notification SQL or schema changed:
 nix develop --command just prepare_db
 just check

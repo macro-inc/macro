@@ -118,7 +118,7 @@ export function isCharacterSubsequence(token: string, text: string) {
 
 /** Whether every query token appears in `text` as an ordered character
  * subsequence, case-insensitively. Whitespace and commas separate tokens.
- * Mirrors cache-core/search.rs matching. */
+ * Mirrors cache_core/src/search.rs matching. */
 export function matchesTokenSubsequences(text: string, query: string) {
   const tokens = query
     .toLowerCase()

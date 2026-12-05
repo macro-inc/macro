@@ -15,8 +15,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::ports::GUEST_USER;
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::ports::GUEST_USER;
 use tokio::io::AsyncReadExt as _;
 
 use super::tunnel::{GuestExec, TunnelError};

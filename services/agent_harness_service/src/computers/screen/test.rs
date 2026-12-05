@@ -1,5 +1,5 @@
 use axum::response::IntoResponse;
-use computer_screen::domain::service::ScreenError;
+use computer_screen_core::service::ScreenError;
 
 use super::TicketError;
 

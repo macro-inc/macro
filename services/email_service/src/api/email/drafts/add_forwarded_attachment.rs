@@ -6,13 +6,16 @@ use axum::{
     http::StatusCode,
 };
 use axum_extra::extract::Cached;
-use email::inbound::axum::api_types::DraftEditPrecondition;
-use email::inbound::axum::axum_impls::EmailLinkExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use email_inbound::axum::api_types::DraftEditPrecondition;
+use email_inbound::axum::axum_impls::EmailLinkExtractor;
+use shared_types::response::ErrorResponse;
 use utoipa::IntoParams;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 #[derive(serde::Serialize, serde::Deserialize, Debug, IntoParams)]
 pub struct PathParams {
     /// The ID of the draft to add the forwarded attachment to.

@@ -3,9 +3,9 @@
 //! Channel messages are indexed; document discussions are not, so facts with
 //! a document parent are ignored here.
 
-use macro_event_broker::MacroEvent as _;
-use messages::domain::models::MessageParent;
-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
+use macro_event_broker_core::MacroEvent as _;
+use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::models::MessageParent;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use uuid::Uuid;

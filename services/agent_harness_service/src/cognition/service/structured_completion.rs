@@ -1,16 +1,16 @@
 //! Bounded tool-free completions using the shared agent completion path.
 
-use agent::{
+use agent_loop::{
     MeteringContext,
     structured_output::{CompletionThinking, DynamicSchema},
 };
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tracing::Instrument;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 #[cfg(test)]
 mod test;
@@ -90,7 +90,7 @@ impl ToolFreeCompletionService {
         // Capacity remains reserved until finish or deadline. The completion is
         // boxed so the attribution wrapper moves a pointer, not the whole
         // future, on its way to the task.
-        tokio::spawn(agent_correlation::context::capture(Box::pin(
+        tokio::spawn(agent_attribution::context::capture(Box::pin(
             MeteringContext::carry(metering, async move {
                 let _permit = permit;
                 tokio::time::timeout(COMPLETION_TIMEOUT, completion)
@@ -121,10 +121,10 @@ impl ToolFreeCompletion for ToolFreeCompletionService {
             None => UsageContext::new(self.feature, owner),
         };
         self.run(async move {
-            agent::structured_output::dynamic_structured_completion_thinking(
+            agent_loop::structured_output::dynamic_structured_completion_thinking(
                 request.model,
                 &request.system_prompt,
-                vec![agent::Message::user(request.prompt)],
+                vec![agent_loop::Message::user(request.prompt)],
                 request.schema,
                 request.thinking,
                 recorder.as_ref(),

@@ -4,10 +4,6 @@
 //! messages of history pages.
 
 use chrono::{DateTime, Utc};
-use external_chat::domain::rich::{
-    Call, CallOutcome, ContactCard, Contacts, Event, Location, Poll, PollOption, PollVote,
-    RichContent, SystemAction, SystemLine, created_subject, web_link,
-};
 use nom::Parser;
 use nom::bytes::complete::{take_till, take_while1};
 use nom::character::complete::char;
@@ -21,6 +17,15 @@ use whatsmeow::proto::wa_web::WebMessageInfo;
 use whatsmeow::proto::wa_web::web_message_info::StubType;
 use whatsmeow::types::Jid;
 use whatsmeow::types::events::GroupInfo;
+use {
+    external_chat_core::rich::Call, external_chat_core::rich::CallOutcome,
+    external_chat_core::rich::ContactCard, external_chat_core::rich::Contacts,
+    external_chat_core::rich::Event, external_chat_core::rich::Location,
+    external_chat_core::rich::Poll, external_chat_core::rich::PollOption,
+    external_chat_core::rich::PollVote, external_chat_core::rich::RichContent,
+    external_chat_core::rich::SystemAction, external_chat_core::rich::SystemLine,
+    external_chat_core::rich::created_subject, external_chat_core::rich::web_link,
+};
 
 use super::person;
 

@@ -5,11 +5,14 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::message_reads::SummaryReadError;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use models_email::service::message::ThreadHistoryRequest;
+use email_core::message_reads::SummaryReadError;
+use email_types::service::message::ThreadHistoryRequest;
 use strum_macros::AsRefStr;
 use thiserror::Error;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 #[derive(Debug, Error, AsRefStr)]
 pub enum GetThreadHistoriesError {

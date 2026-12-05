@@ -1,17 +1,18 @@
 //! Load attachment metadata once and assemble exactly that payload before sending.
 
 use anyhow::Context;
-use email::domain::attachment_access::AuthorizedAttachmentBytes;
-use email::domain::scheduled_delivery::attachments::{
-    ApprovedAttachments, AttachmentSnapshotMismatch,
-};
-use futures::{StreamExt, TryStreamExt};
-use models_email::service::{
+use email_core::attachment_access::AuthorizedAttachmentBytes;
+use email_types::service::{
     attachment::{AttachmentDraft, AttachmentToSend},
     message::MessageToSend,
 };
+use futures::{StreamExt, TryStreamExt};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    email_core::scheduled_delivery::attachments::ApprovedAttachments,
+    email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch,
+};
 
 /// Assemble attachments from one validated metadata snapshot. No provider send
 /// occurs here, so every error leaves delivery safe to cancel or retry.
@@ -80,10 +81,10 @@ async fn prepare_provider_attachments(
             .read(actor, id)
             .await
             .map_err(|error| match error {
-                email::domain::mailbox::MailboxError::Provider(
-                    email_api_client::domain::models::EmailApiError::NotFound
-                    | email_api_client::domain::models::EmailApiError::Forbidden
-                    | email_api_client::domain::models::EmailApiError::AuthRequired,
+                email_core::mailbox::MailboxError::Provider(
+                    email_api_client_core::models::EmailApiError::NotFound
+                    | email_api_client_core::models::EmailApiError::Forbidden
+                    | email_api_client_core::models::EmailApiError::AuthRequired,
                 ) => anyhow::Error::new(AttachmentSnapshotMismatch),
                 other => anyhow::Error::new(other),
             })

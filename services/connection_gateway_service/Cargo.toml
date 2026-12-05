@@ -26,60 +26,48 @@ name = "connection_gateway_openapi"
 path = "src/openapi.rs"
 
 [features]
-local_auth = ["macro_authorization/local_auth"]
+local_auth = ["macro_authorization_inbound/local_auth"]
 
 [dependencies]
-activity = { path = "../../crates/activity", default-features = false, features = ["outbound"] }
-agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 aws-sdk-dynamodb = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 axum = { workspace = true, features = ["macros", "tower-log", "ws"] }
 chrono = { workspace = true }
-connection_gateway_client = { path = "../../crates/connection_gateway_client" }
-connection_gateway_models = { path = "../../crates/connection_gateway_models" }
-cowlike = { path = "../../crates/cowlike" }
+connection_gateway_client = { workspace = true }
+connection_gateway_models = { workspace = true }
+cowlike = { workspace = true }
 dashmap = { workspace = true }
-ensure_exists = { path = "../../crates/ensure_exists", features = ["dynamodb"] }
-entity_access = { path = "../../crates/entity_access", default-features = false, features = ["outbound"] }
-frecency = { path = "../../crates/frecency", features = [
-  "inbound",
-  "outbound",
-  "postgres",
-] }
+ensure_exists = { workspace = true, features = ["dynamodb"] }
+entity_access_outbound = { workspace = true, default-features = true }
 futures = { workspace = true }
 http-body-util = { workspace = true }
 itertools = { workspace = true }
-last_online_tracker = { path = "../../crates/last_online_tracker" }
-macro_auth = { path = "../../crates/macro_auth" }
-macro_authorization = { path = "../../crates/macro_authorization", features = [
-  "postgres",
-] }
-macro_user_id = { path = "../../crates/macro_user_id" }
-macro_aws_config = { path = "../../crates/macro_aws_config" }
-macro_config = { path = "../../crates/macro_config" }
-macro_entrypoint = { path = "../../crates/macro_entrypoint" }
-macro_env = { path = "../../crates/macro_env" }
-macro_env_var = { path = "../../crates/macro_env_var" }
-macro_tower_layers = { path = "../../crates/macro_tower_layers" }
+macro_auth = { workspace = true }
+macro_user_id = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_tower_layers = { workspace = true }
 postcard = { workspace = true }
-model = { path = "../../crates/model" }
-model-entity = { path = "../../crates/model-entity" }
-models_bulk_upload = { path = "../../crates/models_bulk_upload" }
+shared_types = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+bulk_upload_types = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 redis = { workspace = true, features = [
   "aio",
   "tokio-comp",
   "tokio-rustls-comp",
 ] }
-secretsmanager_client = { path = "../../crates/secretsmanager_client" }
+secretsmanager_client = { workspace = true }
 serde = { workspace = true }
 serde_dynamo = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true, features = ["derive"] }
-stream = { path = "../../crates/stream" }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tower = { workspace = true }
@@ -89,10 +77,26 @@ tracing-opentelemetry = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 doppler-config = { workspace = true }
+activity_core = {workspace = true,  default-features = false}
+activity_outbound = {workspace = true,  default-features = false}
+agent_correlation_inbound = {workspace = true, default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+frecency_core = {workspace = true }
+frecency_inbound = {workspace = true}
+frecency_outbound = {workspace = true, features = ["postgres"]}
+last_online_tracker_core = {workspace = true, default-features = false}
+last_online_tracker_inbound = {workspace = true, default-features = false}
+last_online_tracker_outbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["postgres"], default-features = true}
+stream_core = {workspace = true, default-features = false}
+stream_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 cool_asserts = "2"
-macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
+macro_auth = { workspace = true, features = ["testing"] }

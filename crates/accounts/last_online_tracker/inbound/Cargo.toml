@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "last_online_tracker_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+last_online_tracker_core = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }

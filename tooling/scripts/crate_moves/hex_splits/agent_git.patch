@@ -1,0 +1,239 @@
+diff --git a/crates/agents/agent_git/Cargo.toml b/crates/agents/agent_git/Cargo.toml
+index 309c4b76950..51ffab39149 100644
+--- a/crates/agents/agent_git/Cargo.toml
++++ b/crates/agents/agent_git/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-client = ["agent_git_core/client", "agent_git_outbound?/client"]
++client = ["agent_git_core/client", "dep:agent_git_outbound", "agent_git_outbound/client"]
+ default = [
+   "client",
+   "inbound",
+diff --git a/crates/agents/agent_git/core/Cargo.toml b/crates/agents/agent_git/core/Cargo.toml
+index 171d0992426..fb2c3e1d078 100644
+--- a/crates/agents/agent_git/core/Cargo.toml
++++ b/crates/agents/agent_git/core/Cargo.toml
+@@ -9,6 +9,7 @@ client = ["dep:tracing"]
+ default = ["client", "inbound", "outbound"]
+ inbound = ["dep:tracing"]
+ outbound = ["dep:tracing"]
++test-utils = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -24,7 +25,7 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time"] }
++tokio = { workspace = true, features = ["io-util", "sync", "time"] }
+ tracing = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+diff --git a/crates/agents/agent_git/core/src/models.rs b/crates/agents/agent_git/core/src/models.rs
+index 7b954cca5c8..65016a09e66 100644
+--- a/crates/agents/agent_git/core/src/models.rs
++++ b/crates/agents/agent_git/core/src/models.rs
+@@ -152,6 +152,13 @@ impl GitHold {
+             _held: Box::new(held),
+         }
+     }
++
++    /// [`GitHold::new`], for adapter tests in other crates.
++    #[cfg(any(test, feature = "test-utils"))]
++    #[doc(hidden)]
++    pub fn for_test(held: impl Send + 'static) -> Self {
++        Self::new(held)
++    }
+ }
+ 
+ /// A repo the caller has been authorized for, at an access level.
+@@ -177,6 +184,17 @@ impl AuthorizedRepo {
+         }
+     }
+ 
++    /// [`AuthorizedRepo::new`], for adapter tests in other crates.
++    #[cfg(any(test, feature = "test-utils"))]
++    #[doc(hidden)]
++    pub fn for_test(
++        agent_user_id: MacroUserIdStr<'static>,
++        access: GitAccess,
++        max_input_size: Option<u64>,
++    ) -> Self {
++        Self::new(agent_user_id, access, max_input_size)
++    }
++
+     /// The repo.
+     pub fn agent_user_id(&self) -> &MacroUserIdStr<'static> {
+         &self.agent_user_id
+diff --git a/crates/agents/agent_git/outbound/Cargo.toml b/crates/agents/agent_git/outbound/Cargo.toml
+index d950c16cd78..f843729fae7 100644
+--- a/crates/agents/agent_git/outbound/Cargo.toml
++++ b/crates/agents/agent_git/outbound/Cargo.toml
+@@ -44,6 +44,7 @@ urlencoding = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++agent_git_core = { workspace = true, default-features = false, features = ["outbound", "test-utils"] }
+ bytes = { workspace = true }
+ macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
+ rand = { workspace = true }
+diff --git a/crates/agents/agent_git/outbound/src/git_http_backend/test.rs b/crates/agents/agent_git/outbound/src/git_http_backend/test.rs
+index baf63dc43cf..da830d34f17 100644
+--- a/crates/agents/agent_git/outbound/src/git_http_backend/test.rs
++++ b/crates/agents/agent_git/outbound/src/git_http_backend/test.rs
+@@ -83,13 +83,13 @@ async fn git_enforces_remaining_input_bytes_before_publishing_objects() {
+         .await
+         .stdout;
+     assert!(pack.len() > 1024);
+-    let repo = AuthorizedRepo::new(agent.clone(), GitAccess::Push, Some(1024));
++    let repo = AuthorizedRepo::for_test(agent.clone(), GitAccess::Push, Some(1024));
+     let response = GitHttpBackend::new(
+         directories.clone(),
+         TaskTracker::new(),
+         GIT_REQUEST_DEADLINE,
+     )
+-    .serve(&repo, push(oid.trim(), pack), GitHold::new(()))
++    .serve(&repo, push(oid.trim(), pack), GitHold::for_test(()))
+     .await
+     .unwrap();
+     let report = drain(response.body).await;
+@@ -142,13 +142,13 @@ async fn git_fsck_refuses_a_commit_without_an_author() {
+     let pack = git(source.path(), &["pack-objects", "--stdout"], oid.as_bytes())
+         .await
+         .stdout;
+-    let repo = AuthorizedRepo::new(agent.clone(), GitAccess::Push, Some(1024 * 1024));
++    let repo = AuthorizedRepo::for_test(agent.clone(), GitAccess::Push, Some(1024 * 1024));
+     let response = GitHttpBackend::new(
+         directories.clone(),
+         TaskTracker::new(),
+         GIT_REQUEST_DEADLINE,
+     )
+-    .serve(&repo, push(oid.trim(), pack), GitHold::new(()))
++    .serve(&repo, push(oid.trim(), pack), GitHold::for_test(()))
+     .await
+     .unwrap();
+     let report = drain(response.body).await;
+@@ -175,7 +175,7 @@ async fn shutdown_tracker_waits_for_the_request_pump() {
+     let (finish, finished) = tokio::sync::oneshot::channel();
+     let response = backend
+         .serve(
+-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
++            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
+             GitRequest {
+                 endpoint: GitEndpoint::Rpc(GitService::UploadPack),
+                 content_type: Some("application/x-git-upload-pack-request".to_owned()),
+@@ -186,7 +186,7 @@ async fn shutdown_tracker_waits_for_the_request_pump() {
+                     Ok(Bytes::from_static(b"0000"))
+                 })),
+             },
+-            GitHold::new(()),
++            GitHold::for_test(()),
+         )
+         .await
+         .unwrap();
+@@ -208,7 +208,7 @@ async fn completed_git_process_cancels_an_unfinished_input_pump() {
+     let backend = GitHttpBackend::new(directories, tasks.clone(), GIT_REQUEST_DEADLINE);
+     let response = backend
+         .serve(
+-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
++            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
+             GitRequest {
+                 endpoint: GitEndpoint::InfoRefs(GitService::UploadPack),
+                 content_type: None,
+@@ -216,7 +216,7 @@ async fn completed_git_process_cancels_an_unfinished_input_pump() {
+                 git_protocol: None,
+                 body: Box::pin(futures::stream::pending()),
+             },
+-            GitHold::new(()),
++            GitHold::for_test(()),
+         )
+         .await
+         .unwrap();
+@@ -242,7 +242,7 @@ async fn a_request_that_outlives_its_deadline_is_killed_and_its_pumps_end() {
+     let served = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+         let response = backend
+             .serve(
+-                &AuthorizedRepo::new(agent, GitAccess::Push, Some(1024)),
++                &AuthorizedRepo::for_test(agent, GitAccess::Push, Some(1024)),
+                 GitRequest {
+                     endpoint: GitEndpoint::Rpc(GitService::ReceivePack),
+                     content_type: Some("application/x-git-receive-pack-request".to_owned()),
+@@ -250,7 +250,7 @@ async fn a_request_that_outlives_its_deadline_is_killed_and_its_pumps_end() {
+                     git_protocol: None,
+                     body: Box::pin(futures::stream::pending()),
+                 },
+-                GitHold::new(()),
++                GitHold::for_test(()),
+             )
+             .await;
+         if let Ok(response) = response {
+@@ -278,7 +278,7 @@ async fn the_hold_is_released_by_the_deadline_even_while_the_response_is_unread(
+     let (held, released) = tokio::sync::oneshot::channel::<()>();
+     let response = backend
+         .serve(
+-            &AuthorizedRepo::new(agent, GitAccess::Push, Some(1024)),
++            &AuthorizedRepo::for_test(agent, GitAccess::Push, Some(1024)),
+             GitRequest {
+                 endpoint: GitEndpoint::Rpc(GitService::ReceivePack),
+                 content_type: Some("application/x-git-receive-pack-request".to_owned()),
+@@ -286,7 +286,7 @@ async fn the_hold_is_released_by_the_deadline_even_while_the_response_is_unread(
+                 git_protocol: None,
+                 body: Box::pin(futures::stream::pending()),
+             },
+-            GitHold::new(held),
++            GitHold::for_test(held),
+         )
+         .await
+         .expect("git starts and sends its headers");
+@@ -309,7 +309,7 @@ async fn the_hold_outlives_a_dropped_response_until_git_exits() {
+     let (held, mut released) = tokio::sync::oneshot::channel::<()>();
+     let response = backend
+         .serve(
+-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
++            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
+             GitRequest {
+                 endpoint: GitEndpoint::Rpc(GitService::UploadPack),
+                 content_type: Some("application/x-git-upload-pack-request".to_owned()),
+@@ -320,7 +320,7 @@ async fn the_hold_outlives_a_dropped_response_until_git_exits() {
+                     Ok(Bytes::from_static(b"0000"))
+                 })),
+             },
+-            GitHold::new(held),
++            GitHold::for_test(held),
+         )
+         .await
+         .expect("git starts and sends its headers");
+@@ -387,7 +387,7 @@ async fn the_deadline_kills_every_git_process_of_a_fetch_whose_client_stopped_re
+     let (held, released) = tokio::sync::oneshot::channel::<()>();
+     let response = backend
+         .serve(
+-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
++            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
+             GitRequest {
+                 endpoint: GitEndpoint::Rpc(GitService::UploadPack),
+                 content_type: Some("application/x-git-upload-pack-request".to_owned()),
+@@ -395,7 +395,7 @@ async fn the_deadline_kills_every_git_process_of_a_fetch_whose_client_stopped_re
+                 git_protocol: None,
+                 body: Box::pin(futures::stream::iter([Ok(Bytes::from(body))])),
+             },
+-            GitHold::new(held),
++            GitHold::for_test(held),
+         )
+         .await
+         .expect("git starts and sends its headers");
+diff --git a/crates/agents/agent_git/src/lib.rs b/crates/agents/agent_git/src/lib.rs
+index ca7eeda1da5..124971d2fce 100644
+--- a/crates/agents/agent_git/src/lib.rs
++++ b/crates/agents/agent_git/src/lib.rs
+@@ -8,7 +8,7 @@
+ 
+ pub use agent_git_core::api;
+ 
+-#[cfg(all(feature = "client", any(feature = "outbound")))]
++#[cfg(feature = "client")]
+ pub use agent_git_outbound::client;
+ 
+ /// The domain: models, ports and services. No I/O (`agent_git_core`).

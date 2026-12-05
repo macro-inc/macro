@@ -1,5 +1,5 @@
 // The charter's "Mentioning Macro items" is Macro's own agent's mention
-// rules word for word: one text, kept in crates/prompt, copied here because
+// rules word for word: one text, kept in crates/agents/agent_prompts, copied here because
 // the runtime ships this package alone.
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
@@ -11,7 +11,14 @@ test("the mention rules are Macro's own agent's, word for word", async () => {
     join(import.meta.dir, '..', 'charter', 'mention-tags.md')
   ).text();
   const macros = await Bun.file(
-    join(repository, 'crates', 'prompt', 'src', 'mention_tags.md')
+    join(
+      repository,
+      'crates',
+      'agents',
+      'agent_prompts',
+      'src',
+      'mention_tags.md'
+    )
   ).text();
   expect(ours).toBe(macros);
 });

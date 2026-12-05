@@ -54,7 +54,7 @@ export const handleDemoClick = (buttonName: string): void => {
 
 /**
  * A demo was booked in the site's dialog. Sends Meta the Lead the backend
- * sends for a cal.com demo booking (`crates/cal`). A demo is not an account,
+ * sends for a cal.com demo booking (`crates/calendar/calcom_webhooks`). A demo is not an account,
  * so it is not CompleteRegistration.
  */
 export const handleDemoBooked = (): void => {

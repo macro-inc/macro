@@ -1,0 +1,19 @@
+[package]
+name = "granola_sync_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+axum = { workspace = true }
+granola_sync_core = { workspace = true, default-features = false }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+connectors_core = {workspace = true, default-features = false}
+connectors_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+async-trait = { workspace = true }
+macro_user_id = { workspace = true }

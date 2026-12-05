@@ -26,14 +26,18 @@
 
 mod config;
 
-use email::domain::mailbox::reimport::{FolderReimportService, LinkOutcome};
-use email::outbound::mailbox_pg::PgMailboxSync;
-use email_api_client::{OutlookApiClientRepository, domain::ports::FolderChangeReader};
+use email_api_client_core::ports::FolderChangeReader;
+use email_api_client_outbound::OutlookApiClientRepository;
+use email_outbound::mailbox_pg::PgMailboxSync;
 use macro_entrypoint::MacroEntrypoint;
 use rootcause::prelude::{Report, ResultExt as _};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::collections::BTreeMap;
 use std::str::FromStr as _;
+use {
+    email_core::mailbox::reimport::FolderReimportService,
+    email_core::mailbox::reimport::LinkOutcome,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Report> {
@@ -58,7 +62,7 @@ async fn run() -> Result<(), Report> {
         .context("could not connect to the database")?;
 
     let service = FolderReimportService::new(
-        PgMailboxSync::new(db_pool, email::domain::models::UserProvider::Outlook),
+        PgMailboxSync::new(db_pool, email_core::models::UserProvider::Outlook),
         <OutlookApiClientRepository as FolderChangeReader>::READER_REVISION,
     );
     let links = service

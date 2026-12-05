@@ -1,0 +1,99 @@
+diff --git a/crates/comms/external_chat/core/Cargo.toml b/crates/comms/external_chat/core/Cargo.toml
+index e77fa03daf7..e5733594975 100644
+--- a/crates/comms/external_chat/core/Cargo.toml
++++ b/crates/comms/external_chat/core/Cargo.toml
+@@ -7,18 +7,18 @@ version = "0.1.0"
+ [features]
+ ports = [
+   "dep:async-trait",
+-  "dep:entity_access",
++  "dep:entity_access_core",
+   "dep:image",
+   "dep:macro_user_id",
+   "dep:nom",
+   "dep:rootcause",
+   "dep:sha2",
+-  "entity_access/ports",
++  "entity_access_core/ports",
+ ]
+-outbound = ["dep:entity_access", "entity_access/ports", "ports"]
++outbound = ["dep:entity_access_core", "entity_access_core/ports", "ports"]
+ inbound = [
+-  "dep:entity_access",
+-  "entity_access/inbound",
++  "dep:entity_access_core",
++  "entity_access_core/inbound",
+   "ports",
+   "schema",
+ ]
+@@ -28,7 +28,7 @@ schema = ["dep:utoipa"]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true, optional = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true }
++entity_access_core = { workspace = true, default-features = false, optional = true }
+ entity_kind = { workspace = true }
+ image = { workspace = true, optional = true }
+ macro_user_id = { workspace = true, optional = true }
+diff --git a/crates/comms/external_chat/core/src/service.rs b/crates/comms/external_chat/core/src/service.rs
+index 4a0b0b993c5..a97b7d33f77 100644
+--- a/crates/comms/external_chat/core/src/service.rs
++++ b/crates/comms/external_chat/core/src/service.rs
+@@ -2,7 +2,7 @@
+ 
+ use super::{models::*, ports::*, timeline::*};
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, RequiredPermission};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, RequiredPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use sha2::{Digest, Sha256};
+ use std::sync::Arc;
+@@ -353,8 +353,8 @@ fn view_scope<T: RequiredPermission>(
+     access: &EntityAccessReceipt<T>,
+ ) -> ExternalChatResult<(&str, Uuid)> {
+     let principal = match access.auth() {
+-        entity_access::domain::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
+-        entity_access::domain::models::EntityAccessAuth::Bot(bot) => bot.bot_id_str().as_ref(),
++        entity_access_core::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
++        entity_access_core::models::EntityAccessAuth::Bot(bot) => bot.bot_id_str().as_ref(),
+         _ => return Err(ExternalChatError::Forbidden.into()),
+     };
+     Ok((principal, receipt_chat(access)?))
+diff --git a/crates/comms/external_chat/core/src/service/timeline.rs b/crates/comms/external_chat/core/src/service/timeline.rs
+index 217bcb570c9..afb41ed9053 100644
+--- a/crates/comms/external_chat/core/src/service/timeline.rs
++++ b/crates/comms/external_chat/core/src/service/timeline.rs
+@@ -1,7 +1,7 @@
+ //! Authorized timeline, read state and sharing operations.
+ use super::*;
+ use crate::rich::RichContent;
+-use entity_access::domain::models::{AccessLevel, EntityPermission};
++use entity_access_core::models::{AccessLevel, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::{
+     SharePermissionV2, UpdateSharePermissionRequestV2,
+diff --git a/crates/comms/external_chat/outbound/src/signals.rs b/crates/comms/external_chat/outbound/src/signals.rs
+index d0b143e0793..b0e503b3438 100644
+--- a/crates/comms/external_chat/outbound/src/signals.rs
++++ b/crates/comms/external_chat/outbound/src/signals.rs
+@@ -67,7 +67,6 @@ impl ChangeSignal {
+ }
+ 
+ /// W3C trace context across the Postgres hops.
+-#[cfg(feature = "outbound")]
+ pub mod trace_context;
+ 
+ #[cfg(test)]
+diff --git a/docs/architecture/whatsapp-linked-devices.md b/docs/architecture/whatsapp-linked-devices.md
+index 54cbcb63572..0939ae51b0d 100644
+--- a/docs/architecture/whatsapp-linked-devices.md
++++ b/docs/architecture/whatsapp-linked-devices.md
+@@ -18,7 +18,7 @@ Web app ──REST──▶ DSS ──── MacroDB ◀──── whatsapp_se
+ 
+ - **DSS** serves `/whatsapp/*` (account, pairing, chat list;
+   `crates/whatsapp/whatsapp_linked/src/inbound`) and `/external-chats/*`
+-  (`crates/comms/external_chat/src/inbound`, with `WhatsAppProvider` from
++  (`crates/comms/external_chat/inbound`, with `WhatsAppProvider` from
+   `crates/whatsapp/whatsapp_linked/src/domain/provider.rs` as its `ChatProvider`),
+   authorizes people, writes chats and send intents, and publishes
+   notifications.

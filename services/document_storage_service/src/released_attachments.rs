@@ -5,14 +5,15 @@
 //! [`RELEASED_CHANNEL`]. This task drains that queue on each notification, and
 //! on a sweep that covers notifications sent while it was not listening.
 
-use documents_hex::domain::released_attachments::{
-    ReleasedAttachmentRepo, ReleasedAttachmentService,
-};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use sqlx::PgPool;
 use std::time::Duration;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
+use {
+    documents_core::released_attachments::ReleasedAttachmentRepo,
+    documents_core::released_attachments::ReleasedAttachmentService,
+};
 
 /// The channel the queue's trigger notifies.
 const RELEASED_CHANNEL: &str = "email_attachment_documents_released";

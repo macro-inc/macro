@@ -1,0 +1,363 @@
+diff --git a/crates/integrations/github_pull_requests/AGENTS.md b/crates/integrations/github_pull_requests/AGENTS.md
+index ac72c6e39d6..528d429a2b7 100644
+--- a/crates/integrations/github_pull_requests/AGENTS.md
++++ b/crates/integrations/github_pull_requests/AGENTS.md
+@@ -13,7 +13,8 @@ lists visible PRs.
+   `changes` (`GithubPullRequestChangesServiceImpl` — the diff/changeset path
+   agent sessions use).
+ - `core/src/models.rs`: the PR model and merge rules for refreshed data.
+-- `core/src/broker.rs`: event broker wiring for PR update events.
++- `core/src/broker.rs`: event envelopes and a publisher generic over the
++  broker port; the facade preserves `github_pull_requests::broker`.
+ - `outbound/src/pg_github_pull_request_repo.rs`: the typed-column Postgres
+   adapter over `foreign_entity`'s generic storage.
+ - `outbound/src/s3_patch_store.rs`: diff/patch storage in S3 (`s3` feature).
+@@ -27,7 +28,9 @@ lists visible PRs.
+ 
+ ## Boundaries
+ 
+-- Depends on: `foreign_entity` (ports/outbound), `git_patch` (diff parsing/schema).
++- Core depends on: `entity_access_core`, `macro_event_broker_core`,
++  `foreign_entity_core` ports, `item_filters` AST without native defaults, and
++  `git_patch` (diff parsing/schema). SQL/native filters stay in outbound.
+ - Used by: `github` (re-exports this crate's models), `soup`, `soup_realtime_inbound`,
+   `agent_changes`, `agent_tools`, `memory`, `document_storage_service`,
+   `document_cognition_service`, `authentication_service`, `mcp_service`,
+@@ -43,6 +46,9 @@ lists visible PRs.
+ ## Checks
+ 
+ - `cargo test -p github_pull_requests --all-features` (`SQLX_OFFLINE` unset).
++- `cargo test -p github_pull_requests_core --all-features` for domain behavior.
++- `cargo test -p github_pull_requests_outbound --all-features` for database
++  integration (`SQLX_OFFLINE` unset; requires a dedicated migrated database).
+ 
+ ## Related
+ 
+diff --git a/crates/integrations/github_pull_requests/Cargo.toml b/crates/integrations/github_pull_requests/Cargo.toml
+index 790e093d67f..c20010333e1 100644
+--- a/crates/integrations/github_pull_requests/Cargo.toml
++++ b/crates/integrations/github_pull_requests/Cargo.toml
+@@ -16,14 +16,12 @@ default = [
+ inbound = [
+   "schema",
+   "service",
+-  "github_pull_requests_core/inbound",
+   "dep:github_pull_requests_inbound",
+   "github_pull_requests_inbound/inbound",
+   "github_pull_requests_outbound?/inbound",
+ ]
+ outbound = [
+   "ports",
+-  "github_pull_requests_core/outbound",
+   "github_pull_requests_inbound?/outbound",
+   "dep:github_pull_requests_outbound",
+   "github_pull_requests_outbound/outbound",
+@@ -31,7 +29,6 @@ outbound = [
+ ports = ["github_pull_requests_core/ports", "github_pull_requests_inbound?/ports", "github_pull_requests_outbound?/ports"]
+ s3 = [
+   "outbound",
+-  "github_pull_requests_core/s3",
+   "github_pull_requests_inbound?/s3",
+   "github_pull_requests_outbound?/s3",
+ ]
+diff --git a/crates/integrations/github_pull_requests/core/AGENTS.md b/crates/integrations/github_pull_requests/core/AGENTS.md
+index a3047bc38ce..b0ed625bb2c 100644
+--- a/crates/integrations/github_pull_requests/core/AGENTS.md
++++ b/crates/integrations/github_pull_requests/core/AGENTS.md
+@@ -6,7 +6,10 @@ Part of `github_pull_requests` (see [the family's AGENTS.md](../AGENTS.md)): the
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: `foreign_entity_core` models and ports, with defaults disabled;
++  no adapter in this family.
++- Broker envelopes and the publisher use `macro_event_broker_core` ports.
++- Use filter AST types with `item_filters` native defaults disabled.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/integrations/github_pull_requests/core/Cargo.toml b/crates/integrations/github_pull_requests/core/Cargo.toml
+index e7266f3385f..774eae7397c 100644
+--- a/crates/integrations/github_pull_requests/core/Cargo.toml
++++ b/crates/integrations/github_pull_requests/core/Cargo.toml
+@@ -5,24 +5,21 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-default = ["outbound", "ports", "service"]
+-inbound = ["entity_access/inbound", "schema", "service"]
+-outbound = ["ports"]
+-ports = ["dep:entity_access", "dep:item_filters", "foreign_entity/ports"]
+-s3 = ["outbound"]
++default = ["ports", "service"]
++ports = ["dep:entity_access_core", "dep:item_filters", "foreign_entity_core/ports"]
+ schema = ["dep:utoipa", "git_patch/schema"]
+ service = ["ports"]
+ 
+ [dependencies]
++macro_event_broker_core = { workspace = true, default-features = false }
++macro_event_topics = { workspace = true }
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
+-foreign_entity = { workspace = true }
++entity_access_core = { workspace = true, default-features = false, optional = true }
++foreign_entity_core = { workspace = true, default-features = false }
+ git_patch = { workspace = true }
+-item_filters = { workspace = true, default-features = true, optional = true }
+-macro_event_broker = { workspace = true }
+-macro_event_topics = { workspace = true }
++item_filters = { workspace = true, default-features = false, optional = true }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+@@ -35,6 +32,5 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ filter_ast = { workspace = true }
+-foreign_entity = { workspace = true, features = ["outbound"] }
+ pagination_types = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/integrations/github_pull_requests/core/src/broker.rs b/crates/integrations/github_pull_requests/core/src/broker.rs
+index 4bd6b8d6954..a1d0502fe2c 100644
+--- a/crates/integrations/github_pull_requests/core/src/broker.rs
++++ b/crates/integrations/github_pull_requests/core/src/broker.rs
+@@ -1,6 +1,6 @@
+ //! Broker envelopes and publication for persisted pull request updates.
+ use crate::events::GithubPullRequestUpdated;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroGithubPullRequestsTopic;
+ use serde::{Deserialize, Serialize};
+ 
+@@ -46,7 +46,7 @@ impl MacroEvent for GithubPullRequestMacroEvent {
+ /// Publishes PR facts through the shared event broker.
+ pub struct BrokerGithubPullRequestPublisher<B>(pub B);
+ #[cfg(feature = "ports")]
+-impl<B: macro_event_broker::MacroEventBroker> crate::ports::GithubPullRequestEventPublisher
++impl<B: macro_event_broker_core::MacroEventBroker> crate::ports::GithubPullRequestEventPublisher
+     for BrokerGithubPullRequestPublisher<B>
+ {
+     fn publish_updated(
+diff --git a/crates/integrations/github_pull_requests/core/src/lib.rs b/crates/integrations/github_pull_requests/core/src/lib.rs
+index 81819d25426..6ac3a5e6817 100644
+--- a/crates/integrations/github_pull_requests/core/src/lib.rs
++++ b/crates/integrations/github_pull_requests/core/src/lib.rs
+@@ -13,6 +13,9 @@
+ //!
+ //! Domain layer: models, ports, and service implementation.
+ 
++/// Broker envelopes and the generic publisher over the core broker port.
++pub mod broker;
++
+ pub mod models;
+ 
+ /// Committed pull request facts.
+@@ -23,5 +26,3 @@ pub mod ports;
+ 
+ #[cfg(feature = "service")]
+ pub mod service;
+-
+-pub mod broker;
+diff --git a/crates/integrations/github_pull_requests/core/src/models.rs b/crates/integrations/github_pull_requests/core/src/models.rs
+index 4c36246aacb..399a5d72ee4 100644
+--- a/crates/integrations/github_pull_requests/core/src/models.rs
++++ b/crates/integrations/github_pull_requests/core/src/models.rs
+@@ -11,7 +11,7 @@ mod pull_request;
+ mod update;
+ 
+ use chrono::{DateTime, Utc};
+-use foreign_entity::domain::models::{ForeignEntity, ForeignEntityError, SourceId};
++use foreign_entity_core::models::{ForeignEntity, ForeignEntityError, SourceId};
+ use git_patch::wire::GitRefDto;
+ 
+ pub use changes::{
+diff --git a/crates/integrations/github_pull_requests/core/src/ports.rs b/crates/integrations/github_pull_requests/core/src/ports.rs
+index c5961e06dac..1e80d05182c 100644
+--- a/crates/integrations/github_pull_requests/core/src/ports.rs
++++ b/crates/integrations/github_pull_requests/core/src/ports.rs
+@@ -2,8 +2,8 @@
+ 
+ use std::future::Future;
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole, ViewAccessLevel};
+-use foreign_entity::domain::{
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole, ViewAccessLevel};
++use foreign_entity_core::{
+     models::{ForeignEntity, SourceId},
+     ports::ForeignEntityListQuery,
+ };
+diff --git a/crates/integrations/github_pull_requests/core/src/service.rs b/crates/integrations/github_pull_requests/core/src/service.rs
+index 1317c45f445..b8f28ebbabb 100644
+--- a/crates/integrations/github_pull_requests/core/src/service.rs
++++ b/crates/integrations/github_pull_requests/core/src/service.rs
+@@ -11,10 +11,10 @@ pub use changes::{GithubPullRequestChangesServiceImpl, GithubPullRequestChangese
+ use std::sync::Arc;
+ use uuid::Uuid;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, MemberTeamRole, ViewAccessLevel,
+ };
+-use foreign_entity::domain::{
++use foreign_entity_core::{
+     models::{CreateForeignEntity, ForeignEntity, PatchForeignEntity, SourceId},
+     ports::{ForeignEntityListQuery, ForeignEntityService},
+ };
+diff --git a/crates/integrations/github_pull_requests/core/src/service/changes.rs b/crates/integrations/github_pull_requests/core/src/service/changes.rs
+index c715a12cfbf..be71191608e 100644
+--- a/crates/integrations/github_pull_requests/core/src/service/changes.rs
++++ b/crates/integrations/github_pull_requests/core/src/service/changes.rs
+@@ -8,7 +8,7 @@
+ use std::num::NonZeroU64;
+ 
+ use chrono::Utc;
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use git_patch::{
+     BudgetedPatch, MAX_FILE_PATCH_BYTES, MAX_PATCH_BYTES, budget_patch, parse_git_patch, totals,
+ };
+diff --git a/crates/integrations/github_pull_requests/core/src/service/changes/test.rs b/crates/integrations/github_pull_requests/core/src/service/changes/test.rs
+index ce110dd8265..dbfe8c02bbb 100644
+--- a/crates/integrations/github_pull_requests/core/src/service/changes/test.rs
++++ b/crates/integrations/github_pull_requests/core/src/service/changes/test.rs
+@@ -3,8 +3,8 @@ use std::convert::Infallible;
+ use std::num::NonZeroU64;
+ use std::sync::{Arc, Mutex};
+ 
+-use entity_access::domain::models::EntityType;
+-use foreign_entity::domain::models::ForeignEntity;
++use entity_access_core::models::EntityType;
++use foreign_entity_core::models::ForeignEntity;
+ use git_patch::wire::GitRefDto;
+ 
+ use super::*;
+diff --git a/crates/integrations/github_pull_requests/core/src/service/index.rs b/crates/integrations/github_pull_requests/core/src/service/index.rs
+index 91b735c82fe..40738ae25ff 100644
+--- a/crates/integrations/github_pull_requests/core/src/service/index.rs
++++ b/crates/integrations/github_pull_requests/core/src/service/index.rs
+@@ -11,7 +11,7 @@ use crate::{
+     },
+     ports::{GithubPullRequestIndexRepository, GithubPullRequestIndexer},
+ };
+-use foreign_entity::domain::ports::ForeignEntityService;
++use foreign_entity_core::ports::ForeignEntityService;
+ 
+ impl<F, R> GithubPullRequestIndexer for GithubPullRequestServiceImpl<F, R>
+ where
+diff --git a/crates/integrations/github_pull_requests/core/src/service/test.rs b/crates/integrations/github_pull_requests/core/src/service/test.rs
+index 0f0a4546c2c..b5f9355c8d5 100644
+--- a/crates/integrations/github_pull_requests/core/src/service/test.rs
++++ b/crates/integrations/github_pull_requests/core/src/service/test.rs
+@@ -6,11 +6,11 @@ use std::convert::Infallible;
+ use std::sync::{Arc, Mutex};
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, MemberTeamRole, ViewAccessLevel,
+ };
+ use filter_ast::Expr;
+-use foreign_entity::domain::{
++use foreign_entity_core::{
+     models::{
+         CreateForeignEntity, ForeignEntity, ForeignEntityError, PatchForeignEntity, SourceId,
+     },
+diff --git a/crates/integrations/github_pull_requests/inbound/Cargo.toml b/crates/integrations/github_pull_requests/inbound/Cargo.toml
+index 376fb05117d..279280bf6b9 100644
+--- a/crates/integrations/github_pull_requests/inbound/Cargo.toml
++++ b/crates/integrations/github_pull_requests/inbound/Cargo.toml
+@@ -15,11 +15,10 @@ inbound = [
+   "entity_access/inbound",
+   "schema",
+   "service",
+-  "github_pull_requests_core/inbound",
+ ]
+-outbound = ["ports", "github_pull_requests_core/outbound"]
++outbound = ["ports"]
+ ports = ["foreign_entity/ports", "github_pull_requests_core/ports"]
+-s3 = ["outbound", "github_pull_requests_core/s3"]
++s3 = ["outbound"]
+ schema = ["git_patch/schema", "github_pull_requests_core/schema"]
+ service = ["ports", "github_pull_requests_core/service"]
+ 
+@@ -29,7 +28,7 @@ axum = { workspace = true }
+ entity_access = { workspace = true, features = ["ports", "inbound"] }
+ foreign_entity = { workspace = true, features = ["ports"] }
+ git_patch = { workspace = true, features = ["schema"] }
+-github_pull_requests_core = { workspace = true, default-features = false, features = ["inbound", "ports", "schema", "service"] }
++github_pull_requests_core = { workspace = true, default-features = false, features = ["ports", "schema", "service"] }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ model_error_response = { workspace = true }
+ serde = { workspace = true }
+@@ -38,4 +37,3 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-foreign_entity = { workspace = true, features = ["outbound"] }
+diff --git a/crates/integrations/github_pull_requests/outbound/Cargo.toml b/crates/integrations/github_pull_requests/outbound/Cargo.toml
+index a226af0ca53..d127268915a 100644
+--- a/crates/integrations/github_pull_requests/outbound/Cargo.toml
++++ b/crates/integrations/github_pull_requests/outbound/Cargo.toml
+@@ -11,10 +11,10 @@ default = [
+   "service",
+   "github_pull_requests_core/default",
+ ]
+-inbound = ["schema", "service", "github_pull_requests_core/inbound"]
+-outbound = ["ports", "github_pull_requests_core/outbound"]
++inbound = ["schema", "service"]
++outbound = ["ports"]
+ ports = ["foreign_entity/ports", "github_pull_requests_core/ports"]
+-s3 = ["dep:aws-sdk-s3", "outbound", "github_pull_requests_core/s3"]
++s3 = ["dep:aws-sdk-s3", "outbound"]
+ schema = ["git_patch/schema", "github_pull_requests_core/schema"]
+ service = ["ports", "github_pull_requests_core/service"]
+ 
+@@ -26,7 +26,7 @@ chrono = { workspace = true }
+ filter_ast = { workspace = true }
+ foreign_entity = { workspace = true, features = ["ports"] }
+ git_patch = { workspace = true }
+-github_pull_requests_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
++github_pull_requests_core = { workspace = true, default-features = false, features = ["ports"] }
+ item_filters = { workspace = true, default-features = true }
+ pagination_types = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/integrations/github_pull_requests/src/lib.rs b/crates/integrations/github_pull_requests/src/lib.rs
+index 4e656c83808..779335be3ef 100644
+--- a/crates/integrations/github_pull_requests/src/lib.rs
++++ b/crates/integrations/github_pull_requests/src/lib.rs
+@@ -6,6 +6,7 @@
+ //! - `github_pull_requests_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //! - `github_pull_requests_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
++/// Broker envelopes and the generic publisher over the core broker port.
+ pub use github_pull_requests_core::broker;
+ 
+ /// The domain: models, ports and services. No I/O (`github_pull_requests_core`).
+diff --git a/docs/guides/add-http-endpoint.md b/docs/guides/add-http-endpoint.md
+index 8b4dfa8adf0..2bb990aea65 100644
+--- a/docs/guides/add-http-endpoint.md
++++ b/docs/guides/add-http-endpoint.md
+@@ -14,7 +14,7 @@ client plumbing. For an AI or MCP tool, use the
+ 
+ | Building | Copy |
+ | --- | --- |
+-| Read one entity by id, access-checked | `get_github_pull_request_handler` in `crates/integrations/github_pull_requests/src/inbound/axum_router.rs` |
++| Read one entity by id, access-checked | `get_github_pull_request_handler` in `crates/integrations/github_pull_requests/inbound/src/axum_router.rs` |
+ | A new router in a domain crate: scoped CRUD, path and body types, mounted in DSS | `crates/comms/channel_labels/src/inbound/axum_router.rs` and its wiring in `services/document_storage_service/src/` |
+ | A compatible change to an existing endpoint (optional query param, new response field) | `services/notification_service/src/api/unsubscribe/unsubscribe_item.rs` |
+ | Web query module for it | `apps/web/src/lib/queries/channel-labels/` (`keys.ts` + query/mutation file) |
+diff --git a/docs/guides/add-kafka-event.md b/docs/guides/add-kafka-event.md
+index 458af6dede7..102e7b1425f 100644
+--- a/docs/guides/add-kafka-event.md
++++ b/docs/guides/add-kafka-event.md
+@@ -15,7 +15,7 @@ section below is one place, in order; past misses are called out inline.
+ | Adding | Copy | Why |
+ | --- | --- | --- |
+ | A topic | The `macro.messages` registration: `crates/platform/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
+-| Events on a topic | `crates/integrations/github_pull_requests/src/broker.rs` (one variant), `crates/comms/messages/src/outbound/broker.rs` (several) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
++| Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` (one variant), `crates/comms/messages/src/outbound/broker.rs` (several) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
+ | A durable consumer | `crates/databases/crm/src/inbound/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
+ | An at-least-once consumer that must not skip | `crates/integrations/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
+ | A per-process fan-out (GraphQL subscription, SSE) | `crates/agents/agent_session_realtime/src/outbound/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |

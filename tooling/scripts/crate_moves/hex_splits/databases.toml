@@ -1,0 +1,6 @@
+[place]
+wiring = "outbound"
+backfill = "outbound"
+
+[deps]
+inbound = ["thiserror"]

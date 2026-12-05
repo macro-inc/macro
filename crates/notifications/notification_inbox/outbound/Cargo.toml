@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "notification_inbox_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+connection_gateway_client = { workspace = true }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+notification_inbox_core = { workspace = true, default-features = false }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+uuid = { workspace = true }
+attention_feed_core = {workspace = true, features = ["test-utils"], default-features = false}

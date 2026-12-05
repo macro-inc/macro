@@ -1,0 +1,31 @@
+[package]
+name = "graphql_crm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-graphql = { workspace = true, features = ["dataloader"] }
+graphql_common = { workspace = true }
+graphql_properties = { workspace = true }
+macro_user_id = { workspace = true }
+properties_types = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+chrono = { workspace = true }
+graphql_entity_mutation = { workspace = true }
+graphql_soup = { workspace = true }
+entity_kind = { workspace = true }
+databases_types = { workspace = true }
+serde_json = { workspace = true }
+crm_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+databases_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true }
+databases_types = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

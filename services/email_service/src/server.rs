@@ -7,14 +7,17 @@ use anyhow::Context;
 use document_storage_service_client::DocumentStorageServiceClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_env::Environment;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use macro_service_urls::{
+use service_urls::{
     AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
 use std::time::Duration;
 use tokio_util::task::TaskTracker;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 /// Build the service from the environment and serve until shutdown.
 // Not a `pub async fn`: see CS-73.
@@ -116,7 +119,7 @@ async fn run_server() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_broker_tracker.clone(),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let connection_gateway_client = connection_gateway_client::client::ConnectionGatewayClient::new(
         config.internal_api_key.to_string(),
@@ -148,7 +151,7 @@ async fn run_server() -> anyhow::Result<()> {
     // The webhook reads the message a notification names once
     // `enable-outlook-notified-message-reads` is on; without a PostHog key
     // it stays off.
-    let notified_message_reads = email::domain::mailbox::watches::NotifiedMessageReads::default();
+    let notified_message_reads = email_core::mailbox::watches::NotifiedMessageReads::default();
     let background_cancellation = tokio_util::sync::CancellationToken::new();
     let background_tracker = TaskTracker::new();
     background_tracker.spawn(crate::db_pool_usage::report(
@@ -191,14 +194,14 @@ async fn run_server() -> anyhow::Result<()> {
         background_cancellation.clone(),
     );
     let mailbox_action_chunks =
-        email::domain::models::mailbox_action::MailboxActionChunking::default();
-    background_tracker.spawn(feature_flags::polling::run(
+        email_core::models::mailbox_action::MailboxActionChunking::default();
+    background_tracker.spawn(feature_flags_core::polling::run(
         service_flags,
-        feature_flags::polling::DefaultOffFlag {
-            key: email::domain::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
+        feature_flags_core::polling::DefaultOffFlag {
+            key: email_core::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
             name: "mailbox action chunks",
-            context: feature_flags::ServiceContext::new(
-                email::domain::models::mailbox_action::MAILBOX_ACTION_FLAGS_CONTEXT,
+            context: feature_flags_core::ServiceContext::new(
+                email_core::models::mailbox_action::MAILBOX_ACTION_FLAGS_CONTEXT,
             ),
             set: {
                 let switch = mailbox_action_chunks.clone();
