@@ -1,0 +1,23 @@
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_082ceaf214f715::t_8444f3364670ae 24176-24509
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_082ceaf214f715::t_1d50f492fecb20 5037-5040,5042,5044-5048,5051,5053,5055-5056,5059-5068,5075-5079,5095-5124,17584-17587,17614-17638
+packages/sdk-mcp/src/__snapshots__/kinds.snapshot.json
+  s_082ceaf214f715::t_fa988812d86514 668
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbdf3609efa34474761d4414b0d9f6f1a3cfc5a9",
+  "prompts": {},
+  "sessions": {
+    "s_082ceaf214f715": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d595bb0-f919-450e-8d79-bb7ce8280afe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
