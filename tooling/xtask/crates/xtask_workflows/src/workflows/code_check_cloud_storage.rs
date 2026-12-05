@@ -685,7 +685,7 @@ fn prepare_tests() -> Step<Run> {
 /// data when an offline job did. Dating these crates' files now rebuilds them,
 /// and their dependents, against this run's migrations. The reuse record keeps
 /// its times, so other jobs still reuse what this job builds.
-const DATE_LIVE_QUERY_CRATES: &str = r#"dated=0
+pub(crate) const DATE_LIVE_QUERY_CRATES: &str = r#"dated=0
 for env in $(find crates services -name .env -not -path '*/node_modules/*'); do
   if grep -q '^DATABASE_URL=' "$env"; then
     git ls-files -z -- "$(dirname "$env")" | xargs -0 -r touch -c -h
