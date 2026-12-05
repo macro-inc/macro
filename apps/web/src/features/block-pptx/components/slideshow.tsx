@@ -269,9 +269,25 @@ export function SlideShow(props: {
           {show.slide()?.notes}
         </div>
       </Show>
+      {/* The controls sit over the slide's left edge, under the slide when the
+          band below it fits them and on its bottom edge otherwise, so they
+          never straddle the slide and the black around it; the opaque fill
+          and light ring read on both. */}
       <div
-        class="absolute bottom-4 left-4 flex items-center gap-1 rounded-full bg-[black]/60 px-2 py-1 text-[white] text-xs transition-opacity"
+        class="absolute flex items-center gap-1 rounded-full bg-[#1f1f1f]/90 px-2 py-1 text-[white] text-xs shadow-lg ring-1 ring-[white]/25 transition-opacity"
         classList={{ 'opacity-0': !chrome(), 'opacity-100': chrome() }}
+        style={(() => {
+          const f = frame();
+          const below = size().h - f.y - props.deck.height * f.scale;
+          const left = `${Math.max(f.x, 0) + 16}px`;
+          return below >= 64
+            ? { left, top: `${size().h - below + 16}px` }
+            : {
+                left,
+                bottom: `calc(${below + 16}px + env(safe-area-inset-bottom))`,
+              };
+        })()}
+        data-testid="pptx-slideshow-controls"
       >
         <button
           type="button"
