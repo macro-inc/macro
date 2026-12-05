@@ -6,7 +6,7 @@
 //! a category/value axis pair (reused when the plot area has one); pies and
 //! doughnuts have none. New charts build their plot through the same code.
 
-use super::chart::{AXES, SER_ORDER, child_val, import_chart_fragment};
+use super::chart::{AXES, DLBLS_ORDER, SER_ORDER, child_val, import_chart_fragment};
 use super::xmlutil::{FILL_NAMES, LN_ORDER, SP_PR_ORDER, replace_fill};
 use crate::error::{Error, Result};
 use crate::xml::{NodeId, Ns, XmlDoc};
@@ -273,12 +273,43 @@ fn val_element(doc: &mut XmlDoc, local: &str, val: &str) -> NodeId {
     el
 }
 
-/// Removes data label positions: each chart type allows different ones.
-fn strip_label_positions(doc: &mut XmlDoc, labels: NodeId) {
-    doc.remove_children_named(labels, Ns::C, "dLblPos");
+/// What a data label shows besides a percentage.
+const LABEL_CONTENTS: &[&str] = &["showVal", "showCatName", "showSerName", "showBubbleSize"];
+
+/// Fits a `c:dLbls` (and its per-point `c:dLbl`s) to `to`, as PowerPoint
+/// does on a type change: positions are dropped (each type allows different
+/// ones), and off a pie or doughnut a percentage becomes the value, its
+/// percent number format and the leader lines go.
+fn fit_labels(doc: &mut XmlDoc, labels: NodeId, to: Kind) {
     let per_point: Vec<NodeId> = doc.children_named(labels, Ns::C, "dLbl").collect();
-    for l in per_point {
+    for l in std::iter::once(labels).chain(per_point) {
         doc.remove_children_named(l, Ns::C, "dLblPos");
+        if to.varies_colors() {
+            continue;
+        }
+        let on = |doc: &XmlDoc, name: &str| {
+            doc.child(l, Ns::C, name)
+                .and_then(|c| doc.attr(c, "val"))
+                .is_some_and(|v| v == "1" || v == "true")
+        };
+        if on(doc, "showPercent") {
+            if let Some(p) = doc.child(l, Ns::C, "showPercent") {
+                doc.set_attr(p, "val", "0");
+            }
+            if !LABEL_CONTENTS.iter().any(|&n| on(doc, n)) {
+                let val = doc.ensure_child(l, Ns::C, "showVal", DLBLS_ORDER);
+                doc.set_attr(val, "val", "1");
+            }
+            let percent_format = doc
+                .child(l, Ns::C, "numFmt")
+                .and_then(|f| doc.attr(f, "formatCode"))
+                .is_some_and(|code| code.contains('%'));
+            if percent_format {
+                doc.remove_children_named(l, Ns::C, "numFmt");
+            }
+        }
+        doc.remove_children_named(l, Ns::C, "showLeaderLines");
+        doc.remove_children_named(l, Ns::C, "leaderLines");
     }
 }
 
@@ -356,7 +387,7 @@ fn convert_series(doc: &mut XmlDoc, ser: NodeId, from: Option<Kind>, to: Kind) -
         }
     }
     if let Some(labels) = doc.child(ser, Ns::C, "dLbls") {
-        strip_label_positions(doc, labels);
+        fit_labels(doc, labels, to);
     }
     if let Some(from) = from {
         match (from.is_line(), to.is_line()) {
@@ -574,7 +605,7 @@ pub(crate) fn set_plot(
         doc.append_child(plot, ser);
     }
     if let Some(labels) = carried.labels {
-        strip_label_positions(doc, labels);
+        fit_labels(doc, labels, kind);
         doc.append_child(plot, labels);
     }
     let was_bar = carried.kind.is_some_and(Kind::is_bar);

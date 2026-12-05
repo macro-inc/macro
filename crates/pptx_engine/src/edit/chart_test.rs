@@ -1724,6 +1724,64 @@ fn set_chart_data_adds_a_series_to_a_combinations_line() {
 // ---- setChartType ------------------------------------------------------------
 
 #[test]
+fn set_chart_type_turns_pie_percentages_into_values() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("pie", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    // Pie labels as PowerPoint writes them: percentages at the best fit,
+    // with leader lines, one point labelled with its category too.
+    let labels = "<c:dLbls><c:dLbl><c:idx val=\"1\"/><c:dLblPos val=\"bestFit\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"1\"/><c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/></c:dLbl><c:numFmt formatCode=\"0.0%\" sourceLinked=\"0\"/><c:dLblPos val=\"bestFit\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/><c:showLeaderLines val=\"1\"/></c:dLbls>";
+    edit_chart_xml(&mut pres, &part, |x| {
+        let at = x.find("<c:cat>").unwrap();
+        format!("{}{labels}{}", &x[..at], &x[at..])
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartType {
+            slide: 256,
+            shape,
+            kind: "bar".into(),
+            grouping: None,
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    let series_labels = &xml[xml.find("<c:dLbls>").unwrap()..xml.find("</c:dLbls>").unwrap()];
+    assert!(
+        !series_labels.contains("<c:showPercent val=\"1\"/>"),
+        "{series_labels}"
+    );
+    assert!(!series_labels.contains("0.0%"), "{series_labels}");
+    assert!(!series_labels.contains("dLblPos"), "{series_labels}");
+    assert!(!series_labels.contains("LeaderLines"), "{series_labels}");
+    // The series' labels show the value; the point keeps its category alone.
+    assert!(
+        series_labels.ends_with("<c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>"),
+        "{series_labels}"
+    );
+    assert!(
+        series_labels.contains("<c:showVal val=\"0\"/><c:showCatName val=\"1\"/>"),
+        "{series_labels}"
+    );
+    assert!(chart(&mut pres, 0, shape).data_labels);
+    assert_integrity(&mut pres);
+
+    // Back to a pie, the value labels stay values.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartType {
+            slide: 256,
+            shape,
+            kind: "pie".into(),
+            grouping: None,
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:showVal val=\"1\"/>"), "{xml}");
+    assert_integrity(&mut pres);
+}
+
+#[test]
 fn set_chart_type_round_trips_column_line_pie_bar() {
     let mut pres = corpus("charts-basic.pptx");
     let slide = slide_id(&pres, COLUMN_SLIDE);
