@@ -3,7 +3,7 @@
 
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
 use clap::{Parser, Subcommand};
-use documents::inbound::toolset::ReadPresentation;
+use documents::inbound::toolset::{EditPresentation, ReadPresentation, RenderPresentation};
 use presentation_eval::cases::{DeckSource, load_suite, suite_paths};
 use presentation_eval::host::{DECK_ID, EvalHost};
 use presentation_eval::replay::{Golden, golden_path, replay};
@@ -29,6 +29,9 @@ enum Command {
     },
     /// Replay the committed goldens through the tools, with no model.
     Replay,
+    /// Print the sizes of what every turn sends: tool definitions, and each
+    /// case deck's full description.
+    Sizes,
     /// Run cases against a model.
     Run(RunOptions),
 }
@@ -39,6 +42,7 @@ async fn main() -> ExitCode {
     let result = match cli.command {
         Command::Describe { deck, slides } => describe(&deck, slides).await,
         Command::Replay => replay_all().await,
+        Command::Sizes => sizes().await,
         Command::Run(options) => run_cases(options).await,
     };
     match result {
@@ -89,4 +93,51 @@ async fn replay_all() -> anyhow::Result<bool> {
         }
     }
     Ok(ok)
+}
+
+async fn sizes() -> anyhow::Result<bool> {
+    use ai_toolset::schema::generate_validated_input_schema as schema;
+    let tools = [
+        schema::<ReadPresentation>()?,
+        schema::<EditPresentation>()?,
+        schema::<RenderPresentation>()?,
+    ];
+    for t in &tools {
+        let body = serde_json::to_string(&t.schema)?;
+        if let Some(dir) = std::env::var_os("PRESENTATION_EVAL_DUMP_SCHEMAS") {
+            std::fs::write(
+                std::path::Path::new(&dir).join(format!("{}.json", t.name)),
+                &body,
+            )?;
+        }
+        println!(
+            "tool {}: description {} chars, input schema {} chars",
+            t.name,
+            t.description.len(),
+            body.len()
+        );
+    }
+    let decks = DeckSource::from_env();
+    let mut seen = std::collections::BTreeSet::new();
+    for path in suite_paths()? {
+        for case in load_suite(&path)?.cases {
+            if !seen.insert(case.deck.clone()) {
+                continue;
+            }
+            let Ok(bytes) = decks.read(&case.deck) else {
+                continue;
+            };
+            let host = EvalHost::with_deck(bytes);
+            let read = ReadPresentation {
+                document_id: DECK_ID.to_owned(),
+                slides: None,
+            };
+            let out = read
+                .call(ServiceContext(host), RequestContext::new(EvalHost::user()))
+                .await
+                .map_err(|e| e.internal_error)?;
+            println!("deck {}: full read {} chars", case.deck, out.content.len());
+        }
+    }
+    Ok(true)
 }

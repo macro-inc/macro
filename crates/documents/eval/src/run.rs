@@ -8,8 +8,10 @@ use crate::replay::{Golden, RecordedCall, golden_path};
 use agent::types::{ChatMessage, ChatMessageContent, Role};
 use agent::{AgentLoop, GeminiReplaySession, StreamPart, is_gemini_model, to_rig_messages};
 use ai_toolset::{AsyncToolCollection, ToolSet};
-use ai_usage::{AiFeature, NoOpUsageRecorder, UsageContext};
-use documents::inbound::toolset::{EditPresentation, ReadPresentation, RenderPresentation};
+use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageEvent, UsageRecorder};
+use documents::inbound::toolset::{
+    DescribeEditOperations, EditPresentation, ReadPresentation, RenderPresentation,
+};
 use futures::StreamExt;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -25,13 +27,58 @@ const SYSTEM_PROMPT: &str = "You are Macro's AI assistant, working in the user's
 workspace. Do what the user asks with the tools you have, then reply with one short \
 sentence saying what you changed. Do not ask questions: the user is not available.";
 
-/// What a model costs, in dollars per million tokens: (model, input, output).
-/// From the `ai_pricing` seed migrations in `crates/macro_db_client/migrations`.
-const PRICES: &[(&str, f64, f64)] = &[
-    ("gemini-4-hydrogen", 1.50, 7.50),
-    ("claude-sonnet-5-5", 2.0, 10.0),
-    ("claude-opus-5-5", 4.0, 20.0),
+/// What a model costs, in dollars per million tokens: (model, input, output,
+/// cache read, cache write). From the `ai_pricing` seed migrations in
+/// `crates/macro_db_client/migrations`.
+const PRICES: &[(&str, f64, f64, f64, f64)] = &[
+    ("gemini-4-hydrogen", 1.50, 7.50, 0.075, 0.0),
+    ("claude-sonnet-5-5", 2.0, 10.0, 0.20, 2.50),
+    ("claude-opus-5-5", 4.0, 20.0, 0.20, 5.0),
 ];
+
+/// The billed tokens of one model call, as the agent loop meters them.
+#[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
+pub struct Billed {
+    /// Input tokens neither read from nor written to a prompt cache.
+    pub input: u64,
+    /// Output tokens, reasoning included.
+    pub output: u64,
+    /// Input tokens read from a prompt cache.
+    pub cache_read: u64,
+    /// Input tokens written to a prompt cache.
+    pub cache_write: u64,
+}
+
+impl Billed {
+    /// Every input token, cached or not.
+    pub fn prompt(&self) -> u64 {
+        self.input + self.cache_read + self.cache_write
+    }
+}
+
+/// Collects the billed usage of a run's model calls.
+#[derive(Default)]
+struct Tally(std::sync::Mutex<Vec<Billed>>);
+
+impl UsageRecorder for Tally {
+    fn record(&self, event: UsageEvent) {
+        if let UsageAmount::Tokens {
+            input,
+            output,
+            cache_read,
+            cache_write,
+        } = event.amount
+            && let Ok(mut calls) = self.0.lock()
+        {
+            calls.push(Billed {
+                input,
+                output,
+                cache_read,
+                cache_write,
+            });
+        }
+    }
+}
 
 /// Options for `presentation_eval run`.
 #[derive(Clone, Debug, clap::Args)]
@@ -67,13 +114,22 @@ pub fn default_model() -> String {
     agent::auto_model::resolve(agent::auto_model::AUTO_MODEL).to_owned()
 }
 
-/// Dollars for `input` and `output` tokens of `model`, when its price is known.
-pub fn cost(model: &str, input: u64, output: u64) -> Option<f64> {
+/// Dollars for `calls` of `model`, when its price is known.
+pub fn cost(model: &str, calls: &[Billed]) -> Option<f64> {
     let name = model.rsplit('/').next().unwrap_or(model);
-    PRICES
-        .iter()
-        .find(|(m, _, _)| *m == name)
-        .map(|(_, i, o)| (input as f64 * i + output as f64 * o) / 1e6)
+    let (_, i, o, r, w) = PRICES.iter().find(|(m, ..)| *m == name)?;
+    Some(
+        calls
+            .iter()
+            .map(|c| {
+                c.input as f64 * i
+                    + c.output as f64 * o
+                    + c.cache_read as f64 * r
+                    + c.cache_write as f64 * w
+            })
+            .sum::<f64>()
+            / 1e6,
+    )
 }
 
 /// One run of one case.
@@ -90,10 +146,16 @@ pub struct CaseRun {
     pub error: Option<String>,
     /// Tool calls, by name.
     pub tool_calls: Vec<String>,
-    /// Input tokens.
+    /// Input tokens, cached or not.
     pub input_tokens: u64,
+    /// Input tokens read from a prompt cache.
+    pub cache_read_tokens: u64,
     /// Output tokens.
     pub output_tokens: u64,
+    /// Each model call's billed tokens, in order.
+    pub model_calls: Vec<Billed>,
+    /// Each tool result's size in characters, by tool, in order.
+    pub tool_result_chars: Vec<(String, usize)>,
     /// Dollars, when the model's price is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
@@ -127,7 +189,8 @@ fn toolset() -> Arc<dyn ToolSet<EvalHost> + Send + Sync> {
         AsyncToolCollection::<EvalHost>::new()
             .add_tool::<ReadPresentation, EvalHost>()
             .add_tool::<EditPresentation, EvalHost>()
-            .add_tool::<RenderPresentation, EvalHost>(),
+            .add_tool::<RenderPresentation, EvalHost>()
+            .add_tool::<DescribeEditOperations, EvalHost>(),
     )
 }
 
@@ -146,7 +209,8 @@ async fn run_case(
 ) -> anyhow::Result<(CaseRun, Vec<u8>, Golden)> {
     let host = EvalHost::with_deck(deck.clone());
     let started = Instant::now();
-    let mut agent_loop = AgentLoop::new(Arc::new(NoOpUsageRecorder))
+    let tally = Arc::new(Tally::default());
+    let mut agent_loop = AgentLoop::new(tally.clone())
         .with_model(model)
         .with_max_turns(case.budget.max_tool_calls as usize + 1)
         .with_genai_telemetry(false);
@@ -165,6 +229,7 @@ async fn run_case(
     let mut stream = session.send_message(to_rig_messages(&messages)).await?;
     let (mut input, mut output) = (0u64, 0u64);
     let mut calls = Vec::new();
+    let mut results = Vec::new();
     let mut reply = String::new();
     let mut error = None;
     while let Some(part) = stream.next().await {
@@ -178,6 +243,12 @@ async fn run_case(
                 input += u.input_tokens;
                 output += u.output_tokens;
             }
+            Ok(StreamPart::ToolResponse(response)) => results.push(match response {
+                agent::ToolResponse::Json { name, json, .. } => (name, json.to_string().len()),
+                agent::ToolResponse::Err {
+                    name, description, ..
+                } => (name, description.len()),
+            }),
             Ok(_) => {}
             Err(e) => {
                 error = Some(format!("{e:#}"));
@@ -194,15 +265,38 @@ async fn run_case(
         }
     };
     let passed = error.is_none() && !checks.is_empty() && checks.iter().all(|c| c.passed);
+    let billed: Vec<Billed> = tally.0.lock().map(|c| c.clone()).unwrap_or_default();
     let run = CaseRun {
         id: case.id.clone(),
         passed,
         checks,
         error,
         tool_calls: calls.iter().map(|c| c.tool.clone()).collect(),
-        input_tokens: input,
-        output_tokens: output,
-        cost_usd: cost(model, input, output),
+        input_tokens: if billed.is_empty() {
+            input
+        } else {
+            billed.iter().map(Billed::prompt).sum()
+        },
+        cache_read_tokens: billed.iter().map(|c| c.cache_read).sum(),
+        output_tokens: if billed.is_empty() {
+            output
+        } else {
+            billed.iter().map(|c| c.output).sum()
+        },
+        cost_usd: cost(
+            model,
+            &if billed.is_empty() {
+                vec![Billed {
+                    input,
+                    output,
+                    ..Billed::default()
+                }]
+            } else {
+                billed.clone()
+            },
+        ),
+        model_calls: billed,
+        tool_result_chars: results,
         seconds: started.elapsed().as_secs_f64(),
         reply: reply.trim().to_owned(),
     };
@@ -267,11 +361,12 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             }
             let (run, after, golden) = run_case(case, deck.clone(), &model).await?;
             eprintln!(
-                "{} {} ({} calls, {}+{} tokens, ${:.3}, {:.0}s){}",
+                "{} {} ({} calls, {} in ({} cached) + {} out, ${:.3}, {:.0}s){}",
                 if run.passed { "pass" } else { "FAIL" },
                 run.id,
                 run.tool_calls.len(),
                 run.input_tokens,
+                run.cache_read_tokens,
                 run.output_tokens,
                 run.cost_usd.unwrap_or(0.0),
                 run.seconds,
