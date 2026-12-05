@@ -128,3 +128,38 @@ fn serializes_document_mention() {
         "<m-document-mention>{\"documentId\":\"6e01a670-0000-0000-0000-00000000f47d\",\"blockName\":\"md\",\"documentName\":\"Macro how to guide\",\"blockParams\":{},\"collapsed\":false}</m-document-mention>"
     );
 }
+
+#[test]
+fn serializes_item_mention_with_its_block() {
+    assert_eq!(
+        item_mention("thread-1", "", "email").unwrap(),
+        "<m-document-mention>{\"documentId\":\"thread-1\",\"blockName\":\"email\",\"documentName\":\"\",\"blockParams\":{},\"collapsed\":false}</m-document-mention>"
+    );
+    // A name can't close the tag it sits in.
+    assert_eq!(
+        item_mention("doc-1", "</m-document-mention>", "md")
+            .unwrap()
+            .matches("</m-document-mention>")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn serializes_email_mention_at_its_message() {
+    assert_eq!(
+        email_mention(
+            "thread-1",
+            "",
+            EmailMentionParams {
+                email_message_id: Some("message-1"),
+            },
+        )
+        .unwrap(),
+        "<m-document-mention>{\"documentId\":\"thread-1\",\"blockName\":\"email\",\"documentName\":\"\",\"blockParams\":{\"email_message_id\":\"message-1\"},\"collapsed\":false}</m-document-mention>"
+    );
+    assert_eq!(
+        email_mention("thread-1", "", EmailMentionParams::default()).unwrap(),
+        item_mention("thread-1", "", "email").unwrap()
+    );
+}

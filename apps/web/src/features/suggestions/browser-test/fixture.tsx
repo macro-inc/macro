@@ -319,8 +319,9 @@ function Fixture() {
     viewed: () => record('viewed'),
   };
   const actions: SuggestionActions = {
-    openComposer: async (prompt) => {
-      record(`composer ${prompt}`);
+    composerDraft: async (prompt) => prompt,
+    openComposer: async (draft) => {
+      record(`composer ${draft}`);
     },
     openItem: (target) =>
       record(`open ${target.entityType} ${target.entityId}`),

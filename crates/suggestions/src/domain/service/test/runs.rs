@@ -281,10 +281,12 @@ async fn accepting_a_background_prompt_suggestion_runs_it_and_its_turn_ending_fi
     h.accept(&user(OWNER), suggestion.id).await.unwrap();
     let started = runs.started();
     assert_eq!(started.len(), 1);
+    // The thread it is about comes first, as chat attaches a mentioned item.
+    let thread = r#"<m-document-mention>{"documentId":"thread-1","blockName":"email","documentName":"","blockParams":{},"collapsed":false}</m-document-mention>"#;
     assert!(
-        started[0]
-            .prompt
-            .starts_with("Compare the supplier quotes in my inbox and list the cheapest.\n\n"),
+        started[0].prompt.starts_with(&format!(
+            "{thread}\n\nCompare the supplier quotes in my inbox and list the cheapest.\n\n"
+        )),
         "{}",
         started[0].prompt
     );
@@ -515,7 +517,7 @@ async fn a_background_suggestion_runs_only_as_the_person_saw_it(pool: PgPool) {
     assert!(
         runs.last()
             .prompt
-            .starts_with("Compare the quotes and email the cheapest supplier.")
+            .contains("\n\nCompare the quotes and email the cheapest supplier.")
     );
 }
 
