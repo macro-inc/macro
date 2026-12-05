@@ -1,6 +1,6 @@
 //! `POST /internal/admin` over a recording area: every command round-trips
-//! through JSON and reaches its area, only an internal caller is served, and
-//! errors keep their status.
+//! through JSON and reaches its area, only a caller with the operator key is
+//! served, and errors keep their status.
 
 use std::sync::Mutex;
 
@@ -10,50 +10,36 @@ use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError, ValidatedCredential};
-use model_user::UserContext;
-use rootcause::Report;
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
 use semver::Version;
 use strum::IntoEnumIterator;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::AdminCommandKind;
 use crate::domain::areas::agents::{AgentsCommand, AgentsCommandKind};
 use crate::domain::areas::computers::{ComputersCommand, ComputersCommandKind};
-use crate::domain::areas::hosts::{HostsCommand, HostsCommandKind};
+use crate::domain::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
-use crate::domain::areas::mail::{MailCommand, MailCommandKind};
+use crate::domain::areas::mail::{MailCommand, MailCommandKind, MailOutcome};
 use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
+use crate::domain::{
+    AdminAudit, AdminCommandKind, AuditRecord, ControlPlane, HostsArea, MailArea, RuntimeArea,
+};
 
-const INTERNAL_KEY: &str = "internal-key";
+const OPERATOR_KEY: &str = "operator-key";
 
-/// Admits the internal key only.
-#[derive(Clone, Default)]
-struct FakeAuthorization;
+/// An audit log that keeps every record.
+#[derive(Default)]
+struct RecordingAudit(Mutex<Vec<AuditRecord>>);
 
-impl MacroAuthorizationService for FakeAuthorization {
-    async fn authorize(&self, _jwt: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
-    }
+impl AdminAudit for Arc<RecordingAudit> {
+    type Err = std::convert::Infallible;
 
-    async fn authorize_identity(
-        &self,
-        jwt: &str,
-    ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
-        self.authorize(jwt).await.map(ValidatedCredential::session)
-    }
-
-    async fn authorize_internal(
-        &self,
-        key: &str,
-        _: InternalIdentityClaims,
-    ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
-        if key == INTERNAL_KEY {
-            return Ok(None);
-        }
-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+    async fn record(&self, record: AuditRecord) -> Result<(), Self::Err> {
+        self.0.lock().unwrap().push(record);
+        Ok(())
     }
 }
 
@@ -70,16 +56,67 @@ impl RuntimeArea for Arc<RecordingRuntime> {
     }
 }
 
-fn recording(answer: Result<RuntimeOutcome, AdminError>) -> (Arc<RecordingRuntime>, Router) {
+/// Records each mail command; answers that nothing was released.
+#[derive(Default)]
+struct RecordingMail {
+    received: Mutex<Vec<MailCommand>>,
+}
+
+impl MailArea for Arc<RecordingMail> {
+    async fn run(&self, command: MailCommand) -> Result<MailOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(MailOutcome::NothingToRelease)
+    }
+}
+
+/// Records each hosts command; answers with no hosts.
+#[derive(Default)]
+struct RecordingHosts {
+    received: Mutex<Vec<HostCommand>>,
+}
+
+impl HostsArea for Arc<RecordingHosts> {
+    async fn run(&self, command: HostCommand) -> Result<HostOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(HostOutcome::Hosts { hosts: Vec::new() })
+    }
+}
+
+/// Every built area's recorder, behind one router.
+struct Recording {
+    runtime: Arc<RecordingRuntime>,
+    hosts: Arc<RecordingHosts>,
+    mail: Arc<RecordingMail>,
+    router: Router,
+}
+
+fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
     let runtime = Arc::new(RecordingRuntime {
         received: Mutex::new(Vec::new()),
         answer,
     });
+    let hosts = Arc::new(RecordingHosts::default());
+    let mail = Arc::new(RecordingMail::default());
     let router = router(AdminRouterState {
-        control_plane: Arc::new(ControlPlane::new(Arc::clone(&runtime))),
-        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+        control_plane: Arc::new(
+            ControlPlane::new(Arc::new(RecordingAudit::default()), Arc::clone(&runtime))
+                .with_hosts(Arc::clone(&hosts))
+                .with_mail(Arc::clone(&mail)),
+        ),
+        operator_key: OperatorKey::new(OPERATOR_KEY.to_owned()),
     });
-    (runtime, router)
+    Recording {
+        runtime,
+        hosts,
+        mail,
+        router,
+    }
+}
+
+fn agent() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str("macro|ada@agents.macro.invalid")
+        .unwrap()
+        .into_owned()
 }
 
 fn computer() -> ComputerId {
@@ -113,6 +150,44 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
     }
 }
 
+/// A host's settings as the operator reads them.
+fn host_settings(admitting: bool) -> HostSettings {
+    HostSettings {
+        admitting,
+        max_concurrent_starts: 8,
+        cpu_allocation_percent: 600,
+        ram_allocation_percent: 400,
+        reserved_vcpus: 2,
+        reserved_memory_gib: 16,
+        oversell_factor: 2,
+        memory_low_watermark_percent: 70,
+        memory_high_watermark_percent: 80,
+        memory_hard_ceiling_percent: 90,
+        start_resident_memory_mib: 1536,
+        minimum_idle_seconds: 900,
+        memory_report_freshness_seconds: 30,
+    }
+}
+
+/// One example of each hosts command.
+fn hosts_example(kind: HostCommandKind) -> HostCommand {
+    match kind {
+        HostCommandKind::List => HostCommand::List {},
+        HostCommandKind::Register => HostCommand::Register {
+            name: "firecracker-prod-1".to_owned(),
+            endpoint: "https://10.0.0.7:8444".to_owned(),
+            server_certificate_pem: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+                .to_owned(),
+        },
+        HostCommandKind::Edit => HostCommand::Edit {
+            host: "firecracker-prod-1".to_owned(),
+            expected: host_settings(false),
+            settings: host_settings(true),
+            confirm: "firecracker-prod-1".to_owned(),
+        },
+    }
+}
+
 /// One example of each command of every area. A new area or command
 /// fails to compile here until it has one.
 fn examples() -> Vec<AdminCommand> {
@@ -127,10 +202,9 @@ fn examples() -> Vec<AdminCommand> {
                     ImagesCommandKind::Status => AdminCommand::Images(ImagesCommand::Status),
                 })
                 .collect(),
-            AdminCommandKind::Hosts => HostsCommandKind::iter()
-                .map(|kind| match kind {
-                    HostsCommandKind::Status => AdminCommand::Hosts(HostsCommand::Status),
-                })
+            AdminCommandKind::Hosts => HostCommandKind::iter()
+                .map(hosts_example)
+                .map(AdminCommand::Hosts)
                 .collect(),
             AdminCommandKind::Computers => ComputersCommandKind::iter()
                 .map(|kind| match kind {
@@ -146,12 +220,21 @@ fn examples() -> Vec<AdminCommand> {
                 .collect(),
             AdminCommandKind::Mail => MailCommandKind::iter()
                 .map(|kind| match kind {
-                    MailCommandKind::Status => AdminCommand::Mail(MailCommand::Status),
+                    MailCommandKind::List => MailCommand::List {},
+                    MailCommandKind::Release => MailCommand::Release {
+                        agent: agent(),
+                        confirm: agent(),
+                    },
+                    MailCommandKind::DeleteOrphan => MailCommand::DeleteOrphan {
+                        mailbox: "inbox-1".to_owned(),
+                        confirm: "inbox-1".to_owned(),
+                    },
                 })
+                .map(AdminCommand::Mail)
                 .collect(),
             AdminCommandKind::Agents => AgentsCommandKind::iter()
                 .map(|kind| match kind {
-                    AgentsCommandKind::Status => AdminCommand::Agents(AgentsCommand::Status),
+                    AgentsCommandKind::Status => AdminCommand::Agents(AgentsCommand::Status {}),
                 })
                 .collect(),
         })
@@ -160,7 +243,7 @@ fn examples() -> Vec<AdminCommand> {
 
 fn post(body: String, key: &str) -> Request<Body> {
     Request::post(ADMIN_PATH)
-        .header(macro_authorization::INTERNAL_API_KEY_HEADER, key)
+        .header(OPERATOR_KEY_HEADER, key)
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body))
         .unwrap()
@@ -180,7 +263,12 @@ async fn send(router: &Router, request: Request<Body>) -> (StatusCode, serde_jso
 
 #[tokio::test]
 async fn every_command_round_trips_and_reaches_its_area() {
-    let (runtime, router) = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let Recording {
+        runtime,
+        hosts,
+        mail,
+        router,
+    } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
     for command in examples() {
         let json = serde_json::to_string(&command).unwrap();
@@ -190,7 +278,7 @@ async fn every_command_round_trips_and_reaches_its_area() {
             "{json}"
         );
 
-        let (status, body) = send(&router, post(json, INTERNAL_KEY)).await;
+        let (status, body) = send(&router, post(json, OPERATOR_KEY)).await;
 
         match command {
             AdminCommand::Runtime(sent) => {
@@ -201,11 +289,25 @@ async fn every_command_round_trips_and_reaches_its_area() {
                 );
                 assert_eq!(runtime.received.lock().unwrap().pop(), Some(sent));
             }
+            AdminCommand::Hosts(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Hosts(HostOutcome::Hosts { hosts: Vec::new() })
+                );
+                assert_eq!(hosts.received.lock().unwrap().pop(), Some(sent));
+            }
+            AdminCommand::Mail(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Mail(MailOutcome::NothingToRelease)
+                );
+                assert_eq!(mail.received.lock().unwrap().pop(), Some(sent));
+            }
             AdminCommand::Images(_)
-            | AdminCommand::Hosts(_)
             | AdminCommand::Computers(_)
             | AdminCommand::Proxies(_)
-            | AdminCommand::Mail(_)
             | AdminCommand::Agents(_) => {
                 assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
                 assert_eq!(body["error"], "notYet");
@@ -216,7 +318,9 @@ async fn every_command_round_trips_and_reaches_its_area() {
 
 #[tokio::test]
 async fn a_command_is_flat_json_tagged_by_area_and_command() {
-    let (runtime, router) = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let Recording {
+        runtime, router, ..
+    } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
     let (status, body) = send(
         &router,
@@ -228,7 +332,7 @@ async fn a_command_is_flat_json_tagged_by_area_and_command() {
                 "expected": "3.0.147",
             })
             .to_string(),
-            INTERNAL_KEY,
+            OPERATOR_KEY,
         ),
     )
     .await;
@@ -249,41 +353,77 @@ async fn a_command_is_flat_json_tagged_by_area_and_command() {
 
 #[tokio::test]
 async fn an_unknown_field_or_command_is_refused_before_any_area() {
-    let (runtime, router) = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let Recording {
+        runtime,
+        hosts,
+        mail,
+        router,
+        ..
+    } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
     for body in [
         serde_json::json!({ "area": "runtime", "command": "desired", "confim": "x" }),
         serde_json::json!({ "area": "runtime", "command": "promote" }),
         serde_json::json!({ "area": "channels", "command": "list" }),
         serde_json::json!({ "area": "runtime", "command": "status", "id": Uuid::from_u128(7), "ide": "x" }),
+        serde_json::json!({ "area": "hosts", "command": "list", "host": "x" }),
+        serde_json::json!({ "area": "mail", "command": "list", "mailbox": "x" }),
+        serde_json::json!({ "area": "mail", "command": "release", "agent": "not-an-id", "confirm": "not-an-id" }),
     ] {
-        let (status, answer) = send(&router, post(body.to_string(), INTERNAL_KEY)).await;
+        let (status, answer) = send(&router, post(body.to_string(), OPERATOR_KEY)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(answer["error"], "invalid");
+    }
+    assert!(runtime.received.lock().unwrap().is_empty());
+    assert!(hosts.received.lock().unwrap().is_empty());
+    assert!(mail.received.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn only_a_caller_with_the_operator_key_is_served() {
+    let Recording {
+        runtime, router, ..
+    } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let body = serde_json::json!({ "area": "runtime", "command": "desired" }).to_string();
+
+    for request in [
+        post(body.clone(), "wrong-key"),
+        post(body.clone(), ""),
+        Request::post(ADMIN_PATH)
+            .header("x-internal-auth-key", OPERATOR_KEY)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.clone()))
+            .unwrap(),
+    ] {
+        let (status, answer) = send(&router, request).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(answer["error"], "unauthorized");
     }
     assert!(runtime.received.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn only_an_internal_caller_is_served() {
-    let (runtime, router) = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+async fn a_run_id_that_is_no_number_is_refused() {
+    let Recording {
+        runtime, router, ..
+    } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let mut request = post(
+        serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
+        OPERATOR_KEY,
+    );
+    request
+        .headers_mut()
+        .insert(GITHUB_RUN_HEADER, "run-7".parse().unwrap());
 
-    let (status, _) = send(
-        &router,
-        post(
-            serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
-            "wrong-key",
-        ),
-    )
-    .await;
+    let (status, _) = send(&router, request).await;
 
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(runtime.received.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn an_area_error_keeps_its_kind_and_status() {
-    let (_, router) = recording(Err(AdminError::Conflict {
+    let Recording { router, .. } = recording(Err(AdminError::Conflict {
         message: "the desired runtime changed since it was read: it is now 3.0.148".to_owned(),
     }));
 
@@ -291,7 +431,7 @@ async fn an_area_error_keeps_its_kind_and_status() {
         &router,
         post(
             serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
-            INTERNAL_KEY,
+            OPERATOR_KEY,
         ),
     )
     .await;

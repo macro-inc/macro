@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 use uuid::Uuid;
 
+use super::agent::test::{FakeUnit, agent_environment};
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
@@ -277,6 +278,8 @@ fn the_hello_reports_the_machine() {
             protocol: PROTOCOL_VERSION,
             build: build(),
             capabilities: vec![
+                Capability::AgentDeliver,
+                Capability::AgentRemove,
                 Capability::RuntimeInstall,
                 Capability::RuntimeUpdate,
                 Capability::RuntimeStatus,
@@ -533,6 +536,7 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         StateDirectory::new(state.clone()),
         machine,
         transaction,
+        agent_environment(directory.path(), FakeUnit::default()),
         timing,
     )
     .unwrap();
@@ -584,6 +588,8 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     assert_eq!(
         hello.capabilities,
         [
+            Capability::AgentDeliver,
+            Capability::AgentRemove,
             Capability::RuntimeInstall,
             Capability::RuntimeUpdate,
             Capability::RuntimeStatus,

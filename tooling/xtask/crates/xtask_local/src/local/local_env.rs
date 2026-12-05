@@ -449,6 +449,10 @@ impl InfraEnv {
             "MCP_OAUTH_KMS_KEY_ID".into(),
             resources::MCP_OAUTH_KMS_ALIAS.into(),
         );
+        env.insert(
+            "IMAP_CREDENTIAL_KMS_KEY_ID".into(),
+            resources::IMAP_CREDENTIAL_KMS_ALIAS.into(),
+        );
         // Dummy creds: the SDK talks to LocalStack, never real AWS.
         env.insert("AWS_ACCESS_KEY_ID".into(), "test".into());
         env.insert("AWS_SECRET_ACCESS_KEY".into(), "test".into());
@@ -768,6 +772,12 @@ impl BootStubEnv {
         // The harness's agent repo limits; the deployed values live in Doppler.
         env.insert("MAX_REPO_SIZE_BYTES".into(), "524288000".into());
         env.insert("PUSHES_PER_MINUTE".into(), "30".into());
+        // The teammates control plane's operator key (`POST /internal/admin`);
+        // `teammates_admin` reads the same value from the local Doppler config.
+        env.insert(
+            "TEAMMATES_OPERATOR_KEY".into(),
+            "local-teammates-operator-key".into(),
+        );
         // email_service / connection_gateway open their own Postgres pool.
         env.insert(
             "MACRO_DB_URL".into(),

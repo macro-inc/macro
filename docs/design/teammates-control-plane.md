@@ -204,8 +204,10 @@ then call `teammates_admin` against the target environment's harness with that
 environment's internal key, fetched from a GitHub environment secret, not a
 Doppler download:
 
-- Teammate runtime release: publishes the bundle; `follow_newest` on the
-  default channel makes it desired (#13848), or `runtime set-desired`.
+- Teammate runtime release: `teammates_admin runtime publish` publishes the
+  bundle and its release record straight to the bucket, with no harness:
+  releases are build artifacts every environment reads. `follow_newest` on
+  the default channel makes it desired (#13848), or `runtime set-desired`.
 - Agent runtime rollout: `teammates_admin runtime update` for one computer,
   any environment.
 - Firecracker image rollout: publishes the files, then `images publish`
@@ -552,6 +554,35 @@ but no agent computer depends on it.
   `agent-runtime-files.py`, the `macro-agent-runtime-{update,recover,boot}` units, the
   harness's nom parser (`configured_fleet/runtime_update.rs`), and orders the agent
   after the daemon's `ExecStartPre`.
+
+### As built: agent.deliver (step 5, dark)
+
+- The daemon serves and lists `agent.deliver` and `agent.remove`
+  (`tooling/teammates_admin/src/guest/agent.rs`). It writes the files
+  `macro-agent-apply` writes: `agent.env` (macro's, 0600) and `browser-network.env`
+  (root's, 0600), in the same `KEY="value"` lines macrod stages. Each file is
+  staged beside its target and renamed over it, and only when it changes. The
+  browser network's file goes first, and an empty `browserNetwork` removes it.
+- The image's path units still do the restarts, as they do after
+  `macro-agent-apply`: a changed `agent.env` restarts the agent, and a changed file
+  restarts the browser network. A rotated browser network key alone doesn't restart
+  the agent. `remove` deletes both files first, so the agent's condition keeps it
+  down, then `systemctl stop`s it.
+- Refusals are typed (`refused` with `malformed`, `browserNetworkKeyInEnvironment`,
+  `browserNetworkWithoutKey`, `tooLarge`, nothing changed). A write or stop that
+  fails is `failed`. The name and one-line rules moved into
+  `teammate_guest_protocol::command::Environment`, and `hosted_runtimes`' `AgentEnvKey`
+  uses them.
+- Spans: `teammates.guest.agent.deliver` / `.remove`, parented on the envelope's
+  `traceparent`. Fields: variable counts, each file's change (`Written`,
+  `Unchanged`, `Removed`), the outcome. Never a value.
+- The unit binds `macro.box.macrodStateDirectory`, the real `/var/lib/macrod`. On
+  the data disk that is `/home/.system/macrod`, which `ProtectHome=tmpfs` would
+  otherwise hide. The runtime bucket's origin is read from the same directory.
+- Not carried over: the setup trace `macro-agent-apply` installs at
+  `/run/macrod/agent-traceparent`. The cut-over decides whether the deliver
+  envelope's `traceparent` takes its place. The inbox and apply units stay until
+  step 9. Verified by `macro-box-guest`: a deliver, a refusal and a remove.
 
 ## Related
 

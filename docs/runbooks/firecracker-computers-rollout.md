@@ -147,7 +147,9 @@ not shared across `zfs send`.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
   inputs: the immutable version, the `main` commit it is built from, the
-  computer ids, batch size, idle wait and reconnect timeout). It refuses a
+  computer ids or, left empty, every agent computer in the environment
+  (`hosted_runtime` rows with an agent teammate, not being destroyed, oldest
+  first), batch size, idle wait and reconnect timeout). It refuses a
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
@@ -203,8 +205,10 @@ not shared across `zfs send`.
 
 Runtime releases publish themselves. Every push to `main` that touches
 the runtime's inputs runs **Teammate runtime release**, which releases a
-commit on `main` that is the newest release's commit or a descendant of it.
-It evaluates `.#macro-agent-runtime`'s derivation and stops
+commit on `main` that is the newest release's commit or a descendant of it,
+through `teammates_admin runtime publish` straight to the bucket with the
+workflow's key (`hosted_runtimes::domain::runtime_publish`; no control plane
+writes releases). It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
 major.minor has it. Otherwise it builds the runtime and stops when that
 newest release holds the same archive. Otherwise it publishes the bundle
@@ -402,18 +406,20 @@ and buy a new one, or rebuild the local stack's computers) from an image
 built from this change, so it enrolls with the origin. Nothing backfills
 the file on a running guest.
 
-To put one dev computer on one commit's runtime, dispatch
-**Agent runtime rollout** from `main` with `environment=dev`, one
-computer ID and a full commit SHA on `main`. The workflow publishes the
+To put one computer on one commit's runtime, dispatch
+**Agent runtime rollout** from `main` with `environment` (`dev` or `prod`),
+one computer ID and a full commit SHA on `main`. The workflow publishes the
 `macro-agent-runtime` built with that commit's pinned Bun lock. Its version
 is the commit SHA. The immutable manifest records the archive SHA-256, the
 Muppet API level and the package versions. The Namespace build job compiles
 a static `teammates_admin` from the workflow commit and uploads it as an
 artifact. The roll-out job verifies its SHA-256, then runs
-`teammates_admin runtime update --wait` against dev's agent_harness_service
-with dev's `INTERNAL_API_KEY`; the harness checks the bundle against its
-bucket and records the request. The same command works by hand
-(`runtime update --computer <id> --request <file> --wait`, dev only;
+`teammates_admin runtime update --wait` against that environment's control
+plane with its `TEAMMATES_OPERATOR_KEY`, read from agent-harness-service's
+Doppler config (`dev` or `prd`); a prod dispatch must come from `main` by a
+repository admin or maintainer. The harness checks the bundle against its bucket and records the
+request. The same command works by hand
+(`runtime update --computer <id> --request <file> --wait`;
 `runtime status <id>` reads an outcome). The harness controller runs the fixed updater on
 the selected Firecracker guest. Wait for the migration and every dev
 controller replica's deployment before dispatching. An unfinished request

@@ -515,6 +515,20 @@ let
     ''
     + builtins.readFile ./files/agent-runtime-update;
   };
+  # The owner's view of who the agent knows (files/agent-people): the
+  # harness runs it as macro through the fleet's exec, at
+  # /run/current-system/sw/bin/macro-agent-people.
+  peopleView = pkgs.writeShellApplication {
+    name = "macro-agent-people";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      image_runtime=${cfg.runtime}
+      bundles=${runtimeBundles}
+      people=${workspace}/state/private/people
+      bun=${lib.getExe bun}
+    ''
+    + builtins.readFile ./files/agent-people;
+  };
   # The guest daemon's runtime transaction (`teammates_admin guest`,
   # `--runtime-transaction`): the script's paths and inspection sandbox, so
   # the two share one lock, journal and selection until the cut-over
@@ -542,6 +556,16 @@ let
       ];
       env = "${pkgs.coreutils}/bin/env";
     };
+  };
+  # The guest daemon's agent environment (`--agent-environment`): the files
+  # macro-agent-apply installs (`_agent-inbox.nix`) and their owner, which
+  # `agent.deliver` writes and `agent.remove` deletes in its place.
+  agentEnvironmentFiles = json.generate "macro-agent-environment.json" {
+    agentUnit = "macro-agent.service";
+    environment = agentEnvironment;
+    browserNetwork = browserNetworkCredential;
+    user = user.uid;
+    group = config.users.groups.${user.group}.gid;
   };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
@@ -602,6 +626,7 @@ in
     environment.systemPackages = [
       cfg.computerUse.package
       runtimeUpdate
+      peopleView
       # The harness reaches the agent's screen (Xvnc on 5901) with
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.
@@ -792,6 +817,8 @@ in
           guestState
           "--runtime-transaction"
           runtimeTransaction
+          "--agent-environment"
+          agentEnvironmentFiles
         ];
         Restart = "always";
         RestartSec = 2;
@@ -804,6 +831,10 @@ in
           guestState
           # The runtime transaction's bundles, selection, journal and lock.
           runtimeBundles
+          # agent.env and browser-network.env (agent.deliver), beside the
+          # runtime bucket's origin: /var/lib/macrod, or on the data disk
+          # where it links (which ProtectHome would hide).
+          config.macro.box.macrodStateDirectory
         ];
         # Its fence and the inspection's git metadata, and the restart lock.
         ReadWritePaths = [

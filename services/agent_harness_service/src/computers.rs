@@ -244,7 +244,8 @@ impl screen::tunnel::GuestExec for Operator {
                 tracing::Span::current().record("computer.guest.image", image.as_str());
             }
             let process = fleet.exec(computer, argv).await.map_err(|error| {
-                if error.is_missing() {
+                // Gone, or hibernated or paused since the caller looked.
+                if error.is_missing() || error.is_not_running() {
                     TunnelError::ComputerOff
                 } else {
                     TunnelError::Unreachable(error.to_string())
