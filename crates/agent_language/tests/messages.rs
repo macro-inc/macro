@@ -312,3 +312,90 @@ fn missing_arguments_point_at_the_method() {
         }
     }
 }
+
+/// A refused argument refuses the call: its result does not go on to cause
+/// a second diagnostic.
+#[test]
+fn a_refused_argument_poisons_the_call_result() {
+    let src = "async function finish(item: string) { return item; }\nexport async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  const r = finish(task);\n  const n = r.length;\n  return { data: null };\n}\n";
+    let table = KindTable::from_json(SDK_TABLE).unwrap();
+    let codes: Vec<String> = analyze(src, &table)
+        .unwrap_err()
+        .iter()
+        .map(|d| d.code.to_string())
+        .collect();
+    assert_eq!(codes, ["E-ARG"]);
+}
+
+/// Words in messages that depend on the kinds involved.
+#[test]
+fn messages_name_what_they_found() {
+    let table = KindTable::from_json(SDK_TABLE).unwrap();
+    let cases = [
+        ("await task.renam('x');", "Did you mean `rename`?"),
+        (
+            "const x: Task | Channel = task; await x.nothing();",
+            "`nothing`, which none of Channel, Task has",
+        ),
+        (
+            "const x: Task | Channel = task; await x.nothing();",
+            "a Channel or Task has:",
+        ),
+        ("await untyped(tasks);", "a list of Tasks passed to"),
+        (
+            "await untyped([tasks, tasks]);",
+            "a list of lists passed to",
+        ),
+        (
+            "await untyped(tasks.map((t) => t.name()));",
+            "a list of promises passed to",
+        ),
+        (
+            "await untyped([{ t: task }, { t: task }]);",
+            "a list of objects holding SDK objects",
+        ),
+        (
+            "const all: (Task | Channel)[] = [...tasks]; await untyped(all);",
+            "a list of Channels or Tasks",
+        ),
+        (
+            "await channel.send(macro.tasks.byId('a-very-long-identifier-to-make-the-quote-longer-than-sixty').name());",
+            "…",
+        ),
+        (
+            "await channel.send(task.name());",
+            "await it first: `.send(await task.name())`",
+        ),
+        (
+            "await channel.send(macro.tasks.search('x'));",
+            "collect it first",
+        ),
+        (
+            "const n = macro.tasks.search('x').length;",
+            "a stream is only iterated with `for await`",
+        ),
+        (
+            "const n = null.length;",
+            "`null` and `undefined` have no members",
+        ),
+        (
+            "const r = { t: task }; const v = r[0];",
+            "read its fields by name",
+        ),
+    ];
+
+    for (body, expected) in cases {
+        let src = format!(
+            "async function untyped(x) {{ return 1; }}\nexport async function main({{ macro }}: CodeContext) {{\n  const task = macro.tasks.byId('t');\n  const channel = macro.channels.byId('c');\n  const tasks = [task, task];\n  {body}\n  return {{ data: null }};\n}}\n"
+        );
+        let rendered: String = analyze(&src, &table)
+            .unwrap_err()
+            .iter()
+            .map(|d| d.render(&src))
+            .collect();
+        assert!(
+            rendered.contains(expected),
+            "{body}: missing {expected:?} in\n{rendered}"
+        );
+    }
+}

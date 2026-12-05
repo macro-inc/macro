@@ -446,12 +446,8 @@ fn data_member(name: &str) -> Kind {
 
 /// A tuple position by literal index; out of range is `undefined`.
 fn tuple_position(positions: &[Kind], value: f64) -> Kind {
-    let in_range = value >= 0.0 && value.fract() == 0.0 && value < positions.len() as f64;
-
-    if !in_range {
-        return Kind::Nil;
-    }
-
+    // The literal names the position whose key is its text ("1"); a
+    // fraction or a position past the end reads `undefined`.
     number_key(value)
         .parse::<usize>()
         .ok()
