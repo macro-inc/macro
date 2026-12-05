@@ -98,7 +98,28 @@ several times).
 
 ## Results
 
-Measured on the final commit (filled in when it is cut).
+Measured 2026-12-05 on commit cedd701007 (after review 1's fixes), inside
+`nix develop` with `DENO` = Deno 2.9.6. "Unexplained" means a disagreement
+that is not a named, explained category; every run below has 0.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Crate tests | `cargo test -p agent_language -p sdk_catalog` | all green (15 binaries); `sdk_catalog --no-default-features` green |
+| Lints | `cargo clippy -p agent_language -p sdk_catalog --all-targets --all-features -- -D warnings`, `just check` | clean |
+| Curated + hand cases vs TypeScript judges | `just agent-language-differential` | 564 programs, 564 agree (0 soundness, 0 exactness, 0 tree); codes 236/236; Deno-transpiler trees 268/268 |
+| Upstream corpora (TypeScript v5.9.3 conformance + compiler, Test262; raw and wrapped in `main`) | `just agent-language-differential-full` | 141,678 inputs, 141,678 agree (0/0/0); 767 accepted, Deno-transpiler trees 761 exact + 6 explained (5 hygienic renames, 1 trailing binding elision by the older deno_ast in @deno/emit) |
+| Generated + mutated programs | `just agent-language-generated 5000` | 10,000 programs, 10,000 agree (0/0/0); 5,603 accepted; Deno-transpiler leg 3,018 exact + 2,585 explained SWC rewrites, 0 unexplained |
+| Runtime-recording oracle, generated SDK programs, fixture table | `just agent-language-oracles-generated 1000` | 4,000 runs, 0 soundness bugs (recorded request keys always within the report) |
+| Runtime-recording oracle, generated SDK programs, real generated table | `just agent-language-oracles-generated 1000 <kinds.json>` | 4,000 runs, 11,496 request keys observed, 0 soundness bugs |
+| TypeScript-checker oracle (real SDK declarations) | same recipes | fixture table: 5,229 sites, 5,222 agree, 7 unresolved by TS, 0 mismatch; real table: 4,967 sites, 4,947 agree, 1 over-report explained (subclass), 19 unresolved, 0 mismatch |
+| Section 8 examples (type-correct copies) | `just agent-language-oracles crates/agent_language/tests/fixtures/tables/sdk.json crates/agent_language/tests/fixtures/examples-typed` | runtime 0 soundness bugs; checker 57 sites, 56 agree, 1 over-report explained (no narrowing), 0 mismatch |
+| Fuzzing | `just agent-language-fuzz 60` | 4 targets x 60 s, 0 crashes |
+
+Not rerun on this commit: mutation testing (machine too loaded for a full
+run; latest numbers below: parser 84% caught of viable, 91% with timeouts;
+rules 92%; analyzer about 76% after the gap tests, most remaining misses in
+the data-method and built-in tables or equivalent mutants) and coverage
+(92.5% lines, 88.7% branches before the review fixes).
 
 ## Earlier measurements (2026-12-04)
 
