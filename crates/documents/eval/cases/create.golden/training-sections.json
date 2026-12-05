@@ -1,0 +1,55 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "Warehouse Onboarding"
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 3,
+            "text": "Training for new warehouse staff"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Agenda",
+            "body": "Safety\nEquipment\nQ&A"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Section Header",
+            "title": "Safety",
+            "body": "Keeping yourself and your team safe"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Section Header",
+            "title": "Equipment",
+            "body": "Using warehouse equipment correctly"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Section Header",
+            "title": "Q&A",
+            "body": "Your questions answered"
+          }
+        ]
+      }
+    }
+  ]
+}

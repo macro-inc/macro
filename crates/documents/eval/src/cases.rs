@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 mod test;
 
+/// The deck name for a new presentation: the one empty Title Slide
+/// CreateDocument stores (the same `blank_deck` it calls).
+pub const BLANK: &str = "blank";
+
 /// One case: the model gets `instruction` about the deck at `deck`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,8 +112,15 @@ impl DeckSource {
         }
     }
 
-    /// The bytes of a case's deck (`local/` names a local deck).
+    /// The bytes of a case's deck (`local/` names a local deck; [`BLANK`]
+    /// is the deck CreateDocument makes for a new presentation).
     pub fn read(&self, deck: &str) -> Result<Vec<u8>, LoadError> {
+        if deck == BLANK {
+            return pptx_engine::blank::blank_deck().map_err(|e| LoadError::Setup {
+                case: deck.to_owned(),
+                message: e.to_string(),
+            });
+        }
         let path = match deck.strip_prefix("local/") {
             Some(name) => self
                 .local

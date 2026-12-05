@@ -15,6 +15,10 @@ const OVERFLOW_TOLERANCE_PT: f32 = 1.0;
 /// Relative tolerance for chart values.
 const CHART_TOLERANCE: f64 = 1e-6;
 
+/// A `chart_series` series name meaning the chart's only series, whatever it
+/// is called.
+const ANY_SERIES: &str = "*";
+
 /// Which shape a check is about. Exactly one way of finding it is given.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -36,6 +40,9 @@ pub struct ShapeRef {
     /// replace the chart instead of changing it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chart: bool,
+    /// The slide's only table, whatever its name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub table: bool,
 }
 
 /// What a text must be.
@@ -154,10 +161,15 @@ pub enum Check {
         slide: usize,
         /// The chart.
         shape: ShapeRef,
-        /// Series name.
+        /// Series name, or `*` for the chart's only series.
         series: String,
         /// Expected values.
         values: Vec<f64>,
+        /// The categories the values belong to, in the same order. When
+        /// given, order on the chart doesn't matter (a bar chart is often
+        /// entered bottom-up), only which value each category has.
+        #[serde(default)]
+        categories: Vec<String>,
     },
     /// A slide's transition kind (`fade`, `push`, ...).
     Transition {
@@ -184,6 +196,34 @@ pub enum Check {
     /// Every original slide is still in the deck, and none that had text was
     /// emptied, whatever else changed.
     SlidesPreserved {},
+    /// The deck has between `min` and `max` slides.
+    SlideCountRange {
+        /// Fewest.
+        min: usize,
+        /// Most.
+        max: usize,
+    },
+    /// No two shapes that show content (text, picture, chart, table,
+    /// SmartArt) newly overlap; a shape without text behind text (a card, a
+    /// bar) is fine. All slides when `slides` is empty.
+    NoOverlap {
+        /// 1-based slides in the edited deck.
+        #[serde(default)]
+        slides: Vec<usize>,
+    },
+    /// Text is readable against what is behind it: in each text shape's box
+    /// on the rendered slide, the lightest and darkest pixels differ by at
+    /// least `min_ratio` (WCAG contrast; 3 is the large-text minimum). Text
+    /// as light as its background shows as a uniform box and fails. Shapes
+    /// that already failed before the edit are not counted.
+    Contrast {
+        /// 1-based slides in the edited deck; all when empty.
+        #[serde(default)]
+        slides: Vec<usize>,
+        /// Least contrast ratio.
+        #[serde(default = "large_text_contrast")]
+        min_ratio: f32,
+    },
     /// A slide still has at least this many charts.
     Charts {
         /// Slide.
@@ -213,7 +253,9 @@ pub enum Check {
         #[serde(default)]
         slides: Vec<usize>,
     },
-    /// Every shape on these slides lies inside the slide, unless it did not before.
+    /// Every shape that shows content (text, picture, chart, table) on these
+    /// slides lies inside the slide, unless it did not before. Decoration
+    /// may bleed off the edge, as designs often do.
     InsideSlide {
         /// Slides (all when empty).
         #[serde(default)]
@@ -223,6 +265,10 @@ pub enum Check {
 
 fn yes() -> bool {
     true
+}
+
+fn large_text_contrast() -> f32 {
+    3.0
 }
 
 /// The outcome of one check.
@@ -312,6 +358,9 @@ fn kind_name(check: &Check) -> &'static str {
         Check::NoOverflow { .. } => "no_overflow",
         Check::InsideSlide { .. } => "inside_slide",
         Check::SlidesPreserved { .. } => "slides_preserved",
+        Check::SlideCountRange { .. } => "slide_count_range",
+        Check::NoOverlap { .. } => "no_overlap",
+        Check::Contrast { .. } => "contrast",
         Check::Charts { .. } => "charts",
         Check::Reply { .. } => "reply",
     }
@@ -402,17 +451,47 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
             shape,
             series,
             values,
+            categories,
         } => {
             let chart = chart_of(find_shape(before, after.slide(*slide)?, shape)?)?;
-            let found = chart
-                .series
-                .iter()
-                .find(|s| s.name.trim().eq_ignore_ascii_case(series.trim()))
-                .ok_or_else(|| format!("no series {series:?}"))?;
+            let found = match series.as_str() {
+                ANY_SERIES => match chart.series.as_slice() {
+                    [only] => only,
+                    all => return Err(format!("{} series, expected one", all.len())),
+                },
+                name => chart
+                    .series
+                    .iter()
+                    .find(|s| s.name.trim().eq_ignore_ascii_case(name.trim()))
+                    .ok_or_else(|| format!("no series {name:?}"))?,
+            };
+            let close = |v: Option<f64>, want: f64| {
+                v.is_some_and(|v| (v - want).abs() <= CHART_TOLERANCE * want.abs().max(1.0))
+            };
+            if !categories.is_empty() && categories.len() != values.len() {
+                return Err(format!(
+                    "the case gives {} categories for {} values",
+                    categories.len(),
+                    values.len()
+                ));
+            }
             let ok = found.values.len() == values.len()
-                && found.values.iter().zip(values).all(|(v, want)| {
-                    v.is_some_and(|v| (v - want).abs() <= CHART_TOLERANCE * want.abs().max(1.0))
-                });
+                && if categories.is_empty() {
+                    found
+                        .values
+                        .iter()
+                        .zip(values)
+                        .all(|(v, want)| close(*v, *want))
+                } else {
+                    categories.iter().zip(values).all(|(category, want)| {
+                        chart
+                            .categories
+                            .iter()
+                            .position(|c| c.trim().eq_ignore_ascii_case(category.trim()))
+                            .and_then(|i| found.values.get(i))
+                            .is_some_and(|v| close(*v, *want))
+                    })
+                };
             ok.then_some(())
                 .ok_or_else(|| format!("{series} is {:?}, expected {values:?}", found.values))
         }
@@ -441,6 +520,15 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
         Check::NoOverflow { slides } => no_overflow(before, after, slides),
         Check::InsideSlide { slides } => inside_slide(before, after, slides),
         Check::SlidesPreserved {} => slides_preserved(before, after),
+        Check::SlideCountRange { min, max } => {
+            let n = after.outline.slides.len();
+            (*min..=*max)
+                .contains(&n)
+                .then_some(())
+                .ok_or_else(|| format!("{n} slides, expected {min} to {max}"))
+        }
+        Check::NoOverlap { slides } => no_overlap(before, after, slides),
+        Check::Contrast { slides, min_ratio } => contrast(before, after, slides, *min_ratio),
         Check::Charts { slide, at_least } => {
             let n = all_shapes(&after.slide(*slide)?.shapes)
                 .filter(|s| s.kind == ShapeKindName::Chart)
@@ -560,12 +648,20 @@ fn find_shape<'a>(
         }
         None => r.id,
     };
-    if r.chart {
-        let mut charts = all_shapes(&slide.shapes).filter(|s| s.kind == ShapeKindName::Chart);
-        return match (charts.next(), charts.next()) {
-            (Some(chart), None) => Ok(chart),
-            (None, _) => Err(format!("slide {} has no chart", slide.index + 1)),
-            (Some(_), Some(_)) => Err(format!("slide {} has more than one chart", slide.index + 1)),
+    let only = match (r.chart, r.table) {
+        (true, _) => Some((ShapeKindName::Chart, "chart")),
+        (_, true) => Some((ShapeKindName::Table, "table")),
+        _ => None,
+    };
+    if let Some((kind, noun)) = only {
+        let mut found = all_shapes(&slide.shapes).filter(|s| s.kind == kind);
+        return match (found.next(), found.next()) {
+            (Some(shape), None) => Ok(shape),
+            (None, _) => Err(format!("slide {} has no {noun}", slide.index + 1)),
+            (Some(_), Some(_)) => Err(format!(
+                "slide {} has more than one {noun}",
+                slide.index + 1
+            )),
         };
     }
     all_shapes(&slide.shapes)
@@ -726,7 +822,9 @@ fn slide_numbers(d: &Deck, slides: &[usize]) -> Vec<usize> {
 fn overflowing(d: &mut Deck, number: usize) -> Result<Vec<u32>, String> {
     let slide = d.slide(number)?;
     let ids: Vec<u32> = all_shapes(&slide.shapes)
-        .filter(|s| s.text_editable && s.kind != ShapeKindName::Table && !s.paragraphs.is_empty())
+        .filter(|s| {
+            s.text_editable && s.kind != ShapeKindName::Table && !shape_text(s).trim().is_empty()
+        })
         .map(|s| s.id)
         .collect();
     let mut over = Vec::new();
@@ -776,6 +874,7 @@ fn outside(d: &Deck, slide: &SlideOutline) -> Vec<u32> {
     slide
         .shapes
         .iter()
+        .filter(|s| shows_content(s))
         .filter(|s| !(s.x >= -0.5 && s.y >= -0.5 && s.x + s.w <= w + 0.5 && s.y + s.h <= h + 0.5))
         .map(|s| s.id)
         .collect()
@@ -795,6 +894,209 @@ fn inside_slide(before: &Deck, after: &Deck, slides: &[usize]) -> Result<(), Str
         for id in outside(after, slide) {
             if !already.contains(&id) {
                 problems.push(format!("slide {number} shape {id} lies outside the slide"));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+/// Overlap (points, along both axes) past which two shapes count as
+/// overlapping, so touching edges don't.
+const OVERLAP_TOLERANCE_PT: f32 = 2.0;
+
+/// A shape that shows something a viewer reads.
+fn shows_content(s: &ShapeOutline) -> bool {
+    match s.kind {
+        ShapeKindName::Picture
+        | ShapeKindName::Chart
+        | ShapeKindName::Table
+        | ShapeKindName::Diagram
+        | ShapeKindName::Object => true,
+        ShapeKindName::Group => false,
+        _ => !shape_text(s).trim().is_empty(),
+    }
+}
+
+/// A box in slide points: left, top, right, bottom.
+type Rect = [f32; 4];
+
+/// Where a shape shows something on the slide: for unfilled text, the laid
+/// out text itself (a title box is often far taller than its line); else the
+/// shape's box.
+fn visible_rect(d: &mut Deck, number: usize, s: &ShapeOutline) -> Result<Rect, String> {
+    let bounds = [s.x, s.y, s.x + s.w, s.y + s.h];
+    if s.fill.is_some() || s.rotation != 0.0 || shape_text(s).trim().is_empty() {
+        return Ok(bounds);
+    }
+    let Some(layout) = d
+        .pres
+        .text_layout(number - 1, s.id, None, FontDb::global())
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(bounds);
+    };
+    let [a, b, c, dd, e, f] = layout.transform.map(|v| v as f32);
+    let mut rect = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for line in layout.lines.iter().filter(|l| l.stops.len() > 1) {
+        for stop in [&line.stops[0], &line.stops[line.stops.len() - 1]] {
+            for y in [line.top, line.bottom] {
+                let (px, py) = (a * stop.x + c * y + e, b * stop.x + dd * y + f);
+                rect = [
+                    rect[0].min(px),
+                    rect[1].min(py),
+                    rect[2].max(px),
+                    rect[3].max(py),
+                ];
+            }
+        }
+    }
+    Ok(if rect[0] <= rect[2] { rect } else { bounds })
+}
+
+/// Pairs of content shapes on a slide that overlap, by id.
+fn overlapping(d: &mut Deck, number: usize) -> Result<Vec<(u32, u32)>, String> {
+    let slide = d.slide(number)?.clone();
+    let mut shapes = Vec::new();
+    for s in all_shapes(&slide.shapes).filter(|s| !s.hidden && shows_content(s) && !is_chrome(s)) {
+        shapes.push((s.id, visible_rect(d, number, s)?));
+    }
+    let mut pairs = Vec::new();
+    for (i, (a, ra)) in shapes.iter().enumerate() {
+        for (b, rb) in &shapes[i + 1..] {
+            let dx = ra[2].min(rb[2]) - ra[0].max(rb[0]);
+            let dy = ra[3].min(rb[3]) - ra[1].max(rb[1]);
+            if dx > OVERLAP_TOLERANCE_PT && dy > OVERLAP_TOLERANCE_PT {
+                pairs.push(((*a).min(*b), (*a).max(*b)));
+            }
+        }
+    }
+    Ok(pairs)
+}
+
+fn no_overlap(before: &Deck, after: &mut Deck, slides: &[usize]) -> Result<(), String> {
+    let mut before = Deck {
+        pres: before.pres.clone(),
+        outline: before.outline.clone(),
+    };
+    let mut problems = Vec::new();
+    for number in slide_numbers(after, slides) {
+        let id = after.slide(number)?.id;
+        let already = match before.outline.slides.iter().position(|s| s.id == id) {
+            Some(i) => overlapping(&mut before, i + 1)?,
+            None => Vec::new(),
+        };
+        for (a, b) in overlapping(after, number)? {
+            if !already.contains(&(a, b)) {
+                problems.push(format!("slide {number}: shapes {a} and {b} overlap"));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+/// Placeholders the theme places and styles itself (slide number, date,
+/// footer): the overlap and contrast checks leave them to the template.
+const SLIDE_CHROME: &[&str] = &["sldNum", "dt", "ftr"];
+
+/// A slide number, date or footer placeholder.
+fn is_chrome(s: &ShapeOutline) -> bool {
+    s.placeholder
+        .as_deref()
+        .is_some_and(|p| SLIDE_CHROME.contains(&p))
+}
+
+/// Width slides are rendered at for the contrast check, in pixels.
+const CONTRAST_WIDTH: u32 = 960;
+
+/// WCAG relative luminance of an sRGB pixel (straight alpha, over white).
+fn luminance(rgba: &[u8]) -> f32 {
+    let alpha = f32::from(rgba[3]) / 255.0;
+    let channel = |c: u8| {
+        let v = (f32::from(c) / 255.0) * alpha + (1.0 - alpha);
+        if v <= 0.03928 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(rgba[0]) + 0.7152 * channel(rgba[1]) + 0.0722 * channel(rgba[2])
+}
+
+/// The contrast ratio of each text shape's box on slide `number`, by id.
+fn text_contrast(d: &mut Deck, number: usize) -> Result<Vec<(u32, f32)>, String> {
+    let slide = d.slide(number)?.clone();
+    let raster = d
+        .pres
+        .render_slide(number - 1, CONTRAST_WIDTH, FontDb::global())
+        .map_err(|e| format!("rendering slide {number}: {e}"))?;
+    let rgba = raster.to_straight_rgba();
+    let scale = raster.width as f32 / d.outline.width;
+    let mut ratios = Vec::new();
+    for s in all_shapes(&slide.shapes).filter(|s| {
+        !s.hidden
+            && s.kind != ShapeKindName::Table
+            && s.rotation == 0.0
+            && !shape_text(s).trim().is_empty()
+            && !is_chrome(s)
+    }) {
+        let [left, top, right, bottom] = visible_rect(d, number, s)?;
+        let px = |v: f32, limit: u32| ((v * scale).round().max(0.0) as u32).min(limit);
+        let (x0, x1) = (px(left, raster.width), px(right, raster.width));
+        let (y0, y1) = (px(top, raster.height), px(bottom, raster.height));
+        let mut lum: Vec<f32> = (y0..y1)
+            .flat_map(|y| {
+                (x0..x1).map(move |x| (y as usize * raster.width as usize + x as usize) * 4)
+            })
+            .filter_map(|i| rgba.get(i..i + 4).map(luminance))
+            .collect();
+        if lum.len() < 16 {
+            continue;
+        }
+        lum.sort_by(f32::total_cmp);
+        let pick = |q: f32| lum[((lum.len() - 1) as f32 * q) as usize];
+        // Over the laid-out text, the darkest and lightest pixels are the
+        // text and its background, or the other way round; trim the stray
+        // ones.
+        let (dark, light) = (pick(0.01), pick(0.99));
+        ratios.push((s.id, (light + 0.05) / (dark + 0.05)));
+    }
+    Ok(ratios)
+}
+
+fn contrast(
+    before: &Deck,
+    after: &mut Deck,
+    slides: &[usize],
+    min_ratio: f32,
+) -> Result<(), String> {
+    let mut before = Deck {
+        pres: before.pres.clone(),
+        outline: before.outline.clone(),
+    };
+    let mut problems = Vec::new();
+    for number in slide_numbers(after, slides) {
+        let id = after.slide(number)?.id;
+        let already: Vec<u32> = match before.outline.slides.iter().position(|s| s.id == id) {
+            Some(i) => text_contrast(&mut before, i + 1)?
+                .into_iter()
+                .filter(|(_, r)| *r < min_ratio)
+                .map(|(id, _)| id)
+                .collect(),
+            None => Vec::new(),
+        };
+        for (shape, ratio) in text_contrast(after, number)? {
+            if ratio < min_ratio && !already.contains(&shape) {
+                problems.push(format!(
+                    "slide {number} shape {shape}: contrast {ratio:.1}, expected {min_ratio}"
+                ));
             }
         }
     }

@@ -1,0 +1,49 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "Launch checklist"
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 3,
+            "text": "12 steps to a smooth launch"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Prepare materials",
+            "body": "Confirm pricing page\nUpdate docs site\nRecord demo video\nPrepare FAQ"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Announce the launch",
+            "body": "Schedule social posts\nEmail existing customers\nUpdate in-app banner\nNotify partners"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Support and wrap-up",
+            "body": "Brief support team\nSet up launch dashboard\nPlan retro\nThank the team"
+          }
+        ]
+      }
+    }
+  ]
+}

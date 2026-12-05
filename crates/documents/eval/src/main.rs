@@ -4,7 +4,8 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
 use clap::{Parser, Subcommand};
 use documents::inbound::toolset::{EditPresentation, ReadPresentation, RenderPresentation};
-use presentation_eval::cases::{DeckSource, load_suite, suite_paths};
+use presentation_eval::cases::{DeckSource, heldout_suite_paths, load_suite, suite_paths};
+use presentation_eval::checks::{Deck, evaluate};
 use presentation_eval::host::{DECK_ID, EvalHost};
 use presentation_eval::judge::DEFAULT_JUDGE_MODEL;
 use presentation_eval::labels::{agreement, write_renders};
@@ -37,6 +38,23 @@ enum Command {
     Sizes,
     /// Run cases against a model.
     Run(RunOptions),
+    /// Render every slide of a deck file as PNGs (`<n>.png`), to look at a
+    /// run's result.
+    Render {
+        /// The deck file.
+        deck: PathBuf,
+        /// Directory for the PNGs.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Check a saved deck (from `run --out`) against a case's checks, with
+    /// no model: for re-checking after a check changes. `reply` checks fail.
+    Check {
+        /// Case id.
+        case: String,
+        /// The edited deck.
+        deck: PathBuf,
+    },
     /// Write the judge's labelled sample as PNGs (changed slides, before and
     /// after), for labelling by eye before the judge runs.
     LabelRenders {
@@ -69,6 +87,8 @@ async fn main() -> ExitCode {
         Command::Replay => replay_all().await,
         Command::Sizes => sizes().await,
         Command::Run(options) => run_cases(options).await,
+        Command::Check { case, deck } => check_saved(&case, &deck),
+        Command::Render { deck, out } => render_all(&deck, &out),
         Command::LabelRenders { out, only } => write_renders(&out, only.as_deref()).map(|n| {
             eprintln!("wrote {n} slides to {}", out.display());
             true
@@ -185,5 +205,48 @@ async fn judge_agreement(
     if let Some(path) = report {
         std::fs::write(path, serde_json::to_string_pretty(&result)? + "\n")?;
     }
+    Ok(true)
+}
+
+fn check_saved(id: &str, path: &std::path::Path) -> anyhow::Result<bool> {
+    let case = suite_paths()?
+        .iter()
+        .chain(&heldout_suite_paths()?)
+        .map(|p| load_suite(p))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flat_map(|s| s.cases)
+        .find(|c| c.id == id)
+        .ok_or_else(|| anyhow::anyhow!("no case {id}"))?;
+    let before =
+        Deck::open(&DeckSource::from_env().read_case(&case)?).map_err(anyhow::Error::msg)?;
+    let mut after = Deck::open(&std::fs::read(path)?).map_err(anyhow::Error::msg)?;
+    let results = evaluate(&case.checks, &before, &mut after, None);
+    for r in &results {
+        eprintln!(
+            "{} {}{}",
+            if r.passed { "pass" } else { "FAIL" },
+            r.kind,
+            if r.detail.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", r.detail)
+            }
+        );
+    }
+    Ok(results.iter().all(|r| r.passed))
+}
+
+fn render_all(deck: &std::path::Path, out: &std::path::Path) -> anyhow::Result<bool> {
+    let mut pres = pptx_engine::Presentation::open(std::fs::read(deck)?)?;
+    let count = pres.outline()?.slides.len();
+    std::fs::create_dir_all(out)?;
+    for index in 0..count {
+        let png = pres
+            .render_slide(index, 960, pptx_engine::font::FontDb::global())?
+            .to_png();
+        std::fs::write(out.join(format!("{}.png", index + 1)), png)?;
+    }
+    eprintln!("wrote {count} slides to {}", out.display());
     Ok(true)
 }

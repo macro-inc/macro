@@ -26,7 +26,7 @@ mod test;
 pub const DEFAULT_JUDGE_MODEL: &str = "google/gemini-3.8-flash";
 
 /// Most slides one judgement looks at.
-pub const MAX_JUDGED_SLIDES: usize = 4;
+pub const MAX_JUDGED_SLIDES: usize = 6;
 
 /// Width each slide is rendered at for the judge, in pixels.
 const JUDGE_WIDTH: u32 = 800;
@@ -130,8 +130,8 @@ pub struct Changed {
 const COMPARE_WIDTH: u32 = 240;
 
 /// The slides of `after` that look different from `before` (new ones
-/// included), matched by slide id so moves don't count, at most
-/// [`MAX_JUDGED_SLIDES`]. Changes nothing on the slide shows (notes,
+/// included), matched by slide id so moves don't count. Changes nothing on
+/// the slide shows (notes,
 /// transitions, hiding) are left out: there is nothing to judge.
 pub fn changed_slides(before: &[u8], after: &[u8]) -> anyhow::Result<Vec<Changed>> {
     let mut before_deck = Presentation::open(before.to_vec())?;
@@ -153,9 +153,6 @@ pub fn changed_slides(before: &[u8], after: &[u8]) -> anyhow::Result<Vec<Changed
                 after: index + 1,
                 before: original.map(|i| i + 1),
             });
-            if changed.len() == MAX_JUDGED_SLIDES {
-                break;
-            }
         }
     }
     Ok(changed)
@@ -191,11 +188,25 @@ fn message(
 ) -> anyhow::Result<Message> {
     let mut before_deck = Presentation::open(before.to_vec())?;
     let mut after_deck = Presentation::open(after.to_vec())?;
-    let mut parts = vec![UserContent::text(format!(
+    let shown = &changed[..changed.len().min(MAX_JUDGED_SLIDES)];
+    let mut intro = format!(
         "The user asked: {instruction}\n\nThe changed slides follow, each as it was before \
          the edit (when it existed) and after."
-    ))];
-    for slide in changed {
+    );
+    if shown.len() < changed.len() {
+        intro.push_str(&format!(
+            " {} more slides changed but are not shown (slides {}); judge only the slides \
+             shown, and don't count the others as missing.",
+            changed.len() - shown.len(),
+            changed[shown.len()..]
+                .iter()
+                .map(|c| c.after.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let mut parts = vec![UserContent::text(intro)];
+    for slide in shown {
         match slide.before {
             Some(number) => {
                 parts.push(UserContent::text(format!(
@@ -245,7 +256,11 @@ pub async fn judge(model: &str, instruction: &str, before: &[u8], after: &[u8]) 
             return judgement;
         }
     };
-    judgement.slides = changed.iter().map(|c| c.after).collect();
+    judgement.slides = changed
+        .iter()
+        .take(MAX_JUDGED_SLIDES)
+        .map(|c| c.after)
+        .collect();
     if changed.is_empty() {
         judgement.skipped = true;
         return judgement;

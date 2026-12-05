@@ -200,3 +200,42 @@ fn reply_checks_read_the_reply() {
         silent[0].detail
     );
 }
+
+#[test]
+fn no_overlap_flags_text_dropped_on_text() {
+    let (slide, title) = title();
+    let moved = edited(
+        serde_json::json!([{"op": "setTransform", "slide": slide, "shape": title, "y": 306}]),
+    );
+    let result = check(
+        serde_json::json!({"kind": "no_overlap", "slides": [1]}),
+        &moved,
+    );
+    assert!(result.detail.contains("overlap"), "{}", result.detail);
+    assert!(check(serde_json::json!({"kind": "no_overlap"}), DECK).passed);
+}
+
+#[test]
+fn contrast_flags_white_text_on_white() {
+    let (slide, title) = title();
+    let white = edited(
+        serde_json::json!([{"op": "formatText", "slide": slide, "shape": title, "props": {"color": "FFFFFF"}}]),
+    );
+    let result = check(
+        serde_json::json!({"kind": "contrast", "slides": [1]}),
+        &white,
+    );
+    assert!(
+        result.detail.contains(&format!("shape {title}")),
+        "{}",
+        result.detail
+    );
+    let navy = edited(
+        serde_json::json!([{"op": "formatText", "slide": slide, "shape": title, "props": {"color": "1F4E79"}}]),
+    );
+    let ok = check(
+        serde_json::json!({"kind": "contrast", "slides": [1]}),
+        &navy,
+    );
+    assert!(ok.passed, "{}", ok.detail);
+}

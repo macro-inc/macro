@@ -1,0 +1,120 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "RenderPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "slides": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "duplicateSlide",
+            "slide": 259
+          }
+        ]
+      }
+    },
+    {
+      "tool": "DescribeEditOperations",
+      "input": {
+        "operations": [
+          "formatChart"
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "deleteShape",
+            "slide": 264,
+            "shape": 5
+          },
+          {
+            "op": "deleteShape",
+            "slide": 264,
+            "shape": 6
+          },
+          {
+            "op": "deleteShape",
+            "slide": 264,
+            "shape": 7
+          },
+          {
+            "op": "setText",
+            "slide": 264,
+            "shape": 2,
+            "text": "Headcount by department"
+          },
+          {
+            "op": "addShape",
+            "slide": 264,
+            "shape": {
+              "kind": "chart",
+              "chartType": "bar",
+              "grouping": "clustered",
+              "categories": [
+                "G&A",
+                "Support",
+                "Sales",
+                "Engineering"
+              ],
+              "series": [
+                {
+                  "name": "Headcount",
+                  "values": [
+                    20,
+                    45,
+                    80,
+                    120
+                  ]
+                }
+              ]
+            },
+            "x": 43,
+            "y": 101,
+            "w": 864,
+            "h": 360
+          },
+          {
+            "op": "setNotes",
+            "slide": 264,
+            "text": "Headcount by department: Engineering 120, Sales 80, Support 45, G&A 20."
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "formatChart",
+            "fields": "{\"slide\":264,\"shape\":11,\"legend\":\"none\",\"dataLabels\":true}"
+          }
+        ]
+      }
+    }
+  ]
+}

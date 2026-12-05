@@ -1,0 +1,74 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "Q3 Sales Review"
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 3,
+            "text": "Sales by region"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title Only",
+            "title": "Q3 Sales by Region ($K)",
+            "after": 256
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "addShape",
+            "slide": 257,
+            "x": 100,
+            "y": 140,
+            "w": 760,
+            "h": 350,
+            "shape": {
+              "kind": "chart",
+              "chartType": "column",
+              "categories": [
+                "North",
+                "South",
+                "East",
+                "West"
+              ],
+              "series": [
+                {
+                  "name": "Q3 Sales ($K)",
+                  "values": [
+                    120,
+                    95,
+                    140,
+                    80
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

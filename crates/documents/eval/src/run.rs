@@ -242,7 +242,16 @@ fn toolset() -> Arc<dyn ToolSet<EvalHost> + Send + Sync> {
 }
 
 /// The message a case sends: the deck as an attachment, then the request.
+/// A new-deck case says the presentation was just created for the request,
+/// as CreateDocument leaves it.
 pub fn prompt(case: &Case) -> String {
+    if case.deck == crate::cases::BLANK {
+        return format!(
+            "{}\n\nA new, empty presentation was created for this (CreateDocument, \
+             fileExtension pptx); its document id is {DECK_ID}.",
+            case.instruction
+        );
+    }
     format!(
         "The attached presentation has document id {DECK_ID}.\n\n{}",
         case.instruction
