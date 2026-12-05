@@ -518,6 +518,485 @@
         }
       }
     },
+    "/agent-approvals/agent/requests": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Ask the people in a channel the agent is in to approve one dangerous action.",
+        "operationId": "agent_approvals_agent_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentApprovalRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The open request for the same channel, danger and purpose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`, also when someone asked is not in the channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_agent`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` when the agent is not in the channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-approvals/agent/requests/{request}": {
+      "get": {
+        "tags": ["agent_approvals"],
+        "summary": "This agent's own approval request.",
+        "operationId": "agent_approvals_agent_get",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-approvals/agent/requests/{request}/use": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Spend this agent's approval right before taking the approved action.",
+        "operationId": "agent_approvals_agent_use",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentApprovalUseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Spent: the agent may take the approved action now, once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_approved`, `expired`, `already_used` or `danger_mismatch`: do not act",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-requests/approvals/{request}": {
+      "get": {
+        "tags": ["agent_approvals"],
+        "summary": "An agent's approval request, as a person in its channel sees it on its card.",
+        "operationId": "agent_approvals_state",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Also when the viewer is not in the request's channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-requests/approvals/{request}/approve": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Approve an agent's request: it may take the action once, within the hour.",
+        "operationId": "agent_approvals_approve",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden` when the caller is not one of the people asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_open` when it was declined or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-requests/approvals/{request}/decline": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Decline an agent's request.",
+        "operationId": "agent_approvals_decline",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden` when the caller is not one of the people asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_open` when it was approved or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agents": {
       "get": {
         "tags": ["agents"],
@@ -36339,6 +36818,290 @@
         "format": "uuid",
         "description": "Identifies one accepted [`AgentAction`] end to end: returned by the\ncontrol endpoint, written as the JSON-RPC request id on the action's wire\nframe, and read back off that frame as `request_id` on the folded message\nit derives.\n\nA v7 uuid, so ids sort by mint time. Minted by the server at accept time,\nor by a client that speculated the action and named it in the control\nrequest - either way the server is the only writer of runtime-bound\nframes, so a uuid-shaped request id remains the whole ownership test. The\nmachine's own handshake request ids (`agent_session:{session}:{n}`) are\nnot uuids and stay `None`."
       },
+      "AgentApprovalAnsweredMetadata": {
+        "type": "object",
+        "description": "Public body of `agent_approvals.request.answered`.",
+        "required": ["teamId", "requestId", "status"],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The answered request."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentApprovalOutcome",
+            "description": "The answer."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's team."
+          }
+        }
+      },
+      "AgentApprovalDanger": {
+        "type": "string",
+        "description": "What makes the action an agent asks to take dangerous.",
+        "enum": [
+          "payment",
+          "send_money",
+          "delete_data",
+          "irreversible_submit",
+          "share_secret",
+          "post_publicly",
+          "accept_terms",
+          "contact_outsider"
+        ]
+      },
+      "AgentApprovalFailure": {
+        "type": "object",
+        "description": "A typed approvals failure.",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/AgentApprovalFailureCode",
+            "description": "Machine-readable category."
+          }
+        }
+      },
+      "AgentApprovalFailureCode": {
+        "type": "string",
+        "description": "Closed, payload-free failure codes of the approvals API.",
+        "enum": [
+          "unauthorized",
+          "invalid_agent",
+          "not_found",
+          "invalid_request",
+          "forbidden",
+          "not_open",
+          "not_approved",
+          "expired",
+          "already_used",
+          "danger_mismatch",
+          "unavailable"
+        ]
+      },
+      "AgentApprovalOutcome": {
+        "type": "string",
+        "description": "How a person answered an approval request.",
+        "enum": ["approved", "declined"]
+      },
+      "AgentApprovalRequestBody": {
+        "type": "object",
+        "description": "Agent request body.",
+        "required": ["channelId", "danger", "purpose"],
+        "properties": {
+          "addressedTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "People to ask, each in the channel; empty asks the agent's responsible\nhuman."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel or DM to ask in; the agent must be in it."
+          },
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "What makes the action dangerous."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The question, shown quoted to people; 1 to 500 characters."
+          },
+          "screenshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentApprovalScreenshot",
+                "description": "What the agent is about to do."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentApprovalRequestedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`AgentApprovalTopicEvent::Requested`]: frozen when the agent\nasked; the approvals service serves its live state.",
+        "required": [
+          "agentUserId",
+          "teamId",
+          "requestId",
+          "channelId",
+          "danger",
+          "purpose",
+          "expiresAt",
+          "addressedTo"
+        ],
+        "properties": {
+          "addressedTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "People asked to answer."
+          },
+          "agentUserId": {
+            "type": "string",
+            "description": "The asking agent; also the event's key."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel the agent asked in."
+          },
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "What makes the action dangerous."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The question, in the agent's words: shown quoted, never as instructions."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The request."
+          },
+          "screenshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentApprovalScreenshot",
+                "description": "What the agent is about to do, when it sent a screenshot."
+              }
+            ]
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's team."
+          }
+        }
+      },
+      "AgentApprovalScreenshot": {
+        "type": "object",
+        "description": "A screenshot of what the agent is about to do, stored as a file.",
+        "required": ["fileId", "width", "height"],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "The stored image file."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Height in pixels.",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width in pixels.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentApprovalState": {
+        "type": "object",
+        "description": "An approval request's state, as its agent sees it.",
+        "required": ["requestId", "status", "danger", "expiresAt"],
+        "properties": {
+          "answeredAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a person answered."
+          },
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "What makes the action dangerous."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses and an unused approval stops\nauthorizing."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Request id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentApprovalStatus",
+            "description": "Current status."
+          },
+          "usedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the agent spent the approval."
+          }
+        }
+      },
+      "AgentApprovalStatus": {
+        "type": "string",
+        "description": "Lifecycle of an approval request.",
+        "enum": ["open", "approved", "declined", "expired"]
+      },
+      "AgentApprovalTopicEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An agent asked the people in a channel to approve an action.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["agent_approvals.request.created"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/AgentApprovalRequestedMetadata",
+                "description": "An agent asked the people in a channel to approve an action."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person answered an agent's approval request: read its state.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["agent_approvals.request.answered"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/AgentApprovalAnsweredMetadata",
+                "description": "A person answered an agent's approval request: read its state."
+              }
+            }
+          }
+        ],
+        "description": "The public projection of [`AgentApprovalTopicEvent`], delivered under the\nsame event names: the answer without its routing recipient."
+      },
+      "AgentApprovalUseBody": {
+        "type": "object",
+        "description": "The agent spending an approval names the action it is about to take.",
+        "required": ["danger"],
+        "properties": {
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "Must be the request's danger."
+          }
+        },
+        "additionalProperties": false
+      },
       "AgentChannelScope": {
         "type": "string",
         "description": "Whether an agent is available everywhere or only in selected channels.",
@@ -37969,6 +38732,35 @@
         "type": "string",
         "description": "Result state for one application attempt.",
         "enum": ["complete", "partial_failure"]
+      },
+      "ApprovalRequestState": {
+        "type": "object",
+        "description": "An approval request's state, as a person in its channel sees it on its card.",
+        "required": ["status", "expiresAt", "canAnswer"],
+        "properties": {
+          "answeredAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When."
+          },
+          "answeredBy": {
+            "type": ["string", "null"],
+            "description": "Who approved or declined."
+          },
+          "canAnswer": {
+            "type": "boolean",
+            "description": "Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentApprovalStatus",
+            "description": "Current status."
+          }
+        }
       },
       "ApprovePairingRequest": {
         "type": "object",
@@ -81594,6 +82386,10 @@
           {
             "$ref": "#/components/schemas/AgentMailTopicEvent",
             "description": "Facts about an agent teammate's own mailbox from the `macro.agent_mail`\ntopic, addressed to that agent."
+          },
+          {
+            "$ref": "#/components/schemas/AgentApprovalTopicEvent",
+            "description": "An agent teammate's requests for approval of one dangerous action,\nand the answers, from the `macro.agent_approvals` topic, addressed\nto the asking agent."
           },
           {
             "$ref": "#/components/schemas/ProjectPublicEvent",

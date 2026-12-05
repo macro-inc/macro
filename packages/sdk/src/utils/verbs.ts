@@ -255,7 +255,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getWebhook whatsappAccount eventIcs getChannelJoinLink getCrmPipelineViewPositions
       exportDocument streamEvents streamEventsAlias
       passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
-      passwordsAgentCredentialRequest
+      passwordsAgentCredentialRequest agentApprovalsAgentGet
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime getCrmTrashRemoval
       getPlannedSession
@@ -291,7 +291,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       checkActiveCall getCallRingState getTeamAvailability
     `,
     requested:
-      'requestAccountManager requestChannelAccess accessRequestsSubmit passwordsAgentRequestAccess passwordsAgentRequestCredential',
+      'requestAccountManager requestChannelAccess accessRequestsSubmit passwordsAgentRequestAccess passwordsAgentRequestCredential agentApprovalsAgentRequest',
     created: `
       getOrCreateDm getOrCreatePrivate createAgent createAnchor createBot createBotToken
       createChannelLabel meetingCreate createChannel createCrmCompany createCrmContact
@@ -370,7 +370,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     confirmed: `
       respondToAccountManagerRequest resolveChannelAccessRequest accessRequestsResolve
-      approveHarnessPairing claimHarnessPairing
+      approveHarnessPairing claimHarnessPairing agentApprovalsAgentUse
     `,
     submitted: 'submitFormResponse',
     sent: 'postChannelBotWebhook externalChatSend externalChatSends',
