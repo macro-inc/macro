@@ -51,7 +51,8 @@ does), and on a touch tablet, where the root is off and the editor runs the
 same table itself. `pptx-keytips.browser.e2e.ts` taps Alt and F10 and types
 KeyTips down to a command, a field, and a menu. `pptx-ribbon-sheet.browser.e2e.ts`
 taps a split command in the phone sheet (`sheet.html`, the real `RibbonSheet`
-and `RibbonSplitButton`): one tile, whose menu leads with the command. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+and `RibbonSplitButton`): one tile, whose menu leads with the command. `?theme=light` or `?theme=dark` applies an app theme to the fixture.
+Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 

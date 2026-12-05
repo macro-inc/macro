@@ -323,6 +323,8 @@ export function RibbonSplitButton(props: {
   icon: JSX.Element;
   tooltip?: ButtonTooltip;
   disabled?: boolean;
+  /** A toggle's state (Show Comments): marks the command pressed. */
+  pressed?: boolean;
   testId?: string;
   onClick: () => void;
   /** The ▾'s name ("New slide with layout"). */
@@ -350,6 +352,8 @@ export function RibbonSplitButton(props: {
               label={props.label}
               icon={<span class="flex [&_svg]:size-4">{props.icon}</span>}
               testId={props.testId && `${props.testId}-default`}
+              checkbox={props.pressed !== undefined}
+              active={props.pressed}
               onClick={() => {
                 close();
                 props.onClick();
@@ -387,6 +391,7 @@ export function RibbonSplitButton(props: {
             aria-label={props.label}
             tooltip={props.tooltip}
             disabled={props.disabled}
+            aria-pressed={props.pressed}
             data-testid={props.testId}
             onClick={() => props.onClick()}
           >
@@ -401,6 +406,7 @@ export function RibbonSplitButton(props: {
           aria-label={props.label}
           tooltip={props.tooltip}
           disabled={props.disabled}
+          aria-pressed={props.pressed}
           data-testid={props.testId}
           class="min-h-0 w-full flex-1 rounded-md px-2 [&_svg]:size-6"
           onClick={() => props.onClick()}
@@ -555,7 +561,11 @@ export function RibbonGroup(props: {
         <div class="flex min-h-0 flex-1 items-center gap-1 [&>*]:max-h-full">
           {content()}
         </div>
-        <div class="relative flex h-4 shrink-0 items-center justify-center px-3 text-[11px] text-ink-extra-muted leading-none">
+        {/* The launcher sits in the label row's end: the name keeps clear of it. */}
+        <div
+          class="relative flex h-4 shrink-0 items-center justify-center text-[11px] text-ink-extra-muted leading-none"
+          classList={{ 'px-3': !props.launcher, 'px-5': !!props.launcher }}
+        >
           <span class="truncate">{props.label}</span>
           <Show when={props.launcher}>
             {(launch) => (

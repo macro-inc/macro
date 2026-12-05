@@ -8,6 +8,7 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import type {
   CollabEntries,
@@ -237,6 +238,9 @@ function HotkeyHost(props: { children: JSX.Element }) {
 }
 
 const params = new URLSearchParams(location.search);
+// `?theme=light` or `?theme=dark` applies an app theme, as the app's boot does.
+const theme = params.get('theme');
+if (theme) applyTheme(theme === 'light' ? 'Macro Light' : 'Macro Dark');
 render(
   () => (
     <HotkeyHost>
