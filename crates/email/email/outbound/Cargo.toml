@@ -62,6 +62,7 @@ crm_outbound = {workspace = true, default-features = false}
 entity_access_core = {workspace = true,  default-features = true}
 
 [dev-dependencies]
+imap_engine_core = { workspace = true }
 email_core = { workspace = true, default-features = false, features = ["test-utils"] }
 async-trait = { workspace = true }
 base64 = { workspace = true }

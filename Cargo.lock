@@ -11049,6 +11049,7 @@ dependencies = [
  "futures",
  "gmail_client",
  "google_token",
+ "imap_engine_core",
  "item_filters",
  "macro_db_migrator",
  "macro_event_broker_core",

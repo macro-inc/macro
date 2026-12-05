@@ -1,13 +1,14 @@
 use super::*;
 use crate::{
-    domain::{
-        models::{ResolvedDraftInput, UpsertedContacts},
-        ports::EmailRepo,
-    },
-    outbound::{
-        EmailPgRepo,
-        mailbox_pg::test::{fixture_for_provider, page, snapshot},
-    },
+    EmailPgRepo,
+    mailbox_pg::test::{fixture_for_provider, page, snapshot},
+};
+use email_api_client_core::models::{MailboxState, SendRequest};
+use email_core::mailbox::claim::StreamClaim;
+use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::{
+    models::{ResolvedDraftInput, UpsertedContacts},
+    ports::EmailRepo,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 

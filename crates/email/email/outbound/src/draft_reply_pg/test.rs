@@ -177,7 +177,12 @@ async fn settings_default_to_the_free_model_and_round_trip(pool: Pool<Postgres>)
 async fn a_macro_reply_draft_is_written_once_and_never_over_a_users_draft(pool: Pool<Postgres>) {
     own_fixture_inbox(&pool).await;
     create_owner(&pool).await;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+            pool.clone(),
+        )),
+    );
     let store = DraftReplyPg::new(pool);
 
     let over_user_draft = repo
@@ -244,7 +249,12 @@ async fn a_macro_reply_draft_is_written_once_and_never_over_a_users_draft(pool: 
 async fn a_discarded_macro_draft_frees_its_message_for_the_next_one(pool: Pool<Postgres>) {
     own_fixture_inbox(&pool).await;
     create_owner(&pool).await;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+            pool.clone(),
+        )),
+    );
     let store = DraftReplyPg::new(pool.clone());
     let MacroDraftInsert::Inserted(discarded) = repo
         .insert_macro_reply_draft(
@@ -415,7 +425,12 @@ async fn an_ahead_draft_is_not_saved_beside_the_persons_draft_in_the_thread(pool
     .execute(&pool)
     .await
     .unwrap();
-    let repo = EmailPgRepo::new(pool);
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+            pool.clone(),
+        )),
+    );
 
     let ahead = repo
         .insert_macro_reply_draft(

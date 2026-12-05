@@ -38,7 +38,13 @@ async fn label_batches_follow_the_shared_chunking_snapshot(pool: PgPool) {
     let switch = MailboxActionChunking::default();
     let repository = PgMessageLabels(
         pool.clone(),
-        EmailPgRepo::new(pool.clone()).with_action_chunking(switch.clone()),
+        EmailPgRepo::new(
+            pool.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                pool.clone(),
+            )),
+        )
+        .with_action_chunking(switch.clone()),
     );
     let action = MailboxAction::Category {
         name: "Projects".into(),

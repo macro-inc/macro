@@ -5,10 +5,8 @@ use email_api_client_core::models::{
 };
 use email_api_client_core::request_count;
 use email_core::mailbox::progress::MailboxProgressService;
-use email_core::mailbox::progress::MailboxProgressService;
 use email_core::mailbox::projection::ProjectionClaim;
 use email_core::mailbox::projection::{MailboxProjectionRepository, ProjectionEvent};
-use email_core::telemetry_capture::Telemetry;
 use email_core::telemetry_capture::Telemetry;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::collections::VecDeque;
