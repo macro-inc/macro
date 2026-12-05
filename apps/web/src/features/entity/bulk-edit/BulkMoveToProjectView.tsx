@@ -48,6 +48,7 @@ import {
   searchFolderRows,
   searchRowKey,
   toggleFolder,
+  visibleFolders,
 } from './folder-destinations';
 import { createMoveEntitiesToFolder } from './move-entities-to-folder';
 
@@ -128,6 +129,9 @@ export const BulkMoveToProjectView = (props: {
   const [isPending, setIsPending] = createSignal(false);
   // Folders made here show at once, before the folder list refetches.
   const [created, setCreated] = createSignal<readonly FolderRow[]>([]);
+  // Made here and since listed: the list decides from then on, so a folder
+  // deleted elsewhere goes away.
+  const listed = new Set<string>();
   // Undefined until the user expands or chooses a row: until then the view
   // follows the folder list as it loads.
   const [userView, setUserView] = createSignal<FolderPickerView>();
@@ -139,7 +143,14 @@ export const BulkMoveToProjectView = (props: {
   const folders = createMemo(() => {
     const loaded = folderList.folders();
     const known = new Set(loaded.map((folder) => folder.id));
-    return [...loaded, ...created().filter((folder) => !known.has(folder.id))];
+    for (const folder of created())
+      if (known.has(folder.id)) listed.add(folder.id);
+    return [
+      ...loaded,
+      ...created().filter(
+        (folder) => !known.has(folder.id) && !listed.has(folder.id)
+      ),
+    ];
   });
   const picker = createMemo(() =>
     folderPicker({
@@ -179,12 +190,12 @@ export const BulkMoveToProjectView = (props: {
       : undefined;
   };
 
-  const activeRowId = () => {
+  const activeRowId = createMemo(() => {
     if (searching())
       return activeSearch() < 0 ? undefined : searchRowId(id, activeSearch());
     const key = view().active;
     return key === undefined ? undefined : folderRowId(id, key);
-  };
+  });
 
   // A tree row scrolls its own line into view, not the branch under it.
   const revealActive = () => {
@@ -195,9 +206,19 @@ export const BulkMoveToProjectView = (props: {
       : row?.querySelector(':scope > [data-folder-row]');
     line?.scrollIntoView({ block: 'nearest' });
   };
+  // Where the chosen tree row sits: a refresh can re-sort it (a rename
+  // elsewhere) without changing its id. Results' ids are their places.
+  const activePlace = createMemo(() => {
+    const key = view().active;
+    if (searching() || key === undefined) return -1;
+    return visibleFolders(picker(), view().expanded).findIndex(
+      (row) => row.key === key
+    );
+  });
   // Keeps the chosen row in sight as it changes: by key, by search, or as
-  // the folder list loads or refreshes around it.
-  createEffect(on(activeRowId, () => revealActive()));
+  // the folder list loads or re-sorts around it. Both are memos, so a refresh
+  // that leaves the row in place doesn't scroll back to it.
+  createEffect(on([activeRowId, activePlace], () => revealActive()));
 
   const chooseResult = (row: FolderSearchRow | undefined) => {
     if (row) setSearchKey(searchRowKey(row));
@@ -353,6 +374,8 @@ export const BulkMoveToProjectView = (props: {
           disabled={isPending()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
+            // Results replace the tree, and the new folder's field with it.
+            if (searching()) setCreateIn(undefined);
             // What Enter moves to is what the field showed when typed: a
             // result that loads later doesn't take over.
             setSearchKey(firstSearchKey(searchRows()));

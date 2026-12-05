@@ -63,6 +63,8 @@ type StubOptions = {
   foldersLoaded?: Promise<void>;
   /** Holds every move until it resolves. */
   movesLanded?: Promise<void>;
+  /** Holds every folder create until it resolves. */
+  createsLanded?: Promise<void>;
 };
 
 /**
@@ -172,6 +174,7 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
         parentId: body.projectParentId ?? null,
         ownerId: VIEWER,
       });
+      await options.createsLanded;
       return route.fulfill({
         json: { data: { id: ID.created, name: body.name } },
       });
@@ -495,6 +498,57 @@ test('Cancel during a move reports it as finished after close', async ({
       kind: 'moved',
       folder: { id: null, name: 'My Drive', count: 2, afterClose: true },
     });
+});
+
+test('Cancel while a new folder is being made moves nothing there', async ({
+  page,
+}) => {
+  const landed = gate();
+  const picker = await openPicker(page, '', { createsLanded: landed.opened });
+
+  // The search's New folder row makes the folder, then moves there.
+  await picker.search.fill('Invoices');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => picker.creates.length).toBe(1);
+  await picker.dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker.dialog).toBeHidden();
+
+  const created = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/projects')
+  );
+  landed.open();
+  await created;
+  // Nothing to wait for when nothing follows: give a move time to start.
+  await page.waitForTimeout(500);
+  expect(picker.moves).toEqual([]);
+  expect(await picker.outcome()).toEqual({ kind: 'cancelled' });
+});
+
+test('typing a search while naming a new folder leaves the name field', async ({
+  page,
+}) => {
+  const picker = await openPicker(page);
+  const { dialog, search } = picker;
+  const nameField = dialog.getByRole('textbox', { name: 'New folder name' });
+
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await nameField.pressSequentially('Half typed', { delay: 30 });
+  await search.click();
+  await search.pressSequentially('personal');
+
+  // The results replace the tree and the field with it: Move works again.
+  await expect(nameField).toBeHidden();
+  await expect(
+    dialog.getByRole('listbox').getByRole('option', { selected: true })
+  ).toHaveAccessibleName(/^Personal/);
+  await expect(picker.moveButton).toBeEnabled();
+  await page.keyboard.press('Enter');
+
+  await expect(dialog).toBeHidden();
+  expect(picker.creates).toEqual([]);
+  expect(movedTo(picker.moves)).toEqual(
+    DOCUMENTS.map((id) => [id, ID.personal])
+  );
 });
 
 test('typing switches to a flat list that tells same-named folders apart', async ({
