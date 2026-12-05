@@ -29,9 +29,15 @@ pub struct RenderLoader<'a> {
     pub pres: &'a mut Presentation,
     /// Fonts (metafile text).
     pub fonts: &'a FontDb,
+    /// Output pixels per point, when drawing a raster of known size.
+    pub pixels_per_point: Option<f32>,
 }
 
 impl ImageSource for RenderLoader<'_> {
+    fn pixels_per_point(&self) -> Option<f32> {
+        self.pixels_per_point
+    }
+
     fn raster(&mut self, part: &str) -> Option<Arc<Raster>> {
         let key = ImageKey::decoded(part);
         if let Some(r) = self.pres.images.get(&key) {
@@ -56,19 +62,20 @@ impl ImageSource for RenderLoader<'_> {
         part: &str,
         effects: &[BlipEffect],
         bordered: bool,
+        halvings: u32,
     ) -> Option<Arc<Raster>> {
-        if effects.is_empty() && !bordered {
+        if effects.is_empty() && !bordered && halvings == 0 {
             return self.raster(part);
         }
         let key = ImageKey {
             part: part.to_owned(),
-            variant: format!("{bordered} {effects:?}"),
+            variant: format!("{bordered} /{halvings} {effects:?}"),
         };
         if let Some(r) = self.pres.images.get(&key) {
             return r;
         }
         let base = self.raster(part)?;
-        let prepared = Arc::new(image::prepare(&base, effects, bordered));
+        let prepared = Arc::new(image::prepare(&base, effects, bordered, halvings));
         self.pres.images.insert(key, Some(prepared.clone()));
         Some(prepared)
     }
@@ -126,8 +133,23 @@ impl Presentation {
         layer: Layer,
         fonts: &FontDb,
     ) -> Result<Vec<Node>> {
+        self.display_list_at(index, layer, fonts, None)
+    }
+
+    /// [`Self::layer_display_list`] for a raster of `pixels_per_point`.
+    fn display_list_at(
+        &mut self,
+        index: usize,
+        layer: Layer,
+        fonts: &FontDb,
+        pixels_per_point: Option<f32>,
+    ) -> Result<Vec<Node>> {
         let ctx = self.page_context(index)?;
-        let mut loader = RenderLoader { pres: self, fonts };
+        let mut loader = RenderLoader {
+            pres: self,
+            fonts,
+            pixels_per_point,
+        };
         let mut b = Builder {
             fonts,
             loader: &mut loader,
@@ -148,7 +170,6 @@ impl Presentation {
         width_px: u32,
         fonts: &FontDb,
     ) -> Result<Raster> {
-        let nodes = self.layer_display_list(index, layer, fonts)?;
         let (cx, cy) = self.slide_size();
         let w_pt = cx as f32 / EMU_PER_PT as f32;
         let h_pt = cy as f32 / EMU_PER_PT as f32;
@@ -158,6 +179,7 @@ impl Presentation {
         let max_height = (MAX_RASTER_PIXELS / width_px).min(MAX_RASTER_SIDE);
         let scale = (width_px as f32 / w_pt).min(max_height as f32 / h_pt);
         let height_px = (h_pt * scale).round().clamp(1.0, max_height as f32) as u32;
+        let nodes = self.display_list_at(index, layer, fonts, Some(scale))?;
         Ok(raster::rasterize(&nodes, width_px, height_px, scale))
     }
 }
