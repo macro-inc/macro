@@ -188,3 +188,41 @@ fn what_follows_the_closing_parenthesis() {
     assert_eq!(parser.after_matching_paren(1), AfterParen::Arrow);
     assert_eq!(parser.after_matching_paren(0), AfterParen::Other);
 }
+
+/// A wrong regex-or-division choice inside the inner parentheses swallows
+/// the inner `)`, so the outer `(` is left without its match.
+#[test]
+fn a_misread_slash_would_unbalance_the_parentheses() {
+    for operand in [
+        "a++", "a--", "b!", "b.x!", "7.", ".5", "1e+3", "_a", "$", "a.typeof", "[...a]", "'s'",
+        "`t`", "/r/g", "(a)", "x[0]", "{}.k",
+    ] {
+        closes_at_end(&format!("(({operand} / 2) / 3)"));
+    }
+    // A regex after `await (…)` that is not a `for await` head stays division.
+    closes_at_end("((await (a) / 2) / 3)");
+    // `...` is a spread: a keyword after it keeps its meaning.
+    closes_at_end("([...typeof /)/])");
+    // A lone `=` or `+` is not `=>` or `++`.
+    closes_at_end("(a=/)/)");
+    closes_at_end("(a +/)/.test(s))");
+    // After `;` a `{` opens a block, whose `}` lets a statement start.
+    closes_at_end("(() => { a; { } /)/.test(s); })");
+    // An escape late in a string or a regular expression.
+    closes_at_end("(x, 'ab\\')')");
+    closes_at_end("((/a\\/)/) / (b))");
+    // A function body's `{` may follow comments after its `)`.
+    closes_at_end("(function f(a) /* c */ { } /)/)");
+    closes_at_end("(function f(a) // c\n { } /)/)");
+    closes_at_end("(a /*/ ) */)");
+    closes_at_end("(a /**/ / 2 / (c))");
+    // A three-byte character that is not a line terminator.
+    closes_at_end("(a // \u{2026} )\n)");
+}
+
+#[test]
+fn a_comment_right_before_the_arrow() {
+    let after = |src: &str| Parser::new(src).after_matching_paren(0);
+    assert_eq!(after("(a) /* c */=> a"), AfterParen::Arrow);
+    assert_eq!(after("(a)/**/=> a"), AfterParen::Arrow);
+}

@@ -56,6 +56,12 @@ fn refusals_cover_their_token() {
         ("let t: [...Task[]];", "E-SYNTAX", "..."),
         ("n = xs.\n  length;", "E-LINEBREAK", ".\n  "),
         ("n = a?.(1);", "E-OPTCALL", "?.("),
+        ("n = a /* < */ < b > (c) ? 1 : 0;", "E-ANGLE", "< b >"),
+        (
+            "n = a // <\n < b /* > */ > (c) ? 1 : 0;",
+            "E-ANGLE",
+            "< b /* > */ >",
+        ),
     ];
     for (body, code, text) in cases {
         let src = program(body);
