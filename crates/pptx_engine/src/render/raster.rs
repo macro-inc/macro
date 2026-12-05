@@ -703,24 +703,55 @@ pub fn blur_alpha(a: &mut [u8], w: usize, h: usize, radius: f32) {
 }
 
 fn box_pass(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, horizontal: bool) {
-    let (outer, inner) = if horizontal { (h, w) } else { (w, h) };
-    let idx = |o: usize, i: usize| if horizontal { o * w + i } else { i * w + o };
     let win = (2 * r + 1) as f32;
-    for o in 0..outer {
-        let mut sum = 0.0f32;
-        // Window over [i - r, i + r] with zero padding.
-        for i in 0..=r.min(inner - 1) {
-            sum += src[idx(o, i)];
+    if horizontal {
+        for (s, d) in src.chunks_exact(w).zip(dst.chunks_exact_mut(w)) {
+            box_line(s, d, r, win);
         }
-        for i in 0..inner {
-            dst[idx(o, i)] = sum / win;
-            let add = i + r + 1;
-            if add < inner {
-                sum += src[idx(o, add)];
+        return;
+    }
+    // Down the columns, all columns at once a row at a time, so memory is
+    // read in order; each column sums in the same order as `box_line`.
+    let mut sums = vec![0.0f32; w];
+    for i in 0..=r.min(h - 1) {
+        for (sum, v) in sums.iter_mut().zip(&src[i * w..(i + 1) * w]) {
+            *sum += v;
+        }
+    }
+    for i in 0..h {
+        for (d, sum) in dst[i * w..(i + 1) * w].iter_mut().zip(&sums) {
+            *d = sum / win;
+        }
+        let add = i + r + 1;
+        if add < h {
+            for (sum, v) in sums.iter_mut().zip(&src[add * w..(add + 1) * w]) {
+                *sum += v;
             }
-            if i >= r {
-                sum -= src[idx(o, i - r)];
+        }
+        if i >= r {
+            let sub = i - r;
+            for (sum, v) in sums.iter_mut().zip(&src[sub * w..(sub + 1) * w]) {
+                *sum -= v;
             }
+        }
+    }
+}
+
+/// One line of a box blur: the mean over `[i - r, i + r]`, zero outside.
+fn box_line(src: &[f32], dst: &mut [f32], r: usize, win: f32) {
+    let n = src.len();
+    let mut sum = 0.0f32;
+    for v in &src[..=r.min(n - 1)] {
+        sum += v;
+    }
+    for i in 0..n {
+        dst[i] = sum / win;
+        let add = i + r + 1;
+        if add < n {
+            sum += src[add];
+        }
+        if i >= r {
+            sum -= src[i - r];
         }
     }
 }
