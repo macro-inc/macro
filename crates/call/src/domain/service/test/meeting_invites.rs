@@ -391,6 +391,7 @@ async fn successful_join_resolves_only_the_answering_users_meeting_ring() {
             repo,
             rtc,
             connection.clone(),
+            NoOpEntityAccessService,
             RecordingEventBroker::default(),
         );
         assert_eq!(

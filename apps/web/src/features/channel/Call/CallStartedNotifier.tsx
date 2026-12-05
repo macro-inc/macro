@@ -8,6 +8,8 @@ import { usePlatformNotificationState } from '@notifications';
 import { DefaultUserNameResolver } from '@notifications/notification-resolvers';
 import {
   invalidateActiveCallQueries,
+  refreshLiveCallRecord,
+  refreshObservedLiveCallRecords,
   setActiveCallEndedCache,
   setActiveCallStartedCache,
 } from '@queries/call/call';
@@ -299,6 +301,17 @@ export function CallStartedNotifier() {
   });
 
   createCallEventsEffect({
+    onParticipantsChanged: (callId, traceparent) => {
+      fireAndForget(
+        refreshLiveCallRecord(callId, traceparent),
+        'call-membership'
+      );
+    },
+
+    onGatewayOpen: () => {
+      fireAndForget(refreshObservedLiveCallRecords(), 'call-membership');
+    },
+
     onCallEnded: ({ channelId, callId }) => {
       publishCallResolution({ type: 'ended', channelId, callId });
     },

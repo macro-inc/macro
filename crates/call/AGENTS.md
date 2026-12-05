@@ -1,15 +1,13 @@
 # call
 
-Calls on LiveKit: lifecycle, rooms, scheduled-meeting sessions, recordings,
-transcripts and in-call chat. Keep start/join/leave policy in `src/domain/`,
-never in HTTP handlers.
+LiveKit call lifecycle, scheduled sessions, recording and chat. Keep
+start/join/leave policy in `src/domain/`.
 
 ## Gotchas
 
-- A call id lives in exactly one of `calls`, `call_records` or an imported
-  `call_entities` row, except a resumed scheduled meeting, which is in both
-  `calls` and `call_records`: the live `calls` row must win every read, and
-  post-archive writers check `ended_at` hasn't moved.
+- A call id lives in `calls`, `call_records` or an imported `call_entities`
+  row. Resumed meetings can be in both call tables: the live row wins reads,
+  and post-archive writers check `ended_at` hasn't moved.
 - Late writers (recorder attach, egress webhooks, transcript ingest) find
   their session by room or egress id, never by call id alone. Room names are
   never reused, and empty rooms are always torn down.
@@ -33,9 +31,12 @@ never in HTTP handlers.
   (`docs/design/call-chat-in-channel.md`).
 - Decline stops ringing on every device through shared call state. Bot
   identities are `bot|<uuid>`; webhooks never write bot attendance.
-- The owner reads the complete saved sharing policy at `GET /call/record/{call_id}/permissions`, keyed by `call_entities`; `CallRecord` alone does not contain channel or link grants.
-- Sharing edits from a scoped agent session are refused (`refuse_sharing`);
-  new sharing fields join it.
+- Send call-ID-only gateway invalidations to current grantees after committed
+  attendance changes, including partial reconciliation. Refresh live records
+  on gateway open and window focus.
+- Owners read the full policy at `GET /call/record/{call_id}/permissions`
+  keyed by `call_entities`. `CallRecord` omits channel and link grants. Apply
+  `refuse_sharing` to all sharing edits from scoped agent sessions.
 - A channel-less call is standalone (never team-shared) unless imported
   (`CallRecord::imported`, `team_shareable`, `list_reach`). Imports are not in
   `call_records`, so call search (`get_accessible_call_ids` and search
@@ -46,5 +47,4 @@ never in HTTP handlers.
 
 ## Checks
 
-- `cargo test -p call` (`SQLX_OFFLINE` unset);
-  `just -f crates/call/justfile check` compiles every feature.
+- Run `cargo test -p call` (`SQLX_OFFLINE` unset) and `just -f crates/call/justfile check`.
