@@ -739,7 +739,21 @@ sign-ins and restarting the daemon.
   replica (`teammates.guest.home_rebuild`). Deleted: `guest_files.rs` and its
   scripts, the clipboard's `CHECK_SCRIPT`, and `record_harness` (the
   `harness-id` file, written only after a harnessd connect, which agent
-  computers no longer make).
+  computers no longer make; `screen.identify` below writes it now).
+- **Harness id (`screen.identify { harnessId }`).** The captcha's take-over
+  link (`/app/screen/<harness id>?mode=drive`) reads `state/harness-id`, which
+  nothing wrote on a cut-over computer. A guest listing `screenIdentify` is
+  sent its computer's live harness on every connect
+  (`teammates.guest.screen_identify`): the `harnesses` row its enrollment
+  pairs by `computer_id` (`HarnessService::computer_harness`), which the
+  screen's routes and the web's screen links name too, never
+  `hosted_runtime.harness_id`, which only harnessd's claim records and so
+  stays empty on an agent computer. The daemon writes the id and a newline
+  through the same safe replace, only when it changed
+  (`teammates.guest.screen.identify`: `harness_id`, `changed`; outcome
+  `identified` or `failed`). A new capability: no protocol bump, no stored
+  state change; it reaches a computer with a harness deploy and an image
+  upgrade.
 - **Extensible capabilities.** The hello's list decodes into
   `Capabilities { known, unknown }`: an unknown name is recorded on
   `teammates.guest.connect` (`unknown_capability_count`,
