@@ -8,11 +8,6 @@ import type { EmailSendProgress } from '../context/compose-capabilities';
 import { createComposeContext } from '../tests/capabilities';
 import { announceQueuedSend } from './queued-send-notice';
 
-vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
-vi.mock('@core/component/UploadProgress/UploadProgressIndicator', () => ({
-  UploadProgressIndicator: () => null,
-}));
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal(

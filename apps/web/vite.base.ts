@@ -3,7 +3,12 @@ import { unwatchFile, watchFile } from 'node:fs';
 import { resolve } from 'node:path';
 import tailwind from '@tailwindcss/vite';
 import { Features } from 'lightningcss';
-import type { Plugin, Rolldown, UserConfigFn } from 'vite';
+import {
+  normalizePath,
+  type Plugin,
+  type Rolldown,
+  type UserConfigFn,
+} from 'vite';
 import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
@@ -666,7 +671,9 @@ function stripSameOriginPreconnect(): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler(html, { filename }) {
-        if (filename !== HTML_ENTRIES.app) return html;
+        // Vite passes a forward-slash path; resolve() gives backslashes on Windows.
+        if (normalizePath(filename) !== normalizePath(HTML_ENTRIES.app))
+          return html;
         return html.replace(/<link\b[^>]*\bhref="%GATEWAY_ORIGIN%"[^>]*>/, '');
       },
     },

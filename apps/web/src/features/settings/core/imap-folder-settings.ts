@@ -93,6 +93,18 @@ export function saveError(code?: ImapConnectionErrorCode): TranslationKey {
   return 'imap.saveFailed';
 }
 
+/**
+ * After a conflicting save the settings reload. Until a reload succeeds the
+ * old revision stays unsaveable, so the same stale save can't be sent again.
+ */
+export function afterConflictReload(
+  reloaded: boolean,
+  revision: number
+): { error: TranslationKey; staleRevision?: number } {
+  if (reloaded) return { error: 'imap.settingsChanged' };
+  return { error: 'imap.readFailed', staleRevision: revision };
+}
+
 /** Server Drafts are never synced, so they never count as left out of a sync. */
 export function outsideSync(folder: FolderSetting): boolean {
   return (

@@ -180,7 +180,7 @@ function SettingsDialog(props: {
           <Button
             variant="primary"
             loading={mailbox.saving()}
-            disabled={!mailbox.settings() || mailbox.saving()}
+            disabled={!mailbox.canSave()}
             onClick={(event) =>
               fireAndForget(save(event), 'imap-save-settings')
             }

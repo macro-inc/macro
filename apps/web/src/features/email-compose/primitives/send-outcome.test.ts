@@ -567,13 +567,13 @@ it.each(providers)(
         report(accepted);
       }
       await vi.advanceTimersByTimeAsync(5_000);
-      expect(notices.log.at(-1)).toContain('success: Still sending…');
+      expect(notices.log.at(-1)).toContain('loading: Still sending…');
       report({ state: 'pending' });
       for (let poll = 0; poll < 6; poll++) {
         await vi.advanceTimersByTimeAsync(5_000);
         report({ state: 'pending' });
       }
-      expect(notices.log.at(-1)).toContain('success: Still sending…');
+      expect(notices.log.at(-1)).toContain('loading: Still sending…');
       report({ state: 'unconfirmed' });
       expect(notices.log.at(-1)).toContain('alert: Delivery unconfirmed');
       report({ state: 'sent' });

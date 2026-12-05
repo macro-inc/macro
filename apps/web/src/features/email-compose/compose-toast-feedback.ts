@@ -35,7 +35,9 @@ export const composeToastFeedback: EmailComposeFeedback['feedback'] = {
       return toast.custom(
         {
           title: message,
-          dismissLabel: t('common.maybeLater'),
+          get dismissLabel() {
+            return t('common.maybeLater');
+          },
           content: () => options.subtext,
           icon: ExclamationIcon,
           color: 'var(--color-failure)',

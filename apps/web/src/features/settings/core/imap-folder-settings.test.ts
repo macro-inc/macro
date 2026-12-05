@@ -1,6 +1,7 @@
 import type { AccountMailSettings } from '@service-email/generated/schemas';
 import { expect, it } from 'vitest';
 import {
+  afterConflictReload,
   currentDraft,
   draftFrom,
   folderChange,
@@ -94,4 +95,14 @@ it('never reports server Drafts as left out of the sync', () => {
   expect(settings.folders.filter(outsideSync).map(({ id }) => id)).toEqual([
     'review',
   ]);
+});
+
+it('blocks a second save of the stale revision until a reload succeeds', () => {
+  expect(afterConflictReload(false, 3)).toEqual({
+    error: 'imap.readFailed',
+    staleRevision: 3,
+  });
+  expect(afterConflictReload(true, 3)).toEqual({
+    error: 'imap.settingsChanged',
+  });
 });

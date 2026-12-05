@@ -86,6 +86,7 @@ vi.mock('@service-email/client', () => ({
 vi.mock('../email-view-context', () => ({
   useEmailView: () => ({
     state: { tab: 'important', search: '' },
+    parsedSearch: () => ({ query: '' }),
     filtersChanged: () => false,
   }),
 }));

@@ -13,11 +13,15 @@ import { useEmailLinksQuery, useInboxSuggestion } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import type { Link } from '@service-email/generated/schemas/link';
 import type { MailboxIssue } from '@service-email/generated/schemas/mailboxIssue';
-import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { EmptyStatePanel, FilteredHiddenBanner, Spinner } from '@ui';
 import { Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { canSearchEmailTab, EMAIL_TAB_LABELS } from '../constants';
+import {
+  blockedInbox,
+  emptyStateKind,
+  syncingInbox,
+} from '../core/empty-state';
 import { useEmailView } from '../email-view-context';
 import { linkInView } from '../queries/link-in-view';
 import { emailSearchScopeLabel } from '../search/email-search-scope';
@@ -126,28 +130,11 @@ export function EmailEmptyState(props: {
   const emailActive = useEmailLinksStatus();
   const userId = useUserId();
   const links = useEmailLinksQuery();
+  const inView = (linkId: string) => linkInView(state, linkId);
+  const blocked = () =>
+    queryReadyGate(links) ? blockedInbox(links.data.links, inView) : undefined;
   const syncing = () =>
-    queryReadyGate(links) &&
-    links.data.links.some(
-      (link) =>
-        link.is_sync_active &&
-        !link.needs_reauth &&
-        link.sync_status === SyncStatus.SYNCING &&
-        linkInView(state, link.id)
-    );
-  const blockedInbox = () => {
-    if (!queryReadyGate(links)) return;
-    for (const link of links.data.links) {
-      const issue = link.mailbox_issue;
-      if (
-        issue &&
-        link.is_sync_active &&
-        (!link.needs_reauth || issue === 'credentials_unreadable') &&
-        linkInView(state, link.id)
-      )
-        return { link, issue };
-    }
-  };
+    queryReadyGate(links) && syncingInbox(links.data.links, inView);
   // An IMAP password is its owner's; a delegate can reconnect only Gmail and
   // Outlook, as in Settings → Email.
   const canReconnect = (link: Link) =>
@@ -181,13 +168,22 @@ export function EmailEmptyState(props: {
     const scope = parsedSearch().scope;
     return scope ? emailSearchScopeLabel(scope) : undefined;
   };
-  const noInboxesSelected = () => state.inboxIds?.length === 0;
+  const kind = () =>
+    emptyStateKind({
+      emailActive: emailActive(),
+      noInboxesSelected: state.inboxIds?.length === 0,
+      unsearchedFolder: !!unsearchedFolder(),
+      search: !!searchText(),
+      filtersChanged: filtersChanged(),
+      blocked: !!blocked(),
+      syncing: syncing(),
+    });
 
   // These states fill the list pane, which is narrow beside the reading pane,
   // so they center in it instead of hugging the sidebar.
   return (
     <Switch>
-      <Match when={!emailActive()}>
+      <Match when={kind() === 'connect'}>
         <EmptyStatePanel
           centered
           graphic={EmptyStateEmailGraphic}
@@ -220,7 +216,7 @@ export function EmailEmptyState(props: {
         />
       </Match>
 
-      <Match when={noInboxesSelected()}>
+      <Match when={kind() === 'no-inboxes'}>
         <EmptyStatePanel
           centered
           graphic={EmptyStateInboxTrayGraphic}
@@ -233,7 +229,7 @@ export function EmailEmptyState(props: {
         />
       </Match>
 
-      <Match when={unsearchedFolder()}>
+      <Match when={kind() === 'unsearched' && unsearchedFolder()}>
         {(folder) => (
           <EmptyStatePanel
             centered
@@ -252,7 +248,7 @@ export function EmailEmptyState(props: {
         )}
       </Match>
 
-      <Match when={searchText()}>
+      <Match when={kind() === 'search' && searchText()}>
         {(search) => (
           <EmptyStatePanel
             centered
@@ -275,7 +271,7 @@ export function EmailEmptyState(props: {
         )}
       </Match>
 
-      <Match when={filtersChanged()}>
+      <Match when={kind() === 'filters'}>
         <EmptyStatePanel
           centered
           graphic={EmptyStateNoFilterMatchGraphic}
@@ -289,7 +285,7 @@ export function EmailEmptyState(props: {
         </EmptyStatePanel>
       </Match>
 
-      <Match when={blockedInbox()}>
+      <Match when={kind() === 'blocked' && blocked()}>
         {(inbox) => (
           <div class="h-full w-full" role="status" aria-live="polite">
             <EmptyStatePanel
@@ -323,7 +319,7 @@ export function EmailEmptyState(props: {
         )}
       </Match>
 
-      <Match when={syncing()}>
+      <Match when={kind() === 'syncing'}>
         <div class="h-full w-full" role="status" aria-live="polite">
           <EmptyStatePanel
             centered
@@ -338,7 +334,7 @@ export function EmailEmptyState(props: {
         </div>
       </Match>
 
-      <Match when={tabCopy(state.tab)}>
+      <Match when={kind() === 'tab' && tabCopy(state.tab)}>
         {(copy) => (
           <EmptyStatePanel
             centered

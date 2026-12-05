@@ -47,6 +47,7 @@ export function EmailStep(props: {
       personalEmail={inboxes.secondary()?.address}
       connecting={inboxes.connecting()}
       microsoftConnecting={inboxes.connectingProvider() === 'microsoft'}
+      imapConnecting={inboxes.connectingProvider() === 'imap'}
       loading={inboxes.accounts().t === 'loading'}
       error={
         inboxes.accounts().t === 'error'

@@ -37,6 +37,8 @@ export interface GoogleAccountsStepProps {
   connecting?: 'work' | 'personal';
   /** The pending connection is the Microsoft one, not Google's. */
   microsoftConnecting?: boolean;
+  /** The pending connection is the IMAP form, not Google's. */
+  imapConnecting?: boolean;
   loading?: boolean;
   disabled?: boolean;
   error?: string;
@@ -68,7 +70,7 @@ export function GoogleAccountsStep(props: GoogleAccountsStepProps) {
   const withImap = () => !personal() && !!props.imapAddress && !connected();
   const withMicrosoft = () => !personal() && !!props.onConnectMicrosoft;
   const googleConnecting = () =>
-    !!props.connecting && !props.microsoftConnecting;
+    !!props.connecting && !props.microsoftConnecting && !props.imapConnecting;
   const googleLabel = () => {
     if (props.loading) return 'Checking connection…';
     if (googleConnecting()) return 'Opening Google…';

@@ -2,16 +2,15 @@ import type { TranslationKey } from '@app/lib/i18n';
 import type { UiOperation } from '@app/observability/ui-operation';
 import { catchToResult } from '@core/util/result';
 import { useQueryAccount } from '@queries/auth/use-query-account';
-import { queryClient } from '@queries/client';
 import {
   imapMailboxSettingsQueryOptions,
   imapRefusalCode,
   useSaveImapMailboxSettingsMutation,
 } from '@queries/email/imap';
-import { emailKeys } from '@queries/email/keys';
 import { useQuery } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
 import {
+  afterConflictReload,
   currentDraft,
   type FolderDraft,
   folderChange,
@@ -35,8 +34,11 @@ export function createImapMailboxSettings(linkId: () => string) {
   const save = useSaveImapMailboxSettingsMutation();
   const [edits, setEdits] = createSignal<FolderDraft>();
   const [error, setError] = createSignal<TranslationKey>();
+  // A conflict whose reload failed: saving waits for newer settings.
+  const [staleRevision, setStaleRevision] = createSignal<number>();
 
-  const settings = () => (query.isSuccess ? query.data : undefined);
+  // Cached settings stay on screen through a failed refetch.
+  const settings = () => (query.isPending ? undefined : query.data);
   // Unsaved choices apply only to the revision they were made on.
   const draft = () => {
     const saved = settings();
@@ -49,9 +51,14 @@ export function createImapMailboxSettings(linkId: () => string) {
 
   return {
     settings,
-    loadFailed: () => query.isError,
-    error: () => error() ?? (query.isError ? 'imap.readFailed' : undefined),
+    loadFailed: () => query.isError && !query.data,
+    error: () =>
+      error() ?? (query.isError && !query.data ? 'imap.readFailed' : undefined),
     saving: () => save.isPending,
+    canSave: () => {
+      const saved = settings();
+      return !!saved && !save.isPending && saved.revision !== staleRevision();
+    },
     roleOverride: (folderId: string) => draft()?.roles[folderId],
     included: (folderId: string) => !draft()?.excluded.includes(folderId),
     setRole(folderId: string, role: SelectableRole | undefined) {
@@ -63,7 +70,8 @@ export function createImapMailboxSettings(linkId: () => string) {
     /** Resolves true once saved; otherwise the error says why. */
     async save(operation: UiOperation): Promise<boolean> {
       const current = draft();
-      if (!current || save.isPending) return false;
+      if (!current || save.isPending || current.revision === staleRevision())
+        return false;
       setError(undefined);
       const result = await catchToResult(() =>
         save.mutateAsync({
@@ -77,14 +85,17 @@ export function createImapMailboxSettings(linkId: () => string) {
         return true;
       }
       const reason = saveError(imapRefusalCode(result.error));
-      if (reason === 'imap.settingsChanged')
-        await operation.span.span('email.imap.settings.reload', () =>
-          queryClient.invalidateQueries({
-            queryKey: emailKeys.imapSettings(account()?.userId, linkId())
-              .queryKey,
-          })
-        );
-      setError(reason);
+      if (reason !== 'imap.settingsChanged') {
+        setError(reason);
+        return false;
+      }
+      const reload = await operation.span.span(
+        'email.imap.settings.reload',
+        () => query.refetch()
+      );
+      const outcome = afterConflictReload(reload.isSuccess, current.revision);
+      setStaleRevision(outcome.staleRevision);
+      setError(outcome.error);
       return false;
     },
   };
