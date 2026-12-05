@@ -21,7 +21,8 @@ use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use sqlx::PgPool;
 use teammates_control::domain::ControlPlane;
-use teammates_control::inbound::admin_router::{self, AdminRouterState};
+use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
+use teammates_control::outbound::PgAdminAudit;
 
 use crate::computers::Operator;
 use crate::config::Config;
@@ -39,13 +40,16 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
         config.teammate_runtime_bucket.clone(),
     );
     let control_plane = admin_router::router(AdminRouterState {
-        control_plane: Arc::new(ControlPlane::new(RuntimeAdmin::new(
-            PgReleaseChannels::new(pool.clone()),
-            catalog.clone(),
-            SystemClock,
-            operator.clone(),
-        ))),
-        authorization_state: authorization_state.clone(),
+        control_plane: Arc::new(ControlPlane::new(
+            PgAdminAudit::new(pool.clone()),
+            RuntimeAdmin::new(
+                PgReleaseChannels::new(pool.clone()),
+                catalog.clone(),
+                SystemClock,
+                operator.clone(),
+            ),
+        )),
+        operator_key: OperatorKey::new(config.teammates_operator_key.as_ref().to_owned()),
     });
     let channels = release_channels_router(ReleaseChannelsRouterState {
         admin: Arc::new(ChannelAdmin::new(

@@ -11,6 +11,8 @@ mod channels;
 mod computers;
 #[cfg(feature = "operator")]
 mod confirm;
+#[cfg(feature = "operator")]
+mod control_plane;
 #[cfg(feature = "mail")]
 mod environment;
 mod guest;

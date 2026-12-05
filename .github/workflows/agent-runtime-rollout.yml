@@ -373,16 +373,16 @@ jobs:
             '{version:$version,digest:$digest,url:$url}' >"$secrets/request.json"
 
           # The harness records the request and runs it; the CLI holds only dev's
-          # internal API key, never database or AWS access.
+          # teammates operator key, never database or AWS access.
           curl --fail --silent --show-error --retry 3 \
             --header "Authorization: Bearer $DOPPLER_TOKEN" \
-            'https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=dev&format=json&secrets=INTERNAL_API_KEY' \
+            'https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=dev&format=json&secrets=TEAMMATES_OPERATOR_KEY' \
             >"$secrets/harness.json"
-          internal_api_key=$(jq -er '.INTERNAL_API_KEY | strings | select(length > 0)' "$secrets/harness.json")
-          echo "::add-mask::$internal_api_key"
+          operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json")
+          echo "::add-mask::$operator_key"
 
           env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
-            ENVIRONMENT=dev INTERNAL_API_KEY="$internal_api_key" \
+            ENVIRONMENT=dev TEAMMATES_OPERATOR_KEY="$operator_key" \
             "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
             | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
