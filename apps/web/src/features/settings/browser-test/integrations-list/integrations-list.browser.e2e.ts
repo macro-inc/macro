@@ -115,7 +115,7 @@ for (const width of [374, 700, 1200])
     await page.goto(`/?outage&width=${width}`);
     const notice = page.getByRole('status');
     await expect(notice).toHaveText(
-      'We are experiencing an outage with our connectors while Pipedream is down'
+      "We're experiencing an outage with our third party integrations"
     );
     const fits = await notice.evaluate((element) => {
       const box = element.getBoundingClientRect();

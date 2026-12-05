@@ -990,8 +990,10 @@ than its whole width when it is shorter.
 While the PostHog flag `pipedream-outage-banner` is on (off by default
 everywhere; `VITE_PIPEDREAM_OUTAGE_BANNER=true` forces it locally), the page
 opens with a warning notice above the search, `role="status"`, that cannot be
-dismissed: "We are experiencing an outage with our connectors while Pipedream
-is down". Turning the flag off in PostHog removes it without a deploy.
+dismissed: "We're experiencing an outage with our third party integrations".
+The same notice tops the Agents workspace's main pane (new conversation, agent
+roster, routines). Turning the flag off in PostHog removes both without a
+deploy.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that
