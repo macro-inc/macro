@@ -1,0 +1,21 @@
+packages/sdk-mcp/scripts/kind-table.ts
+  s_d441da060e347c::t_7a208250c5d78b 307-316,320,1108-1118,1201-1205
+packages/code-mode-sdk/scripts/generate.ts
+  s_d441da060e347c::t_a8f22b9d1237ae 16-20,43-44,46,76-116,260-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "59962c74fd61c145051aea05077c1a7925f91a09",
+  "prompts": {},
+  "sessions": {
+    "s_d441da060e347c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c556b27-f761-46ed-9efe-e63dc967d34b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
