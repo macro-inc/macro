@@ -13,12 +13,10 @@ mod computers;
 mod confirm;
 #[cfg(feature = "operator")]
 mod control_plane;
-#[cfg(feature = "mail")]
-mod environment;
 mod guest;
 #[cfg(feature = "operator")]
 mod harness;
-#[cfg(feature = "mail")]
+#[cfg(feature = "operator")]
 mod mail;
 #[cfg(feature = "operator")]
 mod proxies;
@@ -39,9 +37,9 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Agent teammates' mailboxes at the mail provider.
-    #[cfg(feature = "mail")]
+    #[cfg(feature = "operator")]
     #[command(subcommand)]
-    Mail(mail::MailCommand),
+    Mail(mail::MailCommandLine),
     /// Residential browser proxies leased by agent teammates.
     #[cfg(feature = "operator")]
     #[command(subcommand)]
@@ -66,7 +64,7 @@ enum Command {
 #[tokio::main]
 async fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
-        #[cfg(feature = "mail")]
+        #[cfg(feature = "operator")]
         Command::Mail(command) => mail::run(command).await,
         #[cfg(feature = "operator")]
         Command::Proxies(command) => proxies::run(command).await,
