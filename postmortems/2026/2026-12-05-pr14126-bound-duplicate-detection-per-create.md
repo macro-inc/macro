@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14126
 title: "fix(task-dedup): bound duplicate detection per create"
 date: 2026-12-05
 area: "task-dedup"
@@ -48,7 +48,7 @@ source: written
 
 # fix(task-dedup): bound duplicate detection per create
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-05.
+[#14126](https://github.com/macro-inc/macro/pull/14126), merged 2026-12-05.
 
 ## Symptom
 
