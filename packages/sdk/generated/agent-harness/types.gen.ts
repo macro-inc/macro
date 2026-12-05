@@ -774,6 +774,7 @@ export type AgentSessionResponse = {
      */
     threadId?: string | null;
     threadParent?: null | MessageParent;
+    workStatus?: null | WorkStatusReport;
     /**
      * The directory the session's harness runs in on its runtime.
      */
@@ -3315,6 +3316,16 @@ export type SetAgentSessionArchivedRequest = {
     archived: boolean;
 };
 
+/**
+ * The work status to report.
+ */
+export type SetWorkStatusRequest = {
+    /**
+     * Where the requested work stands.
+     */
+    status: WorkStatus;
+};
+
 export type SharePermissionV2 = {
     /**
      * The channel share permissions for the item
@@ -3597,6 +3608,25 @@ export type WithAgentSessionId = {
      * The session id.
      */
     id: string;
+};
+
+/**
+ * Where the requested work stands.
+ */
+export type WorkStatus = 'working' | 'needs_you' | 'done';
+
+/**
+ * A session's work status and when its agent reported it.
+ */
+export type WorkStatusReport = {
+    /**
+     * When it was reported.
+     */
+    at: string;
+    /**
+     * The reported status.
+     */
+    status: WorkStatus;
 };
 
 export type GetAgentAutoArchivePreferencesData = {
@@ -5225,6 +5255,37 @@ export type PresentSessionViewResponses = {
 };
 
 export type PresentSessionViewResponse = PresentSessionViewResponses[keyof PresentSessionViewResponses];
+
+export type SetAgentSessionWorkStatusData = {
+    body: SetWorkStatusRequest;
+    path: {
+        /**
+         * ID of the agent session
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/agent-sessions/{session_id}/work-status';
+};
+
+export type SetAgentSessionWorkStatusErrors = {
+    400: string;
+    401: string;
+    /**
+     * the credential is not this session's own code execution
+     */
+    403: string;
+    404: string;
+    500: string;
+};
+
+export type SetAgentSessionWorkStatusError = SetAgentSessionWorkStatusErrors[keyof SetAgentSessionWorkStatusErrors];
+
+export type SetAgentSessionWorkStatusResponses = {
+    200: WorkStatusReport;
+};
+
+export type SetAgentSessionWorkStatusResponse = SetAgentSessionWorkStatusResponses[keyof SetAgentSessionWorkStatusResponses];
 
 export type ListCodingAgentsData = {
     body?: never;

@@ -70,6 +70,7 @@ export class CodeExecution extends MacroEntity<ExecutionRecord> {
    * execution may report its status; any other credential is refused.
    *
    * @write
+   * @mcp-exclude Needs the CodeExecution of a running program.
    */
   async setWorkStatus(status: WorkStatus): Promise<SessionWorkStatus> {
     return unwrap(

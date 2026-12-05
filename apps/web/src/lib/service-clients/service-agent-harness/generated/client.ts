@@ -90,6 +90,7 @@ import type {
   SessionAutoArchiveResponse,
   SessionPullRequestsResponse,
   SetAgentSessionArchivedRequest,
+  SetWorkStatusRequest,
   SharePermissionV2,
   StartFreshAgentConversationRequest,
   UiCommandOutcome,
@@ -98,6 +99,7 @@ import type {
   Voice,
   WarmAgentSessionRequest,
   WarmAgentSessionResponse,
+  WorkStatusReport,
 } from './schemas';
 
 /**
@@ -4193,6 +4195,87 @@ export const presentSessionView = async (
     status: res.status,
     headers: res.headers,
   } as presentSessionViewResponse;
+};
+
+/**
+ * @summary Report where the work this session was asked to do stands. Only the session's own code
+execution may: its credential's validated invocation must belong to this session, so a
+person's token, or another session's, is refused.
+ */
+export type setAgentSessionWorkStatusResponse200 = {
+  data: WorkStatusReport;
+  status: 200;
+};
+
+export type setAgentSessionWorkStatusResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type setAgentSessionWorkStatusResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type setAgentSessionWorkStatusResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type setAgentSessionWorkStatusResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type setAgentSessionWorkStatusResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type setAgentSessionWorkStatusResponseSuccess =
+  setAgentSessionWorkStatusResponse200 & {
+    headers: Headers;
+  };
+export type setAgentSessionWorkStatusResponseError = (
+  | setAgentSessionWorkStatusResponse400
+  | setAgentSessionWorkStatusResponse401
+  | setAgentSessionWorkStatusResponse403
+  | setAgentSessionWorkStatusResponse404
+  | setAgentSessionWorkStatusResponse500
+) & {
+  headers: Headers;
+};
+
+export type setAgentSessionWorkStatusResponse =
+  | setAgentSessionWorkStatusResponseSuccess
+  | setAgentSessionWorkStatusResponseError;
+
+export const getSetAgentSessionWorkStatusUrl = (sessionId: string) => {
+  return `/agent-sessions/${sessionId}/work-status`;
+};
+
+export const setAgentSessionWorkStatus = async (
+  sessionId: string,
+  setWorkStatusRequest: SetWorkStatusRequest,
+  options?: RequestInit
+): Promise<setAgentSessionWorkStatusResponse> => {
+  const res = await fetch(getSetAgentSessionWorkStatusUrl(sessionId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(setWorkStatusRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setAgentSessionWorkStatusResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setAgentSessionWorkStatusResponse;
 };
 
 /**

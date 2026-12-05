@@ -181,7 +181,7 @@ describe('AgentSession', () => {
   });
 
   test('a session with no reported work status reads undefined', async () => {
-    globalThis.fetch = (async () => Response.json(session)) as typeof fetch;
+    globalThis.fetch = (async (_input) => Response.json(session)) as typeof fetch;
     const macro = new Macro({
       token: 'user-token',
       hosts: { 'agent-harness': 'https://agent.example.test' },

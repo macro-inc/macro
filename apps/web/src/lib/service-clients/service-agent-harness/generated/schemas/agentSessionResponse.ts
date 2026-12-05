@@ -16,6 +16,7 @@ import type { AgentSessionResponseTaskId } from './agentSessionResponseTaskId';
 import type { AgentSessionResponseThreadChannelId } from './agentSessionResponseThreadChannelId';
 import type { AgentSessionResponseThreadId } from './agentSessionResponseThreadId';
 import type { AgentSessionResponseThreadParent } from './agentSessionResponseThreadParent';
+import type { AgentSessionResponseWorkStatus } from './agentSessionResponseWorkStatus';
 import type { SandboxSize } from './sandboxSize';
 import type { SessionStatusDto } from './sessionStatusDto';
 import type { TriggerOrigin } from './triggerOrigin';
@@ -82,6 +83,7 @@ channel thread. Derived from `thread_parent`. */
   /** The root message of the thread the session was created from, if any. */
   threadId?: AgentSessionResponseThreadId;
   threadParent?: AgentSessionResponseThreadParent;
+  workStatus?: AgentSessionResponseWorkStatus;
   /** The directory the session's harness runs in on its runtime. */
   workspace: string;
 }
