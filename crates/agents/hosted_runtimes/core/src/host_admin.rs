@@ -218,6 +218,9 @@ pub enum HostCommand {
         settings: HostSettings,
         /// The host's name as the operator typed it.
         confirm: String,
+        /// Check the edit and answer the host as it would be; change
+        /// nothing.
+        dry_run: bool,
     },
 }
 
@@ -253,6 +256,11 @@ pub enum HostOutcome {
     },
     /// The host as it now is (`Register`, `Edit`).
     Host {
+        /// The host.
+        host: HostState,
+    },
+    /// The host as the edit would leave it (`Edit` with `dry_run`).
+    WouldEdit {
         /// The host.
         host: HostState,
     },
@@ -338,12 +346,31 @@ impl<Repo: HostAdminRepo> HostAdmin<Repo> {
                 expected,
                 settings,
                 confirm,
+                dry_run,
             } => {
                 if confirm != host {
                     return Err(HostAdminError::Unconfirmed(host));
                 }
                 let name = HostName::try_new(&host)?;
                 let settings = settings.validate()?;
+                if dry_run {
+                    let mut state = self
+                        .repo
+                        .host_states()
+                        .await
+                        .map_err(HostAdminError::Storage)?
+                        .into_iter()
+                        .find(|state| state.name == name.as_str())
+                        .ok_or_else(|| HostAdminError::NotFound(host.clone()))?;
+                    if state.settings != expected {
+                        return Err(HostAdminError::Changed {
+                            host,
+                            current: Box::new(state.settings),
+                        });
+                    }
+                    state.settings = settings;
+                    return Ok(HostOutcome::WouldEdit { host: state });
+                }
                 match self
                     .repo
                     .set_host_settings(&name, &expected, &settings)
