@@ -89,6 +89,10 @@ pub struct ChannelComputer {
     /// rollout skips it this pass and counts nothing for it: what it runs is
     /// about to change.
     pub guest_busy: bool,
+    /// Its daemon is connected. One running and awake without it cannot take
+    /// an update: unless the rollout's own update is in flight on it, the
+    /// rollout skips it this pass and counts nothing for it.
+    pub daemon_connected: bool,
 }
 
 /// A channel's rollout of one release, as storage serializes its starts.
@@ -162,9 +166,10 @@ pub enum Disposition {
     /// try again after a backoff, and skip the computer
     /// after [`MAX_GUEST_REFUSALS`] in a row.
     GuestRefused,
-    /// The control plane refused it because the computer was not running:
-    /// not a try toward skipping it; it is deferred until it runs, then
-    /// retried after a backoff.
+    /// The control plane refused it because the computer was not running,
+    /// or an operator abandoned it before its guest started it: not a try
+    /// toward skipping it; it is deferred until it runs, then retried after
+    /// a backoff.
     Deferred,
     /// Something went wrong after the swap: try again after a backoff, and
     /// halt the channel when it pauses on rollback.
@@ -184,6 +189,7 @@ impl Disposition {
             RuntimeUpdateOutcome::Applied => Self::Applied,
             RuntimeUpdateOutcome::Busy | RuntimeUpdateOutcome::Expired => Self::Retry,
             RuntimeUpdateOutcome::Refused if attempt.deferred => Self::Deferred,
+            RuntimeUpdateOutcome::Abandoned => Self::Deferred,
             RuntimeUpdateOutcome::Refused => Self::GuestRefused,
             RuntimeUpdateOutcome::RolledBack | RuntimeUpdateOutcome::RollbackFailed => Self::Failed,
             RuntimeUpdateOutcome::NeedsOperator => Self::Held,
@@ -258,6 +264,9 @@ pub struct RolloutCounts {
     pub unstarted: usize,
     /// Left out this pass: their guest is running another runtime command.
     pub guest_busy: usize,
+    /// Left out this pass: running and awake, but their daemon is not
+    /// connected.
+    pub daemon_disconnected: usize,
 }
 
 /// One pass's decisions for a channel.
@@ -484,6 +493,15 @@ pub fn plan_rollout(
     let before = members.len();
     members.retain(|member| !member.computer.guest_busy || member.standing == Standing::InFlight);
     plan.counts.guest_busy = before - members.len();
+    // One awake whose daemon is gone could not take an update: it would sit
+    // unsettled to its deadline. It sits the pass out the same way.
+    let before = members.len();
+    members.retain(|member| {
+        !member.computer.ready
+            || member.computer.daemon_connected
+            || member.standing == Standing::InFlight
+    });
+    plan.counts.daemon_disconnected = before - members.len();
     members.sort_by_key(|member| member.computer.id.as_uuid());
 
     for member in &members {

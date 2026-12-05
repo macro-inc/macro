@@ -6061,6 +6061,9 @@
               }
             }
           },
+          "422": {
+            "description": "The body is invalid, including a `channel_type` that can't be created such as `public`."
+          },
           "500": {
             "description": "",
             "content": {
@@ -44315,8 +44318,8 @@
             "default": false
           },
           "channel_type": {
-            "$ref": "#/components/schemas/ChannelType",
-            "description": "Channel type."
+            "$ref": "#/components/schemas/CreateChannelType",
+            "description": "Channel type. Public channels can't be created."
           },
           "name": {
             "type": ["string", "null"],
@@ -44407,6 +44410,11 @@
             "description": "Token metadata."
           }
         }
+      },
+      "CreateChannelType": {
+        "type": "string",
+        "description": "Type of channel to create: private, direct message or team. Public\nchannels can't be created.",
+        "enum": ["private", "direct_message", "team"]
       },
       "CreateCrmCompanyRequest": {
         "type": "object",
