@@ -16,6 +16,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
   LiveKit out of `src/macro.ts` (`CALLS.md`).
 - `../sdk-docs`, `../sdk-mcp` and `crates/code_mode_assets` are generated at
   build time, never committed.
+- `CallRecord.sharePermissions()` reads the owner-only saved policy and returns user/channel handles; it does not infer grants from call-record metadata.
 - Human-session-only routes stay in the coverage exclusions.
 
 ## Checks

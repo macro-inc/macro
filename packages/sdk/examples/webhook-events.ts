@@ -43,6 +43,8 @@ const ALL_EVENTS = [
   'message.mentioned',
   'message.patched',
   'message.posted',
+  'message.reaction_added',
+  'message.reaction_removed',
 ] as const satisfies readonly EventName[];
 
 // Filled in once registration returns the signing secret; until then (i.e.
