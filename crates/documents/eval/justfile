@@ -14,3 +14,11 @@ replay:
 # Print a deck as ReadPresentation describes it, for writing cases.
 describe deck *args:
     cd {{ root }} && cargo run -q -p presentation_eval -- describe {{ deck }} {{ args }}
+
+# Run the render judge over the hand-labelled sample and report agreement.
+judge-agreement *args:
+    cd {{ root }} && cargo build -p presentation_eval && doppler run -p local -c lcl_personal -- target/debug/presentation_eval judge-agreement {{ args }}
+
+# Write the labelled sample's before/after slide PNGs into a directory, for labelling.
+label-renders out *args:
+    cd {{ root }} && cargo run -q -p presentation_eval -- label-renders --out {{ out }} {{ args }}

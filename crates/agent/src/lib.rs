@@ -50,5 +50,6 @@ pub use system_prompt::{PromptSection, SystemPrompt};
 pub use tool_adapter::{DynToolSetAdapter, ToolsetToolAdapter, normalize_request_schema};
 pub use tool_result_limit::{ReadToolResult, ToolResultLimit};
 
+pub use rig_core::OneOrMany;
 pub use rig_core::completion::CompletionError;
-pub use rig_core::message::Message;
+pub use rig_core::message::{ImageMediaType, Message, UserContent};

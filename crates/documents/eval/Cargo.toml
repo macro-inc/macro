@@ -9,6 +9,7 @@ agent = { path = "../../agent" }
 ai_toolset = { path = "../../ai_toolset" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+base64 = { workspace = true }
 ai_usage = { path = "../../ai_usage" }
 clap = { workspace = true }
 documents = { path = ".." }

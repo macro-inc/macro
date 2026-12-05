@@ -17142,6 +17142,7 @@ dependencies = [
  "ai_usage",
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "clap",
  "documents",
  "entity_access",

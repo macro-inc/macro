@@ -6,8 +6,11 @@ use clap::{Parser, Subcommand};
 use documents::inbound::toolset::{EditPresentation, ReadPresentation, RenderPresentation};
 use presentation_eval::cases::{DeckSource, load_suite, suite_paths};
 use presentation_eval::host::{DECK_ID, EvalHost};
+use presentation_eval::judge::DEFAULT_JUDGE_MODEL;
+use presentation_eval::labels::{agreement, write_renders};
 use presentation_eval::replay::{Golden, golden_path, replay};
 use presentation_eval::run::{RunOptions, run_cases};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -34,6 +37,28 @@ enum Command {
     Sizes,
     /// Run cases against a model.
     Run(RunOptions),
+    /// Write the judge's labelled sample as PNGs (changed slides, before and
+    /// after), for labelling by eye before the judge runs.
+    LabelRenders {
+        /// Directory for the PNGs.
+        #[arg(long)]
+        out: PathBuf,
+        /// Only items whose id contains this.
+        #[arg(long)]
+        only: Option<String>,
+    },
+    /// Run the render judge over the labelled sample and report agreement.
+    JudgeAgreement {
+        /// The judge's model.
+        #[arg(long, default_value = DEFAULT_JUDGE_MODEL)]
+        model: String,
+        /// Only items whose id contains this.
+        #[arg(long)]
+        only: Option<String>,
+        /// Write the report (JSON) here.
+        #[arg(long)]
+        report: Option<PathBuf>,
+    },
 }
 
 #[tokio::main]
@@ -44,6 +69,15 @@ async fn main() -> ExitCode {
         Command::Replay => replay_all().await,
         Command::Sizes => sizes().await,
         Command::Run(options) => run_cases(options).await,
+        Command::LabelRenders { out, only } => write_renders(&out, only.as_deref()).map(|n| {
+            eprintln!("wrote {n} slides to {}", out.display());
+            true
+        }),
+        Command::JudgeAgreement {
+            model,
+            only,
+            report,
+        } => judge_agreement(&model, only.as_deref(), report).await,
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -138,6 +172,18 @@ async fn sizes() -> anyhow::Result<bool> {
                 .map_err(|e| e.internal_error)?;
             println!("deck {}: full read {} chars", case.deck, out.content.len());
         }
+    }
+    Ok(true)
+}
+
+async fn judge_agreement(
+    model: &str,
+    only: Option<&str>,
+    report: Option<PathBuf>,
+) -> anyhow::Result<bool> {
+    let result = agreement(model, only).await?;
+    if let Some(path) = report {
+        std::fs::write(path, serde_json::to_string_pretty(&result)? + "\n")?;
     }
     Ok(true)
 }
