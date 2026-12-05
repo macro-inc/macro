@@ -207,3 +207,6 @@
 {"id":"case/break-line-break-before-semicolon","src":"export async function main({}: CodeContext) { while (true) { break\n; } }","expected":{"accepted":true}}
 {"id":"case/return-line-break-before-expression","src":"export async function main({}: CodeContext) { return\n1; }","expected":{"accepted":false,"code":"E-SEMI"}}
 {"id":"case/async-before-export","src":"async export function main({}: CodeContext) { }","expected":{"accepted":false,"code":"E-TOPLEVEL"}}
+{"id":"case/arrow-default-nonnull-division","src":"export async function main({}: CodeContext) { const b = { x: 1, delete: 2 }; const f = (a = b! / 2) => a; }","expected":{"accepted":true}}
+{"id":"case/arrow-default-keyword-property-division","src":"export async function main({}: CodeContext) { const b = { x: 1, delete: 2 }; const f = (a = b.delete / 2) => a; }","expected":{"accepted":true}}
+{"id":"case/arrow-default-number-dot-division","src":"export async function main({}: CodeContext) { const b = { x: 1, delete: 2 }; const f = (a = 7. / 2) => a; }","expected":{"accepted":true}}
