@@ -11,9 +11,10 @@ use sqlx::{Pool, Postgres};
 use super::*;
 use email_core::{
     focus::{
-        ClassifierLane, ClassifyOutcome, DueDateExtractor, DueDateInput, FocusAnswers,
-        FocusClassifier, FocusClassifierError, FocusEnrollment, FocusNotifier, FocusQueries,
-        FocusQuestion, FocusService, FocusThread, FocusVerdict, ProfileSource, ThreadDates,
+        CheckOutcome, ClassifierLane, ClassifyOutcome, DueDateExtractor, DueDateInput,
+        FocusAnswers, FocusClassifier, FocusClassifierError, FocusEnrollment, FocusNotifier,
+        FocusQueries, FocusQuestion, FocusService, FocusThread, FocusVerdict, ProfileSource,
+        ThreadDates,
     },
     models::calendar_invitation::{CalendarInvitation, InvitationDateTime, InvitationMethod},
 };
@@ -217,6 +218,59 @@ async fn project_threads(pool: &Pool<Postgres>) -> Result<(), Report> {
     Ok(())
 }
 
+/// One page of the received phase of a full read.
+async fn page(
+    repo: &FocusPgRepository,
+    link_id: Uuid,
+    since: DateTime<Utc>,
+    after: Option<StaleCursor>,
+    limit: i64,
+) -> Result<StalePage, Report> {
+    repo.stale_threads(&StaleQuery {
+        link_id,
+        phase: StalePhase::Received,
+        since,
+        mail_since: None,
+        after,
+        limit,
+        recipients: None,
+    })
+    .await
+}
+
+/// Every thread the stale reads return, walked as the sweep walks them: each
+/// phase a page at a time, with the recipients a page read passed on.
+async fn walk(
+    repo: &FocusPgRepository,
+    link_id: Uuid,
+    since: DateTime<Utc>,
+    mail_since: Option<DateTime<Utc>>,
+    limit: i64,
+) -> Result<Vec<StaleThread>, Report> {
+    let mut threads = Vec::new();
+    for &phase in StalePhase::walk(mail_since.is_some()) {
+        let mut query = StaleQuery {
+            link_id,
+            phase,
+            since,
+            mail_since,
+            after: None,
+            limit,
+            recipients: None,
+        };
+        loop {
+            let page = repo.stale_threads(&query).await?;
+            threads.extend(page.threads.into_iter().map(|paged| paged.thread));
+            query.recipients = page.recipients.or(query.recipients.take());
+            let Some(next) = page.next else {
+                break;
+            };
+            query.after = Some(next);
+        }
+    }
+    Ok(threads)
+}
+
 async fn load_thread(
     repo: &FocusPgRepository,
     thread_id: Uuid,
@@ -320,8 +374,7 @@ async fn stale_threads_cover_enabled_inbox_signal_mail_in_the_window(
     let repo = FocusPgRepository(pool);
     let since = Utc::now() - Duration::days(30);
     let stale = async |limit| -> Result<Vec<Uuid>, Report> {
-        Ok(repo
-            .stale_threads(OWNER_LINK, since, None, None, limit)
+        Ok(walk(&repo, OWNER_LINK, since, None, limit)
             .await?
             .into_iter()
             .map(|stale| stale.thread_id)
@@ -329,10 +382,9 @@ async fn stale_threads_cover_enabled_inbox_signal_mail_in_the_window(
     };
 
     assert_eq!(stale(10).await?, vec![INVOICE, BULK]);
-    assert_eq!(stale(1).await?, vec![INVOICE]);
     // Each inbox has its own: the other inbox holds only its thread.
     assert_eq!(
-        repo.stale_threads(OTHER_LINK, since, None, None, 10)
+        walk(&repo, OTHER_LINK, since, None, 10)
             .await?
             .into_iter()
             .map(|stale| stale.thread_id)
@@ -340,27 +392,26 @@ async fn stale_threads_cover_enabled_inbox_signal_mail_in_the_window(
         vec![OTHER_THREAD]
     );
     assert!(
-        repo.stale_threads(Uuid::new_v4(), since, None, None, 10)
+        walk(&repo, Uuid::new_v4(), since, None, 10)
             .await?
             .is_empty()
     );
 
-    // Each page starts past the last thread of the one before.
-    let first = repo.stale_threads(OWNER_LINK, since, None, None, 1).await?;
-    let second = repo
-        .stale_threads(OWNER_LINK, since, None, first.last().copied(), 1)
-        .await?;
+    // Each page starts past the last thread of the one before, and the
+    // walk reads them all a page at a time.
+    let first = page(&repo, OWNER_LINK, since, None, 1).await?;
+    assert_eq!(first.scanned, 1);
+    let next = first.next.expect("a full page goes on");
+    let second = page(&repo, OWNER_LINK, since, Some(next), 1).await?;
+    assert_ne!(second.next, first.next);
     assert_eq!(
-        second
-            .iter()
+        walk(&repo, OWNER_LINK, since, None, 1)
+            .await?
+            .into_iter()
             .map(|stale| stale.thread_id)
             .collect::<Vec<_>>(),
-        vec![BULK]
+        vec![INVOICE, BULK]
     );
-    let third = repo
-        .stale_threads(OWNER_LINK, since, None, second.last().copied(), 1)
-        .await?;
-    assert!(third.is_empty());
     // Classified at an older message: still stale. At the latest: done.
     let thread = load_thread(&repo, INVOICE).await?.unwrap();
     repo.save(&record(INVOICE, FIRST_MESSAGE, thread.messages[0].at, 50))
@@ -485,13 +536,9 @@ async fn threads_with_the_same_latest_mail_do_not_fall_between_pages(
     )
     .execute(&pool)
     .await?;
-    let first = repo.stale_threads(OWNER_LINK, since, None, None, 1).await?;
-    let second = repo
-        .stale_threads(OWNER_LINK, since, None, first.last().copied(), 1)
-        .await?;
-    let mut both = first
+    let mut both = walk(&repo, OWNER_LINK, since, None, 1)
+        .await?
         .iter()
-        .chain(&second)
         .map(|stale| stale.thread_id)
         .collect::<Vec<_>>();
     both.sort_unstable();
@@ -923,9 +970,7 @@ async fn a_thread_of_only_sent_mail_stays_out(pool: Pool<Postgres>) -> Result<()
 
     let inbox = repo.thread_inbox(ONLY_SENT).await?.expect("thread");
     assert!(!inbox.inbox_visible);
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 100)
-        .await?;
+    let stale = walk(&repo, OWNER_LINK, since, None, 100).await?;
     assert!(!stale.iter().any(|stale| stale.thread_id == ONLY_SENT));
     // Failing the classifier proves it was never asked.
     let worker = worker(&repo, Err(FocusClassifierError::Rejected));
@@ -1467,8 +1512,7 @@ async fn a_reschedule_reaches_focus_from_outside_the_signal_inbox(
     assert_eq!(file.messages[0].calendar_part, Some(CalendarPart::Unparsed));
 
     // The sweep finds only the change; the others have no reason to be read.
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 100)
+    let stale = walk(&repo, OWNER_LINK, since, None, 100)
         .await?
         .into_iter()
         .map(|stale| stale.thread_id)
@@ -1623,9 +1667,7 @@ async fn read_at(
 
 async fn is_stale(repo: &FocusPgRepository, thread: Uuid) -> Result<bool, Report> {
     let since = Utc::now() - Duration::days(30);
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 100)
-        .await?;
+    let stale = walk(repo, OWNER_LINK, since, None, 100).await?;
     Ok(stale.iter().any(|stale| stale.thread_id == thread))
 }
 
@@ -2275,9 +2317,7 @@ async fn mail_from_a_recent_contact_is_found_and_pinned_outside_the_signal_inbox
     // No event covers mail from before an inbox was enabled: the sweep finds it.
     let thread = load_thread(&repo, RECENT_CONTACT).await?.expect("thread");
     assert!(!thread.is_signal);
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 100)
-        .await?;
+    let stale = walk(&repo, OWNER_LINK, since, None, 100).await?;
     assert!(stale.iter().any(|stale| stale.thread_id == RECENT_CONTACT));
 
     let worker = worker(
@@ -2311,8 +2351,7 @@ async fn a_read_of_recent_mail_leaves_older_threads_but_signal_ones(
     let now = Utc::now();
     let since = now - Duration::days(30);
     let stale = async |mail_since| -> Result<Vec<Uuid>, Report> {
-        Ok(repo
-            .stale_threads(OWNER_LINK, since, mail_since, None, 100)
+        Ok(walk(&repo, OWNER_LINK, since, mail_since, 100)
             .await?
             .into_iter()
             .map(|stale| stale.thread_id)
@@ -2444,14 +2483,26 @@ async fn only_sent_mail_makes_noise_a_recent_contact(pool: Pool<Postgres>) -> Re
             Ok::<_, Report>(())
         }
     };
+    // The walks above recorded the newsletter as checked; the owner writing to
+    // its sender is what has it read again without new mail.
+    let wrote = || async {
+        repo.recheck_senders(
+            OWNER_LINK,
+            &["weekly@numbers.example".to_owned()],
+            Utc::now() - Duration::days(30),
+        )
+        .await
+    };
     note(
         "00000000-0000-0000-0000-00000000f652",
         30 + RECENT_CONTACT_DAYS + 5,
         false,
     )
     .await?;
+    wrote().await?;
     assert!(!is_stale(&repo, NOISE).await?, "sent before the look-back");
     note("00000000-0000-0000-0000-00000000f653", 2, true).await?;
+    wrote().await?;
     assert!(!is_stale(&repo, NOISE).await?, "only drafted");
     note(
         "00000000-0000-0000-0000-00000000f654",
@@ -2459,6 +2510,14 @@ async fn only_sent_mail_makes_noise_a_recent_contact(pool: Pool<Postgres>) -> Re
         false,
     )
     .await?;
+    assert!(
+        !is_stale(&repo, NOISE).await?,
+        "checked, until the owner's write is seen"
+    );
+    assert!(
+        wrote().await?.iter().any(|t| t.thread_id == NOISE),
+        "every checked thread from the sender is read again"
+    );
     assert!(is_stale(&repo, NOISE).await?, "sent within the look-back");
     Ok(())
 }
@@ -2582,9 +2641,7 @@ async fn rows_from_an_older_rule_read_right_and_are_decided_again_without_the_cl
     assert!(stored.needs_reply && !stored.needs_follow_up);
 
     // The sweep finds it even though its latest message was classified.
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 10)
-        .await?;
+    let stale = walk(&repo, OWNER_LINK, since, None, 10).await?;
     assert!(stale.iter().any(|stale| stale.thread_id == INVOICE));
 
     // Failing the classifier proves it was never asked.
@@ -2604,9 +2661,7 @@ async fn rows_from_an_older_rule_read_right_and_are_decided_again_without_the_cl
     let classified = classified.expect("stored");
     assert_eq!(classified.rule_version, FOCUS_RULE_VERSION);
     assert_eq!(classified.model, "jev-earlier");
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 10)
-        .await?;
+    let stale = walk(&repo, OWNER_LINK, since, None, 10).await?;
     assert!(!stale.iter().any(|stale| stale.thread_id == INVOICE));
     assert_eq!(
         worker.classify_thread(INVOICE).await?,
@@ -2634,9 +2689,7 @@ async fn a_row_from_an_older_rule_is_swept_even_outside_the_signal_inbox(
     repo.save(&record(NOISE, latest.id, latest.at, 40)).await?;
 
     // Under the current rule there is nothing to do for it.
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 100)
-        .await?;
+    let stale = walk(&repo, OWNER_LINK, since, None, 100).await?;
     assert!(!stale.iter().any(|stale| stale.thread_id == NOISE));
 
     sqlx::query!(
@@ -2645,9 +2698,7 @@ async fn a_row_from_an_older_rule_is_swept_even_outside_the_signal_inbox(
     )
     .execute(&pool)
     .await?;
-    let stale = repo
-        .stale_threads(OWNER_LINK, since, None, None, 100)
-        .await?;
+    let stale = walk(&repo, OWNER_LINK, since, None, 100).await?;
     assert!(stale.iter().any(|stale| stale.thread_id == NOISE));
     Ok(())
 }
@@ -3051,5 +3102,326 @@ async fn a_messages_date_header_is_read_for_its_offset(pool: Pool<Postgres>) -> 
         Some("Wed, 7 Oct 2026 21:00:00 -0500")
     );
     assert_eq!(thread.messages[1].date_header, None);
+    Ok(())
+}
+
+/// A walk as [`walk`] makes it, with how many threads its pages ruled out.
+async fn walk_ruling_out(
+    repo: &FocusPgRepository,
+    since: DateTime<Utc>,
+) -> Result<(Vec<Uuid>, usize), Report> {
+    walk_with_recipients(repo, since, None).await
+}
+
+/// [`walk_ruling_out`], its first page given `recipients` as if an earlier
+/// page had read them.
+async fn walk_with_recipients(
+    repo: &FocusPgRepository,
+    since: DateTime<Utc>,
+    mut recipients: Option<OwnerRecipients>,
+) -> Result<(Vec<Uuid>, usize), Report> {
+    let mut threads = Vec::new();
+    let mut ruled_out = 0;
+    for &phase in StalePhase::walk(false) {
+        let mut query = StaleQuery {
+            link_id: OWNER_LINK,
+            phase,
+            since,
+            mail_since: None,
+            after: None,
+            limit: 2,
+            recipients: None,
+        };
+        loop {
+            query.recipients = recipients.take();
+            let page = repo.stale_threads(&query).await?;
+            threads.extend(page.threads.iter().map(|paged| paged.thread.thread_id));
+            ruled_out += page.ruled_out;
+            recipients = page.recipients.or(query.recipients.take());
+            let Some(next) = page.next else {
+                break;
+            };
+            query.after = Some(next);
+        }
+    }
+    Ok((threads, ruled_out))
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("email_focus", "email_focus_waiting")
+    )
+)]
+async fn a_walk_records_what_it_rules_out_and_reads_it_again_only_once_it_changes(
+    pool: Pool<Postgres>,
+) -> Result<(), Report> {
+    project_threads(&pool).await?;
+    let repo = FocusPgRepository(pool.clone());
+    let since = Utc::now() - Duration::days(30);
+
+    let (first, ruled_out) = walk_ruling_out(&repo, since).await?;
+    assert!(ruled_out > 0 && !first.contains(&NOISE));
+    let recorded = sqlx::query_scalar!(
+        "SELECT count(*) AS \"n!\" FROM email_thread_focus_checks WHERE outcome = 'ruled_out'"
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(usize::try_from(recorded)?, ruled_out);
+
+    // As after a restart: nothing ruled out is read again, and what still
+    // needs the service's check comes back as before.
+    assert_eq!(walk_ruling_out(&repo, since).await?, (first.clone(), 0));
+
+    // Each change to what the check saw reads the thread again, once: new
+    // mail, the signal or inbox bit, the rule, the check coming due, and
+    // mail removed so the thread's latest moved back.
+    for change in 0..6_i32 {
+        sqlx::query!(
+            "UPDATE email_thread_focus_checks
+             SET checked_latest_at = checked_latest_at
+                     - CASE WHEN $2 = 0 THEN INTERVAL '1 second' ELSE INTERVAL '0' END
+                     + CASE WHEN $2 = 5 THEN INTERVAL '1 second' ELSE INTERVAL '0' END,
+                 is_signal = is_signal <> ($2 = 1),
+                 inbox_visible = inbox_visible <> ($2 = 2),
+                 rule_version = rule_version - ($2 = 3)::int::int2,
+                 recheck_at = CASE WHEN $2 = 4 THEN now() - INTERVAL '1 second' ELSE recheck_at END
+             WHERE thread_id = $1",
+            NOISE,
+            change,
+        )
+        .execute(&pool)
+        .await?;
+        assert_eq!(
+            walk_ruling_out(&repo, since).await?,
+            (first.clone(), 1),
+            "change {change}"
+        );
+        assert_eq!(
+            walk_ruling_out(&repo, since).await?,
+            (first.clone(), 0),
+            "change {change}"
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("email_focus", "email_focus_waiting")
+    )
+)]
+async fn a_thread_with_more_received_mail_than_the_walk_reads_is_kept(
+    pool: Pool<Postgres>,
+) -> Result<(), Report> {
+    project_threads(&pool).await?;
+    let repo = FocusPgRepository(pool.clone());
+    let since = Utc::now() - Duration::days(30);
+    // The stranger's noise, up to as many received messages as the walk
+    // reads of a thread: still ruled out. (The thread row is left as
+    // projected: the labels that file it under Updates are on its first
+    // message only.)
+    for older in 1..INBOUND_PROBE_LIMIT {
+        insert_message_from(
+            &pool,
+            NOISE,
+            STRANGER,
+            false,
+            Utc::now() - Duration::days(2) - Duration::minutes(older),
+        )
+        .await?;
+    }
+    let (threads, _) = walk_ruling_out(&repo, since).await?;
+    assert!(!threads.contains(&NOISE));
+
+    // One more is more than the walk reads: the service judges the thread.
+    let now = Utc::now();
+    insert_message_from(&pool, NOISE, STRANGER, false, now).await?;
+    sqlx::query!(
+        "UPDATE email_threads SET latest_inbound_message_ts = $2 WHERE id = $1",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    let (threads, _) = walk_ruling_out(&repo, since).await?;
+    assert!(threads.contains(&NOISE));
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("email_focus"))
+)]
+async fn a_check_records_the_mail_last_read_even_if_older(
+    pool: Pool<Postgres>,
+) -> Result<(), Report> {
+    let repo = FocusPgRepository(pool.clone());
+    let at = Utc::now() - Duration::hours(1);
+    let check = |latest_at, outcome| FocusCheck {
+        thread_id: INVOICE,
+        latest_at,
+        is_signal: true,
+        inbox_visible: true,
+        read_at: Utc::now(),
+        outcome,
+    };
+    let outcome = || async {
+        sqlx::query_scalar!(
+            "SELECT outcome FROM email_thread_focus_checks WHERE thread_id = $1",
+            INVOICE
+        )
+        .fetch_one(&pool)
+        .await
+    };
+    repo.record_check(&check(at, CheckOutcome::NotSignal))
+        .await?;
+    // Removed mail moves a thread's latest back: the check follows, or the
+    // stale read would find it mismatched on every sweep. A late check of
+    // mail since replaced lands too, and only leaves the thread stale.
+    repo.record_check(&check(at - Duration::minutes(5), CheckOutcome::Missing))
+        .await?;
+    assert_eq!(outcome().await?, "missing");
+    repo.record_check(&check(at + Duration::minutes(5), CheckOutcome::Rejected))
+        .await?;
+    assert_eq!(outcome().await?, "rejected");
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("email_focus", "email_focus_waiting")
+    )
+)]
+async fn the_owner_writing_rechecks_only_that_sender_s_threads_ruled_out(
+    pool: Pool<Postgres>,
+) -> Result<(), Report> {
+    project_threads(&pool).await?;
+    let repo = FocusPgRepository(pool.clone());
+    let since = Utc::now() - Duration::days(30);
+    let (first, _) = walk_ruling_out(&repo, since).await?;
+    let sender = |email: &str| vec![email.to_owned()];
+    let rechecked =
+        |threads: Vec<StaleThread>| threads.into_iter().map(|t| t.thread_id).collect::<Vec<_>>();
+
+    // The owner's own address and mail checked before `since` read nothing.
+    assert!(
+        repo.recheck_senders(OWNER_LINK, &sender("owner@acme.example"), since)
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.recheck_senders(
+            OWNER_LINK,
+            &sender("weekly@numbers.example"),
+            Utc::now() + Duration::days(1)
+        )
+        .await?
+        .is_empty()
+    );
+    // Nor does another inbox's contact of the same address.
+    assert!(
+        repo.recheck_senders(OTHER_LINK, &sender("weekly@numbers.example"), since)
+            .await?
+            .is_empty()
+    );
+
+    // A check that didn't rule the thread out on its mail stays.
+    sqlx::query!(
+        "UPDATE email_thread_focus_checks SET outcome = 'up_to_date' WHERE thread_id = $1",
+        CALENDAR_FILE
+    )
+    .execute(&pool)
+    .await?;
+    let threads = rechecked(
+        repo.recheck_senders(OWNER_LINK, &sender("weekly@numbers.example"), since)
+            .await?,
+    );
+    assert!(threads.contains(&NOISE) && !threads.contains(&CALENDAR_FILE));
+    // Writing again stamps the checks again, though already due.
+    assert_eq!(
+        rechecked(
+            repo.recheck_senders(OWNER_LINK, &sender("weekly@numbers.example"), since)
+                .await?
+        ),
+        threads
+    );
+    // The next walk reads them again.
+    let (again, ruled_out) = walk_ruling_out(&repo, since).await?;
+    assert_eq!((again, ruled_out), (first, threads.len()));
+
+    // Nor does a check of the thread as read before the owner's write.
+    let read_at = Utc::now() - Duration::minutes(1);
+    let latest_at = sqlx::query_scalar!(
+        "SELECT checked_latest_at FROM email_thread_focus_checks WHERE thread_id = $1",
+        NOISE
+    )
+    .fetch_one(&pool)
+    .await?;
+    let made_due = repo
+        .recheck_senders(OWNER_LINK, &sender("weekly@numbers.example"), since)
+        .await?;
+    assert!(made_due.iter().any(|t| t.thread_id == NOISE));
+    repo.record_check(&FocusCheck {
+        thread_id: NOISE,
+        latest_at,
+        is_signal: false,
+        inbox_visible: true,
+        read_at,
+        outcome: CheckOutcome::NotSignal,
+    })
+    .await?;
+    let due = sqlx::query_scalar!(
+        r#"SELECT recheck_at <= now() AS "due!" FROM email_thread_focus_checks WHERE thread_id = $1"#,
+        NOISE
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(due);
+
+    // A read that began before the owner's write doesn't put the check back.
+    sqlx::query!(
+        "UPDATE email_thread_focus_checks
+         SET recheck_at = now(), checked_at = now() + interval '1 hour'
+         WHERE thread_id = $1",
+        NOISE
+    )
+    .execute(&pool)
+    .await?;
+    walk_ruling_out(&repo, since).await?;
+    let due = sqlx::query_scalar!(
+        r#"SELECT recheck_at <= now() AS "due!" FROM email_thread_focus_checks WHERE thread_id = $1"#,
+        NOISE
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(due);
+
+    // Nor does a page using recipients read before the write.
+    sqlx::query!(
+        "UPDATE email_thread_focus_checks
+         SET recheck_at = now(), checked_at = now() - interval '30 minutes'
+         WHERE thread_id = $1",
+        NOISE
+    )
+    .execute(&pool)
+    .await?;
+    let read_before = OwnerRecipients {
+        contact_ids: Vec::new(),
+        read_at: Utc::now() - Duration::hours(1),
+    };
+    walk_with_recipients(&repo, since, Some(read_before)).await?;
+    let due = sqlx::query_scalar!(
+        r#"SELECT recheck_at <= now() AS "due!" FROM email_thread_focus_checks WHERE thread_id = $1"#,
+        NOISE
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(due);
     Ok(())
 }

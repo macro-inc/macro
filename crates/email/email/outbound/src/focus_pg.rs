@@ -10,10 +10,11 @@ use uuid::Uuid;
 
 use crate::invitation_pg;
 use email_core::focus::{
-    CalendarPart, FOCUS_RULE_VERSION, FocusAnswers, FocusCategory, FocusDates, FocusInbox,
-    FocusInboxOwner, FocusMail, FocusMessage, FocusRecord, FocusStore, ImportanceTrend,
-    RECENT_CONTACT_DAYS, SentNote, StaleThread, StoredClassification, ThreadFocus,
-    change_subject_pattern, importance_at,
+    CalendarPart, FOCUS_RULE_VERSION, FocusAnswers, FocusCategory, FocusCheck, FocusDates,
+    FocusInbox, FocusInboxOwner, FocusMail, FocusMessage, FocusRecord, FocusStore, ImportanceTrend,
+    OwnerRecipients, PagedThread, RECENT_CONTACT_DAYS, SentNote, StaleCursor, StalePage,
+    StalePhase, StaleQuery, StaleThread, StoredClassification, ThreadFocus, change_subject_pattern,
+    importance_at,
 };
 
 /// Most recent messages read per thread.
@@ -28,6 +29,23 @@ const SENT_NOTE_CHARS: i32 = 2_000;
 /// stops looking them up one message at a time and reads the owner's recent
 /// sent mail once instead: a mailing list is on every message through it.
 const ADDRESSED_PROBE_LIMIT: i64 = 200;
+/// The received messages `stale_threads` reads of one thread to rule it out.
+/// A thread with more is kept, for the service to judge from its own read.
+const INBOUND_PROBE_LIMIT: i64 = 100;
+/// How long a check holds without new mail, before up to as long again of
+/// jitter: the senders' history can change the decision with no new mail.
+const CHECK_LASTS: Duration = Duration::days(7);
+/// The messages read per sender when the owner writes to them.
+const RECHECK_SENDER_MESSAGES: i64 = 500;
+
+/// The phase as the stale read's SQL numbers it.
+fn phase_number(phase: StalePhase) -> i16 {
+    match phase {
+        StalePhase::Received => 0,
+        StalePhase::Sent => 1,
+        StalePhase::Signal => 2,
+    }
+}
 
 /// Focus storage on the Macro database.
 #[derive(Clone)]
@@ -204,6 +222,9 @@ impl FocusStore for FocusPgRepository {
         let Some(row) = sqlx::query!(
             r#"
             SELECT t.id, t.link_id, t.is_signal, t.inbox_visible, el.macro_id, el.email_address,
+                   GREATEST(t.latest_inbound_message_ts, t.latest_outbound_message_ts)
+                       AS latest_at,
+                   clock_timestamp() AS "read_at!",
                    -- The other users whose Focus tab lists the inbox, as
                    -- focus_thread_ids reads it for them: an index probe on
                    -- macro_user_links_link_idx, sorted and deduplicated in
@@ -274,6 +295,8 @@ impl FocusStore for FocusPgRepository {
             owner_email: row.email_address.to_lowercase(),
             is_signal: row.is_signal,
             inbox_visible: row.inbox_visible,
+            latest_at: row.latest_at,
+            read_at: row.read_at,
             classified,
         }))
     }
@@ -364,200 +387,490 @@ impl FocusStore for FocusPgRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    #[tracing::instrument(skip(self), fields(threads = tracing::field::Empty), err)]
-    async fn stale_threads(
-        &self,
-        link_id: Uuid,
-        since: DateTime<Utc>,
-        mail_since: Option<DateTime<Utc>>,
-        after: Option<StaleThread>,
-        limit: i64,
-    ) -> Result<Vec<StaleThread>, Report> {
-        // Its cost grows with the inbox's mail in the window, so bound it.
+    #[tracing::instrument(
+        skip(self, query),
+        fields(
+            link_id = %query.link_id,
+            phase = ?query.phase,
+            scanned = tracing::field::Empty,
+            stale = tracing::field::Empty,
+            ruled_out = tracing::field::Empty,
+            read_recipients = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn stale_threads(&self, query: &StaleQuery) -> Result<StalePage, Report> {
+        let since = query.since;
+        // The phase's lower bound: threads with mail from then on are read by
+        // the first two phases, and the signal phase reads the older ones.
+        let recent = query.mail_since.unwrap_or(since).max(since);
+        // Its cost grows with a page's mail, so bound it.
         let mut tx = self.0.begin().await?;
-        sqlx::query!("SET LOCAL statement_timeout = '30s'")
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
             .await?;
-        // `stale` reads the inbox's threads with mail in the window through
-        // its indexes on latest inbound and latest outbound time, row and
-        // all, and drops those already classified at their latest mail. A
-        // thread below the cursor has both times at or below it, so a later
-        // page starts each index range at the cursor. With `mail_since`, only
-        // threads with mail since then are read, plus signal threads through
-        // their own index, since a thread can turn signal without new mail.
+        // Planned for each page's own cursor: a generic plan can't tell a
+        // page inside a long timestamp tie, and may walk an index without
+        // the id tiebreak and sort the whole tie.
+        sqlx::query!("SET LOCAL plan_cache_mode = force_custom_plan")
+            .execute(&mut *tx)
+            .await?;
+        // `page` takes the phase's next `limit` threads through its index, in
+        // its order, whatever their state: what bounds the read. Each phase
+        // walks an index ending in id (Received
+        // `idx_email_threads_inbox_view_link_ts_id`), so a page inside a
+        // timestamp tie seeks to its cursor and stops at the limit.
+        // A later phase leaves out the threads an earlier one read.
+        //
+        // `stale` drops the threads classified at their latest mail under the
+        // current rule, and those whose check still holds: checked at the
+        // same latest mail, signal and inbox state and rule, and not yet due.
         // `kept` marks the threads the thread row alone keeps.
         //
         // The others are kept by their received mail, read once in `inbound`
         // for both checks: a calendar change, and a sender the owner has
-        // written to lately. Whether a sender is someone the owner wrote to
+        // written to lately. A thread with more received mail than
+        // `INBOUND_PROBE_LIMIT` is kept without reading the rest. Whether a sender is someone the owner wrote to
         // is decided once per distinct sender, not once per thread. A sender
         // named on few messages is looked up through them
         // (`ADDRESSED_PROBE_LIMIT`), stopping at the first the owner sent in
         // the look-back. A sender named on more, such as a mailing list,
         // which is both the sender and a recipient of all its mail, is looked
-        // up in the owner's recipients of the look-back instead, read once
-        // from `idx_email_messages_link_id_sent_date` and only when such a
-        // sender comes up. Each piece of mail is read once: the pages are
-        // seldom in memory when the hourly sweep comes round, and each read
-        // of them costs a page per message.
+        // up in the owner's recipients of the look-back instead: read from
+        // `idx_email_messages_link_id_sent_date` by the first page that needs
+        // them, returned once in `learned_recipients` with the time read, and
+        // passed back by the walk's later pages as $13 and $14.
+        //
+        // The threads ruled out are recorded as checked in the same
+        // statement; the rest come back for the service to check.
         let rows = sqlx::query!(
             r#"
-            WITH stale AS MATERIALIZED (
-                SELECT t.id, t.latest_at,
-                       COALESCE(
-                           t.is_signal
-                           OR t.latest_outbound_message_ts > t.latest_inbound_message_ts
-                           OR f.rule_version < $4,
-                           false
-                       ) AS kept
-                FROM (
-                    SELECT w.id, w.is_signal, w.inbox_visible,
-                           w.latest_inbound_message_ts, w.latest_outbound_message_ts,
-                           GREATEST(w.latest_inbound_message_ts, w.latest_outbound_message_ts)
-                               AS latest_at
+            WITH page AS MATERIALIZED (
+                (
+                    SELECT w.id, w.latest_inbound_message_ts AS key, w.is_signal,
+                           w.inbox_visible, w.latest_inbound_message_ts AS latest_in,
+                           w.latest_outbound_message_ts AS latest_out
                     FROM email_threads w
-                    WHERE w.link_id = $1
+                    WHERE $2::int2 = 0
+                      AND w.link_id = $1
                       AND w.inbox_visible
-                      AND w.latest_inbound_message_ts >= COALESCE($10::timestamptz, $2)
-                      AND w.latest_inbound_message_ts <= COALESCE($7, 'infinity'::timestamptz)
-                    UNION
-                    SELECT w.id, w.is_signal, w.inbox_visible,
-                           w.latest_inbound_message_ts, w.latest_outbound_message_ts,
-                           GREATEST(w.latest_inbound_message_ts, w.latest_outbound_message_ts)
+                      AND w.latest_inbound_message_ts IS NOT NULL
+                      AND w.latest_inbound_message_ts >= $4
+                      AND (w.latest_inbound_message_ts, w.id)
+                          < (COALESCE($5, 'infinity'::timestamptz),
+                             COALESCE($6, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                    ORDER BY w.latest_inbound_message_ts DESC, w.id DESC
+                    LIMIT $7
+                )
+                UNION ALL
+                (
+                    SELECT w.id, w.latest_outbound_message_ts, w.is_signal, w.inbox_visible,
+                           w.latest_inbound_message_ts, w.latest_outbound_message_ts
                     FROM email_threads w
-                    WHERE w.link_id = $1
-                      AND w.latest_outbound_message_ts >= COALESCE($10::timestamptz, $2)
-                      AND w.latest_outbound_message_ts <= COALESCE($7, 'infinity'::timestamptz)
-                    UNION
-                    SELECT w.id, w.is_signal, w.inbox_visible,
-                           w.latest_inbound_message_ts, w.latest_outbound_message_ts,
-                           GREATEST(w.latest_inbound_message_ts, w.latest_outbound_message_ts)
+                    WHERE $2::int2 = 1
+                      AND w.link_id = $1
+                      AND w.latest_outbound_message_ts IS NOT NULL
+                      AND w.latest_outbound_message_ts >= $4
+                      AND (w.latest_outbound_message_ts, w.id)
+                          < (COALESCE($5, 'infinity'::timestamptz),
+                             COALESCE($6, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                    ORDER BY w.latest_outbound_message_ts DESC, w.id DESC
+                    LIMIT $7
+                )
+                UNION ALL
+                (
+                    SELECT w.id, w.latest_inbound_message_ts, w.is_signal, w.inbox_visible,
+                           w.latest_inbound_message_ts, w.latest_outbound_message_ts
                     FROM email_threads w
-                    WHERE $10::timestamptz IS NOT NULL
+                    WHERE $2::int2 = 2
                       AND w.link_id = $1
                       AND w.inbox_visible
                       AND w.is_signal
-                      AND w.latest_inbound_message_ts >= $2
-                      AND w.latest_inbound_message_ts <= COALESCE($7, 'infinity'::timestamptz)
-                ) t
-                -- One primary-key lookup per thread: the fence keeps the
-                -- planner from hashing the whole table instead.
+                      AND w.latest_inbound_message_ts IS NOT NULL
+                      AND w.latest_inbound_message_ts >= $3
+                      AND w.latest_inbound_message_ts < $4
+                      AND (w.latest_inbound_message_ts, w.id)
+                          < (COALESCE($5, 'infinity'::timestamptz),
+                             COALESCE($6, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                    ORDER BY w.latest_inbound_message_ts DESC, w.id DESC
+                    LIMIT $7
+                )
+            ),
+            stale AS MATERIALIZED (
+                SELECT p.id, GREATEST(p.latest_in, p.latest_out) AS latest_at, p.is_signal,
+                       p.inbox_visible,
+                       COALESCE(
+                           p.is_signal OR p.latest_out > p.latest_in OR f.rule_version < $8,
+                           false
+                       ) AS kept
+                FROM page p
+                -- One primary-key lookup per thread each: the fences keep the
+                -- planner from hashing the whole tables instead.
                 LEFT JOIN LATERAL (
                     SELECT f.rule_version, f.classified_message_ts
                     FROM email_thread_focus f
-                    WHERE f.thread_id = t.id
+                    WHERE f.thread_id = p.id
                     OFFSET 0
                 ) f ON true
-                WHERE t.inbox_visible
-                  AND t.latest_inbound_message_ts IS NOT NULL
+                LEFT JOIN LATERAL (
+                    SELECT c.checked_latest_at, c.rule_version, c.is_signal, c.inbox_visible,
+                           c.recheck_at
+                    FROM email_thread_focus_checks c
+                    WHERE c.thread_id = p.id
+                    OFFSET 0
+                ) c ON true
+                WHERE p.inbox_visible
+                  AND p.latest_in IS NOT NULL
+                  AND CASE $2::int2
+                      WHEN 1 THEN p.latest_in < $4
+                      WHEN 2 THEN p.latest_out IS NULL OR p.latest_out < $4
+                      ELSE true
+                  END
                   AND (
                       f.classified_message_ts IS NULL
-                      OR f.rule_version < $4
-                      OR f.classified_message_ts < t.latest_at
+                      OR f.rule_version < $8
+                      OR f.classified_message_ts < GREATEST(p.latest_in, p.latest_out)
                   )
-                  AND (t.latest_at, t.id)
-                      < (COALESCE($7, 'infinity'::timestamptz),
-                         COALESCE($8, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                  AND (
+                      c.checked_latest_at IS NULL
+                      OR c.rule_version < $8
+                      -- Either way: removed mail moves the latest back.
+                      OR c.checked_latest_at <> GREATEST(p.latest_in, p.latest_out)
+                      OR c.is_signal <> p.is_signal
+                      OR c.inbox_visible <> p.inbox_visible
+                      OR c.recheck_at <= now()
+                  )
             ),
             inbound AS MATERIALIZED (
-                SELECT m.thread_id, m.from_contact_id,
-                       -- A calendar change. The service judges whether it is
-                       -- the latest message and its event isn't over; a new
-                       -- invite or an RSVP never gets this far.
-                       LOWER(m.subject) ~ $6
-                       OR EXISTS (
-                           SELECT 1 FROM email_message_calendar_invites i
-                           WHERE i.message_id = m.id
-                             AND (
-                                 i.snapshot->>'method' IN ('cancel', 'counter')
-                                 OR (
-                                     i.snapshot->>'method' = 'request'
-                                     AND i.snapshot->'sequence' > '0'::jsonb
-                                 )
-                             )
-                       ) AS is_change
+                -- At most `INBOUND_PROBE_LIMIT` + 1 received messages a
+                -- thread, in no order: a thread with more is kept unread.
+                SELECT s.id AS thread_id, m.from_contact_id, m.is_change
                 FROM stale s
-                JOIN email_messages m ON m.thread_id = s.id
+                CROSS JOIN LATERAL (
+                    SELECT m.from_contact_id,
+                           -- A calendar change. The service judges whether it
+                           -- is the latest message and its event isn't over; a
+                           -- new invite or an RSVP never gets this far.
+                           LOWER(m.subject) ~ $10
+                           OR EXISTS (
+                               SELECT 1 FROM email_message_calendar_invites i
+                               WHERE i.message_id = m.id
+                                 AND (
+                                     i.snapshot->>'method' IN ('cancel', 'counter')
+                                     OR (
+                                         i.snapshot->>'method' = 'request'
+                                         AND i.snapshot->'sequence' > '0'::jsonb
+                                     )
+                                 )
+                           ) AS is_change
+                    FROM email_messages m
+                    WHERE m.thread_id = s.id
+                      AND NOT m.is_sent
+                      AND NOT m.is_draft
+                    LIMIT $15::bigint + 1
+                ) m
                 WHERE NOT s.kept
-                  AND NOT m.is_sent
-                  AND NOT m.is_draft
             ),
             sent_recipient AS MATERIALIZED (
+                -- Each sent message's recipients by its primary key, fenced:
+                -- as a join, a misestimate could hash every recipient row.
                 SELECT DISTINCT r.contact_id
-                FROM email_messages sent
-                JOIN email_message_recipients r ON r.message_id = sent.id
-                WHERE sent.link_id = $1
-                  AND sent.is_sent
-                  AND NOT sent.is_draft
-                  AND sent.internal_date_ts >= $5
+                FROM (
+                    SELECT sent.id
+                    FROM email_messages sent
+                    WHERE sent.link_id = $1
+                      AND sent.is_sent
+                      AND NOT sent.is_draft
+                      AND sent.internal_date_ts >= $9
+                    OFFSET 0
+                ) sent
+                CROSS JOIN LATERAL (
+                    SELECT r.contact_id
+                    FROM email_message_recipients r
+                    WHERE r.message_id = sent.id
+                    OFFSET 0
+                ) r
             ),
-            recent_contact AS MATERIALIZED (
-                SELECT c.contact_id
+            sender AS MATERIALIZED (
+                SELECT c.contact_id,
+                       (
+                           SELECT count(*)
+                           FROM (
+                               SELECT 1 FROM email_message_recipients r
+                               WHERE r.contact_id = c.contact_id
+                               LIMIT $11::bigint + 1
+                           ) addressed
+                       ) > $11::bigint AS heavy
                 FROM (
                     SELECT DISTINCT from_contact_id AS contact_id
                     FROM inbound
                     WHERE from_contact_id IS NOT NULL
                 ) c
+            ),
+            recent_contact AS MATERIALIZED (
+                SELECT s.contact_id
+                FROM sender s
                 WHERE CASE
-                    WHEN (
-                        SELECT count(*)
-                        FROM (
-                            SELECT 1 FROM email_message_recipients r
-                            WHERE r.contact_id = c.contact_id
-                            LIMIT $9::bigint + 1
-                        ) addressed
-                    ) <= $9::bigint
                     -- Through the sender's few messages, each by its primary
                     -- key: a scalar per message, which no plan can turn into a
                     -- read of sent mail. As a join or an EXISTS, plans started
                     -- from the inbox's or everyone's sent mail instead.
+                    WHEN NOT s.heavy
                     THEN COALESCE((
                         SELECT true
                         FROM (
                             SELECT r.message_id FROM email_message_recipients r
-                            WHERE r.contact_id = c.contact_id
-                            LIMIT $9::bigint
+                            WHERE r.contact_id = s.contact_id
+                            LIMIT $11::bigint
                         ) addressed
                         WHERE (
                             SELECT sent.is_sent
                                    AND NOT sent.is_draft
-                                   AND sent.internal_date_ts >= $5
+                                   AND sent.internal_date_ts >= $9
                             FROM email_messages sent
                             WHERE sent.id = addressed.message_id
                         )
                         LIMIT 1
                     ), false)
-                    ELSE c.contact_id IN (SELECT contact_id FROM sent_recipient)
+                    WHEN $13::uuid[] IS NOT NULL THEN s.contact_id = ANY($13::uuid[])
+                    ELSE s.contact_id IN (SELECT contact_id FROM sent_recipient)
                 END
+            ),
+            learned AS MATERIALIZED (
+                SELECT CASE
+                    WHEN $13::uuid[] IS NULL AND EXISTS (SELECT 1 FROM sender WHERE heavy)
+                    THEN (SELECT COALESCE(array_agg(contact_id), '{}') FROM sent_recipient)
+                END AS contact_ids
+            ),
+            judged AS MATERIALIZED (
+                -- Each `IN` sits under an `OR`, so it stays one hashed set: as
+                -- a join, a generic plan rescanned `inbound` once per recent
+                -- contact.
+                SELECT s.id, s.latest_at, s.is_signal, s.inbox_visible,
+                       s.kept
+                       OR s.id IN (
+                           SELECT i.thread_id
+                           FROM inbound i
+                           WHERE i.is_change
+                              OR i.from_contact_id IN (SELECT contact_id FROM recent_contact)
+                       )
+                       -- Too much mail to read here: the service reads it.
+                       OR s.id IN (
+                           SELECT i.thread_id
+                           FROM inbound i
+                           GROUP BY i.thread_id
+                           HAVING count(*) > $15::bigint
+                       ) AS eligible
+                FROM stale s
+            ),
+            ruled_out AS (
+                INSERT INTO email_thread_focus_checks (
+                    thread_id, checked_latest_at, rule_version, is_signal, inbox_visible,
+                    outcome, recheck_at
+                )
+                SELECT j.id, j.latest_at, $8, j.is_signal, j.inbox_visible, 'ruled_out',
+                       now() + make_interval(secs => $12 * (1 + random()))
+                FROM judged j
+                WHERE NOT j.eligible
+                -- One lock order for writers racing on the same threads.
+                ORDER BY j.id
+                ON CONFLICT (thread_id) DO UPDATE SET
+                    checked_latest_at = EXCLUDED.checked_latest_at,
+                    rule_version = EXCLUDED.rule_version,
+                    is_signal = EXCLUDED.is_signal,
+                    inbox_visible = EXCLUDED.inbox_visible,
+                    outcome = EXCLUDED.outcome,
+                    checked_at = EXCLUDED.checked_at,
+                    recheck_at = EXCLUDED.recheck_at
+                -- Not a check made due after this read began, or after the
+                -- recipients it used were read. A check of an older latest
+                -- mail than the thread's is merely stale, so it may land.
+                WHERE email_thread_focus_checks.checked_at
+                    <= LEAST(now(), COALESCE($14::timestamptz, now()))
             )
-            SELECT s.id AS "id!", s.latest_at AS "latest_at!"
-            FROM stale s
-            WHERE s.kept
-               -- A calendar change, or a sender the owner has written to
-               -- lately. The service judges whether it really is a recent
-               -- contact; mail no event covers, such as an initial sync, only
-               -- arrives this way. Each `IN` sits under an `OR`, so it stays
-               -- one hashed set: as a join, a generic plan rescanned `inbound`
-               -- once per recent contact.
-               OR s.id IN (
-                   SELECT i.thread_id
-                   FROM inbound i
-                   WHERE i.is_change
-                      OR i.from_contact_id IN (SELECT contact_id FROM recent_contact)
-               )
-            ORDER BY s.latest_at DESC, s.id DESC
-            LIMIT $3
+            SELECT p.id AS "id!", p.key AS "key!",
+                   GREATEST(p.latest_in, p.latest_out) AS "latest_at!",
+                   -- NULL for a thread that needs nothing.
+                   j.eligible AS "eligible?",
+                   CASE WHEN row_number() OVER (ORDER BY p.key DESC, p.id DESC) = 1
+                        THEN (SELECT contact_ids FROM learned)
+                   END AS "learned_recipients?",
+                   now() AS "read_at!"
+            FROM page p
+            LEFT JOIN judged j ON j.id = p.id
+            ORDER BY p.key DESC, p.id DESC
             "#,
-            link_id,
+            query.link_id,
+            phase_number(query.phase),
             since,
-            limit,
+            recent,
+            query.after.map(|after| after.at),
+            query.after.map(|after| after.thread_id),
+            query.limit,
             FOCUS_RULE_VERSION,
             since - Duration::days(RECENT_CONTACT_DAYS),
             change_subject_pattern(),
-            after.map(|after| after.latest_at),
-            after.map(|after| after.thread_id),
             ADDRESSED_PROBE_LIMIT,
-            mail_since,
+            CHECK_LASTS.as_seconds_f64(),
+            query
+                .recipients
+                .as_ref()
+                .map(|recipients| recipients.contact_ids.as_slice()),
+            query
+                .recipients
+                .as_ref()
+                .map(|recipients| recipients.read_at),
+            INBOUND_PROBE_LIMIT,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        let full = i64::try_from(rows.len()).is_ok_and(|len| len >= query.limit);
+        let next = rows.last().filter(|_| full).map(|row| StaleCursor {
+            at: row.key,
+            thread_id: row.id,
+        });
+        let mut page = StalePage {
+            scanned: rows.len(),
+            next,
+            ..StalePage::default()
+        };
+        for row in rows {
+            if let Some(contact_ids) = row.learned_recipients {
+                page.recipients = Some(OwnerRecipients {
+                    contact_ids,
+                    read_at: row.read_at,
+                });
+            }
+            match row.eligible {
+                Some(true) => page.threads.push(PagedThread {
+                    thread: StaleThread {
+                        thread_id: row.id,
+                        latest_at: row.latest_at,
+                    },
+                    at: row.key,
+                }),
+                Some(false) => page.ruled_out += 1,
+                None => {}
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("scanned", page.scanned);
+        span.record("stale", page.threads.len());
+        span.record("ruled_out", page.ruled_out);
+        span.record("read_recipients", page.recipients.is_some());
+        Ok(page)
+    }
+
+    #[tracing::instrument(skip(self, check), fields(thread_id = %check.thread_id), err)]
+    async fn record_check(&self, check: &FocusCheck) -> Result<(), Report> {
+        let outcome: &'static str = check.outcome.into();
+        // One row, but a sweep or an owner's write can hold it: wait briefly.
+        let mut tx = self.0.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query!(
+            r#"
+            INSERT INTO email_thread_focus_checks (
+                thread_id, checked_latest_at, rule_version, is_signal, inbox_visible, outcome,
+                recheck_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7 * (1 + random())))
+            ON CONFLICT (thread_id) DO UPDATE SET
+                checked_latest_at = EXCLUDED.checked_latest_at,
+                rule_version = EXCLUDED.rule_version,
+                is_signal = EXCLUDED.is_signal,
+                inbox_visible = EXCLUDED.inbox_visible,
+                outcome = EXCLUDED.outcome,
+                checked_at = EXCLUDED.checked_at,
+                recheck_at = EXCLUDED.recheck_at
+            -- Not a check made due by the owner writing since the read. A
+            -- late write of older mail only leaves the thread stale.
+            WHERE email_thread_focus_checks.checked_at <= $8
+            "#,
+            check.thread_id,
+            check.latest_at,
+            FOCUS_RULE_VERSION,
+            check.is_signal,
+            check.inbox_visible,
+            outcome,
+            CHECK_LASTS.as_seconds_f64(),
+            check.read_at,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(
+        skip(self, senders),
+        fields(senders = senders.len(), threads = tracing::field::Empty),
+        err
+    )]
+    async fn recheck_senders(
+        &self,
+        link_id: Uuid,
+        senders: &[String],
+        since: DateTime<Utc>,
+    ) -> Result<Vec<StaleThread>, Report> {
+        let mut tx = self.0.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        // A bitmap of a list's every message would be read before the limit.
+        sqlx::query!("SET LOCAL enable_bitmapscan = off")
+            .execute(&mut *tx)
+            .await?;
+        // The senders' contacts through `idx_email_contacts_link_id_lower_email`,
+        // a bounded number of each one's messages through
+        // `idx_email_messages_from_contact_id`, then each thread's check by
+        // its primary key, locked in thread order like the stale read's
+        // writes. The checks are made due rather than deleted, and stamped
+        // even when already due, so a stale read or classification that read
+        // the thread before this write leaves them due.
+        let rows = sqlx::query!(
+            r#"
+            WITH due AS MATERIALIZED (
+                SELECT c.thread_id
+                FROM email_thread_focus_checks c
+                WHERE c.thread_id = ANY(ARRAY(
+                    SELECT DISTINCT m.thread_id
+                    FROM email_contacts ct
+                    CROSS JOIN LATERAL (
+                        SELECT m.thread_id
+                        FROM email_messages m
+                        WHERE m.from_contact_id = ct.id
+                        LIMIT $3
+                    ) m
+                    WHERE ct.link_id = $1
+                      AND LOWER(ct.email_address) = ANY($2::text[])
+                      -- The owner's own mail says nothing about a sender.
+                      AND LOWER(ct.email_address) <> (
+                          SELECT LOWER(el.email_address) FROM email_links el WHERE el.id = $1
+                      )
+                ))
+                  AND c.outcome IN ('ruled_out', 'not_signal')
+                  AND c.checked_latest_at >= $4
+                ORDER BY c.thread_id
+                FOR UPDATE
+            ),
+            rechecked AS (
+                UPDATE email_thread_focus_checks c
+                SET recheck_at = LEAST(c.recheck_at, now()), checked_at = clock_timestamp()
+                WHERE c.thread_id = ANY(ARRAY(SELECT thread_id FROM due))
+                RETURNING c.thread_id, c.checked_latest_at
+            )
+            SELECT thread_id, checked_latest_at
+            FROM rechecked
+            ORDER BY checked_latest_at DESC, thread_id DESC
+            "#,
+            link_id,
+            senders,
+            RECHECK_SENDER_MESSAGES,
+            since,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -566,8 +879,8 @@ impl FocusStore for FocusPgRepository {
         Ok(rows
             .into_iter()
             .map(|row| StaleThread {
-                thread_id: row.id,
-                latest_at: row.latest_at,
+                thread_id: row.thread_id,
+                latest_at: row.checked_latest_at,
             })
             .collect())
     }

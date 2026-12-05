@@ -11,13 +11,17 @@ use uuid::Uuid;
 
 use super::*;
 use crate::focus::models::{
-    CalendarPart, DueDateInput, FocusCategory, FocusInbox, FocusInboxOwner, FocusMail,
-    FocusMessage, FocusThread, SentNote, StoredClassification, ThreadDates,
+    CalendarPart, CheckOutcome, DueDateInput, FocusCategory, FocusCheck, FocusInbox,
+    FocusInboxOwner, FocusMail, FocusMessage, FocusThread, SentNote, StaleCursor, StalePage,
+    StalePhase, StaleQuery, StoredClassification, ThreadDates,
 };
 
 /// The owner of most test threads, and the one inbox they live in.
 const OWNER: &str = "owner@acme.example";
 const INBOX: Uuid = Uuid::from_u128(0xf0c5);
+
+/// An inbox and the senders the owner wrote to.
+type Recheck = (Uuid, Vec<String>);
 
 #[derive(Clone, Default)]
 struct FakeStore {
@@ -25,8 +29,15 @@ struct FakeStore {
     saved: Arc<Mutex<Vec<FocusRecord>>>,
     /// Refuse every save, as when a later message's result is already stored.
     refuse_saves: bool,
-    /// Stale threads and the inbox each is in, newest first.
+    /// The threads the stale read walks and the inbox each is in, newest
+    /// first. It leaves out those whose check covers their latest mail.
     stale: Arc<Mutex<Vec<(Uuid, StaleThread)>>>,
+    /// Threads the stale read rules out itself, recording them as checked.
+    noise: Arc<Mutex<HashSet<Uuid>>>,
+    /// The check recorded for each thread.
+    checks: Arc<Mutex<HashMap<Uuid, FocusCheck>>>,
+    /// The senders of each recheck, by inbox.
+    rechecks: Arc<Mutex<Vec<Recheck>>>,
     /// Inboxes holding Focus.
     focus_inboxes: Arc<Mutex<Vec<FocusInboxOwner>>>,
     /// Every connected inbox.
@@ -35,8 +46,15 @@ struct FakeStore {
     delegates: Arc<Mutex<HashMap<Uuid, Vec<MacroUserIdStr<'static>>>>>,
     /// Inboxes whose stale-thread reads fail, as one that times out does.
     failing_reads: Arc<Mutex<HashSet<Uuid>>>,
+    /// Stale threads the Sent phase reads; the Received phase reads the rest.
+    sent_phase: Arc<Mutex<HashSet<Uuid>>>,
+    /// A phase whose reads fail in every inbox.
+    failing_phase: Arc<Mutex<Option<StalePhase>>>,
     /// The inbox each stale-thread read was given.
     stale_reads: Arc<Mutex<Vec<Uuid>>>,
+    phase_reads: Arc<Mutex<Vec<StalePhase>>>,
+    /// Classifications saved before each stale read, in the order read.
+    saved_before_reads: Arc<Mutex<Vec<usize>>>,
     /// The `mail_since` each stale-thread read was given, by inbox.
     mail_since_reads: Arc<Mutex<Vec<(Uuid, Option<DateTime<Utc>>)>>>,
     mail_reads: Arc<Mutex<usize>>,
@@ -53,6 +71,17 @@ impl FakeStore {
             .get(&link_id)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// The thread's latest mail: as the stale read lists it, or its messages'.
+    fn latest_at(&self, thread: &FocusThread) -> Option<DateTime<Utc>> {
+        self.stale
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, stale)| stale.thread_id == thread.thread_id)
+            .map(|(_, stale)| stale.latest_at)
+            .or_else(|| thread.messages.iter().map(|message| message.at).max())
     }
 
     /// `inbox` with the users it is linked to now, as the database reads them.
@@ -79,6 +108,8 @@ impl FocusStore for FakeStore {
                 owner_email: thread.owner_email.clone(),
                 is_signal: thread.is_signal,
                 inbox_visible: thread.inbox_visible,
+                latest_at: self.latest_at(thread),
+                read_at: Utc::now(),
                 classified: thread.classified.clone(),
             }))
     }
@@ -101,43 +132,142 @@ impl FocusStore for FakeStore {
         Ok(true)
     }
 
-    async fn stale_threads(
-        &self,
-        link_id: Uuid,
-        _since: DateTime<Utc>,
-        mail_since: Option<DateTime<Utc>>,
-        after: Option<StaleThread>,
-        limit: i64,
-    ) -> Result<Vec<StaleThread>, Report> {
-        self.stale_reads.lock().unwrap().push(link_id);
-        self.mail_since_reads
-            .lock()
-            .unwrap()
-            .push((link_id, mail_since));
-        if self.failing_reads.lock().unwrap().contains(&link_id) {
+    async fn stale_threads(&self, query: &StaleQuery) -> Result<StalePage, Report> {
+        self.phase_reads.lock().unwrap().push(query.phase);
+        let saved = self.saved.lock().unwrap().len();
+        self.saved_before_reads.lock().unwrap().push(saved);
+        // Every thread comes in the first phase here.
+        if query.phase == StalePhase::Received {
+            self.stale_reads.lock().unwrap().push(query.link_id);
+            self.mail_since_reads
+                .lock()
+                .unwrap()
+                .push((query.link_id, query.mail_since));
+        }
+        if self.failing_reads.lock().unwrap().contains(&query.link_id)
+            || *self.failing_phase.lock().unwrap() == Some(query.phase)
+        {
             return Err(rootcause::report!(
                 "canceling statement due to statement timeout"
             ));
         }
-        let stale = self
+        if query.phase == StalePhase::Signal {
+            return Ok(StalePage::default());
+        }
+        let sent_phase = self.sent_phase.lock().unwrap().clone();
+        let walked = self
             .stale
             .lock()
             .unwrap()
             .iter()
-            .filter(|(link, _)| *link == link_id)
+            .filter(|(link, _)| *link == query.link_id)
+            .filter(|(_, thread)| {
+                sent_phase.contains(&thread.thread_id) == (query.phase == StalePhase::Sent)
+            })
             .map(|(_, thread)| *thread)
             .collect::<Vec<_>>();
-        let start = after.map_or(0, |after| {
-            stale
+        let start = query.after.map_or(0, |after| {
+            walked
                 .iter()
-                .position(|thread| *thread == after)
-                .map_or(stale.len(), |index| index + 1)
+                .position(|thread| thread.thread_id == after.thread_id)
+                .map_or(walked.len(), |index| index + 1)
         });
-        Ok(stale
+        let limit = usize::try_from(query.limit).unwrap();
+        let read = walked
             .into_iter()
             .skip(start)
-            .take(usize::try_from(limit).unwrap())
-            .collect())
+            .take(limit)
+            .collect::<Vec<_>>();
+        let mut page = StalePage {
+            scanned: read.len(),
+            next: read
+                .last()
+                .filter(|_| read.len() == limit)
+                .map(|last| StaleCursor {
+                    at: last.latest_at,
+                    thread_id: last.thread_id,
+                }),
+            ..StalePage::default()
+        };
+        let threads = self.threads.lock().unwrap();
+        let noise = self.noise.lock().unwrap();
+        let mut checks = self.checks.lock().unwrap();
+        for stale in read {
+            let covered = checks
+                .get(&stale.thread_id)
+                .is_some_and(|check| check.latest_at == stale.latest_at);
+            if covered {
+                continue;
+            }
+            if noise.contains(&stale.thread_id) {
+                let thread = threads.get(&stale.thread_id);
+                checks.insert(
+                    stale.thread_id,
+                    FocusCheck {
+                        thread_id: stale.thread_id,
+                        latest_at: stale.latest_at,
+                        is_signal: thread.is_some_and(|thread| thread.is_signal),
+                        inbox_visible: thread.is_some_and(|thread| thread.inbox_visible),
+                        read_at: Utc::now(),
+                        outcome: CheckOutcome::RuledOut,
+                    },
+                );
+                page.ruled_out += 1;
+            } else {
+                page.threads.push(PagedThread {
+                    thread: stale,
+                    at: stale.latest_at,
+                });
+            }
+        }
+        Ok(page)
+    }
+
+    async fn record_check(&self, check: &FocusCheck) -> Result<(), Report> {
+        self.checks.lock().unwrap().insert(check.thread_id, *check);
+        Ok(())
+    }
+
+    async fn recheck_senders(
+        &self,
+        link_id: Uuid,
+        senders: &[String],
+        since: DateTime<Utc>,
+    ) -> Result<Vec<StaleThread>, Report> {
+        self.rechecks
+            .lock()
+            .unwrap()
+            .push((link_id, senders.to_vec()));
+        let threads = self.threads.lock().unwrap();
+        let mut checks = self.checks.lock().unwrap();
+        let mut rechecked = threads
+            .values()
+            .filter(|thread| thread.link_id == link_id)
+            .filter(|thread| {
+                thread.messages.iter().any(|message| {
+                    message
+                        .from_email
+                        .as_ref()
+                        .is_some_and(|from| senders.contains(&from.to_lowercase()))
+                })
+            })
+            .filter_map(|thread| {
+                let check = checks.get(&thread.thread_id)?;
+                let forgets = matches!(
+                    check.outcome,
+                    CheckOutcome::RuledOut | CheckOutcome::NotSignal
+                ) && check.latest_at >= since;
+                forgets.then_some(StaleThread {
+                    thread_id: thread.thread_id,
+                    latest_at: check.latest_at,
+                })
+            })
+            .collect::<Vec<_>>();
+        for thread in &rechecked {
+            checks.remove(&thread.thread_id);
+        }
+        rechecked.sort_by(|a, b| b.latest_at.cmp(&a.latest_at));
+        Ok(rechecked)
     }
 
     async fn inboxes_with_focus(&self) -> Result<Vec<FocusInboxOwner>, Report> {
@@ -689,6 +819,8 @@ async fn sweep_classifies_every_stale_thread() {
             inboxes_left: 0,
             inboxes_failed: 0,
             inboxes_read_in_full: 1,
+            inboxes_read_partway: 0,
+            ruled_out: 0,
             candidates: 3,
             classified: 2,
             redecided: 0,
@@ -761,6 +893,238 @@ async fn sweep_goes_on_past_an_inbox_whose_threads_cannot_be_read() {
     assert!(reads.contains(&slow_inbox) && reads.contains(&INBOX));
 }
 
+/// Threads `received` and `sent`, each read by its phase, with their latest
+/// mail at the times given.
+fn stale_in_phases(
+    store: &FakeStore,
+    received: &[(Uuid, DateTime<Utc>)],
+    sent: &[(Uuid, DateTime<Utc>)],
+) {
+    let all = received.iter().chain(sent).collect::<Vec<_>>();
+    set_stale(
+        store,
+        &all.iter()
+            .map(|(thread_id, _)| *thread_id)
+            .collect::<Vec<_>>(),
+        noon(),
+    );
+    for ((_, stale), (_, latest_at)) in store.stale.lock().unwrap().iter_mut().zip(all) {
+        stale.latest_at = *latest_at;
+    }
+    store
+        .sent_phase
+        .lock()
+        .unwrap()
+        .extend(sent.iter().map(|(thread_id, _)| *thread_id));
+}
+
+#[tokio::test]
+async fn the_sweep_budget_goes_to_the_newest_threads_whichever_phase_reads_them() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let older = insert(&store, thread(OWNER));
+    let replied = insert(&store, thread(OWNER));
+    let newest = insert(&store, thread(OWNER));
+    stale_in_phases(
+        &store,
+        &[(newest, noon()), (older, noon() - Duration::hours(2))],
+        &[(replied, noon() - Duration::hours(1))],
+    );
+
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 2)
+        .await
+        .unwrap();
+    assert_eq!(report.classified, 2);
+    let saved = store
+        .saved
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|record| record.thread_id)
+        .collect::<HashSet<_>>();
+    assert_eq!(saved, HashSet::from([newest, replied]));
+}
+
+#[tokio::test]
+async fn a_phase_reads_no_further_than_the_newest_threads_need() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let newest = insert(&store, thread(OWNER));
+    let next = insert(&store, thread(OWNER));
+    // Older than both, and more than a page of them, all ruled out.
+    let replied = (0..600)
+        .map(|minutes| {
+            let id = Uuid::now_v7();
+            store.noise.lock().unwrap().insert(id);
+            (id, noon() - Duration::hours(2) - Duration::minutes(minutes))
+        })
+        .collect::<Vec<_>>();
+    stale_in_phases(
+        &store,
+        &[(newest, noon()), (next, noon() - Duration::hours(1))],
+        &replied,
+    );
+
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 2)
+        .await
+        .unwrap();
+    assert_eq!(report.classified, 2);
+    let sent_pages = store
+        .phase_reads
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|phase| **phase == StalePhase::Sent)
+        .count();
+    assert_eq!(sent_pages, 1);
+}
+
+#[tokio::test]
+async fn a_phase_with_nothing_to_check_reads_only_a_few_pages_ahead() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let newest = insert(&store, thread(OWNER));
+    let next = insert(&store, thread(OWNER));
+    // Newer than both, and many pages of them, all ruled out.
+    let replied = (0..2_000)
+        .map(|minutes| {
+            let id = Uuid::now_v7();
+            store.noise.lock().unwrap().insert(id);
+            (
+                id,
+                noon() + Duration::hours(48) - Duration::minutes(minutes),
+            )
+        })
+        .collect::<Vec<_>>();
+    stale_in_phases(
+        &store,
+        &[(newest, noon()), (next, noon() - Duration::hours(1))],
+        &replied,
+    );
+
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 2)
+        .await
+        .unwrap();
+    assert_eq!(report.classified, 2);
+    let sent_pages = store
+        .phase_reads
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|phase| **phase == StalePhase::Sent)
+        .count();
+    assert_eq!(sent_pages, DRY_PAGES_AHEAD);
+}
+
+#[tokio::test]
+async fn a_read_in_full_goes_on_in_the_next_sweep_from_where_it_stopped() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let kept = insert(&store, thread(OWNER));
+    // More pages than a sweep reads, all ruled out, newer than the thread.
+    let mut received = (0..(SWEEP_PAGES + 5) * 250)
+        .map(|minutes| {
+            let id = Uuid::now_v7();
+            store.noise.lock().unwrap().insert(id);
+            (
+                id,
+                noon() - Duration::minutes(i64::try_from(minutes).unwrap()),
+            )
+        })
+        .collect::<Vec<_>>();
+    received.push((kept, noon() - Duration::days(20)));
+    stale_in_phases(&store, &received, &[]);
+    let focus = service(&store, &classifier, &enrolled());
+
+    let first = focus.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(
+        (
+            first.inboxes_read_partway,
+            first.inboxes_read_in_full,
+            first.classified
+        ),
+        (1, 0, 0)
+    );
+    assert_eq!(store.phase_reads.lock().unwrap().len(), SWEEP_PAGES);
+
+    // The recent mail from the top (here: every thread, read again), then on
+    // from the first sweep's last page: it read 39 of Received's 46.
+    store.phase_reads.lock().unwrap().clear();
+    let second = focus.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((second.inboxes_read_in_full, second.classified), (1, 1));
+    let reads = store.phase_reads.lock().unwrap().len();
+    assert_eq!(reads, SWEEP_PAGES + 7);
+
+    let third = focus.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((third.inboxes_read_in_full, third.classified), (0, 0));
+}
+
+#[tokio::test]
+async fn ready_threads_are_checked_before_a_dry_phase_reads_on() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let ready = insert(&store, thread(OWNER));
+    let sent_later = insert(&store, thread(OWNER));
+    // A replied thread far down a phase full of ruled-out threads newer than
+    // the received one.
+    let mut replied = (0..(DRY_PAGES_AHEAD + 2) * 250)
+        .map(|minutes| {
+            let id = Uuid::now_v7();
+            store.noise.lock().unwrap().insert(id);
+            (
+                id,
+                noon() + Duration::hours(48) - Duration::minutes(i64::try_from(minutes).unwrap()),
+            )
+        })
+        .collect::<Vec<_>>();
+    replied.push((sent_later, noon() - Duration::hours(1)));
+    stale_in_phases(&store, &[(ready, noon())], &replied);
+
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 2)
+        .await
+        .unwrap();
+    assert_eq!(report.classified, 2);
+    let saved = store.saved.lock().unwrap();
+    let order = saved
+        .iter()
+        .map(|record| record.thread_id)
+        .collect::<Vec<_>>();
+    assert_eq!(order, [ready, sent_later]);
+    // Received once and Sent four times dry, then the received thread is
+    // checked before Sent reads its fifth page.
+    let before = store.saved_before_reads.lock().unwrap();
+    assert_eq!(before[..DRY_PAGES_AHEAD + 1], [0; DRY_PAGES_AHEAD + 1]);
+    assert!(
+        before[DRY_PAGES_AHEAD + 1..]
+            .iter()
+            .all(|saved| *saved == 1)
+    );
+}
+
+#[tokio::test]
+async fn a_phase_that_cannot_be_read_counts_though_the_sweep_stops_in_another() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let first = insert(&store, thread(OWNER));
+    let second = insert(&store, thread(OWNER));
+    stale_in_phases(
+        &store,
+        &[],
+        &[(first, noon()), (second, noon() - Duration::hours(1))],
+    );
+    *store.failing_phase.lock().unwrap() = Some(StalePhase::Received);
+
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 1)
+        .await
+        .unwrap();
+    assert_eq!((report.classified, report.inboxes_failed), (1, 1));
+}
+
 #[tokio::test]
 async fn sweep_covers_an_inbox_seen_in_the_rollout_before_it_holds_focus() {
     let store = FakeStore::default();
@@ -803,7 +1167,7 @@ async fn sweep_leaves_out_an_inbox_whose_rollout_is_unknown() {
     let enrollment = enrolled();
     let service = service(&store, &classifier, &enrollment);
     service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(service.settled().len(), 1);
+    assert_eq!(store.checks.lock().unwrap().len(), 1);
 
     let down = FakeEnrollment {
         down: true,
@@ -815,8 +1179,6 @@ async fn sweep_leaves_out_an_inbox_whose_rollout_is_unknown() {
     };
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!((report.inboxes, report.inboxes_unknown), (0, 1));
-    // It saw no inbox in full, so it forgets none of what it settled.
-    assert_eq!(service.settled().len(), 1);
 }
 
 #[tokio::test]
@@ -851,7 +1213,10 @@ async fn sweep_leaves_rejected_and_settled_threads_until_new_mail() {
 
     // Same mail: neither thread is read or sent again.
     let second = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!((second.failed, second.skipped), (0, 2));
+    assert_eq!(
+        (second.candidates, second.failed, second.skipped),
+        (0, 0, 0)
+    );
     assert_eq!(*store.mail_reads.lock().unwrap(), 2);
     assert_eq!(classifier.inputs.lock().unwrap().len(), 1);
 
@@ -880,7 +1245,7 @@ async fn sweeps_reach_threads_behind_ones_that_never_store_a_result() {
     stale.push(older);
     set_stale(&store, &stale, noon());
 
-    // Two checks a sweep: the third sweep gets there, past the settled ones.
+    // Two checks a sweep: the third sweep gets there, past the checked ones.
     for _ in 0..2 {
         let report = service.sweep(Duration::days(30), 2).await.unwrap();
         assert_eq!(report.classified, 0);
@@ -892,41 +1257,152 @@ async fn sweeps_reach_threads_behind_ones_that_never_store_a_result() {
     assert_eq!(*store.mail_reads.lock().unwrap(), reads_so_far + 2);
     assert_eq!(classifier.inputs.lock().unwrap().len(), 1);
 
-    // Everything is settled or stored now, however far back the sweep looks.
+    // Everything is checked or stored now, however far back the sweep looks.
     store.stale.lock().unwrap().pop();
     let report = service.sweep(Duration::days(30), 2).await.unwrap();
-    assert_eq!(report.skipped, 5);
+    assert_eq!(report.candidates, 0);
     assert_eq!(*store.mail_reads.lock().unwrap(), reads_so_far + 2);
 }
 
 #[tokio::test]
-async fn only_a_full_sweep_forgets_what_it_settled() {
+async fn a_noise_thread_is_read_once_until_new_mail_or_the_owner_writes_to_its_sender() {
     let store = FakeStore::default();
-    let classifier = FakeClassifier::answering(Err(FocusClassifierError::Unavailable));
-    let service = service(&store, &classifier, &enrolled());
+    let classifier = FakeClassifier::answering(Ok(relevant()));
     let mut noise = thread(OWNER);
     noise.is_signal = false;
     let noise = insert(&store, noise);
-    let down = insert(&store, thread(OWNER));
     set_stale(&store, &[noise], noon());
+    let service = service(&store, &classifier, &enrolled());
     service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!(*store.mail_reads.lock().unwrap(), 1);
+    assert_eq!(
+        store.checks.lock().unwrap()[&noise].outcome,
+        CheckOutcome::NotSignal
+    );
 
-    // Cut short before it reached the settled thread: that says nothing about it.
-    set_stale(&store, &[down, noise], noon());
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert!(report.stopped_early);
+    // Started again with nothing in memory: the check holds, so the thread
+    // isn't read, even in full.
+    let restarted = FocusService::new(
+        store.clone(),
+        FakeProfiles(None, None),
+        classifier.clone(),
+        FakeNotifier::default(),
+        FakeDueDates::answering(DueDateAnswer::Finds(ThreadDates::default())),
+        enrolled(),
+    );
+    let report = restarted.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((report.inboxes_read_in_full, report.candidates), (1, 0));
+    assert_eq!(*store.mail_reads.lock().unwrap(), 1);
+
+    // New mail: read again.
+    set_stale(&store, &[noise], noon() + Duration::minutes(5));
+    let report = restarted.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(report.candidates, 1);
     assert_eq!(*store.mail_reads.lock().unwrap(), 2);
-    set_stale(&store, &[noise], noon());
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(report.skipped, 1);
+    let report = restarted.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(report.candidates, 0);
     assert_eq!(*store.mail_reads.lock().unwrap(), 2);
 
-    // A full read that no longer finds it forgets it, so the map stays small.
-    set_stale(&store, &[], noon());
-    service.full_reads().clear();
-    service.sweep(Duration::days(30), 100).await.unwrap();
-    assert!(service.settled().is_empty());
+    // The owner writes to its sender: the check comes due, and the next
+    // sweep reads the thread again.
+    let rechecked = restarted
+        .owner_wrote(noise, INBOX, &[" CEO@Customer.example".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(rechecked, 1);
+    assert_eq!(
+        *store.rechecks.lock().unwrap(),
+        vec![(INBOX, vec!["ceo@customer.example".to_owned()])]
+    );
+    let report = restarted.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(report.candidates, 1);
+    assert_eq!(*store.mail_reads.lock().unwrap(), 3);
+    // Writing to someone else rechecks nothing.
+    let rechecked = restarted
+        .owner_wrote(noise, INBOX, &["someone@else.example".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(rechecked, 0);
+    let report = restarted.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(report.candidates, 0);
+    assert_eq!(*store.mail_reads.lock().unwrap(), 3);
+}
+
+#[tokio::test]
+async fn a_thread_the_stale_read_rules_out_is_not_read_again_until_it_changes() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let mut noise = thread(OWNER);
+    noise.is_signal = false;
+    let noise = insert(&store, noise);
+    let kept = insert(&store, thread(OWNER));
+    store.noise.lock().unwrap().insert(noise);
+    set_stale(&store, &[noise, kept], noon());
+
+    let service = service(&store, &classifier, &enrolled());
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(
+        (report.ruled_out, report.candidates, report.classified),
+        (1, 1, 1)
+    );
+    // Ruled out by the read: its mail is never read here.
+    assert_eq!(*store.mail_reads.lock().unwrap(), 1);
+    assert_eq!(
+        store.checks.lock().unwrap()[&noise].outcome,
+        CheckOutcome::RuledOut
+    );
+
+    store
+        .stale
+        .lock()
+        .unwrap()
+        .retain(|(_, stale)| stale.thread_id == noise);
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((report.ruled_out, report.candidates), (0, 0));
+
+    // The owner writes to its sender, who is now a recent contact: the
+    // check comes due, and the next sweep reads the thread's mail.
+    let rechecked = service
+        .owner_wrote(kept, INBOX, &["ceo@customer.example".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(rechecked, 1);
+    assert_eq!(*store.mail_reads.lock().unwrap(), 1);
+    store.noise.lock().unwrap().remove(&noise);
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((report.ruled_out, report.candidates), (0, 1));
+    assert_eq!(*store.mail_reads.lock().unwrap(), 2);
+}
+
+#[tokio::test]
+async fn the_owner_writing_rechecks_before_the_worker_has_looked_at_the_inbox() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let replied = insert(&store, thread(OWNER));
+    // Just started: nothing in memory says the inbox is in the rollout.
+    let service = service(&store, &classifier, &enrolled());
+    service
+        .owner_wrote(replied, INBOX, &["ceo@customer.example".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(
+        *store.rechecks.lock().unwrap(),
+        vec![(INBOX, vec!["ceo@customer.example".to_owned()])]
+    );
+}
+
+#[tokio::test]
+async fn the_owner_writing_rechecks_nothing_outside_the_rollout() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let replied = insert(&store, thread(OWNER));
+    let service = service(&store, &classifier, &FakeEnrollment::default());
+    let rechecked = service
+        .owner_wrote(replied, INBOX, &["ceo@customer.example".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(rechecked, 0);
+    assert!(store.rechecks.lock().unwrap().is_empty());
 }
 
 /// The `mail_since` of each stale-thread read of `link_id`, in order.
@@ -994,42 +1470,6 @@ async fn a_full_read_that_fails_or_stops_short_is_made_again_next_sweep() {
     assert_eq!(report.inboxes_read_in_full, 0);
     assert_eq!(mail_since_reads(&store, INBOX), vec![None, None]);
     assert!(service.full_reads().is_empty());
-}
-
-#[tokio::test]
-async fn a_full_read_forgets_only_its_own_inbox_s_settled_threads() {
-    let store = FakeStore::default();
-    let classifier = FakeClassifier::answering(Ok(relevant()));
-    let mut ours = thread(OWNER);
-    ours.is_signal = false;
-    let ours = insert(&store, ours);
-    let mut theirs = thread("other@acme.example");
-    theirs.is_signal = false;
-    theirs.link_id = Uuid::new_v4();
-    let their_inbox = theirs.link_id;
-    let theirs = insert(&store, theirs);
-    let enrollment = FakeEnrollment::enrolling(&[OWNER, "other@acme.example"]);
-    let service = service(&store, &classifier, &enrollment);
-    set_stale(&store, &[ours, theirs], noon());
-    service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(service.settled().len(), 2);
-
-    // Neither is stale now. A read of recent mail forgets nothing: it never
-    // reads the older threads.
-    set_stale(&store, &[], noon());
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(report.inboxes_read_in_full, 0);
-    assert_eq!(service.settled().len(), 2);
-
-    // Our inbox's full read forgets our thread and leaves theirs.
-    service.full_reads().remove(&INBOX);
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(report.inboxes_read_in_full, 1);
-    assert_eq!(
-        service.settled().keys().copied().collect::<Vec<_>>(),
-        vec![theirs]
-    );
-    assert!(mail_since_reads(&store, their_inbox)[2].is_some());
 }
 
 #[tokio::test]
@@ -2032,7 +2472,7 @@ async fn a_thread_found_out_of_the_rollout_is_checked_again_once_its_inbox_is_ba
         ),
         (1, 1, 2, 1)
     );
-    assert!(service.settled().is_empty());
+    assert!(store.checks.lock().unwrap().is_empty());
     assert_eq!(*store.mail_reads.lock().unwrap(), 1);
 
     // Linked again: both threads are classified, none skipped as checked.

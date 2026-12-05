@@ -40,21 +40,38 @@ fn incoming_mail_and_replies_trigger_classification() {
         Some(thread_id)
     );
     assert_eq!(thread_to_classify(&received(thread_id, true)), None);
+    let link_id = Uuid::new_v4();
+    let message_id = Uuid::new_v4();
     let sent = EmailTopicEvent::MessageSent(MessageSentMetadata {
-        link_id: Uuid::new_v4(),
+        link_id,
         owner: owner(),
         actor: None,
-        message_id: Uuid::new_v4(),
+        message_id,
         provider_message_id: "p".to_owned(),
         thread_id,
         provider_thread_id: "t".to_owned(),
         subject: None,
-        to_emails: Vec::new(),
-        cc_emails: Vec::new(),
+        to_emails: vec!["casey@customer.example".to_owned()],
+        cc_emails: vec!["jordan@customer.example".to_owned()],
         origin: EmailEventOrigin::ProviderSync,
         sent_at: Utc::now(),
     });
     assert_eq!(thread_to_classify(&sent), Some(thread_id));
+    // The owner's send also rechecks threads from the people written to,
+    // keyed by the message rather than the thread.
+    assert_eq!(
+        recheck_for(&sent),
+        Some(Recheck {
+            message_id,
+            thread_id,
+            link_id,
+            recipients: vec![
+                "casey@customer.example".to_owned(),
+                "jordan@customer.example".to_owned()
+            ],
+        })
+    );
+    assert_eq!(recheck_for(&received(thread_id, false)), None);
 }
 
 #[test]
