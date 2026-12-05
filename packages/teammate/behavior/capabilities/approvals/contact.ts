@@ -69,9 +69,7 @@ export const chatOutsiders = async (
   channelId: string
 ): Promise<readonly string[]> => {
   const team = (await ports.team()).ids;
-  const outside = (await ports.others(channelId)).filter(
-    (id) => !team.has(id)
-  );
+  const outside = (await ports.others(channelId)).filter((id) => !team.has(id));
   if (outside.length === 0) return [];
   const posted = await ports.posted(channelId);
   return outside.filter((id) => !posted.has(id));
