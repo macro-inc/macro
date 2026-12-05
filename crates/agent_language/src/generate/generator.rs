@@ -13,8 +13,8 @@ pub(super) const CONTEXT_NAMES: [&str; 4] = ["macro", "session", "execution", "m
 
 /// Stems of generated binding names; a counter keeps every name unique.
 const NAME_STEMS: [&str; 16] = [
-    "item", "task", "doc", "x", "n", "list", "acc", "row", "name", "total", "_tmp", "$v",
-    "value", "ok", "i", "Data",
+    "item", "task", "doc", "x", "n", "list", "acc", "row", "name", "total", "_tmp", "$v", "value",
+    "ok", "i", "Data",
 ];
 
 /// A name a scope declares.
@@ -413,7 +413,9 @@ impl<'g, 'u> Generator<'g, 'u> {
                 // emitter in the harness renames such bindings oddly.
                 .filter(|(_, binding)| !binding.function)
                 .map(|(_, binding)| binding.name)
-                .filter(|name| name != "module" && !self.declared_here(name) && !self.used_here(name))
+                .filter(|name| {
+                    name != "module" && !self.declared_here(name) && !self.used_here(name)
+                })
                 .collect();
             let index = self.pick(choices.len());
 
@@ -451,7 +453,11 @@ impl<'g, 'u> Generator<'g, 'u> {
 
     /// Section 2.2: helpers and constants around exactly one exported `main`.
     pub(super) fn module(mut self) -> Vec<Token> {
-        let helper_count = if self.chance(160) { 1 + self.pick(3) } else { 0 };
+        let helper_count = if self.chance(160) {
+            1 + self.pick(3)
+        } else {
+            0
+        };
         let mut helpers: Vec<String> = (0..helper_count).map(|_| self.fresh()).collect();
 
         for name in &helpers {

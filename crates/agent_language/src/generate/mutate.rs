@@ -164,8 +164,8 @@ const REPLACEMENTS: [(&str, &str); 18] = [
 ];
 
 const NON_ASCII: [char; 10] = [
-    'é', '\u{0430}', '\u{200b}', '\u{00a0}', '\u{2028}', '\u{2029}', '\u{feff}', '😀',
-    '\u{000b}', '\u{000c}',
+    'é', '\u{0430}', '\u{200b}', '\u{00a0}', '\u{2028}', '\u{2029}', '\u{feff}', '😀', '\u{000b}',
+    '\u{000c}',
 ];
 
 fn byte(u: &mut Unstructured<'_>) -> u8 {
@@ -183,7 +183,11 @@ fn index(u: &mut Unstructured<'_>, len: usize) -> usize {
 }
 
 /// Picks a position among those `filter` accepts.
-fn position(u: &mut Unstructured<'_>, tokens: &[Token], filter: impl Fn(&Token) -> bool) -> Option<usize> {
+fn position(
+    u: &mut Unstructured<'_>,
+    tokens: &[Token],
+    filter: impl Fn(&Token) -> bool,
+) -> Option<usize> {
     let positions: Vec<usize> = tokens
         .iter()
         .enumerate()
@@ -218,7 +222,11 @@ pub fn mutate(program: &Program, u: &mut Unstructured<'_>) -> (String, Mutation)
         _ => replace_expression(&mut tokens, u),
     };
 
-    let layout = if byte(u).is_multiple_of(4) { Layout::Pretty } else { Layout::Compact };
+    let layout = if byte(u).is_multiple_of(4) {
+        Layout::Pretty
+    } else {
+        Layout::Compact
+    };
     (token::render(&tokens, layout), mutation)
 }
 
@@ -239,7 +247,10 @@ fn swap_tokens(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
     if at + 1 < tokens.len() {
         tokens.swap(at, at + 1);
         let first = tokens.get(at).map(|t| t.text.clone()).unwrap_or_default();
-        let second = tokens.get(at + 1).map(|t| t.text.clone()).unwrap_or_default();
+        let second = tokens
+            .get(at + 1)
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
         return Mutation::SwapTokens(second, first);
     }
 
@@ -263,7 +274,10 @@ fn snippet_token(text: &str) -> Token {
 }
 
 fn insert_statement(tokens: &mut Vec<Token>, u: &mut Unstructured<'_>) -> Mutation {
-    let snippet = STATEMENTS.get(index(u, STATEMENTS.len())).copied().unwrap_or("var v = 1;");
+    let snippet = STATEMENTS
+        .get(index(u, STATEMENTS.len()))
+        .copied()
+        .unwrap_or("var v = 1;");
     let at = position(u, tokens, |token| token.statement_start);
 
     match at {
@@ -276,7 +290,10 @@ fn insert_statement(tokens: &mut Vec<Token>, u: &mut Unstructured<'_>) -> Mutati
 }
 
 fn replace_expression(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
-    let template = EXPRESSIONS.get(index(u, EXPRESSIONS.len())).copied().unwrap_or("this");
+    let template = EXPRESSIONS
+        .get(index(u, EXPRESSIONS.len()))
+        .copied()
+        .unwrap_or("this");
     let Some(at) = position(u, tokens, |token| token.primary) else {
         return Mutation::Unchanged;
     };
@@ -306,10 +323,17 @@ fn dot_to_index(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
         return Mutation::Unchanged;
     };
 
-    let name = tokens.get(at + 1).map(|t| t.text.clone()).unwrap_or_default();
+    let name = tokens
+        .get(at + 1)
+        .map(|t| t.text.clone())
+        .unwrap_or_default();
 
     if let Some(dot) = tokens.get_mut(at) {
-        dot.text = if dot.text == "?." { "?.[".to_string() } else { "[".to_string() };
+        dot.text = if dot.text == "?." {
+            "?.[".to_string()
+        } else {
+            "[".to_string()
+        };
     }
 
     if let Some(token) = tokens.get_mut(at + 1) {
@@ -321,7 +345,9 @@ fn dot_to_index(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
 }
 
 fn drop_semicolon(tokens: &mut Vec<Token>, u: &mut Unstructured<'_>) -> Mutation {
-    match position(u, tokens, |token| token.kind == TokenKind::Punct && token.text == ";") {
+    match position(u, tokens, |token| {
+        token.kind == TokenKind::Punct && token.text == ";"
+    }) {
         Some(at) => {
             tokens.remove(at);
             Mutation::DropSemicolon
@@ -346,14 +372,20 @@ fn line_break_at_g2(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation 
 }
 
 fn non_ascii(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
-    let character = NON_ASCII.get(index(u, NON_ASCII.len())).copied().unwrap_or('é');
+    let character = NON_ASCII
+        .get(index(u, NON_ASCII.len()))
+        .copied()
+        .unwrap_or('é');
     let at = index(u, tokens.len());
 
     if let Some(token) = tokens.get_mut(at) {
         let boundaries: Vec<usize> = (0..=token.text.len())
             .filter(|offset| token.text.is_char_boundary(*offset))
             .collect();
-        let offset = boundaries.get(index(u, boundaries.len())).copied().unwrap_or(0);
+        let offset = boundaries
+            .get(index(u, boundaries.len()))
+            .copied()
+            .unwrap_or(0);
         token.text.insert(offset, character);
         return Mutation::NonAscii(character);
     }
@@ -411,7 +443,10 @@ fn escape_in_identifier(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutat
 }
 
 fn prefix(tokens: &mut Vec<Token>, u: &mut Unstructured<'_>) -> Mutation {
-    let text = PREFIXES.get(index(u, PREFIXES.len())).copied().unwrap_or("#!\n");
+    let text = PREFIXES
+        .get(index(u, PREFIXES.len()))
+        .copied()
+        .unwrap_or("#!\n");
     prefix_with(tokens, text)
 }
 
@@ -441,7 +476,12 @@ fn deep_nesting(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
 
     match tokens.get_mut(at) {
         Some(token) => {
-            token.text = format!("{}{}{}", open.repeat(depth), token.text, close.repeat(depth));
+            token.text = format!(
+                "{}{}{}",
+                open.repeat(depth),
+                token.text,
+                close.repeat(depth)
+            );
             Mutation::DeepNesting(depth)
         }
         None => Mutation::Unchanged,

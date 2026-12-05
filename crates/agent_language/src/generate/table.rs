@@ -10,8 +10,8 @@ use serde_json::{Map, Value, json};
 /// Member names a receiver draws from: ordinary names, names shared with
 /// built-in data methods, and names the analyzer treats specially.
 const MEMBER_NAMES: [&str; 14] = [
-    "id", "name", "rename", "create", "items", "delete", "join", "search", "at", "values",
-    "owner", "list", "byId", "send",
+    "id", "name", "rename", "create", "items", "delete", "join", "search", "at", "values", "owner",
+    "list", "byId", "send",
 ];
 
 /// Names a receiver may have only as hidden members.
@@ -71,7 +71,11 @@ fn kind(u: &mut Unstructured<'_>, receivers: &[String], shape_limit: usize, dept
     match pick(u, 6) {
         2 => json!("opaque"),
         3 | 4 => {
-            let mut names: Vec<&String> = receivers.iter().filter(|_| byte(u) >= 200).take(2).collect();
+            let mut names: Vec<&String> = receivers
+                .iter()
+                .filter(|_| byte(u) >= 200)
+                .take(2)
+                .collect();
 
             if names.is_empty()
                 && let Some(name) = receivers.get(pick(u, receivers.len()))
@@ -117,7 +121,10 @@ fn receiver(u: &mut Unstructured<'_>, receivers: &[String]) -> Value {
     let count = 1 + pick(u, 5);
 
     for _ in 0..count {
-        let name = MEMBER_NAMES.get(pick(u, MEMBER_NAMES.len())).copied().unwrap_or("id");
+        let name = MEMBER_NAMES
+            .get(pick(u, MEMBER_NAMES.len()))
+            .copied()
+            .unwrap_or("id");
         let entry = member(u, receivers);
         members.insert(name.to_string(), entry);
     }
@@ -170,7 +177,11 @@ pub fn table(u: &mut Unstructured<'_>) -> String {
         types.insert(name.clone(), json!({ "object": [name] }));
     }
 
-    let images: Vec<&String> = receivers.iter().filter(|_| byte(u) >= 220).take(2).collect();
+    let images: Vec<&String> = receivers
+        .iter()
+        .filter(|_| byte(u) >= 220)
+        .take(2)
+        .collect();
 
     json!({
         "version": 1,

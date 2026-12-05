@@ -234,8 +234,18 @@ fn wants_space(previous: &Token, next: &Token) -> bool {
 /// Text that may separate two tokens: whitespace, line breaks and comments.
 /// Comments never contain `*/`, a line terminator (for `//`), `-->` or `<!--`.
 const SEPARATORS: [&str; 12] = [
-    " ", "  ", "\t", " /* note */ ", " /**/", "\n", "\r\n", "\n\n    ", "\r", " // note\n",
-    "\n  /* a\n  b */\n", "  // x = 1;\n",
+    " ",
+    "  ",
+    "\t",
+    " /* note */ ",
+    " /**/",
+    "\n",
+    "\r\n",
+    "\n\n    ",
+    "\r",
+    " // note\n",
+    "\n  /* a\n  b */\n",
+    "  // x = 1;\n",
 ];
 
 /// How many entries of `SEPARATORS` contain no line terminator.

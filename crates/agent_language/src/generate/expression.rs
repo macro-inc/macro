@@ -64,10 +64,9 @@ const PRODUCTIONS: [(Production, Level, u8); 14] = [
 /// Property names usable after `.` besides the vocabulary: built-in method
 /// names, reserved words (allowed as property names) and plain names.
 const MEMBER_NAMES: [&str; 32] = [
-    "id", "name", "length", "map", "filter", "find", "push", "slice", "then", "toString",
-    "at", "values", "keys", "size", "message", "data", "items", "tasks", "create", "rename",
-    "delete", "default", "new", "if", "in", "of", "class", "get", "set", "x", "_private",
-    "$ref",
+    "id", "name", "length", "map", "filter", "find", "push", "slice", "then", "toString", "at",
+    "values", "keys", "size", "message", "data", "items", "tasks", "create", "rename", "delete",
+    "default", "new", "if", "in", "of", "class", "get", "set", "x", "_private", "$ref",
 ];
 
 impl Generator<'_, '_> {
@@ -452,7 +451,7 @@ impl Generator<'_, '_> {
             }
             1 | 2 => {
                 let text = if self.chance(128) { "Map" } else { "Set" };
-self.word(text);
+                self.word(text);
 
                 if self.chance(60) {
                     self.type_arguments();
@@ -484,7 +483,7 @@ self.word(text);
 
                 if self.chance(40) {
                     let text = if self.chance(128) { "PI" } else { "E" };
-self.word(text);
+                    self.word(text);
                 } else {
                     let functions = [
                         "abs", "ceil", "floor", "round", "trunc", "sign", "min", "max", "pow",
@@ -520,7 +519,14 @@ self.word(text);
             2 => {
                 self.word("Object");
                 self.dot();
-                let functions = ["keys", "values", "entries", "fromEntries", "assign", "hasOwn"];
+                let functions = [
+                    "keys",
+                    "values",
+                    "entries",
+                    "fromEntries",
+                    "assign",
+                    "hasOwn",
+                ];
                 let index = self.pick(functions.len());
                 let function = functions.get(index).copied().unwrap_or("keys");
                 self.word(function);
@@ -580,7 +586,11 @@ self.word(text);
                     _ => {
                         self.dot();
                         let names = [
-                            "isFinite", "isInteger", "isSafeInteger", "isNaN", "parseFloat",
+                            "isFinite",
+                            "isInteger",
+                            "isSafeInteger",
+                            "isNaN",
+                            "parseFloat",
                             "parseInt",
                         ];
                         let index = self.pick(names.len());
@@ -591,8 +601,16 @@ self.word(text);
             }
             6 => {
                 let names = [
-                    "String", "Boolean", "parseInt", "parseFloat", "isNaN", "isFinite",
-                    "encodeURIComponent", "decodeURIComponent", "encodeURI", "decodeURI",
+                    "String",
+                    "Boolean",
+                    "parseInt",
+                    "parseFloat",
+                    "isNaN",
+                    "isFinite",
+                    "encodeURIComponent",
+                    "decodeURIComponent",
+                    "encodeURI",
+                    "decodeURI",
                 ];
                 let index = self.pick(names.len());
                 self.word(names.get(index).copied().unwrap_or("String"));
@@ -770,7 +788,9 @@ self.word(text);
             match self.weighted(&[5, 3, 1, 2]) {
                 1 => {
                     let shorthand = self.reference(|b| {
-                        !b.function && b.name != "module" && !CONTEXT_NAMES.contains(&b.name.as_str())
+                        !b.function
+                            && b.name != "module"
+                            && !CONTEXT_NAMES.contains(&b.name.as_str())
                     });
 
                     if let Some(name) = shorthand {

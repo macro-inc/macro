@@ -339,19 +339,19 @@ impl Generator<'_, '_> {
         let room = !self.exhausted();
 
         let weights = [
-            1,                                            // empty
-            if room { 10 } else { 4 },                    // expression
-            if allow_declaration { 10 } else { 0 },       // lexical declaration
-            if room { 4 } else { 0 },                     // if
-            if room { 2 } else { 0 },                     // block
-            if room { 1 } else { 0 },                     // while
-            if room { 2 } else { 0 },                     // for
-            if room { 3 } else { 0 },                     // for-of
-            if room && is_async { 2 } else { 0 },         // for await
-            if room { 2 } else { 0 },                     // try
-            if can_return { 2 } else { 0 },               // return
-            1,                                            // throw
-            if in_loop { 2 } else { 0 },                  // break / continue
+            1,                                      // empty
+            if room { 10 } else { 4 },              // expression
+            if allow_declaration { 10 } else { 0 }, // lexical declaration
+            if room { 4 } else { 0 },               // if
+            if room { 2 } else { 0 },               // block
+            if room { 1 } else { 0 },               // while
+            if room { 2 } else { 0 },               // for
+            if room { 3 } else { 0 },               // for-of
+            if room && is_async { 2 } else { 0 },   // for await
+            if room { 2 } else { 0 },               // try
+            if can_return { 2 } else { 0 },         // return
+            1,                                      // throw
+            if in_loop { 2 } else { 0 },            // break / continue
         ];
 
         match self.weighted(&weights) {
@@ -506,7 +506,7 @@ impl Generator<'_, '_> {
                     self.punct(":");
                     self.in_type = true;
                     let text = if self.chance(128) { "unknown" } else { "any" };
-self.word(text);
+                    self.word(text);
                     self.in_type = false;
                 }
 
@@ -548,8 +548,12 @@ self.word(text);
     }
 
     pub(super) fn jump_statement(&mut self) {
-        let text = if self.chance(128) { "break" } else { "continue" };
-self.word(text);
+        let text = if self.chance(128) {
+            "break"
+        } else {
+            "continue"
+        };
+        self.word(text);
         self.glue();
         self.punct(";");
     }
@@ -594,7 +598,11 @@ self.word(text);
         let operators = [
             "=", "+=", "-=", "*=", "/=", "%=", "**=", "&&=", "||=", "??=",
         ];
-        let index = if self.chance(128) { 0 } else { self.pick(operators.len()) };
+        let index = if self.chance(128) {
+            0
+        } else {
+            self.pick(operators.len())
+        };
         self.punct(operators.get(index).copied().unwrap_or("="));
         self.assignment_expression();
         true

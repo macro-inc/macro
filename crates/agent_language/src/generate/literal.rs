@@ -5,19 +5,53 @@ use super::token::TokenKind;
 
 /// Type names besides the vocabulary.
 const TYPE_NAMES: [&str; 12] = [
-    "Task", "Document", "Channel", "Date", "Record", "Map", "Array", "ReadonlyArray",
-    "Promise", "AsyncIterable", "Macro", "SimilarTask",
+    "Task",
+    "Document",
+    "Channel",
+    "Date",
+    "Record",
+    "Map",
+    "Array",
+    "ReadonlyArray",
+    "Promise",
+    "AsyncIterable",
+    "Macro",
+    "SimilarTask",
 ];
 
 const PREDEFINED_TYPES: [&str; 10] = [
-    "any", "unknown", "number", "boolean", "string", "void", "null", "undefined", "never",
+    "any",
+    "unknown",
+    "number",
+    "boolean",
+    "string",
+    "void",
+    "null",
+    "undefined",
+    "never",
     "object",
 ];
 
 /// Patterns valid in every flag combination, for ECMAScript and `regress`.
 const REGEX_PATTERNS: [&str; 18] = [
-    "a", "ab+c", "^[a-z]+$", "\\d{2,4}", "(foo|bar)", "\\s*", "[^\\/]+", "x?y*", "(?:a)b",
-    "\\bword\\b", "[.]", "\\.", "(?<name>\\w+)", "a{3}", "[0-9]", "^$", "\\w+@\\w+", "[\\]]",
+    "a",
+    "ab+c",
+    "^[a-z]+$",
+    "\\d{2,4}",
+    "(foo|bar)",
+    "\\s*",
+    "[^\\/]+",
+    "x?y*",
+    "(?:a)b",
+    "\\bword\\b",
+    "[.]",
+    "\\.",
+    "(?<name>\\w+)",
+    "a{3}",
+    "[0-9]",
+    "^$",
+    "\\w+@\\w+",
+    "[\\]]",
 ];
 
 /// Characters for string, template and comment text: printable ASCII but
@@ -26,8 +60,20 @@ const TEXT_CHARS: &[u8] =
     b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 !#%&()*+,-./:;<=>?@[]^_{|}~";
 
 const STRING_ESCAPES: [&str; 14] = [
-    "\\n", "\\t", "\\r", "\\\\", "\\'", "\\\"", "\\0x", "\\x41", "\\u0041", "\\u{1F600}",
-    "\\b", "\\v", "\\q", "\\\n",
+    "\\n",
+    "\\t",
+    "\\r",
+    "\\\\",
+    "\\'",
+    "\\\"",
+    "\\0x",
+    "\\x41",
+    "\\u0041",
+    "\\u{1F600}",
+    "\\b",
+    "\\v",
+    "\\q",
+    "\\\n",
 ];
 
 const TEMPLATE_ESCAPES: [&str; 6] = ["\\n", "\\`", "\\$", "\\\\", "\\u0041", "\\t"];
@@ -70,7 +116,10 @@ impl Generator<'_, '_> {
                         text.push('_');
                     }
 
-                    let digit = alphabet.get(self.pick(alphabet.len())).copied().unwrap_or(b'0');
+                    let digit = alphabet
+                        .get(self.pick(alphabet.len()))
+                        .copied()
+                        .unwrap_or(b'0');
                     text.push(char::from(digit));
                 }
 
@@ -307,7 +356,7 @@ impl Generator<'_, '_> {
         while self.more(count, 3) {
             if count > 0 {
                 let text = if self.chance(128) { ";" } else { "," };
-self.punct(text);
+                self.punct(text);
             }
 
             self.property_key_name();
@@ -323,10 +372,9 @@ self.punct(text);
 
         if count > 0 && self.chance(60) {
             let text = if self.chance(128) { ";" } else { "," };
-self.punct(text);
+            self.punct(text);
         }
 
         self.punct("}");
     }
 }
-

@@ -36,7 +36,11 @@ fn programs_are_deterministic_ascii_with_one_main() {
         let src = first.render(Layout::Pretty);
         assert!(src.is_ascii(), "{src}");
         assert!(!src.contains("<!--") && !src.contains("-->"), "{src}");
-        assert_eq!(src.matches("export async function main(").count(), 1, "{src}");
+        assert_eq!(
+            src.matches("export async function main(").count(),
+            1,
+            "{src}"
+        );
     }
 }
 
@@ -59,7 +63,12 @@ fn a_greater_than_after_a_less_than_at_its_level_or_deeper_becomes_greater_equal
     ];
     enforce_angle_rule(&mut tokens);
     let texts: Vec<&str> = tokens.iter().map(|token| token.text.as_str()).collect();
-    assert_eq!(texts, ["a", "<", "b", ",", "(", "c", ">=", "d", ")", ">=", "e", "&&", ">"]);
+    assert_eq!(
+        texts,
+        [
+            "a", "<", "b", ",", "(", "c", ">=", "d", ")", ">=", "e", "&&", ">"
+        ]
+    );
 }
 
 #[test]
@@ -76,7 +85,8 @@ fn every_generated_table_loads() {
 fn mutations_run_on_any_input() {
     for seed in 0..300 {
         let input = bytes(seed, 2048);
-        let mutated: MutatedSource = arbitrary::Arbitrary::arbitrary(&mut Unstructured::new(&input)).unwrap();
+        let mutated: MutatedSource =
+            arbitrary::Arbitrary::arbitrary(&mut Unstructured::new(&input)).unwrap();
         assert!(!mutated.src.is_empty());
     }
 }

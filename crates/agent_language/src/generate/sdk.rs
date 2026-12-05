@@ -84,7 +84,9 @@ pub fn sdk_program(u: &mut Unstructured<'_>, table: &KindTable) -> String {
     sdk.line(&mut body, &format!("return {{ data: {result} }};"));
 
     let mut out = String::from("// Generated from a kind table.\n");
-    out.push_str("export async function main({ macro, session, execution, module }: CodeContext) {\n");
+    out.push_str(
+        "export async function main({ macro, session, execution, module }: CodeContext) {\n",
+    );
     out.push_str(&body);
     out.push_str("}\n");
 
@@ -201,7 +203,11 @@ impl Sdk<'_, '_> {
     }
 
     fn vars_where(&self, filter: impl Fn(&Kind) -> bool) -> Vec<Var> {
-        self.vars.iter().filter(|var| filter(&var.kind)).cloned().collect()
+        self.vars
+            .iter()
+            .filter(|var| filter(&var.kind))
+            .cloned()
+            .collect()
     }
 
     fn pick_var(&mut self, filter: impl Fn(&Kind) -> bool) -> Option<Var> {
@@ -239,7 +245,11 @@ impl Sdk<'_, '_> {
             };
             let part = part.unwrap_or_else(|| {
                 let index = self.pick(DATA_ARGUMENTS.len());
-                DATA_ARGUMENTS.get(index).copied().unwrap_or("1").to_string()
+                DATA_ARGUMENTS
+                    .get(index)
+                    .copied()
+                    .unwrap_or("1")
+                    .to_string()
             });
             parts.push(part);
         }
@@ -306,7 +316,9 @@ impl Sdk<'_, '_> {
             return;
         }
 
-        let has_list = !self.vars_where(|kind| matches!(kind, Kind::List(_))).is_empty();
+        let has_list = !self
+            .vars_where(|kind| matches!(kind, Kind::List(_)))
+            .is_empty();
         let has_shape = !self
             .vars_where(|kind| matches!(kind, Kind::Record(_) | Kind::Tuple(_)))
             .is_empty();
@@ -316,7 +328,11 @@ impl Sdk<'_, '_> {
             if has_shape { 2 } else { 0 },
             if self.depth < 4 { 2 } else { 0 },
             2,
-            if self.depth == 1 && !self.in_helper && self.helpers.len() < 2 { 1 } else { 0 },
+            if self.depth == 1 && !self.in_helper && self.helpers.len() < 2 {
+                1
+            } else {
+                0
+            },
             if self.in_helper { 0 } else { 1 },
         ];
         let total: usize = weights.iter().map(|w| usize::from(*w)).sum();
@@ -358,7 +374,14 @@ impl Sdk<'_, '_> {
             Kind::Stream(inner) => {
                 let name = self.fresh("item");
                 self.line(out, &format!("for await (const {name} of {expression}) {{"));
-                self.block(out, vec![Var { name, kind: inner.as_ref().clone() }], true);
+                self.block(
+                    out,
+                    vec![Var {
+                        name,
+                        kind: inner.as_ref().clone(),
+                    }],
+                    true,
+                );
                 self.line(out, "}");
             }
             kind => {
@@ -414,18 +437,31 @@ impl Sdk<'_, '_> {
             0 => {
                 let item = self.fresh("x");
                 self.line(out, &format!("for (const {item} of {name}) {{"));
-                self.block(out, vec![Var { name: item, kind: element }], true);
+                self.block(
+                    out,
+                    vec![Var {
+                        name: item,
+                        kind: element,
+                    }],
+                    true,
+                );
                 self.line(out, "}");
             }
             1 => {
                 let value = self.fresh("v");
                 self.line(out, &format!("const {value} = {name}[0];"));
-                self.vars.push(Var { name: value, kind: element });
+                self.vars.push(Var {
+                    name: value,
+                    kind: element,
+                });
             }
             2 => {
                 let value = self.fresh("v");
                 self.line(out, &format!("const {value} = {name}.filter(Boolean);"));
-                self.vars.push(Var { name: value, kind: list.kind.clone() });
+                self.vars.push(Var {
+                    name: value,
+                    kind: list.kind.clone(),
+                });
             }
             _ => {
                 let Some(receivers) = Self::receivers(&element).cloned() else {
@@ -451,8 +487,14 @@ impl Sdk<'_, '_> {
                     }
                     Access::Prop(kind) if !matches!(kind, Kind::Promise(_) | Kind::Stream(_)) => {
                         let value = self.fresh("v");
-                        self.line(out, &format!("const {value} = {name}.map(({item}) => {item}.{member});"));
-                        self.vars.push(Var { name: value, kind: Kind::list(kind) });
+                        self.line(
+                            out,
+                            &format!("const {value} = {name}.map(({item}) => {item}.{member});"),
+                        );
+                        self.vars.push(Var {
+                            name: value,
+                            kind: Kind::list(kind),
+                        });
                     }
                     _ => {}
                 }
@@ -461,7 +503,8 @@ impl Sdk<'_, '_> {
     }
 
     fn shape_step(&mut self, out: &mut String) {
-        let Some(var) = self.pick_var(|kind| matches!(kind, Kind::Record(_) | Kind::Tuple(_))) else {
+        let Some(var) = self.pick_var(|kind| matches!(kind, Kind::Record(_) | Kind::Tuple(_)))
+        else {
             return;
         };
         let value = self.fresh("v");
@@ -595,20 +638,33 @@ impl Sdk<'_, '_> {
         ));
 
         let value = self.fresh("v");
-        self.line(out, &format!("const {value} = await {helper}({}, 1);", argument.name));
-        self.vars.push(Var { name: value, kind: Kind::Data });
+        self.line(
+            out,
+            &format!("const {value} = await {helper}({}, 1);", argument.name),
+        );
+        self.vars.push(Var {
+            name: value,
+            kind: Kind::Data,
+        });
     }
 
     fn module_step(&mut self, out: &mut String) {
         let names = ["render", "summarize", "parse"];
         let index = self.pick(names.len());
         let function = names.get(index).copied().unwrap_or("render");
-        let argument = self
-            .pick_var(Kind::is_data_like)
-            .map_or_else(|| "{ text: 'x' }".to_string(), |var| format!("{{ value: {} }}", var.name));
+        let argument = self.pick_var(Kind::is_data_like).map_or_else(
+            || "{ text: 'x' }".to_string(),
+            |var| format!("{{ value: {} }}", var.name),
+        );
         let value = self.fresh("v");
-        self.line(out, &format!("const {value} = await module.{function}({argument});"));
-        self.vars.push(Var { name: value, kind: Kind::Data });
+        self.line(
+            out,
+            &format!("const {value} = await module.{function}({argument});"),
+        );
+        self.vars.push(Var {
+            name: value,
+            kind: Kind::Data,
+        });
     }
 
     /// `{ a: d1, b: d2 }` from data bindings, or `null`.

@@ -169,7 +169,11 @@ fn nest(shape: usize, depth: usize) -> String {
         0 => format!("{}a + 1{}", "(".repeat(depth), ")".repeat(depth)),
         1 => format!("{}0{}", "({ ...a, k: (".repeat(depth), ") })".repeat(depth)),
         2 => format!("{}a{}", "((b) => ".repeat(depth), ")".repeat(depth)),
-        3 => format!("{}c{}", "[a, { k: (b) }, (".repeat(depth), ")]".repeat(depth)),
+        3 => format!(
+            "{}c{}",
+            "[a, { k: (b) }, (".repeat(depth),
+            ")]".repeat(depth)
+        ),
         _ => format!("{}0{}", "(a = (".repeat(depth), "))".repeat(depth)),
     }
 }
@@ -191,7 +195,9 @@ fn nanoseconds_per_byte(shape: usize, depth: usize, bytes: usize) -> (f64, bool)
     let elapsed = started.elapsed().as_secs_f64();
     let read_whole = match &result {
         Ok(_) => true,
-        Err(diagnostics) => diagnostics.iter().all(|d| d.code != agent_language::ErrorCode::Depth),
+        Err(diagnostics) => diagnostics
+            .iter()
+            .all(|d| d.code != agent_language::ErrorCode::Depth),
     };
     (elapsed * 1e9 / src.len() as f64, read_whole)
 }
@@ -208,7 +214,10 @@ fn adversarial_nesting_parses_in_linear_time() {
 
         for (depth, bytes) in [(1, 100_000), (1, 400_000), (16, 100_000), (16, 400_000)] {
             let (time, whole) = nanoseconds_per_byte(shape, depth, bytes);
-            assert!(whole, "shape {shape} at depth {depth} hit the nesting limit");
+            assert!(
+                whole,
+                "shape {shape} at depth {depth} hit the nesting limit"
+            );
             timings.push(time);
         }
 
@@ -226,6 +235,10 @@ fn adversarial_nesting_parses_in_linear_time() {
         let started = std::time::Instant::now();
         let refused = parse(&src);
         assert!(refused.is_err(), "shape {shape} at depth 10000 accepted");
-        assert!(started.elapsed().as_secs_f64() < 2.0, "shape {shape}: {:?}", started.elapsed());
+        assert!(
+            started.elapsed().as_secs_f64() < 2.0,
+            "shape {shape}: {:?}",
+            started.elapsed()
+        );
     }
 }
