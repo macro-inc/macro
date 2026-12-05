@@ -120,6 +120,13 @@ deployed on its backend to verify large-scope request performance.
 Record-level **New task** also prefills the current record.
 **Add property** can reveal Status or another supported property.
 
+For property privacy checks, use a throwaway shared person and task with personal
+text and multi-select fields plus a team field. In separate owner and teammate
+sessions, verify that only the owner receives the personal fields in Properties;
+the teammate sees the team field and can edit it with record edit access. Personal
+fields must be absent from the teammate's property lists, including their names,
+values, and edit controls. Verify denied mutations at the service boundary as well.
+
 Companies lists every visible company, ungrouped, with a Last Interaction
 column. Companies have no Stage, Owner or Revenue of their own: deals are
 pipeline entries, and the stage, owner and revenue companies held before are in
