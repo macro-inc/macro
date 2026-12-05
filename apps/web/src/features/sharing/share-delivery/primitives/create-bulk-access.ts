@@ -8,7 +8,9 @@ import {
   type AccessChangeResult,
   type AccessItem,
   type AccessOutcome,
+  type AccessRetryPlan,
   type AccessSummary,
+  anyAccessChanged,
   type BulkAccessStatus,
   foldAccessRetry,
   type ItemAccessChange,
@@ -22,7 +24,7 @@ import {
 export type BulkAccess = {
   readonly summary: Accessor<AccessSummary>;
   readonly status: Accessor<BulkAccessStatus>;
-  /** Whether a change was sent, so closing finishes the bulk edit. */
+  /** Whether anything changed, even in part, so closing finishes the bulk edit. */
   readonly changed: Accessor<boolean>;
   readonly run: (action: AccessAction) => Promise<AccessOutcome | undefined>;
   /** Runs the last action again on the items it failed on. */
@@ -55,7 +57,10 @@ export function createBulkAccess(
         span.setAttr('share.link_off', change.linkOff);
         span.setAttr('share.team_off', change.teamOff);
         const result = await context.apply(change, span);
-        if (result.isErr()) span.error(`Access change ${result.error.kind}`);
+        if (result.isErr()) {
+          span.setAttr('share.partly', result.error.partly === true);
+          span.error(`Access change ${result.error.kind}`);
+        }
         return { change, result };
       }
     );
@@ -68,8 +73,10 @@ export function createBulkAccess(
     if (status().t === 'applying') return undefined;
     // A retry does only what the first attempt set out to do and is still
     // there; planning again would also take away access added since.
-    const plan = previous
-      ? planAccessRetry(items(), previous)
+    const retryPlan: AccessRetryPlan | undefined =
+      previous && planAccessRetry(items(), previous);
+    const plan = retryPlan
+      ? retryPlan.changes
       : planAccessChange(items(), action);
     if (plan.length === 0 && !previous) return undefined;
 
@@ -82,14 +89,15 @@ export function createBulkAccess(
       span.setAttr('share.items', plan.length);
       span.setAttr('share.retry', previous !== undefined);
       setStatus({ t: 'applying', action, previous });
-      // Even a failed item may have changed in part.
-      if (plan.length > 0) setChanged(true);
       const results = await Promise.all(
         plan.map((change) => applyChange(change, span))
       );
-      const outcome = previous
-        ? foldAccessRetry(previous, results)
-        : summarizeAccessChange(action, results);
+      // A failed item may have changed in part; one refused outright did not.
+      if (anyAccessChanged(results)) setChanged(true);
+      const outcome =
+        previous && retryPlan
+          ? foldAccessRetry(previous, retryPlan, results)
+          : summarizeAccessChange(action, results);
       span.setAttr('share.changed', outcome.changed.length);
       span.setAttr('share.failed', outcome.failed.length);
       await span.span('share.bulk_access.refresh', (refresh) =>

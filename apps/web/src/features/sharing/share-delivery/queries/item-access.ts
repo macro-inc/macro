@@ -28,8 +28,10 @@ import {
   hasAccessControls,
   type ItemAccessChange,
   type ItemAccessState,
+  linkOffRemovesPeople,
   readItemAccess,
   type SharePolicyRead,
+  unplannedLinkSweeps,
 } from '../core/bulk-access';
 import {
   type ItemKey,
@@ -162,7 +164,11 @@ export function useItemAccess(
         return {
           t: 'loaded',
           access: readItemAccess(target.kind, read, granted, owner),
-          refreshing: policy.isFetching || (grant?.isFetching ?? false),
+          // A read waiting for the network is not done either.
+          refreshing:
+            policy.isFetching ||
+            policy.isPaused ||
+            (grant !== undefined && (grant.isFetching || grant.isPaused)),
         };
       })();
       return { kind: target.kind, id: target.id, name: target.name, state };
@@ -279,6 +285,41 @@ function write(run: Write): ResultAsync<void, AccessChangeError> {
 
 const NOTHING_TO_WRITE = ok<void, AccessChangeError>(undefined);
 
+const tryReadDirectAccess = ResultAsync.fromThrowable(
+  async (entity: ShareEntity) => await accessRequestsClient.grants(entity),
+  (thrown): AccessChangeError => {
+    console.error('Failed to read direct access', thrown);
+    return { kind: 'failed' };
+  }
+);
+
+/**
+ * Turning a document's link off removes everyone granted it directly, so
+ * read them just before: anyone added since the card read them leaves the
+ * item unchanged, and Try again asks first.
+ */
+async function checkLinkSweep(
+  change: ItemAccessChange,
+  entity: ShareEntity | undefined,
+  span: Span
+): Promise<Result<void, AccessChangeError>> {
+  if (!change.linkOff || !linkOffRemovesPeople(change.item.kind))
+    return NOTHING_TO_WRITE;
+  if (!entity) return err({ kind: 'failed' });
+  const read = await span.run(() =>
+    tryReadDirectAccess(entity).andThen((result) =>
+      result.mapErr((errors): AccessChangeError => {
+        console.error('Failed to read direct access', errors);
+        return refused(errors) ? { kind: 'not-allowed' } : { kind: 'failed' };
+      })
+    )
+  );
+  if (read.isErr()) return err(read.error);
+  const added = unplannedLinkSweeps(change, read.value).length;
+  span.setAttr('share.people_added', added);
+  return added > 0 ? err({ kind: 'changed' }) : NOTHING_TO_WRITE;
+}
+
 /** Sends policy requests one after another, stopping at the first that fails. */
 async function writePolicy(
   client: PolicyClient,
@@ -286,10 +327,11 @@ async function writePolicy(
   requests: readonly UpdateSharePermissionRequestV2[],
   span: Span
 ): Promise<Result<void, AccessChangeError>> {
-  for (const request of requests) {
+  for (const [index, request] of requests.entries()) {
     // The active span does not survive an `await`: enter it for each request.
     const result = await span.run(() => write(() => client(id, request)));
-    if (result.isErr()) return result;
+    if (result.isErr())
+      return index > 0 ? err({ ...result.error, partly: true }) : result;
   }
   return NOTHING_TO_WRITE;
 }
@@ -308,6 +350,8 @@ export async function applyItemAccessChange(
   const entity = directAccessEntity(item);
   if ((requests.length > 0 && !client) || (change.people.length > 0 && !entity))
     return err({ kind: 'failed' });
+  const sweep = await checkLinkSweep(change, entity, span);
+  if (sweep.isErr()) return sweep;
 
   const [policy, ...grants] = await Promise.all([
     client ? writePolicy(client, item.id, requests, span) : NOTHING_TO_WRITE,
@@ -326,10 +370,16 @@ export async function applyItemAccessChange(
     result.isErr() ? [result.error] : []
   );
   if (errors.length === 0) return ok(undefined);
+  const wrote =
+    (requests.length > 0 && policy.isOk()) ||
+    grants.some((grant) => grant.isOk());
+  const kind = errors.some(({ kind }) => kind === 'not-allowed')
+    ? 'not-allowed'
+    : 'failed';
   return err(
-    errors.some(({ kind }) => kind === 'not-allowed')
-      ? { kind: 'not-allowed' }
-      : { kind: 'failed' }
+    wrote || errors.some(({ partly }) => partly)
+      ? { kind, partly: true }
+      : { kind }
   );
 }
 
@@ -399,8 +449,10 @@ export function useChannelLabels(
     placeholderData: keepPreviousData,
   }));
   return createMemo(() => {
-    if (names.isPending) return { labels: new Map(), settled: false };
-    const previews = names.data?.previews ?? [];
+    // Without names, a channel shows as a conversation, with no Remove.
+    if (!queryReadyGate(names))
+      return { labels: new Map(), settled: !names.isPending };
+    const { previews } = names.data;
     return {
       labels: new Map(
         previews.flatMap((preview): [string, ChannelLabel][] =>

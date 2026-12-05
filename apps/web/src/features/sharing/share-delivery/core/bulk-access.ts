@@ -35,7 +35,11 @@ type AccessControls = {
   readonly channels: boolean;
   /** People granted access directly, as an approved access request does. */
   readonly people: boolean;
-  readonly link: boolean;
+  /**
+   * `'when-on'`: the item's own dialog offers no link, but its service still
+   * honours one set elsewhere, so the card shows it only while it is on.
+   */
+  readonly link: boolean | 'when-on';
   readonly team: boolean;
 };
 
@@ -53,15 +57,17 @@ const NO_CONTROLS = {
   team: false,
 } as const satisfies AccessControls;
 
-// The single-item Share dialog offers the same controls per kind.
+// The single-item Share dialog offers the same controls per kind. A folder or
+// email thread can still have a link (set by an agent or a team default), and
+// anyone with it can open the item.
 const ACCESS_CONTROLS = {
   document: ALL_CONTROLS,
   chat: ALL_CONTROLS,
   call: ALL_CONTROLS,
   agent_session: ALL_CONTROLS,
-  project: { ...ALL_CONTROLS, link: false },
+  project: { ...ALL_CONTROLS, link: 'when-on' },
   database: { ...ALL_CONTROLS, link: false },
-  email: { ...ALL_CONTROLS, link: false, team: false },
+  email: { ...ALL_CONTROLS, link: 'when-on', team: false },
   // A form's public link is its audience, set on the form.
   form: { ...NO_CONTROLS, channels: true },
   initiative: NO_CONTROLS,
@@ -83,7 +89,12 @@ export function linkOffRemovesPeople(kind: ShareKind): boolean {
 
 export function hasAccessControls(kind: ShareKind): boolean {
   const controls: AccessControls = ACCESS_CONTROLS[kind];
-  return controls.channels || controls.people || controls.link || controls.team;
+  return (
+    controls.channels ||
+    controls.people ||
+    controls.link !== false ||
+    controls.team
+  );
 }
 
 /** An item's share settings as its owning service returns them. */
@@ -128,7 +139,7 @@ export function readItemAccess(
       )
     : [];
   const link =
-    controls.link &&
+    controls.link !== false &&
     (policy?.linkShare === 'PUBLIC' || policy?.linkShare === 'TEAM')
       ? policy.linkShare
       : undefined;
@@ -197,10 +208,11 @@ export type AccessSummary = {
   /** Items anyone but their owner has, which restricting changes. */
   readonly shared: readonly ItemKey[];
   /**
-   * Folders shared with a channel. Removing a channel from a folder removes it
-   * from everything in the folder too, as the folder's Share dialog does.
+   * Folders shared with anyone directly. Removing someone from a folder also
+   * removes the access they had through it to everything in the folder, as
+   * the folder's own Share dialog does.
    */
-  readonly channelFolders: number;
+  readonly cascadingFolders: number;
 };
 
 type RecipientTally = {
@@ -250,7 +262,10 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
     })
     .sort((a, b) => b.items.length - a.items.length);
 
-  const linkable = loaded.filter(({ item }) => accessControls(item.kind).link);
+  const linkable = loaded.filter(
+    ({ item, access }) =>
+      accessControls(item.kind).link === true || access.link !== undefined
+  );
   const linked = linkable.flatMap(({ item, access }) =>
     access.link ? [{ key: itemKey(item), scope: access.link }] : []
   );
@@ -292,8 +307,10 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
     shared: planAccessChange(items, { t: 'restrict' }).map(({ item }) =>
       itemKey(item)
     ),
-    channelFolders: loaded.filter(
-      ({ item, access }) => item.kind === 'project' && access.channels.size > 0
+    cascadingFolders: loaded.filter(
+      ({ item, access }) =>
+        item.kind === 'project' &&
+        (access.channels.size > 0 || access.people.size > 0)
     ).length,
   };
 }
@@ -356,21 +373,34 @@ export function planAccessChange(
   });
 }
 
+export type AccessRetryPlan = {
+  /** What is still to do on the failed items. */
+  readonly changes: readonly ItemAccessChange[];
+  /** Failed items that could not be read again, so are not tried. */
+  readonly unread: ReadonlySet<ItemKey>;
+};
+
 /**
  * The failed part of `outcome` that is still to do, by the items' access read
  * again since: what the first attempt set out to change and is still there.
  * Turning a document's link off still removes everyone added to it directly,
  * those added since included, so its people are everyone it has now. An item
- * that could not be read is tried again as first planned.
+ * that could not be read again is left out, like any change to an item the
+ * card cannot show.
  */
 export function planAccessRetry(
   items: readonly AccessItem[],
   outcome: AccessOutcome
-): readonly ItemAccessChange[] {
+): AccessRetryPlan {
   const states = new Map(items.map((item) => [itemKey(item), item.state]));
-  return outcome.failed.flatMap(({ change }): ItemAccessChange[] => {
-    const state = states.get(itemKey(change.item));
-    if (state?.t !== 'loaded') return [change];
+  const unread = new Set<ItemKey>();
+  const changes = outcome.failed.flatMap(({ change }): ItemAccessChange[] => {
+    const key = itemKey(change.item);
+    const state = states.get(key);
+    if (state?.t !== 'loaded') {
+      unread.add(key);
+      return [];
+    }
     const { access } = state;
     const linkOff = change.linkOff && access.link !== undefined;
     const remaining: ItemAccessChange = {
@@ -385,6 +415,7 @@ export function planAccessRetry(
     };
     return isEmptyChange(remaining) ? [] : [remaining];
   });
+  return { changes, unread };
 }
 
 /**
@@ -402,11 +433,29 @@ export function retrySweepsAdded(
     ])
   );
   const added = new Set(
-    planAccessRetry(items, outcome).flatMap(({ item, people }) =>
+    planAccessRetry(items, outcome).changes.flatMap(({ item, people }) =>
       people.filter((id) => !planned.get(itemKey(item))?.has(id))
     )
   );
   return added.size;
+}
+
+/**
+ * People granted the item directly whom `change` would remove without having
+ * planned to: turning a document's link off removes everyone granted it
+ * directly, those added since the card read them included.
+ */
+export function unplannedLinkSweeps(
+  change: ItemAccessChange,
+  grants: readonly DirectGrantRead[]
+): readonly string[] {
+  if (!change.linkOff || !linkOffRemovesPeople(change.item.kind)) return [];
+  const planned = new Set(change.people);
+  return grants.flatMap(({ userId, accessLevel }) =>
+    parseChannelAccessLevel(accessLevel) !== undefined && !planned.has(userId)
+      ? [userId]
+      : []
+  );
 }
 
 /**
@@ -428,9 +477,12 @@ function isEmptyChange(change: ItemAccessChange): boolean {
   );
 }
 
-export type AccessChangeError =
-  | { readonly kind: 'not-allowed' }
-  | { readonly kind: 'failed' };
+export type AccessChangeError = {
+  /** `changed`: people were added since it was read, so nothing was sent. */
+  readonly kind: 'not-allowed' | 'failed' | 'changed';
+  /** Some of the item's writes went through before one failed. */
+  readonly partly?: true;
+};
 
 export type AccessChangeResult = {
   readonly change: ItemAccessChange;
@@ -474,16 +526,32 @@ export function summarizeAccessChange(
   };
 }
 
+/** Whether any item changed, even in part. */
+export function anyAccessChanged(
+  results: readonly AccessChangeResult[]
+): boolean {
+  return results.some(
+    ({ result }) => result.isOk() || result.error.partly === true
+  );
+}
+
 /**
- * Folds a retry of `previous`'s failed items into it. A failed item the retry
- * had nothing left to do for already shows the change.
+ * Folds a retry of `previous`'s failed items, planned as `plan`, into it. A
+ * failed item the retry had nothing left to do for already shows the change;
+ * one it could not read stays failed.
  */
 export function foldAccessRetry(
   previous: AccessOutcome,
+  plan: AccessRetryPlan,
   results: readonly AccessChangeResult[]
 ): AccessOutcome {
   const retry = summarizeAccessChange(previous.action, results);
   const retried = new Set(results.map(({ change }) => itemKey(change.item)));
+  const skipped = previous.failed.filter(
+    ({ change }) => !retried.has(itemKey(change.item))
+  );
+  const unread = ({ change }: AccessOutcome['failed'][number]) =>
+    plan.unread.has(itemKey(change.item));
   // An item counts once, as first planned, since a retry may hold only what
   // was left; with anyone the retry removed that the first plan did not.
   const planned = new Map(
@@ -501,12 +569,12 @@ export function foldAccessRetry(
     action: previous.action,
     changed: [
       ...previous.changed,
-      ...previous.failed.flatMap(({ change }) =>
-        retried.has(itemKey(change.item)) ? [] : [change]
+      ...skipped.flatMap((failure) =>
+        unread(failure) ? [] : [failure.change]
       ),
       ...retry.changed.map(merged),
     ],
-    failed: retry.failed,
+    failed: [...skipped.filter(unread), ...retry.failed],
     attempted: previous.attempted,
   };
 }

@@ -2458,26 +2458,31 @@ group, or person granted access directly, most widely shared first, each with
 and Remove, which removes that recipient from every selected item that has it.
 `General access` shows link sharing (`Off on all 3 items`, `Anyone with the
 link · 2 of 3 items`) and team access, each with a Turn off button while any
-item has it on. Turning off a document's link also removes the people added to
-it directly, as the document's own Share dialog does, so when that would remove
-anyone Turn off link sharing asks first (`Keep link sharing` or `Turn off link
-sharing`) and names how many people on how many items. `Restrict access` asks
-to confirm (`Keep access` or `Restrict N items`), then removes everyone and
-turns off link and team sharing; access through a parent folder stays. Removing a
-channel from a folder also removes it from everything in the folder, and a note
-says so when a selected folder has a channel. Items you don't own, and items
-whose access could not be read (or read again), are named in a note and left
-out of every change. The card reads the items' access again when it opens, and
-its actions wait while access is being read. A channel whose name couldn't be
-read has no Remove; Restrict removes it. A change ends in one line such as
-`Removed general from 2 items.`, or names the items it couldn't finish
-changing with `Try again`, which retries only what those items still have of
-the first change. Turning off a document's link still removes everyone added
-to it directly, so when people were added since, Try again asks first. The
-writes are the ones an item's own Share dialog makes, so that dialog shows the
-change at once.
-After any change, Cancel reads Close; Share, Close and Escape wait while a
-change is being sent.
+item has it on. A folder's or email thread's link shows only while it is on,
+since their own Share dialogs don't offer one. Turning off a document's link
+also removes the people added to it directly, as the document's own Share
+dialog does, so when that would remove anyone Turn off link sharing asks first
+(`Keep link sharing` or `Turn off link sharing`) and names how many people on
+how many items. Just before turning a document's link off, the card reads its
+people again; if anyone was added since, it leaves that document as is and
+says so. `Restrict access` asks to confirm (`Keep access` or `Restrict N
+items`), then removes everyone and turns off link and team sharing; access
+through a parent folder stays. It waits while channel names load. Removing
+someone from a folder also removes the access they had through it to
+everything in the folder, and a note says so when a selected folder is shared
+with anyone. Items you don't own, and items whose access could not be read (or
+read again), are named in a note and left out of every change, Try again
+included. The card reads the items' access again when it opens, and its
+actions wait while access is being read. A channel whose name couldn't be read
+has no Remove; Restrict removes it. A change ends in one line such as `Removed
+general from 2 items.`, or names the items it couldn't finish changing with
+`Try again`, which retries only what those items still have of the first
+change. Turning off a document's link still removes everyone added to it
+directly, so when people were added since, Try again asks first. The writes
+are the ones an item's own Share dialog makes, so that dialog shows the change
+at once.
+Once anything has changed, even in part, Cancel reads Close; Share, Close and
+Escape wait while a change is being sent.
 On short windows the card scrolls inside itself. Removing access is real; use
 items you created for the check.
 

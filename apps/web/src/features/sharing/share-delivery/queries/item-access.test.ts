@@ -4,12 +4,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemAccessChange } from '../core/bulk-access';
 import { applyItemAccessChange } from './item-access';
 
-const { updateEntitySharePolicy } = vi.hoisted(() => ({
+const { updateEntitySharePolicy, grants, setGrant } = vi.hoisted(() => ({
   updateEntitySharePolicy: vi.fn(),
+  grants: vi.fn(),
+  setGrant: vi.fn(),
 }));
 
 vi.mock('@queries/storage/entity-mutations', () => ({
   updateEntitySharePolicy,
+}));
+
+vi.mock('@queries/access-requests/requests', () => ({
+  accessRequestsClient: { grants, setGrant },
 }));
 
 const CHANNELS = Array.from({ length: 250 }, (_, i) => `channel-${i}`);
@@ -35,6 +41,8 @@ function sentChannelCounts() {
 describe('applyItemAccessChange', () => {
   beforeEach(() => {
     updateEntitySharePolicy.mockReset();
+    grants.mockReset().mockResolvedValue(ok([]));
+    setGrant.mockReset().mockResolvedValue(ok(undefined));
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -65,7 +73,7 @@ describe('applyItemAccessChange', () => {
     ).toEqual(CHANNELS);
   });
 
-  it('stops at the first refused request and reports the item as not allowed', async () => {
+  it('stops at the first refused request and says the item changed in part', async () => {
     updateEntitySharePolicy
       .mockResolvedValueOnce(ok(undefined))
       .mockResolvedValueOnce(err([{ code: 'UNAUTHORIZED', message: 'no' }]));
@@ -75,8 +83,30 @@ describe('applyItemAccessChange', () => {
       NOOP_SPAN
     );
 
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: 'not-allowed' });
+    // The first request went through, so the item changed in part.
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'not-allowed',
+      partly: true,
+    });
     expect(sentChannelCounts()).toEqual([100, 100]);
+  });
+
+  it('leaves a document alone when someone was added since its link-off was planned', async () => {
+    updateEntitySharePolicy.mockResolvedValue(ok(undefined));
+    grants.mockResolvedValue(
+      ok([
+        { userId: 'macro|guest@example.com', accessLevel: 'view' },
+        { userId: 'macro|added@example.com', accessLevel: 'edit' },
+      ])
+    );
+
+    const result = await applyItemAccessChange(
+      documentChange({ people: ['macro|guest@example.com'], linkOff: true }),
+      NOOP_SPAN
+    );
+
+    expect(result._unsafeUnwrapErr()).toEqual({ kind: 'changed' });
+    expect(updateEntitySharePolicy).not.toHaveBeenCalled();
   });
 
   it('fails an item it has no writer for without sending anything', async () => {

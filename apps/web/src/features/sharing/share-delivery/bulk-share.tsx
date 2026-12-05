@@ -89,6 +89,11 @@ export function BulkShare(props: {
         ({ id }) => getDisplayName(tryMacroId(id)) || 'Unknown person'
       )
       .exhaustive();
+  const channelsNaming = () =>
+    !channels().settled &&
+    access
+      .summary()
+      .recipients.some(({ recipient }) => recipient.t === 'channel');
   const channelLabel = (id: string): string | undefined => {
     const { labels, settled } = channels();
     return labels.get(id)?.name ?? (settled ? 'Conversation' : undefined);
@@ -149,6 +154,7 @@ export function BulkShare(props: {
           recipientLabel={accessRecipientLabel}
           recipientName={accessRecipientName}
           retrySweeps={access.retrySweeps()}
+          namesLoading={channelsNaming()}
           onRun={(action) => fireAndForget(access.run(action), 'bulk-share')}
           onRetry={() => fireAndForget(access.retry(), 'bulk-share')}
         />

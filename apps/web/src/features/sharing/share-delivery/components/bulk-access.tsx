@@ -50,6 +50,8 @@ export function BulkAccess(props: {
   recipientName: (recipient: Recipient) => string | undefined;
   /** People trying again would remove beyond what was first confirmed. */
   retrySweeps: number;
+  /** Channel names are loading: Restrict waits so it removes only what it lists. */
+  namesLoading: boolean;
   onRun: (action: AccessAction) => void;
   onRetry: () => void;
 }) {
@@ -208,7 +210,7 @@ export function BulkAccess(props: {
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={disabled()}
+                          disabled={disabled() || props.namesLoading}
                           onClick={() => setConfirming('restrict')}
                         >
                           Restrict access
@@ -221,7 +223,7 @@ export function BulkAccess(props: {
                     label="Confirm restricting access"
                     keep="Keep access"
                     confirm={`Restrict ${itemCount(props.summary.shared.length)}`}
-                    disabled={disabled()}
+                    disabled={disabled() || props.namesLoading}
                     onKeep={() => setConfirming(undefined)}
                     onConfirm={() => run({ t: 'restrict' })}
                   >
@@ -366,7 +368,7 @@ function AccessNotices(props: { summary: AccessSummary }) {
       when={
         props.summary.locked.length > 0 ||
         props.summary.failed.length > 0 ||
-        props.summary.channelFolders > 0
+        props.summary.cascadingFolders > 0
       }
     >
       <ul class="grid gap-1 text-ink-muted">
@@ -383,10 +385,10 @@ function AccessNotices(props: { summary: AccessSummary }) {
             {props.summary.failed.length === 1 ? 'it is' : 'they are'} left out.
           </li>
         </Show>
-        <Show when={props.summary.channelFolders > 0}>
+        <Show when={props.summary.cascadingFolders > 0}>
           <li>
-            Removing a channel from a folder also removes it from everything in
-            the folder.
+            Removing someone from a folder also removes the access they had
+            through it to everything in the folder.
           </li>
         </Show>
       </ul>
@@ -510,10 +512,16 @@ function outcomeText(outcome: AccessOutcome): string {
   const refused = outcome.failed.some(
     ({ error }) => error.kind === 'not-allowed'
   );
+  const added = outcome.failed.flatMap(({ change, error }) =>
+    error.kind === 'changed' ? [change] : []
+  );
   // A failed item may have changed in part: one of its requests can succeed.
   return [
     `Couldn't finish changing ${outcome.failed.length} of ${outcome.attempted} items: ${names}.`,
     refused ? 'Only their owner can change who has them.' : '',
+    added.length > 0
+      ? `People were added to ${itemNames(added)} since, so ${added.length === 1 ? 'it was' : 'they were'} left as is.`
+      : '',
   ]
     .filter(Boolean)
     .join(' ');
