@@ -6,7 +6,7 @@ area: "channels"
 crates:
   - "web"
 paths:
-  - "apps/web/AGENTS.md"
+  - "apps/web/src/components/app/AGENTS.md"
   - "apps/web/src/components/app/mobile/SwipableRow.tsx"
   - "apps/web/src/components/app/mobile/browser-test/playwright.config.ts"
   - "apps/web/src/components/app/mobile/browser-test/swipe-row-reflow.browser.e2e.ts"
@@ -57,8 +57,10 @@ suspected recent PRs clipped the same rows by the same amounts.
 `swipe-row-reflow.browser.e2e.ts` turns a phone holding swipe rows from
 landscape to portrait and back in Chromium and WebKit (`phone-webkit`) and
 expects no row to cut its message; in WebKit it fails on the old row (56 px and
-12 px cut at top and bottom). It also measures each frame of a fold and of an
-unfold, including a repeated unfold, so the row still slides.
+12 px cut at top and bottom). It also checks that a fold, an unfold and a
+repeated unfold slide rather than jump: not at the end right after the list
+action, partway with the row's transition seeked halfway, and only at the end
+once most of the transition has run.
 
 ## Prior art
 

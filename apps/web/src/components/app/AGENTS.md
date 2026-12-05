@@ -25,9 +25,17 @@ Keep selection, permissions, and active-field state in the consuming view.
 - Touch sheets and dialogs must auto-close on navigation via
   `createCloseOnNavigation`.
 
+## Swipe rows
+
+Give `SwipableRow`'s surface `min-height: 0` only from the start of a fold
+until the row has unfolded again. WebKit keeps a zero-minimum grid item at its
+old height when the row narrows, and the row then clips its rewrapped content.
+
 ## Checks
 
 From `apps/web`:
 
 - `bun run test src/components/app src/components/drag-drop`
 - `bun run type-check`
+- Swipe row reflow in Chromium and WebKit (`bunx playwright install webkit`
+  once): `bunx playwright test --config src/components/app/mobile/browser-test/playwright.config.ts swipe-row-reflow`
