@@ -1188,6 +1188,8 @@ function DriveRedesignFixture() {
                                 undo,
                                 trash: trashSource,
                                 host,
+                                userName: (userId) =>
+                                  userId === BOB_ID ? 'Bob Rivera' : '',
                                 today: startOfDay(new Date()),
                                 agents: {
                                   myAgents: () => [

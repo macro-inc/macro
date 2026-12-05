@@ -14,7 +14,6 @@ import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
 import { useFavoriteDisplayName } from '@app/util/favorites';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import { isEntityDragData } from '@entity';
@@ -565,10 +564,12 @@ function FolderSearchRow(props: {
   edits: ReturnType<typeof createSidebarFolderEdits>;
   createDropTarget: CreateFolderDropTarget | undefined;
   onSelect: (id: string) => void;
+  /** Where focus last sat in the results, kept while a row's menu has it. */
+  lastFocus: () => Element | undefined;
   /** Takes focus when this row has left the results. */
   onFocusLost: () => void;
 }) {
-  const { inlineEdit } = useDriveRedesign();
+  const { inlineEdit, userName } = useDriveRedesign();
   const folder = () => props.row.folder;
   const dropTarget = props.createDropTarget?.(() => folder().id);
   // Only folders that share a name show where they are, so rows stay short.
@@ -581,9 +582,7 @@ function FolderSearchRow(props: {
     if (!props.row.sharesName) return undefined;
     if (path()) return path();
     if (!props.shared) return t('drive.myFolders');
-    return (
-      getDisplayName(tryMacroId(folder().userId)) || t('drive.sharedFolders')
-    );
+    return userName(folder().userId) || t('drive.sharedFolders');
   };
   const tooltip = () => {
     const owner = location();
@@ -594,9 +593,8 @@ function FolderSearchRow(props: {
     });
   };
   let label: HTMLSpanElement | undefined;
+  let rowBox: HTMLDivElement | undefined;
   let rowButton: HTMLButtonElement | undefined;
-  let renameBox: HTMLDivElement | undefined;
-  let createBox: HTMLDivElement | undefined;
   // An inline field that closes takes focus with it: give it back to the
   // row so the arrow keys keep working, unless focus has gone elsewhere.
   const refocusRow = () =>
@@ -605,20 +603,20 @@ function FolderSearchRow(props: {
       if (active && active !== document.body) return;
       if (rowButton?.isConnected) rowButton.focus();
     });
-  // The results drop a row as soon as it stops matching, such as during a
-  // rename, focused field and all: leave focus in the list so its keys,
+  // The results drop a row as soon as it stops matching or goes to Trash,
+  // focused field or open menu and all: leave focus in the list so its keys,
   // Escape included, keep working. A field disabled while its save is
-  // pending has already let focus fall to the page.
+  // pending, or a closed menu, has already let focus fall to the page.
+  const lastFocus = props.lastFocus;
   const onFocusLost = props.onFocusLost;
   onCleanup(() => {
     const active = document.activeElement;
-    const editing = renameBox?.isConnected || createBox?.isConnected;
+    const inRow = (node: Element | null | undefined) =>
+      Boolean(node && rowBox?.contains(node));
     const held =
       !active || active === document.body
-        ? editing
-        : [rowButton, renameBox, createBox].some((box) =>
-            box?.contains(active)
-          );
+        ? Boolean(rowBox?.querySelector('input')) || inRow(lastFocus())
+        : inRow(active);
     if (!held) return;
     queueMicrotask(() => {
       const now = document.activeElement;
@@ -627,7 +625,7 @@ function FolderSearchRow(props: {
   });
 
   return (
-    <>
+    <div ref={rowBox} class="contents">
       <Show
         when={props.edits.renamingId() === folder().id}
         fallback={
@@ -660,9 +658,13 @@ function FolderSearchRow(props: {
                     <FolderSimpleUserIcon class="size-4" />
                   </Show>
                 </ViewSidebar.Icon>
+                {/* A nested folder's path shows nowhere else; any other
+                    tooltip only repeats a cut-off label. */}
                 <Tooltip
                   label={tooltip()}
-                  measureTarget={() => label}
+                  measureTarget={
+                    props.row.sharesName || !path() ? () => label : undefined
+                  }
                   as="span"
                   class="block min-w-0 flex-1"
                 >
@@ -682,10 +684,7 @@ function FolderSearchRow(props: {
           </DriveLocationMenu>
         }
       >
-        <div
-          ref={renameBox}
-          class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2"
-        >
+        <div class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
           <FolderIcon class="size-4 shrink-0 text-ink-muted" />
           <InlineNameInput
             initialValue={folder().name}
@@ -707,10 +706,7 @@ function FolderSearchRow(props: {
         {/* A subfolder started from a result is named under its row; it
             joins the results once it is saved. */}
         <ViewSidebar.Branch>
-          <div
-            ref={createBox}
-            class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2"
-          >
+          <div class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
             <FolderIcon class="size-4 shrink-0 text-accent" />
             <InlineNameInput
               initialValue=""
@@ -730,7 +726,7 @@ function FolderSearchRow(props: {
           </div>
         </ViewSidebar.Branch>
       </Show>
-    </>
+    </div>
   );
 }
 
@@ -755,6 +751,9 @@ function DriveFolderSearchResults(props: {
     onMove: host.moveEntitiesWithUndo,
   });
   let list: HTMLDivElement | undefined;
+  // Where focus last sat in the results, kept while a menu opened from a row
+  // has it, so a row that leaves can tell it held focus.
+  let lastFocus: Element | undefined;
 
   const isShared = (folder: DriveFolderMetadata) => {
     const userId = actions.userId();
@@ -814,13 +813,22 @@ function DriveFolderSearchResults(props: {
       }}
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      // A row's menu is portaled, but its focus events still reach here.
       onFocusIn={(event) => {
         const target = event.target;
-        if (
-          target instanceof HTMLElement &&
-          target.matches('[data-folder-search-row]')
-        )
+        if (!(target instanceof HTMLElement) || !list?.contains(target)) return;
+        lastFocus = target;
+        if (target.matches('[data-folder-search-row]'))
           props.onRowFocus(target);
+      }}
+      onFocusOut={(event) => {
+        if (!(event.target instanceof Node) || !list?.contains(event.target))
+          return;
+        const next = event.relatedTarget;
+        const kept =
+          next instanceof Element &&
+          (list?.contains(next) || next.closest('[role="menu"]'));
+        if (!kept) lastFocus = undefined;
       }}
       class="flex min-w-0 grow flex-col outline-none"
     >
@@ -867,6 +875,7 @@ function DriveFolderSearchResults(props: {
                   edits={edits}
                   createDropTarget={createDropTarget}
                   onSelect={state.selectFolder}
+                  lastFocus={() => lastFocus}
                   onFocusLost={focusList}
                 />
               )}

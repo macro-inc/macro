@@ -432,6 +432,11 @@ test('desktop sidebar search opens from the header and lists owned and shared fo
   await field.fill('briefs');
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toHaveText('Partner Briefs');
+  // A nested folder's path, shown nowhere else, is its tooltip.
+  await rows.nth(0).hover();
+  await expect(page.getByRole('tooltip')).toHaveText(
+    'Partner Portal / Specs / Partner Briefs'
+  );
 
   await field.fill('nothing like this');
   await expect(rows).toHaveCount(0);
@@ -587,6 +592,32 @@ test('desktop sidebar search results rename a folder and start a subfolder in pl
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toHaveText('Q3 Retro');
   await expect(rows.nth(0)).toBeFocused();
+
+  // Move to Trash from a result's menu drops its row; focus stays in them.
+  await field.fill('ar');
+  const archive = rows.filter({ hasText: 'Quarterly Archive' });
+  await expect(archive).toHaveCount(1);
+  const before = await rows.count();
+  await archive.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
+  await expect(rows).toHaveCount(before - 1);
+  await expect(rows.nth(0)).toBeFocused();
+
+  // Same-name top-level folders say whose they are.
+  await field.fill('engineering');
+  await rows.filter({ hasText: 'Engineering' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByLabel('Rename Engineering').fill('Partner Portal');
+  await page.getByLabel('Rename Engineering').press('Enter');
+  await expect(rows).toHaveCount(0);
+  await field.fill('partner portal');
+  const portals = rows.filter({ hasText: 'Partner Portal' });
+  await expect(portals).toHaveCount(2);
+  await expect(portals.filter({ hasText: 'My folders' })).toHaveCount(1);
+  await expect(portals.filter({ hasText: 'Bob Rivera' })).toHaveCount(1);
+  // The first Escape leaves the field for the results, the second closes.
+  await field.press('Escape');
+  await expect(field).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(field).toHaveCount(0);
 });
