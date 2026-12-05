@@ -1,0 +1,65 @@
+crates/kafka_util/src/lib.rs
+  s_d507f15b9d0636::t_f41a117cadaa53 247-262,446-474,630-657
+  s_d507f15b9d0636::t_e8127be8fa5f52 658
+crates/event_stream/src/inbound/stream_consumer/test.rs
+  s_d507f15b9d0636::t_caa1228a102e8e 39-84
+crates/event_stream/src/inbound/stream_consumer.rs
+  s_d507f15b9d0636::t_73cef0d31ddb53 5-14,28,34,39,52-55,68-70,73-82,86,89-91,108-115,121-133,162,174-234
+  s_d507f15b9d0636::t_b8933242402191 235
+crates/event_stream/src/domain/test_support.rs
+  s_d507f15b9d0636::t_e33e447b4b9fca 430-443,448
+  s_d507f15b9d0636::t_bba0b7e79f3a17 573-586,598
+  s_d507f15b9d0636::t_eae398a202d646 572
+docs/runbooks/event-streams.md
+  s_d507f15b9d0636::t_09e6cf5b56c387 4-7,10-12,34-40
+crates/event_stream/src/domain/feed/test.rs
+  s_d507f15b9d0636::t_c48c018775afa4 111-136
+docs/architecture/event-streams.md
+  s_d507f15b9d0636::t_09e6cf5b56c387 15-20,30-31,82-83
+  s_d507f15b9d0636::t_482b56f322aa14 80-81
+crates/event_stream/AGENTS.md
+  s_d507f15b9d0636::t_482b56f322aa14 31-32
+crates/event_stream/src/domain/feed.rs
+  s_d507f15b9d0636::t_9be17e14011ff2 12-17,25,28,44-47,94-98,113-114,116-124,132-133,137-155
+  s_d507f15b9d0636::t_04b87cac279e20 156
+crates/event_stream/src/domain/stream.rs
+  s_d507f15b9d0636::t_bd5155982f9d7b 14-15,33,480,486-498
+crates/kafka_util/src/test.rs
+  s_d507f15b9d0636::t_4c688f327149d5 387-454,457-465
+  s_d507f15b9d0636::t_a1a62fef0040e8 455-456
+crates/macro_event_broker/src/outbound/kafka_event_consumer.rs
+  s_d507f15b9d0636::t_f8bbc6076b1a46 6,42-59
+  s_d507f15b9d0636::t_3a01ec78a732d2 60
+crates/kafka_util/AGENTS.md
+  s_d507f15b9d0636::t_482b56f322aa14 31-33
+crates/event_stream/src/domain/fan_out.rs
+  s_d507f15b9d0636::t_acd8822b05dc20 7-8,39-41,82-86,103,116-121
+crates/event_stream/src/domain/stream/test/resume.rs
+  s_d507f15b9d0636::t_b97f6d71f75b97 213-272
+services/document_storage_service/src/server.rs
+  s_c332e0c98236d1::t_db8169f03ec733 1273-1280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5402341e3b4915e11fbaa9e8a16f157350b9cac0",
+  "prompts": {},
+  "sessions": {
+    "s_c332e0c98236d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f6c33c-6f60-4398-aa63-46936bb89b64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d507f15b9d0636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c040451-2b19-4690-afbe-4ffbb6d36ec7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
