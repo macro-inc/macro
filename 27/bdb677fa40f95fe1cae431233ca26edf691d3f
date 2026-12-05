@@ -1,0 +1,47 @@
+connect/tooling/integration.sh
+  s_7387d53daca97e::t_830e66f294df6f 2-9,14-15,18,23-27,34-35,41
+connect/tooling/local.test.sh
+  s_7387d53daca97e::t_4bb2fa3945cb64 2,5-6
+connect/tooling/packages.sh
+  s_7387d53daca97e::t_059fa5a3826cbe 1-7
+connect/tooling/local.sh
+  s_7387d53daca97e::t_1710b79deebbc3 2-14,18-19,25-34,56,71-72,74-80,84-97,122-128,138,160,170,183,189-202,205
+connect/tooling/test.sh
+  s_7387d53daca97e::t_7e0655e8d05d05 1-24
+connect/tooling/browser/record.sh
+  s_7387d53daca97e::t_4bb2fa3945cb64 3
+connect/tooling/lib/db.sh
+  s_7387d53daca97e::t_059fa5a3826cbe 1-51
+connect/tooling/browser/entrypoint.sh
+  s_7387d53daca97e::t_e959adfa22d1f5 6
+connect/tooling/calibrate.sh
+  s_7387d53daca97e::t_4bb2fa3945cb64 3-4,6-7,25-26,37-38
+  s_7387d53daca97e::t_e959adfa22d1f5 124,152,279
+connect/docker-compose.yml
+  s_7387d53daca97e::t_7e0655e8d05d05 1-2
+connect/tooling/browser/cdp.ts
+  s_7387d53daca97e::t_4bb2fa3945cb64 1,3
+connect/tooling/known-bugs.test.sh
+  s_7387d53daca97e::t_7d971f6a055980 2,34-35,49-54,57-60
+  s_7387d53daca97e::t_4bb2fa3945cb64 10-12
+connect/tooling/known-bugs.sh
+  s_7387d53daca97e::t_830e66f294df6f 7-9,12,15-17,24-25,52
+connect/tooling/restore-rehearsal.sh
+  s_7387d53daca97e::t_4bb2fa3945cb64 9-11,70,78,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27bdb677fa40f95fe1cae431233ca26edf691d3f",
+  "prompts": {},
+  "sessions": {
+    "s_7387d53daca97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506b497f-8d76-481e-a7a4-cc934c820bb4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
