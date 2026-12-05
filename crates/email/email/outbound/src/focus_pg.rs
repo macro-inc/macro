@@ -41,6 +41,9 @@ const THREAD_PROBE_LIMIT: i64 = 100;
 /// `stale_threads` reads one by one; a thread with more is looked up from the
 /// owner's recent recipients instead.
 const OVERFLOW_SENDERS: i64 = 200;
+/// Sender-index lookups one stale page may spend on threads with more than
+/// `OVERFLOW_SENDERS` senders, one per thread and recent recipient.
+const WIDE_PROBES: i64 = 20_000;
 /// How long a check holds without new mail, before up to as long again of
 /// jitter: the senders' history can change the decision with no new mail.
 const CHECK_LASTS: Duration = Duration::days(7);
@@ -62,6 +65,16 @@ pub struct FocusPgRepository(pub PgPool);
 
 impl FocusPgRepository {
     async fn messages(&self, thread_id: Uuid) -> Result<Vec<FocusMessage>, Report> {
+        let mut tx = self.0.begin().await?;
+        // Its cost grows with the thread's newest messages and their labels.
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        // Planned for this thread: a plan cached while an inbox had few labels
+        // can go on reading a label's messages after an import adds many.
+        sqlx::query!("SET LOCAL plan_cache_mode = force_custom_plan")
+            .execute(&mut *tx)
+            .await?;
         let rows = sqlx::query!(
             r#"
             SELECT
@@ -130,13 +143,20 @@ impl FocusPgRepository {
             ) m
             LEFT JOIN email_contacts c ON c.id = m.from_contact_id
             WHERE NOT m.is_draft
-              -- Each message's labels by its key, each label by its own: no
-              -- plan can start from every TRASH label's messages instead.
-              AND NOT EXISTS (
-                  SELECT 1 FROM email_message_labels ml
+              -- The inbox's trash labels are read once, and each message is
+              -- looked up by both columns of the label key, one message at a
+              -- time: a subquery here is never turned into a join, so no plan
+              -- reads every message with a trash label.
+              AND (
+                  SELECT true FROM email_message_labels ml
                   WHERE ml.message_id = m.id
-                    AND (SELECT l.name FROM email_labels l WHERE l.id = ml.label_id) = 'TRASH'
-              )
+                    AND ml.label_id = ANY(ARRAY(
+                        SELECT l.id FROM email_labels l
+                        WHERE l.link_id = (SELECT t.link_id FROM email_threads t WHERE t.id = $1)
+                          AND l.name = 'TRASH'
+                    ))
+                  LIMIT 1
+              ) IS NULL
             ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC
             LIMIT $3
             "#,
@@ -145,8 +165,9 @@ impl FocusPgRepository {
             THREAD_MESSAGES,
             THREAD_READ_LIMIT,
         )
-        .fetch_all(&self.0)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
         let with_calendar = rows
             .iter()
             .filter(|row| row.has_calendar)
@@ -596,13 +617,15 @@ impl FocusStore for FocusPgRepository {
             overflow_latest AS MATERIALIZED (
                 -- A thread with more mail than the probe read: the service
                 -- judges a calendar change by the latest of its newest
-                -- `THREAD_READ_LIMIT` messages that is neither a draft nor
-                -- trash, as `messages` reads them. The received messages at
-                -- that time stand in for it, since the service breaks a tie
-                -- by id.
-                SELECT o.thread_id, m.id AS message_id, m.from_contact_id, m.subject
+                -- `THREAD_READ_LIMIT` messages, by time and then id, that is
+                -- neither a draft nor trash, as `messages` reads them. No
+                -- index orders a thread by id within a time, so the time is
+                -- found first, walking at most `THREAD_READ_LIMIT` messages.
+                SELECT o.thread_id, pick.id AS message_id, pick.from_contact_id,
+                       pick.subject, pick.is_sent,
+                       COALESCE(tie.straddles, false) AS undecided
                 FROM overflow o
-                CROSS JOIN LATERAL (
+                LEFT JOIN LATERAL (
                     SELECT w.at
                     FROM (
                         SELECT m.id, m.is_draft,
@@ -613,23 +636,69 @@ impl FocusStore for FocusPgRepository {
                         LIMIT $17
                     ) w
                     WHERE NOT w.is_draft
-                      AND NOT EXISTS (
-                          SELECT 1 FROM email_message_labels ml
+                      AND (
+                          SELECT true FROM email_message_labels ml
                           WHERE ml.message_id = w.id
-                            AND (SELECT l.name FROM email_labels l WHERE l.id = ml.label_id)
-                                = 'TRASH'
-                      )
+                            AND ml.label_id = ANY(ARRAY(
+                                SELECT l.id FROM email_labels l
+                                WHERE l.link_id = $1 AND l.name = 'TRASH'
+                            ))
+                          LIMIT 1
+                      ) IS NULL
                     ORDER BY w.at DESC
                     LIMIT 1
-                ) latest
-                CROSS JOIN LATERAL (
-                    SELECT m.id, m.from_contact_id, m.subject
+                ) latest ON true
+                -- With none found in a full walk: the time of its last
+                -- message, where its order by id may differ from the walk's.
+                LEFT JOIN LATERAL (
+                    SELECT min(w.at) AS at
+                    FROM (
+                        SELECT COALESCE(m.internal_date_ts, m.created_at) AS at
+                        FROM email_messages m
+                        WHERE m.thread_id = o.thread_id
+                          AND latest.at IS NULL
+                        ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                        LIMIT $17
+                    ) w
+                    HAVING count(*) >= $17
+                ) edge ON true
+                -- Whether the messages from that time on overrun the cutoff:
+                -- then the ones `messages` reads at that time depend on
+                -- their ids, so the service judges the thread itself.
+                LEFT JOIN LATERAL (
+                    SELECT count(*) > $17 AS straddles
+                    FROM (
+                        SELECT 1
+                        FROM email_messages m
+                        WHERE m.thread_id = o.thread_id
+                          AND COALESCE(latest.at, edge.at) IS NOT NULL
+                          AND COALESCE(m.internal_date_ts, m.created_at)
+                              >= COALESCE(latest.at, edge.at)
+                        LIMIT $17::bigint + 1
+                    ) n
+                ) tie ON true
+                -- Otherwise every message at the latest's time is in the
+                -- cutoff: the latest is the one with the highest id.
+                LEFT JOIN LATERAL (
+                    SELECT m.id, m.from_contact_id, m.subject, m.is_sent
                     FROM email_messages m
                     WHERE m.thread_id = o.thread_id
+                      AND latest.at IS NOT NULL
+                      AND NOT tie.straddles
                       AND COALESCE(m.internal_date_ts, m.created_at) = latest.at
-                      AND NOT m.is_sent
                       AND NOT m.is_draft
-                ) m
+                      AND (
+                          SELECT true FROM email_message_labels ml
+                          WHERE ml.message_id = m.id
+                            AND ml.label_id = ANY(ARRAY(
+                                SELECT l.id FROM email_labels l
+                                WHERE l.link_id = $1 AND l.name = 'TRASH'
+                            ))
+                          LIMIT 1
+                      ) IS NULL
+                    ORDER BY m.id DESC
+                    LIMIT 1
+                ) pick ON true
             ),
             overflow_sender AS MATERIALIZED (
                 -- And each of its senders, one step through the thread's
@@ -689,6 +758,7 @@ impl FocusStore for FocusPgRepository {
                     UNION
                     SELECT thread_id, message_id, from_contact_id, subject
                     FROM overflow_latest
+                    WHERE message_id IS NOT NULL AND NOT is_sent
                 ) p
                 UNION ALL
                 SELECT s.thread_id, s.contact_id, false
@@ -765,37 +835,55 @@ impl FocusStore for FocusPgRepository {
                     ELSE s.contact_id IN (SELECT contact_id FROM sent_recipient)
                 END
             ),
+            wide_recipient AS MATERIALIZED (
+                -- The owner's recent recipients for threads with more senders
+                -- than that, the owner, who may be among them, left out: their
+                -- own mail in a long thread can be most of it. Read only when
+                -- a page has such a thread.
+                SELECT r.contact_id
+                FROM unnest(COALESCE(
+                    $13::uuid[],
+                    ARRAY(SELECT contact_id FROM sent_recipient)
+                )) r(contact_id)
+                WHERE EXISTS (SELECT 1 FROM overflow_sender o WHERE o.n > $16::bigint)
+                  AND r.contact_id <> ALL(ARRAY(
+                      SELECT c.id
+                      FROM email_contacts c
+                      WHERE c.link_id = $1
+                        AND LOWER(c.email_address) = (
+                            SELECT LOWER(l.email_address) FROM email_links l WHERE l.id = $1
+                        )
+                  ))
+            ),
             wide_contact AS MATERIALIZED (
-                -- A thread with more senders than that: kept when one of the
-                -- owner's recent recipients wrote in it, each looked up in
-                -- the thread's sender index. The owner, who may be among
-                -- them, is left out first: their own mail in a long thread
-                -- can be most of it.
+                -- Such a thread is kept when one of those recipients wrote in
+                -- it: one lookup of the thread's sender index per recipient,
+                -- by both keys. A page spends at most `WIDE_PROBES` lookups,
+                -- in thread order; the threads past that are left to the
+                -- service, never ruled out unread.
                 SELECT w.thread_id
                 FROM (
-                    SELECT DISTINCT o.thread_id FROM overflow_sender o WHERE o.n > $16::bigint
+                    SELECT o.thread_id, row_number() OVER (ORDER BY o.thread_id) AS rn
+                    FROM (
+                        SELECT DISTINCT thread_id FROM overflow_sender WHERE n > $16::bigint
+                    ) o
                 ) w
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM email_messages m
-                    WHERE m.thread_id = w.thread_id
-                      AND m.from_contact_id = ANY(ARRAY(
-                          SELECT r.contact_id
-                          FROM unnest(COALESCE(
-                              $13::uuid[],
-                              ARRAY(SELECT contact_id FROM sent_recipient)
-                          )) r(contact_id)
-                          WHERE (
-                              SELECT LOWER(c.email_address)
-                              FROM email_contacts c
-                              WHERE c.id = r.contact_id
-                          ) IS DISTINCT FROM (
-                              SELECT LOWER(l.email_address) FROM email_links l WHERE l.id = $1
-                          )
-                      ))
-                      AND NOT m.is_sent
-                      AND NOT m.is_draft
-                )
+                WHERE w.rn * (SELECT count(*) FROM wide_recipient) > $18::bigint
+                   OR EXISTS (
+                       SELECT 1
+                       FROM wide_recipient r
+                       -- A scalar per recipient, so no plan reads the thread
+                       -- and tests each message against the recipients.
+                       WHERE (
+                           SELECT true
+                           FROM email_messages m
+                           WHERE m.thread_id = w.thread_id
+                             AND m.from_contact_id = r.contact_id
+                             AND NOT m.is_sent
+                             AND NOT m.is_draft
+                           LIMIT 1
+                       )
+                   )
             ),
             learned AS MATERIALIZED (
                 SELECT CASE
@@ -819,7 +907,9 @@ impl FocusStore for FocusPgRepository {
                            WHERE i.is_change
                               OR i.from_contact_id IN (SELECT contact_id FROM recent_contact)
                        )
-                       OR s.id IN (SELECT thread_id FROM wide_contact) AS eligible
+                       OR s.id IN (SELECT thread_id FROM wide_contact)
+                       OR s.id IN (SELECT thread_id FROM overflow_latest WHERE undecided)
+                           AS eligible
                 FROM stale s
             ),
             ruled_out AS (
@@ -882,6 +972,7 @@ impl FocusStore for FocusPgRepository {
             THREAD_PROBE_LIMIT,
             OVERFLOW_SENDERS,
             THREAD_READ_LIMIT,
+            WIDE_PROBES,
         )
         .fetch_all(&mut *tx)
         .await?;
