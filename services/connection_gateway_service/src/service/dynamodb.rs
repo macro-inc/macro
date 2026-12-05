@@ -609,7 +609,15 @@ impl GatewayRegistry for DynamoDbGatewayRegistry {
 /// Creates the DynamoDB backed [ConnectionManager] for gateway instance
 /// `gateway_id`, and the registry it records itself in, ensuring the table
 /// exists.
-pub async fn create_dynamo_db_connection_manager(
+pub fn create_dynamo_db_connection_manager(
+    client: aws_sdk_dynamodb::Client,
+    gateway_id: GatewayId,
+) -> impl Future<Output = Result<(ConnectionManager, DynamoDbGatewayRegistry), anyhow::Error>> + Send
+{
+    create_dynamo_db_connection_manager_inner(client, gateway_id)
+}
+
+async fn create_dynamo_db_connection_manager_inner(
     client: aws_sdk_dynamodb::Client,
     gateway_id: GatewayId,
 ) -> Result<(ConnectionManager, DynamoDbGatewayRegistry), anyhow::Error> {
