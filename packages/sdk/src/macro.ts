@@ -251,6 +251,11 @@ export type {
   MacroEvent,
 } from './events/types';
 export {
+  type Cardable,
+  card,
+  type DocumentCardData,
+  dateChip,
+  documentCard,
   here,
   type Interpolation,
   type Mentionable,
@@ -532,6 +537,7 @@ export {
   AgentMailQueued,
   QueuedSendInProgressError,
 } from './entities/agent-mailbox/queued';
+export { AgentMailSnapshot } from './entities/agent-mailbox/snapshot';
 export {
   type AgentActivity,
   type AgentActivityOptions,
@@ -707,6 +713,7 @@ export { ExternalChatUpload } from './entities/external-chat/upload';
 export {
   GithubPullRequest,
   PullRequestChangeset,
+  pullRequestCard,
 } from './entities/github-pull-requests/pull-request';
 export { Harness } from './entities/harnesses/harness';
 export { DevicePairing, HarnessPairing } from './entities/harnesses/pairing';
