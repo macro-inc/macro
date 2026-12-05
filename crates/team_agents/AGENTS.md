@@ -3,8 +3,8 @@
 Agent teammates: AI team members, each a real Macro account with its own Macro
 computer, workspace repository and mailbox, behind `enable-agent-teammates`.
 Served at `/team_agents` by authentication_service; browser network routes run
-in agent_harness_service, and the pool's operator commands are the control
-plane's `proxies` area (`domain/proxy_admin.rs`). Computer lifecycle is
+in agent_harness_service. Control plane area: `proxy_admin`.
+Computer lifecycle is
 `hosted_runtimes`; seats are `teams`. Design:
 [agent teammates](../../docs/design/agent-teammates.md); operations:
 [prod runbook](../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`.
@@ -41,5 +41,7 @@ plane's `proxies` area (`domain/proxy_admin.rs`). Computer lifecycle is
   own identity file ignores later job-description edits until it rewrites it.
 - Admin mail oversight reads `outbound/email_service_mail.rs` and never creates
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
+- People (`domain::people`): owner only (programs, internal callers: 404).
+  Records are the agent's pushed files, read live; Macro keeps nothing.
 - `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
   (agent's own key, creator's rollout) over `AgentModelCosts`.

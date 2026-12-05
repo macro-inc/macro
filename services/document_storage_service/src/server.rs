@@ -3162,6 +3162,7 @@ async fn run_server() -> anyhow::Result<()> {
                 Arc::new(initiative::domain::history::InitiativeHistory::new(
                     activity::outbound::pg_activity_repo::PgActivityRepo::new(readonly_db.clone()),
                     entity_access_service.clone(),
+                    properties_service.clone(),
                 )),
                 entity_access_service.clone(),
                 authorization_state.clone(),
@@ -3233,6 +3234,7 @@ async fn run_server() -> anyhow::Result<()> {
                 crate::service::activity::EntityAccessActivityAudience::new(
                     entity_access_service.clone(),
                 ),
+                properties_service.clone(),
             ),
         )),
         graphql_entity_mutation_service,
