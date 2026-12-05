@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14112
 title: "fix(calendar): preserve grid clicks and teammate picker focus"
 date: 2026-12-05
 area: "calendar"
@@ -25,7 +25,7 @@ source: written
 
 # fix(calendar): preserve grid clicks and teammate picker focus
 
-Pending merge.
+[#14112](https://github.com/macro-inc/macro/pull/14112), pending merge.
 
 ## Symptom
 
@@ -45,8 +45,8 @@ The menu test escaped a nested tree three times, which also closed the composer
 host. Kobalte closed the whole tree on Escape before and after the surface
 stacking change. Another test matched direct text on an item whose Organizer
 label is in a child span. Its fixture overlapped the submenu with the trigger
-as it opened, intercepting the hover. The axis test required a wider gutter even when CI's
-fallback fonts fit within 46 px. The fixture Vite configurations omitted the
+as it opened, intercepting the hover. The axis test required a wider gutter
+even when CI's fallback fonts fit within 46 px. The fixture Vite configurations omitted the
 sandboxed-frame plugin, so dependency discovery could invalidate module URLs
 during navigation. The details test could sample placement before Floating UI
 finished shifting it. The guest editor fixture could press the grid before the
@@ -70,8 +70,9 @@ assertions. A cold local browser trace captured stale Vite module responses, and
 an ordered pointer-event test reproduced the stale suppression. The teammate
 picker regression lost focus on Select all when run without the autofocus fix.
 With fallback fonts, both localized gutter cases passed the fit and alignment
-checks and failed at the old width assertion. The exact color mismatch from CI
-did not reproduce locally.
+checks and failed at the old width assertion. Releasing the delayed autofocus
+between focusing the hex field and typing reproduced CI's exact color mismatch
+on the old test. The revised test passed with the same timing.
 [Failing workflow run](https://github.com/macro-inc/macro/actions/runs/47467795221)
 
 ## Prevention
