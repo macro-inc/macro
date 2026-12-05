@@ -32,6 +32,7 @@ mod guest_commands;
 mod guests;
 pub use guests::PgGuests;
 mod hosts;
+mod image_catalog;
 mod image_upgrades;
 mod moves;
 mod records;
