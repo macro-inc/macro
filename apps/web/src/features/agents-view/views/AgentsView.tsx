@@ -3,6 +3,7 @@ import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-pr
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { AgentSettings } from '@app/features/settings/AgentSettings';
 import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
@@ -799,6 +800,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 />
                               </Show>
                               <div class="body">
+                                {/* Integrations shows its own copy. */}
+                                <Show when={page() !== 'connections'}>
+                                  <ConnectorsOutageBanner class="mx-4 mt-3 shrink-0" />
+                                </Show>
                                 <Suspense fallback={<LoadingComposer />}>
                                   <Switch>
                                     <Match when={page() === 'routines'}>
