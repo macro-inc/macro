@@ -151,7 +151,10 @@ not shared across `zfs send`.
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
+  cache bucket, and builds the rollout CLI. Whatever the build job built
+  (also when it failed or timed out) is pushed to the Nix binary cache, so the
+  next build substitutes it; a cold cache can take hours, within the job's
+  five-hour limit. The in-VPC migrator runner verifies
   the CLI's checksum and uses it to record the upgrade.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. The harness's upgrade pass stages the image on each
@@ -236,8 +239,11 @@ Teammates will update by release channel. A channel is a row in each
 environment's MacroDB `release_channel` table, never code or Doppler: it
 tracks one runtime major and holds a target release, a candidate waiting
 to become the target, its batch percents, whether a rollback pauses it,
-and a pause. Its `follow_newest` and `max_unavailable_ms` settings are
-stored but not acted on yet: the rollout moves only on promotion, and an
+and a pause. With `follow_newest`, the rollout pass makes the newest
+release of the channel's major its candidate whenever that release is newer
+than what the channel rolls, and rolls it in the channel's batches; without
+it, the rollout moves only on promotion. `max_unavailable_ms` is stored but
+not acted on yet. An
 update's own `applied` (the updater saw the new runtime start and its chat
 answer) is what passes a batch. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
@@ -272,6 +278,7 @@ admin pin <computer-id> --channel careful   # or --default
 admin pause careful --reason "rolled back on canaries"
 admin resume careful
 admin edit careful --batches 10,100 --pause-on-rollback false
+admin edit stable --follow-newest true   # roll each new release of its major
 admin list
 ```
 

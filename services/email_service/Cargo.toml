@@ -201,6 +201,7 @@ tower-http = { workspace = true, features = [
 ] }
 tracing = { workspace = true }
 unicode-segmentation = { workspace = true }
+upstream_error = { path = "../../crates/upstream_error" }
 url = { workspace = true }
 urlencoding = { workspace = true }
 utoipa = { workspace = true }

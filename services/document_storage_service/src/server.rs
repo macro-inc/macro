@@ -1128,7 +1128,11 @@ async fn run_server() -> anyhow::Result<()> {
     let passwords_agent_state = passwords::inbound::agent_router::AgentRouterState {
         service: Arc::new(passwords::domain::agent::service::AgentVaultService {
             vault: passwords_state.service.clone(),
-            agents: passwords_repository,
+            agents: passwords_repository.clone(),
+            requests: passwords_repository,
+            channels: Arc::new(crate::outbound::passwords_channels::PgAgentChannels {
+                pool: db.clone(),
+            }),
             directory: Arc::new(
                 crate::outbound::agent_directory::AdmittedAgentDirectory::new(
                     team_agents::domain::admission::AgentAdmission::new(
@@ -1151,6 +1155,10 @@ async fn run_server() -> anyhow::Result<()> {
     };
     consumer_tracker.spawn(crate::passwords_cleanup::run(
         passwords_state.service.clone(),
+        passwords_agent_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
+    consumer_tracker.spawn(crate::passwords_cleanup::deliver_credential_requests(
         passwords_agent_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
@@ -3154,6 +3162,7 @@ async fn run_server() -> anyhow::Result<()> {
                 Arc::new(initiative::domain::history::InitiativeHistory::new(
                     activity::outbound::pg_activity_repo::PgActivityRepo::new(readonly_db.clone()),
                     entity_access_service.clone(),
+                    properties_service.clone(),
                 )),
                 entity_access_service.clone(),
                 authorization_state.clone(),
@@ -3225,6 +3234,7 @@ async fn run_server() -> anyhow::Result<()> {
                 crate::service::activity::EntityAccessActivityAudience::new(
                     entity_access_service.clone(),
                 ),
+                properties_service.clone(),
             ),
         )),
         graphql_entity_mutation_service,

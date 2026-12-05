@@ -32,10 +32,13 @@ export const remember = async (
 ### Accumulate, don't throw away
 
 Your capabilities and their tests are a growing library in your brain
-(`behavior/capabilities/<area>/`), reused by later scripts. A one-off script is
-fine once; **when a script works twice, promote it to a tested capability**
-(a function with `Needs`, a doc comment and a test) and call that instead of
-pasting the script again.
+(`capabilities/<name>/`), reused by later scripts. `myCapabilities` lists it:
+each capability's functions, the tests beside it, which have none
+(`untested`), and how the latest check land ran came out; `aboutMe` names
+them, and every wake says to reuse them. A one-off script is fine once;
+**when a script works twice, promote it to a tested capability** (a function
+with `Needs`, a doc comment and a test) and call that instead of pasting the
+script again.
 
 ## The kit: `testing/`
 
@@ -109,8 +112,10 @@ never a gate. A skill's recorded runs are replayed with `replay` (see
 - Before the check, a branch that **adds** a file under `capabilities/<name>/`,
   `behavior/capabilities/<area>/`, `skills/<name>/skill.ts` or
   `.migrations/<NN>/main.ts` without changing a test under the same directory
-  is refused: "add a test beside it". Waive it with a `No-Test: <why>` trailer
-  on the last commit, and mean it.
+  is refused: "add a test beside it". So is one that **changes** such a file
+  while its directory has no test at all in the commit, so untested code
+  doesn't keep growing. Waive either with a `No-Test: <why>` trailer on the
+  last commit, and mean it.
 - Every check, and every refusal for a missing test, is one typed line in
   `state/jobs/tests/<date>.jsonl` (sha, outcome, pass/fail/skip, failing test
   names), committed like the wakes digest. The owner's Activity tab reads the
@@ -118,6 +123,9 @@ never a gate. A skill's recorded runs are replayed with `replay` (see
   `jobs/tests.ts` `workLogRow`; failing names are cut to fit the harness's
   2048-byte detail). The raw line also goes to the `tests` log
   (`state/log/tests.jsonl`, not committed).
+- Each check is one `agent.brain.tests` span, as long as the check took:
+  `tests.outcome`, `tests.count`, `tests.passed`, `tests.failed`,
+  `tests.skipped` and `tests.sha`, failed unless it passed.
 
 ## Runner
 

@@ -4,6 +4,14 @@ import { expect, failsSometimes, test } from './harness/fixtures';
 import { sidebarRow } from './harness/management';
 
 /**
+ * The find bar's field. It is the Search field's editor, not an input, so
+ * it is found by its role and name rather than a placeholder attribute.
+ */
+function findField(page: Page): Locator {
+  return page.getByRole('textbox', { name: 'Find', exact: true });
+}
+
+/**
  * Opens the find bar the way a person does: with the keyboard, from inside
  * the channel. From elsewhere the same keys search the conversations.
  */
@@ -11,7 +19,7 @@ async function openFind(view: ChannelView): Promise<Locator> {
   const page: Page = view.page;
   await view.composerText.click();
   await page.keyboard.press('ControlOrMeta+f');
-  const box = page.getByPlaceholder('Find');
+  const box = findField(page);
   await expect(box).toBeFocused();
   return box;
 }
@@ -128,11 +136,11 @@ test('KEY-04 the find bar closes with its button and with Escape, and the channe
 
   await openFind(view);
   await page.getByRole('button', { name: 'Close find bar' }).click();
-  await expect(page.getByPlaceholder('Find')).toHaveCount(0);
+  await expect(findField(page)).toHaveCount(0);
 
   const box = await openFind(view);
   await box.press('Escape');
-  await expect(page.getByPlaceholder('Find')).toHaveCount(0);
+  await expect(findField(page)).toHaveCount(0);
 
   await view.send('after finding');
   await view.expectEndsWith(['one', 'two', 'after finding']);

@@ -89,14 +89,30 @@ describe('sidebar customization drag sorting', () => {
     }
     fireEvent.mouseUp(document, { button: 0, clientX: 120, clientY: 200 });
     expect(
-      screen
-        .getAllByRole('button', { name: /^Reorder / })
-        .slice(0, 3)
-        .map((button) => button.getAttribute('aria-label'))
-    ).toEqual(['Reorder Email', 'Reorder Chat', 'Reorder Drive']);
-    expect(screen.queryByRole('button', { name: 'Reorder Home' })).toBeNull();
+      JSON.parse(localStorage.getItem('macro:sidebar:prefs')!).order.slice(0, 4)
+    ).toEqual(['home', 'mail', 'channels', 'documents']);
     expect(appCollision).not.toHaveBeenCalled();
     expect(appDragEnd).not.toHaveBeenCalled();
+  });
+
+  it('hides and moves Home like any other item', async () => {
+    render(() => (
+      <SidebarPrefsProvider>
+        <Modal />
+      </SidebarPrefsProvider>
+    ));
+    const home = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: 'Home',
+    });
+    fireEvent.click(home);
+    expect(home.checked).toBe(false);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Home' }), {
+      key: 'ArrowDown',
+    });
+
+    const stored = JSON.parse(localStorage.getItem('macro:sidebar:prefs')!);
+    expect(stored.hidden).toContain('home');
+    expect(stored.order.slice(0, 2)).toEqual(['documents', 'home']);
   });
 
   it('reloads persisted preferences for each sidebar mount', async () => {

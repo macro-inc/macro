@@ -39,9 +39,12 @@ let
   # The agent's browser profile: its logins survive restarts and image
   # updates on the data disk.
   browserProfile = "${home}/browser";
-  # 9222 is macro's Chromium on :0.
+  # 9222 is macro's Chromium on :0. The agent reaches its own Chromium's
+  # DevTools on 9223 through the DevTools gate; Chromium itself listens on
+  # 9224, which the firewall closes to the agent's group.
   cdpPort = 9223;
   browserCdpUrl = "http://127.0.0.1:${toString cdpPort}";
+  browserDevtoolsPort = 9224;
   # The agent's desktop (its bus, AT-SPI and sound) runs outside macro's
   # user session, which would let it out of its sandbox: its sockets live
   # here, and nothing of /run/user/${uid} is in its view.
@@ -63,6 +66,14 @@ let
   # take-over counts; the display gate reads it. Hidden from the agent.
   screenState = "/run/macro-agent-screen";
   gateUser = "macro-agent-xgate";
+  # The input gates and what they share, in one store directory: each script
+  # imports `macro_agent_gate.py` from beside itself.
+  gates = pkgs.runCommand "macro-agent-gates" { } ''
+    mkdir $out
+    cp ${./files/macro_agent_gate.py} $out/macro_agent_gate.py
+    cp ${./files/macro-agent-xgate.py} $out/macro-agent-xgate.py
+    cp ${./files/macro-agent-cdpgate.py} $out/macro-agent-cdpgate.py
+  '';
 
   bun = import ./_agent-bun.nix { inherit pkgs; };
 
@@ -366,6 +377,9 @@ let
     path = runtimePath ++ [
       "/run/wrappers"
       "/run/current-system/sw"
+      # Last: what the teammate installs with Home Manager (`_home.nix`)
+      # adds tools, never replaces the image's.
+      "${home}/.nix-profile"
     ];
     inherit environment;
     unitConfig = {
@@ -378,6 +392,7 @@ let
   desktopUnits = [
     "macro-agent-display.service"
     "macro-agent-xgate.service"
+    "macro-agent-cdpgate.service"
     "macro-agent-openbox.service"
     "macro-agent-bus.service"
     "macro-agent-sound.service"
@@ -549,13 +564,14 @@ in
     };
     # macro's own desktop and browser are for macro's sessions, not the
     # agent (its group), whose sandbox they would let it out of. Nor are its
-    # own display's VNC (the harness's way in) and X port (only the display
-    # gate reaches it): either would let it act past the gate.
+    # own display's VNC (the harness's way in), X port (only the display
+    # gate reaches it) and browser's DevTools port (only the DevTools gate
+    # reaches it): any would let it act past a gate.
     networking.firewall.extraCommands =
       lib.concatMapStrings
         (iptables: ''
           ${iptables} -w -N macro-agent-out 2>/dev/null || ${iptables} -w -F macro-agent-out
-          ${iptables} -w -A macro-agent-out -p tcp -m multiport --dports 5900,${toString vncPort},${toString xvncPort},9222 -m owner --gid-owner ${agentGroup} -j REJECT --reject-with tcp-reset
+          ${iptables} -w -A macro-agent-out -p tcp -m multiport --dports 5900,${toString vncPort},${toString xvncPort},9222,${toString browserDevtoolsPort} -m owner --gid-owner ${agentGroup} -j REJECT --reject-with tcp-reset
           ${iptables} -w -C OUTPUT -o lo -j macro-agent-out 2>/dev/null || ${iptables} -w -I OUTPUT -o lo -j macro-agent-out
         '')
         [
@@ -638,7 +654,11 @@ in
     systemd.services.macro-agent = agentUnit // {
       description = "Macro agent teammate";
       requires = (agentUnit.requires or [ ]) ++ [ "macro-agent-runtime-boot.service" ];
-      after = agentUnit.after ++ [ "macro-agent-runtime-boot.service" ];
+      wants = agentUnit.wants ++ [ "macro-home-activate.service" ];
+      after = agentUnit.after ++ [
+        "macro-agent-runtime-boot.service"
+        "macro-home-activate.service"
+      ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = hardening // {
         WorkingDirectory = home;
@@ -661,6 +681,57 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = "${lib.getExe runtimeUpdate} boot";
+      };
+    };
+    # The teammate's Home Manager generation, activated again once per boot
+    # when its store paths survived (`files/home-activate`); never fails the
+    # agent's start.
+    systemd.services.macro-home-activate = {
+      description = "Activate the agent teammate's Home Manager generation";
+      wantedBy = [ "macro-agent.target" ];
+      unitConfig.RequiresMountsFor = "/home";
+      path = [
+        config.nix.package
+        pkgs.coreutils
+      ];
+      environment.HOME = home;
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "no";
+        TimeoutStartSec = 120;
+        ExecStart = pkgs.writeShellScript "home-activate" (builtins.readFile ./files/home-activate);
+      };
+    };
+    # After an image update, the teammate's Home Manager configuration
+    # switched to again on this image (`files/home-rebuild`), beside the
+    # agent's start rather than before it: it downloads.
+    systemd.services.macro-home-rebuild = {
+      description = "Rebuild the agent teammate's Home Manager generation after an image update";
+      wantedBy = [ "macro-agent.target" ];
+      wants = [ "network-online.target" ];
+      after = [
+        "network-online.target"
+        "macro-home-activate.service"
+      ];
+      unitConfig.RequiresMountsFor = "/home";
+      path = [
+        config.macro.box.home.cli
+        config.nix.package
+        pkgs.git
+        pkgs.coreutils
+        pkgs.util-linux
+      ];
+      environment = {
+        HOME = home;
+        AGENT_WORKSPACE = workspace;
+      };
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "no";
+        TimeoutStartSec = 1800;
+        ExecStart = pkgs.writeShellScript "home-rebuild" (builtins.readFile ./files/home-rebuild);
       };
     };
     systemd.services.macro-agent-runtime-recover = {
@@ -730,9 +801,7 @@ in
         ExecStart = lib.escapeShellArgs [
           (lib.getExe pkgs.python3)
           "-I"
-          # Its own store path, in the image's closure (a bare path would
-          # name the whole flake source, which the image doesn't carry).
-          "${./files/macro-agent-xgate.py}"
+          "${gates}/macro-agent-xgate.py"
           "--listen"
           "/tmp/.X11-unix/X${toString displayNumber}"
           "--upstream"
@@ -756,6 +825,42 @@ in
           "AF_UNIX"
           "AF_INET"
         ];
+      };
+    };
+    # The agent's browser DevTools (${browserCdpUrl}): relays to Chromium on
+    # ${toString browserDevtoolsPort} and, while a person drives, answers DevTools
+    # input calls with an error instead of passing them
+    # (`files/macro-agent-cdpgate.py`). The display gate's user, outside the
+    # agent's group.
+    systemd.services.macro-agent-cdpgate = {
+      description = "Gate on the agent teammate's browser DevTools (${toString cdpPort} to ${toString browserDevtoolsPort})";
+      unitConfig.StartLimitIntervalSec = 0;
+      serviceConfig = {
+        User = gateUser;
+        Group = gateUser;
+        ExecStart = lib.escapeShellArgs [
+          (lib.getExe pkgs.python3)
+          "-I"
+          "${gates}/macro-agent-cdpgate.py"
+          "--listen"
+          "127.0.0.1:${toString cdpPort}"
+          "--upstream"
+          "127.0.0.1:${toString browserDevtoolsPort}"
+          "--driver"
+          "${screenState}/driver"
+        ];
+        Restart = "always";
+        RestartSec = 1;
+        PrivateTmp = true;
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateDevices = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [ "AF_INET" ];
       };
     };
     # Whatever its menu starts stays in the sandbox.
@@ -796,7 +901,7 @@ in
             (lib.getExe pkgs.chromium)
             "--user-data-dir=${browserProfile}"
             "--remote-debugging-address=127.0.0.1"
-            "--remote-debugging-port=${toString cdpPort}"
+            "--remote-debugging-port=${toString browserDevtoolsPort}"
             "--force-renderer-accessibility"
             "--no-first-run"
             "--no-default-browser-check"
@@ -816,6 +921,7 @@ in
             "macro-agent-browser-net.service"
           ];
           wants = [
+            "macro-agent-cdpgate.service"
             "macro-agent-bus.service"
             "macro-agent-sound.service"
             "macro-agent-browser-net.service"

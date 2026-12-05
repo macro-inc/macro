@@ -85,6 +85,7 @@ export const migrationsContext = (
       void deliver(pending);
     },
     tell: ownerTelling({
+      outbox: base.join(base.state.run(settings.owner), settings.outbox),
       dm: (text) => repository().dm(text),
       trace: base.trace,
       failed: (error) => base.log.event(settings.log, { tell: String(error) }),

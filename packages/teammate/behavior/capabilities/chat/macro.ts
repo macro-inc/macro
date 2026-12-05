@@ -6,9 +6,11 @@
 import type { Macro } from '@macro-inc/sdk';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
+import { emailOf } from '../../context/user-id.ts';
 import type { Fetched } from './attachment.ts';
 import { fetchAttachment } from './attachment-fetch.ts';
 import { type Attachment, type Incoming, Traceparent } from './entry.ts';
+import { mentionLinks } from './links.ts';
 import type { Probabilities } from './listen.ts';
 
 /** A message as the agent reads it back from Macro. */
@@ -178,7 +180,7 @@ export const attachmentsOf = (
 
 /** A name for someone with no display name: the front of their id's email. */
 export const nameFromId = (id: string): string =>
-  id.replace(/^macro\|/, '').replace(/@.*/, '');
+  emailOf(id).replace(/@.*/, '');
 
 /** Each picture stored as a static image, in order, to attach to a message. */
 const uploaded = (macro: Macro, pictures: readonly Picture[]) =>
@@ -318,14 +320,16 @@ export const sdkChat = ({
       const images = await uploaded(macro, pictures);
       const message = await macro.channels
         .byId(channelId)
-        .send(text, { images });
+        .send(mentionLinks(text, macro.webAppUrl), { images });
       return { channelId, messageId: message.id };
     },
     dm: async (userId, text, pictures = []) => {
       const macro = await connect();
       const images = await uploaded(macro, pictures);
       const channel = await macro.channels.dm(macro.users.byId(userId));
-      const message = await channel.send(text, { images });
+      const message = await channel.send(mentionLinks(text, macro.webAppUrl), {
+        images,
+      });
       return { channelId: channel.id, messageId: message.id };
     },
     dmChannel: async (userId) => {
@@ -339,7 +343,7 @@ export const sdkChat = ({
         .byId(channelId)
         .message(root)
         .thread()
-        .reply(text, { images });
+        .reply(mentionLinks(text, macro.webAppUrl), { images });
       return { channelId, messageId: message.id };
     },
     react: async (channelId, messageId, emoji, on) => {

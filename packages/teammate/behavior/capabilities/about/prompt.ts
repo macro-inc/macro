@@ -69,10 +69,11 @@ const abilities = (glimpse: Glimpse): string => {
       : `- Send and read email from your own address, ${email}.`,
     `- Work in Macro: ${macroAreas.join(', ')}.`,
     '- Hand yourself tasks to do later, and set schedules.',
-    '- Patch a bug in a library you run on: patchLibrary, recordPatch, then land.',
+    '- Change whatever is in your way: fork or patch a library (patchLibrary, recordPatch, then land), write your own capabilities and skills, install any program on your computer, run experiments (`aboutMe` says how).',
+    '- Reuse what you built: `myCapabilities` lists the capabilities you wrote yourself and the tests beside them. Call one before writing new code for the same job, and make a script that worked twice a tested capability (the write-brain-tests skill).',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
     '- Change your own face, name and role (`updateMyProfile`) when someone asks: your owner and everyone else see it at once.',
-    '- Ask your owner, in your DM with them, when something is theirs to decide.',
+    '- Ask your owner, in your DM with them, before an action "When you need your owner" lists.',
     `- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: ${settingValues(glimpse)}.`,
     spendLine(spend),
   ]

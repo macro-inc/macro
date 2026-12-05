@@ -197,11 +197,10 @@ impl RequestSessions for CorrelationSessions {
 }
 
 /// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
-struct EntitlementPlans(ai_billing::composition::PgEntitlementSource);
+pub(crate) struct EntitlementPlans(pub(crate) ai_billing::composition::PgEntitlementSource);
 
-#[async_trait::async_trait]
-impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
-    async fn paid(
+impl EntitlementPlans {
+    async fn is_paid(
         &self,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
     ) -> Result<bool, rootcause::Report> {
@@ -212,6 +211,26 @@ impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
             .await
             .map_err(|error| rootcause::report!("{error:?}"))?;
         Ok(entitlement.unlimited || entitlement.tier.is_paid())
+    }
+}
+
+#[async_trait::async_trait]
+impl email_reply_writer::domain::PaidPlans for EntitlementPlans {
+    async fn paid(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
+        self.is_paid(user).await
+    }
+}
+
+#[async_trait::async_trait]
+impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
+    async fn paid(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
+        self.is_paid(user).await
     }
 }
 
