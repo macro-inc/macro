@@ -1,7 +1,6 @@
 use super::*;
 use models_soup::comms::{
-    Channel, ChannelId, ChannelType, ChannelWithParticipants, LatestMessage, SoupAgentDmProfile,
-    SoupChannel,
+    Channel, ChannelId, ChannelType, ChannelWithParticipants, SoupAgentDmProfile, SoupChannel,
 };
 
 fn soup_channel(
@@ -28,7 +27,7 @@ fn soup_channel(
             bot_participants: Box::default(),
             is_participant: true,
         },
-        latest_message: LatestMessage::default(),
+        latest_message: Box::default(),
         viewed_at: None,
         interacted_at: None,
     })

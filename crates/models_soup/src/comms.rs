@@ -133,9 +133,10 @@ pub struct SoupChannel {
     /// Channel metadata and participants.
     #[serde(flatten)]
     pub channel: ChannelWithParticipants,
+    // Box both message slots so every SoupItem does not inline their storage.
     /// Latest message metadata for the channel.
     #[serde(flatten)]
-    pub latest_message: LatestMessage,
+    pub latest_message: Box<LatestMessage>,
     /// Timestamp when the requesting user last viewed this channel.
     pub viewed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Timestamp when the requesting user last interacted with this channel.
@@ -553,7 +554,7 @@ impl SoupChannel {
         Self {
             agent_dm: channel.agent_dm.map(SoupAgentDmProfile::new_from_channels),
             channel: ChannelWithParticipants::new_from_channels(channel.channel),
-            latest_message: LatestMessage::new_from_channels(channel.latest_message),
+            latest_message: Box::new(LatestMessage::new_from_channels(channel.latest_message)),
             viewed_at: channel.viewed_at,
             interacted_at: channel.interacted_at,
         }
