@@ -1,0 +1,47 @@
+crates/code_execution/src/outbound/deno/module_egress/test.rs
+  s_d441da060e347c::t_38278247251ef4 103-106,108-115,117-121,172-178,186-191,196-199,209-212,243-246,253-260,262-263,294-296,311-314,332-339,347-353,368-370,375-378,395-397
+crates/macro_authorization/src/inbound/axum.rs
+  s_d441da060e347c::t_38278247251ef4 50
+crates/agent_egress/src/outbound/macro_mcp.rs
+  s_d441da060e347c::t_38278247251ef4 396-412
+crates/code_execution/src/outbound/deno.rs
+  s_d441da060e347c::t_38278247251ef4 860-863
+crates/agent_permissions/src/domain/handle/test.rs
+  s_d441da060e347c::t_38278247251ef4 27-34,85-88
+crates/agent_permissions/src/inbound/handle_check/test.rs
+  s_d441da060e347c::t_38278247251ef4 78-81
+crates/agent_permissions/src/outbound/pg_document_kinds/test.rs
+  s_d441da060e347c::t_38278247251ef4 52-63
+crates/code_execution/src/domain/ports.rs
+  s_d441da060e347c::t_38278247251ef4 47-50
+crates/code_execution/src/domain/service/program.rs
+  s_d441da060e347c::t_38278247251ef4 57-60
+crates/macro_authorization/src/lib.rs
+  s_d441da060e347c::t_38278247251ef4 94-99
+crates/macro_authorization/src/inbound/axum/permission_gated/test.rs
+  s_d441da060e347c::t_38278247251ef4 24-27
+crates/code_execution/src/outbound/deno/test/backstop.rs
+  s_d441da060e347c::t_38278247251ef4 17-21,31-41,241-244,301,307-314
+crates/macro_authorization/src/inbound.rs
+  s_d441da060e347c::t_38278247251ef4 17-22
+crates/code_execution/src/outbound/deno/module_egress.rs
+  s_d441da060e347c::t_38278247251ef4 56-60,486-489,551-554,580-584,620-624,626-634
+crates/macro_authorization/src/inbound/axum/permission_gated.rs
+  s_d441da060e347c::t_38278247251ef4 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e88657df6ded00fd00731b3be8f4deec0365515",
+  "prompts": {},
+  "sessions": {
+    "s_d441da060e347c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c556b27-f761-46ed-9efe-e63dc967d34b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
