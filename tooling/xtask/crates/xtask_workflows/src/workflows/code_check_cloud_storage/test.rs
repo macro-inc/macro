@@ -1,49 +1,16 @@
 use super::*;
 
+/// No PR job loads Doppler configs: the `doppler_config` binaries are code
+/// from the change under test and read prd secrets, so they run after merge
+/// (`doppler_config_check`), and this workflow never names `DOPPLER_TOKEN`.
 #[test]
-fn inventory_only_changes_run_live_config_validation() {
-    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
-    let filters = with["filters"].as_str().unwrap().to_owned();
-    let doppler_filter = filters
-        .split("doppler_candidates:")
-        .nth(1)
-        .expect("doppler gate filter");
-    assert!(doppler_filter.contains(".github/services-config.json"));
-    let job = serde_json::to_value(doppler_config()).unwrap();
-    let condition = job["if"].as_str().unwrap();
-    assert!(!condition.contains("rust_packages"), "{condition}");
-    assert!(
-        condition.contains("doppler_candidates == 'true'"),
-        "{condition}"
-    );
-}
-
-/// Every trigger `xtask doppler-bins` checks must open the gate, or a config
-/// change could skip live validation.
-#[test]
-fn doppler_gate_covers_the_bin_triggers() {
-    let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
-    for glob in [
-        "**/src/config.rs",
-        "**/src/doppler_config.rs",
-        "**/Cargo.toml",
-    ] {
-        assert!(filters.contains(glob), "missing {glob}: {filters}");
-    }
-}
-
-/// path-check stays compile-free on a warm cache: the Doppler bins moved to
-/// their own job, and validation no longer rides on clippy.
-#[test]
-fn doppler_work_is_off_path_check_and_check() {
-    for job in [path_check(), check()] {
-        let job = serde_json::to_string(&job).unwrap();
-        assert!(!job.contains("doppler-bins"), "{job}");
-        assert!(!job.contains("validate Doppler configs"), "{job}");
-    }
-    let job = serde_json::to_string(&doppler_config()).unwrap();
-    assert!(job.contains("doppler-bins") && job.contains("validate Doppler configs"));
-    assert!(job.contains("steps.doppler-bins.outputs.doppler_config_bins"));
+fn no_pr_job_reads_doppler() {
+    let yaml = code_check_cloud_storage()
+        .to_string()
+        .expect("workflow yaml");
+    assert!(!yaml.contains("${{ secrets."), "{yaml}");
+    assert!(!yaml.contains("doppler-bins"), "{yaml}");
+    assert!(!yaml.contains("validate Doppler configs"), "{yaml}");
 }
 
 /// The shared binary cache is only mounted for same-repo PRs.
@@ -271,17 +238,11 @@ fn schema_changes_run_the_compatibility_check() {
 /// shell, where stalls have happened, must fail well before the job limit.
 #[test]
 fn rust_jobs_have_timeouts() {
-    for job in [
-        path_check(),
-        check(),
-        doppler_config(),
-        graphql_schema_compat(),
-        test(),
-    ] {
+    for job in [path_check(), check(), graphql_schema_compat(), test()] {
         let job = serde_json::to_value(job).unwrap();
         assert!(job["timeout-minutes"].is_u64(), "{job}");
     }
-    for job in [check(), doppler_config(), test()] {
+    for job in [check(), test()] {
         let job = serde_json::to_value(job).unwrap();
         let shell = job["steps"]
             .as_array()
@@ -325,11 +286,7 @@ fn compiling_jobs_rebuild_everything_when_query_data_changes() {
     let checks = serde_json::to_value(code_check_cloud_storage()).unwrap();
     let tests =
         serde_json::to_value(crate::workflows::cloud_storage_tests::cloud_storage_tests()).unwrap();
-    for (workflow, id) in [
-        (&checks, "check"),
-        (&tests, "test"),
-        (&checks, "doppler-config"),
-    ] {
+    for (workflow, id) in [(&checks, "check"), (&tests, "test")] {
         let job = &workflow["jobs"][id];
         let reason = job["env"]["CARGO_TARGET_REBUILD_ALL"]
             .as_str()

@@ -7,7 +7,9 @@
 //! AWS credentials anywhere).
 //!
 //! `path-check` (no Rust compile on a warm binary cache) starts `check` (fmt +
-//! clippy), `doppler-config`, and `graphql-schema-compat`. The nextest suite is
+//! clippy) and `graphql-schema-compat`. The live Doppler config check runs
+//! after merge instead, in `doppler_config_check` on `main`: it needs
+//! `DOPPLER_TOKEN`, which no PR job gets. The nextest suite is
 //! built here but is not a PR check: `cloud_storage_tests` runs it for
 //! `main_tests` after a push to `main`, over the packages the changes since
 //! `main` last passed affect.
@@ -37,8 +39,6 @@ mod test;
 pub(crate) struct PathCheckOutputs {
     /// Whether the cloud storage checks should run at all.
     should_run: JobOutput<Flag>,
-    /// Whether a change could affect a service's Doppler config contract.
-    doppler_candidates: JobOutput<Flag>,
     /// Whether the GraphQL schema or its compat check changed.
     graphql_schema: JobOutput<Flag>,
     /// The nextest package set: `all`, `none`, or package names.
@@ -53,7 +53,6 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
     "path-check",
     PathCheckOutputs {
         should_run: JobOutput::new("path-check", "should_run"),
-        doppler_candidates: JobOutput::new("path-check", "doppler_candidates"),
         graphql_schema: JobOutput::new("path-check", "graphql_schema"),
         rust_packages: JobOutput::new("path-check", "rust_packages"),
         skip_tests: JobOutput::new("path-check", "skip_tests"),
@@ -62,15 +61,12 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
 );
 
 const CHECK: JobHandle<()> = JobHandle::new("check", ());
-const DOPPLER_CONFIG: JobHandle<()> = JobHandle::new("doppler-config", ());
 pub(crate) const TEST: JobHandle<()> = JobHandle::new("test", ());
 const GRAPHQL_SCHEMA_COMPAT: JobHandle<()> = JobHandle::new("graphql-schema-compat", ());
 
 struct FilterOutputs {
     /// The `should_run` filter's match.
     should_run: StepOutput<Flag>,
-    /// The `doppler_candidates` filter's match.
-    doppler_candidates: StepOutput<Flag>,
     /// The `graphql_schema` filter's match.
     graphql_schema: StepOutput<Flag>,
     /// The `query_data` filter's match.
@@ -84,7 +80,6 @@ const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
     "filter",
     FilterOutputs {
         should_run: StepOutput::new("filter", "should_run"),
-        doppler_candidates: StepOutput::new("filter", "doppler_candidates"),
         graphql_schema: StepOutput::new("filter", "graphql_schema"),
         query_data: StepOutput::new("filter", "query_data"),
         suite_changed: StepOutput::new("filter", "suite_changed"),
@@ -106,12 +101,12 @@ const NEXTEST_FILTER: StepHandle<NextestFilterOutputs> = StepHandle::new(
     },
 );
 
-struct DopplerBinsOutputs {
+pub(crate) struct DopplerBinsOutputs {
     /// The Doppler config binaries the change affects.
     doppler_config_bins: StepOutput<Str>,
 }
 
-const DOPPLER_BINS: StepHandle<DopplerBinsOutputs> = StepHandle::new(
+pub(crate) const DOPPLER_BINS: StepHandle<DopplerBinsOutputs> = StepHandle::new(
     "doppler-bins",
     DopplerBinsOutputs {
         doppler_config_bins: StepOutput::new("doppler-bins", "doppler_config_bins"),
@@ -125,7 +120,6 @@ pub fn code_check_cloud_storage() -> Workflow {
         .map(vars::with_global_env)
         .add_job(PATH_CHECK, path_check())
         .add_job(CHECK, check())
-        .add_job(DOPPLER_CONFIG, doppler_config())
         .add_job(GRAPHQL_SCHEMA_COMPAT, graphql_schema_compat())
 }
 
@@ -207,10 +201,6 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
             should_run.clone().then_else("true", "false"),
         )
         .add_output(
-            PATH_CHECK.outputs.doppler_candidates.name(),
-            FILTER.outputs.doppler_candidates.read(),
-        )
-        .add_output(
             PATH_CHECK.outputs.query_data.name(),
             FILTER.outputs.query_data.read(),
         )
@@ -280,48 +270,13 @@ fn check() -> Job {
 }
 
 /// The env the clippy-side jobs share, so their sccache keys stay identical.
-fn with_check_env(job: Job) -> Job {
+pub(crate) fn with_check_env(job: Job) -> Job {
     job.add_env((
         "RUSTFLAGS",
         "-Dwarnings -Dclippy::disallowed_methods -C link-arg=-fuse-ld=mold",
     ))
     .add_env(("RUSTDOCFLAGS", "-Dwarnings"))
     .add_env(("SQLX_OFFLINE", "true"))
-}
-
-/// Live Doppler config-contract check for services whose config may have
-/// changed. Runs beside `check`/`test` instead of inside `path-check`, where
-/// computing the bin list compiled an xtask from scratch on every PR. A cheap
-/// path filter gates it; the xtask then picks the exact binaries.
-fn doppler_config() -> Job {
-    steps::gated_job(&PATH_CHECK.outputs.should_run)
-        .timeout_minutes(20u32)
-        .cond(
-            PATH_CHECK
-                .outputs
-                .should_run
-                .read()
-                .is_set()
-                .and(PATH_CHECK.outputs.doppler_candidates.read().is_set()),
-        )
-        .runs_on(runners::Runner::RustCi.with_cache_tag(vars::CI_CACHE_TAG))
-        .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
-        .map(with_check_env)
-        .add_step(steps::checkout_action(false, false).fetch_depth(2))
-        // Before the dev shell: its LD_LIBRARY_PATH points the runner's
-        // git-remote-https at Nix's glibc, which aborts `git fetch`.
-        .add_step(compute_changed_files())
-        .add_step(steps::mount_cache_volume())
-        .add_step(steps::reuse_cargo_target())
-        .add_step(steps::setup_nix_with_seed())
-        .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
-        .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
-        .add_step(steps::code_mode_assets())
-        .add_step(compute_doppler_bins())
-        .add_step(validate_doppler_configs())
-        .add_step(steps::show_sccache_stats())
-        .add_step(steps::teardown_nix())
-        .add_step(steps::seal_cargo_target())
 }
 
 /// Fails when `static_assets/schema.graphql` drops or narrows something
@@ -511,10 +466,7 @@ fn test_execution_runtime() -> Step<Run> {
 /// this suite.
 const SUITE_PATHS: &str = "suite_changed:\n  - '.github/workflows/main_tests.yml'\n  - '.github/workflows/cloud_storage_tests.yml'\n  - '.github/actions/**'\n  - 'tooling/xtask/crates/xtask_workflows/**'\n";
 
-/// Detect whether cloud-storage-relevant paths changed, and whether any
-/// change could affect a service's Doppler config contract (a superset of
-/// what `xtask doppler-bins` checks, so the gate never hides a bin), plus
-/// `extra`.
+/// Detect whether cloud-storage-relevant paths changed, plus `extra`.
 fn paths_filter(extra: &str) -> DornyPathsFilter {
     DornyPathsFilter::new("Filter changed paths", format!("{FILTERS}{extra}"))
 }
@@ -549,13 +501,6 @@ const FILTERS: &str = indoc::indoc! {r#"
                   - '.github/actions/setup-sccache/**'
                   - '.github/services-config.json'
                   - .github/workflows/code_check_cloud_storage.yml
-                doppler_candidates:
-                  - '.github/services-config.json'
-                  - '**/src/config.rs'
-                  - '**/src/doppler_config.rs'
-                  - '**/Cargo.toml'
-                  - 'tooling/xtask/crates/xtask_doppler_bins/**'
-                  - .github/workflows/code_check_cloud_storage.yml
                 graphql_schema:
                   - 'static_assets/schema.graphql'
                   - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
@@ -569,7 +514,7 @@ const FILTERS: &str = indoc::indoc! {r#"
 /// until it reaches the base branch. If no merge-base turns up, we leave the
 /// list empty, which makes downstream steps fall back to "everything": run all
 /// tests, validate no Doppler bins.
-fn compute_changed_files() -> Step<Run> {
+pub(crate) fn compute_changed_files() -> Step<Run> {
     Step::new("compute changed files")
         .run(include_str!("scripts/compute_changed_files.sh"))
         .shell("bash")
@@ -577,7 +522,7 @@ fn compute_changed_files() -> Step<Run> {
 
 /// Determine which services' Doppler config-validation binaries are affected by
 /// the changed files, via the `xtask doppler-bins` subcommand.
-fn compute_doppler_bins() -> Step<Run> {
+pub(crate) fn compute_doppler_bins() -> Step<Run> {
     Step::new("compute affected Doppler config bins")
         .run(include_str!("scripts/compute_doppler_bins.sh"))
         .id(DOPPLER_BINS.id())
@@ -601,7 +546,7 @@ fn compute_nextest_filter() -> Step<Run> {
 /// Build and run the Doppler config binaries affected by this PR. Namespace's
 /// remote sccache needs no AWS credentials; only the assertion that
 /// `RUSTC_WRAPPER` is wired stays.
-fn validate_doppler_configs() -> Step<Run> {
+pub(crate) fn validate_doppler_configs() -> Step<Run> {
     Step::new("validate Doppler configs")
         .run(include_str!("scripts/validate_doppler_configs.sh"))
         .if_condition(DOPPLER_BINS.outputs.doppler_config_bins.read().ne(""))

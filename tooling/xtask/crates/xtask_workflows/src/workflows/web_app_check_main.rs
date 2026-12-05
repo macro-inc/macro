@@ -8,7 +8,9 @@
 use gh_workflow::expr::typed::{
     Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, github, matrix,
 };
-use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
+use gh_workflow::{
+    Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, WorkflowCallSecret, ZizmorRule,
+};
 
 use crate::workflows::actions::{ActionsCheckout, DornyPathsFilter};
 use crate::workflows::{runners, steps, vars};
@@ -143,7 +145,19 @@ const CODEGEN: StepHandle<CodegenOutputs> = StepHandle::new(
 /// Build the workflow.
 pub fn web_app_check_main() -> Workflow {
     Workflow::new("Web App Pr Checks")
-        .on(Event::default().workflow_call(WorkflowCall::default()))
+        // `PR CI` passes this one secret by name, never `secrets: inherit`.
+        // Optional, so a missing secret fails only the iOS gate, with its
+        // own message, not every web app check.
+        .on(Event::default().workflow_call(
+            WorkflowCall::default().add_secret(
+                ios_native_check::SECRET,
+                WorkflowCallSecret::default()
+                    .description(
+                        "Doppler token for ios-release/prd_asc_read: the read-only App Store Connect key the iOS Native Check reads",
+                    )
+                    .required(false),
+            ),
+        ))
         .add_job(PATH_CHECK, path_check())
         .add_job(android_native_check::JOB, android_native_check())
         .add_job(TYPESCRIPT, typescript())

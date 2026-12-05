@@ -28,8 +28,11 @@
 //!    Release` workflow and wait for Apple's approval; `iOS Release Watch`
 //!    re-runs this job once Apple approves.
 //!
-//! The App Store Connect key comes from Doppler (`ios-release/prd` via the
-//! `IOS_RELEASE_DOPPLER_TOKEN` secret), shared with the release workflow.
+//! The App Store Connect key comes from Doppler: `ios-release/prd_asc_read`
+//! via the `IOS_ASC_READ_DOPPLER_TOKEN` secret, which `PR CI` passes this
+//! workflow by name. That config holds only a read-only App Store Connect key
+//! (the gate only reads apps, builds and App Store versions); the release key
+//! in `ios-release/prd` (`IOS_RELEASE_DOPPLER_TOKEN`) never reaches PR code.
 //!
 //! The `skip-ios-update` label bypasses the gate for tauri changes that don't
 //! break the native/web contract; the `Native Check Label` workflow
@@ -52,6 +55,10 @@ use crate::workflows::{runners, vars};
 pub(super) const JOB: JobHandle<()> = JobHandle::new("ios-native-check", ());
 /// The job's display name (a check run name).
 pub(super) const JOB_NAME: &str = "iOS Native Check";
+/// The one secret this job reads; the workflow declares it for `PR CI` to pass.
+pub(crate) const SECRET: &str = "IOS_ASC_READ_DOPPLER_TOKEN";
+/// The `ios-release` Doppler config holding only the read-only key.
+const ASC_READ_CONFIG: &str = "prd_asc_read";
 
 struct NativeFilterOutputs {
     /// Whether the path filter matched native iOS code.
@@ -257,7 +264,9 @@ fn fetch_credentials() -> Step<Run> {
         .shell("bash")
         .id("credentials")
         .if_condition(gated())
-        .add_env(("DOPPLER_TOKEN", vars::IOS_RELEASE_DOPPLER_TOKEN))
+        .add_env(("DOPPLER_TOKEN", vars::IOS_ASC_READ_DOPPLER_TOKEN))
+        .add_env(("DOPPLER_CONFIG", ASC_READ_CONFIG))
+        .add_env(("DOPPLER_TOKEN_SECRET", SECRET))
 }
 
 /// Compares the approved build's stamp against the native tree of the PR's

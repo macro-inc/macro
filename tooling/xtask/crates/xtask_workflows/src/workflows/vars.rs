@@ -28,6 +28,10 @@ secret!(DD_APP_KEY);
 secret!(DOPPLER_TOKEN);
 secret!(GITHUB_TOKEN);
 secret!(IOS_RELEASE_DOPPLER_TOKEN);
+// Doppler service token for `ios-release/prd_asc_read` only: a read-only
+// App Store Connect API key, the one credential `PR CI` (the iOS Native
+// Check) gets. Never the release key in `ios-release/prd`.
+secret!(IOS_ASC_READ_DOPPLER_TOKEN);
 secret!(MACOS_DEVELOPER_ID_CERTIFICATE_BASE64);
 secret!(MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD);
 secret!(MACOS_DEVELOPER_ID_PROVISIONING_PROFILE_BASE64);
