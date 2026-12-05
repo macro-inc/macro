@@ -318,7 +318,6 @@ function Reply(props: { replyType: ReplyType }) {
         mobileCompose={
           fullScreenReply
             ? {
-                portalMount: () => undefined,
                 onClose: () => {},
                 registerClose: () => {},
               }

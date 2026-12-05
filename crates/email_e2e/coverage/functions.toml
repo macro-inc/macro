@@ -1,6 +1,6 @@
 # Which backend entry points perform each email function.
 #
-# One table per function of the shared function list (F-001 .. F-192), in id
+# One table per function of the shared function list (F-001 .. F-198), in id
 # order. An atom is "<kind> <key>" exactly as in columns 1 and 2 of
 # entrypoints.tsv, optionally followed by " where <cond>, <cond>".
 #
@@ -1261,3 +1261,13 @@ also = ["graphql EmailThreadFolderOutcome.effect"]
 "http GET /email/agent-mailbox/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/messages/{message_id}/reply" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+
+[F-198]  # Draft a reply to a thread's latest message with Macro, on a click or ahead of time
+outside = "the agent harness writes the reply text with a model; the stack runs neither"
+also = [
+  "http POST /email/threads/{thread_id}/draft-reply",
+  "http POST /internal/threads/{thread_id}/draft-reply",
+  "http GET /email/threads/{thread_id}/draft-reply/origins",
+  "http GET /email/draft-reply/settings",
+  "http PUT /email/draft-reply/settings",
+]

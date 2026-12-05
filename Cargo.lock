@@ -728,6 +728,7 @@ dependencies = [
  "documents",
  "doppler-config",
  "email",
+ "email_reply_writer",
  "email_service_client",
  "entity_access",
  "entity_access_management",
@@ -7981,6 +7982,7 @@ dependencies = [
  "futures",
  "gmail_client",
  "google_token",
+ "html-escape",
  "ical",
  "item_filters",
  "lexical_client",
@@ -8023,6 +8025,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "upstream_error",
  "url",
  "utoipa",
  "uuid",
@@ -8246,6 +8249,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_reply_writer"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "ai_billing",
+ "ai_usage",
+ "async-trait",
+ "axum",
+ "chrono",
+ "genai_telemetry",
+ "macro_authorization",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_scheduled_handler"
 version = "0.1.0"
 dependencies = [
@@ -8370,6 +8396,7 @@ dependencies = [
  "tracing-subscriber",
  "unfurl",
  "unicode-segmentation",
+ "upstream_error",
  "url",
  "urlencoding",
  "utoipa",

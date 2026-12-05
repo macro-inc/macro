@@ -91,6 +91,7 @@ members = [
   "crates/dictation",
   "crates/email_api_client",
   "crates/email_e2e",
+  "crates/email_reply_writer",
   "crates/connectors_e2e",
   "crates/entity_mutation",
   "crates/entity_templates",
