@@ -1,0 +1,31 @@
+docs/runbooks/event-streams.md
+  s_aa6f5e3d44bc1c::t_efd8e50ec28f60 3-6,9-11,16-32
+docs/architecture/event-streams.md
+  s_aa6f5e3d44bc1c::t_a1a70d3d2a381e 14-27,42,56,65-66,75-79,86-95,97-98,104-105,108-111,114,116-120
+crates/webhook/README.md
+  s_aa6f5e3d44bc1c::t_e24d22144a1eb9 83,272-274
+docs/guides/add-kafka-event.md
+  s_aa6f5e3d44bc1c::t_e24d22144a1eb9 216,221-222
+  s_aa6f5e3d44bc1c::t_d2e39b9fa14aff 223-224
+crates/event_access/ACCESS_MODEL.md
+  s_aa6f5e3d44bc1c::t_e24d22144a1eb9 176-177,190
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 293
+crates/event_stream/AGENTS.md
+  s_aa6f5e3d44bc1c::t_d2e39b9fa14aff 6-9,24-25,29-34,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "48b4be373aa3e7eda03142200667991e9fbd74e2",
+  "prompts": {},
+  "sessions": {
+    "s_aa6f5e3d44bc1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1aad0216-f11d-4de4-b0ef-5cf16b6a0264",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
