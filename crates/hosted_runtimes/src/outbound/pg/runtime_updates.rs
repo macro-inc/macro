@@ -646,7 +646,7 @@ impl RuntimeUpdates for PgComputerRepo {
             SET outcome = $3, refusal = $4, source_url = NULL, lease_holder = NULL,
                 finished_at = now()
             WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
-            RETURNING computer_id, release_version
+            RETURNING computer_id, release_version, version, digest
             "#,
             id,
             holder,
@@ -659,20 +659,30 @@ impl RuntimeUpdates for PgComputerRepo {
             return Ok(false);
         };
         // What the computer runs changes with the outcome that changes it,
-        // never later: an applied update records its release, and one with
-        // none (the CLI's bundle) records that it runs no release; after a
-        // failed rollback, what it runs is unknown. (One left for operator
-        // recovery gets a new image, which clears it: `record_image`.)
+        // never later: an applied update records its bundle, and its release
+        // when it was one (the CLI's bundle need not be); after a failed
+        // rollback, what it runs is unknown. (One left for operator recovery
+        // gets a new image, which clears it: `record_image`.)
         let runs = match outcome {
-            RuntimeUpdateOutcome::Applied => Some(finished.release_version),
-            RuntimeUpdateOutcome::RollbackFailed => Some(None),
+            RuntimeUpdateOutcome::Applied => Some((
+                Some(finished.version),
+                Some(finished.digest),
+                finished.release_version,
+            )),
+            RuntimeUpdateOutcome::RollbackFailed => Some((None, None, None)),
             _ => None,
         };
-        if let Some(runs) = runs {
+        if let Some((bundle, digest, release)) = runs {
             sqlx::query!(
-                "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
+                r#"
+                UPDATE hosted_runtime
+                SET runtime_bundle = $2, runtime_digest = $3, runtime_version = $4
+                WHERE id = $1
+                "#,
                 finished.computer_id,
-                runs,
+                bundle,
+                digest,
+                release,
             )
             .execute(&mut *tx)
             .await?;
@@ -688,7 +698,8 @@ impl RuntimeUpdates for PgComputerRepo {
     ) -> Result<bool, PgComputerError> {
         let forgotten = sqlx::query!(
             r#"
-            UPDATE hosted_runtime computer SET runtime_version = NULL
+            UPDATE hosted_runtime computer
+            SET runtime_version = NULL, runtime_bundle = NULL, runtime_digest = NULL
             FROM agent_runtime_update request
             WHERE request.id = $1 AND request.lease_holder = $2 AND request.lease_until > now()
               AND request.outcome IS NULL AND computer.id = request.computer_id
@@ -743,21 +754,19 @@ impl AttemptRow {
 impl crate::domain::computer_admin::ComputerRuntimeVersions for PgComputerRepo {
     type Err = PgComputerError;
 
-    async fn runtime_version(
+    async fn running_runtime(
         &self,
         computer: ComputerId,
-    ) -> Result<Option<semver::Version>, PgComputerError> {
-        let stored = sqlx::query_scalar!(
-            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
+    ) -> Result<Option<crate::domain::runtime_update::RunningRuntime>, PgComputerError> {
+        let Some(row) = sqlx::query!(
+            "SELECT runtime_bundle, runtime_digest, runtime_version FROM hosted_runtime WHERE id = $1",
             computer.as_uuid(),
         )
         .fetch_optional(&self.pool)
         .await?
-        .flatten();
-        stored
-            .map(|text| {
-                parse_version(&text).map_err(|error| PgComputerError::Corrupt(error.to_string()))
-            })
-            .transpose()
+        else {
+            return Ok(None);
+        };
+        super::running_runtime(row.runtime_bundle, row.runtime_digest, row.runtime_version)
     }
 }

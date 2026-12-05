@@ -20,13 +20,14 @@ use crate::domain::release_channel::{
 use crate::domain::release_rollout::RolloutBatch;
 use crate::domain::runtime_release::RuntimeRelease;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
-use crate::domain::runtime_update::RuntimeUpdateOutcome;
+use crate::domain::runtime_update::{BundleIdentity, RunningRuntime, RuntimeUpdateOutcome};
 
 /// The hosts the control plane drives; the fakes treat every computer as
 /// on one (`ready` stands in).
 const DRIVEN: &[HostId] = &[HostId::new(Uuid::from_u128(1))];
 const OLD_SHA: &str = "1111111111111111111111111111111111111111";
 const NEW_SHA: &str = "2222222222222222222222222222222222222222";
+const THIRD_SHA: &str = "3333333333333333333333333333333333333333";
 const DIGEST: &str = "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c";
 
 /// Presigns nothing: a URL of the shape S3 presigns.
@@ -59,6 +60,23 @@ fn version(text: &str) -> Version {
 
 fn computer(n: u128) -> ComputerId {
     ComputerId::new_from_uuid(Uuid::from_u128(n))
+}
+
+/// What a computer on release `text` runs: that release's bundle.
+fn on(text: &str) -> Option<RunningRuntime> {
+    let commit = match text {
+        "1.0.0" => OLD_SHA,
+        "1.1.0" => NEW_SHA,
+        "1.2.0" => THIRD_SHA,
+        other => panic!("no bundle for {other}"),
+    };
+    Some(RunningRuntime {
+        bundle: BundleIdentity {
+            commit: commit.to_owned(),
+            digest: DIGEST.to_owned(),
+        },
+        release: Some(version(text)),
+    })
 }
 
 fn stable() -> ChannelName {
@@ -157,10 +175,13 @@ fn finish(
                     .unwrap()
                     .entry(update.computer)
                     .or_default()
-                    .version = update
-                    .rollout
-                    .as_ref()
-                    .map(|rollout| rollout.version.clone());
+                    .running = Some(RunningRuntime {
+                    bundle: BundleIdentity::of(&update.bundle),
+                    release: update
+                        .rollout
+                        .as_ref()
+                        .map(|rollout| rollout.version.clone()),
+                });
             }
         }
     }
@@ -370,8 +391,8 @@ async fn batches_start_only_after_the_previous_one_applied() {
     );
     rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.1.0"))
+        rollout.channels.computers.lock().unwrap()[&computer(1)].running,
+        on("1.1.0")
     );
     assert_eq!(
         running(&rollout),
@@ -494,8 +515,8 @@ async fn an_incompatible_computer_is_skipped_and_the_rest_promote() {
     assert_eq!(updates(&rollout).len(), 2);
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
     let computers = rollout.channels.computers.lock().unwrap();
-    assert_eq!(computers[&computer(1)].version, None);
-    assert_eq!(computers[&computer(2)].version, Some(version("1.1.0")));
+    assert_eq!(computers[&computer(1)].running, None);
+    assert_eq!(computers[&computer(2)].running, on("1.1.0"));
 }
 
 #[tokio::test]
@@ -570,7 +591,7 @@ async fn a_computer_whose_image_changed_gets_the_release_again() {
         .unwrap()
         .get_mut(&computer(1))
         .unwrap()
-        .version = None;
+        .running = None;
 
     // Its applied update is history; the target rolls to it again.
     rollout.pass(DRIVEN).await.unwrap();
@@ -854,8 +875,8 @@ async fn a_release_that_applied_after_a_rollback_is_rolled_back_on_its_computer(
         now(),
     );
     assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.1.0")),
+        rollout.channels.computers.lock().unwrap()[&computer(1)].running,
+        on("1.1.0"),
         "what the computer runs is recorded with B's outcome"
     );
 
@@ -1013,14 +1034,14 @@ async fn an_update_superseded_by_another_release_is_not_recorded_again() {
         .unwrap()
         .get_mut(&computer(1))
         .unwrap()
-        .version = Some(version("1.2.0"));
+        .running = on("1.2.0");
 
     rollout.pass(DRIVEN).await.unwrap();
 
     // It runs 1.2.0, so the channel rolls its 1.1.0 to it again.
     assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.2.0"))
+        rollout.channels.computers.lock().unwrap()[&computer(1)].running,
+        on("1.2.0")
     );
     assert_eq!(running(&rollout), vec![computer(1)]);
     assert_eq!(updates(&rollout).last().unwrap().bundle.version, NEW_SHA);
@@ -1087,7 +1108,7 @@ async fn a_channel_that_follows_the_newest_release_rolls_each_one_as_it_is_relea
 
     // A newer release, and one of another major and a prerelease, which it
     // never follows.
-    publish(&rollout.catalog, "1.2.0", OLD_SHA);
+    publish(&rollout.catalog, "1.2.0", THIRD_SHA);
     publish(&rollout.catalog, "1.3.0-rc.1", OLD_SHA);
     publish(&rollout.catalog, "2.0.0", OLD_SHA);
     rollout.pass(DRIVEN).await.unwrap();
@@ -1219,7 +1240,7 @@ async fn a_computer_installing_its_first_runtime_sits_the_rollout_out() {
         .unwrap()
         .get_mut(&new)
         .unwrap()
-        .version = Some(version("1.1.0"));
+        .running = on("1.1.0");
     set_guest_busy(&rollout, new, false);
     rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 2);
@@ -1276,10 +1297,31 @@ async fn a_refusal_of_a_computer_already_on_the_release_is_not_retried() {
         .unwrap()
         .get_mut(&computer(1))
         .unwrap()
-        .version = Some(version("1.1.0"));
+        .running = on("1.1.0");
 
     clock.advance(Duration::hours(2));
     rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 1);
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+}
+
+/// What a computer runs is its bundle: one an operator's update put there
+/// that is the release's bundle counts as on the release, and one recorded
+/// under the release's name with another bundle does not.
+#[tokio::test]
+async fn a_computer_is_on_a_release_by_its_bundle() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    let mut operators = on("1.1.0").unwrap();
+    operators.release = None;
+    let mut renamed = on("1.0.0").unwrap();
+    renamed.release = Some(version("1.1.0"));
+    {
+        let mut computers = rollout.channels.computers.lock().unwrap();
+        computers.get_mut(&computer(1)).unwrap().running = Some(operators);
+        computers.get_mut(&computer(2)).unwrap().running = Some(renamed);
+    }
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+
+    assert_eq!(running(&rollout), vec![computer(2)]);
 }
