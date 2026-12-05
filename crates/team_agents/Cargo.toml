@@ -7,6 +7,7 @@ version = "0.1.0"
 [features]
 default = []
 inbound = [
+  "schema",
   "dep:axum",
   "dep:macro_authorization",
   "dep:model-error-response",
@@ -17,6 +18,8 @@ inbound = [
   "entity_access/axum",
   "entity_access/inbound",
 ]
+# OpenAPI schemas for the types other crates' routes carry.
+schema = ["dep:utoipa"]
 outbound = [
   "agent_git/client",
   "dep:agent_mailbox",
