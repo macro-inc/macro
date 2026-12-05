@@ -6,6 +6,7 @@
 
 import { createFontSource } from '@app/features/block-fig/queries/font-source';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { t } from '@app/lib/i18n';
 import { reloadApp } from '@app/observability/reload';
 import { AiEngine } from '@core/ai-engine/client';
 import { useBlockId } from '@core/block';
@@ -26,6 +27,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import { Button } from '@ui/components/Button';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { LoroDoc } from 'loro-crdt';
 import {
   createSignal,
@@ -324,7 +326,14 @@ export default function AiBlock(props: { share?: string }) {
   };
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={
+        <Skeleton.EditorFrame
+          label={t('common.loading')}
+          canvas={<Skeleton.Box aspect="4/3" class="w-[min(80%,960px)]" />}
+        />
+      }
+    >
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
         <Show
           when={isTouchDevice()}

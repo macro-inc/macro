@@ -140,3 +140,8 @@ export function ProjectRowsSkeleton(props: { label?: string }) {
     />
   );
 }
+
+/** A project block while its code loads: the overview. */
+export function ProjectOverviewSkeleton() {
+  return <ProjectContentSkeleton section="overview" />;
+}

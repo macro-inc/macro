@@ -35,16 +35,10 @@ import {
   Scroll,
   Tooltip,
 } from '@ui';
-import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
-import {
-  PrDescriptionSkeleton,
-  PrMetadataSkeleton,
-  PrTimelineSkeleton,
-  PrTitleSkeleton,
-} from '../component/PrSkeletons';
+import { PrDetailSkeleton, PrTimelineSkeleton } from '../component/PrSkeletons';
 import { PrSplitHeader } from '../component/PrSplitHeader';
 import {
   PR_PILL_CLASS,
@@ -80,18 +74,6 @@ type PrDetailBodyProps = {
   discussionSource: ReturnType<typeof createPrDiscussionSource>;
   onRetry: () => void;
 };
-
-function PrDetailSkeleton() {
-  return (
-    <Skeleton.Root label="Loading pull request">
-      <PrTitleSkeleton />
-      <span class="spacer block h-3" />
-      <PrMetadataSkeleton />
-      <PrDescriptionSkeleton />
-      <PrTimelineSkeleton />
-    </Skeleton.Root>
-  );
-}
 
 export function PrDetailBody(props: PrDetailBodyProps) {
   const notificationSource = useGlobalNotificationSource();

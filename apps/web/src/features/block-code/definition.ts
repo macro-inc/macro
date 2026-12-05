@@ -4,12 +4,14 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockDocPageSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { storageServiceClient } from '@service-storage/client';
 import { err, ok } from 'neverthrow';
 import { supportedExtensions } from './util/languageSupport';
 
 export const definition = defineBlock({
+  loading: BlockDocPageSkeleton,
   name: 'code',
   description: 'Edit code files with syntax highlighting and formatting',
   aliases: [{ name: 'csv', defaultFileName: 'New CSV' }],

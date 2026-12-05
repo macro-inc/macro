@@ -33,7 +33,11 @@ import { reservePreviewTab } from './form-preview-tab';
 import { createPreview } from './primitives/create-preview';
 import { FormBlockHeader } from './views/form-block-header';
 import { FormCardView } from './views/form-card-view';
-import { type FormHeaderProps, FormPageView } from './views/form-page-view';
+import {
+  type FormHeaderProps,
+  FormPageView,
+  FormSkeleton,
+} from './views/form-page-view';
 import { MobileFormBlockHeader } from './views/mobile/form-block-header';
 import { RespondView } from './views/respond-view';
 import type { FormBlockHeaderProps } from './views/shared/form-block-header-parts';
@@ -240,7 +244,7 @@ export default function FormBlock(props: { view?: unknown }) {
   const nested = useIsNestedBlock();
   return (
     <Show when={!nested} fallback={<FormCardContent />}>
-      <DocumentBlockContainer>
+      <DocumentBlockContainer loadingFallback={<FormSkeleton />}>
         <div class="size-full">
           <FormBlockContent
             respondOnly={props.view === 'respond'}

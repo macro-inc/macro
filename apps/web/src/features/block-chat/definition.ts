@@ -5,6 +5,7 @@ import {
   loadResult,
 } from '@core/block';
 import { Model } from '@core/component/AI/constant/model';
+import { BlockMessagesSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { fetchAndCacheChat } from '@queries/cognition/chat-data';
 import type { Entity } from '@service-cognition/generated/schemas/entity';
@@ -16,6 +17,7 @@ export const DEFAULT_CHAT_NAME = 'New Chat';
 export type AttachmentWithoutId = Entity;
 
 export const definition = defineBlock({
+  loading: BlockMessagesSkeleton,
   name: 'chat',
   description: '',
   defaultFilename: DEFAULT_CHAT_NAME,

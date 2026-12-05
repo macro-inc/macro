@@ -88,6 +88,7 @@ import {
 } from '../queries/views';
 import { DatabaseGrid } from './DatabaseGrid';
 import { DatabasePageShell } from './DatabasePageShell';
+import { DatabaseBlockSkeleton } from './database-block-skeleton';
 import { DatabaseSidePanelSections } from './sidepanel/DatabaseSidePanelSections';
 
 // Forms load only when the flag is on, and only through this boundary.
@@ -411,7 +412,7 @@ const Block: Component = () => {
   }
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<DatabaseBlockSkeleton />}>
       <DatabasePageShell>
         <DatabaseSidePanelSections
           databaseId={databaseId}
@@ -460,7 +461,10 @@ const Block: Component = () => {
               </div>
             )}
           >
-            <Show when={!detailQuery.isPending} fallback={<DatabaseSkeleton />}>
+            <Show
+              when={!detailQuery.isPending}
+              fallback={<DatabaseBlockSkeleton />}
+            >
               <Show
                 when={detail()}
                 fallback={
@@ -662,12 +666,6 @@ const Block: Component = () => {
     </DocumentBlockContainer>
   );
 };
-
-function DatabaseSkeleton() {
-  return (
-    <Skeleton.Table label="Loading database" toolbar class="flex-1 px-3" />
-  );
-}
 
 const DatabaseBlock: Component = () => <Block />;
 

@@ -1,4 +1,5 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockDocPageSkeleton } from '@core/component/BlockSkeletons';
 import { ENABLE_MARKDOWN_LIVE_COLLABORATION } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { NOOP_SPAN } from '@macro-inc/observability';
@@ -8,6 +9,7 @@ import { createSyncServiceSource } from '@service-sync/source';
 import { err, ok } from 'neverthrow';
 
 export const definition = defineBlock({
+  loading: BlockDocPageSkeleton,
   name: 'md',
   description: 'write markdown notes',
   defaultFilename: 'New Document',
