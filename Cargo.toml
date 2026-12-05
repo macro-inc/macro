@@ -1161,10 +1161,10 @@ documents_outbound = { path = "crates/documents/documents/outbound", default-fea
 docx_engine = { package = "docx_native_engine", path = "crates/engines/docx_engine" }
 dynamic_ui = { path = "crates/agents/dynamic_ui" }
 dynamodb_client = { path = "crates/aws/dynamodb_client" }
+egress_guard = { path = "crates/platform/egress_guard" }
 email_api_client_core = { path = "crates/email/email_api_client/core" }
 email_api_client_outbound = { path = "crates/email/email_api_client/outbound" }
 email_core = { path = "crates/email/email/core", default-features = false }
-egress_guard = { path = "crates/platform/egress_guard" }
 email_db_client = { path = "crates/email/email_db_client" }
 email_formatting = { path = "crates/email/email_formatting" }
 email_inbound = { path = "crates/email/email/inbound", default-features = false }
@@ -1234,7 +1234,6 @@ github_pull_requests_outbound = { path = "crates/integrations/github_pull_reques
 gmail_client = { path = "crates/clients/gmail_client" }
 gmail_emulator = { path = "crates/testing/gmail_emulator" }
 google_token = { path = "crates/email/google_token" }
-imap_engine_core = { path = "crates/email/imap_engine/core" }
 granola_sync_core = { path = "crates/integrations/granola_sync/core", default-features = false }
 granola_sync_inbound = { path = "crates/integrations/granola_sync/inbound", default-features = false }
 granola_sync_outbound = { path = "crates/integrations/granola_sync/outbound", default-features = false }
@@ -1278,6 +1277,7 @@ illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation_core = { path = "crates/ai/image_generation/core", default-features = false }
 image_generation_inbound = { path = "crates/ai/image_generation/inbound", default-features = false }
 image_generation_outbound = { path = "crates/ai/image_generation/outbound", default-features = false }
+imap_engine_core = { path = "crates/email/imap_engine/core" }
 import_asana = { path = "crates/integrations/import_asana" }
 import_attio_core = { path = "crates/integrations/import_attio/core", default-features = false }
 import_attio_outbound = { path = "crates/integrations/import_attio/outbound", default-features = false }

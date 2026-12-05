@@ -15065,6 +15065,34 @@
       "crates/workspace_hack",
       "services/image_proxy_service"
     ],
+    "imap_engine_core": [
+      "crates/email/email_api_client/core",
+      "crates/email/email_utils",
+      "crates/email/imap_engine/core",
+      "crates/platform/egress_guard",
+      "crates/types/cowlike",
+      "crates/types/email_types",
+      "crates/types/macro_user_id",
+      "crates/types/model_error_response",
+      "crates/types/pagination_types",
+      "crates/workspace_hack"
+    ],
+    "imap_engine_outbound": [
+      "crates/email/email_api_client/core",
+      "crates/email/email_utils",
+      "crates/email/imap_engine/core",
+      "crates/email/imap_engine/outbound",
+      "crates/platform/egress_guard",
+      "crates/platform/macro_env",
+      "crates/platform/macro_env_var",
+      "crates/service_urls/service_urls",
+      "crates/types/cowlike",
+      "crates/types/email_types",
+      "crates/types/macro_user_id",
+      "crates/types/model_error_response",
+      "crates/types/pagination_types",
+      "crates/workspace_hack"
+    ],
     "import_asana": [
       "crates/ai/ai_toolset",
       "crates/ai/mcp_toolset",
