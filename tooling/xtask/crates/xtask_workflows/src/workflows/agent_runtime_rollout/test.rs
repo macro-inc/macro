@@ -27,7 +27,11 @@ fn roll_out(environment: &str) -> String {
         r#"url=${@: -1}; config=${url#*config=}; config=${config%%&*}
 printf '{"TEAMMATES_OPERATOR_KEY":"%s-key"}' "$config""#,
     );
-    stub(directory, "aws", "echo https://example.invalid/runtime.tar.zst");
+    stub(
+        directory,
+        "aws",
+        "echo https://example.invalid/runtime.tar.zst",
+    );
     stub(
         directory,
         "teammates_admin",
@@ -85,6 +89,9 @@ fn a_rollout_acts_on_the_environment_it_was_dispatched_for_with_that_environment
             calls.starts_with(&format!("--env {environment} runtime update ")),
             "{calls}"
         );
-        assert!(calls.trim_end().ends_with(&format!("|key={key}")), "{calls}");
+        assert!(
+            calls.trim_end().ends_with(&format!("|key={key}")),
+            "{calls}"
+        );
     }
 }
