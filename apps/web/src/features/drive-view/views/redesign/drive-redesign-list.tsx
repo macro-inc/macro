@@ -683,7 +683,7 @@ function DriveListRowItem(props: {
 
 export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const { preferences, inlineEdit, host, shareProvenance, registerSelection } =
+  const { preferences, inlineEdit, host, registerSelection } =
     useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
@@ -1325,14 +1325,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                           : bucket === 'team_or_channel'
                             ? t('drive.sharedSectionTeamOrChannelTitle')
                             : t('drive.sharedSectionPendingTitle');
-                      const hint = () =>
-                        bucket === 'direct'
-                          ? t('drive.sharedSectionDirectHint')
-                          : bucket === 'team_or_channel'
-                            ? t('drive.sharedSectionTeamOrChannelHint')
-                            : shareProvenance?.isLoading()
-                              ? t('drive.sharedSectionPendingHint')
-                              : t('drive.sharedSectionOtherHint');
                       return (
                         <section
                           aria-label={title()}
@@ -1342,7 +1334,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                           <DriveGroupHeader
                             title={title()}
                             count={rows().length}
-                            hint={hint()}
                             icon={
                               bucket === 'direct' ? (
                                 <UserIcon class="size-3.5" aria-hidden="true" />

@@ -382,6 +382,16 @@ function makeInitialDocs(): EntityData[] {
       updatedAt: minsAgo(3),
       createdAt: minsAgo(30),
     },
+    {
+      // Shared in a group chat: a channel with no name of its own.
+      type: 'document',
+      id: 'doc-shared-group-chat',
+      name: 'Offsite Agenda.md',
+      fileType: 'md',
+      ownerId: BOB_ID,
+      updatedAt: minsAgo(19),
+      createdAt: minsAgo(120),
+    },
   ];
 
   // 40 archive documents inside Quarterly Archive to test large folder handling.
@@ -1231,6 +1241,19 @@ function DriveRedesignFixture() {
                                         kind: 'channel',
                                         channelId: 'ch-eng',
                                         channelName: 'engineering',
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-group-chat'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-group-chat',
+                                        kind: 'channel',
+                                        channelId: 'ch-group-offsite',
+                                        channelName: null,
                                       },
                                     ],
                                     [
