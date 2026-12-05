@@ -3,12 +3,14 @@ import {
   RouteSkeleton,
 } from '@app/components/view-shell/RouteSkeleton';
 import { ROUTER_BASE } from '@app/constants/routerBase';
+import { AgentScreenSkeleton } from '@app/features/agent-screen/agent-screen-skeleton';
 import { AgentsViewSkeleton } from '@app/features/agents-view/agents-view-skeleton';
 import { AgentSignup } from '@app/features/auth/auth';
 import { PrViewSkeleton } from '@app/features/block-pr/pr-view-skeleton';
 import { CalendarViewSkeleton } from '@app/features/calendar-view/calendar-view-skeleton';
 import { ChannelInviteAcceptance } from '@app/features/channel-invitations/ChannelInviteAcceptance';
 import { ChannelsViewSkeleton } from '@app/features/channels-view/channels-view-skeleton';
+import { CrmViewSkeleton } from '@app/features/crm/crm-view-skeleton';
 import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
 import { DriveViewSkeleton } from '@app/features/drive-view/drive-view-skeleton';
 import { EmailViewSkeleton } from '@app/features/email-view/email-view-skeleton';
@@ -20,6 +22,7 @@ import {
   HomeDetailRouteView,
 } from '@app/features/home/home-view';
 import { HomeRouteView } from '@app/features/home/route-views';
+import { FoldersViewSkeleton } from '@app/features/next-soup/folders-view-skeleton';
 import { PasswordsViewSkeleton } from '@app/features/passwords/passwords-view-skeleton';
 import { ReviewsViewSkeleton } from '@app/features/reviews-view/reviews-view-skeleton';
 import { SettingsViewSkeleton } from '@app/features/settings/settings-view-skeleton';
@@ -584,12 +587,12 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={agentScreenRoute}
           component={AgentScreenRouteView}
-          loading={RouteSkeleton}
+          loading={AgentScreenSkeleton}
         />
         <Route
           definition={companiesRoute}
           component={CompaniesRouteView}
-          loading={RouteSkeleton}
+          loading={CrmViewSkeleton}
         >
           <Route definition={crmPipelineRoute}>
             <Route definition={crmPipelineItemRoute} />
@@ -609,7 +612,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={foldersRoute}
           component={FoldersRouteView}
-          loading={RouteSkeleton}
+          loading={FoldersViewSkeleton}
         />
         <Route
           definition={searchRoute}
