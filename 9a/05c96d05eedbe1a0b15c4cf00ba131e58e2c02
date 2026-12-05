@@ -1,0 +1,33 @@
+crates/agent_language/fuzz/Cargo.toml
+  s_ce0993b834c385::t_edb68033c6cea9 15-16
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-then-without-callback
+  s_2726fb4a6cbd79::t_4f196b299ba1a4 1-4
+crates/agent_language/fuzz/src/lib.rs
+  s_ce0993b834c385::t_e4ae3ad2f3c61b 9-11,18-23,26,61-62,65,73,113-118
+crates/agent_language/tests/messages.rs
+  s_2726fb4a6cbd79::t_ca96aef6601849 262-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9a05c96d05eedbe1a0b15c4cf00ba131e58e2c02",
+  "prompts": {},
+  "sessions": {
+    "s_2726fb4a6cbd79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e6dc23b-bd12-455e-ad96-2cb0f560ccac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ce0993b834c385": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4d8df13-a253-4782-9cca-124762e6b8b1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
