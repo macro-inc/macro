@@ -34,11 +34,12 @@ const SENT_NOTE_CHARS: i32 = 2_000;
 /// sent mail once instead: a mailing list is on every message through it.
 const ADDRESSED_PROBE_LIMIT: i64 = 200;
 /// The messages, of any kind and in no order, `stale_threads` reads of one
-/// thread to rule it out. A thread with more is judged from its newest that
-/// many and its senders instead.
+/// thread to rule it out. A thread with more is judged from its latest message
+/// as the service reads it, and its senders, instead.
 const THREAD_PROBE_LIMIT: i64 = 100;
 /// The senders of a thread with more than `THREAD_PROBE_LIMIT` messages that
-/// `stale_threads` reads; a thread with more is kept, for the service to judge.
+/// `stale_threads` reads one by one; a thread with more is looked up from the
+/// owner's recent recipients instead.
 const OVERFLOW_SENDERS: i64 = 200;
 /// How long a check holds without new mail, before up to as long again of
 /// jitter: the senders' history can change the decision with no new mail.
@@ -122,15 +123,19 @@ impl FocusPgRepository {
                        m.from_contact_id, m.from_name, m.headers_jsonb
                 FROM email_messages m
                 WHERE m.thread_id = $1
-                ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                -- The id breaks a tie across the cutoff as the outer order
+                -- does: a tie is read whole, and is at most the thread.
+                ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC
                 LIMIT $4
             ) m
             LEFT JOIN email_contacts c ON c.id = m.from_contact_id
             WHERE NOT m.is_draft
+              -- Each message's labels by its key, each label by its own: no
+              -- plan can start from every TRASH label's messages instead.
               AND NOT EXISTS (
                   SELECT 1 FROM email_message_labels ml
-                  JOIN email_labels l ON l.id = ml.label_id
-                  WHERE ml.message_id = m.id AND l.name = 'TRASH'
+                  WHERE ml.message_id = m.id
+                    AND (SELECT l.name FROM email_labels l WHERE l.id = ml.label_id) = 'TRASH'
               )
             ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC
             LIMIT $3
@@ -452,7 +457,10 @@ impl FocusStore for FocusPgRepository {
         // The others are kept by their received mail, read once in `inbound`
         // for both checks: a calendar change, and a sender the owner has
         // written to lately. A thread with more mail than `THREAD_PROBE_LIMIT`
-        // is kept without reading the rest. Whether a sender is someone the
+        // is judged by the message the service would judge a calendar change
+        // by, and by its distinct senders; with more than `OVERFLOW_SENDERS`
+        // of those, by whether one of the owner's recent recipients wrote in
+        // it. Whether a sender is someone the
         // owner wrote to is decided once per distinct sender, not once per
         // thread. A sender named on few messages is looked up through them
         // (`ADDRESSED_PROBE_LIMIT`), stopping at the first the owner sent in
@@ -585,21 +593,43 @@ impl FocusStore for FocusPgRepository {
                 GROUP BY thread_id
                 HAVING count(*) > $15::bigint
             ),
-            overflow_newest AS MATERIALIZED (
-                -- A thread with more mail than the probe read: its newest
-                -- messages hold the latest one the service judges a calendar
-                -- change by, unless more than that many newer are drafts or
-                -- trash.
+            overflow_latest AS MATERIALIZED (
+                -- A thread with more mail than the probe read: the service
+                -- judges a calendar change by the latest of its newest
+                -- `THREAD_READ_LIMIT` messages that is neither a draft nor
+                -- trash, as `messages` reads them. The received messages at
+                -- that time stand in for it, since the service breaks a tie
+                -- by id.
                 SELECT o.thread_id, m.id AS message_id, m.from_contact_id, m.subject
                 FROM overflow o
                 CROSS JOIN LATERAL (
-                    SELECT m.id, m.from_contact_id, m.subject, m.is_sent, m.is_draft
+                    SELECT w.at
+                    FROM (
+                        SELECT m.id, m.is_draft,
+                               COALESCE(m.internal_date_ts, m.created_at) AS at
+                        FROM email_messages m
+                        WHERE m.thread_id = o.thread_id
+                        ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                        LIMIT $17
+                    ) w
+                    WHERE NOT w.is_draft
+                      AND NOT EXISTS (
+                          SELECT 1 FROM email_message_labels ml
+                          WHERE ml.message_id = w.id
+                            AND (SELECT l.name FROM email_labels l WHERE l.id = ml.label_id)
+                                = 'TRASH'
+                      )
+                    ORDER BY w.at DESC
+                    LIMIT 1
+                ) latest
+                CROSS JOIN LATERAL (
+                    SELECT m.id, m.from_contact_id, m.subject
                     FROM email_messages m
                     WHERE m.thread_id = o.thread_id
-                    ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
-                    LIMIT $15::bigint + 1
+                      AND COALESCE(m.internal_date_ts, m.created_at) = latest.at
+                      AND NOT m.is_sent
+                      AND NOT m.is_draft
                 ) m
-                WHERE NOT m.is_sent AND NOT m.is_draft
             ),
             overflow_sender AS MATERIALIZED (
                 -- And each of its senders, one step through the thread's
@@ -658,7 +688,7 @@ impl FocusStore for FocusPgRepository {
                     WHERE received
                     UNION
                     SELECT thread_id, message_id, from_contact_id, subject
-                    FROM overflow_newest
+                    FROM overflow_latest
                 ) p
                 UNION ALL
                 SELECT s.thread_id, s.contact_id, false
@@ -735,9 +765,45 @@ impl FocusStore for FocusPgRepository {
                     ELSE s.contact_id IN (SELECT contact_id FROM sent_recipient)
                 END
             ),
+            wide_contact AS MATERIALIZED (
+                -- A thread with more senders than that: kept when one of the
+                -- owner's recent recipients wrote in it, each looked up in
+                -- the thread's sender index. The owner, who may be among
+                -- them, is left out first: their own mail in a long thread
+                -- can be most of it.
+                SELECT w.thread_id
+                FROM (
+                    SELECT DISTINCT o.thread_id FROM overflow_sender o WHERE o.n > $16::bigint
+                ) w
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM email_messages m
+                    WHERE m.thread_id = w.thread_id
+                      AND m.from_contact_id = ANY(ARRAY(
+                          SELECT r.contact_id
+                          FROM unnest(COALESCE(
+                              $13::uuid[],
+                              ARRAY(SELECT contact_id FROM sent_recipient)
+                          )) r(contact_id)
+                          WHERE (
+                              SELECT LOWER(c.email_address)
+                              FROM email_contacts c
+                              WHERE c.id = r.contact_id
+                          ) IS DISTINCT FROM (
+                              SELECT LOWER(l.email_address) FROM email_links l WHERE l.id = $1
+                          )
+                      ))
+                      AND NOT m.is_sent
+                      AND NOT m.is_draft
+                )
+            ),
             learned AS MATERIALIZED (
                 SELECT CASE
-                    WHEN $13::uuid[] IS NULL AND EXISTS (SELECT 1 FROM sender WHERE heavy)
+                    WHEN $13::uuid[] IS NULL
+                         AND (
+                             EXISTS (SELECT 1 FROM sender WHERE heavy)
+                             OR EXISTS (SELECT 1 FROM overflow_sender WHERE n > $16::bigint)
+                         )
                     THEN (SELECT COALESCE(array_agg(contact_id), '{}') FROM sent_recipient)
                 END AS contact_ids
             ),
@@ -753,12 +819,7 @@ impl FocusStore for FocusPgRepository {
                            WHERE i.is_change
                               OR i.from_contact_id IN (SELECT contact_id FROM recent_contact)
                        )
-                       -- Too many senders to read here: the service reads it.
-                       OR s.id IN (
-                           SELECT o.thread_id
-                           FROM overflow_sender o
-                           WHERE o.n > $16::bigint
-                       ) AS eligible
+                       OR s.id IN (SELECT thread_id FROM wide_contact) AS eligible
                 FROM stale s
             ),
             ruled_out AS (
@@ -820,6 +881,7 @@ impl FocusStore for FocusPgRepository {
                 .map(|recipients| recipients.read_at),
             THREAD_PROBE_LIMIT,
             OVERFLOW_SENDERS,
+            THREAD_READ_LIMIT,
         )
         .fetch_all(&mut *tx)
         .await?;
