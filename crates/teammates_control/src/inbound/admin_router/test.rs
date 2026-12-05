@@ -22,7 +22,7 @@ use crate::domain::areas::hosts::{HostsCommand, HostsCommandKind};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
 use crate::domain::areas::mail::{MailCommand, MailCommandKind};
 use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
-use crate::domain::{AdminCommandKind, AuditRecord};
+use crate::domain::{AdminAudit, AdminCommandKind, AuditRecord, ControlPlane, RuntimeArea};
 
 const OPERATOR_KEY: &str = "operator-key";
 

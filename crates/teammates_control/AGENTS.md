@@ -11,20 +11,23 @@ Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
 - `src/domain/command.rs`: `AdminCommand` / `AdminOutcome`, one variant per
   area, each the area's own command type. Flat JSON: `area` next to the area's
   `command` (or `outcome`) tag and fields.
-- `src/domain/control_plane.rs`: the exhaustive dispatch and the
-  `teammates.admin` span. A command runs only once its `requested` row is in
-  `teammates_admin_audit` (`outbound/pg_audit.rs`, insert only); a `finished`
-  row follows. `Actor` (`domain/audit.rs`) is a GitHub run or an operator,
-  never a name.
-- `src/inbound/admin_router.rs`: the route, its status per `AdminError`, and
-  `AdminApi`; `src/wire.rs`: the headers the CLI shares.
+- `src/domain/control_plane.rs`: `ControlPlane::new(audit, runtime)`, every
+  other area `Unbuilt` (`notYet`) until `with_<area>` sets it; the exhaustive
+  dispatch and the `teammates.admin` span. A command runs only once its
+  `requested` row is in `teammates_admin_audit` (`outbound/pg_audit.rs`,
+  insert only); a `finished` row follows. `Actor` (`domain/audit.rs`) is a
+  GitHub run or an operator, never a name.
+- `src/inbound/admin_router.rs`: the route over any `AdminCommands`, its
+  status per `AdminError`, and `AdminApi`; `src/wire.rs`: the headers the CLI
+  shares.
 
 ## Recipes
 
 - Add an area: its command, outcome and handler in the owning crate's domain
-  (tested there) → a port in `domain/ports.rs` → `AdminCommand` /
-  `AdminOutcome` variants → `outbound/` impl → the example match in
-  `inbound/admin_router/test.rs` → the harness composition → a
+  (tested there) → its types in `domain/areas/<area>.rs` (its port,
+  `AdminCommand` variant and `Unbuilt` impl exist) → `outbound/` impl → the
+  example match and a recorder in `inbound/admin_router/test.rs` →
+  `.with_<area>(...)` in the harness's `runtime_operations.rs` → a
   `teammates_admin` subcommand.
 
 ## Checks

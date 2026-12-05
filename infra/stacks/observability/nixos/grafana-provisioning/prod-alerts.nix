@@ -11,7 +11,8 @@
 # instead: it fires once the window reduced with `reducer` passes `critical`
 # (inclusive) and resolves only once the window reduced with `recoverReducer`
 # is back past `recover`, so a value hovering at the line neither flaps nor
-# repeats. Only macrodb-primary-cpu-saturated has a Datadog copy. An entry's
+# repeats. It fires only with a point for each minute of the window but the
+# newest. Only macrodb-primary-cpu-saturated has a Datadog copy. An entry's
 # `environment` defaults to "prod"; `labels` adds rule labels.
 #
 # `firesWhen` is "above" or "below": critical fires past `critical`, warning
@@ -474,7 +475,7 @@ in
           firesWhen = "above";
           critical = 1073741824;
           recover = 805306368;
-          description = "{{ $labels.DBInstanceIdentifier }} has used at least {{ humanize1024 $values.B.Value }}B of swap for five minutes. Normal is under 120 MiB; it passed 1.7 GiB before the November 24 crash recovery. Resolves once five minutes stay at 768 MiB or less.";
+          description = "{{ $labels.DBInstanceIdentifier }} has used at least {{ humanize1024 $values.B.Value }}B of swap for five minutes. Normal is under 120 MiB; it passed 1.7 GiB before the November 24 crash recovery. Resolves once five minutes stay under 768 MiB.";
           runbook = "macrodb.md#dev-memory";
         }
       ];

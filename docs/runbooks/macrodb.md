@@ -62,8 +62,8 @@ page. At this level the dev instances have killed Postgres backends,
 crash-recovered and lost replication, and WAL held for the broken replica then
 filled the disk.
 
-- Check connections on the instance (Prod alerts dashboard, Dev macrodb row,
-  or `aws.rds.database_connections`): dev services share it, and a service
+- Check connections on the instance (`aws.rds.database_connections`, or
+  CloudWatch `DatabaseConnections`): dev services share it, and a service
   with a large pool or a leak takes the memory.
 - Check replication: a crash recovery on the primary can leave the replica
   behind and WAL accumulating (`aws.rds.replication_slot_disk_usage`).

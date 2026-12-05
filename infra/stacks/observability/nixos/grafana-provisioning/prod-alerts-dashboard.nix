@@ -51,7 +51,7 @@ let
     type = "timeseries";
     description =
       if alert ? recover then
-        "Alerts when the ${alert.reducer} over ${toString (alert.window / 60)} minutes reaches critical (red), and resolves when the ${alert.recoverReducer} is back past recovery (orange). Rule ${alert.uid}-crit."
+        "Alerts when the ${alert.reducer} over ${toString (alert.window / 60)} minutes reaches the critical line, and resolves when the ${alert.recoverReducer} is back past the recovery line. Rule ${alert.uid}-crit."
       else
         "Alerts on the ${alert.reducer} over ${toString (alert.window / 60)} minutes: warning (orange) and critical (red). Rules ${alert.uid}-warn and ${alert.uid}-crit.";
     targets = [ (prodAlerts.cloudwatchQuery alert.metric // { inherit datasource; }) ];

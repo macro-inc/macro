@@ -30,9 +30,10 @@ impl Sessions {
             .unwrap()
             .iter()
             .filter_map(|produced| match &produced.notification.event {
-                NotificationEvent::ReviewSettled(ReviewSettlement::Import { import }) => {
-                    Some(import.outcome)
-                }
+                NotificationEvent::ReviewSettled {
+                    settlement: ReviewSettlement::Import { import },
+                    ..
+                } => Some(import.outcome),
                 _ => None,
             })
             .collect()

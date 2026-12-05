@@ -49,9 +49,9 @@ seconds.
   `inner_process_message` records `queue` (`primary` or `retry`) and
   `retry_reason` (`turn_wait`, `local_quota`, `provider_rate_limited`,
   `unavailable`, `credentials_unavailable`).
-- `provider_rate_limited` or `local_quota` concentrated on one `link_id` is one
-  busy mailbox hitting Gmail's per-user limits; spread across links it is the
-  project quota.
+- `local_quota` is Macro's own quota refusing before any Gmail call. `provider_rate_limited` is a Gmail 429 or quota error and alone does
+  not tell a per-user limit from a project-wide one; check the error bodies in
+  the operation's logs.
 - Check that the email-service workers are running and not crash-looping (see
   [Email pub/sub workers](email-pubsub-workers.md)).
 - Levers: fix and deploy the consumer; ask the email owners before changing
