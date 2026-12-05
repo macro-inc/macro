@@ -195,6 +195,14 @@ not shared across `zfs send`.
   service. Roll forward instead of back past one, or first clear the rows
   that hold it: the due timers of the new kind, and the computers that
   failed with the new failure.
+- **Image changes that need a recreate**: an agent computer enrolled before
+  one of these cannot take an image built after it by upgrade (its daemon's
+  stored state or protocol no longer fits); recreate it.
+  - #14162 (2026-12-05): `deployment.json` gains a required `environment`.
+    First image: `macro-box-agent/2026-12-05y`.
+  - #14165 (2026-12-05): guest protocol 1 to 2. The harness refuses older
+    daemons; an upgrade reaches them only with #14168, and only when the
+    stored state still fits.
 - **Rollback**: unpublish the bad image (no new purchases), then run a rolling
   upgrade back to the previous version (one the workflow published): each computer gets its previous system
   disk itself back (it is kept until the next upgrade). Nothing deletes
