@@ -18,9 +18,13 @@ fn every_macro_box_check_in_the_flake_runs() {
         .filter(|(name, _)| name.is_empty() || name.starts_with('-'))
         .map(|(name, _)| name)
         .collect();
-    let defined: std::collections::BTreeSet<String> =
-        defined.iter().map(|name| format!("macro-box{name}")).collect();
-    let run: std::collections::BTreeSet<String> =
-        super::CHECKS.iter().map(|check| (*check).to_owned()).collect();
+    let defined: std::collections::BTreeSet<String> = defined
+        .iter()
+        .map(|name| format!("macro-box{name}"))
+        .collect();
+    let run: std::collections::BTreeSet<String> = super::CHECKS
+        .iter()
+        .map(|check| (*check).to_owned())
+        .collect();
     assert_eq!(run, defined);
 }
