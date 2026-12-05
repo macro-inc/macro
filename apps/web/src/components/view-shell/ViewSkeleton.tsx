@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { SplitPanel } from '@components/app/split-panel';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
@@ -5,7 +6,6 @@ import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { For, type JSX, type ParentProps, Show } from 'solid-js';
 import { ListHeader } from './ListHeader';
-import { ListSkeleton } from './ListSkeleton';
 import { SidebarCreateHeader } from './SidebarCreateButton';
 import { ViewShell, type ViewShellRootProps } from './ViewShell';
 import { ViewSidebar } from './ViewSidebar';
@@ -51,7 +51,11 @@ function Root(
 }
 
 // The sidebar's search field, before the view can search.
-const sidebarSearch = () => <ListSkeleton.Bar class="h-8 w-full" />;
+const sidebarSearch = () => (
+  <Skeleton.Root label={t('common.loading')} delay={0}>
+    <Skeleton.Box radius="full" class="h-8 w-full" />
+  </Skeleton.Root>
+);
 
 /** The view's sidebar: its title, its search and create action if it has them, and rows. */
 function Sidebar(props: {

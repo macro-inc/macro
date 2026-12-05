@@ -43,9 +43,6 @@ vi.mock('@core/component/AccessErrorViews/NotFound', () => ({
 vi.mock('@core/component/AccessErrorViews/Unauthorized', () => ({
   default: () => <div>Access denied</div>,
 }));
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading</div>,
-}));
 afterEach(cleanup);
 
 it('opens an unqueued local draft after a server 404 without overriding access errors or confirmed deletion', () => {

@@ -17,9 +17,6 @@ vi.mock('./AccessErrorViews/NotFound', () => ({
 vi.mock('./AccessErrorViews/Unauthorized', () => ({
   default: () => <div>Unauthorized</div>,
 }));
-vi.mock('./LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading</div>,
-}));
 
 // A real signal so components reacting to connectivity changes re-run.
 const network = vi.hoisted(() => ({

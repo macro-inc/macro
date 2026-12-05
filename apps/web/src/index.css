@@ -1411,18 +1411,6 @@ html[data-theme-light='true'] :is(.glass-input, .elevated-surface) {
   animation: skeleton-sweep var(--skeleton-duration) linear infinite;
 }
 
-/* Legacy alias until every caller moves to `Skeleton` from `@ui`. */
-.skeleton-shimmer {
-  background: linear-gradient(
-      90deg,
-      var(--color-skeleton) 40%,
-      var(--color-skeleton-sweep) 50%,
-      var(--color-skeleton) 60%
-    )
-    0 0 / 200vw 100% fixed;
-  animation: skeleton-sweep var(--skeleton-duration) linear infinite;
-}
-
 @keyframes skeleton-sweep {
   from { background-position: 100vw 0; }
   to   { background-position: -100vw 0; }
@@ -1440,8 +1428,7 @@ html[data-theme-light='true'] :is(.glass-input, .elevated-surface) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton,
-  .skeleton-shimmer {
+  .skeleton {
     animation: none;
     background: var(--color-skeleton);
   }

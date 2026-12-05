@@ -409,7 +409,7 @@ export type BlockDefinition<
   /** The component for the block. */
   component: BlockComponent<Name>;
 
-  /** The block's skeleton while its component or data loads (`@core/component/BlockSkeletons`). */
+  /** The block's skeleton while its component or data loads, shaped like the block. */
   loading: Component;
 
   /** flag to indicate wether this block should enable collaborative features. */

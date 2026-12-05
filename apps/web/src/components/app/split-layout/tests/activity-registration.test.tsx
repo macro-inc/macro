@@ -197,8 +197,10 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => state.touch(),
 }));
 vi.mock('@app/features/routines/queries/entities', () => ({}));
-vi.mock('@ui', () => ({
+vi.mock('@ui', async () => ({
   createVariants: () => () => '',
+  Skeleton: (await import('@ui/components/Skeleton')).Skeleton,
+  cn: (await import('@ui/utils/classname')).cn,
 }));
 
 beforeEach(() => {

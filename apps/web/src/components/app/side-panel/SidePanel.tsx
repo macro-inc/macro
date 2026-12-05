@@ -708,7 +708,9 @@ function Footer(props: ParentProps) {
           aria-label="Details"
           class="border-b border-edge-muted p-3 text-xs leading-relaxed text-ink-muted"
         >
-          <Suspense fallback={<Loading />}>{props.children}</Suspense>
+          <Suspense fallback={<Skeleton.Section label={t('common.loading')} />}>
+            {props.children}
+          </Suspense>
         </section>
       ),
     });
@@ -807,7 +809,9 @@ function Section(
             </Show>
           </Accordion.Header>
           <Accordion.Content class="group/content overflow-hidden data-expanded:animate-accordion-down data-closed:animate-accordion-up">
-            <Suspense fallback={<Loading />}>
+            <Suspense
+              fallback={<Skeleton.Section label={t('common.loading')} />}
+            >
               <div class="px-3 pb-3 text-sm opacity-0 group-data-expanded/content:opacity-100 transition-opacity duration-150 ease-out">
                 {content()}
               </div>
@@ -918,14 +922,6 @@ function EmptyPill(props: { label?: JSX.Element } = {}) {
 }
 
 /**
- * Loading fallback for a side panel section: one label-and-value row.
- * @deprecated Use `Skeleton.Section` from `@ui`.
- */
-function Loading() {
-  return <Skeleton.Section label={t('common.loading')} />;
-}
-
-/**
  * Section title with a muted count suffix. Renders `Label (n)` when `count > 0`,
  * otherwise just the label.
  */
@@ -962,7 +958,6 @@ export const SidePanel = {
   Pill,
   pillClass,
   EmptyPill,
-  Loading,
   CountTitle,
   Card,
   FLOATING_CLEARANCE_PX,

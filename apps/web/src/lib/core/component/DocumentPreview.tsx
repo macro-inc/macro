@@ -87,6 +87,7 @@ import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { createCallback } from '@solid-primitives/rootless';
 import { useNavigate } from '@solidjs/router';
 import { Button, Card, cn, Dropdown, Item } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { Component, JSX } from 'solid-js';
 import {
   createEffect,
@@ -104,10 +105,6 @@ import { formatDate } from '../util/date';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { DocumentDownloadButton } from './DocumentDownloadButton';
-import {
-  DocumentPreviewIconSkeleton,
-  DocumentPreviewSkeleton,
-} from './DocumentPreviewSkeleton';
 import { useItemPreviewData } from './ItemPreview';
 import {
   TaskPropertiesPreview,
@@ -1065,7 +1062,12 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                       >
                         <Suspense
                           fallback={
-                            <DocumentPreviewIconSkeleton label="Loading task status" />
+                            <Skeleton.Root
+                              label="Loading task status"
+                              class="size-4 shrink-0"
+                            >
+                              <Skeleton.Circle size={4} />
+                            </Skeleton.Root>
                           }
                         >
                           <TaskPropertiesPreview
@@ -1318,5 +1320,22 @@ export function PopupPreview(
         </Suspense>
       </Card>
     </div>
+  );
+}
+
+/** A preview card's shape while its document loads: icon, title and a line. */
+export function DocumentPreviewSkeleton() {
+  return (
+    <Skeleton.Root label="Loading document preview" class="w-full px-3 py-2.5">
+      <span class="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2">
+        <span class="pt-0.5">
+          <Skeleton.Circle size={4} />
+        </span>
+        <span class="flex min-w-0 flex-col">
+          <Skeleton.Line size="sm" width="3/4" />
+          <Skeleton.Line size="sm" width="1/2" />
+        </span>
+      </span>
+    </Skeleton.Root>
   );
 }
