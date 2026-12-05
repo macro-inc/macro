@@ -276,8 +276,8 @@ async fn personal_property_values_require_definition_access(pool: PgPool) -> any
     use crate::PropertiesService;
     use crate::domain::model::{EditReceipt, EntityPropertyOptionUpdate, ViewReceipt};
     use macro_user_id::cowlike::CowLike;
-    use models_properties::api::SetPropertyValue;
-    use models_properties::service::property_value::PropertyValue;
+    use properties_types::api::SetPropertyValue;
+    use properties_types::service::property_value::PropertyValue;
 
     let team = Uuid::now_v7();
     for user in [OWNER, EDITOR] {

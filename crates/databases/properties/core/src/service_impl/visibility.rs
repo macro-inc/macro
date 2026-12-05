@@ -1,7 +1,7 @@
 //! Definition access also governs values attached to a shared entity.
 
 use super::*;
-use models_properties::PropertyOwner;
+use properties_types::PropertyOwner;
 
 /// Equivalent authenticated principals share one bounded ownership lookup.
 pub(super) fn definition_viewer(auth: &EntityAccessAuth) -> (Option<&str>, Option<Uuid>, bool) {
