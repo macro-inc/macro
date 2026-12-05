@@ -16,10 +16,13 @@ use crate::domain::browser_proxies::{
 
 const PASSWORD: &str = "hunter2-secret";
 
+/// One imported proxy as the recording keeps it: where, how, and until when.
+type ImportedTerms = (ProxyCountry, ProxyScheme, Option<DateTime<Utc>>);
+
 /// The pool's operator calls, recorded: what each import was given.
 #[derive(Default)]
 struct Recording {
-    imports: Mutex<Vec<Vec<(ProxyCountry, ProxyScheme, Option<DateTime<Utc>>)>>>,
+    imports: Mutex<Vec<Vec<ImportedTerms>>>,
     drains: Mutex<u32>,
 }
 

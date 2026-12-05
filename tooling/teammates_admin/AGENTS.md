@@ -15,8 +15,8 @@ workspace-hack).
 - A new subcommand's use case lives in the owning domain crate behind its ports, tested there (like
   `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
   `src/<area>.rs` and a `main.rs` variant.
-- Every area runs under `agent-harness-service`, through the harness, which holds the grants,
-  catalog and bucket:
+- Every area but `runtime publish` runs under `agent-harness-service`, through the harness, which
+  holds the grants, catalog and bucket:
 
   ```bash
   doppler run --project agent-harness-service --config dev -- \
@@ -31,11 +31,13 @@ workspace-hack).
   version it read (`--expected`) and is refused if it changed; `runtime update`'s `{version, digest,
   url}` request file is read and never printed
   ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
+- `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
+  workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
 
 ## Checks
 
-`cargo test -p teammates_admin` (and `--no-default-features`; the guest's updater double is
-`src/guest/test-runtime-update`); use cases are tested in `agent_mailbox`, `team_agents` (both
+`cargo test -p teammates_admin` (and `--no-default-features`, the guest's updater double being
+`src/guest/test-runtime-update`, and `--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
 `--all-features`) and `hosted_runtimes`.
 
 ## Gotchas

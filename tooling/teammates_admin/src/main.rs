@@ -113,6 +113,13 @@ async fn main() -> ExitCode {
 
 #[cfg(feature = "operator")]
 async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> ExitCode {
+    #[cfg(feature = "release")]
+    let command = match command {
+        OperatorCommand::Runtime(runtime::RuntimeCommandLine::Publish(args)) => {
+            return finish(runtime::release(args).await);
+        }
+        command => command,
+    };
     let Some(env) = env else {
         eprintln!("give --env local, dev or prod: nothing defaults to an environment");
         return cli::Exit::Usage.code();
@@ -133,6 +140,11 @@ async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> Exit
             .await
             .map_err(Into::into),
     };
+    finish(outcome)
+}
+
+#[cfg(feature = "operator")]
+fn finish(outcome: cli::Outcome) -> ExitCode {
     match outcome {
         Ok(()) => cli::Exit::Ok.code(),
         Err(failure) => {

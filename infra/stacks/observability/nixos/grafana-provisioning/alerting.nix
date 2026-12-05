@@ -47,17 +47,22 @@ let
   ];
 
   # Prod rules: a critical and a warning rule per entry in prod-alerts.nix,
-  # each linked to that entry's panel on the "Prod alerts" dashboard.
+  # or one critical rule for an entry with a recovery threshold, each linked
+  # to that entry's panel on the "Prod alerts" dashboard.
   prodAlerts = import ./prod-alerts.nix;
   prodRule =
     alert:
     {
       severity,
-      condition,
+      # The expressions after query A, ending in the condition C.
+      steps,
     }:
+    let
+      environment = alert.environment or "prod";
+    in
     {
       uid = "${alert.uid}-${if severity == "critical" then "crit" else "warn"}";
-      title = "[PROD] ${alert.title} (${severity})";
+      title = "[${lib.toUpper environment}] ${alert.title} (${severity})";
       condition = "C";
       for = "0s";
       # Sparse CloudWatch counters have no datapoints when idle.
@@ -65,12 +70,12 @@ let
       execErrState = "Error";
       isPaused = false;
       labels = {
-        environment = "prod";
-        inherit severity;
+        inherit environment severity;
         inherit (alert) service;
         # Only critical alerts page, through GoAlert.
         pages = lib.boolToString ((alert.pages or false) && severity == "critical");
-      };
+      }
+      // alert.labels or { };
       # Grafana turns the dashboard and panel annotations into the panel link
       # in the rule view. GoAlert's details list annotations but not Grafana's
       # panel link, so `panel_url` repeats it. `externalURL` is the runtime
@@ -94,7 +99,99 @@ let
           model = prodAlerts.cloudwatchQuery alert.metric;
         }
       ]
-      ++ expressions alert.reducer condition;
+      ++ steps;
+    };
+  # A rule whose condition C compares query A reduced to B.
+  prodBandRule =
+    alert:
+    { severity, condition }:
+    prodRule alert {
+      inherit severity;
+      steps = expressions alert.reducer condition;
+    };
+  # One critical rule that fires once B (query A reduced with `reducer`) is
+  # past `critical` and resolves once R (reduced with `recoverReducer`) is
+  # back past `recover`. D is 2 to fire, 1 to keep the current state and 0 to
+  # resolve; C's recovery threshold holds the state while D is 1. A value
+  # that isn't a number counts as back, as in prodRulePairWith.
+  prodRecoveringRule =
+    alert:
+    let
+      above = alert.firesWhen == "above";
+      reduce = refId: reducer: {
+        inherit refId;
+        datasourceUid = "__expr__";
+        relativeTimeRange = {
+          from = 0;
+          to = 0;
+        };
+        model = {
+          inherit refId reducer;
+          type = "reduce";
+          expression = "A";
+        };
+      };
+      past =
+        value: inclusive: threshold:
+        "(is_number(${value}) && ${value} ${if above then ">" else "<"}${lib.optionalString inclusive "="} ${builtins.toJSON threshold})";
+      # CloudWatch leaves out minutes it has no point for, so a reduced
+      # window can be one sample. Firing waits for a point a minute, less
+      # the newest, which often arrives late.
+      fires = "(${past "$B" true alert.critical} && $N >= ${toString (alert.window / 60 - 1)})";
+    in
+    assert lib.assertMsg (
+      !(alert ? warning)
+    ) "${alert.uid}: a recovery threshold takes a critical threshold only";
+    assert lib.assertMsg (
+      if above then alert.recover < alert.critical else alert.recover > alert.critical
+    ) "${alert.uid}: `recover` lies short of `critical`";
+    prodRule alert {
+      severity = "critical";
+      steps = [
+        (reduce "B" alert.reducer)
+        (reduce "R" alert.recoverReducer)
+        (lib.recursiveUpdate (reduce "N" "count") { model.settings.mode = "dropNN"; })
+        {
+          refId = "D";
+          datasourceUid = "__expr__";
+          relativeTimeRange = {
+            from = 0;
+            to = 0;
+          };
+          model = {
+            refId = "D";
+            type = "math";
+            # Back is strictly under `recover` for an alert that fires above,
+            # and at or over it for one that fires below.
+            expression = "${fires} + ${past "$R" above alert.recover}";
+          };
+        }
+        {
+          refId = "C";
+          datasourceUid = "__expr__";
+          relativeTimeRange = {
+            from = 0;
+            to = 0;
+          };
+          model = {
+            refId = "C";
+            type = "threshold";
+            expression = "D";
+            conditions = [
+              {
+                evaluator = {
+                  type = "gt";
+                  params = [ 1.5 ];
+                };
+                unloadEvaluator = {
+                  type = "lt";
+                  params = [ 0.5 ];
+                };
+              }
+            ];
+          };
+        }
+      ];
     };
   # Warning and critical are mutually exclusive bands, as in the dev rules.
   #
@@ -129,7 +226,11 @@ let
       condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
     });
   prodRules = lib.concatMap (
-    row: lib.concatMap (prodRulePairWith prodRule) row.alerts
+    row:
+    lib.concatMap (
+      alert:
+      if alert ? recover then [ (prodRecoveringRule alert) ] else prodRulePairWith prodBandRule alert
+    ) row.alerts
   ) prodAlerts.rows;
 
   # Email Focus rollout rules: the go/stop numbers in email-focus.nix, linked
@@ -354,6 +455,23 @@ in
               "severity"
             ];
             repeat_interval = "4h";
+          }
+          # Dev rules labelled `goalert=notify` (prod-alerts.nix) notify
+          # GoAlert like prod ones; other dev rules email the team.
+          {
+            receiver = "GoAlert notify";
+            object_matchers = [
+              [
+                "environment"
+                "="
+                "dev"
+              ]
+              [
+                "goalert"
+                "="
+                "notify"
+              ]
+            ];
           }
           {
             receiver = "Macro team email";
