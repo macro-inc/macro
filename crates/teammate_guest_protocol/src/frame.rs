@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::command::{Capability, GuestCommand, GuestOutcome};
 use crate::runtime::RuntimeUpdateProgress;
 
-/// A command as the harness sends it.
+/// A command as the harness sends it. Its `Debug` is safe to log: the
+/// command's own redacts credentials and the bundle's URL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Envelope {
@@ -120,7 +121,7 @@ pub struct Build {
 #[serde(rename_all = "camelCase")]
 pub enum HomeStatus {
     /// No generation yet.
-    None,
+    NoGeneration,
     /// The newest generation is active.
     Active,
     /// The newest generation is not on this image's disk.

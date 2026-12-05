@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 /// The request and its presigned, short-lived download URL. Its `Debug`
-/// leaves the URL out.
+/// leaves the URL out. Deserializing checks nothing: check
+/// [`RuntimeBundle::well_formed`] (and [`RuntimeBundle::valid`] against the
+/// deployment's origin) before acting on one.
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
