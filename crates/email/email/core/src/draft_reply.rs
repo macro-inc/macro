@@ -41,8 +41,8 @@ const MODEL_ID_CHARS: usize = 200;
     serde::Deserialize,
     strum::IntoStaticStr,
     strum::EnumString,
+    utoipa::ToSchema,
 )]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum DraftReplyTrigger {
@@ -54,8 +54,8 @@ pub enum DraftReplyTrigger {
 
 /// A model a person chose for drafts: a `provider/model` id from the chat
 /// catalog. Whether their plan offers it is the writer's call.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema), schema(value_type = String))]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[schema(value_type = String)]
 #[serde(try_from = "String", into = "String")]
 pub struct DraftModelId(String);
 
@@ -92,8 +92,9 @@ impl DraftModelId {
 
 /// A person's Draft reply settings. An absent model means the free model,
 /// recorded but never billed.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 pub struct DraftReplySettings {
     /// The model that writes a draft when the person presses Draft reply.
     pub click_model: Option<DraftModelId>,
@@ -104,8 +105,7 @@ pub struct DraftReplySettings {
 }
 
 /// A reply draft Macro wrote, as the thread shows it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct DraftReplyOrigin {
     /// The draft.
     pub draft_id: Uuid,
