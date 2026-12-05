@@ -22,6 +22,7 @@ import {
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { maskSecrets } from '../../redaction/index.ts';
+import { navigatedAway } from '../captcha/isolated.ts';
 import {
   type AriaRole,
   type FastAct,
@@ -157,13 +158,7 @@ const unlessTimedOut = (error: unknown): void => {
 
 /** A navigation the action started destroys the page's scripts mid-wait: the page has moved on, which is settled enough. */
 const unlessNavigated = (error: unknown): void => {
-  if (
-    !(
-      error instanceof Error &&
-      /context was destroyed|navigat/i.test(error.message)
-    )
-  )
-    throw error;
+  if (!navigatedAway(error)) throw error;
 };
 
 /** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
