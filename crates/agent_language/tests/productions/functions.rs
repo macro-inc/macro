@@ -87,6 +87,10 @@ fn arrow_functions() {
         "const f = (g = async () => { for await (const x of xs) /\\)/.test(s); }) => g;",
         "const f = (g = (y: number) => y / 2) => g;",
         "const f = (x = `${a}` / 2) => x;",
+        // A keyword after `.` or `?.` is a property name: `/` after it divides.
+        "const o = { delete: 4, in: 2, typeof: 2, return: 2, void: 2, if: 2 }; const f = (x = o.delete / 2, y = o?.delete / 2, z = o.in / o.typeof / o.return / o.void) => x;",
+        "const o = { if: (k: number) => k }; const f = (x = o.if(2) / 2) => x;",
+        "const f = (x = [...xs].length / 2, y = [...typeof a].length) => x;",
         // Parentheses that start like parameters but are expressions.
         "const y = ([...[]] && 1);",
         "const y = ([...[a]]);",

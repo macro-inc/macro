@@ -1,11 +1,19 @@
 ---
 source: crates/agent_language/tests/productions/statements.rs
-expression: "reject_bodies(&[&body])"
+expression: "reject_bodies(&[&body, &exactly])"
 ---
 === n = 0⏎    n = 1⏎    n = 2⏎    n = 3⏎    n = 4⏎    n = 5⏎    n = 6⏎    n = 7⏎    n = 8⏎    n = 9⏎    n = 10⏎    n = 11⏎    n = 12⏎    n = 13⏎    n = 14⏎    n = 15⏎    n = 16⏎    n = 17⏎    n = 18⏎    n = 19⏎    n = 20⏎    n = 21⏎    n = 22⏎    n = 23⏎    n = 24⏎    n = 25⏎    n = 26⏎    n = 27⏎    n = 28⏎    n = 29
 error[E-SEMI] 7:10
         n = 0
              ^
 found: the statement ends without `;` (also at 8:10, 9:10, 10:10, 11:10, 12:10, 13:10, 14:10, 15:10, 16:10, 17:11, 18:11, 19:11, 20:11, 21:11, 22:11, 23:11, 24:11, 25:11, 26:11, 27:11 and 9 more)
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at each place listed
+
+=== n = 0⏎    n = 1⏎    n = 2⏎    n = 3⏎    n = 4⏎    n = 5⏎    n = 6⏎    n = 7⏎    n = 8⏎    n = 9⏎    n = 10⏎    n = 11⏎    n = 12⏎    n = 13⏎    n = 14⏎    n = 15⏎    n = 16⏎    n = 17⏎    n = 18⏎    n = 19⏎    n = 20
+error[E-SEMI] 7:10
+        n = 0
+             ^
+found: the statement ends without `;` (also at 8:10, 9:10, 10:10, 11:10, 12:10, 13:10, 14:10, 15:10, 16:10, 17:11, 18:11, 19:11, 20:11, 21:11, 22:11, 23:11, 24:11, 25:11, 26:11, 27:11)
 why:   statements must end with `;` so that line breaks never change what the program means
 write: add `;` at each place listed

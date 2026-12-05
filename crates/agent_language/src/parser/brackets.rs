@@ -177,9 +177,13 @@ impl Scan<'_> {
         // The last two words, to recognize `if (`, `for await (`, `do {`.
         let mut last_word: &[u8] = b"";
         let mut word_before: &[u8] = b"";
+        // After `.` or `?.` a word is a property name, an operand even when
+        // it is spelled like a keyword (`b.delete / 2`).
+        let mut after_dot = false;
 
         loop {
             let byte = self.at(index)?;
+            let mut dot = false;
             let regex_allowed = previous != Previous::Operand;
             let word_token = is_word_byte(byte);
             match byte {
@@ -346,17 +350,30 @@ impl Scan<'_> {
                     index = self.word_end(index + 1);
                     previous = Previous::Operand;
                 }
+                b'.' if self.at(index + 1) == Some(b'.') && self.at(index + 2) == Some(b'.') => {
+                    // `...`: a spread or rest; an expression follows.
+                    index += 3;
+                    previous = Previous::Punctuator;
+                }
+                b'.' => {
+                    index += 1;
+                    previous = Previous::Punctuator;
+                    dot = true;
+                }
                 _ if word_token => {
                     let start = index;
                     index = self.word_end(start);
                     let word = self.bytes.get(start..index).unwrap_or(b"");
-                    previous = if REGEX_AFTER_WORDS.iter().any(|w| w.as_bytes() == word) {
+                    let keyword =
+                        !after_dot && REGEX_AFTER_WORDS.iter().any(|w| w.as_bytes() == word);
+                    previous = if keyword {
                         Previous::Keyword
                     } else {
                         Previous::Operand
                     };
-                    word_before = last_word;
-                    last_word = word;
+                    word_before = if after_dot { b"" } else { last_word };
+                    last_word = if after_dot { b"" } else { word };
+                    after_dot = false;
                     continue;
                 }
                 _ => {
@@ -367,6 +384,7 @@ impl Scan<'_> {
             if !word_token {
                 word_before = b"";
                 last_word = b"";
+                after_dot = dot;
             }
         }
     }

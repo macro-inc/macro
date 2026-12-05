@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/expressions.rs
-expression: "reject_bodies(&[\"const o = { m() { return 1; } };\",\n\"const o = { get x() { return 1; } };\", \"const o = { set x(v) {} };\",\n\"const o = { async m() {} };\", \"const o = { *m() {} };\",\n\"const o = { a = 1 };\", \"const o = { this };\",\n\"const o = { ['constructor']: 1 };\", \"const o = { a: 1 b: 2 };\",\n\"const o = { a: };\",])"
+expression: "reject_bodies(&[\"const o = { m() { return 1; } };\",\n\"const o = { get x() { return 1; } };\", \"const o = { set x(v) {} };\",\n\"const o = { async m() {} };\", \"const o = { *m() {} };\",\n\"const o = { get 'x'() { return 1; } };\", \"const o = { set 1(v) {} };\",\n\"const o = { get [s]() { return 1; } };\", \"const o = { a = 1 };\",\n\"const o = { this };\", \"const o = { ['constructor']: 1 };\",\n\"const o = { a: 1 b: 2 };\", \"const o = { a: };\",])"
 ---
 === const o = { m() { return 1; } };
 error[E-METHOD] 7:13
@@ -38,6 +38,30 @@ write: compute the value first and store it: `{ total: sum(items) }`
 error[E-METHOD] 7:13
     const o = { *m() {} };
                 ^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { get 'x'() { return 1; } };
+error[E-METHOD] 7:13
+    const o = { get 'x'() { return 1; } };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { set 1(v) {} };
+error[E-METHOD] 7:13
+    const o = { set 1(v) {} };
+                ^^^^
+found: a method, getter or setter in an object literal
+why:   an object the program makes holds values, never code
+write: compute the value first and store it: `{ total: sum(items) }`
+
+=== const o = { get [s]() { return 1; } };
+error[E-METHOD] 7:13
+    const o = { get [s]() { return 1; } };
+                ^^^^
 found: a method, getter or setter in an object literal
 why:   an object the program makes holds values, never code
 write: compute the value first and store it: `{ total: sum(items) }`

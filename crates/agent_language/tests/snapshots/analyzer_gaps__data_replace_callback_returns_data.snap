@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-NOTDATA] 8:29
+      const r = id.replace(/a/, (m) => macro.tasks.byId(m));
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+found: a `.replace` callback that returns a Task
+why:   the replacement is turned into text
+write: return plain data

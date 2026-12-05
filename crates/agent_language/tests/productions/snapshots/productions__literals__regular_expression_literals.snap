@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/literals.rs
-expression: "reject_bodies(&[\"const r = /(/;\", \"const r = /x/gg;\", \"const r = /x/uv;\",\n\"const r = /x/q;\", \"const r = /x\\n/;\", \"const r = /[/;\",\n\"const r = /\\\\p{Nope}/u;\",])"
+expression: "reject_bodies(&[\"const r = /(/;\", \"const r = /x/gg;\", \"const r = /x/uv;\",\n\"const r = /x/q;\", \"const r = /x\\n/;\", \"const r = /[/;\", \"const r = /a\\\\\\n/;\",\n\"const r = /\\\\p{Nope}/u;\",])"
 ---
 === const r = /(/;
 error[E-REGEX] 7:11
@@ -45,6 +45,14 @@ write: fix the pattern, or build the regular expression in `module`
 === const r = /[/;
 error[E-REGEX] 7:11
     const r = /[/;
+              ^
+found: a regular expression that is not closed on its line
+why:   the pattern must be a valid ECMAScript regular expression, with at most one each of the flags d g i m s u v y and not both u and v
+write: fix the pattern, or build the regular expression in `module`
+
+=== const r = /a\⏎/;
+error[E-REGEX] 7:11
+    const r = /a\
               ^
 found: a regular expression that is not closed on its line
 why:   the pattern must be a valid ECMAScript regular expression, with at most one each of the flags d g i m s u v y and not both u and v
