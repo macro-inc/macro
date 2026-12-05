@@ -426,7 +426,13 @@ fn deep_nesting(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
     let Some(at) = position(u, tokens, |token| token.primary) else {
         return Mutation::Unchanged;
     };
-    let depth = 1 + index(u, 3000);
+    // Shallow, or far past any nesting limit: in between, where parsers'
+    // limits are counted differently, both readings are allowed to differ.
+    let depth = if byte(u) % 2 == 0 {
+        1 + index(u, 20)
+    } else {
+        1000 + index(u, 2000)
+    };
     let (open, close) = match byte(u) % 3 {
         0 => ("(", ")"),
         1 => ("[", "]"),

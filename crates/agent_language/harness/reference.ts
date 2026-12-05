@@ -479,7 +479,11 @@ export function checkReference(src: string): ReferenceResult {
     ) {
       const first = node.getFirstToken(file);
       const next = node.getChildren(file)[1];
-      if (first && next) restricted(node, first, next);
+      // `return` newline `;` is the production `return ;`: ECMAScript
+      // restricts the line break only before an expression (or label).
+      if (first && next && next.kind !== K.SemicolonToken) {
+        restricted(node, first, next);
+      }
     }
     if (
       (ts.isBreakStatement(node) || ts.isContinueStatement(node)) &&

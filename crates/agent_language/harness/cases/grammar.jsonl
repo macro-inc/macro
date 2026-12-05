@@ -203,3 +203,6 @@
 {"id":"case/await-exponent-base","src":"export async function main({}: CodeContext) { const x = 2; const y = (await x) ** 2; }","expected":{"accepted":false,"code":"E-PAREN"}}
 {"id":"case/await-exponent-base-cast","src":"export async function main({}: CodeContext) { const x = 2; const y = (await x as number) ** 2; }","expected":{"accepted":false,"code":"E-PAREN"}}
 {"id":"case/await-exponent-right","src":"export async function main({}: CodeContext) { const x = 2; const y = 2 ** await x; }","expected":{"accepted":true}}
+{"id":"case/return-line-break-before-semicolon","src":"export async function main({}: CodeContext) { return\n; }","expected":{"accepted":true}}
+{"id":"case/break-line-break-before-semicolon","src":"export async function main({}: CodeContext) { while (true) { break\n; } }","expected":{"accepted":true}}
+{"id":"case/return-line-break-before-expression","src":"export async function main({}: CodeContext) { return\n1; }","expected":{"accepted":false,"code":"E-SEMI"}}

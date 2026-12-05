@@ -33,6 +33,18 @@ export function runExplainedTreeSmoke(): { checked: number; passed: number } {
       expected: undefined,
     },
     {
+      name: "a negated literal product is explained",
+      original: "function f(x){return -(2 * x);}",
+      emitted: "function f(x){return -2 * x;}",
+      expected: ["swc-negated-literal"],
+    },
+    {
+      name: "negation of a sum is not distributed",
+      original: "function f(x){return -(2 + x);}",
+      emitted: "function f(x){return -2 + x;}",
+      expected: undefined,
+    },
+    {
       name: "leading elision changes the bound index",
       original: "function f([,x]){}",
       emitted: "function f([x]){}",

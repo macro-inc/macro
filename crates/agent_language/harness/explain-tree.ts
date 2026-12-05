@@ -92,6 +92,7 @@ export function explainTreeDifference(
     holes: boolean,
     logical = true,
     blocks = true,
+    negation = true,
   ) =>
     printTree(input.file, {
       unwrapParentheses: true,
@@ -99,10 +100,11 @@ export function explainTreeDifference(
       omitTrailingBindingElisions: holes,
       flattenLogicalChains: logical,
       unwrapSingleStatementBlocks: blocks,
+      distributeLiteralNegation: negation,
     });
   if (
-    render(original, false, false, false, false) ===
-      render(emitted, false, false, false, false)
+    render(original, false, false, false, false, false) ===
+      render(emitted, false, false, false, false, false)
   ) {
     return [];
   }
@@ -136,6 +138,14 @@ export function explainTreeDifference(
       render(emitted, true, true, true, false)
   ) {
     reasons.push("swc-block-wrap");
+  }
+  // SWC folds `-(2 * x)` into `-2 * x` (also `/`): exact in IEEE arithmetic,
+  // with the same evaluation order, when the left operand is a literal.
+  if (
+    render(original, true, true, true, true, false) !==
+      render(emitted, true, true, true, true, false)
+  ) {
+    reasons.push("swc-negated-literal");
   }
   // Both transforms have to account for every tree difference. Do not silently
   // forgive an unidentified shape change merely because the trees canonicalize.

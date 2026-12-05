@@ -78,6 +78,8 @@ export function printTree(
     flattenLogicalChains?: boolean;
     /** A block holding one non-declaration statement under `if`/loops prints as it. */
     unwrapSingleStatementBlocks?: boolean;
+    /** `-(2 * x)` prints as `(-2) * x` (also `/`): equal for a numeric literal. */
+    distributeLiteralNegation?: boolean;
   } = {},
 ): string {
   const table: Record<string, string> = names;
@@ -112,6 +114,24 @@ export function printTree(
     return [inner];
   }
   function print(node: ts.Node): string | undefined {
+    if (
+      options.distributeLiteralNegation && ts.isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.MinusToken
+    ) {
+      const operand = erased(node.operand);
+      if (
+        ts.isBinaryExpression(operand) &&
+        [ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken].includes(
+          operand.operatorToken.kind,
+        ) && ts.isNumericLiteral(erased(operand.left))
+      ) {
+        const left = print(erased(operand.left));
+        const operator = table[String(operand.operatorToken.kind)];
+        return `(BinaryExpression (PrefixUnaryExpression - ${left}) (${operator}) ${
+          print(operand.right)
+        })`;
+      }
+    }
     if (
       options.flattenLogicalChains && ts.isBinaryExpression(node) &&
       logical.has(node.operatorToken.kind)

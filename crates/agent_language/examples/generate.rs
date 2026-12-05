@@ -7,7 +7,7 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
 use agent_language::KindTable;
-use agent_language::generate::{Config, Layout, Vocabulary, mutate, program};
+use agent_language::generate::{Config, Layout, Vocabulary, mutate, program, sdk_program};
 use arbitrary::Unstructured;
 use clap::{Parser, ValueEnum};
 
@@ -19,6 +19,8 @@ enum Kind {
     Mutated,
     /// Both, alternating.
     Both,
+    /// Programs calling the members of `--table` (kind-tracked).
+    Sdk,
 }
 
 #[derive(Parser, Debug)]
@@ -58,9 +60,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     let mut config = Config::default();
 
-    if let Some(path) = &args.table {
-        let table = KindTable::from_json(&std::fs::read_to_string(path)?)?;
-        config.vocabulary = Vocabulary::from_table(&table);
+    let table = match &args.table {
+        Some(path) => Some(KindTable::from_json(&std::fs::read_to_string(path)?)?),
+        None => None,
+    };
+
+    if let Some(table) = &table {
+        config.vocabulary = Vocabulary::from_table(table);
+    }
+
+    if args.kind == Kind::Sdk && table.is_none() {
+        return Err("--kind sdk needs --table".into());
     }
 
     let stdout = std::io::stdout();
@@ -69,6 +79,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for index in 0..args.count {
         let bytes = input(args.seed, index, args.max_bytes);
         let mut u = Unstructured::new(&bytes);
+
+        if let (Kind::Sdk, Some(table)) = (args.kind, &table) {
+            let src = sdk_program(&mut u, table);
+            let id = format!("sdk-{}-{index}", args.seed);
+            writeln!(out, "{}", serde_json::json!({ "id": id, "src": src }))?;
+            continue;
+        }
+
         let generated = program(&mut u, &config);
 
         if args.kind != Kind::Mutated {

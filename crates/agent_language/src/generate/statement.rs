@@ -65,6 +65,9 @@ pub(super) struct Generator<'g, 'u> {
     statement_next: bool,
     /// Tokens being pushed are inside a type.
     pub(super) in_type: bool,
+    /// No arrow function in the expression being written (an `await`
+    /// operand, whose parentheses the harness's older SWC emitter drops).
+    pub(super) no_arrow: bool,
 }
 
 impl<'g, 'u> Generator<'g, 'u> {
@@ -85,6 +88,7 @@ impl<'g, 'u> Generator<'g, 'u> {
             glue_next: false,
             statement_next: false,
             in_type: false,
+            no_arrow: false,
         }
     }
 
@@ -215,6 +219,44 @@ impl<'g, 'u> Generator<'g, 'u> {
         }
 
         self.punct(")");
+    }
+
+    /// Wraps the tokens from `start` in `[` … `]`.
+    fn bracket_from(&mut self, start: usize) {
+        self.parenthesize_from(start);
+
+        if let Some(open) = self.tokens.get_mut(start) {
+            open.text = "[".to_string();
+        }
+
+        if let Some(close) = self.tokens.last_mut() {
+            close.text = "]".to_string();
+        }
+    }
+
+    /// Turns the expression from `start` into `{ return <expression>; }`.
+    pub(super) fn block_return_from(&mut self, start: usize) {
+        if start > self.tokens.len() {
+            return;
+        }
+
+        let mut open = Token::new("{", TokenKind::Punct);
+
+        if let Some(first) = self.tokens.get(start) {
+            open.break_before = first.break_before;
+        }
+
+        let mut keyword = Token::new("return", TokenKind::Word);
+        keyword.statement_start = true;
+
+        if let Some(first) = self.tokens.get_mut(start) {
+            first.break_before = false;
+        }
+
+        self.tokens.insert(start, keyword);
+        self.tokens.insert(start, open);
+        self.punct(";");
+        self.punct("}");
     }
 
     // ---- scopes ----
@@ -355,6 +397,9 @@ impl<'g, 'u> Generator<'g, 'u> {
             let choices: Vec<String> = self
                 .visible()
                 .into_iter()
+                // Shadowing a function's own name is legal, but the older SWC
+                // emitter in the harness renames such bindings oddly.
+                .filter(|(_, binding)| !binding.function)
                 .map(|(_, binding)| binding.name)
                 .filter(|name| name != "module" && !self.declared_here(name) && !self.used_here(name))
                 .collect();
@@ -1055,8 +1100,10 @@ self.word(text);
             .token_at(start)
             .is_some_and(|token| token.kind == TokenKind::Punct && token.text == "{");
 
+        // `({ … } …);` loses its parentheses in the harness's older SWC
+        // emitter; `[{ … } …];` keeps the statement an expression.
         if starts_with_brace {
-            self.parenthesize_from(start);
+            self.bracket_from(start);
         }
 
         self.punct(";");

@@ -14,10 +14,12 @@
 //! swapped or duplicated, a banned construct inserted, a `;` dropped, a line
 //! break at a G2 spot, a non-ASCII character, ...); the result may or may not
 //! be in the language. [`table`] writes a random kind table in the format of
-//! section 5.1.
+//! section 5.1. [`sdk_program`] writes programs that call a table's members,
+//! tracking kinds so that most are accepted by the analyzer.
 
 mod expression;
 mod mutate;
+mod sdk;
 mod statement;
 mod table;
 mod token;
@@ -25,6 +27,7 @@ mod token;
 use arbitrary::{Arbitrary, Unstructured};
 
 pub use mutate::{Mutation, mutate};
+pub use sdk::sdk_program;
 pub use table::table;
 pub use token::{Layout, Token, TokenKind};
 

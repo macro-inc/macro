@@ -128,10 +128,14 @@ impl Generator<'_, '_> {
 
         let weights: Vec<u8> = PRODUCTIONS.iter().map(|(_, _, weight)| *weight).collect();
         let index = self.weighted(&weights);
-        let Some(&(production, natural, _)) = PRODUCTIONS.get(index) else {
+        let Some(&(mut production, mut natural, _)) = PRODUCTIONS.get(index) else {
             self.primary_leaf();
             return;
         };
+
+        if production == Production::Arrow && self.no_arrow {
+            (production, natural) = (Production::Primary, Level::Primary);
+        }
 
         let wrap = natural < level || production == Production::Arrow && !bare_arrow;
         self.depth += 1;
@@ -269,6 +273,7 @@ impl Generator<'_, '_> {
                 // the parentheses (Deno 2.9.6 keeps them), so its tree leg
                 // would fail. Awaiting a function is refused by K-AWAIT anyway.
                 self.word("await");
+                let no_arrow = std::mem::replace(&mut self.no_arrow, true);
 
                 if self.chance(128) {
                     self.primary();
@@ -276,6 +281,7 @@ impl Generator<'_, '_> {
                     self.member_expression();
                 }
 
+                self.no_arrow = no_arrow;
                 return;
             }
             _ => self.word("typeof"),
@@ -894,7 +900,9 @@ self.word(text);
         if self.chance(90) && !self.exhausted() {
             self.function_body_block();
         } else {
-            // A concise body never starts with `{` (it would be a block).
+            // A concise body never starts with `{` (it would be a block). The
+            // usual `=> ({ … } …)` loses its parentheses in the harness's older
+            // SWC emitter, so such a body becomes `=> { return { … } …; }`.
             let start = self.token_count();
             self.expression_at(Level::Assignment, true);
 
@@ -903,7 +911,7 @@ self.word(text);
                 .is_some_and(|token| token.kind == TokenKind::Punct && token.text == "{");
 
             if starts_with_brace {
-                self.parenthesize_from(start);
+                self.block_return_from(start);
             }
         }
 
