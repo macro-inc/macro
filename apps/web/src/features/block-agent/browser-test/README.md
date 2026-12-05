@@ -25,6 +25,10 @@ code-execution requests from the replay. `?speed=` divides every delay, and
 opens on its own, never says a step failed, then settles to **Used 74 tools**
 with its failed rows marked only in `data-tool-status`.
 
+`cards.html` renders a reply that presents a document card between two
+paragraphs; `cards.browser.e2e.ts` checks that the card starts at the reply
+text's left edge, on desktop and phone, rather than centering in the transcript.
+
 `channel-reply.html` renders a channel agent reply's sealed run with a failed
 and an interrupted step; `channel-reply.browser.e2e.ts` checks that its summary
 and rows name neither, while `data-status` keeps both.
