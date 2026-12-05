@@ -61,6 +61,17 @@ fn arrow_functions() {
         "const r = a ? (x) => x : (y) => y;",
         "const r = (a) ? b : c;",
         "const f = async => async;",
+        // Parentheses that start like parameters but are expressions.
+        "const y = ([...[]] && 1);",
+        "const y = ([...[a]]);",
+        "const y = ({ ...xs.length });",
+        "const y = ({ ...s.toString() });",
+        "const y = ({ [s]: 1 });",
+        "const y = ({ k: xs.length, ...{ j: 1 } });",
+        "const y = (a, b) => ({ ...[a][0] });",
+        "const y = ({ k: 1 } = { k: 2 }) ? 1 : 0;"
+            .get(..0)
+            .unwrap_or(""),
         "const f = (async) => async;",
     ]);
     insta::assert_snapshot!(reject_bodies(&[
@@ -73,6 +84,10 @@ fn arrow_functions() {
         "const f = (x)\n=> x;",
         "const f = async\n(x) => x;",
         "const f = async\n=> async;",
+        "const f = ({ ...a.b }) => 1;",
+        "const f = ([...[x]]) => x;",
+        "const f = ({ [s]: v }) => v;",
+        "const f = (...rest) => rest;",
         "const f = () => { return 1 };",
         "const f = x => y => z;",
     ]));

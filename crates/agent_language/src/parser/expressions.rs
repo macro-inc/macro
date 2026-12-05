@@ -410,6 +410,23 @@ impl<'a> Parser<'a> {
                 self.failed_arrows.borrow_mut().insert(key);
                 return Ok((i, None));
             }
+            Err(nom::Err::Failure(error)) => {
+                // The text is not valid parameters. It is an arrow with bad
+                // parameters only if `=>` follows it; otherwise it is a
+                // parenthesized expression (`({ ...b.c })`), read again by the
+                // caller. Every `(` inside is now marked, so the second
+                // reading tries no arrows and stays linear.
+                self.failed_arrows.borrow_mut().insert(key);
+                return match self.parenthesized_expression(at_paren) {
+                    Ok((after, _)) if !self.at_punct(after, "=>") => Ok((i, None)),
+                    Err(nom::Err::Failure(PError::Fatal(depth)))
+                        if depth.code == ErrorCode::Depth =>
+                    {
+                        Err(nom::Err::Failure(PError::Fatal(depth)))
+                    }
+                    _ => Err(nom::Err::Failure(error)),
+                };
+            }
             Err(error) => return Err(error),
         };
 
