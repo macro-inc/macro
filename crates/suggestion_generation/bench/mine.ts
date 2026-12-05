@@ -18,9 +18,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Persona } from './personas';
+import { type Persona, threadOf } from './personas';
 import { CACHE, type RoutineRow } from './run';
 import type { RunFile } from './score';
+
+export { threadOf };
 
 /** The sweep: the brief's starting point is 0.8 and 5. */
 export const AGREEMENTS = [0.6, 0.7, 0.8, 0.9];
@@ -74,13 +76,6 @@ type BenchMessage = {
   labels: string[];
   at: string;
 };
-
-/** A subject as its thread: without its reply and forward prefixes, in lower case. */
-export const threadOf = (subject: string) =>
-  subject
-    .replace(/^(\s*(re|fwd?|aw|wg|sv|tr)\s*(\[\d+\])?\s*:\s*)+/i, '')
-    .trim()
-    .toLowerCase();
 
 /** A month persona's received and sent mail as the mining reads it. */
 export function mailOf(persona: Persona): BenchMessage[] {

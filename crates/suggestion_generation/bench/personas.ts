@@ -443,6 +443,16 @@ export const WINDOW_SNIPPET_CHARS = 500;
 export const SENT_MESSAGES = 200;
 export const SENT_TEXTS = 50;
 
+/** The mining's read: every message of the same `WINDOW_DAYS` days (`MINE_MESSAGES` in scheduled_action), without text. */
+export const MAILBOX_MESSAGES = 500;
+
+/** A message's thread as the bench reads it: its subject without reply and forward prefixes. */
+export const threadOf = (subject: string) =>
+  subject
+    .replace(/^(\s*(re|fwd?|aw|wg|sv|tr)\s*(\[\d+\])?\s*:\s*)+/i, '')
+    .trim()
+    .toLowerCase();
+
 /** `text`'s first `max` characters, as Rust counts them. */
 const chars = (text: string, max: number) => [...text].slice(0, max).join('');
 /** How long before the anchor `message` came, to the millisecond and at least a minute. */
@@ -498,6 +508,32 @@ export function windowMessages(persona: Persona, variant: Variant, now: number) 
  */
 export function sentMessages(persona: Persona, variant: Variant, now: number) {
   return { messages: windowOf(served(persona, variant, now, 'sent'), now, SENT_MESSAGES, SENT_TEXTS) };
+}
+
+/**
+ * What the route answers for all the owner's mail of the last `WINDOW_DAYS`
+ * days (`folder=all`, the read that draws Email routines): received, archived
+ * and sent, up to `MAILBOX_MESSAGES`, newest first, with no text. Threads are
+ * the subject's, as the provider's thread ids aren't written.
+ */
+export function mailboxMessages(persona: Persona, variant: Variant, now: number) {
+  const copy = variantOf(persona, variant);
+  const inbox = shiftAll(copy.inbox, shiftDays(now));
+  const written = [...persona.inbox.messages, ...(persona.inbox.sent ?? [])];
+  const messages = [...inbox.messages, ...(inbox.sent ?? [])]
+    .map((message, index) => ({
+      inbox: inbox.owner.email,
+      from: { email: message.from.email, name: message.from.name },
+      to: message.to,
+      cc: message.cc,
+      subject: chars(message.subject, 200),
+      snippet: null,
+      received_at: new Date(now - msBefore(written[index])).toISOString(),
+      thread_id: threadOf(message.subject),
+      labels: message.labels,
+    }))
+    .sort((a, b) => b.received_at.localeCompare(a.received_at));
+  return { messages: windowOf(messages, now, MAILBOX_MESSAGES, 0) };
 }
 
 /** Whether `persona` was written with sent mail, which a build that reads it can read. */

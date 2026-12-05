@@ -305,7 +305,9 @@ Writing one took $4.50 to $4.91 a person (three at once in about ten
 minutes), and $5.70 with sent mail. The stand-in serves the month to the read
 the finding step makes (`?days=30&limit=500&texts=100&snippet_chars=500`),
 what they sent to its sent read (`&folder=sent` with `limit=200&texts=50`),
-refuses any other window or folder, and serves the newest 100 to the old
+all of it to the read that draws Email routines (`&folder=all` with
+`limit=500&texts=0`, threaded by subject), refuses any other window or
+folder, and serves the newest 100 to the old
 read; the inbox reads hold the inbox alone, as Gmail and Outlook are read,
 all cut at the exact start of the window and with texts cut by characters,
 as the service cuts them. The routines judge (`v5`) reads what a person
@@ -585,7 +587,8 @@ cost nothing beyond the model calls.
   section's flags, and email_service's `/internal/recent_messages/{user}`
   answers with the persona's mailbox (the routines brief reads it from Gmail
   or Outlook, which seeded mail never reaches): the newest 100, the month
-  for exactly the month read, or what they sent for exactly the sent read.
+  for exactly the month read, what they sent for exactly the sent read, or
+  all of it for exactly the read that draws Email routines.
   A person with a month answers any other window or folder with a 400; everything else goes to email_service. The suggestions service trusts a flag for a minute, so the
   bench waits a minute after changing them.
 - **Clean runs.** Every attempt seeds its persona again with the seed CLI's
