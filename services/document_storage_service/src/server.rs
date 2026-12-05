@@ -729,6 +729,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
     ));
 
+    let docx_live = crate::outbound::docx_export::DocxLiveExports::new(flags.clone());
     let document_service = Arc::new(
         DocumentServiceImpl::new(
             document_repo,
@@ -3330,6 +3331,7 @@ async fn run_server() -> anyhow::Result<()> {
         call_public_rate_limiter,
         sync_stream_budget,
         sync_stream_switch,
+        docx_live,
         webhook_state,
         sse_stream_state,
         call_internal_state,
