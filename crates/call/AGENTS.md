@@ -33,8 +33,7 @@ never in HTTP handlers.
   (`docs/design/call-chat-in-channel.md`).
 - Decline stops ringing on every device through shared call state. Bot
   identities are `bot|<uuid>`; webhooks never write bot attendance.
-- Who receives each call event outside Macro is its `EventAccess` impl in
-  `src/domain/events.rs` (calls and notifications alike).
+- Who receives a call event outside Macro: its `EventAccess` in `src/domain/events.rs`.
 - Sharing edits from a scoped agent session are refused (`refuse_sharing`);
   new sharing fields join it.
 - A channel-less call is standalone (never team-shared) unless imported

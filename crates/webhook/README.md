@@ -267,11 +267,11 @@ to wildcard and preview matches and checks `entity_types`.
 - Events of one entity arrive in order (the Kafka key); there is no order
   across entities or topics.
 - Webhooks are at least once from ingestion (below). Live streams are at
-  least once inside the one-hour replay window when the client resumes with
-  its cursor, or asks to `resume=true` with its last event id, best effort
-  beyond it. Live streams also send heartbeats, open with an `: open`
-  comment and give agent teammates a `traceparent`: see
-  `crates/event_stream/AGENTS.md`.
+  least once inside the one-hour replay window when a flagged client resumes
+  with its cursor, or within the last 2 minutes when it asks to `resume=true`
+  with its last event id, best effort beyond it. Live streams also send
+  heartbeats, open with an `: open` comment and give agent teammates a
+  `traceparent`: see `docs/architecture/event-streams.md`.
 - Upstream publication is at most once relative to the write: producers
   publish after commit with no outbox, so a committed change can have no
   event. Clients that need certainty reconcile through the list APIs.
