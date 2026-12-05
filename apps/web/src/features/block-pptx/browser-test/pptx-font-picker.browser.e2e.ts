@@ -113,10 +113,33 @@ test('the font size box steps through the standard sizes', async ({ page }) => {
   const size = page.getByTestId('pptx-font-size');
   await size.fill('20');
   await size.press('Enter');
-  await size.press('ArrowUp');
-  // The field keeps the keyboard, so the arrows step again.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const layout = await window.pptxFixture.engine()?.textLayout(0, 2);
+        return layout?.styles[0]?.runs[0]?.size;
+      })
+    )
+    .toBe(20);
+  // Enter hands the keyboard back to the slide, as PowerPoint does.
+  await expect(size).not.toBeFocused();
+  // Fast steps go on from the size asked for last, not the one applied yet;
+  // the field keeps the keyboard throughout.
+  await size.focus();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
   await expect(size).toBeFocused();
-  await size.press('ArrowUp');
+  await expect(size).toHaveValue('32');
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const layout = await window.pptxFixture.engine()?.textLayout(0, 2);
+        return layout?.styles[0]?.runs[0]?.size;
+      })
+    )
+    .toBe(32);
+  await page.keyboard.press('ArrowDown');
   await expect
     .poll(() =>
       page.evaluate(async () => {

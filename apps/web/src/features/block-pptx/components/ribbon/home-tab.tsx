@@ -525,7 +525,7 @@ export function HomeTab() {
         <FontSizePicker
           value={text() ? f().size : undefined}
           disabled={!text()}
-          onPick={(size) => c.setFontSize(size)}
+          onPick={(size, keepFocus) => c.setFontSize(size, keepFocus)}
         />
         <RibbonButton
           aria-label="Increase font size"
