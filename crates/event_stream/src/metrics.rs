@@ -3,7 +3,7 @@
 //! process with low-cardinality attributes only; no ids.
 
 use opentelemetry::KeyValue;
-use opentelemetry::metrics::{Counter, Histogram, UpDownCounter};
+use opentelemetry::metrics::{Counter, Gauge, Histogram, UpDownCounter};
 use std::sync::OnceLock;
 
 /// The instruments.
@@ -16,6 +16,12 @@ pub struct StreamMetrics {
     /// Milliseconds from the Kafka record's timestamp to its fan-out in
     /// this process.
     pub fan_out_lag_ms: Histogram<u64>,
+    /// Events the feed dropped for capacity while younger than its
+    /// retention: resuming streams replay less than two minutes.
+    pub feed_evicted_early: Counter<u64>,
+    /// How far back the feed reaches: the age of its oldest kept event, by
+    /// when it was published, recorded as each event is kept.
+    pub feed_window_ms: Gauge<u64>,
 }
 
 /// The process' instruments, created on first use.
@@ -36,6 +42,17 @@ pub fn metrics() -> &'static StreamMetrics {
                 .u64_histogram("events.stream.fan_out_lag")
                 .with_unit("ms")
                 .with_description("Time from a public event's Kafka record to its fan-out")
+                .build(),
+            feed_evicted_early: meter
+                .u64_counter("events.stream.feed_evicted_early")
+                .with_description(
+                    "Public events the resume feed dropped for capacity before its retention",
+                )
+                .build(),
+            feed_window_ms: meter
+                .u64_gauge("events.stream.feed_window")
+                .with_unit("ms")
+                .with_description("Age of the oldest event the resume feed keeps")
                 .build(),
         }
     })

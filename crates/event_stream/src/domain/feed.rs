@@ -109,6 +109,8 @@ pub struct StreamFeed {
 struct FeedInner {
     last_seq: FeedSeq,
     recent: VecDeque<Arc<FeedEntry>>,
+    /// Events dropped for capacity while younger than the retention.
+    evicted_early: u64,
 }
 
 impl Default for StreamFeed {
@@ -133,6 +135,7 @@ impl StreamFeed {
             inner: Mutex::new(FeedInner {
                 last_seq: 0,
                 recent: VecDeque::with_capacity(capacity),
+                evicted_early: 0,
             }),
             capacity,
             retention,
@@ -164,7 +167,10 @@ impl StreamFeed {
     }
 
     /// Keep one consumed event, dropping what is past the retention or the
-    /// capacity, and return it with its sequence number.
+    /// capacity, and return it with its sequence number. Dropping one for
+    /// capacity before its retention counts as an early eviction
+    /// (`events.stream.feed_evicted_early`): resuming streams then replay
+    /// less than [`FEED_RETENTION`].
     pub fn keep(
         &self,
         event: PublicStreamEvent,
@@ -184,15 +190,39 @@ impl StreamFeed {
             stage: event.stage,
             trace,
         });
-        while let Some(oldest) = inner.recent.front()
-            && (oldest.consumed_ms < oldest_kept || inner.recent.len() >= self.capacity)
-        {
-            inner.recent.pop_front();
+        let mut evicted_early = 0;
+        while let Some(oldest) = inner.recent.front() {
+            if oldest.consumed_ms < oldest_kept {
+                inner.recent.pop_front();
+            } else if inner.recent.len() >= self.capacity {
+                inner.recent.pop_front();
+                evicted_early += 1;
+            } else {
+                break;
+            }
         }
         if self.capacity > 0 {
             inner.recent.push_back(entry.clone());
         }
+        inner.evicted_early += evicted_early;
+        let window_ms = inner.recent.front().map(|oldest| {
+            consumed_ms.saturating_sub(oldest.published_ms.unwrap_or(oldest.consumed_ms))
+        });
+        drop(inner);
+        let metrics = crate::metrics::metrics();
+        if evicted_early > 0 {
+            metrics.feed_evicted_early.add(evicted_early, &[]);
+        }
+        if let Some(window_ms) = window_ms {
+            metrics.feed_window_ms.record(window_ms, &[]);
+        }
         entry
+    }
+
+    /// Events dropped for capacity while younger than the retention, since
+    /// the process started.
+    pub fn evicted_early(&self) -> u64 {
+        self.lock().evicted_early
     }
 
     /// The kept events minted or published at or after `since_ms`, except

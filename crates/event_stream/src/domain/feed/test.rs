@@ -146,3 +146,31 @@ async fn an_unfilled_feed_is_waited_for_until_filled_or_timeout() {
     feed.filled();
     assert!(waiting.await.expect("waiter"));
 }
+
+#[test]
+fn over_capacity_within_the_retention_evicts_the_oldest_early() {
+    let feed = StreamFeed::new(2, FEED_RETENTION);
+    feed.keep(minted(T0), None, None, T0);
+    let second = feed.keep(minted(T0 + 1), None, None, T0 + 1);
+    let third = feed.keep(minted(T0 + 2), None, None, T0 + 2);
+
+    assert_eq!(
+        ids(&feed.since(0, "", T0 + 3)),
+        vec![second.event.event_id.clone(), third.event.event_id.clone()]
+    );
+    assert_eq!(feed.evicted_early(), 1);
+}
+
+#[test]
+fn eviction_past_the_retention_is_not_early() {
+    let feed = StreamFeed::new(2, FEED_RETENTION);
+    feed.keep(minted(T0), None, None, T0);
+    feed.keep(minted(T0 + 1), None, None, T0 + 1);
+    let fresh = feed.keep(minted(T0 + 120_002), None, None, T0 + 120_002);
+
+    assert_eq!(
+        ids(&feed.since(0, "", T0 + 120_002)),
+        vec![fresh.event.event_id.clone()]
+    );
+    assert_eq!(feed.evicted_early(), 0);
+}
