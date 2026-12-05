@@ -16,10 +16,13 @@ inbound = [
   "dep:sha2",
   "dep:utoipa",
   "macro_user_id/schema",
-  "teammates_control/inbound",
+  "schema",
   "wire",
 ]
-wire = ["dep:serde", "uuid/serde"]
+# OpenAPI schemas for the operator's mail commands, which the teammates
+# control plane's endpoint carries.
+schema = ["dep:utoipa", "macro_user_id/schema"]
+wire = ["uuid/serde"]
 # The operator tool that registers the provider's webhook.
 register-webhook = ["dep:clap", "dep:tokio", "inbound", "outbound"]
 outbound = [
@@ -31,7 +34,6 @@ outbound = [
   "dep:macro_service_urls",
   "dep:macro_tower_layers",
   "dep:reqwest",
-  "dep:serde",
   "dep:serde_json",
   "dep:sqlx",
   "dep:urlencoding",
@@ -59,12 +61,11 @@ macro_user_id = { path = "../macro_user_id" }
 opentelemetry = { workspace = true, features = ["metrics", "trace"] }
 reqwest = { workspace = true, optional = true }
 rootcause = { workspace = true }
-serde = { workspace = true, optional = true }
+serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
-teammates_control = { path = "../teammates_control" }
 thiserror = { workspace = true }
 tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
