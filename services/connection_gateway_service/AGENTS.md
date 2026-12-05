@@ -23,14 +23,20 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
   connection and rechecked every 5 minutes.
 - Presence counts a row active for 60 s after its last `open` or `ping`; a
   `ping` for a missing row re-creates it.
-- Only the instance holding a socket deletes its rows, so a stopped or crashed
-  instance leaves its rows behind. Each row names its instance (`gateway_id`),
-  and instances heartbeat into the same table (PK `gateway_registry`). Sends
-  skip and delete rows of an instance the registry shows dead
-  (`src/service/gateway_registry.rs`), and judge nothing when their registry
-  read is stale. An instance registers before it serves, never writes a row
-  naming another, and never deletes registry items by hand: a live instance
-  missing from the registry reads as dead.
+- An instance deletes the rows of the sockets it holds; a stopped or crashed
+  instance deletes nothing. Each row names its instance (`gateway_id`), and
+  instances heartbeat into the same table (PK `gateway_registry`). Sends skip
+  rows of an instance the registry showed dead when it was read, and queue
+  them for one background pruner (`src/service/orphan_pruner.rs`) that
+  re-judges each and deletes it only if unchanged. Nothing is judged from a
+  stale read or for a row written after the read
+  (`src/service/gateway_registry.rs`).
+- An instance registers before it serves and never writes a row naming
+  another. One whose heartbeat lapses for half the dead threshold drops its
+  sockets and refuses upgrades (503) until a heartbeat lands, so peers never
+  judge rows it still holds. A row naming an instance missing from the
+  registry is orphaned only at 12 hours old, and a row naming none only once
+  every live instance has been up an hour and the row predates them all.
 - Reads skip rows that don't parse, so one bad row never fails a delivery. Keep
   every write of a new attribute conditional on the row existing.
 - Seen times are not presence: Redis `last_online` expires and shows who is

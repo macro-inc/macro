@@ -12,6 +12,7 @@ paths:
   - "services/connection_gateway_service/AGENTS.md"
   - "services/connection_gateway_service/README.md"
   - "services/connection_gateway_service/scripts/stale_connections.rs"
+  - "services/connection_gateway_service/src/api/connection.rs"
   - "services/connection_gateway_service/src/constants.rs"
   - "services/connection_gateway_service/src/main.rs"
   - "services/connection_gateway_service/src/model/connection.rs"
@@ -24,6 +25,8 @@ paths:
   - "services/connection_gateway_service/src/service/gateway_registry.rs"
   - "services/connection_gateway_service/src/service/gateway_registry/test.rs"
   - "services/connection_gateway_service/src/service/mod.rs"
+  - "services/connection_gateway_service/src/service/orphan_pruner.rs"
+  - "services/connection_gateway_service/src/service/orphan_pruner/test.rs"
   - "services/connection_gateway_service/src/service/sender.rs"
 severity: user-facing
 source: written
@@ -56,12 +59,16 @@ failure logged its own error.
 Each row names the instance that wrote it (`gateway_id`), and instances
 heartbeat into the same table under PK `gateway_registry`
 (`service/gateway_registry.rs`). A send skips rows of an instance the registry
-shows dead, or long forgotten, and conditionally deletes them (at most 128 per
-send) alongside the relay. Rows from before this change count as dead once a
-registered instance has been up an hour. Nothing is judged when the registry
-read is stale, an instance whose own heartbeat lapsed long enough to be taken
-for dead drops its sockets so their clients reconnect, and relay failures log
-once per send.
+showed dead when it was read, and hands them to one background pruner
+(`service/orphan_pruner.rs`) that dedupes them, re-judges each against the
+latest read, and deletes it only if its `created_at` is unchanged. Nothing is
+judged from a read over two minutes old or for a row written after the read.
+A row naming an instance the registry lacks counts only at 12 hours old, and
+a row from before this change only once every live instance has been up an
+hour and the row predates them all, so a rollback keeps its rows. Every
+background call has a timeout; an instance whose own heartbeat lapses for
+half the dead threshold drops its sockets and answers upgrades with 503 until
+a heartbeat lands. Relay failures log once per send.
 
 ## How it was found
 
@@ -70,11 +77,15 @@ showing rows per entity far above any number of open tabs.
 
 ## Prevention
 
-Unit tests in `service/gateway_registry/test.rs` cover the orphan verdict
-(dead, forgotten, stale snapshot, pre-registry rows) and the heartbeat loop;
-`service/connection/test.rs` covers pruning when one delete fails;
-`service/dynamodb/tests.rs` covers the stored `gateway_id` and registry items.
-A table TTL would bound rows independently and is left to an infra change.
+`service/gateway_registry/test.rs` covers the orphan verdict (dead at read
+time, rows written after the read, stale reads, missing and unreadable
+registry items, pre-registry rows and rollbacks) and the heartbeat (startup,
+forgetting, lapse and pause eviction, hung calls, cadence).
+`service/orphan_pruner/test.rs` covers re-judging, dedupe, failed and hung
+deletes and the queue; `service/connection/test.rs` covers dropping every
+socket; `service/dynamodb/tests.rs` covers the stored `gateway_id` and
+registry items. A table TTL would bound rows independently and is left to an
+infra change.
 
 ## Prior art
 
