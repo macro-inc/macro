@@ -51,6 +51,8 @@ async function backControlStyle(page: Page, button: Locator) {
 
 const shareCalls = (page: Page) =>
   page.evaluate(() => window.driveShareCalls ?? []);
+const copyLinkCalls = (page: Page) =>
+  page.evaluate(() => window.driveCopyLinkCalls ?? []);
 
 test('desktop My Drive unifies folders and files, supports inline expand, Grid, and long filename truncation', async ({
   page,
@@ -1018,6 +1020,14 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
             ...(top?.querySelectorAll('nav[aria-label="Folders"] button') ??
               []),
           ].some((crumb) => crumb.textContent?.trim() === parent),
+          // Every control in the trail, by its text or its name.
+          crumbs: [
+            ...(top?.querySelectorAll('nav[aria-label="Folders"] button') ??
+              []),
+          ].map(
+            (crumb) =>
+              crumb.textContent?.trim() || crumb.getAttribute('aria-label')
+          ),
           shareLabel: !!label && getComputedStyle(label).display !== 'none',
           shareCollapsed: !!shareButton
             ?.closest('[class~="group/header-labels"]')
@@ -1027,13 +1037,18 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
       },
       { folder, parent }
     );
-  const sweep = async (folder: string, parent: string) => {
+  // Above 720px the sidebar is docked beside the pane; at 720px and below it
+  // overlays, so the pane takes the whole window.
+  const sweep = async (folder: string, parent: string, from = 760) => {
     const seen = {
       shareCollapsedFirst: false,
       copyCollapsed: false,
+      copyOnly: false,
       crumbsCompact: false,
     };
-    for (let width = 760; width >= 500; width -= 10) {
+    // The trail at the narrowest width.
+    let crumbs: Array<string | null | undefined> = [];
+    for (let width = from; width >= 500; width -= 10) {
       await page.setViewportSize({ width, height: 800 });
       const at = `${folder} at ${width}px`;
       await expect
@@ -1042,19 +1057,21 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
         })
         .toEqual([]);
       const state = await header(folder, parent);
+      crumbs = state.crumbs;
       if (!state.viewOptions) expect(state.shareLabel, at).toBe(false);
       if (state.viewOptions) expect(state.copy, at).toBe(true);
       if (state.crumbsCompact) expect(state.copy, at).toBe(false);
       if (state.shareCollapsed && state.viewOptions)
         seen.shareCollapsedFirst = true;
       if (!state.copy) seen.copyCollapsed = true;
+      if (!state.copy && !state.crumbsCompact) seen.copyOnly = true;
       if (state.crumbsCompact) seen.crumbsCompact = true;
     }
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
     );
     expect(overflows).toBe(false);
-    return seen;
+    return { ...seen, crumbs };
   };
   await page
     .getByRole('navigation', { name: 'Drive views' })
@@ -1075,12 +1092,49 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
   await expect(
     page.getByRole('button', { name: 'Up to Q3 Launch' })
   ).toBeVisible();
+  // Some width hides only Copy Share Link; at 500px the trail is My Drive,
+  // the parent-folders menu (which reaches every hidden folder) and the
+  // open folder.
   expect(
-    await sweep('Launch Assets and Partner Review Materials', 'Q3 Launch')
-  ).toMatchObject({
+    await sweep('Launch Assets and Partner Review Materials', 'Q3 Launch', 1200)
+  ).toEqual({
+    shareCollapsedFirst: expect.any(Boolean),
     copyCollapsed: true,
+    copyOnly: true,
     crumbsCompact: true,
+    crumbs: [
+      'Up to Q3 Launch',
+      'My Drive',
+      'Show parent folders',
+      'Launch Assets and Partner Review Materials',
+      'More actions',
+    ],
   });
+  await page.getByRole('button', { name: 'Show parent folders' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Product',
+    'Specs',
+    'Q3 Launch',
+  ]);
+  await page.keyboard.press('Escape');
+  // With Copy Share Link gone, the folder's "…" menu still copies its link.
+  await page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByRole('button', { name: 'More actions', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Copy Link' }).click();
+  expect(await copyLinkCalls(page)).toEqual(['folder-q3-assets']);
+
+  // Given room again, the same folder gets its trail and Copy back.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(
+    page.getByRole('button', { name: 'Copy Share Link' })
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Folders' })
+      .getByRole('button', { name: 'Specs', exact: true })
+  ).toBeVisible();
 });
 
 test.describe('mobile phone width (390x844 touch)', () => {

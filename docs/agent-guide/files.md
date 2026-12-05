@@ -619,8 +619,9 @@ existing workspace intact when the flag is off.
   choices, creating in the open folder. Inside a folder the header leads with
   a **Back** control (the pane's Back button, named **Up to <parent>**) that
   opens the parent folder, or My Drive from a top-level folder, and ends with
-  **Share** and **Copy Share Link** for the open folder, the same dialog its
-  "…" menu opens. A desktop pane too narrow for the
+  **Share** and **Copy Share Link** for the open folder; **Share** opens the
+  same dialog as its "…" menu, which also has **Copy Link**. A desktop pane
+  too narrow for the
   header's actions drops Share's label, then hides **List**, **Grid** and
   **Sort**, then the **Browse** / **All files** tabs, then **Copy Share
   Link**, then the middle breadcrumbs (leaving My Drive, the **Show parent

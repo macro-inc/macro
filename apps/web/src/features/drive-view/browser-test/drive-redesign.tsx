@@ -134,6 +134,8 @@ declare global {
     driveRenameReleases?: Array<() => void>;
     /** The ids each Share call was given, in order. */
     driveShareCalls?: string[][];
+    /** The id of each entity whose link Drive's host copied, in order. */
+    driveCopyLinkCalls?: string[];
   }
 }
 const holdRename = async () => {
@@ -1075,7 +1077,12 @@ function DriveRedesignFixture() {
         entities.map((entity) => entity.id),
       ];
     },
-    copyLink: async () => {},
+    copyLink: async (entity) => {
+      window.driveCopyLinkCalls = [
+        ...(window.driveCopyLinkCalls ?? []),
+        entity.id,
+      ];
+    },
     createNewItem: (blockName) => {
       const id = `doc-created-${createdSeq++}`;
       setDocs((prev) => [

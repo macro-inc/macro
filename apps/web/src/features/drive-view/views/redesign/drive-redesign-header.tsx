@@ -18,6 +18,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import ColumnsIcon from '@icon/system/regular/columns.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
+import LinkIcon from '@icon/system/regular/link.svg';
 import ListIcon from '@icon/system/regular/list.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import SortAscIcon from '@icon/system/regular/sort-ascending.svg';
@@ -69,9 +70,10 @@ export function DriveRedesignHeader(props: {
   let openFilterFn: (() => boolean) | undefined;
   // A narrow pane (the desktop window has no minimum width) drops Share's
   // label, then hides List, Grid and Sort, then the Browse and All files tabs,
-  // then Copy Share Link (Share's dialog has its own), then the middle
-  // breadcrumbs, rather than push New, Search and Share past the header's
-  // edge. Each comes back once there is room.
+  // then Copy Share Link (the folder's "…" menu keeps Copy Link: a folder's
+  // Share dialog has no link card), then the middle breadcrumbs, rather than
+  // push New, Search and Share past the header's edge. Each comes back once
+  // there is room.
   const [headerActions, setHeaderActions] = createSignal<HTMLDivElement>();
   const collapsed = createLabelCollapse(
     headerActions,
@@ -302,6 +304,20 @@ export function DriveRedesignHeader(props: {
                               aria-hidden="true"
                             />
                             <span>{t('drive.share')}</span>
+                          </Dropdown.Item>
+                          <Dropdown.Item
+                            onSelect={() =>
+                              fireAndForget(
+                                host.copyLink(folderEntity()),
+                                'drive-header-copy-folder-link'
+                              )
+                            }
+                          >
+                            <LinkIcon
+                              class="size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{t('entityActions.copyLink')}</span>
                           </Dropdown.Item>
                           <Show when={actions.canOpenNewSplit()}>
                             <Dropdown.Item
