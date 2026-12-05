@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -5,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use teammate_guest_protocol::command::{
-    GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+    AgentCommand, AgentOutcome, Environment, GuestCommand, GuestOutcome, RuntimeCommand,
+    RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
 use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeUpdateProgress};
@@ -13,6 +15,7 @@ use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
 use super::Commands;
+use crate::guest::agent::test::{FakeUnit, agent_environment};
 use crate::guest::runtime::RuntimeTransaction;
 use crate::guest::state::StateDirectory;
 
@@ -129,6 +132,7 @@ impl Computer {
         let runs = transaction.runs.clone();
         let commands = Arc::new(Commands::new(
             transaction,
+            agent_environment(directory.path(), FakeUnit::default()),
             StateDirectory::new(directory.path().join("state")),
         ));
         let (sender, frames) = mpsc::unbounded_channel();
@@ -371,6 +375,7 @@ async fn outcomes_are_replayed_after_each_hello_until_acked() {
     // So does a daemon that restarted.
     let restarted = Commands::new(
         Scripted::new(Vec::new(), applied(None)),
+        agent_environment(computer.directory.path(), FakeUnit::default()),
         StateDirectory::new(computer.path("state")),
     );
     let (sender, mut replayed) = mpsc::unbounded_channel();
@@ -390,4 +395,60 @@ async fn outcomes_are_replayed_after_each_hello_until_acked() {
     computer.commands.receive(update(FIRST_ID, 60_000));
     assert!(replayed.try_recv().is_err());
     assert_eq!(computer.runs.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_deliver_installs_the_environment_and_a_remove_takes_it_away() {
+    let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
+    let deliver = Envelope {
+        id: Uuid::parse_str(FIRST_ID).unwrap(),
+        traceparent: Some("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01".to_owned()),
+        deadline_ms: 60_000,
+        command: GuestCommand::Agent(AgentCommand::Deliver {
+            environment: Environment(BTreeMap::from([(
+                "MACRO_API_KEY".to_owned(),
+                "mak_secret".to_owned(),
+            )])),
+            browser_network: Environment(BTreeMap::from([(
+                "MACRO_BROWSER_NETWORK_KEY".to_owned(),
+                "mbn_secret".to_owned(),
+            )])),
+        }),
+    };
+    let delivered = GuestFrame::Outcome {
+        id: deliver.id,
+        outcome: GuestOutcome::Agent(AgentOutcome::Delivered {}),
+    };
+
+    computer.commands.receive(deliver.clone());
+    assert_eq!(computer.next().await, delivered);
+    assert_eq!(
+        std::fs::read_to_string(computer.path("agent.env")).unwrap(),
+        "MACRO_API_KEY=\"mak_secret\"\n"
+    );
+    // The kept outcome is a kind, never what was installed.
+    let stored =
+        std::fs::read_to_string(computer.path(&format!("state/outcomes/{FIRST_ID}.json"))).unwrap();
+    assert!(!stored.contains("secret"), "{stored}");
+
+    // A repeat gets the outcome and installs nothing again.
+    std::fs::remove_file(computer.path("agent.env")).unwrap();
+    computer.commands.receive(deliver);
+    assert_eq!(computer.next().await, delivered);
+    assert!(!computer.path("agent.env").exists());
+
+    computer.commands.receive(Envelope {
+        id: Uuid::parse_str(SECOND_ID).unwrap(),
+        traceparent: None,
+        deadline_ms: 60_000,
+        command: GuestCommand::Agent(AgentCommand::Remove {}),
+    });
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(SECOND_ID).unwrap(),
+            outcome: GuestOutcome::Agent(AgentOutcome::Removed {}),
+        }
+    );
+    assert!(!computer.path("browser-network.env").exists());
 }
