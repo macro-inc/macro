@@ -1,10 +1,10 @@
 //! K-BUILTIN: the S2 built-in names in their listed forms.
 
 use super::Analyzer;
-use super::call::CallbackArgs;
+use super::call::{CallbackArgs, argument_span};
 use super::expr::strip_parens;
 use crate::ast::{Argument, ArrayElement, Expression, ExpressionKind, Ident};
-use crate::diagnostic::ErrorCode;
+use crate::diagnostic::{ErrorCode, Span};
 use crate::kinds::Kind;
 
 /// Every S2 name.
@@ -172,24 +172,24 @@ impl Analyzer<'_> {
 
         match (object.name.as_str(), method.name.as_str()) {
             ("Promise", "all" | "allSettled" | "race" | "any") => {
-                self.promise_combinator(&method.name, arguments, &label)
+                self.promise_combinator(&method.name, arguments, &label, method.span)
             }
             ("Promise", "resolve") => {
-                let kind = self.single_argument(arguments, &label)?;
+                let kind = self.single_argument(arguments, &label, method.span)?;
                 Some(Kind::promise(kind.awaited()))
             }
             ("Promise", "reject") => {
-                let kind = self.single_argument(arguments, &label)?;
+                let kind = self.single_argument(arguments, &label, method.span)?;
                 if kind.is_data_like() || kind == Kind::Unknown {
                     return Some(Kind::promise(Kind::Nil));
                 }
                 self.first_argument_not_data(arguments, &kind, &label);
                 None
             }
-            ("JSON", "stringify") => self.json_stringify(arguments, &label),
+            ("JSON", "stringify") => self.json_stringify(arguments, &label, method.span),
             ("JSON", "parse") => {
                 if arguments.len() > 1 {
-                    self.too_many(arguments, 1, &label);
+                    self.wrong_arity(arguments, 1, &label, method.span);
                     return None;
                 }
                 self.builtin_arguments(arguments, Accepts::Data, &label)
@@ -201,7 +201,7 @@ impl Analyzer<'_> {
             ("Array", "isArray") => self
                 .builtin_arguments(arguments, Accepts::AnyValue, &label)
                 .then_some(Kind::Data),
-            ("Array", "from") => self.array_from(arguments, &label),
+            ("Array", "from") => self.array_from(arguments, &label, method.span),
             ("Array", "of") => {
                 let elements: Vec<ArrayElement> = arguments
                     .iter()
@@ -306,12 +306,12 @@ impl Analyzer<'_> {
     }
 
     /// The one argument a built-in takes, any value kind.
-    fn single_argument(&mut self, arguments: &[Argument], label: &str) -> Option<Kind> {
+    fn single_argument(&mut self, arguments: &[Argument], label: &str, at: Span) -> Option<Kind> {
         match arguments {
             [] => Some(Kind::Nil),
             [Argument::Expression(expression)] => self.value(expression),
             _ => {
-                self.too_many(arguments, 1, label);
+                self.wrong_arity(arguments, 1, label, at);
                 None
             }
         }
@@ -328,27 +328,40 @@ impl Analyzer<'_> {
         }
     }
 
-    /// E-ARG: more arguments than the form takes.
-    pub(super) fn too_many(&mut self, arguments: &[Argument], allowed: usize, label: &str) {
+    /// E-ARG: not the number of arguments the form takes. Points at the
+    /// first extra argument, or at the method (`at`) when one is missing.
+    pub(super) fn wrong_arity(
+        &mut self,
+        arguments: &[Argument],
+        allowed: usize,
+        label: &str,
+        at: Span,
+    ) {
         self.scan_arguments(arguments);
-        let span = arguments
-            .get(allowed)
-            .map(|argument| match argument {
-                Argument::Expression(expression) => expression.span,
-                Argument::Spread { span, .. } => *span,
-            })
-            .unwrap_or_default();
-        self.error(
-            ErrorCode::Arg,
-            span,
-            format!("more arguments than `{label}` takes here"),
-            "built-in names are used only in their standard forms",
-            None,
-        );
+
+        match arguments.get(allowed) {
+            Some(extra) => self.error(
+                ErrorCode::Arg,
+                argument_span(extra),
+                format!("more arguments than `{label}` takes here"),
+                "built-in names are used only in their standard forms",
+                None,
+            ),
+            None => self.error(
+                ErrorCode::Arg,
+                at,
+                format!(
+                    "`{label}` called with {} of its {allowed} arguments",
+                    arguments.len()
+                ),
+                "built-in methods are used only in their standard forms",
+                None,
+            ),
+        }
     }
 
     /// `JSON.stringify(e)` and `JSON.stringify(e, null, n)`.
-    fn json_stringify(&mut self, arguments: &[Argument], label: &str) -> Option<Kind> {
+    fn json_stringify(&mut self, arguments: &[Argument], label: &str, at: Span) -> Option<Kind> {
         match arguments {
             [value] => self
                 .builtin_arguments(std::slice::from_ref(value), Accepts::DataOrRaw, label)
@@ -364,13 +377,7 @@ impl Analyzer<'_> {
             }
             _ => {
                 self.scan_arguments(arguments);
-                let span = arguments
-                    .get(1)
-                    .map(|argument| match argument {
-                        Argument::Expression(expression) => expression.span,
-                        Argument::Spread { span, .. } => *span,
-                    })
-                    .unwrap_or_default();
+                let span = arguments.get(1).map_or(at, argument_span);
                 self.error(
                     ErrorCode::Arg,
                     span,
@@ -389,9 +396,10 @@ impl Analyzer<'_> {
         method: &str,
         arguments: &[Argument],
         label: &str,
+        at: Span,
     ) -> Option<Kind> {
         let [Argument::Expression(expression)] = arguments else {
-            self.too_many(arguments, 1, label);
+            self.wrong_arity(arguments, 1, label, at);
             return None;
         };
 
@@ -436,7 +444,7 @@ impl Analyzer<'_> {
     }
 
     /// `Array.from(e)` and `Array.from(e, f)`.
-    fn array_from(&mut self, arguments: &[Argument], label: &str) -> Option<Kind> {
+    fn array_from(&mut self, arguments: &[Argument], label: &str, at: Span) -> Option<Kind> {
         match arguments {
             [Argument::Expression(source)] => match self.value(source)? {
                 kind if kind.is_data_like() => Some(Kind::Data),
@@ -473,7 +481,7 @@ impl Analyzer<'_> {
                 })
             }
             _ => {
-                self.too_many(arguments, 2, label);
+                self.wrong_arity(arguments, 2, label, at);
                 None
             }
         }

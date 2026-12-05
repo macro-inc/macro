@@ -219,7 +219,12 @@ impl<'a> Analyzer<'a> {
         if self.failed && self.diagnostics.is_empty() {
             self.diagnostics.push(Diagnostic::new(
                 ErrorCode::Syntax,
-                Span::default(),
+                Span {
+                    start: 0,
+                    end: self.src.len(),
+                    line: 1,
+                    col: 1,
+                },
                 "a program the checker could not analyze",
                 "every value must have a kind the checker can verify",
                 None,

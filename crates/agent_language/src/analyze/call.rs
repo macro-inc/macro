@@ -817,8 +817,18 @@ impl Analyzer<'_> {
                 self.callback(settled, &CallbackArgs::new(Vec::new()), &method, false)?;
                 Some(Kind::promise(inner.clone()))
             }
+            (_, []) => {
+                self.error(
+                    ErrorCode::Arg,
+                    property.span,
+                    format!("`{method}` without a callback"),
+                    format!("`{method}` takes a callback; without one it does nothing the checker can follow"),
+                    Some(format!("{method}((value) => …)")),
+                );
+                None
+            }
             _ => {
-                self.too_many(arguments, 1, &method);
+                self.wrong_arity(arguments, 1, &method, property.span);
                 None
             }
         }
