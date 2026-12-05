@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_focus_inboxes (link_id, top_filled_at)\n            VALUES ($1, $2)\n            ON CONFLICT (link_id) DO UPDATE SET top_filled_at = EXCLUDED.top_filled_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6543ccbd53a9c687876fda19907a9f31a983abbb4017495309c5ce11ab503c63"
+}

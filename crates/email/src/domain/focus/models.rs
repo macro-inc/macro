@@ -359,6 +359,23 @@ pub struct FocusInboxOwner {
     pub delegates: Vec<MacroUserIdStr<'static>>,
 }
 
+/// What the worker has done for an inbox in the rollout, kept across restarts
+/// so a restart picks up where it left off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusInboxProgress {
+    /// The inbox, with the people whose Focus tab shows it now.
+    pub inbox: FocusInboxOwner,
+    /// When the backfill finished the top of its Focus tab.
+    pub top_filled_at: Option<DateTime<Utc>>,
+    /// When the backfill finished its whole window; the sweep covers it from
+    /// then on.
+    pub filled_at: Option<DateTime<Utc>>,
+    /// When its stale threads were last all read, or counted as read.
+    pub full_read_at: Option<DateTime<Utc>>,
+    /// When the last read of its stale threads that got through began.
+    pub read_at: Option<DateTime<Utc>>,
+}
+
 /// An inbox thread whose stored classification may be out of date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StaleThread {
