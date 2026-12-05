@@ -38,6 +38,7 @@ computer_id = { workspace = true }
 computer_screen = { path = "../../crates/computer_screen" }
 genai_telemetry = { path = "../../crates/genai_telemetry" }
 universal_input = { path = "../../crates/universal_input" }
+email_reply_writer = { path = "../../crates/email_reply_writer" }
 # The global allocator (`src/main.rs`).
 mimalloc = { workspace = true }
 nom = { workspace = true }

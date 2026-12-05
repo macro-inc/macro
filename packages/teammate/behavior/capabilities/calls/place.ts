@@ -7,11 +7,7 @@
  * call is what rings: its first caller rings every other channel member.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import {
-  MacroUserId,
-  parseUserId,
-  userIdPrefix,
-} from '../../context/user-id.ts';
+import { MacroUserId, userIdOf } from '../../context/user-id.ts';
 import { mention } from '../later/task-text.ts';
 import { finished, mayPlace, type Target } from './arbiter.ts';
 import { elapsed, placedLedgerId } from './config.ts';
@@ -44,9 +40,7 @@ const email = /^[^@\s]+@[^@\s]+$/;
 const userTarget = (who: string): MacroUserId | null => {
   const id = MacroUserId.safeParse(who);
   if (id.success) return id.data;
-  return email.test(who)
-    ? parseUserId(`${userIdPrefix}${who}`, 'target')
-    : null;
+  return email.test(who) ? userIdOf(who, 'target') : null;
 };
 
 /** Macro's message and channel ids are UUIDs; anything else, e.g. a `{id}` copied from a template, would only come back as a 400. */

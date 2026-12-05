@@ -35,6 +35,8 @@ function SlideImage(props: { documentId: string; image: SlideImageRef }) {
     fileId: props.image.fileId,
   }));
   const src = createMemo(() => {
+    // Reading data of a pending query would suspend the chat transcript.
+    if (!png.isSuccess) return undefined;
     const bytes = png.data;
     if (!bytes) return undefined;
     // A copy backed by a plain ArrayBuffer, which Blob accepts.

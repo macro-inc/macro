@@ -154,6 +154,18 @@ and saves immediately on this device, on desktop and phone. Turned off,
 opening a thread leaves it unread until **Mark as read** is chosen; see
 [reading a thread](email.md).
 
+### Email draft reply
+
+With `enable-email-draft-reply`, **Settings → Email → Behavior** adds Draft
+reply's rows under **Mark as read when opened**, saved on the server for the
+person (all their inboxes) and immediately. **Draft reply model** (paid plans
+only) picks **Free model**, the default and never billed, or a model on the
+plan, billed to the AI allowance. **Draft replies to Focus emails ahead of
+time** (off by default) shows only with `enable-email-focus`; while it is on,
+**Ahead-of-time draft model** (paid plans) picks those drafts' model the same
+way. A failed save puts the old value back and shows **Failed to update draft
+settings.** See [Draft reply](email.md).
+
 ### Notification permission prompt
 
 After onboarding, eligible desktop, Android, and web users see **Enable
