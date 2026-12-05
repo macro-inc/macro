@@ -72,11 +72,11 @@ pub(crate) struct OrphanLedger {
     /// Keys rows by a hash of their key, so a send checks its rows without
     /// copying their keys. Two rows that collide only delay one of them.
     hasher: RandomState,
-    /// Where in its rows the next send starts looking, moved on by every
-    /// send. Sends read an entity's rows in the same order, so from a fixed
-    /// start they would offer only the first rows, already queued or tried,
-    /// while the rest waited.
-    rotation: AtomicUsize,
+    /// Counts sends, to draw where each starts looking in its rows. Sends
+    /// read an entity's rows in the same order, so from a fixed start, or
+    /// one that every send moves on, the rows already queued or tried could
+    /// be all an entity's sends ever look at while the rest wait.
+    sends: AtomicUsize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,7 +88,7 @@ enum Mark {
 
 impl OrphanLedger {
     /// Offers up to [ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND] of `entries` to
-    /// `send` in order, from a point that moves on with each send and wraps
+    /// `send` in order, from a point drawn afresh for each send and wrapping
     /// around, up to `limit` it takes, skipping rows queued already or tried
     /// within [ORPHAN_PRUNE_DEDUPE_WINDOW]. Stops at the first `send`
     /// refuses. Returns how many it took.
@@ -102,7 +102,11 @@ impl OrphanLedger {
             return 0;
         }
         let scanned = entries.len().min(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND);
-        let start = self.rotation.fetch_add(scanned, Ordering::Relaxed) % entries.len();
+        let draw = self
+            .hasher
+            .hash_one(self.sends.fetch_add(1, Ordering::Relaxed));
+        let start =
+            usize::try_from(draw % u64::try_from(entries.len()).unwrap_or(u64::MAX)).unwrap_or(0);
         let (before, after) = entries.split_at(start);
         let now = Instant::now();
         let mut marks = self.lock();

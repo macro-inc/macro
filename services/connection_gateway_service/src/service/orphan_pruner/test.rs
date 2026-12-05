@@ -324,8 +324,12 @@ fn the_ledger_takes_rows_up_to_the_limit_and_stops_at_a_full_queue() {
     );
 }
 
+/// Sends enough that a row a send has even odds of looking at is all but
+/// certainly looked at by one of them.
+const SENDS: usize = 48;
+
 #[test]
-fn a_send_looks_at_a_bounded_number_of_its_orphans_from_where_the_last_stopped() {
+fn a_send_looks_at_a_bounded_number_of_its_orphans_and_later_sends_at_the_rest() {
     let ledger = OrphanLedger::default();
     let rows = dead_rows(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND + 1);
     let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
@@ -340,17 +344,41 @@ fn a_send_looks_at_a_bounded_number_of_its_orphans_from_where_the_last_stopped()
         ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND,
         "a send looks at no more of its rows than the scan limit"
     );
-    assert_eq!(
-        ledger.queue(&entries, entries.len(), &mut offer),
-        1,
-        "the next send starts past the rows the last one looked at"
-    );
-    assert_eq!(ledger.queue(&entries, entries.len(), &mut offer), 0);
+    // A later send misses the row left only when it starts just past it.
+    let later: usize = (0..SENDS)
+        .map(|_| ledger.queue(&entries, entries.len(), &mut offer))
+        .sum();
+    assert_eq!(later, 1);
     assert_eq!(ledger.queue(&[], 1, &mut offer), 0);
     assert_eq!(offered.len(), rows.len());
     offered.sort();
     offered.dedup();
     assert_eq!(offered.len(), rows.len(), "every row came up, and once");
+}
+
+#[test]
+fn rows_past_the_scan_limit_get_their_turn_whatever_sends_come_between() {
+    let ledger = OrphanLedger::default();
+    let rows = dead_rows(2 * ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND);
+    let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
+    let (first, rest) = entries.split_at(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND);
+    let elsewhere: Vec<StoredConnectionEntity> = (0..ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND)
+        .map(|n| row(&format!("elsewhere-{n}"), "dead"))
+        .collect();
+    let elsewhere: Vec<&StoredConnectionEntity> = elsewhere.iter().collect();
+
+    // The first rows are queued already, and a send with a scan limit of
+    // rows comes between every two sends that see them all.
+    assert_eq!(ledger.queue(first, first.len(), |_| true), first.len());
+    let mut queued = HashSet::new();
+    for _ in 0..SENDS {
+        ledger.queue(&elsewhere, elsewhere.len(), |_| true);
+        ledger.queue(&entries, entries.len(), |entry| {
+            queued.insert(entry.connection_id.clone());
+            true
+        });
+    }
+    assert_eq!(queued.len(), rest.len(), "every row past the first came up");
 }
 
 #[tokio::test(start_paused = true)]
@@ -391,13 +419,13 @@ async fn sends_queue_orphans_for_the_running_pruner_without_waiting_on_it() {
         "one send queues a bounded number"
     );
     assert_eq!(
-        manager.queue_orphaned_entries(&entries[..ORPHAN_PRUNE_LIMIT_PER_SEND]),
-        0,
-        "a second send to the entity queues none of them again"
+        manager.queue_orphaned_entries(&entries),
+        rows.len() - ORPHAN_PRUNE_LIMIT_PER_SEND,
+        "a second send to the entity queues only the rows the first left"
     );
     repo.orphans_removed
         .subscribe()
-        .wait_for(|removed| removed.len() == ORPHAN_PRUNE_LIMIT_PER_SEND)
+        .wait_for(|removed| removed.len() == rows.len())
         .await
         .unwrap();
 

@@ -107,8 +107,8 @@ pub(crate) const CONNECTION_CLEANUP_CONCURRENCY: usize = 16;
 pub(crate) const ORPHAN_PRUNE_LIMIT_PER_SEND: usize = 128;
 
 /// The most of a send's orphaned rows the ledger looks at, under its lock,
-/// to find ones to queue. Each send starts where the last one stopped, so
-/// the rest come up in later sends.
+/// to find ones to queue. Each send starts at a point drawn afresh, so the
+/// rest come up in later sends, whatever other sends do.
 pub(crate) const ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND: usize = 2 * ORPHAN_PRUNE_LIMIT_PER_SEND;
 
 /// The most rows the orphan ledger remembers, queued or attempted, so it
