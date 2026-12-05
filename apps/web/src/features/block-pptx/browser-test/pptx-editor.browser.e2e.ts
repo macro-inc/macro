@@ -118,10 +118,13 @@ test('moves a shape by dragging and resizes it with a handle', async ({
     SUBTITLE.x + SUBTITLE.w / 2 + 48,
     SUBTITLE.y + SUBTITLE.h / 2 + 24
   );
+  // Alt drops it exactly where it is let go, wherever a guide sits nearby.
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
+  await page.keyboard.down('Alt');
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.mouse.up();
+  await page.keyboard.up('Alt');
   await expect
     .poll(async () => (await shapeOn(page, 0, SUBTITLE.shape))?.x)
     .toBeCloseTo(SUBTITLE.x + 48, 0);

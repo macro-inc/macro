@@ -1984,6 +1984,7 @@ export function PptxEditor() {
     notesVisible,
     toggleNotes: () => setNotesVisible((v) => !v),
     download: () => fireAndForget(download(), 'pptx-download'),
+    refocus,
     recentFonts,
     deckSetup,
     openSlideMaster: () => fireAndForget(openSlideMaster(), 'pptx-editor'),
@@ -2519,6 +2520,7 @@ export function PptxEditor() {
             tabs={tabs()}
             active={ribbonTab()}
             keepFocus={!!editor.editing()}
+            tabsOnlyStorage={context.ribbonTabsOnly}
             onTabChange={setRibbonTab}
             controller={(set) => {
               showRibbonTab = set;
