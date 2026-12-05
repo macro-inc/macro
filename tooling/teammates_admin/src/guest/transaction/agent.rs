@@ -51,6 +51,10 @@ pub(crate) trait AgentService: Send + Sync + 'static {
     /// The running invocation, or `None` when the service isn't active.
     fn invocation(&self) -> impl Future<Output = Option<Invocation>> + Send;
 
+    /// Whether the service is anything but stopped (`inactive` or
+    /// `failed`): active, starting, stopping, or waiting to restart.
+    fn running(&self) -> impl Future<Output = bool> + Send;
+
     /// Restart the service; whether systemd did, within its limit.
     fn restart(&self) -> impl Future<Output = bool> + Send;
 }

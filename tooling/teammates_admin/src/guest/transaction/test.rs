@@ -122,6 +122,10 @@ impl AgentService for Fake {
             .then(|| Invocation::parse(&agent.invocation()).unwrap())
     }
 
+    async fn running(&self) -> bool {
+        self.agent().active
+    }
+
     async fn restart(&self) -> bool {
         let mut agent = self.agent();
         agent.restarts += 1;
@@ -361,6 +365,14 @@ impl Computer {
         std::fs::read_link(self.path("bundles/current"))
             .ok()
             .map(|target| target.to_str().unwrap().to_owned())
+    }
+
+    /// The guest boots: `/run` is empty again and the agent not yet started,
+    /// and the daemon's start recovers.
+    async fn boot(&self) {
+        let _ = std::fs::remove_file(self.path("control/guest-recovered"));
+        self.agent().active = false;
+        self.transaction.recover().await;
     }
 
     /// Nothing of a transaction is left: no journal, fence or staging.
@@ -794,6 +806,22 @@ async fn an_interrupted_update_is_rolled_back_when_the_daemon_starts() {
 }
 
 #[tokio::test]
+async fn after_boot_a_stopped_agent_is_restarted_on_the_restored_runtime() {
+    // The daemon restarts after this boot's first recovery, with the agent
+    // failed on the candidate: not a boot, so the agent is started again.
+    let computer = Computer::new();
+    computer.boot().await;
+    let invocation = computer.agent().invocation();
+    interrupted(&computer, &invocation);
+
+    computer.transaction.recover().await;
+    assert_eq!(computer.selection(), None);
+    computer.assert_settled();
+    assert_eq!(computer.agent().restarts, 1);
+    assert!(computer.agent().active);
+}
+
+#[tokio::test]
 async fn at_boot_an_interrupted_update_restores_the_selection_the_agent_starts_on() {
     let computer = Computer::new();
     let invocation = computer.agent().invocation();
@@ -836,15 +864,26 @@ async fn an_update_interrupted_before_its_restart_only_releases_the_fence() {
 }
 
 #[tokio::test]
-async fn an_image_change_resets_the_selection() {
-    // The first start records the image; the same image keeps the selection.
+async fn an_image_change_resets_the_selection_at_boot() {
+    // The first boot records the image.
     let computer = Computer::new();
-    computer.transaction.recover().await;
+    computer.boot().await;
+    computer.agent().start();
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
     assert_eq!(
         outcome,
         finished(GuestRuntimeOutcome::Applied, Some("image"))
     );
+    // The same image keeps the selection, at boot and on a daemon restart.
+    computer.boot().await;
+    assert_eq!(computer.selection().as_deref(), Some(VERSION));
+    computer.transaction.recover().await;
+    assert_eq!(computer.selection().as_deref(), Some(VERSION));
+
+    // Only a boot resets it: a daemon restart under a new system doesn't.
+    std::fs::create_dir_all(computer.path("next-image")).unwrap();
+    std::fs::remove_file(computer.path("system")).unwrap();
+    std::os::unix::fs::symlink(computer.path("next-image"), computer.path("system")).unwrap();
     computer.transaction.recover().await;
     assert_eq!(computer.selection().as_deref(), Some(VERSION));
 
@@ -854,11 +893,7 @@ async fn an_image_change_resets_the_selection() {
         "populated 1\nfrozen 0\n",
     )
     .unwrap();
-    std::fs::create_dir_all(computer.path("next-image")).unwrap();
-    std::fs::remove_file(computer.path("system")).unwrap();
-    std::os::unix::fs::symlink(computer.path("next-image"), computer.path("system")).unwrap();
-    computer.agent().active = false;
-    computer.transaction.recover().await;
+    computer.boot().await;
     assert_eq!(computer.selection(), None);
     assert!(computer.path(&format!("bundles/{VERSION}")).exists());
     assert_eq!(
@@ -873,7 +908,7 @@ async fn an_image_change_resets_the_selection() {
     )
     .unwrap();
     writable(&computer.path("bundles"));
-    computer.transaction.recover().await;
+    computer.boot().await;
     assert!(!computer.path(&format!("bundles/{VERSION}")).exists());
 }
 
@@ -1008,6 +1043,30 @@ fn single_entry(path: &str, kind: tar::EntryType, mode: u32, link: Option<&str>)
     let data: &[u8] = if kind.is_file() { b"x\n" } else { b"" };
     builder.append(&header, data).unwrap();
     zstd::encode_all(builder.into_inner().unwrap().as_slice(), 0).unwrap()
+}
+
+#[test]
+fn archives_extract_nothing_through_their_own_symlinks() {
+    // `a/b` leads to the root, so `a/b/c -> ../../etc` would land there
+    // and point out of the bundle, though its path counts two levels deep.
+    let mut builder = tar::Builder::new(Vec::new());
+    for (path, link) in [("a/b", ".."), ("a/b/c", "../../etc")] {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_mode(0o777);
+        header.set_size(0);
+        builder.append_link(&mut header, path, link).unwrap();
+    }
+    let archive_bytes = zstd::encode_all(builder.into_inner().unwrap().as_slice(), 0).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("archive");
+    std::fs::write(&archive, archive_bytes).unwrap();
+    let extracted = archive::extract(&archive, &directory.path().join("out"));
+    assert!(
+        matches!(extracted, Err(ArchiveError::Entry(_))),
+        "{extracted:?}"
+    );
+    assert!(std::fs::symlink_metadata(directory.path().join("out/c")).is_err());
 }
 
 #[test]

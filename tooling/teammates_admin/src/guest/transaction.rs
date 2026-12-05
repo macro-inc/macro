@@ -183,10 +183,11 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
     }
 
     /// Reconcile what an interrupted transaction left, before the daemon
-    /// (and on a fresh boot, the agent) starts: the selection a changed
-    /// image retired goes, and a journaled transaction is undone. With the
-    /// agent running, it is restarted on the restored runtime; at boot it
-    /// starts on it. Another transaction holding the lock is left alone.
+    /// (and on a fresh boot, the agent) starts. At boot, the selection a
+    /// changed image retired goes and a journaled transaction's selection
+    /// is restored for the agent's first start; any later time the agent is
+    /// restarted on the restored runtime. Another transaction holding the
+    /// lock is left alone.
     pub async fn recover(&self) {
         let span = tracing::info_span!(
             "teammates.guest.runtime.recover",
@@ -209,24 +210,37 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
                 }
             };
             self.bundles.remove_stages();
-            match self.bundles.initialize_image(&self.paths.image_system) {
-                Ok(changed) => {
-                    span.record("image_changed", changed);
-                }
-                Err(error) => {
-                    tracing::error!(error = %error, "the image's runtime state could not be initialized");
+
+            // Boot is the first recovery since the guest booted, before the
+            // agent's first start: it only restores the selection the agent
+            // then starts on. Any later one (the daemon restarted, the agent
+            // running, crash-looping or failed) restarts the agent.
+            let first = self
+                .bundles
+                .first_recovery_since_boot()
+                .inspect_err(|error| tracing::error!(error = %error, "the boot marker could not be written"))
+                .unwrap_or(false);
+            let mode = if first && !self.service.running().await {
+                Mode::Boot
+            } else {
+                Mode::Recover
+            };
+            span.record("mode", tracing::field::debug(mode));
+
+            if mode == Mode::Boot {
+                match self.bundles.initialize_image(&self.paths.image_system) {
+                    Ok(changed) => {
+                        span.record("image_changed", changed);
+                    }
+                    Err(error) => {
+                        tracing::error!(error = %error, "the image's runtime state could not be initialized");
+                    }
                 }
             }
             if let Err(error) = self.bundles.prepare_inspection(&self.paths.workspace) {
                 tracing::error!(error = %error, "the inspection's git metadata could not be made");
             }
 
-            let mode = if self.service.invocation().await.is_some() {
-                Mode::Recover
-            } else {
-                Mode::Boot
-            };
-            span.record("mode", tracing::field::debug(mode));
             match self.reconcile(mode).await {
                 Ok(()) => {
                     span.record("outcome", "reconciled");
@@ -882,7 +896,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             Err(reason) => return stop(reason),
         };
         // A running agent's runtime is replaced by an update, which drains it.
-        if self.service.invocation().await.is_some() {
+        if self.service.running().await {
             return stop(refused("the agent is running: update its runtime instead"));
         }
         let identity = format!("{}:{}", version.as_str(), bundle.digest);

@@ -114,6 +114,14 @@ impl AgentService for Systemctl {
         Invocation::parse(&self.property("InvocationID").await?)
     }
 
+    async fn running(&self) -> bool {
+        // Unknown counts as running: nothing is installed under it.
+        !matches!(
+            self.property("ActiveState").await.as_deref(),
+            Some("inactive" | "failed")
+        )
+    }
+
     async fn restart(&self) -> bool {
         let restart = tokio::process::Command::new("systemctl")
             .args(["restart", &self.unit])

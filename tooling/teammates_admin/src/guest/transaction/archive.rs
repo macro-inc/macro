@@ -65,6 +65,16 @@ fn contained(path: &Path) -> bool {
         .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
 }
 
+/// Whether any already-extracted parent of `path` under `destination` is a
+/// symlink.
+fn through_symlink(destination: &Path, path: &Path) -> bool {
+    path.ancestors().skip(1).any(|parent| {
+        !parent.as_os_str().is_empty()
+            && std::fs::symlink_metadata(destination.join(parent))
+                .is_ok_and(|metadata| metadata.file_type().is_symlink())
+    })
+}
+
 /// Whether a symlink at `path` to `target` points inside the archive.
 fn link_contained(path: &Path, target: &Path) -> bool {
     let mut depth: usize = path.parent().map_or(0, |parent| {
@@ -119,6 +129,12 @@ pub(crate) fn extract(archive: &Path, destination: &Path) -> Result<(), ArchiveE
         let relative = path.strip_prefix("/").unwrap_or(&path);
         if !contained(relative) {
             return Err(ArchiveError::Entry("a path outside the archive"));
+        }
+        // An entry under a symlink the archive made could land (or point)
+        // anywhere that symlink leads: the link checks below count depth
+        // as written.
+        if through_symlink(destination, relative) {
+            return Err(ArchiveError::Entry("a path through a symlink"));
         }
         if kind.is_symlink() {
             let target = entry

@@ -780,8 +780,8 @@ in
           ]
         }";
         # A recovery restarts the agent (100 s) and waits for it to be ready
-        # (195 s).
-        TimeoutStartSec = 330;
+        # (195 s), each look at a receipt a transient unit.
+        TimeoutStartSec = 400;
         ExecStart = lib.escapeShellArgs [
           (lib.getExe cfg.guest.package)
           "guest"

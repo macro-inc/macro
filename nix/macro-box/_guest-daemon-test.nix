@@ -348,8 +348,6 @@ pkgs.testers.runNixOSTest {
             f"echo ${versions.rollback}:{digest} ${versions.interrupted}:{digest} > /home/macro/agent/state/unready",
             f"echo {head} > /home/macro/agent/state/boot-head",
             "chown macro:macro /home/macro/agent/state/*",
-            "install -d -m 0755 /var/lib/macrod",
-            "echo ${bucket} > /var/lib/macrod/runtime-bucket-url",
             "systemctl restart macro-agent",
         )
         agent.wait_until_succeeds("test -s /run/macro-agent-runtime/receipts/ready")
@@ -362,6 +360,16 @@ pkgs.testers.runNixOSTest {
         claim = next(event for event in seen() if event["kind"] == "claim")
         assert claim["computer"] == "${computerId}", claim
         assert claim["body"] == {"generation": 7, "secret": "${secret}"}, claim
+
+    with subtest("the enrollment's runtime bucket is recorded"):
+        # macrod's enrollment (gone at the cut-over) records the bucket an
+        # enrollment names, and this one names none: stop it, then record
+        # the fake harness's.
+        agent.succeed(
+            "systemctl mask --runtime --now macrod-enroll.service",
+            "install -d -m 0755 /var/lib/macrod",
+            "echo ${bucket} > /var/lib/macrod/runtime-bucket-url",
+        )
 
     with subtest("the credential is root's alone"):
         agent.wait_until_succeeds(f"test -s {state}/generation")

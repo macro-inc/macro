@@ -33,6 +33,7 @@ const FENCE: &str = "fence";
 const REPLAY_SCHEDULES: &str = "replay-schedules";
 const RECEIPTS: &str = "receipts";
 const GIT_METADATA: &str = "inspection.git";
+const RECOVERED: &str = "guest-recovered";
 /// What the image's runtime is called in the journal and progress.
 const IMAGE: &str = "image";
 
@@ -310,6 +311,21 @@ impl Bundles {
 
     pub fn drain_receipt(&self) -> PathBuf {
         self.control.join(RECEIPTS).join("drained")
+    }
+
+    /// Whether this is the first recovery since the guest booted: the
+    /// control directory is on `/run`, which a boot empties.
+    pub fn first_recovery_since_boot(&self) -> std::io::Result<bool> {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(self.control.join(RECOVERED))
+        {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// Where the inspection's git metadata is.

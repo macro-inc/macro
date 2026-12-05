@@ -533,13 +533,15 @@ but no agent computer depends on it.
 - Bundles download only from `RuntimeBundle::valid` against
   `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
   deployed-bucket fallback): agent computers are re-enrolled at the cut-over.
-- `guest recover-runtime` is the daemon unit's `ExecStartPre`: it resets a selection a
-  changed image retired, reconciles a journaled transaction (restarting the agent on
-  the previous runtime when it runs; at boot only restoring the selection and the
-  schedule replay) and prunes at boot. This replaces `macro-agent-runtime-boot`,
-  `-recover` and `unfence`. A recovery that falls short releases the fence, and the
-  next `runtime.*` reconciles first and answers `busy`.
-- `runtime.install` is served and listed: refused while the agent runs (an update's
+- `guest recover-runtime` is the daemon unit's `ExecStartPre`. Its first run since
+  boot (a marker on `/run`) with the agent stopped is the boot: it resets a selection a
+  changed image retired, restores a journaled transaction's selection and the schedule
+  replay, and prunes. Any later run restarts the agent on the restored runtime. This
+  replaces `macro-agent-runtime-boot`, `-recover` and `unfence`. A recovery that falls
+  short releases the fence, and the next `runtime.*` reconciles first and answers
+  `busy`. Unlike the script's `OnFailure=`, a daemon stopped mid-transaction leaves the
+  fence up until it starts again.
+- `runtime.install` is served and listed: refused unless the agent is stopped (an update's
   job) or once another bundle is selected; otherwise staged, checked against a brain
   that survived on the data disk, and selected.
 - Verified by `macro-box-guest` (an applied update, a digest refusal, a rollback, an
