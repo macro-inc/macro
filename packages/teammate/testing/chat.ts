@@ -1,9 +1,10 @@
-import type {
-  Chat,
-  EmailLine,
-  Line,
-  Picture,
-  Posted,
+import {
+  type Chat,
+  type EmailLine,
+  type Line,
+  type Picture,
+  type Posted,
+  textOf,
 } from '../behavior/capabilities/chat/macro.ts';
 
 /** A message's pictures in `said`, only when it showed some, so a plain message reads as before. */
@@ -75,16 +76,16 @@ export const fakeChat = ({
     join: async () => undefined,
     leave: async () => undefined,
     send: async (channelId, text, pictures = []) => {
-      said.push({ kind: 'send', channelId, text, ...shows(pictures) });
+      said.push({ kind: 'send', channelId, text: textOf(text), ...shows(pictures) });
       return posted(channelId);
     },
     dm: async (userId, text, pictures = []) => {
-      said.push({ kind: 'dm', userId, text, ...shows(pictures) });
+      said.push({ kind: 'dm', userId, text: textOf(text), ...shows(pictures) });
       return posted(`dm:${userId}`);
     },
     dmChannel: async (userId) => `dm:${userId}`,
     reply: async (channelId, root, text, pictures = []) => {
-      said.push({ kind: 'reply', channelId, root, text, ...shows(pictures) });
+      said.push({ kind: 'reply', channelId, root, text: textOf(text), ...shows(pictures) });
       return posted(channelId);
     },
     react: async (channelId, messageId, emoji, on) => {

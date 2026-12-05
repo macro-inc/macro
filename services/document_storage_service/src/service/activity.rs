@@ -7,6 +7,7 @@
 //! shared activity and channel-log writes into one transaction.
 
 use activity::Ingest;
+use agent_approval_events::AgentApprovalMacroEvent;
 use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
 use call::domain::events::CallMacroEvent;
 use channels::domain::broker_events::ChannelMacroEvent;
@@ -43,6 +44,7 @@ mod source {
             AgentSessionLifecycleMacroEvent,
             TimeEntryMacroEvent,
             PasswordMacroEvent,
+            AgentApprovalMacroEvent,
     );
 }
 pub(crate) use source::ActivitySourceEvent;
@@ -94,6 +96,13 @@ pub(crate) async fn ingest(
             ActivitySourceEvent::PasswordMacroEvent(event) => {
                 let envelope = event.event();
                 channels::domain::activity::ingest_password_event(
+                    envelope.event_id,
+                    &envelope.event,
+                )
+            }
+            ActivitySourceEvent::AgentApprovalMacroEvent(event) => {
+                let envelope = event.event();
+                channels::domain::activity::ingest_agent_approval_event(
                     envelope.event_id,
                     &envelope.event,
                 )

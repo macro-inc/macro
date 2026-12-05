@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::command::{Capability, GuestCommand, GuestOutcome};
+use crate::command::{Capabilities, GuestCommand, GuestOutcome};
 use crate::runtime::RuntimeUpdateProgress;
 
 /// A command as the harness sends it. Its `Debug` is safe to log: the
@@ -83,9 +83,13 @@ pub enum GuestFrame {
 }
 
 /// The version of this protocol a guest speaks. The harness closes a socket
-/// whose hello names another, rather than misread its frames. 2: a runtime
-/// command's `result` is an object carrying a refusal's reason.
-pub const PROTOCOL_VERSION: u16 = 2;
+/// whose hello names another, rather than misread its frames. Only a
+/// removed or changed shape bumps it; a new capability (with the commands
+/// and outcomes behind it, sent only to a guest that lists it) does not.
+/// 2: a runtime command's `result` is an object carrying a refusal's reason.
+/// 3: capabilities decode with unknown names set aside; `screen`,
+/// `clipboard` and `home`'s `current` outcome came with it.
+pub const PROTOCOL_VERSION: u16 = 3;
 
 /// A guest's first frame.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,7 +100,7 @@ pub struct Hello {
     /// The daemon's own build, so a stale one is visible.
     pub build: Build,
     /// The commands it serves: the harness sends no other.
-    pub capabilities: Vec<Capability>,
+    pub capabilities: Capabilities,
     /// The image the computer booted, when the host said.
     pub image: Option<String>,
     /// The enrollment generation its credential was claimed for.

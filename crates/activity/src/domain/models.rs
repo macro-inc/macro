@@ -244,6 +244,49 @@ pub enum AgentRequestKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         host: Option<String>,
     },
+    /// Approval of one dangerous action; `purpose` is the question.
+    Approval {
+        /// What makes the action dangerous.
+        danger: AgentApprovalDanger,
+        /// What the agent is about to do, when it sent a screenshot; `null`
+        /// otherwise.
+        #[serde(default)]
+        screenshot: Option<AgentRequestScreenshot>,
+    },
+}
+
+/// What makes the action an agent asks approval for dangerous.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentApprovalDanger {
+    /// Pay for something.
+    Payment,
+    /// Send money to someone.
+    SendMoney,
+    /// Delete data.
+    DeleteData,
+    /// Submit something that cannot be taken back.
+    IrreversibleSubmit,
+    /// Share a secret with a site or person.
+    ShareSecret,
+    /// Post publicly.
+    PostPublicly,
+    /// Accept terms on the team's behalf.
+    AcceptTerms,
+    /// Write first to someone outside the team who hasn't written to the
+    /// agent.
+    ContactOutsider,
+}
+
+/// A screenshot an agent attached to a request, stored as a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentRequestScreenshot {
+    /// The stored image file.
+    pub file_id: String,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
 }
 
 /// The kind of credential an agent asks for.

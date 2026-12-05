@@ -36,6 +36,13 @@ pub enum AdminError {
         /// What it is now.
         message: String,
     },
+    /// Something holds what it acts on for now, such as a runtime update
+    /// holding a computer: nothing changed, retry shortly.
+    #[error("{message}")]
+    Busy {
+        /// What holds it.
+        message: String,
+    },
     /// It is well formed but not allowed, such as a version that is no
     /// release.
     #[error("{message}")]
