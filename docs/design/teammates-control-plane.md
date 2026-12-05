@@ -268,7 +268,7 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 
 ## The teammate guest daemon
 
-Status: built through the cut-over (2026-12-05); steps 7 and 8 remain.
+Status: built through step 7 (2026-12-05); step 8 remains.
 The control plane above is how operators reach
 the harness; this is how the harness reaches an agent teammate's computer.
 
@@ -301,7 +301,7 @@ There is no period with two sockets, no fallback to macrod, and no second creden
 | `ApplyAgent` → `/run/macro-agent-inbox` → root `macro-agent-apply` → `agent.env` + `browser-network.env` | `agent_env.rs`, `_agent-inbox.nix` | `agent.deliver`: the daemon installs both files itself; inbox and apply unit go |
 | Runtime update: fleet root exec of `macro-agent-runtime-update submit` (bundle JSON on stdin), `systemd-run` transaction, nom-parsed `phase=`/`result=` lines, `status` probe | `configured_fleet/runtime_update.rs`, `files/agent-runtime-update` | `runtime.update` and `runtime.status`: the transaction in Rust in the daemon, typed progress and outcome |
 | First runtime: the image's pinned release (`image-runtime.json`, `getFlake` of its commit) | `_image-runtime.nix` | `runtime.install` on first connect, of the environment's desired runtime; the image pin goes |
-| Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.put` |
+| Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.check` (step 7) |
 | Screen stream: `socat … TCP:127.0.0.1:5901` over fleet exec | `computers/screen/tunnel.rs` | Stays on fleet exec: bulk bytes on the host's vsock path, not the control socket |
 | Browser network: `agent-browser-net` (bash, gost) leases with `MACRO_BROWSER_NETWORK_KEY` over HTTP | `files/agent-browser-*` | `browser.lease` pushed by the harness on the socket; the daemon runs gost as `macro-browser-net`; the browser network key goes |
 | Home Manager rebuild after an image update | `files/home-rebuild` | `home.status` in the daemon's hello; `home.rebuild` on demand; the boot unit stays (it needs no harness) |
@@ -331,7 +331,7 @@ enum GuestCommand {
     Agent(AgentCommand),         // deliver { environment, browserNetwork }, remove
     Runtime(RuntimeCommand),     // install { bundle }, update { bundle }, status { id }
     Screen(ScreenCommand),       // take { driver }, release {}
-    Clipboard(ClipboardCommand), // put { secret }
+    Clipboard(ClipboardCommand), // check {} (as built; the plan said put { secret })
     Browser(BrowserCommand),     // lease { setting } | none {}
     Home(HomeCommand),           // rebuild {}
 }
@@ -697,6 +697,57 @@ sign-ins and restarting the daemon.
   `refusal`, and in the `runtime update completed` log.
   `teammates_admin runtime status <id>` prints it after the outcome, and
   `--json` has it as `refusal`.
+
+### As built: screen, clipboard and home (step 7, protocol 3)
+
+- **Commands.** `screen.take { drive }` and `screen.release { drive, handBack }`
+  (`ScreenDrive`: the 24-hex drive id, the driver's display name, the start
+  in Unix ms; `HandBack`: the end and the note), `clipboard.check {}` and
+  `home.rebuild {}`, each with its capability, all listed by the daemon.
+  `Debug` leaves the name and note out; outcomes are kinds (`taken`,
+  `released`, `superseded`, `failed`; `clear`, `secret`, `failed`;
+  `rebuilt`, `current`, `noConfiguration`, `failed`, `busy`).
+- **Clipboard: a check, not a put.** The harness never puts a secret on the
+  clipboard: the teammate's secrets capability does, in the guest, and marks
+  it. What the exec script did, and `clipboard.check` does, is say whether a
+  mark still holds, before the relay passes the clipboard to a driver.
+- **Daemon** (`tooling/teammates_admin/src/guest/agent_home*`, `--agent-home`
+  config). It writes what the scripts wrote, macro's and 0644: the display
+  gate's `driver` (first), `screen-drive.json` and `screen-driver`; a
+  hand-back writes the record, removes the advisory and opens the gate only
+  while the advisory is gone or names its drive (else `superseded`). The
+  agent can write its home, so the unit binds the whole home (which the
+  agent can't replace) rather than a directory in it, and the daemon opens
+  everything below it through no symlink (`openat2` `RESOLVE_NO_SYMLINKS |
+  RESOLVE_BENEATH`), reads only regular files, and replaces files by a staged
+  file created anew. `home.rebuild` restarts `macro-home-rebuild.service`
+  (the teammate's own rebuild, in its sandbox, under its lock), which now
+  also switches after `switch-failed`; the outcome is read from the status
+  around it (`active` before: `current`; `none`: `noConfiguration`; the unit
+  running: `busy`). Spans: `teammates.guest.screen.take` / `.release`
+  (`drive_id`), `teammates.guest.clipboard.check` (`marks`),
+  `teammates.guest.home.rebuild` (`status_before`, `status_after`).
+- **Harness.** `GuestScreen` (`computers/screen/guest_screen.rs`, the
+  `DriverSignal`) and `GuestClipboardSecrets` send through `GuestCommands`,
+  with the gate, the take-over's refusal and the hold unchanged: a take-over
+  counts only on `taken` (15 s deadline); a computer with no agent and no
+  guest has nothing to tell; hand-backs go from the same worker, latest per
+  computer; a clipboard check has 3 s and anything but `clear` holds the
+  clipboard. Span names stay (`computer.screen.tell`, `.driver_file`,
+  `.clipboard`), with `screen.outcome`. A hello whose home is
+  `switchFailed` is sent `home.rebuild` once per computer and image on a
+  replica (`teammates.guest.home_rebuild`). Deleted: `guest_files.rs` and its
+  scripts, the clipboard's `CHECK_SCRIPT`, and `record_harness` (the
+  `harness-id` file, written only after a harnessd connect, which agent
+  computers no longer make).
+- **Extensible capabilities.** The hello's list decodes into
+  `Capabilities { known, unknown }`: an unknown name is recorded on
+  `teammates.guest.connect` (`unknown_capability_count`,
+  `unknown_capabilities`), never stored or sent to. From here only a removed
+  or changed shape bumps `PROTOCOL_VERSION`; this change bumped it to 3, so it
+  rolls out harness first, then an image upgrade (the agent-teammates
+  runbook's guest protocol trap). Stored daemon state is unchanged: no
+  recreate.
 
 ## Related
 

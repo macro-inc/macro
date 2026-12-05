@@ -6,7 +6,9 @@ default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`,
 `GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables by
 default, `--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
 guest daemon on an agent computer (no macrod): it installs and updates the runtime
-(`guest/transaction`) and delivers the agent, keeping outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
+(`guest/transaction`), delivers the agent, and keeps the screen's drive files, the clipboard check
+and the Home Manager rebuild (`guest/agent_home`, which opens the agent's home through no symlink),
+keeping outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
 the computer image builds `--no-default-features`, free of sqlx, axum and AWS (outside
 workspace-hack).
 
