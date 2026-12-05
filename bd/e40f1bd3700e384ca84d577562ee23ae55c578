@@ -1,0 +1,38 @@
+packages/model-engine/src/core/camera/limits.ts
+  s_35064523eca3b7::t_985707643a2f6e 135-144,146
+packages/model-engine/tests/controls.fuzz.test.ts
+  s_35064523eca3b7::t_1141ba4afab9ed 49-50,52,55-62,75,85
+  s_35064523eca3b7::t_27cb3e7ea475f5 37-46,53-54
+packages/model-engine/src/core/controls/gestures.ts
+  s_35064523eca3b7::t_2dded57af49483 3,56-58,343-346,348-349,448-457
+packages/model-engine/src/core/controls/input.ts
+  s_35064523eca3b7::t_ed4640f654c6a8 57-59,61-62
+packages/model-engine/src/core/controls/reducer.ts
+  s_30834c57f7f223::t_4f23b2b69eecd8 623-625
+packages/model-engine/tests/controls.test.ts
+  s_35064523eca3b7::t_08c830a127006d 3,6,559-561,687-727
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bde40f1bd3700e384ca84d577562ee23ae55c578",
+  "prompts": {},
+  "sessions": {
+    "s_30834c57f7f223": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8996fa-6a8f-43cf-9f55-4da5a706e308",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35064523eca3b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db72c3ed-9c57-4421-ae16-e4cca6fdfe2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
