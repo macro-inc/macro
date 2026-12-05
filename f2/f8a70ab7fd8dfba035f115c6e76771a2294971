@@ -1,0 +1,37 @@
+packages/model-engine/tests/factor-material.test.ts
+  s_8758fe4b5c0d3f::t_13896d1e3d2070 1-9,20-28,44-53
+  s_8758fe4b5c0d3f::t_d82d1335e7ad94 10-19,29-43
+packages/model-engine/src/core/plan/plan.ts
+  s_8758fe4b5c0d3f::t_d82d1335e7ad94 5-6
+  s_8758fe4b5c0d3f::t_ed9f7445adc786 66-67,264-266,270,272,275-278,327-331,334,339
+packages/model-engine/tests/scene-plan.test.ts
+  s_8758fe4b5c0d3f::t_13896d1e3d2070 260-304
+packages/model-engine/src/viewer/load/apply-plan.ts
+  s_8758fe4b5c0d3f::t_d82d1335e7ad94 47-52
+  s_8758fe4b5c0d3f::t_53f7e9fc19b745 319-320,333-335,405-417,552,567,569-574
+packages/model-engine/src/viewer/load/factor-material.ts
+  s_8758fe4b5c0d3f::t_d82d1335e7ad94 18-20,37-40
+  s_8758fe4b5c0d3f::t_897a8a5fc4a6f3 1-17,21-36,41-93
+packages/model-engine/src/core/scene/normalize.ts
+  s_8758fe4b5c0d3f::t_5563c59e3b3676 177-184,556-558
+packages/model-engine/src/core/types.ts
+  s_8758fe4b5c0d3f::t_f83b4d8b271636 565-570,663-667
+packages/model-engine/src/worker/wire.ts
+  s_8758fe4b5c0d3f::t_ffc3f3e090f7b3 61-62,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f2f8a70ab7fd8dfba035f115c6e76771a2294971",
+  "prompts": {},
+  "sessions": {
+    "s_8758fe4b5c0d3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21e93db7-b2fb-456a-9a8f-e5458594d5de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
