@@ -202,6 +202,8 @@ export function installBackstop({kinds, approved, emit, context}) {
     const replacement = {
       [name](...args) {
         const field = apply(original, this, args);
+        // The handle is being built: its literals above this field exist.
+        wrapLiterals(this);
         if (typeof field !== "function") return field;
         const handle = this;
         let property;
@@ -224,14 +226,16 @@ export function installBackstop({kinds, approved, emit, context}) {
     defineProperty(holder, name, {...descriptor, value: replacement});
   };
 
-  // An object-literal sub-object (`execution.reviews`) is made per handle:
-  // its functions are wrapped where the handle is first seen (here for
-  // main's context, and on any call through the handle).
+  // An object-literal sub-object (`execution.reviews`, `call.recording`) is
+  // made per handle: its functions are wrapped where the handle is first
+  // seen: here for main's context, as the handle is built (its lazy-field
+  // factory runs after the literal's initializer), and on any call through
+  // it. An owner is done once every literal it should hold was there.
   const literalReceivers = Object.keys(receivers).filter((name) => name.includes(".") && !hasOwn(sdkReceivers, name));
   const literalsDone = new WeakSet();
   const wrapLiterals = (owner) => {
     if (owner === null || typeof owner !== "object" || literalsDone.has(owner)) return;
-    literalsDone.add(owner);
+    let complete = true;
     const ownerReceivers = receiversOf(owner);
     for (const receiver of literalReceivers) {
       const dot = receiver.lastIndexOf(".");
@@ -239,7 +243,11 @@ export function installBackstop({kinds, approved, emit, context}) {
       const property = receiver.slice(dot + 1);
       if (!ownerReceivers.includes(ownerName)) continue;
       const literal = getOwnPropertyDescriptor(owner, property)?.value;
-      if (literal === null || typeof literal !== "object" || tagged.has(literal)) continue;
+      if (literal === null || typeof literal !== "object") {
+        complete = false;
+        continue;
+      }
+      if (tagged.has(literal)) continue;
       tagged.set(literal, receiver);
       for (const name of Object.keys(receivers[receiver].members)) {
         if (memberOf(receiver, name) === undefined) continue;
@@ -249,6 +257,7 @@ export function installBackstop({kinds, approved, emit, context}) {
         }
       }
     }
+    if (complete) literalsDone.add(owner);
   };
 
   // Every request-making member with nowhere to hook it at install.
@@ -258,6 +267,9 @@ export function installBackstop({kinds, approved, emit, context}) {
     for (const [name, member] of Object.entries(members)) {
       if (member === "hidden") continue;
       if (!entry) {
+        // A literal of an SDK class is wrapped as each handle is built.
+        const owner = receiver.slice(0, receiver.lastIndexOf("."));
+        if (literalReceivers.includes(receiver) && hasOwn(sdkReceivers, owner)) continue;
         if (!isFree(member)) unwatched.push(`${receiver}.${name}`);
         continue;
       }

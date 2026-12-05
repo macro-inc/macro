@@ -347,7 +347,22 @@ async fn every_language_example_type_checks() {
         Limits::default(),
     )
     .unwrap();
-    let programs = doc_programs();
+    // The language guides' programs, and the SDK guidance a permissions
+    // turn's prompt inlines as `in_language` rewrites it (the
+    // compose-routines skill's example among them).
+    let mut programs = doc_programs();
+    let inlined =
+        super::super::in_language(crate::domain::inline_guides(crate::domain::GuideHost::Code));
+    for block in inlined.split("```typescript\n").skip(1) {
+        let source = block.split("```").next().unwrap_or_default();
+        if source.contains("export async function main") {
+            programs.push(DocProgram {
+                topic: "inlined guidance",
+                sdk: source.to_owned(),
+                module: None,
+            });
+        }
+    }
     for program in &programs {
         let mut handle = service
             .execute(

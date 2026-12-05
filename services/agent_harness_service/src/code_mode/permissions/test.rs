@@ -226,3 +226,47 @@ async fn with_no_turn_to_ask_in_nobody_is_asked() {
     );
     assert!(approvals.held.lock().unwrap().is_empty());
 }
+
+/// The analyzer has quadratic corners in literal width (object and tuple
+/// literals), so the gate's 64 KiB cap on `sdk` (checked before analysis)
+/// must keep the widest program it admits fast.
+#[test]
+fn the_widest_programs_the_size_cap_admits_analyze_quickly() {
+    let max = code_execution::domain::Limits::default().max_source_bytes;
+    let fill = |item: &dyn Fn(usize) -> String, open: &str, close: &str| {
+        let head = format!(
+            "export async function main({{ macro }}: CodeContext) {{\n  const wide = {open}"
+        );
+        let tail =
+            format!("{close};\n  return {{ data: await macro.tasks.byId('t').name() }};\n}}\n");
+        let mut body = String::new();
+        let mut index = 0;
+        while head.len() + body.len() + tail.len() + 24 < max {
+            body.push_str(&item(index));
+            index += 1;
+        }
+        format!("{head}{body}{tail}")
+    };
+    let analyzer = LanguageAnalyzer::embedded();
+    for program in [
+        fill(&|_| "1, ".to_owned(), "[", "0]"),
+        fill(&|index| format!("k{index}: 1, "), "{ ", "z: 0 }"),
+        fill(&|index| format!("'s{index}', "), "[", "'end']"),
+    ] {
+        assert!(program.len() <= max);
+        let started = std::time::Instant::now();
+        let analyzed = analyzer.analyze(&program);
+        let took = started.elapsed();
+        // Analyzed in full, not refused early.
+        assert!(
+            analyzed.is_ok(),
+            "{:?}",
+            analyzed.err().map(|errors| errors[0].rendered.clone())
+        );
+        assert!(
+            took < std::time::Duration::from_secs(2),
+            "{} bytes took {took:?}",
+            program.len()
+        );
+    }
+}

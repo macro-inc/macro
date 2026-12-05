@@ -37,6 +37,7 @@ A permission refusal is different: the program was fine, but a method it may cal
 | E-SDKARG | a promise passed to the SDK: `.send(doc.name())` | `.send(await doc.name())` |
 | E-OPTCALL | `item.title?.()` | the method the reference shows: `await item.name()` |
 | E-UNKNOWN | `error.response` on a caught value | `error instanceof Error ? error.message : String(error)` |
+| E-INSTANCEOF | `item.entity instanceof Document` | the union's `type` field: `item.type === 'document'` |
 | E-SWITCH, E-VAR, E-IN, … | a construct the language leaves out | what the message's `write` line says |
 
 ## A fix, start to finish

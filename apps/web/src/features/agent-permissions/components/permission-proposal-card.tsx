@@ -14,11 +14,13 @@ import {
 import { proposalEntity } from '../core/permissions';
 import { RichText } from './rich-text';
 import {
+  type MethodLabel,
   proposalQuestion,
   segmentsText,
   stateName,
   targetAction,
   targetEntity,
+  targetMethod,
 } from './wording';
 
 /** Where a proposal stands for the viewer. */
@@ -41,6 +43,8 @@ export type PermissionProposalCardProps = {
   onDeny: () => void;
   /** Absent when the viewer can't reach the agent's settings. */
   onEditPermissions?: () => void;
+  /** A single method's entity and kind from the catalog, when loaded. */
+  methodLabel?: (method: string) => MethodLabel | undefined;
 };
 
 /**
@@ -84,6 +88,10 @@ function ProposalBody(
   // tools"); one change, or changes across entities, name the entity.
   const oneEntity = () =>
     props.proposed.length > 1 && proposalEntity(props.proposed) !== undefined;
+  const method = (change: ProposedChange): MethodLabel | undefined =>
+    'method' in change.target
+      ? props.methodLabel?.(change.target.method)
+      : undefined;
   const editable = () => props.canAnswer && props.status === 'open';
   return (
     <Card
@@ -132,16 +140,25 @@ function ProposalBody(
                 <Show when={!oneEntity()}>
                   <span
                     role="cell"
-                    class="min-w-0 truncate border-t border-edge-muted py-1.5"
+                    class="flex min-w-0 flex-col border-t border-edge-muted py-1.5"
                   >
-                    {targetEntity(change.target)}
+                    <span class="truncate">
+                      {targetEntity(change.target, undefined, method(change))}
+                    </span>
+                    <Show when={targetMethod(change.target, method(change))}>
+                      {(key) => (
+                        <code class="truncate text-xs text-ink-muted">
+                          {key()}
+                        </code>
+                      )}
+                    </Show>
                   </span>
                 </Show>
                 <span
                   role="cell"
                   class="flex min-w-0 items-baseline gap-2 border-t border-edge-muted py-1.5"
                 >
-                  <span>{targetAction(change.target)}</span>
+                  <span>{targetAction(change.target, method(change))}</span>
                   <Show when={oneEntity()}>
                     <span class="text-xs text-ink-muted">
                       {t('agentPermissionsChat.methodCount', {
@@ -175,7 +192,7 @@ function ProposalBody(
                   >
                     <StateSelect
                       value={states[index()] ?? change.proposed}
-                      label={`${targetEntity(change.target)} ${targetAction(change.target)}`}
+                      label={`${targetEntity(change.target, undefined, method(change))} ${targetAction(change.target, method(change))}`}
                       onChange={(state) => setStates(index(), state)}
                     />
                   </Show>
