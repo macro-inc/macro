@@ -216,6 +216,7 @@ export default {
   projectModeFiles: 'Files',
   projectModeTasks: 'Tasks',
   projectModeOverview: 'Overview',
+  projectInlineLoadFailed: 'Couldn’t load this project.',
   deleteProject: 'Delete project…',
   deleteProjectConfirmTitle: 'Delete project?',
   deleteProjectConfirmDescription:

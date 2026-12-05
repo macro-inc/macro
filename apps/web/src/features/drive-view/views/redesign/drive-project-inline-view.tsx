@@ -12,6 +12,7 @@ import { ProjectTasksList } from '@app/features/projects/views/project-tasks-lis
 import { ProjectSummary } from '@app/features/projects/views/shared/project-summary';
 import type { ComposeTaskProps } from '@app/features/task-composer/core/types';
 import type { TaskCreateOptions } from '@app/features/tasks-view/types';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { Match, Show, Switch } from 'solid-js';
 
@@ -66,7 +67,9 @@ function DriveProjectInlineHost(props: {
               />
             </Match>
             <Match when={props.mode === 'overview'}>
-              <div class="h-full overflow-y-auto px-6 pb-8 pt-6">
+              {/* Same inset as Projects' Overview and its skeleton, so
+                  nothing moves when loading finishes. */}
+              <div class="h-full overflow-y-auto px-6 pb-8 pt-12">
                 <div class="mx-auto max-w-3xl">
                   <ProjectSummary
                     project={project()}
@@ -97,9 +100,12 @@ function DriveProjectInlineHost(props: {
       </Match>
       <Match when={true}>
         <Show when={source.error()}>
-          <div class="flex h-full items-center justify-center p-6 text-sm text-ink-muted">
-            Could not load this project.
-          </div>
+          <p
+            role="alert"
+            class="flex h-full items-center justify-center p-6 text-sm text-ink-muted"
+          >
+            {t('drive.projectInlineLoadFailed')}
+          </p>
         </Show>
       </Match>
     </Switch>
@@ -115,11 +121,22 @@ export function DriveProjectInlineView(props: {
   mode: DriveProjectInlineMode;
 }) {
   return (
-    <Projects>
-      <DriveProjectInlineHost
-        initiativeId={props.initiativeId}
-        mode={props.mode}
-      />
-    </Projects>
+    // Drive's "Create in folder" menu belongs to Files. Tasks and Overview keep
+    // right-clicks and touch long-presses to their own menus, as in Projects.
+    // The box fills the pane, so loading and error states are covered too.
+    <div
+      class="flex size-full min-h-0 min-w-0 flex-col"
+      onContextMenu={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        if (event.pointerType !== 'mouse') event.stopPropagation();
+      }}
+    >
+      <Projects>
+        <DriveProjectInlineHost
+          initiativeId={props.initiativeId}
+          mode={props.mode}
+        />
+      </Projects>
+    </div>
   );
 }
