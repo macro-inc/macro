@@ -27,18 +27,20 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
   instance deletes nothing. Each row names its instance (`gateway_id`), and
   instances heartbeat into the same table (PK `gateway_registry`). A peer is
   dead once an instance has gone 5 minutes of its own monotonic time without
-  seeing a new heartbeat from it; wall clocks never decide it. Sends skip rows
-  of dead instances and queue them for one background pruner
-  (`src/service/orphan_pruner.rs`) that re-judges each at its turn and deletes
-  it only if unchanged since the read (owner, `created_at`, `last_ping`).
-  Nothing is judged from a stale read or for a row written or pinged around
-  the read (`src/service/gateway_registry.rs`).
+  seeing a new heartbeat from it; wall clocks never decide it. An entry that
+  goes missing restarts that count from the read that found it missing,
+  unless the peer is dead already. Sends skip rows of dead instances and
+  queue them for one background pruner (`src/service/orphan_pruner.rs`) that
+  re-judges each at its turn and deletes it only if unchanged since the read
+  (owner, `created_at`, `last_ping`). Nothing is judged from a stale read or
+  for a row written or pinged around the read
+  (`src/service/gateway_registry.rs`). A row naming no instance predates
+  registration and is never judged: nothing says its writer stopped.
 - An instance registers before it serves and never writes a row naming
-  another. One whose heartbeat goes unrecorded for half the dead threshold
-  refuses upgrades (503), drops its sockets and exits; it never reopens, and
-  its replacement boots under a new id. A row naming no instance is judged
-  only once every live instance says when it booted, the oldest has been up
-  an hour, and the row was last written before that boot.
+  another. Once its heartbeat goes unrecorded for half the dead threshold it
+  refuses upgrades (503) and never reopens; its next heartbeat round drops its
+  sockets and deletes their rows, and it exits, waiting a bounded time for
+  background tasks. Its replacement boots under a new id.
 - Reads skip rows that don't parse, so one bad row never fails a delivery. Keep
   every write of a new attribute conditional on the row existing.
 - Seen times are not presence: Redis `last_online` expires and shows who is

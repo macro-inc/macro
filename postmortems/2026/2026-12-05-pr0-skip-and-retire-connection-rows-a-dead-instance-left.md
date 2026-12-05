@@ -61,18 +61,19 @@ heartbeat into the same table under PK `gateway_registry`
 (`service/gateway_registry.rs`). Each instance watches the registry across
 its own reads and calls a peer dead once it has gone five minutes of its own
 monotonic time without seeing a new heartbeat from it, so no wall clock, a
-fast one included, can make a live peer read as dead. A send skips rows of a
+fast one included, can make a live peer read as dead; a peer whose entry goes
+missing is watched again from the read that found it missing. A send skips rows of a
 dead instance and hands them to one background pruner
 (`service/orphan_pruner.rs`) that re-judges each when its turn comes and
 deletes it only if its owner, `created_at` and `last_ping` are unchanged.
 Nothing is judged from a read over two minutes old or for a row written or
 pinged around the read. A row naming no instance, from before this change,
-is judged only once every live instance says when it booted and the oldest
-has been up an hour, and only if it was last written before that boot. An
-instance whose own heartbeat goes unrecorded for half the dead threshold
-refuses new sockets, drops its open ones and exits, so none outlives a
-verdict peers may reach. Every background call has a timeout. Relay
-failures log once per send.
+is never judged: nothing says its writer stopped, so the rows already left
+need a one-off delete once no task of the old version runs. An instance
+whose own heartbeat goes unrecorded for half the dead threshold refuses new
+sockets, drops its open ones and exits, so none outlives a verdict peers may
+reach. Every background call has a timeout. Relay failures log once per
+send.
 
 ## How it was found
 
@@ -83,14 +84,15 @@ showing rows per entity far above any number of open tabs.
 
 `service/gateway_registry/test.rs` covers the verdict (dead only after
 watching a peer's heartbeat stop, whatever the clocks say; deleted, unknown
-and unreadable registry items; stale reads; rows written or pinged around a
-read; rows from before the registry) and the heartbeat (startup, forgetting,
+and unreadable registry items, including after failed reads; stale reads;
+rows written or pinged around a read; rows naming no instance) and the heartbeat (startup, forgetting,
 exit on a lapse, a pause or a late acknowledgement, hung calls, cadence).
 `service/orphan_pruner/test.rs` covers re-judging mid-batch, shutdown,
 dedupe, superseded, failed and hung deletes and the queue;
 `service/connection/test.rs` covers sorting a send's rows and dropping every
-socket; `service/dynamodb/tests.rs` covers the delete's condition, the
-stored `gateway_id` and registry items. A table TTL would bound rows
+socket; `service/dynamodb/tests.rs` covers the delete's condition (a row
+read without a ping matches one stored with a null ping), the stored
+`gateway_id` and registry items. A table TTL would bound rows
 independently and is left to an infra change.
 
 ## Prior art
