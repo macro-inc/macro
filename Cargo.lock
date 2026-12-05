@@ -17150,7 +17150,6 @@ dependencies = [
  "macro_user_id",
  "models_permissions",
  "pptx_engine",
- "rig-core",
  "serde",
  "serde_json",
  "thiserror 2.0.18",

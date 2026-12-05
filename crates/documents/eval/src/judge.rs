@@ -6,14 +6,15 @@
 
 use crate::host::EvalHost;
 use crate::run::{Billed, Tally, cost};
-use agent::{AgentLoop, GeminiReplaySession, Message, StreamPart, is_gemini_model};
+use agent::{
+    AgentLoop, GeminiReplaySession, ImageMediaType, Message, OneOrMany, StreamPart, UserContent,
+    is_gemini_model,
+};
 use ai_toolset::{AsyncToolCollection, ToolSet};
 use ai_usage::{AiFeature, UsageContext};
 use futures::StreamExt;
 use pptx_engine::Presentation;
 use pptx_engine::font::FontDb;
-use rig_core::OneOrMany;
-use rig_core::message::{ImageMediaType, UserContent};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 

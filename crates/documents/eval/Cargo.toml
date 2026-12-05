@@ -17,7 +17,6 @@ futures = { workspace = true }
 entity_access = { path = "../../entity_access" }
 macro_user_id = { path = "../../macro_user_id" }
 models_permissions = { path = "../../models_permissions" }
-rig-core = "0.41.0"
 pptx_engine = { path = "../../pptx_engine", default-features = false, features = ["embedded-fonts"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
