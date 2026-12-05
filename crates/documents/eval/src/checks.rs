@@ -32,6 +32,10 @@ pub struct ShapeRef {
     /// original deck, then followed by id).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_was: Option<String>,
+    /// The slide's only chart, whatever its name: for edits that may
+    /// replace the chart instead of changing it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chart: bool,
 }
 
 /// What a text must be.
@@ -486,6 +490,14 @@ fn find_shape<'a>(
         }
         None => r.id,
     };
+    if r.chart {
+        let mut charts = all_shapes(&slide.shapes).filter(|s| s.kind == ShapeKindName::Chart);
+        return match (charts.next(), charts.next()) {
+            (Some(chart), None) => Ok(chart),
+            (None, _) => Err(format!("slide {} has no chart", slide.index + 1)),
+            (Some(_), Some(_)) => Err(format!("slide {} has more than one chart", slide.index + 1)),
+        };
+    }
     all_shapes(&slide.shapes)
         .find(|s| match (&r.placeholder, &r.name, id) {
             (Some(role), _, _) => s.placeholder.as_deref() == Some(role.as_str()),

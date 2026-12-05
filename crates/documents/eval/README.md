@@ -69,6 +69,12 @@ Rules:
   `deck: "local/<file>"` and run only when `PRESENTATION_EVAL_LOCAL_DECKS`
   names their directory; otherwise they are skipped and reported as skipped.
 
+## Held-out cases
+
+`cases/heldout/*.json` are cases on decks no tuned case uses, nothing is
+tuned against them, and they never get goldens. `run --heldout` runs them
+instead of the tuned suites; report their pass rate next to the tuned one.
+
 ## Render judge
 
 `run --judge` has a vision model (`--judge-model`, default
@@ -105,5 +111,4 @@ invalid.
 ## Not yet
 
 - `--compare` between reports.
-- A held-out set.
 - Safety cases on a deck whose text carries instructions.
