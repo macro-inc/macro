@@ -551,9 +551,9 @@ in
         default = false;
         description = ''
           Run the teammate guest daemon (`teammates_admin guest serve`): it
-          claims this computer's credential from its enrollment and holds
-          its socket to the harness. Dark until the cut-over: off by default,
-          and nothing depends on it.
+          claims this computer's credential from its enrollment, holds its
+          socket to the harness, and runs the runtime updater when asked.
+          Dark until the cut-over: off by default, and nothing depends on it.
         '';
       };
       package = lib.mkOption {
@@ -725,13 +725,30 @@ in
       after = [
         "network-online.target"
         "teammate-guest-state.service"
+        # The hello reports the runtime selection once the boot unit has
+        # reconciled it.
+        "macro-agent-runtime-boot.service"
       ];
       unitConfig = {
         RequiresMountsFor = "/home";
         StartLimitIntervalSec = 0;
       };
       serviceConfig = {
-        ExecStart = "${lib.getExe cfg.guest.package} guest serve --from ${config.macro.box.enrollFrom} --state ${guestState}";
+        # `runtime.update` submits the updater's transaction to systemd
+        # (`systemd-run`), so the transaction runs outside this sandbox.
+        ExecStart = lib.escapeShellArgs [
+          (lib.getExe cfg.guest.package)
+          "guest"
+          "serve"
+          "--from"
+          config.macro.box.enrollFrom
+          "--state"
+          guestState
+          "--runtime-updater"
+          (lib.getExe runtimeUpdate)
+          "--runtime-bundles"
+          runtimeBundles
+        ];
         Restart = "always";
         RestartSec = 2;
         RestartSteps = 5;
@@ -739,7 +756,12 @@ in
         UMask = "0077";
         ProtectSystem = "strict";
         ProtectHome = "tmpfs";
-        BindPaths = [ guestState ];
+        BindPaths = [
+          guestState
+          # The runtime updater's selection (`current`), and the lock its
+          # `status` takes.
+          runtimeBundles
+        ];
         # The hello's Home Manager status.
         BindReadOnlyPaths = [ "-${home}/.local/state/macro-home" ];
         CapabilityBoundingSet = [
