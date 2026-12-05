@@ -98,3 +98,21 @@ The policy governs SDK methods called from `ExecuteCode` programs. Native
 tools a turn still offers outside code mode (routines, notifications,
 bookings, imports, `ConnectMcpServer`, connected apps) are not checked against
 it, so a deny on an SDK method says nothing about them.
+
+## Who decides, and when nobody can be asked
+
+- The flag is read once per turn for the session owner. When PostHog can't be
+  read, the owner's last value read in this process stands, so an outage
+  doesn't drop a gated owner back to ungated TypeScript; an owner never read
+  falls back to off, with a warning.
+- Policies are per user, and a session's are its owner's: in a shared session
+  (a channel, someone else prompting), the owner's policy decides and only the
+  owner answers an ask, whoever prompted the turn.
+- An ask needs a turn to hold in. A session with no active turn (an external
+  runtime between turns, a managed MCP call outside one) gets "nobody can be
+  asked from here": the program is declined and nothing runs.
+- A held program gives back its code-mode admission slot while it waits. Once
+  approved it waits up to 30 s for a slot; if it still can't get one, nothing
+  runs and the agent is told the approval stands for the session (a one-time
+  approval is asked for again) and to resend.
+- Analysis runs off the async runtime, at most four at once per process.

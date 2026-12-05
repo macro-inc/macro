@@ -13,6 +13,13 @@ use tracing::Instrument;
 
 use super::*;
 
+/// How long an approved program waits for an admission slot it gave back
+/// while it was held.
+const READMIT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What the agent hears when an approved program couldn't get a slot.
+const APPROVED_BUT_BUSY: &str = "The person approved this program, but code execution stayed busy, so nothing ran. Send it again: an approval for this session still stands, and a one-time approval will be asked for again.";
+
 /// Session-bound execution and reads. Inbound adapters supply authenticated facts.
 #[async_trait]
 pub trait SessionCodeMode: CodeModeKinds {
@@ -327,13 +334,26 @@ impl CodeModeService {
                     .instrument(gate_span.clone())
                     .await;
                 if held.is_ok() {
-                    match Arc::clone(&self.0.admission).try_acquire_owned() {
-                        Ok(readmitted) => *permit = Some(readmitted),
-                        Err(_) => {
+                    // Approved: wait a little for a slot rather than lose the
+                    // person's answer to a momentary rush.
+                    let readmitted = tokio::select! {
+                        biased;
+                        () = cancel.cancelled() => None,
+                        slot = tokio::time::timeout(
+                            READMIT_WAIT,
+                            Arc::clone(&self.0.admission).acquire_owned(),
+                        ) => slot.ok().and_then(Result::ok),
+                    };
+                    match readmitted {
+                        Some(readmitted) => *permit = Some(readmitted),
+                        None => {
                             record.status = ExecutionStatus::Failed;
-                            record.error = Some(CodeModeError::Busy.to_string());
+                            record.error = Some(APPROVED_BUT_BUSY.to_owned());
+                            if let Ok((permission, _)) = &held {
+                                record.permission = Some(permission.clone());
+                            }
                             self.0.store.save(identity.session, &record).await?;
-                            return Err(CodeModeError::Busy);
+                            return Ok((receipt(&record), None));
                         }
                     }
                 }

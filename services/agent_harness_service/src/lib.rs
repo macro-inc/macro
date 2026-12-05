@@ -1036,7 +1036,7 @@ pub async fn run() -> anyhow::Result<()> {
         // code-mode kind follows the owner's flag, and a flag-on turn's
         // programs go through the gate.
         .with_permissions(
-            Arc::new(code_mode::permissions::PermissionsFlag(
+            Arc::new(code_mode::permissions::PermissionsFlag::new(
                 feature_flags.clone(),
             )),
             code_executor

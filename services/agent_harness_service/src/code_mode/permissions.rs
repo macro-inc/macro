@@ -26,23 +26,68 @@ pub mod policies;
 #[cfg(test)]
 mod test;
 
+/// Owners whose last-read flag value is kept at once; past it the map is
+/// cleared (a failed read then falls back to off again for those owners).
+const LAST_KNOWN_OWNERS: usize = 10_000;
+
 /// [`AGENT_PERMISSIONS_FLAG`] for a session owner. Off without a flag client
-/// (local stacks without PostHog) or when the flags can't be read.
-pub struct PermissionsFlag<Flags>(pub Option<Flags>);
+/// (local stacks without PostHog). When a read fails, the owner's last-read
+/// value stands, so a PostHog outage doesn't drop a gated owner back to
+/// ungated TypeScript; an owner never read falls back to off, with a warning.
+pub struct PermissionsFlag<Flags> {
+    flags: Option<Flags>,
+    last_known: std::sync::Mutex<std::collections::HashMap<String, bool>>,
+}
+
+impl<Flags> PermissionsFlag<Flags> {
+    /// Read the flag from `flags`; with none, it is off for everyone.
+    pub fn new(flags: Option<Flags>) -> Self {
+        Self {
+            flags,
+            last_known: std::sync::Mutex::default(),
+        }
+    }
+
+    fn remember(&self, owner: &MacroUserIdStr<'static>, enabled: bool) {
+        if let Ok(mut last_known) = self.last_known.lock() {
+            if last_known.len() >= LAST_KNOWN_OWNERS && !last_known.contains_key(owner.as_ref()) {
+                last_known.clear();
+            }
+            last_known.insert(owner.as_ref().to_owned(), enabled);
+        }
+    }
+
+    fn last_known(&self, owner: &MacroUserIdStr<'static>) -> Option<bool> {
+        self.last_known
+            .lock()
+            .ok()
+            .and_then(|last_known| last_known.get(owner.as_ref()).copied())
+    }
+}
 
 #[async_trait]
 impl<Flags: feature_flags::FeatureFlags + 'static> OwnerRollout for PermissionsFlag<Flags> {
     async fn enabled(&self, owner: &MacroUserIdStr<'static>) -> bool {
-        let Some(flags) = &self.0 else {
+        let Some(flags) = &self.flags else {
             return false;
         };
-        flags
-            .load(owner)
-            .await
-            .inspect_err(|error| {
-                tracing::warn!(error = ?error, "could not read the agent permissions flag");
-            })
-            .is_ok_and(|snapshot| snapshot.is_enabled(AGENT_PERMISSIONS_FLAG))
+        match flags.load(owner).await {
+            Ok(snapshot) => {
+                let enabled = snapshot.is_enabled(AGENT_PERMISSIONS_FLAG);
+                self.remember(owner, enabled);
+                enabled
+            }
+            Err(error) => match self.last_known(owner) {
+                Some(enabled) => {
+                    tracing::warn!(error = ?error, enabled, "could not read the agent permissions flag; using its last value");
+                    enabled
+                }
+                None => {
+                    tracing::warn!(error = ?error, "could not read the agent permissions flag and it was never read for this owner; off");
+                    false
+                }
+            },
+        }
     }
 }
 
@@ -55,6 +100,15 @@ pub const ANALYZER_UNAVAILABLE: &str = "This program couldn't be checked against
 /// deep, and the recursive descent needs room for that whatever thread the
 /// caller is on.
 const ANALYZER_STACK_BYTES: usize = 8 * 1024 * 1024;
+
+/// Analyses running at once in this process, across every gate (session and
+/// public MCP): each takes a thread with an 8 MiB stack, so a burst of
+/// programs waits its turn instead of spawning one thread each.
+const MAX_ANALYSES: usize = 4;
+
+/// The permits for [`MAX_ANALYSES`], shared by every [`LanguageAnalyzer`].
+static ANALYSES: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
+    std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(MAX_ANALYSES)));
 
 /// The SDK language analyzer (`agent_language::analyze`) over the SDK kind
 /// table this build bundles. Fails closed when the table can't load.
@@ -91,12 +145,18 @@ impl SdkAnalyzer for LanguageAnalyzer {
         // program gets the analyzer's depth diagnostic, never a stack
         // overflow on a runtime worker's smaller stack; awaited, so no
         // runtime worker waits on it.
+        // Held by the thread, so a caller that goes away doesn't free the
+        // slot of an analysis still running.
+        let Ok(permit) = Arc::clone(&ANALYSES).acquire_owned().await else {
+            return Err(unavailable());
+        };
         let (sent, analyzed) = tokio::sync::oneshot::channel();
         let source = sdk.to_owned();
         let started = std::thread::Builder::new()
             .name("agent-language".into())
             .stack_size(ANALYZER_STACK_BYTES)
             .spawn(move || {
+                let _permit = permit;
                 let analyzed = agent_language::analyze(&source, table).map_err(|diagnostics| {
                     diagnostics
                         .iter()

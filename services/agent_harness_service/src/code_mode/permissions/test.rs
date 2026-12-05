@@ -8,6 +8,38 @@ use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use std::sync::Mutex;
 
+/// Serves the flag on until told to fail every read.
+#[derive(Default)]
+struct FlakyFlags(std::sync::atomic::AtomicBool);
+
+impl feature_flags::FeatureFlags for FlakyFlags {
+    async fn load(&self, _: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, rootcause::Report> {
+        if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(rootcause::report!("posthog is down").into_dynamic());
+        }
+        Ok(FlagSnapshot::new([(
+            AGENT_PERMISSIONS_FLAG.to_owned(),
+            FlagValue::Boolean(true),
+        )]))
+    }
+}
+
+/// A PostHog outage keeps a gated owner gated: the last value read stands.
+#[tokio::test]
+async fn a_failed_read_keeps_the_owners_last_known_value() {
+    let flag = PermissionsFlag::new(Some(FlakyFlags::default()));
+    let gated = owner();
+    let never_read = MacroUserIdStr::try_from("macro|new@example.com".to_owned()).unwrap();
+    assert!(flag.enabled(&gated).await);
+    flag.flags
+        .as_ref()
+        .unwrap()
+        .0
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(flag.enabled(&gated).await);
+    assert!(!flag.enabled(&never_read).await);
+}
+
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap()
 }
@@ -27,11 +59,15 @@ async fn the_flag_is_on_only_where_posthog_says_so() {
     );
     flags.set(off.clone(), Ok(FlagSnapshot::new([])));
     flags.set(unreadable.clone(), Err("posthog is down".into()));
-    let flag = PermissionsFlag(Some(flags));
+    let flag = PermissionsFlag::new(Some(flags));
     assert!(flag.enabled(&on).await);
     assert!(!flag.enabled(&off).await);
     assert!(!flag.enabled(&unreadable).await);
-    assert!(!PermissionsFlag::<FakeFeatureFlags>(None).enabled(&on).await);
+    assert!(
+        !PermissionsFlag::<FakeFeatureFlags>::new(None)
+            .enabled(&on)
+            .await
+    );
 }
 
 #[tokio::test]
@@ -312,4 +348,21 @@ async fn analysis_leaves_the_runtime_free() {
         );
     }
     ticker.abort();
+}
+
+/// More programs at once than analysis permits: each waits its turn and
+/// every one is analyzed.
+#[tokio::test]
+async fn a_burst_of_analyses_waits_its_turn_and_all_finish() {
+    let analyzer = std::sync::Arc::new(LanguageAnalyzer::embedded());
+    let program = "export async function main({ macro }: CodeContext) {\n  return { data: await macro.tasks.byId('t').name() };\n}\n";
+    let burst: Vec<_> = (0..MAX_ANALYSES * 3)
+        .map(|_| {
+            let analyzer = std::sync::Arc::clone(&analyzer);
+            tokio::spawn(async move { analyzer.analyze(program).await })
+        })
+        .collect();
+    for analysis in burst {
+        assert!(analysis.await.unwrap().is_ok());
+    }
 }
