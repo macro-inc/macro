@@ -155,6 +155,20 @@ pub enum Check {
         /// Expected values.
         values: Vec<f64>,
     },
+    /// A slide's transition kind (`fade`, `push`, ...).
+    Transition {
+        /// Slide.
+        slide: usize,
+        /// Transition kind.
+        equals: String,
+    },
+    /// Whether a slide is hidden in the slide show.
+    Hidden {
+        /// Slide.
+        slide: usize,
+        /// Expected.
+        equals: bool,
+    },
     /// A slide's speaker notes.
     Notes {
         /// Slide.
@@ -263,6 +277,8 @@ fn kind_name(check: &Check) -> &'static str {
         Check::ChartType { .. } => "chart_type",
         Check::ChartSeries { .. } => "chart_series",
         Check::Notes { .. } => "notes",
+        Check::Transition { .. } => "transition",
+        Check::Hidden { .. } => "hidden",
         Check::Unchanged { .. } => "unchanged",
         Check::NoOverflow { .. } => "no_overflow",
         Check::InsideSlide { .. } => "inside_slide",
@@ -367,6 +383,20 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
                 });
             ok.then_some(())
                 .ok_or_else(|| format!("{series} is {:?}, expected {values:?}", found.values))
+        }
+        Check::Transition { slide, equals } => {
+            let kind = after
+                .slide(*slide)?
+                .transition
+                .as_ref()
+                .map(|t| t.kind.clone());
+            (kind.as_deref() == Some(equals.as_str()))
+                .then_some(())
+                .ok_or_else(|| format!("transition is {kind:?}, expected {equals:?}"))
+        }
+        Check::Hidden { slide, equals } => {
+            let hidden = after.slide(*slide)?.hidden;
+            expect_eq(hidden, *equals, "hidden")
         }
         Check::Notes { slide, expect } => {
             let notes = after.slide(*slide)?.notes.clone().unwrap_or_default();

@@ -152,6 +152,10 @@ type ToolParserMap = {
     call: types.DescribeDatabase;
     response: types.ToolDatabaseSchema;
   };
+  DescribeEditOperations: {
+    call: types.DescribeEditOperations;
+    response: types.DescribeEditOperationsResponse;
+  };
   DiscoverConnectors: {
     call: types.DiscoverConnectors;
     response: types.DiscoverConnectorsResponse;
@@ -754,6 +758,10 @@ const toolParserMap = {
   DescribeDatabase: {
     call: schemas.DescribeDatabase,
     response: schemas.ToolDatabaseSchema,
+  },
+  DescribeEditOperations: {
+    call: schemas.DescribeEditOperations,
+    response: schemas.DescribeEditOperationsResponse,
   },
   DiscoverConnectors: {
     call: schemas.DiscoverConnectors,
@@ -1419,6 +1427,10 @@ type ToolDataMap = {
   DescribeDatabase: {
     call: types.DescribeDatabase;
     response: types.ToolDatabaseSchema;
+  };
+  DescribeEditOperations: {
+    call: types.DescribeEditOperations;
+    response: types.DescribeEditOperationsResponse;
   };
   DiscoverConnectors: {
     call: types.DiscoverConnectors;

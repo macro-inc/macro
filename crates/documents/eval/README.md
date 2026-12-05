@@ -35,19 +35,18 @@ just -f crates/documents/eval/justfile describe generated/charts-basic.pptx --sl
 
 ## Cost
 
-Measured 2026-12-04 on the 11 v1 cases with the default model
-(`google/gemini-4-hydrogen`, $1.50/$7.50 per million tokens):
-
-| | Per case | Whole suite |
-| --- | --- | --- |
-| Cost | $0.20 to $0.37 | $2.78 |
-| Input tokens | 134k to 246k | |
-| Wall time | | about 10 s median per case |
-
-Most of the input is the tool definitions (the `EditPresentation` schema)
-and the deck's description, sent again on every turn. Prices come from the
-`ai_pricing` seed migrations. A model missing from `run.rs`'s table reports
+Measured 2026-12-05 on the 13 cases, billed from the agent loop's metered
+usage, which includes prompt-cache reads. Prices come from the
+`ai_pricing` seed migrations; a model missing from `run.rs`'s table reports
 tokens only.
+
+| Model | Suite | Per case | Prompt tokens per case | Cached |
+| --- | --- | --- | --- | --- |
+| `google/gemini-4-hydrogen` (default) | about $0.55 | $0.03-0.07 | 40k-120k | ~55% |
+| `anthropic/claude-sonnet-5-5` | $0.63 | $0.03-0.11 | 62k-170k | ~85% |
+
+Most of each prompt is the tool definitions, sent again on every turn;
+`presentation_eval sizes` prints them and each deck's description.
 
 ## Cases
 

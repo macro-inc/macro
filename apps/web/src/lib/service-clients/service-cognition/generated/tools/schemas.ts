@@ -5964,6 +5964,15 @@ export const ToolDatabaseSchema = z.object({
   ),
 });
 
+export const DescribeEditOperations = z.object({
+  operations: z.array(z.string()),
+});
+
+export const DescribeEditOperationsResponse = z.object({
+  operations: z.record(z.any()),
+  unknown: z.array(z.string()),
+});
+
 export const DiscoverConnectors = z.object({
   request: z.any().superRefine((x, ctx) => {
     const schemas = [

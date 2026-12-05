@@ -10,8 +10,17 @@
     {
       "tool": "RenderPresentation",
       "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "slides": [
           2
+        ]
+      }
+    },
+    {
+      "tool": "RenderPresentation",
+      "input": {
+        "slides": [
+          4
         ],
         "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
       }
@@ -19,30 +28,31 @@
     {
       "tool": "EditPresentation",
       "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "operations": [
           {
-            "op": "duplicateSlide",
-            "slide": 257
+            "slide": 257,
+            "op": "duplicateSlide"
           }
-        ],
-        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+        ]
       }
     },
     {
       "tool": "EditPresentation",
       "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "operations": [
           {
-            "text": "Risks",
             "op": "setText",
+            "shape": 2,
             "slide": 264,
-            "shape": 2
+            "text": "Risks"
           },
           {
-            "slide": 264,
-            "op": "setText",
             "shape": 3,
-            "text": "Supply chain\nFX exposure\nCustomer concentration"
+            "slide": 264,
+            "text": "Supply chain\nFX exposure\nCustomer concentration",
+            "op": "setText"
           },
           {
             "props": {
@@ -50,12 +60,11 @@
                 "kind": "inherit"
               }
             },
-            "slide": 264,
             "op": "formatParagraphs",
-            "shape": 3
+            "shape": 3,
+            "slide": 264
           }
-        ],
-        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+        ]
       }
     }
   ]
