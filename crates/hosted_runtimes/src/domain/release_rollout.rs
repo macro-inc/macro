@@ -162,9 +162,10 @@ pub enum Disposition {
     /// try again after a backoff, and skip the computer
     /// after [`MAX_GUEST_REFUSALS`] in a row.
     GuestRefused,
-    /// The control plane refused it because the computer was not running:
-    /// not a try toward skipping it; it is deferred until it runs, then
-    /// retried after a backoff.
+    /// The control plane refused it because the computer was not running,
+    /// or an operator abandoned it before its guest started it: not a try
+    /// toward skipping it; it is deferred until it runs, then retried after
+    /// a backoff.
     Deferred,
     /// Something went wrong after the swap: try again after a backoff, and
     /// halt the channel when it pauses on rollback.
@@ -184,6 +185,7 @@ impl Disposition {
             RuntimeUpdateOutcome::Applied => Self::Applied,
             RuntimeUpdateOutcome::Busy | RuntimeUpdateOutcome::Expired => Self::Retry,
             RuntimeUpdateOutcome::Refused if attempt.deferred => Self::Deferred,
+            RuntimeUpdateOutcome::Abandoned => Self::Deferred,
             RuntimeUpdateOutcome::Refused => Self::GuestRefused,
             RuntimeUpdateOutcome::RolledBack | RuntimeUpdateOutcome::RollbackFailed => Self::Failed,
             RuntimeUpdateOutcome::NeedsOperator => Self::Held,

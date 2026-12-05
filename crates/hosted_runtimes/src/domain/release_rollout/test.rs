@@ -66,3 +66,30 @@ fn refusals_before_the_computers_current_image_do_not_count() {
         Standing::Unstarted
     );
 }
+
+#[test]
+fn an_abandoned_update_is_neither_a_try_nor_applied() {
+    let refused = attempt(1, RuntimeUpdateOutcome::Refused, false);
+    let abandoned = RolloutAttempt {
+        finished_at: Some(chrono::Utc::now()),
+        ..attempt(2, RuntimeUpdateOutcome::Abandoned, false)
+    };
+
+    assert_eq!(Disposition::of(&abandoned), Some(Disposition::Deferred));
+    // It neither breaks a run of refusals nor counts as one.
+    assert_eq!(
+        exclusion(&[&refused, &abandoned, &refused, &refused]),
+        Some(Exclusion::Refused)
+    );
+    assert_eq!(exclusion(&[&abandoned, &abandoned, &abandoned]), None);
+    // The computer is not done: it is tried again after a backoff.
+    let now = chrono::Utc::now();
+    assert!(matches!(
+        standing(false, &[&abandoned], now),
+        Standing::Waiting(_)
+    ));
+    assert_eq!(
+        standing(false, &[&abandoned], now + Duration::minutes(6)),
+        Standing::Due
+    );
+}
