@@ -1,5 +1,6 @@
 import { analytics } from '@app/lib/analytics';
 import { Telemetry } from '@macro-inc/observability';
+import { recordDocumentFolderMove } from '@queries/storage/document-metadata';
 import {
   createBulkMoveToProjectDssEntityMutation,
   createBulkRemoveFromProjectDssEntityMutation,
@@ -43,6 +44,13 @@ export function createMoveEntitiesToFolder(source: string) {
         throw error;
       }
       span.setAttr('move.outcome', 'moved');
+      // An open file's menus read its folder from its metadata.
+      await recordDocumentFolderMove(
+        entities.flatMap((entity) =>
+          entity.type === 'document' ? [entity.id] : []
+        ),
+        folder
+      );
 
       for (const entity of entities) {
         analytics.track('update_entity', {

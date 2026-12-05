@@ -63,8 +63,9 @@ function loadedDocumentMetadataQueryOptions(loaded: DocumentMetadata) {
 }
 
 /**
- * Metadata a load already read, kept current: it is shown without asking
- * again, and read again when a write marks it stale, such as a folder move.
+ * Metadata a load already read, kept current: while no fresher copy is
+ * cached it is shown without asking again, and it is read again when a write
+ * marks it stale. A folder move this client makes is written in directly.
  */
 export function useLiveDocumentMetadata(
   loaded: Accessor<DocumentMetadata>
@@ -73,6 +74,32 @@ export function useLiveDocumentMetadata(
     loadedDocumentMetadataQueryOptions(unwrap(loaded()))
   );
   return () => query.data ?? loaded();
+}
+
+/**
+ * Writes a folder move this client made into the moved documents' cached
+ * metadata. A read the move's invalidation started is dropped: a queued move
+ * settles before it commits, so that read can still see the old folder.
+ */
+export async function recordDocumentFolderMove(
+  documentIds: readonly string[],
+  folder: { id: string | null; name: string }
+) {
+  await Promise.all(
+    documentIds.map(async (documentId) => {
+      const { queryKey } = documentMetadataQueryOptions(documentId);
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(
+        queryKey,
+        (cached) =>
+          cached && {
+            ...cached,
+            projectId: folder.id,
+            projectName: folder.id === null ? null : folder.name,
+          }
+      );
+    })
+  );
 }
 
 /** Shared options keep single-document and collection access checks on the same cache key. */
