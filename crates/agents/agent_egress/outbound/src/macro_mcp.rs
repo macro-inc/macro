@@ -436,8 +436,8 @@ impl SignedClaims {
     fn routine(
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
-        scope: Option<agent_attribution::scope::SessionScope>,
         run: Option<RoutineRun>,
+        scope: Option<agent_attribution::scope::SessionScope>,
     ) -> Self {
         Self {
             agent_id,

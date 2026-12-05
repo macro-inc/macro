@@ -302,8 +302,8 @@ fn a_routine_token_signs_its_routine_and_scope() {
         SignedClaims::routine(
             None,
             routine,
-            Some(agent_attribution::scope::SessionScope::DryRun)
             None,
+            Some(agent_attribution::scope::SessionScope::DryRun)
         ),
         SignedClaims {
             agent_id: None,

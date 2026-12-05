@@ -14816,6 +14816,7 @@ dependencies = [
  "opentelemetry_sdk",
  "rootcause",
  "semver",
+ "serde",
  "serde_json",
  "service_urls",
  "sqlx",

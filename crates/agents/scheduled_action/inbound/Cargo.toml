@@ -8,6 +8,7 @@ publish = false
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 axum = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
 chrono-tz = { workspace = true }
 entity_kind = { workspace = true }
 kafka_util = { workspace = true }
@@ -50,6 +51,5 @@ documents_core = {workspace = true,  default-features = false}
 [dev-dependencies]
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-chrono = {workspace = true, features = ["serde"]}
 serde_json = {workspace = true}
 tower = {workspace = true, features = ["util"]}

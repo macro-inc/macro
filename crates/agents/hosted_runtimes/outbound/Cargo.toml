@@ -21,6 +21,7 @@ macro_env = { workspace = true }
 macro_user_id = { workspace = true }
 nom = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
 semver = { workspace = true }
 sqlx = { workspace = true }
