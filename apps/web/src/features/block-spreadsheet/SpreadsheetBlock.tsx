@@ -26,6 +26,7 @@ import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { downloadFile } from '@filesystem/download';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { SpreadsheetSkeleton } from './components/SpreadsheetSkeleton';
+import { SpreadsheetBlockSkeleton } from './components/spreadsheet-block-skeleton';
 import { spreadsheetChatContext } from './core/chat-context';
 import { clipboardTargetInScope } from './core/clipboard-scope';
 import type { SpreadsheetData } from './definition';
@@ -100,7 +101,7 @@ function SpreadsheetBlockContent(props: { share?: string }) {
   };
 
   return (
-    <DocumentBlockContainer loadingFallback={<SpreadsheetSkeleton />}>
+    <DocumentBlockContainer loadingFallback={<SpreadsheetBlockSkeleton />}>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
         <Show
           when={isTouchDevice()}
@@ -125,7 +126,7 @@ function SpreadsheetBlockContent(props: { share?: string }) {
         <Show
           when={data()?.syncSource}
           keyed
-          fallback={<SpreadsheetSkeleton />}
+          fallback={<SpreadsheetSkeleton frame="editor" />}
         >
           {(syncSource) => {
             onCleanup(sheetDownload.clear);
